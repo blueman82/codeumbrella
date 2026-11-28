@@ -73,7 +73,7 @@ const CODEX_ENTRY: &str = r#""{project}/.codeumbrella/runs/{run}/papers/pr"="wri
 const CHECKLIST: [&str; 10] = [
     "Purpose: what the change is for, in general words.",
     "Cause: the general problem, with no run id and no date.",
-    "Example: one real case, with its facts, with no run id and no date.",
+    "Example: one example, with its facts, with no run id and no date.",
     "How this PR prevents it: one line for each part of the fix.",
     "Other corrections in the PR: one line each.",
     "Version line.",
@@ -1092,97 +1092,73 @@ fn the_chat_shows_the_title_and_each_open_item_at_approval() {
 // No link to a chat transcript
 // ---------------------------------------------------------------------
 
-/// The words of the new line for the PR text. The last one is the start
-/// of a Claude link, in code marks.
-const PR_WORDS: [&str; 5] = [
-    "PR text",
-    "no link",
-    "chat transcript",
-    "AI tool",
-    "`https://claude.ai/code/session_`",
-];
+/// The new line of the rules pages for the PR text, whole.
+const PR_LINE: &str = concat!(
+    "   - The PR text has no link to a chat transcript of an AI tool. ",
+    "A Claude link of this type starts with ",
+    "`https://claude.ai/code/session_`.",
+);
 
-/// The words of the new line for a commit message.
-const COMMIT_WORDS: [&str; 4] = [
-    "commit message",
-    "no link",
-    "chat transcript",
-    "no line `Claude-Session:`",
-];
+/// The new line of the rules pages for a commit message, whole.
+const COMMIT_LINE: &str = concat!(
+    "   - A commit message has no link to a chat transcript ",
+    "and no line `Claude-Session:`.",
+);
 
-/// The date of the decision about these links.
-const LINK_DATE: &str = "25 November 2026";
+/// The line of the safety rules with the rule, whole.
+const RULE_LINE: &str = concat!(
+    "- No PR text and no commit message has a link to an AI chat transcript. ",
+    "This is for each AI, also for an AI in a chat that writes a PR by hand. ",
+    "No commit message has a line `Claude-Session:`.",
+);
 
-/// Each sentence of a line has 20 words at the maximum.
-fn short_sentences(name: &str, line: &str) {
-    for sentence in line.split(". ") {
-        let count = sentence.split_whitespace().count();
-        assert!(count <= 20, "{name}: {count} words: {sentence}");
-    }
-}
+/// The line of the safety rules with the cause and the date, whole.
+const CAUSE_LINE: &str = concat!(
+    "- The cause: a person who reads the PR cannot open a chat transcript ",
+    "of the owner. The person made this decision on 25 November 2026.",
+);
 
-/// The line of rule `number` of a page that has each of `words`. It is a
-/// line of its own, not the first line of the rule. It gives the line
-/// with no list mark.
-fn rule_line(rel: &str, number: usize, words: &[&str]) -> String {
+/// Checks that rule `number` of a page has the line `want`, whole.
+fn rule_has(rel: &str, number: usize, want: &str) {
     let page = text(rel);
     let head = format!("{number}. ");
     let next = format!("{}. ", number + 1);
     let from = page.lines().skip_while(|l| !l.starts_with(&head));
     let mut rule = from.skip(1).take_while(|l| !l.starts_with(&next));
-    let found = rule.find(|l| words.iter().all(|w| l.contains(w)));
-    let found = found.unwrap_or_else(|| panic!("{rel} rule {number}: {words:?}"));
-    let line = found.trim_start().trim_start_matches("- ");
-    short_sentences(rel, line);
-    line.to_owned()
+    let found = rule.any(|l| l == want);
+    assert!(found, "{rel} rule {number}: {want}");
 }
 
 #[test]
 fn rule_8_of_the_writer_refuses_a_chat_link_in_the_pr_text() {
-    rule_line("roles/writer.md", 8, &PR_WORDS);
+    rule_has("roles/writer.md", 8, PR_LINE);
 }
 
 #[test]
 fn rule_17_of_the_planner_has_the_same_line_as_the_writer() {
-    let planner = rule_line("roles/planner.md", 17, &PR_WORDS);
-    let writer = rule_line("roles/writer.md", 8, &PR_WORDS);
-    assert_eq!(planner, writer);
+    rule_has("roles/planner.md", 17, PR_LINE);
 }
 
 #[test]
 fn rule_4_of_the_builder_refuses_a_chat_link_in_a_commit_message() {
-    rule_line("roles/builder.md", 4, &COMMIT_WORDS);
+    rule_has("roles/builder.md", 4, COMMIT_LINE);
 }
 
 #[test]
 fn rule_7_of_the_simplifier_refuses_a_chat_link_in_a_commit_message() {
-    rule_line("roles/simplifier.md", 7, &COMMIT_WORDS);
+    rule_has("roles/simplifier.md", 7, COMMIT_LINE);
 }
 
 #[test]
 fn rule_4_of_the_checker_refuses_a_chat_link_in_a_commit_message() {
-    rule_line("roles/checker.md", 4, &COMMIT_WORDS);
-}
-
-/// The first list line of the safety rules with each of `words`.
-fn link_rule(words: &[&str]) -> String {
-    let rules = section("AGENTS.md", "Safety rules");
-    let mut lines = rules.lines().filter(|l| l.starts_with("- "));
-    let found = lines.find(|l| words.iter().all(|w| l.contains(w)));
-    let found = found.unwrap_or_else(|| panic!("no line with {words:?}"));
-    short_sentences("AGENTS.md", found.trim_start_matches("- "));
-    found.to_owned()
+    rule_has("roles/checker.md", 4, COMMIT_LINE);
 }
 
 #[test]
 fn the_safety_rules_have_the_rule_and_the_cause_with_the_date() {
-    let rule = link_rule(&[
-        "chat transcript",
-        "PR text",
-        "commit message",
-        "each AI",
-        "by hand",
-    ]);
-    let cause = link_rule(&["chat transcript", "cause", LINK_DATE]);
-    assert_ne!(rule, cause);
+    let rules = section("AGENTS.md", "Safety rules");
+    for want in [RULE_LINE, CAUSE_LINE] {
+        let found = rules.lines().any(|l| l == want);
+        assert!(found, "AGENTS.md: {want}");
+    }
 }
