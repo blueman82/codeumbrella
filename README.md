@@ -69,7 +69,7 @@ In a chat, these rules apply:
 
 - After a run is `Done`, the chat starts the next task. It starts 3 tasks by itself at the maximum. Then it shows you each task that waits.
 - A run can stop at a plan step with no paper to correct, after new commits. The chat then starts that task again, one time only. It writes the cause as a new task at the end of the queue.
-- For a known cause only, the chat starts `resume` with no question. A worker could not reach its server, with `Can't reach the API server` or `ENOTFOUND`. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
+- For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
 - The chat first waits until the server answers, or until the GitHub checks end. A bad check goes to you. A second stop of the same step with the same cause comes to you. The chat tells you each such `resume` in one line, at the next question.
 - Each other stop comes to you.
 
@@ -136,7 +136,7 @@ The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
 | `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. The status becomes Stopped. Run it with no sandbox, and only when you say stop. |
-| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. A `known cause` is the exception. |
+| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. |
 
 Three stops have their own cause:
 

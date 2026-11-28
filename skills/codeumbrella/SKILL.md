@@ -88,7 +88,7 @@ The output has one fact on each line: `Run:`, `Status:`, `Note:` and more. A run
 - At `look_at_tests`, the result before can start with `Not complete:`. Then tell the person that no worker ran that check on the paper tests. Offer to run that check before the person answers.
 - After a no, at the next `look_at_tests`, read the part `Points of the no` at the top of `spec.md`. Tell the person each point. Thus the person sees that each point of the no is there.
 - Status `Waiting` at the step `approval`: give the person the PR link from the note. Then get a yes or a no from the person.
-- At `approval`, tell the person that a new master can bring the PR question a second time.
+- At `approval`, tell the person that the PR question can come a second time after a new master.
 - At the question `approval`, read `.codeumbrella/runs/<run id>/papers/pr/title.txt` and `body.md` of the same paper. Show the person the title from `title.txt`. Show each `[ ]` line of the checklist in `body.md`, with its cause. If no line has `[ ]`, tell the person that.
 - At the question `approval`, read the part `## For the person` of `body.md` of the paper `pr`. Show the person each line of that part before the person answers. No worker did that work.
 - At the question `approval`, read the `look_at_tests` lines of `log.jsonl` that start with `No tests question.`. Each such line names a paper test that changed with no tests question. Tell the person each such test change in one line.
@@ -105,7 +105,7 @@ The output has one fact on each line: `Run:`, `Status:`, `Note:` and more. A run
 - After a yes, run `codeumbrella answer <run id> <step> yes`.
 - After a no, run `codeumbrella answer <run id> <step> no "<what the person said>"`.
 - If the command says that a different command works on the run, do not send the answer again. Run `codeumbrella status` and tell the person.
-- Status `Stopped`: show the note to the person. The exceptions are the rules in "A stop with a rule". After the person corrects the cause, run `codeumbrella resume <run id>` only after the person says yes.
+- Status `Stopped`: show the note to the person. This is not for the stops of "A stop with a rule". After the person corrects the cause, run `codeumbrella resume <run id>` only after the person says yes.
 - If the note says that a paper is not as its writer left it, `resume` does not help. A person must put the paper back first, or start a new run.
 - If the step `open_pr` stopped the run after a bad `find_pr`, read the note. A paper `pr` with a link is refused, so only the files of the paper go to GitHub. Show this to the person.
 - If the step `no_locked_files` stopped the run, the work changes `.github`, `.claude` or `.codeumbrella`. Show this to the person. Do not go around it.
@@ -144,14 +144,14 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 A plan step is `plan`, `correct_plan`, `correct_plan_2` or `correct_plan_3`. A run can stop at a plan step with `no paper to correct` in the note.
 
 - The rule counts only if the run branch has commits after `mark`. In the work copy of the run, run `git -c core.fsmonitor=false -c core.hooksPath=/dev/null rev-list --count refs/codeumbrella/before..HEAD`. A number of 1 or more means such commits.
-- For a stop with no paper to correct, copy the `task.txt` of the run back into `.codeumbrella/queue/`, with the file name of before. Then start it with `run --next`, as a new run from master. This start counts as one of the 3 tasks.
+- For a stop with no paper to correct, copy the `task.txt` of the run back into `.codeumbrella/queue/`. Give it the file name of before. Then start it with `run --next`, as a new run from master. This start counts as one of the 3 tasks.
 - Also write the cause of the stop as a new task file at the end of the queue. The file has a title, `Purpose:`, `Cause:`, `Example:`, `Files:` and `Test command:`.
 - At a count of 3, put the two files into the queue and start nothing.
 - A task gets this rule for no paper to correct one time only. A second such stop goes to the person. Look in the run folders for a different run with the same `task.txt` and the same stop.
 - The stop goes to the person if the run has no `task.txt`. It also goes to the person if you do not know the file name of before.
 - If a different file is first in the queue, start nothing and tell the person.
 - Each other stop goes to the person. Run `resume` only after a yes of the person.
-- Tell the person each action of a rule in one line, at the next question. If a PR of the stopped run is open, that line names it.
+- Tell the person each thing that you did by a rule in one line, at the next question. If a PR of the stopped run is open, that line names it.
 
 When the status is `Done` or `Stopped`, read `log.jsonl`. Give the person a short table: the time of each step, the slowest step, the number of repair tries, and the answers of the person.
 
