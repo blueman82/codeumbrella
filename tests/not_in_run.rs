@@ -156,7 +156,7 @@ const AFTER: &[&str] = &[
     "If the command says that a different command works on the run, do not send the answer again.",
     "Run `codeumbrella status` and tell the person.",
     "Status `Stopped`: show the note to the person.",
-    "The one exception is the rule in \"A stop with a rule\".",
+    "The exceptions are the rules in \"A stop with a rule\".",
     "After the person corrects the cause, run `codeumbrella resume <run id>` only after the person says yes.",
     "If the note says that a paper is not as its writer left it, `resume` does not help.",
     "A person must put the paper back first, or start a new run.",
