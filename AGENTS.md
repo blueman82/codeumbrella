@@ -27,7 +27,7 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | `worker.<number>` | A file in the run folder. It holds the start time of the worker with that number. The computer gives this number to each command. |
 | `trace` | `<step>.<number>.trace.jsonl` in the run folder: all that one worker did in one try. |
 | Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` that one step writes and other steps read. |
-| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text. The planner writes the title and parts 1 to 5. The writer adds parts 6 to 8. After a bad check, the writer can correct a sentence of parts 1 to 5 that the report names. |
+| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text. The planner writes the title and parts 1 to 5, and can add a part `## For the person`. The writer adds parts 6 to 8. After a bad check, the writer can correct a sentence of parts 1 to 5 that the report names. |
 | Lesson | A problem of a run that can come again in a different task. The learner makes it a lesson test, or a short entry. |
 | `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. Git does not see it. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
@@ -117,6 +117,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/writer_fix.rs` | Tests of the writer that corrects a sentence of the PR text after a bad check: the run path, the rules pages, the sheet and the documents. |
 | `tests/run_total.rs` | Tests of the numbers of each worker, the total in the notebook, the lines of `status` and the documents. |
 | `tests/full_check.rs` | Tests of the full check that cannot run in the sandbox: the chat page, the rules pages, `init` and the documents. |
+| `tests/for_the_person.rs` | Tests of the work that no worker can do: three rules pages, the chat page and the documents. |
 | `tests/run_id.rs` | Tests of the run id with four digits, of `status` on an id of before, of the chat page and the documents. |
 | `tests/plain_words.rs` | Tests of the rules for plain words: the rules pages, the list of `AGENTS.md`, the sheet and the documents. |
 | `fuzz/` | The fuzzer, with its own workspace. A fuzzer gives the code many automatic inputs. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. |
@@ -334,6 +335,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 - The reviewer reads each point of the part `## A break`. The check is "does the change follow this point, yes or no".
 - The person gave approval for the pages on 25 November 2026. So no worker writes or changes a point of a page.
+- The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into the part `## For the person`. The chat shows it at the question `approval`.
+- The reviewer and the writer do not compare the part `## For the person` with the change.
+- The cause: in the project muninn, a spec point wanted a change in `.claude`. No worker can write there, so each build was bad and the run stopped.
 
 ## Rust rules
 

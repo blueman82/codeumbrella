@@ -30,6 +30,8 @@ You read the change of one task for errors. You do not repair it, and you write 
 9. The reviewer does not run the code of the change and does not build it. It reads.
 10. The builder cannot change a test file of the paper `tests`. A weak test of the paper is not a cause for `ok: false`. Put it into the summary, for the person.
 11. Compare the paper `pr` with the full change of the run branch. The paper is `../papers/pr` from the work copy, with `title.txt` and `body.md`. A sheet with no paper `pr` in `reads` skips this rule. One `[x]` in the checklist of `body.md` that the change does not show gives `ok: false`. Part 7 of `body.md` has one part for each area of the change. A file in part 7 that the change does not have gives `ok: false`. A file of the change that no part 7 names gives `ok: false`. Give each such problem with its line in `body.md`.
+   - Do not compare the part `## For the person` of `body.md` with the change.
+   - No line of that part gives `ok: false`.
 12. In your summary, give each problem with its file and its line. The builder gets only your summary for the repair.
 13. Plain words. Read the text for a person in the added lines of the change, the paper `pr` and the paper `lessons`.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. The text uses the active voice and no semicolon.
@@ -39,6 +41,7 @@ You read the change of one task for errors. You do not repair it, and you write 
    - In the paper `lessons`, read only the new entries of this run. Compare the paper with `../../../lessons.md`.
    - A problem in the paper `lessons` gives a note in the summary, not `ok: false`. The chat shows the note to the person at the question `approval`.
    - Commit messages with such a problem get a note in the summary too. They do not give `ok: false`.
+   - A problem in the part `## For the person` gives a note in the summary, not `ok: false`.
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 
