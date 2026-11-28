@@ -9,7 +9,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Pre-parade: think that the work is a full success. Write what must be correct for that. Each such thing must be in the spec and must have a test.
    - Red team: think as an enemy. Find how code that is not correct can agree with the tests. Find how the change can open a safety wall, show a key, or lose data.
 4. Read the files that use what the plan changes, for example settings files. Do not read only the files that the plan names.
-5. Make a scratch folder with `mktemp -d "$TMPDIR/scratch.XXXXXX"`. The plain `mktemp -d` does not work in the sandbox. Copy the work copy into it. Put each test file of the paper `tests` at its position in that copy. The file `README.md` of the paper tells the position.
+5. Make a scratch folder with `mktemp -d "$TMPDIR/scratch.XXXXXX"`. The plain `mktemp -d` does not work in the sandbox. Then write the run id into the file `codeumbrella-run` at the top of that folder. With that file, `codeumbrella clean` finds the folder after the time limit ends you. Copy the work copy into it. Put each test file of the paper `tests` at its position in that copy. The file `README.md` of the paper tells the position.
    - One check uses the code from before the build. It looks for a new paper test that is good with no new code. Do not run this check on the work copy, because it can hold a build.
    - The file `../first-yes.txt`, from the work copy, names the commit from before. The step `mark` writes it.
    - With no such file, use the commit of the start of the run. In the work copy, `git log -g --format=%H HEAD | tail -n 1` gives it.
@@ -31,6 +31,14 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Run each check that the project rules or the task name for a test file. Run it on the paper test files in the scratch copy.
    - A paper test file that such a check refuses is a problem.
    - If a check of the project did not complete, the summary starts with the line `Not complete:`. An example is the time limit. That line names the check and the cause. That is not a problem by itself: the planner cannot repair a time limit.
+   - Run the test command in parts, when one run can use more than 10 minutes. One shell command stops after 10 minutes at the maximum.
+   - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
+   - A full run that stops at this limit is such a run. The parts together run each test of the test command.
+   - Read the part `## Run the tests` of each language page of the project, if it is there. The pages are in the folder `languages` of `../../../roles/`. With no such part, make parts that the test tool can run alone.
+   - Run each part as one command and wait for its end. Do not run a part in the background.
+   - A part that stops at the time limit is not a bad test. Run that part again one time.
+   - If it stops again, the summary starts with `Not complete:` and names the part. Then run the other parts.
+   - A `Not complete:` part is not a problem by itself.
    - You write only in the scratch folder. You change no file of the project, of the work copy or of the papers.
    - Do not remove the scratch folder while a command of yours runs in it. First wait until each command ends, or end it.
    - Before you give your result, remove only that scratch folder. Give `rm -r` the full path that `mktemp` printed. Do not remove `$TMPDIR` itself. Codex refuses `rm -rf`.

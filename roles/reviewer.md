@@ -33,6 +33,13 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Do not compare the part `## For the person` of `body.md` with the change.
    - No line of that part gives `ok: false`.
 12. In your summary, give each problem with its file and its line. The builder gets only your summary for the repair.
+   - If a sandbox or disk error stops your commands, start your summary with `No check:` and name the error.
+   - Examples are a full disk and a shell that does not start.
+   - A sandbox that blocks only one test or one example is no such error.
+   - A package or a tool that is not on the computer is no such error.
+   - Then give `ok: false`, and do not say that the code is bad.
+   - Do not use `No check:` if you found a problem in the change.
+   - Give this `ok: false` also if no other rule of this page gives a cause for it.
 13. Plain words. Read the text for a person in the added lines of the change, the paper `pr` and the paper `lessons`.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. The text uses the active voice and no semicolon.
    - `AGENTS.md` of the project can have a list of refused words. A word of that list out of code marks is a problem. A word in code marks is not refused. A project with no such list gets only these limits.
