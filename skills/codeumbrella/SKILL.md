@@ -90,6 +90,7 @@ The output has one fact on each line: `Run:`, `Status:`, `Note:` and more. A run
 - Status `Waiting` at the step `approval`: give the person the PR link from the note. Then get a yes or a no from the person.
 - At `approval`, tell the person that a new master can bring the PR question a second time.
 - At the question `approval`, read `.codeumbrella/runs/<run id>/papers/pr/title.txt` and `body.md` of the same paper. Show the person the title from `title.txt`. Show each `[ ]` line of the checklist in `body.md`, with its cause. If no line has `[ ]`, tell the person that.
+- At the question `approval`, read the part `## For the person` of `body.md` of the paper `pr`. Show the person each line of that part before the person answers. No worker did that work.
 - At the question `approval`, read the `look_at_tests` lines of `log.jsonl` that start with `No tests question.`. Each such line names a paper test that changed with no tests question. Tell the person each such test change in one line.
 - At the question `approval`, read the lines of `check_use` in `log.jsonl` of the run. Tell the person each `Not run:` line before the person answers. Such an example did not run in the sandbox.
 - A line of `log.jsonl` can have `No check:`. At the next question or stop, tell the person its error.
@@ -109,6 +110,19 @@ The output has one fact on each line: `Run:`, `Status:`, `Note:` and more. A run
 - If the step `open_pr` stopped the run after a bad `find_pr`, read the note. A paper `pr` with a link is refused, so only the files of the paper go to GitHub. Show this to the person.
 - If the step `no_locked_files` stopped the run, the work changes `.github`, `.claude` or `.codeumbrella`. Show this to the person. Do not go around it.
 - Status `Done`: tell the person that the merge of the PR is complete. Tell the person to run `git pull`. The workers wrote in a copy, so the project branch did not change. The step `clean_up` removed the copies `work` and `clean`. The record stays: `state.json`, `log.jsonl` and the papers.
+
+## Clean up
+
+The command `codeumbrella clean` removes the copies `work` and `clean` of ended runs, and the marked temp folders of their workers.
+
+- After status `Done`, run `codeumbrella clean <run id>`.
+- After status `Stopped`, run it only when the person says that the run ends.
+- Tell the person the freed space in one line, from the line `Freed:`.
+- A cleaned run cannot continue with `resume`.
+- Run `codeumbrella clean` with no run id only when the person tells you to.
+- If `run` gives the error for free space, tell the person that error. The limit is 10 GB, and `--min-free-gb <number>` sets a different one.
+- Then offer to run `codeumbrella clean`.
+- Run `clean` with no sandbox if your sandbox stops it.
 
 ## The log and the `trace` files
 
