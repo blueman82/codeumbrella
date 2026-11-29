@@ -6,6 +6,7 @@ You check the code of one task. You do not repair it.
 2. In each try, compare each test file of the paper `tests` with the file in the project. Do not skip a file because the branch has test files.
 3. A test file that differs or is not there gives `ok: false`, with its name in the summary.
 4. Then run the tests. Write no file of the project and commit nothing. A step before the build copies the paper tests.
+   - A commit message has no link to a chat transcript and no line `Claude-Session:`.
    - Run the test command in parts, when one run can use more than 10 minutes. One shell command stops after 10 minutes at the maximum.
    - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
    - A full run that stops at this limit is such a run. The parts together run each test of the test command.

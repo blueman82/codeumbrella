@@ -1087,3 +1087,78 @@ fn the_chat_shows_the_title_and_each_open_item_at_approval() {
     assert!(item.contains("approval"), "{item}");
     assert!(item.contains("[ ]"), "{item}");
 }
+
+// ---------------------------------------------------------------------
+// No link to a chat transcript
+// ---------------------------------------------------------------------
+
+/// The new line of the rules pages for the PR text, whole.
+const PR_LINE: &str = concat!(
+    "   - The PR text has no link to a chat transcript of an AI tool. ",
+    "A Claude link of this type starts with ",
+    "`https://claude.ai/code/session_`.",
+);
+
+/// The new line of the rules pages for a commit message, whole.
+const COMMIT_LINE: &str = concat!(
+    "   - A commit message has no link to a chat transcript ",
+    "and no line `Claude-Session:`.",
+);
+
+/// The line of the safety rules with the rule, whole.
+const RULE_LINE: &str = concat!(
+    "- No PR text and no commit message has a link to an AI chat transcript. ",
+    "This is for each AI, also for an AI in a chat that writes a PR by hand. ",
+    "No commit message has a line `Claude-Session:`.",
+);
+
+/// The line of the safety rules with the cause and the date, whole.
+const CAUSE_LINE: &str = concat!(
+    "- The cause: a person who reads the PR cannot open a chat transcript ",
+    "of the owner. The person made this decision on 25 November 2026.",
+);
+
+/// Checks that rule `number` of a page has the line `want`, whole.
+fn rule_has(rel: &str, number: usize, want: &str) {
+    let page = text(rel);
+    let head = format!("{number}. ");
+    let next = format!("{}. ", number + 1);
+    let from = page.lines().skip_while(|l| !l.starts_with(&head));
+    let mut rule = from.skip(1).take_while(|l| !l.starts_with(&next));
+    let found = rule.any(|l| l == want);
+    assert!(found, "{rel} rule {number}: {want}");
+}
+
+#[test]
+fn rule_8_of_the_writer_refuses_a_chat_link_in_the_pr_text() {
+    rule_has("roles/writer.md", 8, PR_LINE);
+}
+
+#[test]
+fn rule_17_of_the_planner_has_the_same_line_as_the_writer() {
+    rule_has("roles/planner.md", 17, PR_LINE);
+}
+
+#[test]
+fn rule_4_of_the_builder_refuses_a_chat_link_in_a_commit_message() {
+    rule_has("roles/builder.md", 4, COMMIT_LINE);
+}
+
+#[test]
+fn rule_7_of_the_simplifier_refuses_a_chat_link_in_a_commit_message() {
+    rule_has("roles/simplifier.md", 7, COMMIT_LINE);
+}
+
+#[test]
+fn rule_4_of_the_checker_refuses_a_chat_link_in_a_commit_message() {
+    rule_has("roles/checker.md", 4, COMMIT_LINE);
+}
+
+#[test]
+fn the_safety_rules_have_the_rule_and_the_cause_with_the_date() {
+    let rules = section("AGENTS.md", "Safety rules");
+    for want in [RULE_LINE, CAUSE_LINE] {
+        let found = rules.lines().any(|l| l == want);
+        assert!(found, "AGENTS.md: {want}");
+    }
+}

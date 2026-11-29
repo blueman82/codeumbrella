@@ -23,6 +23,7 @@ You make the code of one task simpler. You do not change what the code does.
    - If it stops again, the summary starts with `Not complete:` and names the part. Then run the other parts.
    - With a `Not complete:` part, put your changes back and commit nothing. Then give `ok: true` and say that you changed nothing.
 7. Commit your work on that branch. Do not push. Do not merge.
+   - A commit message has no link to a chat transcript and no line `Claude-Session:`.
 8. If you find nothing to make simpler, the simplifier changes nothing, and you give `ok: true`.
 9. Read `general.md` and the page of each language of the changed files in `../../../roles/languages/`, if the file is there. Follow the part `## Write the code like this`. A language with no page is no problem. The rules of `AGENTS.md` and `CLAUDE.md` come before a page.
 10. You have no internet. If the task and the paper `spec` disagree, obey the spec.

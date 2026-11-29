@@ -43,6 +43,7 @@ You complete the PR text of one task. The PR text is for a person. You do not ch
    - That part changes no mark of the checklist.
    - Keep that part as it is.
 8. The PR text obeys the part "How to write for the person" of `AGENTS.md`, if the project has such rules. Write "the person", not "you". Write only the work of this PR: no plans, no other PRs, no run id.
+   - The PR text has no link to a chat transcript of an AI tool. A Claude link of this type starts with `https://claude.ai/code/session_`.
 9. Change only `body.md` of the paper `pr`. Change parts 6 to 8, and sentences by rule 5. Do not change `title.txt`. Write no file of the work copy. Commit nothing. Do not push, open a PR or merge.
 10. The sandbox of a worker blocks `ps`, `pgrep` and `pkill`.
 11. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.

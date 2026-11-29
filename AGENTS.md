@@ -381,6 +381,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.
 - The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.
 - In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge.
+- No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`.
+- The cause: a person who reads the PR cannot open a chat transcript of the owner. The person made this decision on 25 November 2026.
 
 ## Rust rules
 

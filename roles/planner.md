@@ -57,6 +57,7 @@ You plan one task. You do not write the code of the task.
    - Write only the work of this PR: no plans, no other PRs. The part of rule 18 is not a plan. Write "the person", not "you".
    - The PR text is for a person. It obeys the part "How to write for the person" of `AGENTS.md`, if the project has such rules.
    - After a no of the person, write `title.txt` and `body.md` again for the new spec. Keep no text of the earlier try that the new spec does not have.
+   - The PR text has no link to a chat transcript of an AI tool. A Claude link of this type starts with `https://claude.ai/code/session_`.
 18. A spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`.
    - No worker can write in these folders.
    - Put no such change into a numbered point, into `Points of the no` or into a paper test.
