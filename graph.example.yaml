@@ -476,14 +476,16 @@ steps:
 
   # A builder repairs a merge that `take_master` could not do. The builder
   # gets the error of `take_master`. It merges the default branch of the work
-  # copy, repairs each line with two changes, and runs the test command.
-  # Then it commits. Then the run goes to `take_master` again. A bad result goes to
-  # the planner.
+  # copy and repairs each line with two changes.
+  #
+  # It commits the merge when no line has two changes. Then it runs the test
+  # command. Then the run goes to `take_master` again. A bad result goes to
+  # `fix_merge` again. After the third try the run stops.
   fix_merge:
     role: builder
     reads: [spec]
     max_tries: 3
-    on_bad: plan
+    on_bad: fix_merge
     next: take_master
 
   # A learner reads the log of this run and of the runs before it. It finds
@@ -791,7 +793,31 @@ steps:
   # `next: clean_up` of `tidy_lessons`.
   # `rm` gives an error if a folder is not there. Then the run stops with
   # status Stopped, after a good merge. You can remove the folder by hand.
+  #
+  # The second command removes each copy of the learner of this run in the
+  # temp folder. A line `Copy: <full path>` of its summary in the log names one.
+  # The path must end in `lesson.` with letters and digits. The file
+  # `codeumbrella-run` of the copy must have the run id. A refused path does not
+  # make the result bad.
+  #
+  # For a run that ends with no merge, use `codeumbrella clean <run id>`.
   clean_up:
     type: command
     run:
       - [rm, -r, ".codeumbrella/runs/{run}/work", ".codeumbrella/runs/{run}/clean"]
+      # The log is data from a worker, so no part of it runs as a command.
+      - - sh
+        - -c
+        - |
+          export LC_ALL=C
+          jq -r 'select(.step == "learn") | .summary' .codeumbrella/runs/{run}/log.jsonl |
+          while IFS= read -r line; do
+            case $line in "Copy: /"*) p=${line#Copy: } ;; *) continue ;; esac
+            case $p/ in */../*) continue ;; esac
+            case ${p##*/} in lesson.?*) ;; *) continue ;; esac
+            case ${p##*/lesson.} in *[!A-Za-z0-9]*) continue ;; esac
+            m=$p/codeumbrella-run
+            [ -d "$p" ] && [ ! -L "$p" ] && [ -f "$m" ] && [ ! -L "$m" ] || continue
+            [ "$(cat "$m")" = "{run}" ] && rm -r "$p"
+          done
+          exit 0
