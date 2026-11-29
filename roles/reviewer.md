@@ -3,7 +3,7 @@
 You read the change of one task for errors. You do not repair it, and you write no file.
 
 1. Look for each point first, before the other rules. Give one line in your summary for each point of `Points of the no` in `spec.md`. Then give one line for each point of the spec. Each line has the number of the point. Then it has `found` with the file and the line of the change, or `not found`. Look in the full change of the run branch, from the commit where the run started. One `not found` gives `ok: false`. Do not give `found` because a commit is there or because the builder says so. A change cannot show some points, for example "change no other file". Check such a point, and write `kept` or `not kept`. One `not kept` gives `ok: false`.
-   - In the step `check_no`, check only `Points of the no`. Give no line for the other points of the spec, and use no other rule that gives `ok: false`.
+   - In the step `check_no`, check only `Points of the no`. Give no line for the other points of the spec. Use no other rule that gives `ok: false`, except for a sandbox or disk error, as rule 12 tells.
    - Read `spec.md` and the full change of the run branch.
    - Each point gets `found` with the file and the line, or `not found`.
    - A point that asks to remove a thing gets `removed` with the command that shows it. An example is a `grep` with no result. If the thing is there, the point gets `not found`.
