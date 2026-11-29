@@ -344,7 +344,8 @@ fn a_good_build_with_a_short_part_does_not_go_to_the_plan() {
     let all = to_approval(&Sim::default());
     let at = all.iter().position(|s| s == "build");
     let at = at.expect("no build");
-    assert_eq!(all[at + 1], "simplify", "{all:?}");
+    assert_eq!(all[at + 1], "look_for_no", "{all:?}");
+    assert_eq!(all[at + 2], "simplify", "{all:?}");
     let plans = all.iter().filter(|s| *s == "plan").count();
     assert_eq!(plans, 1, "{all:?}");
 }

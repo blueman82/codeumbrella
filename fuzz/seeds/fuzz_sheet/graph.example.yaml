@@ -348,18 +348,55 @@ steps:
   # a proof for each point of the no.
   # A build with only `Not complete:` test parts and no bad test is good.
   # It does not go to `plan`, and the checkers run the tests after it.
+  # The step `check_no` goes back here too, so `max_tries` is 6: 3 builds from
+  # the plan and 3 from `check_no`.
   build:
     role: builder
     reads: [spec]
+    max_tries: 6
     on_bad: plan
+    next: look_for_no
+
+  # No AI. This step looks in the log of the run for a no of yours, at
+  # `look_at_tests` or at `approval`. With no such line, the run goes to
+  # `simplify`. After a no, the result is bad and the run goes to `check_no`.
+  # That is the usual path, not an error.
+  #
+  # A log that the step cannot read also gives a bad result. The step uses
+  # `jq`.
+  #
+  # To remove the new check, set `next` of `build` to `simplify`. Then remove
+  # this step and `check_no`.
+  look_for_no:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          r=.codeumbrella/runs/{run}
+          n=$(jq -r 'select(.ok == false and (.step == "look_at_tests" or .step == "approval")) | .step' "$r/log.jsonl") || exit 1
+          [ -z "$n" ] || { echo "not an error: after a no, check_no comes next" >&2; exit 1; }
+    on_bad: check_no
+    next: simplify
+
+  # After a no, a reviewer checks only the part `Points of the no` of the spec
+  # against the change of the run branch. One point that is `not found` gives a
+  # bad result. The run then goes back to `build` with the list of the points.
+  # `max_tries` counts each check of the run, also a good one. After the third
+  # bad result, `build` works one more time. Then the run stops here.
+  check_no:
+    role: reviewer
+    reads: [spec]
+    max_tries: 3
+    on_bad: build
     next: simplify
 
   # A simplifier makes the new code simpler, and does not change what it does.
   # It changes no test file. This is for new runs.
   # A run reads the sheet at each command, so do not change the sheet
   # while a run is active.
-  # For a faster run, remove this step. Then set `next` of `build` to
-  # `work_was_done`.
+  # For a faster run, remove this step. Then set `next` of `look_for_no` and
+  # of `check_no` to `work_was_done`.
   # The simplifier reads the language pages in `roles/languages/` for the
   # languages of the changed files.
   simplify:

@@ -59,6 +59,10 @@ copy_tests: copies the paper tests, commits (no AI)     │
   ▼                                                     │
 build: a bad result goes to plan, as a no does          │
   ▼                                                     │
+look_for_no: was there a no of yours? (no AI)           │
+  ├── yes ──► check_no: is each point of the no done?   │
+  │           no ──► build (check_no: 3 tries)          │
+  ▼ none, or after a good check_no                      │
 simplify: the simplifier makes the code simpler         │
   ▼                                                     │
 work_was_done: builder work? no ──► do_work             │
@@ -126,6 +130,8 @@ an error · a bad result with no path for it · a changed paper · a maximum
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for builder commits that no check saw, also after a bad build. It does this only while the run folder has no `new-work.bundle`.
 - The step `copy_tests` copies the paper tests into the work copy and commits them. Then it moves that git name to its commit. It has no AI.
 - A worker that runs again in a run gets the list of papers changed since its last run.
+- The step `look_for_no` comes after `build`. After a no of the person, its result is bad, and the run goes to `check_no`. The log shows this as bad, but it is not an error.
+- The step `check_no` is a reviewer that checks only the points of the no. One point `not found` sends the run back to `build`. After the third bad result, `build` works one more time, then the run stops.
 - The step `work_was_done` comes right after `simplify`. With no commit of `build` or `simplify` after `copy_tests` and no `new-work.bundle`, git gives an error. The run then goes to `do_work` and back to this check. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if a builder of the run committed work before. The checks come next.
 - A worker can write in `.git`, so `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.

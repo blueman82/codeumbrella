@@ -102,6 +102,8 @@ For `answer` and `resume`, use `nohup codeumbrella answer ... > .codeumbrella/ou
 - After a no, run `codeumbrella answer <run id> <step> no "<what the person said>"`.
 - If the command says that a different command works on the run, do not send the answer again. Run `codeumbrella status` and tell the person.
 - Status `Stopped`: show the note to the person. This is not for the stops of "A stop with a rule". After the person corrects the cause, run `codeumbrella resume <run id>` only after the person says yes.
+- Status `Stopped` at the step `check_no`: read the last `check_no` line of `log.jsonl`. Tell the person each point that is `not found` or `not kept`.
+- If that last `check_no` line is good, tell the person that the count of checks is full.
 - If the note says that a paper is not as its writer left it, `resume` does not help. A person must put the paper back first, or start a new run.
 - If the step `open_pr` stopped the run after a bad `find_pr`, read the note. A paper `pr` with a link is refused, so only the files of the paper go to GitHub. Show this to the person.
 - If the step `no_locked_files` stopped the run, the work changes `.github`, `.claude` or `.codeumbrella`. Show this to the person. Do not go around it.
