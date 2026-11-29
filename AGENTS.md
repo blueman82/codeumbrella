@@ -194,7 +194,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The supervisor opens the PR. Then the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
 - After a bad build or a bad repair, the tests question stays away only with these three facts. The planner changed only paper tests that the bad result names. The spec did not change, and the first attack was good and complete. The person sees that change at the PR question.
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
-- No worker can push, open a PR or merge. In a run, only the command steps `push`, `find_pr`, `open_pr` and `merge` can, with the set commands in the sheet. Before the first run, the chat can also push the branch of the links and open its PR. It does this only after a yes of the person. The chat does not merge that PR.
+- No worker can push, open a PR or merge. In a run, only four command steps can: `push`, `find_pr`, `open_pr` and `merge`. They use the set commands in the sheet. Before the first run, the chat can also push the branch of the links and open its PR. It does this only after a yes of the person. The chat does not merge that PR.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox, as each command step does. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write. So the diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. Each git call of the script also has `-c core.fsmonitor=false`. The script stops if the config of the work copy has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. A CI run on 21 November 2026 showed the cause. A computer with Git LFS has a filter in the settings of the computer, and the script stopped there.
 - The step `no_locked_files` stops the run if the work changes `.github`, `.claude` or `.codeumbrella`. A worker cannot write to these folders, but git can put such a file into a commit.
@@ -391,7 +391,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge.
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`.
 - The cause: a person who reads the PR cannot open a chat transcript of the owner. The person made this decision on 25 November 2026.
-- Before the first run of a project, the chat looks for copies of other files in `.github`, `.claude` and `.codeumbrella`.
+- Before the first run of a project, the chat looks for copies of other files. It looks in `.github`, `.claude` and `.codeumbrella`.
 - The chat offers a symbolic link only for a copy in `.claude` with a name that ends in `.md`.
 - A file that runs or sets permissions gets no link, and goes to the person.
 - The chat makes a link only after a yes, on a branch with a PR.
