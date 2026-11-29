@@ -212,7 +212,7 @@ const STOP_KEPT: &[&str] = &[
     "If a PR of the stopped run is open, that line names it.",
 ];
 
-/// The demands of today outside the parts above. Some come after the stop
+/// The demands of today that the parts above do not hold. Some come after the stop
 /// rule, and a new part can come between them.
 const REST: &[&str] = &[
     "You are the window between the person and that command.",
@@ -275,7 +275,7 @@ fn has_all(rel: &str, title: &str, sentences: &[&str]) {
     }
 }
 
-/// The chat page has each of these sentences, in any part.
+/// The chat page has each of these sentences, in one of its parts.
 fn page_has_all(sentences: &[&str]) {
     let page = flat(&text(SKILL));
     for one in sentences {
