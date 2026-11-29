@@ -27,7 +27,7 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | `worker.<number>` | A file in the run folder. It holds the start time of the worker with that number. The computer gives this number to each command. |
 | `trace` | `<step>.<number>.trace.jsonl` in the run folder: all that one worker did in one try. |
 | Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` that one step writes and other steps read. |
-| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text. The planner writes the title and parts 1 to 5. The writer adds parts 6 to 8. After a bad check, the writer can correct a sentence of parts 1 to 5 that the report names. |
+| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text. The planner writes the title and parts 1 to 5, and can add a part `## For the person`. The writer adds parts 6 to 8. After a bad check, the writer can correct a sentence of parts 1 to 5 that the report names. |
 | Lesson | A problem of a run that can come again in a different task. The learner makes it a lesson test, or a short entry. |
 | `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. Git does not see it. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
@@ -48,13 +48,15 @@ codeumbrella init                              # put the default sheet and rules
 codeumbrella init --update                     # replace changed factory files with the new defaults, keep a copy of each as `.before`
 codeumbrella run "<task>"                      # start a run with Claude workers
 codeumbrella run --next                        # start the first task of the queue `.codeumbrella/queue/`. An error if the queue is empty. It starts also while a different run is `Running` or `Waiting`
+codeumbrella clean [run-id]                    # remove `work`, `clean` and the marked temp folders of each Done or Stopped run, or of one
+codeumbrella --min-free-gb <number> run "<task>"  # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
 codeumbrella queue                             # show the tasks that wait: the file name, its `Files:` line and its `Purpose:` line
 codeumbrella --tool codex run "<task>"         # start a run with Codex workers. The run keeps this tool
 codeumbrella status [run-id]                   # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first (see Safety rules)
 codeumbrella status --wait <run-id>            # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
 codeumbrella stop <run-id>                     # end an active run: its command and its workers. Only after the person says stop
-codeumbrella resume <run-id>                   # try a stopped step again, with its count of tries at 0. Only after the person says yes
+codeumbrella resume <run-id>                   # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
 ```
 
 Run all four `cargo` commands before you say that work is complete.
@@ -78,7 +80,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `roles/writer.md` | The rules page of the writer. It adds parts 6 to 8 of the PR text and the checklist. |
 | `roles/writer.claude.json` | The Claude settings of the writer: the walls of the reviewer, and one write entry for the paper `pr`. |
 | `roles/writer.codex.txt` | The Codex settings of the writer: the reviewer file, and one write entry for the paper `pr`. |
-| `roles/languages/<language>.md` | The standards page of one language: Python, Go, JavaScript, TypeScript, Java, Rust. `general.md` has the general coding standards. Each page has 300 lines at the maximum and two parts: `## Write the code like this` and `## A break`. The builder, the reviewer and the simplifier read the pages. `init` copies them. |
+| `roles/languages/<language>.md` | The standards page of one language: Python, Go, JavaScript, TypeScript, Java, Rust. `general.md` has the general coding standards. Each page has 300 lines at the maximum and the parts `## Write the code like this` and `## A break`. Only `rust.md` also has the part `## Run the tests`. The builder, the reviewer and the simplifier read the pages, and `init` copies them. The checker and the attacker read only the part `## Run the tests`. |
 | `roles/<role>.claude.json` | The Claude permissions and the sandbox settings of each role. In this file, `{project}` is the full path of the project folder and `{run}` is the id of the run. |
 | `src/graph.rs` | Reads the sheet and finds its errors before a run. |
 | `src/engine.rs` | Does one step at a time, keeps the notebook, keeps the papers safe. |
@@ -99,6 +101,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/walls.rs` | Tests of the safety settings and the safety checks. Each one becomes bad if a wall goes. |
 | `tests/step_tools.rs` | Tests of `tool`, `model` and `effort`, with a simulated `claude` and `codex`. |
 | `tests/attacker.rs` | Tests of the plan attacker: its step, its files, its settings and its rules page. |
+| `tests/attacker_words.rs` | Tests of the plain words check of the attacker and of its documents. |
 | `tests/scratch_folder.rs` | Tests of the scratch folder of the attacker, its Codex entry and the documents. |
 | `tests/run_tool.rs` | Tests of the stop message and of the tool of the run. |
 | `tests/new_roles.rs` | Tests of the roles `reviewer`, `security` and `simplifier`, the new steps and the documents. |
@@ -106,6 +109,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/kill_repair.rs` | Tests of the repair after a kill. The last four use `ps` and `pkill`, and skip themselves in a sandbox. |
 | `tests/stop.rs` | Tests of `stop`, with a simulated `claude`. The last three use `ps` and `pkill`, and skip themselves in a sandbox. |
 | `tests/copy_tests.rs` | Tests of the step `copy_tests`, the list of changed papers, the checker page and the documents. |
+| `tests/copy_repairs.rs` | Tests of the run branch that keeps its commits, the merge that did not complete, the note and the lesson test rules. |
 | `tests/find_each_point.rs` | Tests of `mark`, `work_was_done`, the new rules lines and the repair that changes no file. |
 | `tests/check_no.rs` | Tests of the check of the points of the no: the steps `look_for_no` and `check_no`, the rules pages, the chat page and the documents. |
 | `tests/language_pages.rs` | Tests of the seven standards pages, `init`, three rules pages and the documents. |
@@ -114,12 +118,17 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/learner.rs` | Tests of the role `learner`: the steps `learn` and `save_lessons`, its files, its rules page and the documents. |
 | `tests/lessons_keep.rs` | Tests of the lessons that stay: the steps `copy`, `save_lessons` and `tidy_lessons`, the rules pages and the documents. |
 | `tests/clean_up.rs` | Tests of the step `clean_up`: the default sheet, runs with the built command and the documents. |
+| `tests/disk_space.rs` | Tests of the free space check, of `codeumbrella clean`, of the copy of the learner and of the documents. |
 | `tests/pr_text.rs` | Tests of the PR text: the paper `pr`, the role `writer` and the step `write_pr`. Also `find_pr` and `open_pr`, with a simulated `gh`. |
-| `tests/writer_fix.rs` | Tests of the writer that corrects a sentence of the PR text after a bad check: the run path, the rules pages, the sheet and the documents. |
+| `tests/writer_fix.rs` | Tests of the writer that corrects the PR text after a bad check: the run path, the rules pages, the sheet, the documents. |
+| `tests/not_in_run.rs` | Tests of the rule for work that is not in the run: the chat page, the README and `AGENTS.md`. |
 | `tests/run_total.rs` | Tests of the numbers of each worker, the total in the notebook, the lines of `status` and the documents. |
 | `tests/full_check.rs` | Tests of the full check that cannot run in the sandbox: the chat page, the rules pages, `init` and the documents. |
+| `tests/for_the_person.rs` | Tests of the work that no worker can do: three rules pages, the chat page and the documents. |
 | `tests/run_id.rs` | Tests of the run id with four digits, of `status` on an id of before, of the chat page and the documents. |
 | `tests/plain_words.rs` | Tests of the rules for plain words: the rules pages, the list of `AGENTS.md`, the sheet and the documents. |
+| `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
+| `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
 | `fuzz/` | The fuzzer, with its own workspace. A fuzzer gives the code many automatic inputs. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. |
 | `fuzz/deny.toml` | The package check of `fuzz/`. It also accepts the license NCSA, in `fuzz/` only. |
 | `fuzz/seeds/` | Good inputs for each target. The fuzzer starts from them. |
@@ -139,12 +148,19 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A `skip_if` line on a different type of step is an error. So is a command with no words.
 - The chat starts 3 tasks of the queue by itself at the maximum, one after the other. Then it waits for the person and tells each task that waits.
-- A run can stop at a plan step with no paper to correct, with commits after `mark`. Then the chat puts its `task.txt` back into the queue and starts it again, one time only. It writes the cause as a new task at the end of the queue.
+- A run can stop at a plan step with no paper to correct, with commits after `mark`. Then the chat puts its `task.txt` back into the queue and starts it again, one time only. It uses the rule for work that is not in the run for the cause.
+- The chat has one rule for work that the task does not name, or that no worker can do.
+- If a worker can do it, the chat writes it as a task at the end of a queue.
+- A cause in the factory goes into the queue of the factory project.
+- A cause in the project goes into the queue of the project.
+- Work that no worker can do goes to the person at `approval`.
+- The chat does it by hand after the merge, only on the word of the person.
+- At each tests question, the chat reads the spec for such work and tells the person.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
 - A step in a `fan` line has only `role`, `reads`, `tool`, `model` and `effort`. It writes no paper.
 - Only a worker step can have `tool`, `model` and `effort`. `tool` is `claude` or `codex`. With no line, the step uses the tool of the run.
 - The step gives `model` and `effort` to its tool. The role needs the settings file of that tool.
-- A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad.
+- A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
 - `next` is the step after a good result. `on_bad` is the step after a bad result.
 - A step that an `on_bad` line goes to must have `max_tries`.
 - A line that the supervisor does not know is an error.
@@ -154,9 +170,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `mark` has no AI. It comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
 - In its first time, `mark` also writes that commit into `first-yes.txt` in the run folder. It does this only if that file and the git name are not there.
 - The attacker runs the check "good before the code is written" on the commit in `first-yes.txt`. With no file, it uses the commit of the start of the run.
-- After an attack, a planner can have no paper to correct. It gives `ok: false` only with a cause that a person can act on. It names that cause in the first line of its summary.
+- After an attack, a planner can have no paper to correct. It gives `ok: false` only with a cause that a person can correct. It names that cause in the first line of its summary.
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for the commits of a builder that no check saw. It does this only while the run folder has no `new-work.bundle`.
 - The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
+- `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` and after `repair`, before `check`. The writer completes the PR text in the paper `pr`.
@@ -167,7 +184,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `work_was_done` comes right after `simplify`. It makes `new-work.bundle` in the run folder from the commits after `copy_tests`. Only the commits of `build` and `simplify` count.
 - With no new commit and no `new-work.bundle`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. The run then goes on to the checks.
-- `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`.
+- `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
 - `same_master` comes after `approval` and before `merge`. A branch with no newest master goes to `take_master`. The person then gets the PR question again.
 - `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.
 
@@ -175,7 +192,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 
 - The supervisor opens the PR. Then the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
 - After a bad build or a bad repair, the tests question stays away only with these three facts. The planner changed only paper tests that the bad result names. The spec did not change, and the first attack was good and complete. The person sees that change at the PR question.
-- The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. Each doubt or error brings the question.
+- The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - No worker can push, open a PR or merge. Only the command steps `push`, `find_pr`, `open_pr` and `merge` can, with the set commands in the sheet.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox, as each command step does. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write. So the diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. Each git call of the script also has `-c core.fsmonitor=false`. The script stops if the config of the work copy has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. A CI run on 21 November 2026 showed the cause. A computer with Git LFS has a filter in the settings of the computer, and the script stopped there.
@@ -210,6 +227,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `model` and `effort` have only letters, digits, `.`, `-` and `_`. Thus no quote or brace can get to the tool command.
 - `model` and `effort` cannot start with `-`. Thus the tool does not read them as an option.
 - A worker that ends with an error code gives no good result.
+- The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count.
+- The cause: on 27 November 2026 the disk of the Mac was full. After the result of a safety checker, `claude` wrote a `session_writes_lost` line. The run stopped and did not use the result.
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person.
 - A live test on 16 November 2026 showed the cause. With the project settings, a hook of the project ran in a worker, with no sandbox.
@@ -249,17 +268,19 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A live test on 17 November 2026 showed the cause. A Codex attacker gave 5 bad results for a small task, and the run stopped.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder.
 - Each role has one rules page.
-- The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. It adds `--tool codex` to `run` only. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. The chat runs `resume` only after the person says yes. It does not remove `lock`.
+- The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. It adds `--tool codex` to `run` only. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
+- The chat runs `resume` only after the person says yes. This rule is not for a `known cause`.
+- For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The checker writes no file. The builder in `repair` then copies the paper file again.
 - The step `copy_tests` copies the paper tests before the build that follows your yes, because the person approved the paper. The builder does not change such a file. A run of this project showed the cause. The builder worked against a test from before a correction of the planner.
 - A build after a bad `check_no` does not go through `copy_tests`.
-- The paper test always wins, also over a change or a removal from master. The person decided this for this project.
+- The paper test always wins, also when master changed or removed that test. The person decided this for this project.
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. The cause: a worker of a project can write that copy and the paper.
-- `copy_tests` refuses a link in the paper or on a target path, and a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. The cause is the same: a worker of a project must not reach a file of the person.
+- `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. The cause is the same: a worker of a project must not get to a file of the person.
 - The default check step is a fan of five checkers. `check_tests` runs the tests. `check_safety`, `check_review` and `check_security` read the change. They cannot write a file. `check_use` runs the examples of the spec as a user does. It writes only in a scratch folder in the temp folder.
 - The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
 - The reviewer and the `security` checker have the same settings as the safety checker. The simplifier has the same settings as the builder.
-- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them.
+- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. This rule is not for a `known cause`. The limit for the note does not cut them.
 - `answer` and `resume` with a `--tool` that is different from the tool of the run give an error. They give it before a step starts and before the answer is written. A notebook with no tool uses Claude, and `--tool` writes it. `status` changes the notebook only in the repair.
 - The safety checker also reads the files that use the changed lines, for example settings files. A run on 17 November 2026 showed the cause.
 - Four checkers work in the same copy. No checker writes a file of the project. `check_use` clones the run branch into its scratch folder.
@@ -276,7 +297,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The step `mark` keeps the commit of the yes for the tests. The step `work_was_done` gives a bad result with no commit after it and no `new-work.bundle`.
 - `work_was_done` is good with no new commit if `new-work.bundle` is in the run folder. A worker cannot write that file.
 - A run of this project showed the cause. A build with complete code stopped a run after a no.
-- The check cannot see why the run came back. A bad repair or `fix_merge` that goes to the plan gets the same path.
+- The check cannot see why the run came back. A bad repair that goes to the plan gets the same path.
 - `mark` and `work_was_done` run git in the work copy with no sandbox. The git calls in their shell text have `-c core.fsmonitor=false`. The diff of `work_was_done` does not have it.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a different run is active. The move of the queue file to the run folder gives the task to one command only. A command that gets no task ends with an error and removes its run folder. Cause: on 20 November 2026 four tasks waited in a queue, one at a time.
@@ -301,7 +322,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The Codex learner has no entry for the temp folder. A test on 19 November 2026 showed that the sandbox of the simplifier can write there.
 - The learner reads the log of this run and of each run after the line `Runs read to:`. Thus a stopped run also gives its lessons.
 - A lesson test must be bad on the commit from before the repair, and good on the branch. If not, the lesson becomes an entry. The person made this decision on 19 November 2026.
-- The learner keeps its copy in the temp folder and removes no file. The person cleans it up. On 19 November 2026 a removal of the attacker broke a check.
+- The learner keeps its copy in the temp folder and removes no file. After its step, `clean_up` or `codeumbrella clean` removes the copy. On 19 November 2026 a removal of the attacker broke a check.
 - A lesson cannot make a rule, a check, a test or a wall weaker. The person made this decision on 19 November 2026, because a log is data from a worker.
 - The safety checker reads the paper `lessons`. An entry that makes a wall weaker gives a bad result. This came from the decisions of 19 November 2026.
 - Only the steps `save_lessons` and `tidy_lessons` write `.codeumbrella/lessons.md`. The person made this decision on 19 November 2026.
@@ -309,7 +330,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The cause: a limit removed useful entries, and a copy could remove the entries of a second run.
 - `save_lessons` refuses a paper with a symbolic link or a second hard link. Thus only a file of the paper goes into the lessons file.
 - The builder does not change a lesson test. The file `tests.txt` of the paper `lessons` names each lesson test.
+- Each lesson test goes into a new file of its own. A file of the paper `tests` is not a lesson test, also if `tests.txt` names it.
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. On 19 November 2026 the run folders held 6.8 GB.
+- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. On 27 November 2026, 13 runs of this project filled the disk 3 times.
 - `open_pr` opens the PR with the title of `title.txt` and the text of `body.md` of the paper `pr`. It does not use `--fill`.
 - On 19 November 2026 a PR had the branch name as its title. Its text had only the commit lines.
 - After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR. Thus a PR has no text of an earlier try.
@@ -341,6 +364,32 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 - The reviewer reads each point of the part `## A break`. The check is "does the change follow this point, yes or no".
 - The person gave approval for the pages on 25 November 2026. So no worker writes or changes a point of a page.
+- A worker runs the test command in parts when one run can use more than 10 minutes. One shell command stops at that limit.
+- The cause: on 28 November 2026, 11 runs of this project worked at the same time. A build stopped at that limit.
+- A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
+- A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
+- No worker runs a test part in the background. One rules page is for Claude and Codex.
+- A checker that cannot run its commands starts its summary with `No check:` and names the error.
+- It does not say that the code is bad.
+- If each bad report of the checks starts with `No check:`, the planner changes no paper.
+- The planner then gives `ok: true`, and the run goes to the build and the checks again.
+- This uses a try of the plan, so an error that stays stops the run after the third try.
+- Each such result also uses a try of `repair`.
+- The cause: on 27 November 2026 each shell call of the checkers stopped with `ENOTSUP`.
+- The planner found no paper to correct, and the run stopped.
+- The attacker checks the comments and texts of the paper tests for the refused words and sentence limits.
+- Such a problem gives a bad result of the attacker. The step `correct_plan` corrects it before the tests question.
+- The attacker and the reviewer use one list of refused words. It stays in `AGENTS.md` only.
+- A run of this project showed the cause on 25 November 2026. A refused word in a paper test stopped it.
+- The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into the part `## For the person`. The chat shows it at the question `approval`.
+- The reviewer and the writer do not compare the part `## For the person` with the change.
+- The cause: in the project muninn, a spec point wanted a change in `.claude`. No worker can write there, so each build was bad and the run stopped.
+- On 25 November 2026, a spec of the project muninn had `.claude` work. The chat saw it and said nothing.
+- A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.
+- The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.
+- In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge.
+- No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`.
+- The cause: a person who reads the PR cannot open a chat transcript of the owner. The person made this decision on 25 November 2026.
 
 ## Rust rules
 
