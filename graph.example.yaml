@@ -617,8 +617,7 @@ steps:
             entry=$(g -C "$w" ls-tree "$h" -- "$f")
             # Only a plain file: not a link and not a submodule.
             case $entry in "100"*) ;; *) continue ;; esac
-            blob=${entry#* blob }
-            g -C "$w" cat-file blob "${blob%%[!0-9a-f]*}" > "$d/file.md"
+            g -C "$w" cat-file blob "$h:$f" > "$d/file.md"
             t=$r/papers/tests/$f
             # `copy_tests` does not copy the top `README.md` of the paper.
             if [ "$f" != README.md ] && [ -f "$t" ] && cmp -s "$t" "$d/file.md"; then continue; fi
