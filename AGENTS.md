@@ -111,7 +111,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/copy_tests.rs` | Tests of the step `copy_tests`, the list of changed papers, the checker page and the documents. |
 | `tests/copy_repairs.rs` | Tests of the run branch that keeps its commits, the merge that did not complete, the note and the lesson test rules. |
 | `tests/find_each_point.rs` | Tests of `mark`, `work_was_done`, the new rules lines and the repair that changes no file. |
-| `tests/check_no.rs` | Tests of the check of the points of the no: the steps `look_for_no` and `check_no`, the rules pages, the chat page and the documents. |
+| `tests/check_no.rs` | Tests of the check of the points of the no. They check `look_for_no`, `check_no`, the pages and the documents. |
 | `tests/language_pages.rs` | Tests of the seven standards pages, `init`, three rules pages and the documents. |
 | `tests/bad_repair.rs` | Tests of the bad repair that goes to the plan, the new rules lines, the chat page and the documents. |
 | `tests/user_checker.rs` | Tests of the fifth checker `check_use`: its step, the files of the role `user`, its rules page and the documents. |
