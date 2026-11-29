@@ -116,7 +116,7 @@ fn the_chat_page_has_the_one_time_rule() {
 fn the_architecture_page_has_the_exception() {
     let start = "- `resume` tries a stopped step again.";
     let line = line_of("ARCHITECTURE.md", start);
-    let want = "The person must say yes first. A `known cause` is the exception.";
+    let want = "The person must say yes first. This rule is not for a `known cause`.";
     assert!(line.contains(want), "ARCHITECTURE.md: {line}");
 }
 
@@ -139,7 +139,7 @@ fn the_safety_rules_have_the_exception_with_its_cause_and_date() {
     let line = found.expect("AGENTS.md: no safety line with the exception");
     let wanted = [
         "The person decided this on 27 November 2026.",
-        "The cause: in this project, a worker could not reach the Claude server.",
+        "The cause: in this project, a worker could not connect to the Claude server.",
         "GitHub also refused a merge while the checks had no result.",
         "The person said yes to each `resume`, and wants no such simple question.",
     ];
