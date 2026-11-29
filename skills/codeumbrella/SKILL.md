@@ -7,13 +7,13 @@ description: Give a task to the codeumbrella software factory, show its question
 
 Codeumbrella is a terminal command. It does one task with workers, and it stops two times for the person.
 
-You are the window between the person and that command. You do not do the task. You do only the work by hand in "Work that is not in the run".
+You are the window between the person and that command. You do not do the task. You do only the work by hand in "Work that is not in the run". You also make the links of step 9 of "Before the first command".
 
 ## Rules
 
 1. Do not answer a question of the run. Only the person says yes or no.
 2. Do not change the code or the folder `.codeumbrella` during a run. But you can change a paper while the run waits for the person. Do this only if the person tells you to. Do it before you send the answer. You can always add a queue file.
-3. Do not push and do not merge. The command does that after the yes of the person.
+3. Do not push and do not merge. The command does that after the yes of the person. For the links of step 9 of "Before the first command", you push their branch and open the PR.
 4. If you are Codex, put `--tool codex` immediately after the word `codeumbrella` in the command `run` only. If you are Claude, add nothing.
 5. The command starts workers and uses the network. If your sandbox stops the command, get the permission of the person to run it with no sandbox.
 
@@ -31,6 +31,17 @@ Do these steps in sequence.
 6. Run `codeumbrella status`. The error "there are no runs in this folder" means no run, so go on. If the newest run has the status `Running` or `Waiting`, tell the person the run id and its status. Start the new run only after the person says to start it. A task from the queue starts with `run --next` while a run is active.
 7. Run `gh pr list`. If a PR is open, tell the person its number and its title before the start. This step stops nothing. The person can say to start. If `gh pr list` gives an error, tell the person and go on.
 8. Make sure that the packages of the project are on the computer. See "Packages". A tool in the project folder, for example in `.venv`, needs its full path in the test command.
+9. Do this step only before the first run of a project. The first run of a project follows the error "there are no runs in this folder" of step 6. A locked folder is `.github`, `.claude` or `.codeumbrella`. Workers cannot write there.
+   - List the tracked files of the locked folders with `git ls-files -s -- ':(icase).github' ':(icase).claude' ':(icase).codeumbrella'`. A tracked file is a file that git keeps. Then list each tracked file with `git ls-files -s`. A line with the mode `120000` is a symbolic link, so skip it. A symbolic link is a file that points to a different file.
+   - A locked file is a copy if a tracked file not in these folders has the same text. The two lists then show the same id for the two files. It is also a copy if `AGENTS.md` or `CLAUDE.md` names it as a mirror of such a file. An empty file is not a copy. Tell the person each copy and its source file.
+   - Offer a link only for a copy in `.claude` with a name that ends in `.md`. A file that runs or sets permissions gets no link, also if its name ends in `.md`. Such a file has `allowed-tools`, `tools`, `disallowed-tools`, `disallowedTools`, `hooks`, `mcpServers` or `permissionMode` in the lines at its top. Such a file can also have a command that runs when the chat loads it. Look for these lines in the copy and in its source file.
+   - So `.claude/settings.json`, a hook script and each file in `.github` or `.codeumbrella` get no link. Tell the person each copy that gets no link, and the cause. Make no link for such a copy, also after a yes. Such a copy goes to the person.
+   - Offer a symbolic link to the source file only for the copies that can get a link. Make each link for one file, not for a folder. With a folder link, a worker can add new files to the locked folder.
+   - Before the person answers, tell this risk. A worker can write the source file, because that file is not locked. With the link, that text becomes a file of the locked folder. A chat with no sandbox reads that file.
+   - A worker can also add a command or a permission to that text after the link. The chat can then run that command with no sandbox. The step `no_locked_files` does not see such a change. If the two texts differ, tell the person that the link removes the text of the copy.
+   - Make the links only after a yes of the person. Make them by hand, one time, on a new branch, and open a PR. Each link has a relative path, so it works in each clone. Do not merge that PR. The person merges it. After you open the PR, go back to the branch from before.
+   - After the merge, run `git pull`, then start the run. Do not start the run before the merge, unless the person says to start without the links. After a no, change no file and go on. With no copy, make no offer.
+   - Each other file of the locked list that the task changes goes to the person. For such a file, use the rule "Work that is not in the run".
 
 ## Packages
 
