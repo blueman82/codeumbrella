@@ -501,7 +501,9 @@ impl Run {
                 .with_context(|| format!("cannot start the command {first}"))?;
             if !out.status.success() {
                 let error = String::from_utf8_lossy(&out.stderr);
-                let summary = format!("The command `{}` gave an error: {error}", words.join(" "));
+                // The error comes first: `status` shows only the start of a note.
+                let (error, words) = (error.trim(), words.join(" "));
+                let summary = format!("Error: {error}\nThe command `{words}` gave it.");
                 return Ok(Outcome { ok: false, summary });
             }
             String::from_utf8_lossy(&out.stdout)
@@ -517,7 +519,10 @@ impl Run {
     }
 
     /// Sets the status and the note, and writes the notebook.
-    fn halt(&mut self, status: Status, note: String) -> Result<()> {
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the notebook.
+    pub fn halt(&mut self, status: Status, note: String) -> Result<()> {
         self.state.status = status;
         self.state.note = note;
         self.save()
