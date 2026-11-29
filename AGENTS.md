@@ -130,6 +130,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
 | `tests/locked_copies.rs` | Tests of the copies in locked folders: the chat page, `AGENTS.md` and the README. |
+| `tests/github_check.rs` | Tests of the GitHub check that the chat reads for the full check: the chat page and the documents. |
 | `fuzz/` | The fuzzer, with its own workspace. A fuzzer gives the code many automatic inputs. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. |
 | `fuzz/deny.toml` | The package check of `fuzz/`. It also accepts the license NCSA, in `fuzz/` only. |
 | `fuzz/seeds/` | Good inputs for each target. The fuzzer starts from them. |
@@ -260,7 +261,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. A run on 19 November 2026 showed the cause.
 - The attacker waits until each command ends before it removes its scratch folder. On 19 November 2026 a removal broke a check.
 - The attacker runs the test file checks of the project on the paper tests. A rule of the project refused 4 tests on 19 November 2026.
-- A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. This came from the runs of 19 November 2026.
+- A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. This came from the runs of 19 November 2026. A check of the `Full check:` line gets no offer if GitHub runs it at the PR.
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. A run on 18 November 2026 showed the cause. The attacker built the tests and found 10 bad tests, and it gave one cause for all.
 - The attacker reads the spec and the tests after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
@@ -354,6 +355,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. The cause: a run of 19 November 2026 in a different project.
 - The attacker names a paper test that reads `git status`. It is bad after the merge. A run of 19 November 2026 showed it.
 - The chat runs the full check with no sandbox only after the person says yes. The cause: the check runs code that a worker wrote. The person decided this on 19 November 2026, after a run in a different project.
+- At `approval`, the chat reads the GitHub check of the PR and gives no question about the full check. It tells the result in one line, and it names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. The cause: in the project muninn, GitHub ran the full check, and the person got a question too. The person decided this on 29 November 2026.
 - The planner, the writer, the learner and the builder write 20 words at the maximum in a sentence. The cause: workers wrote long sentences on 19 November 2026.
 - A paragraph of these four workers has 6 sentences at the maximum.
 - These four rules pages also tell the workers to use the active voice and no semicolon. They name no word of a list.
