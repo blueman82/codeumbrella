@@ -631,7 +631,7 @@ fn agents_md_tells_the_new_rule() {
     let wanted = [
         ("`mark`", "first-yes.txt"),
         ("attacker", "first-yes.txt"),
-        ("planner", "person can act on"),
+        ("planner", "person can correct"),
     ];
     for (one, two) in wanted {
         let has = |l: &str| l.contains(one) && l.contains(two);

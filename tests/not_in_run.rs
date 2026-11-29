@@ -118,7 +118,7 @@ const AFTER: &[&str] = &[
     "After a no, at the next `look_at_tests`, read the part `Points of the no` at the top of `spec.md`.",
     "Tell the person each point. Thus the person sees that each point of the no is there.",
     "Status `Waiting` at the step `approval`: give the person the PR link from the note.",
-    "At `approval`, tell the person that a new master can bring the PR question a second time.",
+    "At `approval`, tell the person that the PR question can come a second time after a new master.",
     "At the question `approval`, read `.codeumbrella/runs/<run id>/papers/pr/title.txt` and `body.md` of the same paper.",
     "Show the person the title from `title.txt`.",
     "Show each `[ ]` line of the checklist in `body.md`, with its cause.",
@@ -156,7 +156,7 @@ const AFTER: &[&str] = &[
     "If the command says that a different command works on the run, do not send the answer again.",
     "Run `codeumbrella status` and tell the person.",
     "Status `Stopped`: show the note to the person.",
-    "The exceptions are the rules in \"A stop with a rule\".",
+    "This is not for the stops of \"A stop with a rule\".",
     "After the person corrects the cause, run `codeumbrella resume <run id>` only after the person says yes.",
     "If the note says that a paper is not as its writer left it, `resume` does not help.",
     "A person must put the paper back first, or start a new run.",
@@ -197,7 +197,8 @@ const STOP_KEPT: &[&str] = &[
     "The rule counts only if the run branch has commits after `mark`.",
     "In the work copy of the run, run `git -c core.fsmonitor=false -c core.hooksPath=/dev/null rev-list --count refs/codeumbrella/before..HEAD`.",
     "A number of 1 or more means such commits.",
-    "For a stop with no paper to correct, copy the `task.txt` of the run back into `.codeumbrella/queue/`, with the file name of before.",
+    "For a stop with no paper to correct, copy the `task.txt` of the run back into `.codeumbrella/queue/`.",
+    "Give it the file name of before.",
     "Then start it with `run --next`, as a new run from master.",
     "This start counts as one of the 3 tasks.",
     "A task gets this rule for no paper to correct one time only.",
@@ -208,7 +209,7 @@ const STOP_KEPT: &[&str] = &[
     "If a different file is first in the queue, start nothing and tell the person.",
     "Each other stop goes to the person.",
     "Run `resume` only after a yes of the person.",
-    "Tell the person each action of a rule in one line, at the next question.",
+    "Tell the person each thing that you did by a rule in one line, at the next question.",
     "If a PR of the stopped run is open, that line names it.",
 ];
 
@@ -323,7 +324,7 @@ fn the_chat_reads_the_spec_at_each_tests_question() {
 fn the_chat_page_permits_the_queue_file_and_the_work_by_hand() {
     let add = ["You can always add a queue file."];
     has_all(SKILL, "Rules", &add);
-    let hand = "The one exception is the work by hand in \"Work that is not in the run\".";
+    let hand = "You do only the work by hand in \"Work that is not in the run\".";
     assert!(flat(&text(SKILL)).contains(hand), "{hand}");
 }
 
