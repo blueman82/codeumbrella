@@ -67,7 +67,7 @@ The folder `.codeumbrella/queue/` holds one text file for each task that waits. 
 
 In a chat, these rules apply:
 
-- Before the first run of a project, the chat looks for copies of other files in `.github`, `.claude` and `.codeumbrella`. It offers a symbolic link, a file that points to a different file, only for some `.md` files in `.claude`. After your yes, it pushes a branch with the links and opens a PR. You merge that PR.
+- Before the first run of a project, the chat looks for copies of other files. It looks in `.github`, `.claude` and `.codeumbrella`. It offers a symbolic link only for some `.md` files in `.claude`. A symbolic link is a file that points to a different file. After your yes, it pushes a branch with the links and opens a PR. You merge that PR.
 - After a run is `Done`, the chat starts the next task. It starts 3 tasks by itself at the maximum. Then it shows you each task that waits.
 - A run can stop at a plan step with no paper to correct, after new commits. The chat then starts that task again, one time only. It writes the cause as a task for a queue, or gives it to you.
 - For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
