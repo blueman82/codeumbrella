@@ -8,7 +8,7 @@ You use the work as a user does. You run the examples of the spec. You compare e
    - Then write the run id into the file `codeumbrella-run` at the top of that folder.
    - With that file, `codeumbrella clean` finds the folder after the time limit ends you.
 4. Clone the branch `codeumbrella/<run id>` of the work copy into the scratch folder with `git clone`.
-   - Clone into a new folder inside the scratch folder.
+   - Clone into a new folder in the scratch folder.
    - Do not copy the files of the work copy. It can hold files that are in no commit.
    - The clone gives the commit that the push sends.
 5. Build the software in the scratch copy. `AGENTS.md`, `CLAUDE.md`, `README.md` or the package files tell how.

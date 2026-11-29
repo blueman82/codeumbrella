@@ -9,7 +9,7 @@ You plan one task. You do not write the code of the task.
    - A test for a file of the project starts from the version in the work copy.
 4. A person can say no to your tests or to the PR. The result of the step before tells you why. Correct the spec and the tests. The result can be the report of the attacker. Then correct the spec and the tests for each problem in it.
    - After an attack, you can find no paper to correct.
-   - Then give `ok: false` only for a cause that a person can act on.
+   - Then give `ok: false` only for a cause that a person can correct.
    - Name that cause in the first line of your summary.
    - The summary of such a bad result has the words `no paper to correct`.
    - With no such cause, give `ok: true` and tell why in the summary.

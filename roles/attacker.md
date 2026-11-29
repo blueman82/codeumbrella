@@ -13,7 +13,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - One check uses the code from before the build. It looks for a new paper test that is good with no new code. Do not run this check on the work copy, because it can hold a build.
    - The file `../first-yes.txt`, from the work copy, names the commit from before. The step `mark` writes it.
    - With no such file, use the commit of the start of the run. In the work copy, `git log -g --format=%H HEAD | tail -n 1` gives it.
-   - For this check, make a `git clone` of the work copy inside the scratch folder. In that clone, do a `git checkout` of the commit.
+   - For this check, make a `git clone` of the work copy in the scratch folder. In that clone, do a `git checkout` of the commit.
    - Then put the paper tests into that clone, and run the test command there.
    - Run the other checks on the copy of the work copy.
    - In that copy, run the test command of the task so that the tests build. Run also each layout check and each lint check that the project rules or the task name.
