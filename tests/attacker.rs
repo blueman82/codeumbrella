@@ -588,7 +588,7 @@ fn the_planner_page_tells_when_no_paper_to_correct_is_a_bad_result() {
     let words = [
         "attack",
         "`ok: false`",
-        "person can act on",
+        "person can correct",
         "first line",
         "summary",
         "`ok: true`",
