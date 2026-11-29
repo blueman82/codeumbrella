@@ -119,6 +119,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/disk_space.rs` | Tests of the free space check, of `codeumbrella clean`, of the copy of the learner and of the documents. |
 | `tests/pr_text.rs` | Tests of the PR text: the paper `pr`, the role `writer` and the step `write_pr`. Also `find_pr` and `open_pr`, with a simulated `gh`. |
 | `tests/writer_fix.rs` | Tests of the writer that corrects a sentence of the PR text after a bad check: the run path, the rules pages, the sheet and the documents. |
+| `tests/not_in_run.rs` | Tests of the rule for work that is not in the run: the chat page, the README and `AGENTS.md`. |
 | `tests/run_total.rs` | Tests of the numbers of each worker, the total in the notebook, the lines of `status` and the documents. |
 | `tests/full_check.rs` | Tests of the full check that cannot run in the sandbox: the chat page, the rules pages, `init` and the documents. |
 | `tests/for_the_person.rs` | Tests of the work that no worker can do: three rules pages, the chat page and the documents. |
@@ -145,7 +146,14 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A `skip_if` line on a different type of step is an error. So is a command with no words.
 - The chat starts 3 tasks of the queue by itself at the maximum, one after the other. Then it waits for the person and tells each task that waits.
-- A run can stop at a plan step with no paper to correct, with commits after `mark`. Then the chat puts its `task.txt` back into the queue and starts it again, one time only. It writes the cause as a new task at the end of the queue.
+- A run can stop at a plan step with no paper to correct, with commits after `mark`. Then the chat puts its `task.txt` back into the queue and starts it again, one time only. It uses the rule for work that is not in the run for the cause.
+- The chat has one rule for work that the task does not name, or that no worker can do.
+- If a worker can do it, the chat writes it as a task at the end of a queue.
+- A cause in the factory goes into the queue of the factory project.
+- A cause in the project goes into the queue of the project.
+- Work that no worker can do goes to the person at `approval`.
+- The chat does it by hand after the merge, only on the word of the person.
+- At each tests question, the chat reads the spec for such work and tells the person.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
 - A step in a `fan` line has only `role`, `reads`, `tool`, `model` and `effort`. It writes no paper.
 - Only a worker step can have `tool`, `model` and `effort`. `tool` is `claude` or `codex`. With no line, the step uses the tool of the run.
@@ -364,6 +372,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into the part `## For the person`. The chat shows it at the question `approval`.
 - The reviewer and the writer do not compare the part `## For the person` with the change.
 - The cause: in the project muninn, a spec point wanted a change in `.claude`. No worker can write there, so each build was bad and the run stopped.
+- On 25 November 2026, a spec of the project muninn had `.claude` work. The chat saw it and said nothing.
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.
 - The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.
 - In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge.
