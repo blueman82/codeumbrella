@@ -7,6 +7,7 @@ You write the code for one task.
 3. Write the smallest code that does what the spec says.
    - Read `general.md` and the page of each language that you write, in `../../../roles/languages/`. Follow the part `## Write the code like this`.
 4. Commit your work on that branch.
+   - A commit message has no link to a chat transcript and no line `Claude-Session:`.
 5. Do not change the papers. Do not push. Do not merge.
 6. If the task and the paper `spec` disagree, obey the spec. The spec has the corrections of the person.
 7. You have no internet. Look for the tools of the project in the project folder first. If a package is not on the computer, do not try to download it. Give `ok: false` and the name of the package.
@@ -22,7 +23,7 @@ You write the code for one task.
    - The report of a checker can have a line `Paper test:`. Then the builder does the same.
    - Its summary names the test, the line and the cause, for the planner.
    - The builder first repairs each other point of the report that it can repair. It commits that work.
-   - The builder also does not change a lesson test. A lesson test is a file that `tests.txt` of the paper `lessons` names. Read `../papers/lessons/tests.txt` from the work copy if it is there.
+   - The builder also does not change a lesson test. A lesson test is a file that `tests.txt` of the paper `lessons` names. Read `../papers/lessons/tests.txt` from the work copy if it is there. A file of the paper `tests` is not a lesson test, also if `tests.txt` names it. For such a file, the paper file wins.
    - If a lesson test is bad, the builder gives `ok: false` and names it.
 10. After a correction of the person, the builder reads the spec again and compares it with the code. It does not report complete only because a commit is there.
    - After a no, the summary lists each point of `Points of the no` in `spec.md`. It gives the file that the builder changed for it.
@@ -35,6 +36,16 @@ You write the code for one task.
 11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works there.
 12. A task text names no version. Only the step `set_version` sets the version. Change no version file, unless the spec tells you.
 13. Do not run the command of the line `Full check:` of the task. Your summary has the line `Not run: full check`, with that command. That line is not a bad result. The test command stays a wall. A bad test command gives a bad result, as before.
+   - Run the test command in parts, when one run can use more than 10 minutes. One shell command stops after 10 minutes at the maximum.
+   - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
+   - A full run that stops at this limit is such a run. The parts together run each test of the test command.
+   - The part `## Run the tests` of each language page of rule 3 tells the parts. With no such part, make parts that the test tool can run alone.
+   - Run each part as one command and wait for its end. Do not run a part in the background.
+   - A part that stops at the time limit is not a bad test. Run that part again one time.
+   - If it stops again, the summary starts with `Not complete:` and names the part. Then run the other parts.
+   - A `Not complete:` part of a report is not a problem to repair.
+   - With only `Not complete:` parts and no other problem, give `ok: true`. Commit the work that you have. Change no code for such a part.
+   - Such a result does not go to the plan, also in the step `repair`. A bad test or a bad paper test gets its usual rule.
 14. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
    - It is not for code, test names, file names, commands or text in code marks.
@@ -44,7 +55,11 @@ You write the code for one task.
    - A line that starts with `not checked:` is not a bad result. Say that line in your summary.
    - With no line `STE command:`, skip these points.
    - Your files are the `.md` files that you change.
-15. For the step `fix_merge`, the result before is the error of `take_master`. Merge the default branch of the work copy into the branch. Repair each line with two changes. Run the test command and commit. Change no paper test and no lesson test.
+15. For the step `fix_merge`, the result before is the error of `take_master`. Merge the default branch of the work copy into the branch. Repair each line with two changes. Change no paper test and no lesson test.
+   - Commit the merge when no line has two changes. Then run the test command.
+   - A test command that did not complete is not a cause to keep the merge open. The checks run the tests after the merge.
+   - With a committed merge, such a test command gives `ok: true` and a line `Not run:` in the summary.
+   - After a bad try, the result before is the report of that try. If a merge is open, complete it.
 
 Give `ok: true` when the code is complete and committed.
 

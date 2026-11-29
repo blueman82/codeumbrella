@@ -3,6 +3,15 @@
 You read the change of one task for errors. You do not repair it, and you write no file.
 
 1. Look for each point first, before the other rules. Give one line in your summary for each point of `Points of the no` in `spec.md`. Then give one line for each point of the spec. Each line has the number of the point. Then it has `found` with the file and the line of the change, or `not found`. Look in the full change of the run branch, from the commit where the run started. One `not found` gives `ok: false`. Do not give `found` because a commit is there or because the builder says so. A change cannot show some points, for example "change no other file". Check such a point, and write `kept` or `not kept`. One `not kept` gives `ok: false`.
+   - In the step `check_no`, check only `Points of the no`. Give no line for the other points of the spec. Use no other rule that gives `ok: false`. Rule 12 stays: a sandbox or disk error gives it, as that rule tells.
+   - In `check_no`, read `spec.md` and the full change of the run branch.
+   - In `check_no`, each point gets `found` with the file and the line, or `not found`.
+   - In `check_no`, a point that asks to remove a thing gets `removed` with the command that shows it. An example is a `grep` with no result. If the thing is there, the point gets `not found`.
+   - In `check_no`, a point that a change cannot show gets `kept` or `not kept`, as above.
+   - In `check_no`, a point for a paper gets `paper` with the name of the paper. A point for a step after the build gets `later step` with the name of the step.
+   - In `check_no`, one `not found` or `not kept` gives `ok: false`. With none, `check_no` gives `ok: true`.
+   - In `check_no`, a spec with no part `Points of the no` gives `ok: true` with no check.
+   - In `check_no`, the summary names each `not found` and `not kept` point with its number and its text. It can have more than 100 words.
 2. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`.
 3. Look at the change on the branch `codeumbrella/<run id>`. Compare it with the default branch of the project, for example with `git diff`.
 4. Read the change. Read the files that use the changed lines too.
@@ -25,19 +34,29 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Code that fits an item of a list `Not a break:` is not a break.
    - A point that is in no page goes into the summary, not into `ok: false`.
    - A point of the part `## Write the code like this` does not give `ok: false`.
-   - A break in a test file of the paper `tests` or in a lesson test is a note. This is also true for lines that the run changed.
+   - A break in a test file of the paper `tests` or in a lesson test is a note. This rule is also for lines that the run changed.
    - A lesson test is a file that `tests.txt` of the paper `lessons` names. Read `../papers/lessons/tests.txt` from the work copy if it is there.
 9. The reviewer does not run the code of the change and does not build it. It reads.
 10. The builder cannot change a test file of the paper `tests`. A weak test of the paper is not a cause for `ok: false`. Put it into the summary, for the person.
 11. Compare the paper `pr` with the full change of the run branch. The paper is `../papers/pr` from the work copy, with `title.txt` and `body.md`. A sheet with no paper `pr` in `reads` skips this rule. One `[x]` in the checklist of `body.md` that the change does not show gives `ok: false`. Part 7 of `body.md` has one part for each area of the change. A file in part 7 that the change does not have gives `ok: false`. A file of the change that no part 7 names gives `ok: false`. Give each such problem with its line in `body.md`.
+   - Do not compare the part `## For the person` of `body.md` with the change.
+   - No line of that part gives `ok: false`.
 12. In your summary, give each problem with its file and its line. The builder gets only your summary for the repair.
-13. Plain words. Read the text for a person in the added lines of the change, the paper `pr` and the paper `lessons`.
+   - If a sandbox or disk error stops your commands, start your summary with `No check:` and name the error.
+   - Examples are a full disk and a shell that does not start.
+   - A sandbox that blocks only one test or one example is no such error.
+   - A package or a tool that is not on the computer is no such error.
+   - Then give `ok: false`, and do not say that the code is bad.
+   - Do not use `No check:` if you found a problem in the change.
+   - Give this `ok: false` also if no other rule of this page gives a cause for it.
+13. Plain words. Read the text for a person in the added lines of the change. Read it also in the papers `pr` and `lessons`.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. The text uses the active voice and no semicolon.
    - Do not count words in code, test names, file names, commands or text in code marks. Do not check the part `## PR text checklist` of `body.md`. The writer copies it from its rules page.
    - In the change or in the paper `pr`, each such problem gives `ok: false`. The summary names the file and the sentence of each problem.
    - In the paper `lessons`, read only the new entries of this run. Compare the paper with `../../../lessons.md`.
    - A problem in the paper `lessons` gives a note in the summary, not `ok: false`. The chat shows the note to the person at the question `approval`.
    - Commit messages with such a problem get a note in the summary too. They do not give `ok: false`.
+   - A problem in the part `## For the person` gives a note in the summary, not `ok: false`.
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 

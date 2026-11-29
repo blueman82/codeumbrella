@@ -211,7 +211,7 @@ fn the_repair_goes_to_check_and_not_through_learn() {
     let merge = graph.step("take_master").unwrap();
     assert_eq!(merge.next.as_deref(), Some("learn"));
     let build = graph.step("build").unwrap();
-    assert_eq!(build.next.as_deref(), Some("simplify"));
+    assert_eq!(build.next.as_deref(), Some("look_for_no"));
 }
 
 #[test]
@@ -441,7 +441,7 @@ const LESSONS: &str = "Runs read to: run-1\n\n- A lesson. (run-1, 19 November 20
 /// A simulated `claude`. From the work copy, it writes the file of the
 /// paper `lessons`. Then it gives a good result.
 const CLAUDE: &str = r#"cp "$PWD/bin/lessons.md" ../papers/lessons/lessons.md
-echo '{"is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
+echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// A simulated `gh` that records its words and gives a good result.
 const GH: &str = r#"echo "$@" >> "$PWD/bin/gh.txt""#;
@@ -672,6 +672,7 @@ fn a_run_does_learn_after_simplify_and_check_after_learn() {
         ("mark", true),
         ("copy_tests", true),
         ("build", true),
+        ("look_for_no", true),
         ("simplify", true),
         ("work_was_done", true),
         ("take_master", true),
@@ -710,6 +711,7 @@ fn a_bad_check_goes_to_repair_and_back_to_check_with_no_learn() {
         ("mark", true),
         ("copy_tests", true),
         ("build", true),
+        ("look_for_no", true),
         ("simplify", true),
         ("work_was_done", true),
         ("take_master", true),
@@ -746,6 +748,7 @@ fn after_a_no_at_approval_the_run_does_learn_again_before_check() {
         ("mark", true),
         ("copy_tests", true),
         ("build", true),
+        ("look_for_no", true),
         ("simplify", true),
         ("work_was_done", true),
         ("take_master", true),

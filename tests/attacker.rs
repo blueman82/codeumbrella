@@ -588,7 +588,7 @@ fn the_planner_page_tells_when_no_paper_to_correct_is_a_bad_result() {
     let words = [
         "attack",
         "`ok: false`",
-        "person can act on",
+        "person can correct",
         "first line",
         "summary",
         "`ok: true`",
@@ -631,7 +631,7 @@ fn agents_md_tells_the_new_rule() {
     let wanted = [
         ("`mark`", "first-yes.txt"),
         ("attacker", "first-yes.txt"),
-        ("planner", "person can act on"),
+        ("planner", "person can correct"),
     ];
     for (one, two) in wanted {
         let has = |l: &str| l.contains(one) && l.contains(two);

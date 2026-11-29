@@ -139,7 +139,8 @@ fn the_sheet_has_copy_tests_between_mark_and_build() {
         let targets = [&other.next, &other.on_bad];
         for (to, from) in ways {
             let goes = targets.contains(&&Some(to.to_owned()));
-            assert_eq!(goes, name == from, "{name} to {to}");
+            let again = to == "build" && name == "check_no";
+            assert_eq!(goes, name == from || again, "{name} to {to}");
         }
     }
 }
@@ -754,7 +755,7 @@ n=1
 while [ -f "$bin/$step.$n" ]; do n=$((n+1)); done
 printf '%s\n' "$2" > "$bin/$step.$n"
 if [ "$step" = plan ]; then sh "$bin/plan$n.sh"; fi
-echo '{"is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'
+echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'
 "#;
 
 const PLAN_1: &str = "mkdir -p ../papers/tests/tests
