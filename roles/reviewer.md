@@ -33,7 +33,6 @@ You read the change of one task for errors. You do not repair it, and you write 
 12. In your summary, give each problem with its file and its line. The builder gets only your summary for the repair.
 13. Plain words. Read the text for a person in the added lines of the change, the paper `pr` and the paper `lessons`.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. The text uses the active voice and no semicolon.
-   - `AGENTS.md` of the project can have a list of refused words. A word of that list out of code marks is a problem. A word in code marks is not refused. A project with no such list gets only these limits.
    - Do not count words in code, test names, file names, commands or text in code marks. Do not check the part `## PR text checklist` of `body.md`. The writer copies it from its rules page.
    - In the change or in the paper `pr`, each such problem gives `ok: false`. The summary names the file and the sentence of each problem.
    - In the paper `lessons`, read only the new entries of this run. Compare the paper with `../../../lessons.md`.

@@ -53,8 +53,13 @@ You plan one task. You do not write the code of the task.
 18. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
    - It is not for code, test names, file names, commands or text in code marks.
-   - `AGENTS.md` of the project can have a list of refused words. Then use no word of that list in such text. A word in code marks is not refused.
-   - A project with no such list gets only the limits of this rule.
+   - A line `STE command:` in your instructions gives the command that checks plain English.
+   - Before you end, write each text for the person to its file. Run that command with the name of the file at its end.
+   - Correct the file until the last line is `0 violations`.
+   - A line that starts with `not checked:` is not a bad result. Say that line in your summary.
+   - With no line `STE command:`, skip these points.
+   - Your files are `spec.md`, `title.txt` and `body.md`.
+   - With no shell, you cannot run the command. Then the step `ste_check` checks your paper `pr` after the build.
 
 Give `ok: true` when the papers are complete.
 

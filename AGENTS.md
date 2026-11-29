@@ -27,7 +27,7 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | `worker.<number>` | A file in the run folder. It holds the start time of the worker with that number. The computer gives this number to each command. |
 | `trace` | `<step>.<number>.trace.jsonl` in the run folder: all that one worker did in one try. |
 | Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` that one step writes and other steps read. |
-| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text. The planner writes the title and parts 1 to 5. The writer adds parts 6 to 8. After a bad check, the writer can correct a sentence of parts 1 to 5 that the report names. |
+| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text. The planner writes the title and parts 1 to 5. The writer adds parts 6 to 8. After a bad check, the writer can correct a sentence of parts 1 to 5 that the report names. After a violation of STE, it can also correct the title. |
 | Lesson | A problem of a run that can come again in a different task. The learner makes it a lesson test, or a short entry. |
 | `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. Git does not see it. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
@@ -118,7 +118,8 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/run_total.rs` | Tests of the numbers of each worker, the total in the notebook, the lines of `status` and the documents. |
 | `tests/full_check.rs` | Tests of the full check that cannot run in the sandbox: the chat page, the rules pages, `init` and the documents. |
 | `tests/run_id.rs` | Tests of the run id with four digits, of `status` on an id of before, of the chat page and the documents. |
-| `tests/plain_words.rs` | Tests of the rules for plain words: the rules pages, the list of `AGENTS.md`, the sheet and the documents. |
+| `tests/plain_words.rs` | Tests of the rules for plain words: the rules pages, the sheet and the documents. |
+| `tests/ste_check.rs` | Tests of the STE check: the `ste` line, the line of each worker, the step `ste_check`, the rules pages and the documents. |
 | `fuzz/` | The fuzzer, with its own workspace. A fuzzer gives the code many automatic inputs. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. |
 | `fuzz/deny.toml` | The package check of `fuzz/`. It also accepts the license NCSA, in `fuzz/` only. |
 | `fuzz/seeds/` | Good inputs for each target. The fuzzer starts from them. |
@@ -158,7 +159,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
-- The worker step `write_pr` comes after `set_version` and after `repair`, before `check`. The writer completes the PR text in the paper `pr`.
+- The worker step `write_pr` comes after `set_version` and after `repair`, before `ste_check`. The writer completes the PR text in the paper `pr`.
+- The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
+- The command step `ste_check` has no AI. It comes after `write_pr` and before `check`. It checks the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
+- The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
+- The steps are: run `./install.sh`, run `codeumbrella init --update`, then add the line.
+- Each `codeumbrella init --update` replaces the sheet. The person then adds the `ste` line again.
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the sentences.
 - `work_was_done` comes right after `simplify`. It makes `new-work.bundle` in the run folder from the commits after `copy_tests`. Only the commits of `build` and `simplify` count.
 - With no new commit and no `new-work.bundle`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
@@ -308,9 +314,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR. Thus a PR has no text of an earlier try.
 - The step `write_pr` comes after `set_version` and after each `repair`. Thus the PR text agrees with the change before each check.
 - A bad result of `write_pr` stops the run.
-- A `repair` with problems only in the paper `pr` changes no file and uses no try of `plan`. A problem in `title.txt` goes to `plan`.
-- After a bad check, the writer corrects only the named sentences of parts 1 to 5. It keeps their meaning, the title, the purpose and each point of the no.
-- The cause: in a run of this project, the reviewer refused two words of the PR text. The run used its last try of `plan`.
+- A `repair` with problems only in the paper `pr` changes no file and uses no try of `plan`. A problem of a checker in `title.txt` goes to `plan`.
+- After a bad check, the writer corrects only the named sentences of parts 1 to 5. It keeps their meaning, the purpose and each point of the no. It changes the title only for a violation of STE.
+- The cause: in a run of this project, two words of the PR text gave a bad review. The run used its last try of `plan`.
 - The writer has the walls of the reviewer and one write entry for the paper `pr`. It writes no file of the work copy and commits nothing.
 - In Claude settings a deny rule comes before an allow rule. So the writer has a deny rule for the work copy, not for the full project folder.
 - The reviewer compares the paper `pr` with the change. One `[x]` that the change does not show gives a bad result.
@@ -325,8 +331,14 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The chat runs the full check with no sandbox only after the person says yes. The cause: the check runs code that a worker wrote. The person decided this on 19 November 2026, after a run in a different project.
 - The planner, the writer, the learner and the builder write 20 words at the maximum in a sentence. The cause: workers wrote long sentences on 19 November 2026.
 - A paragraph of these four workers has 6 sentences at the maximum.
-- These four rules pages also tell the workers to use the active voice and no semicolon. They name no word of a list.
-- The reviewer checks the limits and the refused words of `AGENTS.md`, from 19 November 2026. The cause: three workers of one run wrote refused words.
+- These four rules pages also tell the workers to use the active voice and no semicolon.
+- The reviewer checks the limits of plain words, from 19 November 2026.
+- With a `ste` line, the step `ste_check` checks the words, from 28 November 2026.
+- The cause: on 28 November 2026 the learner of this project wrote four words that the STE hook of the chat refused. The reviewer let them through.
+- The hook walls stay: no role gets a hook. The step runs the checker as a command, and each worker runs it in its sandbox.
+- `ste_check` runs with no sandbox. It reads each changed file from the commit of the run branch and follows no link there.
+- It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
+- A violation in the paper `lessons` gives only a line `STE note:`. A checker that cannot run gives a line `not checked:`.
 - In the change or in the paper `pr`, such a problem gives a bad result of the reviewer.
 - A problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
 - No repair worker can write the paper `lessons`. So the chat corrects that paper on the word of the person.
@@ -425,13 +437,9 @@ The person gave approval on 19 November 2026 for one part with no run: the fuzze
 
 The person who owns this project does not know Rust. Write messages and documents in short, plain sentences. Give the meaning of each technical word the first time that you use it.
 
-### Refused words
+### Code marks
 
-- Words: `program`, `never`, `security`, `process`, `already`, `way`, `case`, `need`. `return`, `place`, `permit`, `now`, `real`, `exact`, `later`, `confirm`. `decide`, `true`, `false`, `few`, `leaves`, `choice`, `take`, `avoid`. `aim`, `old`, `ask`, `both`, `wrong`, `pass`, `whose`, `outside`. `still`, `missing`, `absent`, `preparation`, `rest`, `yet`, `ready`, `conflict`. `once`, `just`, `size`, `state`, `round`, `early`, `findings`, `carry`. `order`, `split`, `save`, `guard`, `among`, `under`, `separate`, `another`. `yourself`, `past`, `little`, `exist`, `lost`, `approve`, `search`, `form`. `whole`, `otherwise`, `any`, `trace`, `gap`, `zero`, `fail`, `loses`. `splits`, `harmful`.
-- The workers obey this list in each text for a person.
-- A word in code marks is not refused.
 - Write `security` in code marks.
 - Write `process` in code marks, or write `command`.
 - Write `trace` in code marks.
 - Write `command`, not `program`.
-- This list is for this project only. Other projects write their own list, or none.

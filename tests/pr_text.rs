@@ -184,7 +184,7 @@ fn write_pr_is_a_worker_step_of_the_writer_after_learn_and_repair() {
     assert_eq!(step.role.as_deref(), Some("writer"));
     assert_eq!(step.reads, ["spec"]);
     assert_eq!(step.writes, ["pr"]);
-    assert_eq!(step.next.as_deref(), Some("check"));
+    assert_eq!(step.next.as_deref(), Some("ste_check"));
     assert!(step.on_bad.is_none(), "{:?}", step.on_bad);
     assert!(step.max_tries.is_none(), "{:?}", step.max_tries);
     let learn = graph.step("learn").unwrap();
@@ -422,6 +422,7 @@ fn a_run_does_write_pr_after_learn_and_before_check() {
         ("learn", true),
         ("set_version", true),
         ("write_pr", true),
+        ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
@@ -452,9 +453,11 @@ fn a_repair_goes_to_write_pr_and_then_to_check() {
         ("learn", true),
         ("set_version", true),
         ("write_pr", true),
+        ("ste_check", true),
         ("check", false),
         ("repair", true),
         ("write_pr", true),
+        ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
         ("push", true),

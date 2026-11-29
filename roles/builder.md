@@ -14,7 +14,8 @@ You write the code for one task.
    - A report can have problems only in `body.md` of the paper `pr`. This is different from the other lines of this rule. Change no file and give `ok: true`, because the writer corrects them.
    - The summary of such a repair names the paper `pr`.
    - A report can have problems in the code and in `body.md`. Then repair the code, commit and give `ok: true`.
-   - A problem in `title.txt` gives `ok: false`, because only the planner changes the title.
+   - The step `ste_check` can name `title.txt` or `body.md` of the paper `pr`. The writer corrects them, so change no file for them and give `ok: true`.
+   - A problem of a checker in `title.txt` gives `ok: false`, because only the planner changes the title.
 9. The builder does not change a test file that came from the paper `tests`. If a paper test is incorrect, the builder changes no code for it and does not change the test. It gives `ok: false`.
    - This rule is also for the step `repair`.
    - A checker can name a test file that differs from the paper or is not there. Then the builder copies the paper file again and commits it.
@@ -37,8 +38,12 @@ You write the code for one task.
 14. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
    - It is not for code, test names, file names, commands or text in code marks.
-   - `AGENTS.md` of the project can have a list of refused words. Then use no word of that list in such text. A word in code marks is not refused.
-   - A project with no such list gets only the limits of this rule.
+   - A line `STE command:` in your instructions gives the command that checks plain English.
+   - Before you end, write each text for the person to its file. Run that command with the name of the file at its end.
+   - Correct the file until the last line is `0 violations`.
+   - A line that starts with `not checked:` is not a bad result. Say that line in your summary.
+   - With no line `STE command:`, skip these points.
+   - Your files are the `.md` files that you change.
 15. For the step `fix_merge`, the result before is the error of `take_master`. Merge the default branch of the work copy into the branch. Repair each line with two changes. Run the test command and commit. Change no paper test and no lesson test.
 
 Give `ok: true` when the code is complete and committed.

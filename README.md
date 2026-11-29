@@ -148,7 +148,19 @@ The factory does not work in a linked git worktree.
 | `roles/languages/<language>.md` | The language pages for Python, Go, JavaScript, TypeScript, Java and Rust, and `general.md` for each language. The builder, the reviewer and the simplifier read them. |
 | `roles/<role>.claude.json`, `roles/<role>.codex.txt` | What one worker can do. |
 
-The workers write short sentences for you: 20 words at the maximum. A project can put a list of refused words into its `AGENTS.md`. Then the workers use no word of that list, and the reviewer checks it.
+The workers write short sentences for you: 20 words at the maximum.
+
+## The check of plain English
+
+A project can also check its texts with a checker for ASD-STE100, a standard for plain English. Add one line at the top level of `.codeumbrella/graph.yaml`:
+
+```yaml
+ste: [python3, -B, <folder>/ste/ste_hook.py, --check]
+```
+
+The step `ste_check` then checks the PR text, the new lessons and each changed `.md` file. A violation goes back to a worker. Each worker also gets the command, so it can check its draft.
+
+The default sheet has no such setting. The word list of ASD has a copyright and is not on each computer. `codeumbrella init --update` replaces the sheet, so add the line again.
 
 ## What a worker can and cannot do
 

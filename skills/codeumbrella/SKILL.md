@@ -97,6 +97,8 @@ The output has one fact on each line: `Run:`, `Status:`, `Note:` and more. A run
 - Run the full check in a new clone of the run branch from GitHub, in the temp folder. Do not run it in the project folder. Tell the person the result before the person answers.
 - A bad full check is not an answer. The person can say no with the text of the result. That no sends the work back to the planner.
 - At the question `approval`, compare `.codeumbrella/runs/<run id>/papers/lessons/lessons.md` with `.codeumbrella/lessons.md` of the project. Show the person the change of the paper `lessons`. Also tell the person if the PR adds a lesson test. The file `tests.txt` of that paper names each lesson test.
+- At the question `approval`, read the last line of `ste_check` in `log.jsonl` of the run. Tell the person each line with `not checked:` before the person answers.
+- Tell the person each line with `STE note:` too. Such a line names a violation in the paper `lessons`. Correct the paper `lessons` only on the word of the person.
 - Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The person then sees the tests again. The PR stays open.
 - If the person gives you corrections, that is a no with a text. Send the full text of the person.
 - An answer names the step of the question: `look_at_tests` or `approval`. The note of the run gives the step.

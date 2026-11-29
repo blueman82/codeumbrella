@@ -60,12 +60,13 @@ const NOT_PERMITTED: [&str; 47] = [
 ];
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 14] = [
+const ON_BAD: [(&str, &str); 15] = [
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
     ("attack_plan_3", "correct_plan_3"),
     ("look_at_tests", "plan"),
     ("build", "plan"),
+    ("ste_check", "repair"),
     ("check", "repair"),
     ("work_was_done", "do_work"),
     ("take_master", "fix_merge"),

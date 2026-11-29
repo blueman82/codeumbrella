@@ -46,6 +46,15 @@
 #              At the maximum, the run stops and tells you. The count is for
 #              the full run. The command `resume` sets it to 0 for that step.
 
+# The sheet can also have one line `ste: [<word>, <word>, ...]` at the top
+# level. It is the command of a checker for plain English (ASD-STE100). The
+# command gets one file name as its last word. Its last line is `0 violations`,
+# `N violations` or a line that starts with `not checked:`. This sheet has no
+# such line, because the checker is not on each computer. Each worker gets the
+# command as one line of its instructions. In a command of a step, the word
+# {ste} becomes the words of the line, and no word with no line. The step
+# `ste_check` uses it.
+
 # Guide for `model` and `effort`. Set them in a step only when you need them.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
 #     hard work; `sonnet` for usual coding; `haiku` for simple work that
@@ -517,12 +526,109 @@ steps:
   # text agrees with the change before each check. A bad result stops the run.
   #
   # After a bad check, the writer also corrects the sentences of parts 1 to 5
-  # that the report names.
+  # that the report names. After a violation of STE, it can correct the title.
   write_pr:
     role: writer
     reads: [spec]
     writes: [pr]
+    next: ste_check
+
+  # No AI. This step runs the command of the `ste` line on `title.txt` and
+  # `body.md` of the paper `pr`, on the new lines of the paper `lessons`, and
+  # on each `.md` file that the run branch adds, changes or renames. With no
+  # `ste` line, the step is good and runs no command.
+  #
+  # A file with violations gives a bad result, and `repair` gets the text. A
+  # violation in the paper `lessons` gives only a line `STE note:`, because no
+  # repair worker can write that paper. A checker that cannot run gives a line
+  # `not checked:`, not a bad result.
+  #
+  # The step does not check the checklist of `body.md`, or a `.md` file that
+  # is the same as its paper test. It reads each changed file from the commit
+  # of the run branch. It refuses a paper `pr` with a link. It does not read a
+  # linked paper `lessons`. Its temporary files are in the run folder.
+  ste_check:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -euf
+          r=.codeumbrella/runs/{run}
+          [ $# -gt 0 ] || exit 0
+          d=$r/ste
+          rm -rf "$d"
+          mkdir "$d"
+          : > "$d/bad"
+          # look <name> <file> <words of the checker>
+          look() {
+            name=$1 file=$2
+            shift 2
+            out=$("$@" "$file" </dev/null 2>/dev/null) || true
+            last=$(printf '%s\n' "$out" | tail -n 1)
+            case $last in
+              "0 violations") return 0 ;;
+              "not checked:"*) echo "$last ($name)"; return 0 ;;
+            esac
+            if ! printf '%s\n' "$last" | grep -Eq '^[0-9]*[1-9][0-9]* violations$'; then
+              echo "not checked: no count of violations ($name)"
+            elif [ "$name" = "paper lessons" ]; then
+              printf 'STE note: %s\n%s\n' "$name" "$out"
+            else
+              printf '%s\n%s\n' "$name" "$out" >> "$d/bad"
+            fi
+          }
+          one_link() { [ -f "$1" ] && [ ! -L "$1" ] && [ -n "$(find "$1" -prune -links 1)" ]; }
+          p=$r/papers/pr
+          [ ! -L "$p" ] || { echo "refused, a link: $p" >&2; exit 1; }
+          for n in title.txt body.md; do
+            f=$p/$n
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            one_link "$f" || { echo "refused, not a plain file with one link: $f" >&2; exit 1; }
+            if [ "$n" = body.md ]; then
+              awk '$0 == "## PR text checklist" { exit } { print }' "$f" > "$d/$n"
+              f=$d/$n
+            fi
+            look "paper pr: $n" "$f" "$@"
+          done
+          l=$r/papers/lessons
+          f=$l/lessons.md
+          if [ -L "$l" ] || [ -L "$f" ] || { [ -e "$f" ] && ! one_link "$f"; }; then
+            echo "not checked: a link (paper lessons)"
+          elif [ -e "$f" ]; then
+            b=$r/lessons.before.md
+            [ -f "$b" ] || b=/dev/null
+            LC_ALL=C awk 'FILENAME == ARGV[1] { old[$0] = 1; next }
+              /^Runs read to:/ || /^- ~~/ || ($0 in old) { next }
+              { print }' "$b" "$f" > "$d/lessons.md"
+            [ ! -s "$d/lessons.md" ] || look "paper lessons" "$d/lessons.md" "$@"
+          fi
+          # GIT_ALLOW_PROTOCOL stops a fetch that the work copy config can start.
+          export GIT_ALLOW_PROTOCOL=none
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs "$@"; }
+          w=$r/work
+          h=refs/heads/codeumbrella/{run}
+          base=$(g -C "$r/clean" rev-parse --verify 'refs/remotes/origin/HEAD^{commit}')
+          g -C "$w" diff --name-only -z --no-renames --diff-filter=AMT --no-ext-diff --no-textconv "$base...$h" -- > "$d/names"
+          [ "$(tr -cd '\n' < "$d/names" | wc -c)" -eq 0 ] || { echo "a changed file has a line end in its name" >&2; exit 1; }
+          tr '\0' '\n' < "$d/names" > "$d/list"
+          while IFS= read -r f; do
+            case $f in *.md) ;; *) continue ;; esac
+            entry=$(g -C "$w" ls-tree "$h" -- "$f")
+            # Only a plain file: not a link and not a submodule.
+            case $entry in "100"*) ;; *) continue ;; esac
+            blob=${entry#* blob }
+            g -C "$w" cat-file blob "${blob%%[!0-9a-f]*}" > "$d/file.md"
+            t=$r/papers/tests/$f
+            # `copy_tests` does not copy the top `README.md` of the paper.
+            if [ "$f" != README.md ] && [ -f "$t" ] && cmp -s "$t" "$d/file.md"; then continue; fi
+            look "$f" "$d/file.md" "$@"
+          done < "$d/list"
+          [ ! -s "$d/bad" ] || { cat "$d/bad" >&2; exit 1; }
+        - sh
+        - "{ste}"
     next: check
+    on_bad: repair
 
   # Five checkers look at the work at the same time. This step is a fan.
   # The result is good only if all the steps in the `fan` line are good.
@@ -580,7 +686,7 @@ steps:
     reads: [spec]
 
   # A builder repairs the code. Then the writer makes the PR text agree with
-  # the new change, and the checkers look again.
+  # the new change, `ste_check` runs, and the checkers look again.
   # The builder gets the report of the checker.
   # The 3 tries are for all the bad checks of one run.
   # A bad result of the builder goes to the plan, as a bad build does.

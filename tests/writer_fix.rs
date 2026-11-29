@@ -14,7 +14,7 @@ use std::{env, fs};
 static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The report of the simulated reviewer.
-const REPORT: &str = "body.md: the sentence with `still` has a refused word.";
+const REPORT: &str = "body.md: the sentence with `still` is a violation of STE.";
 
 /// The fan parts of `check`.
 const PARTS: [&str; 5] = [
@@ -101,7 +101,7 @@ fn names(lines: &[Value]) -> Vec<&str> {
 }
 
 #[test]
-fn a_refused_word_goes_through_repair_and_write_pr_to_check() {
+fn a_violation_goes_through_repair_and_write_pr_to_check() {
     let graph = quiet_sheet();
     let sim = Sim::default();
     let roles = root().join("roles");
@@ -118,8 +118,16 @@ fn a_refused_word_goes_through_repair_and_write_pr_to_check() {
     let lines = log(&run.dir.join("log.jsonl")).unwrap();
     let all = names(&lines);
     let from = all.iter().position(|s| *s == "write_pr").unwrap();
-    let want = ["write_pr", "check", "repair", "write_pr", "check"];
-    assert_eq!(all[from..from + 5], want, "{all:?}");
+    let want = [
+        "write_pr",
+        "ste_check",
+        "check",
+        "repair",
+        "write_pr",
+        "ste_check",
+        "check",
+    ];
+    assert_eq!(all[from..from + 7], want, "{all:?}");
     let plans = all.iter().filter(|s| **s == "plan").count();
     assert_eq!(plans, 1, "{all:?}");
     let questions = all.iter().filter(|s| **s == "look_at_tests");
@@ -179,11 +187,10 @@ fn rule_5_of_the_writer_corrects_the_named_sentences() {
     let five = flat(&rule("roles/writer.md", 5));
     let words = [
         "parts 1 to 5",
-        "refused word",
+        "violation of ste",
         "sentence limit",
         "disagree",
         "meaning",
-        "title",
         "purpose",
         "point of the no",
     ];

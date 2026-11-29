@@ -13,94 +13,14 @@ const DATE: &str = "19 November 2026";
 const WRITERS: [&str; 4] = ["planner", "writer", "learner", "builder"];
 
 /// The words that each new rule has, in small letters.
-const RULE_WORDS: [&str; 9] = [
+const RULE_WORDS: [&str; 7] = [
     "20 words",
     "6 sentences",
     "active voice",
     "semicolon",
-    "refused words",
-    "agents.md",
     "commit messages",
     "test names",
     "code marks",
-];
-
-/// The words of the list of part C of the task.
-const TASK_WORDS: [&str; 74] = [
-    "program",
-    "never",
-    "security",
-    "process",
-    "already",
-    "way",
-    "case",
-    "need",
-    "return",
-    "place",
-    "permit",
-    "now",
-    "real",
-    "exact",
-    "later",
-    "confirm",
-    "decide",
-    "true",
-    "false",
-    "few",
-    "leaves",
-    "choice",
-    "take",
-    "avoid",
-    "aim",
-    "old",
-    "ask",
-    "both",
-    "wrong",
-    "pass",
-    "whose",
-    "outside",
-    "still",
-    "missing",
-    "absent",
-    "preparation",
-    "rest",
-    "yet",
-    "ready",
-    "conflict",
-    "once",
-    "just",
-    "size",
-    "state",
-    "round",
-    "early",
-    "findings",
-    "carry",
-    "order",
-    "split",
-    "save",
-    "guard",
-    "among",
-    "under",
-    "separate",
-    "another",
-    "yourself",
-    "past",
-    "little",
-    "exist",
-    "lost",
-    "approve",
-    "search",
-    "form",
-    "whole",
-    "otherwise",
-    "any",
-    "trace",
-    "gap",
-    "zero",
-    "fail",
-    "loses",
-    "splits",
-    "harmful",
 ];
 
 fn root() -> PathBuf {
@@ -145,40 +65,6 @@ fn section(rel: &str, title: &str) -> String {
     found.join("\n")
 }
 
-/// The text of the part `### Refused words` of `AGENTS.md`, up to the
-/// next title.
-fn refused_part() -> String {
-    let page = text("AGENTS.md");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with('#') {
-            inside = line == "### Refused words";
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "AGENTS.md: no part Refused words");
-    found.join("\n")
-}
-
-/// The list of `AGENTS.md`: each word in code marks on the line
-/// `- Words:` of the part, in small letters.
-fn refused() -> Vec<String> {
-    let part = refused_part();
-    let line = part.lines().find(|l| l.starts_with("- Words:"));
-    let line = line.expect("no line `- Words:` in the part");
-    let marks = line.split('`').skip(1).step_by(2);
-    marks.map(str::to_lowercase).collect()
-}
-
-/// The lines of the part `### Refused words` other than `- Words:`.
-fn notes() -> String {
-    let part = refused_part();
-    let kept = part.lines().filter(|l| !l.starts_with("- Words:"));
-    kept.collect::<Vec<&str>>().join("\n")
-}
-
 /// A text with no fenced block and no part in code marks.
 fn plain(text: &str) -> String {
     let mut kept = Vec::new();
@@ -200,13 +86,6 @@ fn words(text: &str) -> Vec<String> {
     let low = text.to_lowercase();
     let split = low.split(|c: char| !(c.is_alphanumeric() || c == '_'));
     split.filter(|w| !w.is_empty()).map(str::to_owned).collect()
-}
-
-/// The words of the list of `AGENTS.md` that a text has.
-fn listed(text: &str) -> Vec<String> {
-    let list = refused();
-    let all = words(text);
-    all.into_iter().filter(|w| list.contains(w)).collect()
 }
 
 /// A line with no list mark at its start.
@@ -251,14 +130,14 @@ fn rule_in(page: &str, number: usize) -> String {
     found.join("\n")
 }
 
-/// The one rule of a page with the words `refused words`, and its
+/// The one rule of a page with the words `active voice`, and its
 /// number. It must be the last numbered rule of the page.
 fn new_rule(who: &str) -> (usize, String) {
     let text_of = page(who);
     let mut found = Vec::new();
     for at in 1..60 {
         let one = rule_in(&text_of, at);
-        if one.to_lowercase().contains("refused words") {
+        if one.to_lowercase().contains("active voice") {
             found.push((at, one));
         }
     }
@@ -396,39 +275,15 @@ fn rule_5_of_the_reviewer_names_the_new_rule() {
 }
 
 #[test]
-fn the_new_rules_name_no_word_of_the_list_and_are_short() {
+fn the_new_rules_are_short() {
     let mut list = WRITERS.to_vec();
     list.push("reviewer");
     for who in list {
         let (_, found) = new_rule(who);
         let found = found.replace("ok: false", "");
         let found = found.replace("ok: true", "");
-        let bad = listed(&found);
-        assert!(bad.is_empty(), "{who}: {bad:?}: {found}");
         short(who, &found);
     }
-    no_page_has_a_list();
-}
-
-/// No rules page in `roles` has a list of refused words.
-fn no_page_has_a_list() {
-    let entries = fs::read_dir(root().join("roles"));
-    let entries = entries.expect("read the folder roles");
-    let mut seen = 0;
-    for entry in entries {
-        let path = entry.expect("an entry of roles").path();
-        if path.extension().is_none_or(|e| e != "md") {
-            continue;
-        }
-        seen += 1;
-        let loaded = fs::read_to_string(&path);
-        let found = loaded.expect("read a rules page");
-        let has = |l: &str| l.starts_with("- Words:");
-        assert!(!found.lines().any(has), "{}", path.display());
-        let head = found.contains("### Refused words");
-        assert!(!head, "{}", path.display());
-    }
-    assert!(seen >= 5, "{seen} rules pages");
 }
 
 #[test]
@@ -447,7 +302,7 @@ fn init_writes_the_pages_with_the_new_rules() {
         let copy = fs::read_to_string(&written).expect(&msg);
         assert_eq!(copy, page(who), "{name}");
         let low = copy.to_lowercase();
-        assert!(low.contains("refused words"), "{name}");
+        assert!(low.contains("active voice"), "{name}");
     }
     let _ = fs::remove_dir_all(&dir);
 }
@@ -510,57 +365,9 @@ fn architecture_md_counts_four_parts_for_a_faster_run() {
 // AGENTS.md.
 
 #[test]
-fn agents_md_has_the_part_refused_words_in_how_to_write() {
-    let part = section("AGENTS.md", "How to write for the person");
-    let has = part.lines().any(|l| l == "### Refused words");
-    assert!(has, "{part}");
-}
-
-#[test]
-fn the_list_of_agents_md_has_the_words_of_the_task() {
-    let mut found = refused();
-    found.sort();
-    let mut want: Vec<String> = TASK_WORDS.iter().map(|w| String::from(*w)).collect();
-    want.sort();
-    assert_eq!(found, want);
-}
-
-#[test]
-fn the_part_has_the_notes_of_code_marks() {
-    let found = notes();
-    let marks = ["`security`", "`process`", "`trace`", "`program`"];
-    for word in marks {
-        assert!(found.contains(word), "{word}: {found}");
-    }
-    for word in ["`command`", "code marks"] {
-        assert!(found.contains(word), "{word}: {found}");
-    }
-    short("AGENTS.md", &found);
-}
-
-#[test]
-fn the_part_says_that_the_workers_obey_the_list() {
-    let found = notes();
-    let obey = items(&found).into_iter().any(|i| {
-        let low = i.to_lowercase();
-        let all = ["worker", "obey", "person"];
-        all.iter().all(|w| low.contains(w))
-    });
-    assert!(obey, "no sentence: the workers obey: {found}");
-    let low = found.to_lowercase();
-    assert!(low.contains("other projects"), "{found}");
-}
-
-#[test]
-fn agents_md_has_no_word_of_its_list_out_of_code_marks() {
-    let found = listed(&plain(&text("AGENTS.md")));
-    assert!(found.is_empty(), "AGENTS.md: {found:?}");
-}
-
-#[test]
 fn the_safety_rules_tell_the_limits_and_the_check_with_the_date() {
     safety_line(&["20 words", DATE]);
-    safety_line(&["reviewer", "refused words", DATE]);
+    safety_line(&["reviewer", "limits", DATE]);
     safety_line(&["lessons", "note", "approval"]);
 }
 
@@ -583,12 +390,9 @@ fn the_structure_of_agents_md_names_the_new_test_file() {
 // The README.
 
 #[test]
-fn the_readme_has_a_short_paragraph_about_refused_words() {
+fn the_readme_has_a_short_paragraph_about_the_limits() {
     let all = items(&text("README.md"));
-    let found = all.iter().find(|i| i.contains("refused words"));
-    let found = found.expect("README.md: no paragraph with refused words");
-    assert!(found.contains("AGENTS.md"), "{found}");
+    let found = all.iter().find(|i| i.contains("20 words"));
+    let found = found.expect("README.md: no paragraph with 20 words");
     short("README.md", found);
-    let bad = listed(&plain(found));
-    assert!(bad.is_empty(), "README.md: {bad:?}: {found}");
 }
