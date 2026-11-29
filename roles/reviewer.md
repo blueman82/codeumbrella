@@ -3,7 +3,7 @@
 You read the change of one task for errors. You do not repair it, and you write no file.
 
 1. Look for each point first, before the other rules. Give one line in your summary for each point of `Points of the no` in `spec.md`. Then give one line for each point of the spec. Each line has the number of the point. Then it has `found` with the file and the line of the change, or `not found`. Look in the full change of the run branch, from the commit where the run started. One `not found` gives `ok: false`. Do not give `found` because a commit is there or because the builder says so. A change cannot show some points, for example "change no other file". Check such a point, and write `kept` or `not kept`. One `not kept` gives `ok: false`.
-   - In the step `check_no`, check only `Points of the no`. Give no line for the other points of the spec. Use no other rule that gives `ok: false`, except for a sandbox or disk error, as rule 12 tells.
+   - In the step `check_no`, check only `Points of the no`. Give no line for the other points of the spec. Use no other rule that gives `ok: false`. Rule 12 stays: a sandbox or disk error gives it, as that rule tells.
    - In `check_no`, read `spec.md` and the full change of the run branch.
    - In `check_no`, each point gets `found` with the file and the line, or `not found`.
    - In `check_no`, a point that asks to remove a thing gets `removed` with the command that shows it. An example is a `grep` with no result. If the thing is there, the point gets `not found`.
@@ -34,7 +34,7 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Code that fits an item of a list `Not a break:` is not a break.
    - A point that is in no page goes into the summary, not into `ok: false`.
    - A point of the part `## Write the code like this` does not give `ok: false`.
-   - A break in a test file of the paper `tests` or in a lesson test is a note. This is also true for lines that the run changed.
+   - A break in a test file of the paper `tests` or in a lesson test is a note. This rule is also for lines that the run changed.
    - A lesson test is a file that `tests.txt` of the paper `lessons` names. Read `../papers/lessons/tests.txt` from the work copy if it is there.
 9. The reviewer does not run the code of the change and does not build it. It reads.
 10. The builder cannot change a test file of the paper `tests`. A weak test of the paper is not a cause for `ok: false`. Put it into the summary, for the person.
@@ -49,7 +49,7 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Then give `ok: false`, and do not say that the code is bad.
    - Do not use `No check:` if you found a problem in the change.
    - Give this `ok: false` also if no other rule of this page gives a cause for it.
-13. Plain words. Read the text for a person in the added lines of the change, the paper `pr` and the paper `lessons`.
+13. Plain words. Read the text for a person in the added lines of the change. Read it also in the papers `pr` and `lessons`.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. The text uses the active voice and no semicolon.
    - `AGENTS.md` of the project can have a list of refused words. A word of that list out of code marks is a problem. A word in code marks is not refused. A project with no such list gets only these limits.
    - Do not count words in code, test names, file names, commands or text in code marks. Do not check the part `## PR text checklist` of `body.md`. The writer copies it from its rules page.

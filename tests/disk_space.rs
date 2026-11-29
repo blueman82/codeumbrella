@@ -787,7 +787,7 @@ const FOLDER_MARK: [&str; 2] = [
 fn the_attacker_and_the_user_checker_mark_their_scratch_folder() {
     has_each("roles/attacker.md", &FOLDER_MARK);
     has_each("roles/user.md", &FOLDER_MARK);
-    let clone = "Clone into a new folder inside the scratch folder.";
+    let clone = "Clone into a new folder in the scratch folder.";
     has_each("roles/user.md", &[clone]);
 }
 
