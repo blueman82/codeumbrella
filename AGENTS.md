@@ -390,10 +390,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - Each such result also uses a try of `repair`.
 - The cause: on 27 November 2026 each shell call of the checkers stopped with `ENOTSUP`.
 - The planner found no paper to correct, and the run stopped.
-- The attacker checks the comments and texts of the paper tests for the refused words and sentence limits.
+- The attacker checks the comments and texts of the paper tests for the sentence limits.
 - Such a problem gives a bad result of the attacker. The step `correct_plan` corrects it before the tests question.
-- The attacker and the reviewer use one list of refused words. It stays in `AGENTS.md` only.
-- A run of this project showed the cause on 25 November 2026. A refused word in a paper test stopped it.
+- A run of this project showed the cause on 25 November 2026. One word in a paper test stopped it.
 - The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into the part `## For the person`. The chat shows it at the question `approval`.
 - The reviewer and the writer do not compare the part `## For the person` with the change.
 - The cause: in the project muninn, a spec point wanted a change in `.claude`. No worker can write there, so each build was bad and the run stopped.
