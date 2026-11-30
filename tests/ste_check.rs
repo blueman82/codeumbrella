@@ -167,8 +167,10 @@ impl Done {
     /// The error text of a bad result, with no words of the command.
     fn error(&self) -> &str {
         assert!(!self.ok, "a good result: {}", self.summary);
-        let parts = self.summary.rsplit_once("` gave an error: ");
-        parts.expect("no error text").1
+        let rest = self.summary.strip_prefix("Error: ");
+        let rest = rest.expect("no error text");
+        let parts = rest.rsplit_once("\nThe command `");
+        parts.expect("no command").0
     }
 
     /// The summary of a good result.
@@ -682,7 +684,7 @@ for a in "$@"; do
   [ "$p" = "-p" ] && printf '%s' "$a" > "BIN/prompt.txt"
   p="$a"
 done
-echo '{"is_error":false,"result":"","structured_output":{"ok":true,"summary":"d"}}'"#;
+echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"d"}}'"#;
 
 /// A simulated `codex` that keeps its last word, the prompt.
 const CODEX: &str = r#"for a; do :; done
@@ -906,11 +908,13 @@ fn no_page_and_no_document_tells_about_refused_words() {
         "roles/writer.md",
         "roles/learner.md",
         "roles/reviewer.md",
+        "roles/attacker.md",
         "AGENTS.md",
         "README.md",
     ] {
         let low = text(rel).to_lowercase();
-        for gone in ["refused word", "no such list", "word of that list"] {
+        let old = ["refused word", "no such list", "word of that list"];
+        for gone in old.into_iter().chain(["the list stays in"]) {
             assert!(!low.contains(gone), "{rel}: {gone}");
         }
     }
