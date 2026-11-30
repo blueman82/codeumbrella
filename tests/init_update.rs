@@ -362,6 +362,27 @@ fn update_keeps_the_file_as_before_when_both_changed_the_same_lines() {
 }
 
 #[test]
+fn update_keeps_the_old_copy_when_the_before_file_cannot_be_written() {
+    let dir = after_init();
+    let new = read(&home(&dir, "graph.yaml"));
+    let gap = without_line(&new, AT);
+    let old = with_line(&gap, AT, "# an old default line\n");
+    let ours = with_line(&gap, AT, "# a line of the project\n");
+    put_copy(&dir, "graph.yaml", &old);
+    fs::write(home(&dir, "graph.yaml"), &ours).unwrap();
+    // A folder in the place of the `.before` file stops its write.
+    let block = home(&dir, "graph.yaml.before");
+    fs::create_dir_all(&block).unwrap();
+    fs::write(block.join("keep"), "x").unwrap();
+    let o = cu(&dir, &["init", "--update"]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(err(&o).contains("graph.yaml"), "{}", err(&o));
+    assert_eq!(read(&home(&dir, "graph.yaml")), ours);
+    assert_eq!(read(&copy_of(&dir, "graph.yaml")), old);
+    assert!(copy_of(&dir, "roles/planner.md").is_file());
+}
+
+#[test]
 fn update_gives_the_new_default_to_a_file_that_the_project_did_not_change() {
     let dir = after_init();
     let new = read(&home(&dir, "graph.yaml"));
