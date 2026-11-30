@@ -601,7 +601,8 @@ fn the_third_no_check_result_stops_the_run() {
     assert_eq!(worker.count("build"), 3);
     assert_eq!(worker.count("check_tests"), 3);
     assert_eq!(worker.count("plan"), 3);
-    assert_eq!(run.state.tries.get("repair"), Some(&3));
+    // Each yes at `look_at_tests` gives `repair` new tries.
+    assert_eq!(run.state.tries.get("repair"), Some(&1));
 }
 
 // ---------------------------------------------------------------------

@@ -132,6 +132,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
 | `tests/locked_copies.rs` | Tests of the copies in locked folders: the chat page, `AGENTS.md` and the README. |
+| `tests/reset_tries.rs` | Tests of the sheet line `reset_tries`: the run, the sheet check, the default sheet and the documents. |
 | `tests/github_check.rs` | Tests of the GitHub check that the chat reads for the full check: the chat page and the documents. |
 | `fuzz/` | The fuzzer, with its own workspace. A fuzzer gives the code many automatic inputs. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. |
 | `fuzz/deny.toml` | The package check of `fuzz/`. It also accepts the license NCSA, in `fuzz/` only. |
@@ -146,7 +147,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 
 ## The sheet
 
-The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort` and `skip_if`. The sheet also has one `start` line.
+The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort`, `skip_if` and `reset_tries`. The sheet also has one `start` line.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
@@ -167,6 +168,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
 - `next` is the step after a good result. `on_bad` is the step after a bad result.
 - A step that an `on_bad` line goes to must have `max_tries`.
+- A person step can have a `reset_tries` line: a list of steps with `max_tries`. After a yes, the try count of each such step is 0. A no or a skip through `skip_if` keeps the counts.
+- In the default sheet, `look_at_tests` has a `reset_tries` line with `repair`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`.
+- The cause came from the project muninn. A run used its 3 tries of `repair`, and a repair went back to the plan. The person said yes to the tests again. The next check found one bad sentence, and the run stopped with no repair.
 - A line that the supervisor does not know is an error.
 - The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. A bad result stops the run. A task text names no version: only the script sets it.
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit, the list stays.

@@ -357,6 +357,12 @@ impl Run {
                 );
                 self.halt(Status::Waiting, note)?;
             }
+            // A yes of the person gives the named steps new tries.
+            if answer.as_ref().is_some_and(|a| a.ok) {
+                for reset in &step.reset_tries {
+                    self.state.tries.insert(reset.clone(), 0);
+                }
+            }
             return Ok(answer);
         }
         if let Some(max) = step.max_tries {

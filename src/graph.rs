@@ -45,6 +45,9 @@ pub struct Step {
     /// The commands of a person step. If all are good, no question comes.
     #[serde(default)]
     pub skip_if: Vec<Vec<String>>,
+    /// The steps of a person step that get a try count of 0 after a yes.
+    #[serde(default)]
+    pub reset_tries: Vec<String>,
     /// The steps of a fan step. They run at the same time.
     #[serde(default)]
     pub fan: Vec<String>,
@@ -104,7 +107,9 @@ impl Graph {
     /// a maximum of 0, a name that is a path, a fan part that is not a plain
     /// worker step, a bad `model` or `effort`, `tool`, `model` or `effort`
     /// on a step that is not a worker step, a bad `skip_if` line, an empty
-    /// word in the `ste` line, or `next` lines with no end.
+    /// word in the `ste` line, or `next` lines with no end. It also gives an
+    /// error for a `reset_tries` line on a step that is not a person step, or
+    /// with a name of a step that does not exist or has no `max_tries`.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
         ensure!(
@@ -152,6 +157,19 @@ impl Graph {
                     && !step.skip_if.iter().any(Vec::is_empty),
                 "step {name}: only a person step has skip_if, and each command must have words"
             );
+            ensure!(
+                step.kind == Kind::Person || step.reset_tries.is_empty(),
+                "step {name}: only a person step has reset_tries"
+            );
+            for reset in &step.reset_tries {
+                let target = self
+                    .step(reset)
+                    .with_context(|| format!("step {name}: reset_tries"))?;
+                ensure!(
+                    target.max_tries.is_some(),
+                    "step {name}: reset_tries names {reset}, which has no max_tries"
+                );
+            }
             // A part of a fan only gives a result. The fan step has the paths.
             for part in &step.fan {
                 let s = self.step(part).with_context(|| format!("step {name}"))?;

@@ -43,8 +43,12 @@
 #              For a person step, a no is a bad result. The text that you give
 #              with the no goes to the next worker.
 #   max_tries  The maximum number of times that the run does this step.
-#              At the maximum, the run stops and tells you. The count is for
-#              the full run. The command `resume` sets it to 0 for that step.
+#              At the maximum, the run stops and tells you. The command
+#              `resume` sets the count to 0 for that step. A yes at a step
+#              with `reset_tries` also sets the count to 0.
+#   reset_tries  Only for a person step. A list of steps with `max_tries`.
+#              After your yes, the try count of each such step is 0 again.
+#              A no or a skip through `skip_if` keeps the counts.
 
 # The sheet can also have one line `ste: [<word>, <word>, ...]` at the top
 # level. It is the command of a checker for plain English (ASD-STE100). The
@@ -166,6 +170,7 @@ steps:
   # On each doubt or error, the question comes.
   look_at_tests:
     type: person
+    reset_tries: [repair]
     skip_if:
       - - sh
         - -c
@@ -735,7 +740,7 @@ steps:
   # A builder repairs the code. Then the writer makes the PR text agree with
   # the new change, `ste_check` runs, and the checkers look again.
   # The builder gets the report of the checker.
-  # The 3 tries are for all the bad checks of one run.
+  # A yes at `look_at_tests` gives a new build 3 new tries of `repair`.
   # A bad result of the builder goes to the plan, as a bad build does.
   # This is for a paper test that no code can repair. The planner corrects
   # only that test. A bad repair uses one of the 3 tries of `plan`.
