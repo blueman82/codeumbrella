@@ -513,7 +513,8 @@ steps:
   # A merge that stops for two changes to the same lines runs `git merge
   # --abort` first, then gives a bad result. A bad result goes to `fix_merge`.
   # Each time through the step uses one try. After the third try the run
-  # stops. A short `sh -c` text does the check, the fetch and the merge.
+  # stops. A yes at `approval` sets its count to 0. A short `sh -c` text does
+  # the check, the fetch and the merge.
   take_master:
     type: command
     run:
@@ -819,8 +820,11 @@ steps:
   # You look at the PR on GitHub and answer yes or no.
   # A no with your text sends the work to the planner. The planner corrects
   # the spec and the tests. You then see the tests again.
+  # A yes gives `take_master` and `fix_merge` 3 new tries each. A no keeps
+  # their counts.
   approval:
     type: person
+    reset_tries: [take_master, fix_merge]
     on_bad: plan
     next: same_master
 
