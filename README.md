@@ -28,7 +28,7 @@ Steps with no AI look for work. After your yes for the tests, the step `mark` ke
 
 After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
 
-Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. If master changes while you look at the PR, you can get the PR question two times. The step `take_master` has 3 tries. After the third try the run stops. A bad merge goes to the builder step `fix_merge`.
+Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. If master changes while you look at the PR, you get the PR question again. Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `take_master` and `fix_merge` 3 new tries. A bad merge goes to the builder step `fix_merge`.
 
 ## Requirements: what the computer must have
 

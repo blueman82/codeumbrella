@@ -199,6 +199,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. The run then goes on to the checks.
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
 - `same_master` comes after `approval` and before `merge`. A branch with no newest master goes to `take_master`. The person then gets the PR question again.
+- In the default sheet, `approval` has a `reset_tries` line with `take_master` and `fix_merge`. So each has two counts: one before the first PR question, and a new count after each yes.
 - `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.
 
 ## Safety rules
@@ -323,6 +324,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. Cause: on 20 November 2026 two PRs of two runs could change the same file or get the same version. A worker can write that config.
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. A test on 21 November 2026 showed the cause. Four other entries ran a command of the work copy with no sandbox, for example `core.sshCommand`. The step `mark` has `-c core.hooksPath=/dev/null`, because it ran a hook in that test.
 - `same_master` gives a good result only if the pushed branch has the newest master. Cause: on 20 November 2026 master could change while the person looked at the PR. Only `same_master` goes to `merge`.
+- A yes at `approval` gives `take_master` and `fix_merge` 3 new tries each. The person decided this on 28 November 2026.
+- The cause: a yes sent the run to `take_master` with a count that the first merge used.
+- So a new master after a yes stopped two runs of this project: PR 69 and PR 74. The code and the checks were good.
+- The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. Cause: on 20 November 2026 the commits of `set_version` and `take_master` hid a builder that did nothing.
 - The end of the workers first looks at each file `worker.<number>`. Thus an error of `ps` changes no file.
 - On 18 November 2026 a person ran the built command by hand with a live worker. The person found two errors that no checker found.

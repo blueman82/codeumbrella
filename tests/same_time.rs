@@ -1644,3 +1644,203 @@ fn agents_md_tells_the_rule_the_cause_and_the_date_of_fix_merge() {
     let line = found.next().expect("no line in The sheet");
     assert!(line.starts_with("- `take_master` comes after"), "{line}");
 }
+
+// ---------------------------------------------------------------------
+// The tries of the master merge after a yes at `approval`
+// ---------------------------------------------------------------------
+
+/// The stop note of `take_master` at its limit.
+const LIMIT: &str = "Step take_master reached its maximum of 3 tries.";
+
+/// The runs of PR 69 and PR 74 stopped after a yes, when master changed
+/// three times. Here master changes four times, each after a yes.
+#[test]
+fn four_new_masters_after_a_yes_each_do_not_stop_the_run() {
+    let mut w = world();
+    let graph = sheet(&w.project);
+    let roles = root().join("roles");
+    let worker = Sim::new(&["build"]);
+    to_build(&mut w, &graph, &worker);
+    assert_eq!(w.run.state.at.as_deref(), Some("approval"));
+    let plan = w.run.state.tries.get("plan").copied();
+    assert_eq!(plan, Some(1));
+    for n in 0..4 {
+        let file = format!("master-{n}.txt");
+        let tip = push_to(&w.base, &w.server, &file, "m");
+        w.run.answer(true, "").unwrap();
+        w.run.go(&graph, &roles, &worker).unwrap();
+        let said = &w.run.state.note;
+        assert_eq!(w.run.state.status, Status::Waiting, "{n}: {said}");
+        assert_eq!(w.run.state.at.as_deref(), Some("approval"), "{n}");
+        let ran = after(&w.run, "approval");
+        assert_eq!(ran[0], ("same_master".to_owned(), false), "{n}");
+        assert_eq!(ran[1], ("take_master".to_owned(), true), "{n}");
+        assert!(has(&w.work, &tip, "HEAD"), "{n}: no merge");
+        // A yes at `approval` does not change the count of the plan.
+        let now = w.run.state.tries.get("plan").copied();
+        assert_eq!(now, plan, "{n}");
+    }
+    w.run.answer(true, "").unwrap();
+    w.run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(w.run.state.status, Status::Done, "{}", w.run.state.note);
+}
+
+/// The wall against a circle with no person stays after a yes.
+#[test]
+fn three_bad_merges_after_a_yes_with_no_answer_stop_the_run() {
+    let mut w = world();
+    let graph = sheet(&w.project);
+    let roles = root().join("roles");
+    let worker = Sim::new(&["build"]);
+    to_build(&mut w, &graph, &worker);
+    assert_eq!(w.run.state.at.as_deref(), Some("approval"));
+    // Master changes the file of the build, so each merge stops. The
+    // builder of `fix_merge` gives a good result with no merge.
+    push_to(&w.base, &w.server, "build", "theirs\n");
+    w.run.answer(true, "").unwrap();
+    w.run.go(&graph, &roles, &worker).unwrap();
+    let path = pairs(&[
+        ("same_master", false),
+        ("take_master", false),
+        ("fix_merge", true),
+        ("take_master", false),
+        ("fix_merge", true),
+        ("take_master", false),
+        ("fix_merge", true),
+    ]);
+    let ran = after(&w.run, "approval");
+    assert_eq!(ran, path, "{}", w.run.state.note);
+    assert_eq!(w.run.state.status, Status::Stopped);
+    assert_eq!(w.run.state.at.as_deref(), Some("take_master"));
+    let note = &w.run.state.note;
+    assert!(note.contains(LIMIT), "{note}");
+}
+
+#[test]
+fn the_first_master_merge_keeps_its_three_tries() {
+    let mut w = world();
+    let graph = sheet(&w.project);
+    push_to(&w.base, &w.server, "build", "theirs\n");
+    // The builder of `fix_merge` gives a good result with no merge.
+    let worker = Sim::new(&["build"]);
+    to_build(&mut w, &graph, &worker);
+    let path = pairs(&[
+        ("mark", true),
+        ("copy_tests", true),
+        ("build", true),
+        ("look_for_no", true),
+        ("simplify", true),
+        ("work_was_done", true),
+        ("take_master", false),
+        ("fix_merge", true),
+        ("take_master", false),
+        ("fix_merge", true),
+        ("take_master", false),
+        ("fix_merge", true),
+    ]);
+    let ran = after(&w.run, "look_at_tests");
+    assert_eq!(ran, path, "{}", w.run.state.note);
+    assert_eq!(w.run.state.status, Status::Stopped);
+    assert_eq!(w.run.state.at.as_deref(), Some("take_master"));
+    let note = &w.run.state.note;
+    assert!(note.contains(LIMIT), "{note}");
+}
+
+/// A simulated builder of `fix_merge`. It gives a bad result with no change
+/// for each `fix_merge` in `sim.bad`. Else it merges, repairs the file
+/// `build` and commits. Each other step is the step of `sim`.
+struct Fixer {
+    sim: Sim,
+}
+
+impl Worker for Fixer {
+    fn run(&self, job: &Job) -> Result<Outcome> {
+        let outcome = self.sim.run(job)?;
+        if job.step != "fix_merge" || !outcome.ok {
+            return Ok(outcome);
+        }
+        let work = job.dir.join("work");
+        // The merge stops at the line with two changes.
+        assert!(!git_ok(&work, &["merge", "--no-edit", MASTER]));
+        fs::write(work.join("build"), "mine and theirs\n")?;
+        git(&work, &["add", "build"]);
+        git(&work, &["commit", "--quiet", "--no-edit"]);
+        Ok(outcome)
+    }
+}
+
+#[test]
+fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
+    let mut w = world();
+    let graph = sheet(&w.project);
+    let roles = root().join("roles");
+    push_to(&w.base, &w.server, "build", "theirs\n");
+    let worker = Fixer {
+        sim: Sim::new(&["build"]),
+    };
+    // Before the first PR question, `fix_merge` uses its 3 tries.
+    *worker.sim.bad.lock().unwrap() = vec!["fix_merge"; 2];
+    to_build(&mut w, &graph, &worker);
+    let at = w.run.state.at.as_deref();
+    assert_eq!(at, Some("approval"), "{}", w.run.state.note);
+    assert_eq!(w.run.state.tries.get("fix_merge"), Some(&3));
+    // Master changes the same line again while the person looks.
+    let tip = push_to(&w.base, &w.server, "build", "theirs again\n");
+    w.run.answer(true, "").unwrap();
+    w.run.go(&graph, &roles, &worker).unwrap();
+    let path = pairs(&[
+        ("same_master", false),
+        ("take_master", false),
+        ("fix_merge", true),
+        ("take_master", true),
+        ("learn", true),
+        ("set_version", true),
+        ("write_pr", true),
+        ("ste_check", true),
+        ("check", true),
+        ("no_locked_files", true),
+        ("push", true),
+        ("find_pr", true),
+    ]);
+    let ran = after(&w.run, "approval");
+    assert_eq!(ran, path, "{}", w.run.state.note);
+    assert_eq!(w.run.state.status, Status::Waiting);
+    assert_eq!(w.run.state.at.as_deref(), Some("approval"));
+    assert!(has(&w.work, &tip, "HEAD"), "master is not in the branch");
+}
+
+#[test]
+fn agents_md_tells_the_two_counts_of_the_master_merge() {
+    let sheet = section("AGENTS.md", "The sheet");
+    let names = [
+        "`approval`",
+        "`reset_tries`",
+        "`take_master`",
+        "`fix_merge`",
+    ];
+    let all_named = |l: &str| names.iter().all(|n| l.contains(n));
+    let found = sheet.lines().any(all_named);
+    assert!(found, "The sheet: no line with {names:?}");
+    let rules = section("AGENTS.md", "Safety rules");
+    for pr in ["PR 69", "PR 74"] {
+        assert!(rules.contains(pr), "Safety rules: no {pr}");
+    }
+    let day = "28 November 2026";
+    let with_day = |l: &str| l.contains("`take_master`") && l.contains(day);
+    assert!(rules.lines().any(with_day), "no line with the date");
+    let wall = |l: &str| l.contains("`take_master`") && l.contains("circle");
+    assert!(rules.lines().any(wall), "no line about the wall");
+}
+
+#[test]
+fn the_readme_tells_the_new_tries_after_a_yes() {
+    let page = text("README.md");
+    let old = "has 3 tries. After the third try the run stops.";
+    assert!(!page.contains(old), "README still has: {old}");
+    let line = page
+        .lines()
+        .find(|l| l.contains("`take_master`") && l.contains("third try"))
+        .expect("no line about the tries");
+    assert!(line.contains("yes"), "no yes in: {line}");
+    assert!(line.contains("3 new tries"), "no new tries: {line}");
+}
