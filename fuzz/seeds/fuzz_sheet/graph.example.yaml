@@ -49,11 +49,12 @@
 # The sheet can also have one line `ste: [<word>, <word>, ...]` at the top
 # level. It is the command of a checker for plain English (ASD-STE100). The
 # command gets one file name as its last word. Its last line is `0 violations`,
-# `N violations` or a line that starts with `not checked:`. This sheet has no
-# such line, because the checker is not on each computer. Each worker gets the
-# command as one line of its instructions. In a command of a step, the word
-# {ste} becomes the words of the line, and no word with no line. The step
-# `ste_check` uses it.
+# `N violations` or a line that starts with `not checked:`.
+#
+# This sheet has no such line, because the checker is not on each computer.
+# Each worker gets the command as one line of its instructions. In a command
+# of a step, the word {ste} becomes the words of the line, and no word with no
+# line. The step `ste_check` uses it.
 
 # Guide for `model` and `effort`. Set them in a step only when you need them.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
