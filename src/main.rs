@@ -772,7 +772,7 @@ fn init(update: bool) -> Result<()> {
             Some(old) if old == text.as_bytes() => None,
             Some(old) => merge(&path, old, &copy, text)?,
         };
-        if let Some(word) = word.filter(|_| update) {
+        if update && let Some(word) = word {
             println!("{word} {}", path.display());
         }
         // The `.gitignore` of the project folder gets no copy.
@@ -830,8 +830,7 @@ fn merge_file(path: &Path, copy: &Path, new: &str) -> Result<Option<Vec<u8>>> {
     let theirs = env::temp_dir().join(format!("codeumbrella-default-{}", std::process::id()));
     fs::write(&theirs, new).with_context(|| format!("cannot write {}", theirs.display()))?;
     let output = Command::new("git")
-        .arg("merge-file")
-        .arg("-p")
+        .args(["merge-file", "-p"])
         .args([path, copy, &theirs])
         .output();
     remove(&theirs)?;
