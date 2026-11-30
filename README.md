@@ -168,7 +168,7 @@ A project can also check its texts with a checker for ASD-STE100, a standard for
 ste: [python3, -B, <folder>/ste/ste_hook.py, --check]
 ```
 
-The step `ste_check` then checks the PR text, the new lessons and each changed `.md` file. A violation goes back to a worker. Each worker also gets the command, so it can check its draft.
+The step `ste_check` then checks the PR text, the new lessons and each changed `.md` file. A violation in the PR text or in a `.md` file goes back to a worker. A violation in the new lessons gives only a note. Each worker also gets the command. The builder, the writer, the learner and a Codex planner can check their drafts with it.
 
 The default sheet has no such setting. The word list of ASD has a copyright and is not on each computer. `codeumbrella init --update` replaces the sheet, so add the line again.
 

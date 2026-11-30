@@ -823,8 +823,8 @@ steps:
   # default branch of GitHub into the clean copy, as `no_locked_files` does.
   # The result is good only if the branch of the run in the clean copy has
   # that commit. A bad result goes to `take_master`. The run then does
-  # `learn`, `set_version`, `write_pr`, `check`, `no_locked_files`, `push` and
-  # `find_pr` again, and you get the PR question again. The push stays a
+  # `learn`, `set_version`, `write_pr`, `ste_check`, `check`, `no_locked_files`,
+  # `push` and `find_pr` again, and you get the PR question again. The push stays a
   # plain push, because the merge only adds commits to the branch. This
   # step runs no `gh` command and no push.
   same_master:
