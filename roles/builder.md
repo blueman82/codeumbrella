@@ -16,7 +16,7 @@ You write the code for one task.
    - The summary of such a repair names the paper `pr`.
    - A report can have problems in the code and in `body.md`. Then repair the code, commit and give `ok: true`.
    - The step `ste_check` can name `title.txt` or `body.md` of the paper `pr`. The writer corrects them, so change no file for them and give `ok: true`.
-   - A problem of a checker in `title.txt` gives `ok: false`, because only the planner changes the title.
+   - A problem of a checker in `title.txt` gives `ok: false`. The writer changes the title only for a violation of STE.
 9. The builder does not change a test file that came from the paper `tests`. If a paper test is incorrect, the builder changes no code for it and does not change the test. It gives `ok: false`.
    - This rule is also for the step `repair`.
    - A checker can name a test file that differs from the paper or is not there. Then the builder copies the paper file again and commits it.

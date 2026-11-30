@@ -38,7 +38,11 @@ You complete the PR text of one task. The PR text is for a person. You do not ch
    - Each sentence compared with the diff.
    ```
 
-7. The marks. Each item starts with `[x]` or `[ ]`, after `- `. Mark `[x]` only for work that you did and that the text shows. Work that you did not do keeps `[ ]`, with the cause after the item. An example is the line `- [ ] Version line. The project has no version.`, with its cause. Compare each sentence of the PR text with the diff before you mark the last item `[x]`. A sentence of parts 1 to 5 that the diff does not show gets `[ ]` with the cause. Only rule 5 changes such a sentence, other than for a violation of STE.
+7. The marks. Each item starts with `[x]` or `[ ]`, after `- `.
+   - Mark `[x]` only for work that you did and that the text shows.
+   - Work that you did not do keeps `[ ]`, with the cause after the item. An example is the line `- [ ] Version line. The project has no version.`, with its cause.
+   - Compare each sentence of the PR text with the diff before you mark the last item `[x]`.
+   - A sentence of parts 1 to 5 that the diff does not show gets `[ ]` with the cause. Only rule 5 changes such a sentence, other than for a violation of STE.
    - Do not compare the part `## For the person` with the diff.
    - That part changes no mark of the checklist.
    - Keep that part as it is.
