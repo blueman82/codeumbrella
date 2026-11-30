@@ -127,7 +127,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/for_the_person.rs` | Tests of the work that no worker can do: three rules pages, the chat page and the documents. |
 | `tests/run_id.rs` | Tests of the run id with four digits, of `status` on an id of before, of the chat page and the documents. |
 | `tests/plain_words.rs` | Tests of the rules for plain words: the rules pages, the sheet and the documents. |
-| `tests/word_rounds.rs` | Tests of the rounds of `check_review`: the reviewer page and `AGENTS.md`. |
+| `tests/word_rounds.rs` | Tests of the first check and each subsequent check of `check_review`: the reviewer page and `AGENTS.md`. |
 | `tests/ste_check.rs` | Tests of the STE check: the `ste` line, the line of each worker, the step `ste_check`, the rules pages and the documents. |
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
@@ -373,12 +373,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `ste_check` runs with no sandbox. It reads each changed file from the commit of the run branch and follows no link there.
 - It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
 - A violation in the paper `lessons` gives only a line `STE note:`. A checker that cannot run gives a line `not checked:`.
-- In a first round, a plain words problem in the change or the paper `pr` gives a bad reviewer result.
-- The reviewer finds the round of `check_review` in `../log.jsonl`. A first round has no `check` line after the last `build` line.
-- In a later round, the reviewer checks the word rules only on the lines that the last repair changed. A line that a merge of the default branch brought is not a line of the last repair.
-- A word point on a line that did not change is not a new point. In a later round, the paper `pr` gives a word point only for a sentence that the last report named.
-- A code point or a spec point stays a point in each round.
-- The cause: in the project muninn, all tests passed in each round. The reviewer found new word points in lines that did not change. The run used its 3 tries of `repair` on words and stopped.
+- In a first check, a plain words problem in the change or the paper `pr` gives a bad reviewer result.
+- The reviewer finds the check number of `check_review` in `../log.jsonl`. A first check has no `check` line after the last `build` line.
+- In a subsequent check, the reviewer checks the word rules only on the lines that the last repair changed. A line that a merge of the default branch brought is not a line of the last repair.
+- A word point on a line that did not change is not a new point. In a subsequent check, the paper `pr` gives a word point only for a sentence that the last report named.
+- A code point or a spec point stays a point in each check.
+- The cause: in the project muninn, all tests passed in each check. The reviewer found new word points in lines that did not change. The run used its 3 tries of `repair` on words and stopped.
 - A plain words problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
 - No repair worker can write the paper `lessons`. So the chat corrects that paper on the word of the person.
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
