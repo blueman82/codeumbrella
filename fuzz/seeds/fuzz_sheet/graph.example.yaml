@@ -53,8 +53,8 @@
 #
 # This sheet has no such line, because the checker is not on each computer.
 # Each worker gets the command as one line of its instructions. In a command
-# of a step, the word {ste} becomes the words of the line, and no word with no
-# line. The step `ste_check` uses it.
+# of a step, the word {ste} becomes the words of the line. With no line, it
+# becomes no word. The step `ste_check` uses it.
 
 # Guide for `model` and `effort`. Set them in a step only when you need them.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
@@ -581,10 +581,10 @@ steps:
     writes: [pr]
     next: ste_check
 
-  # No AI. This step runs the command of the `ste` line on `title.txt` and
-  # `body.md` of the paper `pr`, on the new lines of the paper `lessons`, and
-  # on each `.md` file that the run branch adds, changes or renames. With no
-  # `ste` line, the step is good and runs no command.
+  # No AI. This step runs the command of the `ste` line. It checks `title.txt`
+  # and `body.md` of the paper `pr`, and the new lines of the paper `lessons`.
+  # It also checks each `.md` file that the run branch adds, changes or
+  # renames. With no `ste` line, the step is good and runs no command.
   #
   # A file with violations gives a bad result, and `repair` gets the text. A
   # violation in the paper `lessons` gives only a line `STE note:`, because no

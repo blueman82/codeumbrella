@@ -367,7 +367,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - These four rules pages also tell the workers to use the active voice and no semicolon.
 - The reviewer checks the limits of plain words, from 19 November 2026.
 - With a `ste` line, the step `ste_check` checks the words, from 28 November 2026.
-- The cause: on 28 November 2026 the learner of this project wrote four words that the STE hook of the chat refused. The reviewer let them through.
+- The cause: on 28 November 2026 the STE hook of the chat refused four words. The learner of this project wrote them. The reviewer let them through.
 - The hook walls stay: no role gets a hook. The step runs the checker as a command. The builder, the writer, the learner and a Codex planner run it in their sandbox for a draft check.
 - `ste_check` runs with no sandbox. It reads each changed file from the commit of the run branch and follows no link there.
 - It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
