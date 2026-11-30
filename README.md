@@ -114,7 +114,9 @@ The status shows one fact on each line: the run, the status, the note, the step 
 
 Run `codeumbrella init --update` in your project. It keeps a copy of each default in `.codeumbrella/defaults`. The update merges your changes with the changes of the new default. It removes a default line that the new version does not have. A project from a version before has no copies, so its first update keeps each changed file as `.before`.
 
-The update prints one line for each file that it changed. `Updated` means that you did not change the file. `Merged` means that the file has your changes and the new default. `Kept as .before` comes when you and the new default changed the same lines. It also comes after a failed merge, for a file that is not UTF-8, and for a file with no copy. Then the file has the new default, and your file has `.before` at the end, for example `graph.yaml.before`. It does not touch your runs or the `.gitignore` of your project.
+The update prints one line for each file that it changed. `Updated` means that you did not change the file. `Merged` means that the file has your changes and the new default. `Kept as .before` comes when you and the new default changed the same lines. It also comes after a failed merge, for a file that is not UTF-8, and for a file with no copy.
+
+After `Kept as .before`, the file has the new default, and your file has `.before` at the end, for example `graph.yaml.before`. It does not touch your runs or the `.gitignore` of your project.
 
 ## Your two answers
 
