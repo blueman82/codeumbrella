@@ -14,7 +14,7 @@ A `security` checker reads it for weak points that a person can use to do damage
 
 The learner turns each problem of a run into a lesson. A lesson that a test can show becomes a lesson test on the branch. Each other lesson becomes a short entry.
 
-After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after its PR is merged. Then the step `clean_up` removes the two copies of the run.
+After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run.
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 
@@ -112,7 +112,11 @@ The status shows one fact on each line: the run, the status, the note, the step 
 
 ## After you install a new version
 
-Run `codeumbrella init --update` in your project. It replaces each factory file that is different from the new default. It keeps a copy of your file with `.before` at the end, for example `graph.yaml.before`. Move your changes back by hand. It prints one line for each file that it changed. It does not touch your runs or the `.gitignore` of your project.
+Run `codeumbrella init --update` in your project. It keeps a copy of each default in `.codeumbrella/defaults`. The update merges your changes with the changes of the new default. It removes a default line that the new version does not have. A project from a version before has no copies, so its first update keeps each changed file as `.before`.
+
+The update prints one line for each file that it changed. `Updated` means that you did not change the file. `Merged` means that the file has your changes and the new default. `Kept as .before` comes when you and the new default changed the same lines. It also comes after a failed merge, for a file that is not UTF-8, and for a file with no copy.
+
+After `Kept as .before`, the file has the new default, and your file has `.before` at the end, for example `graph.yaml.before`. It does not touch your runs or the `.gitignore` of your project.
 
 ## Your two answers
 
@@ -170,7 +174,7 @@ ste: [python3, -B, <folder>/ste/ste_hook.py, --check]
 
 The step `ste_check` then checks the PR text, the new lessons and each changed `.md` file. A violation in the PR text or in a `.md` file goes back to a worker. A violation in the new lessons gives only a note. Each worker also gets the command. The builder, the writer, the learner and a Codex planner can check their drafts with it.
 
-The default sheet has no such setting. The word list of ASD has a copyright and is not on each computer. `codeumbrella init --update` replaces the sheet, so add the line again.
+The default sheet has no such setting. The word list of ASD has a copyright and is not on each computer. `codeumbrella init --update` keeps the line.
 
 ## What a worker can and cannot do
 

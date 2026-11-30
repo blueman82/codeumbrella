@@ -117,7 +117,7 @@ impl Worker for Mixed {
 enum Cmd {
     /// Put the default sheet and rules pages into this project.
     Init {
-        /// Replace changed files with the defaults. The old file is kept as `.before`.
+        /// Merge the new defaults with the changes of the project. A clash keeps the old file as `.before`.
         #[arg(long)]
         update: bool,
     },
@@ -738,26 +738,46 @@ fn next_task() -> Result<(String, Option<PathBuf>)> {
     Ok((task_text(&first)?, Some(first)))
 }
 
-/// Writes each default file that the project does not have. With `update`, it
-/// also replaces a changed file and keeps the old one as `<name>.before`.
+/// Writes each default file that the project does not have, and keeps a copy
+/// of each default that it writes in `.codeumbrella/defaults`. With `update`,
+/// it merges a changed file with the new default. The copy is the default of
+/// before for that merge.
 fn init(update: bool) -> Result<()> {
+    let copies = Path::new(HOME).join("defaults");
+    if update {
+        match fs::metadata(&copies) {
+            Ok(m) => ensure!(m.is_dir(), "{} is not a folder", copies.display()),
+            Err(e) if e.kind() == ErrorKind::NotFound => println!(
+                "There is no folder {}. So this update keeps each changed file as .before.",
+                copies.display()
+            ),
+            Err(e) => bail!("cannot read {}: {e}", copies.display()),
+        }
+    }
     for (name, text) in DEFAULTS
         .iter()
         .filter(|(n, _)| !update || !n.starts_with(".."))
     {
         let path = Path::new(HOME).join(name);
-        let old = fs::read_to_string(&path).ok();
-        if old.as_deref() == Some(text) || (!update && path.exists()) {
+        let old = bytes(&path)?;
+        if !update && old.is_some() {
             continue;
         }
-        fs::create_dir_all(path.parent().context("the path has no folder")?)?;
-        if old.is_some() {
-            fs::copy(&path, format!("{}.before", path.display()))
-                .with_context(|| format!("cannot keep {} as .before", path.display()))?;
+        let copy = copies.join(name);
+        let word = match &old {
+            None => {
+                write(&path, text.as_bytes())?;
+                Some("Updated")
+            }
+            Some(old) if old == text.as_bytes() => None,
+            Some(old) => merge(&path, old, &copy, text)?,
+        };
+        if update && let Some(word) = word {
+            println!("{word} {}", path.display());
         }
-        fs::write(&path, text).with_context(|| format!("cannot write {}", path.display()))?;
-        if update {
-            println!("Updated {}", path.display());
+        // The `.gitignore` of the project folder gets no copy.
+        if !name.starts_with("..") {
+            write(&copy, text.as_bytes())?;
         }
     }
     // The script of the person stays, also with `--update`.
@@ -768,4 +788,69 @@ fn init(update: bool) -> Result<()> {
     fs::create_dir_all(Path::new(HOME).join("queue"))?;
     println!("The factory files are in {HOME}/. Change them for this project.");
     Ok(())
+}
+
+/// Puts the new default into a changed file. It keeps the changes of the
+/// project with a merge of three texts, or keeps the file as `<name>.before`.
+/// It gives the word for the line of the file, or None for no change.
+fn merge(path: &Path, old: &[u8], copy: &Path, new: &str) -> Result<Option<&'static str>> {
+    // A file that is not UTF-8 goes to `.before` whole, also if git can merge it.
+    let base = bytes(copy)?.filter(|_| std::str::from_utf8(old).is_ok());
+    let Some(base) = base else {
+        return keep(path, old, new);
+    };
+    if base == old {
+        write(path, new.as_bytes())?;
+        return Ok(Some("Updated"));
+    }
+    if base == new.as_bytes() {
+        return Ok(None);
+    }
+    match merge_file(path, copy, new)? {
+        Some(merged) if merged == old => Ok(None),
+        Some(merged) => {
+            write(path, &merged)?;
+            Ok(Some("Merged"))
+        }
+        None => keep(path, old, new),
+    }
+}
+
+/// Keeps the file of the project as `<name>.before` and writes the new default.
+fn keep(path: &Path, old: &[u8], new: &str) -> Result<Option<&'static str>> {
+    write(Path::new(&format!("{}.before", path.display())), old)?;
+    write(path, new.as_bytes())?;
+    Ok(Some("Kept as .before"))
+}
+
+/// The text of `git merge-file` for the file, the copy and the new default.
+/// None if the two changed the same lines, or if the merge failed.
+fn merge_file(path: &Path, copy: &Path, new: &str) -> Result<Option<Vec<u8>>> {
+    // Out of the project, so that a merge leaves no file in `.codeumbrella`.
+    let theirs = env::temp_dir().join(format!("codeumbrella-default-{}", std::process::id()));
+    fs::write(&theirs, new).with_context(|| format!("cannot write {}", theirs.display()))?;
+    let output = Command::new("git")
+        .args(["merge-file", "-p"])
+        .args([path, copy, &theirs])
+        .output();
+    remove(&theirs)?;
+    let output = output.with_context(|| format!("cannot start git to merge {}", path.display()))?;
+    Ok((output.status.code() == Some(0)).then_some(output.stdout))
+}
+
+/// The bytes of a file, or None if the file is not there.
+fn bytes(path: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(found) => Ok(Some(found)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => bail!("cannot read {}: {e}", path.display()),
+    }
+}
+
+/// Writes a file, and makes its folder first.
+fn write(path: &Path, data: &[u8]) -> Result<()> {
+    let folder = path.parent().context("the path has no folder")?;
+    fs::create_dir_all(folder)
+        .with_context(|| format!("cannot make the folder {}", folder.display()))?;
+    fs::write(path, data).with_context(|| format!("cannot write {}", path.display()))
 }

@@ -45,7 +45,7 @@ cargo deny check && cargo audit                # look for bad packages, after a 
 cargo +nightly fuzz run <target> --sanitizer none   # fuzz one target, with nightly Rust
 
 codeumbrella init                              # put the default sheet and rules pages into a project
-codeumbrella init --update                     # replace changed factory files with the new defaults, keep a copy of each as `.before`
+codeumbrella init --update                     # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
 codeumbrella run "<task>"                      # start a run with Claude workers
 codeumbrella run --next                        # start the first task of the queue `.codeumbrella/queue/`. An error if the queue is empty. It starts also while a different run is `Running` or `Waiting`
 codeumbrella clean [run-id]                    # remove `work`, `clean` and the marked temp folders of each Done or Stopped run, or of one
@@ -185,7 +185,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `ste_check` has no AI. It comes after `write_pr` and before `check`. It checks the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
 - The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
 - The steps are: run `./install.sh`, run `codeumbrella init --update`, then add the line.
-- Each `codeumbrella init --update` replaces the sheet. The person then adds the `ste` line again.
+- `codeumbrella init --update` keeps the `ste` line of the sheet. The merge keeps each line that the project added.
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the sentences.
 - The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
 - The worker step `check_no` uses the role `reviewer`. It checks each point of the no against the change. One `not found` goes back to `build`. A good result goes to `simplify`.
@@ -258,7 +258,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
 - Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`. The Codex sandbox has no internet, so a Codex worker cannot push.
 - The sandbox is the only wall for the commands of a worker, for Claude and for Codex.
-- `init --update` copies each changed factory file to `<name>.before`, then writes the default. It does not touch `runs` or the `.gitignore` of the project folder.
+- `init` and `init --update` keep a copy of each default that they write in `.codeumbrella/defaults`. That copy is the default of before for the next update.
+- `init --update` merges three texts with `git merge-file`: the copy, the file of the project and the new default. It prints one line for each changed file.
+- `Updated` means that the file was not there or was the same as its copy. `Merged` means that the file has the changes of the project and of the new default.
+- `Kept as .before` means that the file has the new default, and the file of before is `<name>.before`. This comes after two changes of the same lines, a failed merge, or a file that is not UTF-8.
+- A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
+- `init --update` merges since 30 November 2026. The cause: two updates removed the `ste` line of the sheet of this project. A chat added it again two times.
+- `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
 - A paper that a step writes is not compared before that step. Thus a writer can run again after a try that broke its paper.
 - After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first.
 - The plan step has 3 tries for one run. The first plan uses one. A no, a bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run.

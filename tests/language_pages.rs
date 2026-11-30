@@ -181,6 +181,7 @@ fn init_puts_the_seven_pages_into_a_new_project() {
 fn init_update_replaces_a_changed_page_and_keeps_a_before_copy() {
     let dir = folder();
     assert!(cu(&dir, &["init"]));
+    fs::remove_dir_all(dir.join(".codeumbrella/defaults")).unwrap();
     let page = dir.join(".codeumbrella/roles/languages/go.md");
     fs::write(&page, "changed by a person\n").unwrap();
     assert!(cu(&dir, &["init", "--update"]));
