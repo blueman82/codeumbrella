@@ -225,14 +225,16 @@ fn the_sheet_check_knows_the_line_reset_tries() {
     ));
 }
 
+/// Two person steps of the default sheet reset tries. A yes at
+/// `approval` gives the master merge new tries.
 #[test]
-fn only_the_tests_question_of_the_default_sheet_resets_repair() {
+fn the_default_sheet_resets_repair_and_the_master_merge() {
     let graph = sheet();
     for (name, step) in &graph.steps {
-        let want: &[&str] = if name == "look_at_tests" {
-            &["repair"]
-        } else {
-            &[]
+        let want: &[&str] = match name.as_str() {
+            "look_at_tests" => &["repair"],
+            "approval" => &["take_master", "fix_merge"],
+            _ => &[],
         };
         assert_eq!(step.reset_tries, want, "{name}");
     }
