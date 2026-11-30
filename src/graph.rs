@@ -74,6 +74,9 @@ pub struct Step {
 pub struct Graph {
     /// The name of the first step.
     pub start: String,
+    /// The words of the STE checker command. Empty: the sheet has no `ste` line.
+    #[serde(default)]
+    pub ste: Vec<String>,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
 }
@@ -100,10 +103,14 @@ impl Graph {
     /// rules page, a command step with no commands, a way back with no maximum,
     /// a maximum of 0, a name that is a path, a fan part that is not a plain
     /// worker step, a bad `model` or `effort`, `tool`, `model` or `effort`
-    /// on a step that is not a worker step, a bad `skip_if` line, or `next`
-    /// lines with no end.
+    /// on a step that is not a worker step, a bad `skip_if` line, an empty
+    /// word in the `ste` line, or `next` lines with no end.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
+        ensure!(
+            !self.ste.iter().any(String::is_empty),
+            "the ste line has an empty word"
+        );
         for (name, step) in &self.steps {
             for target in [&step.next, &step.on_bad].into_iter().flatten() {
                 self.step(target).with_context(|| format!("step {name}"))?;

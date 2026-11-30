@@ -211,6 +211,12 @@ pub(crate) fn prompt(job: &Job) -> String {
         let (word, sum) = (if before.ok { "good" } else { "bad" }, &before.summary);
         let _ = writeln!(text, "Result of the step before ({word}): {sum}");
     }
+    if !job.ste.is_empty() {
+        // Single quotes: a shell reads each word as one word.
+        let quote = |w: &String| format!("'{}'", w.replace('\'', r"'\''"));
+        let words: Vec<String> = job.ste.iter().map(quote).collect();
+        let _ = writeln!(text, "STE command: {}", words.join(" "));
+    }
     for line in job.changed {
         let _ = writeln!(text, "{line}");
     }

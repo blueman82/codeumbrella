@@ -77,6 +77,9 @@ version and commits it (no AI)                          │
   ▼                                                     │
 write_pr: the writer completes the PR text              │
   ▼                                                     │
+ste_check: checks the plain English of texts (no AI)    │
+  ├── a violation ──► repair ──► write_pr               │
+  ▼ good                                                │
 check: a FAN of 5 checkers at the same time             │
   ├──► check_tests    runs the approved tests           │
   ├──► check_safety   reads the change for problems     │
@@ -139,6 +142,7 @@ an error · a bad result with no path for it · a changed paper · a maximum
 - The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time. The step `same_master` before `merge` sends the run back to `take_master` if master changed.
 - The step `learn` comes after `take_master`, and after each no it runs again. The step `repair` goes to `write_pr` with no `learn`.
 - The step `write_pr` comes after `set_version` and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
+- The step `ste_check` comes after `write_pr` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of the checklist that the change does not show is a bad result.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
 - `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub.

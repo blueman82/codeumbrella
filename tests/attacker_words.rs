@@ -5,15 +5,11 @@ use std::fs;
 use std::path::PathBuf;
 
 /// The sub-points that rule 5 of the attacker page gets.
-const RULE_LINES: [&str; 10] = [
+const RULE_LINES: [&str; 7] = [
     "Check each comment and each text in the paper test files for plain words, \
      as the reviewer does.",
     "A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum.",
     "The text uses the active voice and no semicolon.",
-    "`AGENTS.md` of the project can have a list of refused words. \
-     A word of that list is a problem.",
-    "A word in code marks is not refused. A project with no such list gets only these limits.",
-    "The list stays in `AGENTS.md`. Read it there.",
     "Do not check code, test names, file names, commands or the data of a test.",
     "Check only the lines that a test file adds to the commit from before. \
      Check each new file fully.",
@@ -23,15 +19,13 @@ const RULE_LINES: [&str; 10] = [
 ];
 
 /// The lines that the safety rules of `AGENTS.md` get.
-const SAFETY_LINES: [&str; 4] = [
+const SAFETY_LINES: [&str; 3] = [
     "- The attacker checks the comments and texts of the paper tests \
-     for the refused words and sentence limits.",
+     for the sentence limits.",
     "- Such a problem gives a bad result of the attacker. \
      The step `correct_plan` corrects it before the tests question.",
-    "- The attacker and the reviewer use one list of refused words. \
-     It stays in `AGENTS.md` only.",
     "- A run of this project showed the cause on 25 November 2026. \
-     A refused word in a paper test stopped it.",
+     One word in a paper test stopped it.",
 ];
 
 /// The row that the table of the structure gets.

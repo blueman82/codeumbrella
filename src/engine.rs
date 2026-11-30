@@ -32,6 +32,8 @@ pub struct Job<'a> {
     pub task: &'a str,
     /// The name of the step.
     pub step: &'a str,
+    /// The words of the STE checker command, from the sheet.
+    pub ste: &'a [String],
     /// The rules page of the role.
     pub rules: &'a Path,
     /// The folder of the run. The papers are in `papers/` in this folder.
@@ -343,7 +345,7 @@ impl Run {
             if answer.is_none() {
                 // All commands of `skip_if` are good: no question.
                 if !step.skip_if.is_empty() {
-                    let skip = self.commands(&step.skip_if)?;
+                    let skip = self.commands(&step.skip_if, &graph.ste)?;
                     if skip.ok {
                         return Ok(Some(skip));
                     }
@@ -366,7 +368,7 @@ impl Run {
             *tries += 1;
         }
         if step.kind == Kind::Command {
-            return self.commands(&step.run).map(Some);
+            return self.commands(&step.run, &graph.ste).map(Some);
         }
         if step.kind == Kind::Fan {
             return self
@@ -376,7 +378,7 @@ impl Run {
         for paper in &step.writes {
             fs::create_dir_all(self.paper(paper))?;
         }
-        let (outcome, numbers) = self.work(name, step, roles, worker, before.as_ref());
+        let (outcome, numbers) = self.work(name, step, graph, roles, worker, before.as_ref());
         self.state.total.add(&numbers);
         self.numbers = Some(numbers);
         let outcome = outcome?;
@@ -393,6 +395,7 @@ impl Run {
         &self,
         name: &str,
         step: &Step,
+        graph: &Graph,
         roles: &Path,
         worker: &dyn Worker,
         before: Option<&Outcome>,
@@ -405,6 +408,7 @@ impl Run {
         worker.run_counted(&Job {
             task: &self.state.task,
             step: name,
+            ste: &graph.ste,
             rules: &roles.join(format!("{role}.md")),
             dir: &self.dir,
             reads: &step.reads,
@@ -460,7 +464,7 @@ impl Run {
         let start = Instant::now();
         let results: Vec<(Result<Outcome>, Numbers)> = thread::scope(|scope| {
             let part = |name| match graph.step(name) {
-                Ok(s) => self.work(name, s, roles, worker, before),
+                Ok(s) => self.work(name, s, graph, roles, worker, before),
                 Err(e) => (Err(e), Numbers::default()),
             };
             let fan = step.fan.iter();
@@ -488,12 +492,17 @@ impl Run {
 
     /// Runs the commands of a command step, with no shell. It stops at the
     /// first command that gives an error. `{run}` in a word is the run id.
+    /// The word `{ste}` becomes the words `ste`, one argument for each.
     // ponytail: a command has no time limit. Add one if a command hangs.
-    fn commands(&self, run: &[Vec<String>]) -> Result<Outcome> {
+    fn commands(&self, run: &[Vec<String>], ste: &[String]) -> Result<Outcome> {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
         let mut summary = String::new();
         for words in run {
-            let words: Vec<String> = words.iter().map(|w| w.replace("{run}", &id)).collect();
+            let fill = |w: &String| match w.as_str() {
+                "{ste}" => ste.to_vec(),
+                _ => vec![w.replace("{run}", &id)],
+            };
+            let words: Vec<String> = words.iter().flat_map(fill).collect();
             let (first, others) = words.split_first().context("a command has no words")?;
             let out = Command::new(first)
                 .args(others)

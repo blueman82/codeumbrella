@@ -33,9 +33,6 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Check each comment and each text in the paper test files for plain words, as the reviewer does.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum.
    - The text uses the active voice and no semicolon.
-   - `AGENTS.md` of the project can have a list of refused words. A word of that list is a problem.
-   - A word in code marks is not refused. A project with no such list gets only these limits.
-   - The list stays in `AGENTS.md`. Read it there.
    - Do not check code, test names, file names, commands or the data of a test.
    - Check only the lines that a test file adds to the commit from before. Check each new file fully.
    - Each such problem gives `ok: false`, also a small one. The builder cannot change a paper test.
