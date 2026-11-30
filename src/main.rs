@@ -117,7 +117,7 @@ impl Worker for Mixed {
 enum Cmd {
     /// Put the default sheet and rules pages into this project.
     Init {
-        /// Replace changed files with the defaults. The old file is kept as `.before`.
+        /// Merge the new defaults with the changes of the project. A clash keeps the old file as `.before`.
         #[arg(long)]
         update: bool,
     },
