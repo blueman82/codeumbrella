@@ -372,8 +372,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `ste_check` runs with no sandbox. It reads each changed file from the commit of the run branch and follows no link there.
 - It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
 - A violation in the paper `lessons` gives only a line `STE note:`. A checker that cannot run gives a line `not checked:`.
-- In the change or in the paper `pr`, such a problem gives a bad result of the reviewer.
-- A problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
+- In the change or the paper `pr`, a plain words problem gives a bad reviewer result.
+- A plain words problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
 - No repair worker can write the paper `lessons`. So the chat corrects that paper on the word of the person.
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
