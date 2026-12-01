@@ -32,7 +32,7 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. Git does not see it. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
 | Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checklist to `body.md` of the paper `pr`. After a bad check, it also corrects named sentences of parts 1 to 5. |
-| Paper `follow_ups` | The follow-up tasks of a run: one text file for each note of a checker that the run did not repair. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
+| Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
 | Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. `run --next` starts the first one. |
 
 ## Commands
