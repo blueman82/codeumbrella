@@ -128,6 +128,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/run_id.rs` | Tests of the run id with four digits, of `status` on an id of before, of the chat page and the documents. |
 | `tests/plain_words.rs` | Tests of the rules for plain words: the rules pages, the sheet and the documents. |
 | `tests/word_rounds.rs` | Tests of the first check and each subsequent check of `check_review`: the reviewer page and `AGENTS.md`. |
+| `tests/ste_check_plan.rs` | Tests of the STE check of the plan: the steps `ste_check_plan` and `correct_words`, the line `skip_if`, the planner settings and the documents. |
 | `tests/ste_check.rs` | Tests of the STE check: the `ste` line, the line of each worker, the step `ste_check`, the rules pages and the documents. |
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
@@ -186,6 +187,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` and after `repair`, before `ste_check`. The writer completes the PR text in the paper `pr`.
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
+- The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
+- It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
+- A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.
+- With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
+- A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
+- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log.
 - The command step `ste_check` has no AI. It comes after `write_pr` and before `check`. It checks the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
 - The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
 - The steps are: run `./install.sh`, run `codeumbrella init --update`, then add the line.
@@ -283,7 +290,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. A run on 18 November 2026 showed the cause. The attacker built the tests and found 10 bad tests, and it gave one cause for all.
 - The attacker reads the spec and the tests after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
-- There are 3 attacks at the maximum for each plan. After the third correction, the person sees the tests.
+- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The sheet has these six steps in one line, with no path back. Thus a circle is not possible.
 - A live test on 17 November 2026 showed the cause. A Codex attacker gave 5 bad results for a small task, and the run stopped.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder.
@@ -385,6 +392,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - With a `ste` line, the step `ste_check` checks the words, from 28 November 2026.
 - The cause: on 28 November 2026 the STE hook of the chat refused four words. The learner of this project wrote them. The reviewer let them through.
 - The hook walls stay: no role gets a hook. The step runs the checker as a command. The builder, the writer, the learner and a Codex planner run it in their sandbox for a draft check.
+- `ste_check_plan` checks the spec and the paper tests before the tests question, from 30 November 2026.
+- The cause: in a run of this project, no step checked the `spec.md` of the Claude planner.
+- The Claude planner keeps `deny: Bash`. The person decided this on 30 November 2026.
+- `ste_check_plan` runs with no sandbox. It refuses a link and a file with a second hard link in the two papers.
 - `ste_check` runs with no sandbox. It reads each changed file from the commit of the run branch and follows no link there.
 - It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
 - A violation in the paper `lessons` gives only a line `STE note:`. A checker that cannot run gives a line `not checked:`.

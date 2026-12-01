@@ -115,7 +115,7 @@ steps:
   # The steps go in one line, with no path back. Thus the two workers
   # cannot go in a circle.
   # Remove these six steps for a faster run, and set `next` of `plan` to
-  # `look_at_tests`.
+  # `ste_check_plan`.
   #
   # One check of the attacker uses the code from before the build. It looks for
   # a paper test that is good before the code is written. For this check, the
@@ -128,7 +128,7 @@ steps:
     role: attacker
     reads: [spec, tests]
     on_bad: correct_plan
-    next: look_at_tests
+    next: ste_check_plan
 
   correct_plan:
     role: planner
@@ -140,7 +140,7 @@ steps:
     role: attacker
     reads: [spec, tests]
     on_bad: correct_plan_2
-    next: look_at_tests
+    next: ste_check_plan
 
   correct_plan_2:
     role: planner
@@ -152,13 +152,89 @@ steps:
     role: attacker
     reads: [spec, tests]
     on_bad: correct_plan_3
-    next: look_at_tests
+    next: ste_check_plan
 
   correct_plan_3:
     role: planner
     writes: [spec, tests, pr]
     max_tries: 3
+    next: ste_check_plan
+
+  # No AI. This step runs the command of the `ste` line on `spec.md` of the
+  # paper `spec`. It also checks each `.md` file of the paper `tests`. It
+  # checks no code file. With no `ste` line, it runs no command.
+  #
+  # A file with violations gives a bad result, and `correct_words` gets the
+  # text. A checker that cannot run gives a line `not checked:`, not a bad
+  # result. A good result starts with the result of the last attack. Thus you
+  # see that result at the tests question.
+  #
+  # The step runs with no sandbox. Before the first check, it refuses a link,
+  # a file with a second hard link and a name with a line end in the papers.
+  ste_check_plan:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -euf
+          r=.codeumbrella/runs/{run}
+          p=$r/papers
+          # The result of the last step that is not this check or its correction.
+          before=$(jq -rs 'map(select(.step != "ste_check_plan" and .step != "correct_words")) | last | .summary // empty' "$r/log.jsonl" 2>/dev/null) || before=
+          if [ $# -eq 0 ]; then printf '%s\n' "$before"; exit 0; fi
+          nl=$(printf '\nx'); nl=${nl%x}
+          names=
+          for top in spec tests; do
+            d=$p/$top
+            [ ! -L "$d" ] || { echo "refused, a link: $top" >&2; exit 1; }
+            [ -d "$d" ] || continue
+            odd=$(find "$d" -name "*$nl*")
+            [ -z "$odd" ] || { echo "refused, a line end in a name of the paper $top" >&2; exit 1; }
+            links=$(find "$d" -type l)
+            [ -z "$links" ] || { echo "refused, a link: ${links#"$p/"}" >&2; exit 1; }
+            hard=$(find "$d" -type f -links +1)
+            [ -z "$hard" ] || { echo "refused, a file with a second hard link: ${hard#"$p/"}" >&2; exit 1; }
+            if [ "$top" = spec ]; then
+              [ ! -f "$d/spec.md" ] || names="$names$nl$d/spec.md"
+            else
+              names="$names$nl$(find "$d" -type f -name '*.md' | LC_ALL=C sort)"
+            fi
+          done
+          bad=
+          checked=
+          IFS=$nl
+          for f in $names; do
+            name=${f#"$p/"}
+            out=$("$@" "$f" </dev/null 2>/dev/null) || true
+            last=$(printf '%s\n' "$out" | tail -n 1)
+            case $last in
+              "0 violations") ;;
+              "not checked:"*) checked="$checked$nl$last ($name)" ;;
+              *)
+                if printf '%s\n' "$last" | grep -Eq '^[0-9]*[1-9][0-9]* violations$'; then
+                  bad="$bad$nl$name$nl$out"
+                else
+                  checked="$checked${nl}not checked: no count of violations ($name)"
+                fi
+                ;;
+            esac
+          done
+          [ -z "$bad" ] || { printf '%s\n' "$bad" >&2; exit 1; }
+          printf '%s%s\n' "$before" "$checked"
+        - sh
+        - "{ste}"
     next: look_at_tests
+    on_bad: correct_words
+
+  # A planner corrects only the sentences that the check named. It keeps the
+  # meaning of each sentence. The attacker does not look again. Then the check
+  # runs again. There are 3 tries at the maximum for the run.
+  correct_words:
+    role: planner
+    writes: [spec, tests]
+    max_tries: 3
+    next: ste_check_plan
 
   # You look at the tests. A no sends the work back to the planner.
   # When you trust the planner, remove this step and change `next` of `plan`.
@@ -183,7 +259,9 @@ steps:
           [ -d "$a/spec" ]
           [ -d "$a/tests" ]
           # The last three lines: a bad builder, a good plan, a good attack.
-          last=$(tail -n 3 "$r/log.jsonl")
+          # The lines of `ste_check_plan` do not count.
+          all=$(jq -c 'select(.step != "ste_check_plan")' "$r/log.jsonl")
+          last=$(printf '%s\n' "$all" | tail -n 3)
           line() { printf '%s\n' "$last" | sed -n "$1p"; }
           step() { line "$1" | jq -r "select(.ok == $2) | .step"; }
           case $(step 1 false) in build|repair) ;; *) exit 1 ;; esac

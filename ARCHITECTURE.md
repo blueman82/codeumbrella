@@ -51,6 +51,10 @@ points, 3 times at the maximum               │          │
   ├── a problem ──► correct_plan ──► attack  │          │
   │                 again, or after the      │          │
   ▼ none            third time: go on ──┐    │          │
+ste_check_plan: words (no AI) ◄─────────┘    │          │
+  ├── a violation ──► correct_words ──►      │          │
+  │   ste_check_plan again (3 tries)         │          │
+  ▼ good                                     │          │
 YOU: tests? ── no ───────────────────────────┘          │ no
   ▼ yes                                                 │
 mark: git keeps the commit of your yes (no AI)          │
@@ -121,8 +125,10 @@ an error · a bad result with no path for it · a changed paper · a maximum
 - A bad build goes to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
 - A bad repair also goes to `plan`, on the same path. After the third try of `repair`, the run stops.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
-- There are 3 attacks at the maximum for each plan. After the third correction, the person sees the tests.
+- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The six steps go in one line, with no path back. Thus the two workers cannot go in a circle.
+- The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI.
+- A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries.
 - You can remove the six attack steps for a faster run.
 - The picture shows the default sheet, `graph.example.yaml`. A project can change its own sheet.
 - The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
