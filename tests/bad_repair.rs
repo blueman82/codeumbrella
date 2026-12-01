@@ -66,10 +66,11 @@ const NOT_PERMITTED: [&str; 47] = [
 ];
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 17] = [
+const ON_BAD: [(&str, &str); 18] = [
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
     ("attack_plan_3", "correct_plan_3"),
+    ("ste_check_plan", "correct_words"),
     ("look_at_tests", "plan"),
     ("build", "plan"),
     ("look_for_no", "check_no"),
@@ -87,13 +88,14 @@ const ON_BAD: [(&str, &str); 17] = [
 ];
 
 /// Each step of the default sheet with a `max_tries` line, and its number.
-const MAX_TRIES: [(&str, u32); 11] = [
+const MAX_TRIES: [(&str, u32); 12] = [
     ("plan", 3),
     ("build", 6),
     ("check_no", 3),
     ("correct_plan", 3),
     ("correct_plan_2", 3),
     ("correct_plan_3", 3),
+    ("correct_words", 3),
     ("repair", 3),
     ("take_master", 3),
     ("fix_merge", 3),

@@ -166,6 +166,8 @@ fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
         "correct_plan_2",
         "attack_plan_3",
         "correct_plan_3",
+        "ste_check_plan",
+        "correct_words",
         "look_at_tests",
         "mark",
         "copy_tests",

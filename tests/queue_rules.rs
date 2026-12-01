@@ -313,7 +313,8 @@ fn quiet_sheet(dir: &Path) -> Graph {
     let sheet = sheet.replace(".codeumbrella/runs/", &full);
     let mut graph = load(dir, &sheet).unwrap();
     for (name, step) in &mut graph.steps {
-        if name != "mark" && !step.run.is_empty() {
+        let keep = ["mark", "ste_check_plan"];
+        if !keep.contains(&name.as_str()) && !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
         }
     }

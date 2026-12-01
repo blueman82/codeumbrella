@@ -91,6 +91,7 @@ For `answer` and `resume`, use `nohup codeumbrella answer ... > .codeumbrella/ou
 - At the tests question, before your summary, give the person the full path of `spec.md`. Also give the full path of each test file of the paper `tests`.
 - Status `Waiting` at the step `look_at_tests`: read the files in `.codeumbrella/runs/<run id>/papers/tests/`. Tell the person in plain words what each test looks at. Also read `.codeumbrella/runs/<run id>/papers/spec/spec.md`. Tell the person each decision in the list at its top. If the spec has no such list, tell the person that the planner made no decision. Then get a yes or a no from the person.
 - If the note at `look_at_tests` names a bad build, tell the person what test the planner changed.
+- At `look_at_tests`, read the last line of `ste_check_plan` in `log.jsonl` of the run. Tell the person each line with `not checked:` before the person answers.
 - At `look_at_tests`, the result before can start with `Not complete:`. Then tell the person that no worker ran that check on the paper tests. Offer to run that check before the person answers.
 - But a `Not complete:` line for a check that the `Full check:` line holds gives no offer. Give no question about that check. Tell the person that GitHub runs it at the PR. This is only for a project with a file in `.github/workflows` that has `pull_request`. With no such file, offer to run that check, as above.
 - At each tests question, read the spec for work that is not in the run, and tell the person.

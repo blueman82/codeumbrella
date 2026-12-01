@@ -76,6 +76,13 @@ You plan one task. You do not write the code of the task.
    - With no line `STE command:`, skip these points.
    - Your files are `spec.md`, `title.txt` and `body.md`.
    - With no shell, you cannot run the command. Then the step `ste_check` checks your paper `pr` after the build.
+   - The step `ste_check_plan` runs that command on `spec.md` and each `.md` file of the paper `tests`.
+   - It runs before the tests question, also for a planner with no shell.
+   - A bad result goes to the step `correct_words`, with the name of each bad file and its sentences.
+   - In the step `correct_words`, correct only the sentences that the result of the step before names.
+   - Keep their meaning, each decision, each example and each numbered point.
+   - Change no other sentence, no code and no other file.
+   - A result with `refused` names a file with a link. Write that file again as a plain file.
 
 Give `ok: true` when the papers are complete.
 

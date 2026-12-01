@@ -59,19 +59,20 @@ fn the_default_sheet_has_the_attack_step_between_the_plan_and_the_person() {
     assert_eq!(attack.reads, ["spec", "tests"]);
     assert_eq!(attack.writes, [] as [String; 0]);
     assert_eq!(attack.on_bad.as_deref(), Some("correct_plan"));
-    assert_eq!(attack.next.as_deref(), Some("look_at_tests"));
+    assert_eq!(attack.next.as_deref(), Some("ste_check_plan"));
     let plan = graph.step("plan").unwrap();
     assert_eq!(plan.next.as_deref(), Some("attack_plan"));
     assert_eq!(plan.max_tries, Some(3));
     // Three attacks at the maximum, in one line. After each bad attack, the
-    // planner corrects the plan. The last correction goes to the person.
+    // planner corrects the plan. The last correction goes to the check of
+    // the words, and then to the person.
     let line = [
-        ("attack_plan", "correct_plan", "look_at_tests"),
+        ("attack_plan", "correct_plan", "ste_check_plan"),
         ("correct_plan", "", "attack_plan_2"),
-        ("attack_plan_2", "correct_plan_2", "look_at_tests"),
+        ("attack_plan_2", "correct_plan_2", "ste_check_plan"),
         ("correct_plan_2", "", "attack_plan_3"),
-        ("attack_plan_3", "correct_plan_3", "look_at_tests"),
-        ("correct_plan_3", "", "look_at_tests"),
+        ("attack_plan_3", "correct_plan_3", "ste_check_plan"),
+        ("correct_plan_3", "", "ste_check_plan"),
     ];
     for (name, on_bad, next) in line {
         let step = graph.step(name).unwrap();
