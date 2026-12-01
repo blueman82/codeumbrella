@@ -829,13 +829,13 @@ fn merge_file(path: &Path, copy: &Path, new: &str) -> Result<Option<Vec<u8>>> {
     // Out of the project, so that a merge leaves no file in `.codeumbrella`.
     let theirs = env::temp_dir().join(format!("codeumbrella-default-{}", std::process::id()));
     // `create_new` refuses a name that is there, also a link, so the write follows no link.
-    let mut file = fs::OpenOptions::new()
+    // The file closes at the end of this statement, before the remove below.
+    let written = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&theirs)
-        .with_context(|| format!("cannot make {}", theirs.display()))?;
-    let written = file.write_all(new.as_bytes());
-    drop(file);
+        .with_context(|| format!("cannot make {}", theirs.display()))?
+        .write_all(new.as_bytes());
     if let Err(e) = written {
         remove(&theirs)?;
         bail!("cannot write {}: {e}", theirs.display());
