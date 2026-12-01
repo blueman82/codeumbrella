@@ -156,7 +156,7 @@ fn tidy_lessons_is_a_command_step_between_save_lessons_and_clean_up() {
     assert_eq!(save.next.as_deref(), Some("tidy_lessons"));
     let tidy = graph.step("tidy_lessons").unwrap();
     assert_eq!(tidy.kind, Kind::Command);
-    assert_eq!(tidy.next.as_deref(), Some("clean_up"));
+    assert_eq!(tidy.next.as_deref(), Some("queue_follow_ups"));
     assert!(tidy.on_bad.is_none(), "{:?}", tidy.on_bad);
     assert!(tidy.max_tries.is_none(), "{:?}", tidy.max_tries);
     assert!(tidy.reads.is_empty() && tidy.writes.is_empty());
@@ -226,7 +226,7 @@ fn the_comments_of_the_sheet_tell_about_the_new_work() {
         assert!(tidy.contains(word), "{word}: {tidy}");
     }
     let clean = comment_above("clean_up");
-    assert!(clean.contains("tidy_lessons"), "{clean}");
+    assert!(clean.contains("queue_follow_ups"), "{clean}");
 }
 
 // ---------------------------------------------------------------------

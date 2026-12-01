@@ -246,7 +246,7 @@ steps:
   # On each doubt or error, the question comes.
   look_at_tests:
     type: person
-    reset_tries: [repair]
+    reset_tries: [repair, correct_follow_ups]
     skip_if:
       - - sh
         - -c
@@ -866,7 +866,45 @@ steps:
     type: command
     run:
       - [git, -C, ".codeumbrella/runs/{run}/clean", push, --quiet, --no-follow-tags, origin, "refs/heads/codeumbrella/{run}:refs/heads/codeumbrella/{run}"]
+    next: follow_up
+
+  # A learner writes a follow-up task for each note of a checker that the run
+  # did not repair. It reads the last line of each checker in the log. It
+  # writes each task as one text file in the paper `follow_ups`, 3 at the
+  # maximum. First it removes each old file of the paper from an earlier cycle.
+  # You see the tasks at the PR question. After the merge, the step
+  # `queue_follow_ups` puts them into the queue.
+  #
+  # The step comes after the push. A learner can commit in the work copy.
+  # Such a commit goes to GitHub only after a new check and a new push.
+  #
+  # To remove the follow-up tasks, remove the four steps `follow_up`,
+  # `check_follow_ups`, `correct_follow_ups` and `queue_follow_ups`. Then set
+  # `next` of `push` to `find_pr`, and `next` of `tidy_lessons` to `clean_up`.
+  follow_up:
+    role: learner
+    reads: [spec]
+    writes: [follow_ups]
+    next: check_follow_ups
+
+  # The safety checker reads the paper `follow_ups`. A task that makes a rule,
+  # a check, a test or a wall weaker gives a bad result. So does a task with
+  # no note of a checker in the log. A bad result goes to `correct_follow_ups`.
+  check_follow_ups:
+    role: safety
+    reads: [spec, follow_ups]
+    on_bad: correct_follow_ups
     next: find_pr
+
+  # A learner corrects or removes each task file that the report of
+  # `check_follow_ups` names. Then the check runs again. After the third try
+  # the run stops. A yes at `look_at_tests` or at `approval` gives 3 new tries.
+  correct_follow_ups:
+    role: learner
+    reads: [spec]
+    writes: [follow_ups]
+    max_tries: 3
+    next: check_follow_ups
 
   # The word GIT_DIR makes `gh` read the clean copy, not the `.git` folder
   # of the project. A worker can write to that folder.
@@ -898,11 +936,11 @@ steps:
   # You look at the PR on GitHub and answer yes or no.
   # A no with your text sends the work to the planner. The planner corrects
   # the spec and the tests. You then see the tests again.
-  # A yes gives `take_master` and `fix_merge` 3 new tries each. A no keeps
-  # their counts.
+  # A yes gives `take_master`, `fix_merge` and `correct_follow_ups` 3 new
+  # tries each. A no keeps their counts.
   approval:
     type: person
-    reset_tries: [take_master, fix_merge]
+    reset_tries: [take_master, fix_merge, correct_follow_ups]
     on_bad: plan
     next: same_master
 
@@ -911,9 +949,9 @@ steps:
   # The result is good only if the branch of the run in the clean copy has
   # that commit. A bad result goes to `take_master`. The run then does
   # `learn`, `set_version`, `write_pr`, `ste_check`, `check`, `no_locked_files`,
-  # `push` and `find_pr` again, and you get the PR question again. The push stays a
-  # plain push, because the merge only adds commits to the branch. This
-  # step runs no `gh` command and no push.
+  # `push`, `follow_up`, `check_follow_ups` and `find_pr` again. Then you get
+  # the PR question again. The push stays a plain push, because the merge only
+  # adds commits to the branch. This step runs no `gh` command and no push.
   same_master:
     type: command
     run:
@@ -1014,13 +1052,76 @@ steps:
           grep -avE "$entry($merged)\$" "$f" > "$t"
           # grep gives 1 if no line stays.
           [ $? -le 1 ] && cp "$t" "$f"
+    next: queue_follow_ups
+
+  # No AI. This step copies each file of the paper `follow_ups` into
+  # `.codeumbrella/queue/`. It makes that folder if it is not there. Each new
+  # name has the run id and ends in `.txt`. It sorts after each task that
+  # waits, so `run --next` starts the new tasks last.
+  #
+  # With no paper or an empty paper, the step changes nothing. It changes no
+  # file of the queue, and it replaces no file.
+  #
+  # The step runs with no sandbox. It refuses a paper folder that is a
+  # symbolic link. It refuses an entry that is a symbolic link or a folder. It
+  # refuses a file with a second hard link. A name must end in `.txt` and have
+  # only letters, digits, `.`, `_` and `-`. It refuses more than 3 files. Each
+  # refusal comes before the first copy, and a refusal stops the run.
+  queue_follow_ups:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -euf
+          export LC_ALL=C
+          p=.codeumbrella/runs/{run}/papers/follow_ups
+          q=.codeumbrella/queue
+          no() { echo "refused, $1" >&2; exit 1; }
+          [ ! -L "$p" ] || no "a symbolic link: $p"
+          [ -e "$p" ] || exit 0
+          [ -d "$p" ] || no "not a folder: $p"
+          nl=$(printf '\nx'); nl=${nl%x}
+          odd=$(find "$p" -mindepth 1 -name "*$nl*")
+          [ -z "$odd" ] || no "a line end in a name of the paper"
+          names=$(find "$p" -mindepth 1 -maxdepth 1 | sort)
+          [ -n "$names" ] || exit 0
+          n=0
+          IFS=$nl
+          for f in $names; do
+            name=${f##*/}
+            [ ! -L "$f" ] || no "a symbolic link: $name"
+            [ -f "$f" ] || no "not a plain file: $name"
+            [ -n "$(find "$f" -prune -links 1)" ] || no "a file with a second hard link: $name"
+            case $name in *[!A-Za-z0-9._-]*) no "a name with a different character: $name" ;; esac
+            case $name in *.txt) ;; *) no "a name that does not end in .txt: $name" ;; esac
+            n=$((n + 1))
+          done
+          [ "$n" -le 3 ] || no "$n files, 3 at the maximum"
+          if [ -e "$q" ] || [ -L "$q" ]; then
+            [ -d "$q" ] && [ ! -L "$q" ] || no "the queue is not a folder: $q"
+            odd=$(find "$q" -mindepth 1 -maxdepth 1 -name "*$nl*")
+            [ -z "$odd" ] || no "a line end in a name of the queue"
+          fi
+          # The last name of the queue, by bytes. Each new name starts with it,
+          # without `.txt`, and then `~`. So it sorts after each task that waits.
+          last=
+          [ ! -d "$q" ] || last=$(find "$q" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | sort | tail -n 1)
+          head=${last%.txt}~{run}-
+          [ "${#head}" -le 200 ] || no "the last name of the queue is too long"
+          mkdir -p "$q"
+          set -C
+          for f in $names; do
+            cat "$f" > "$q/$head${f##*/}"
+          done
     next: clean_up
 
   # No AI. After the merge, this step removes the two copies of the run:
-  # `work` and `clean`. The code is in `master` at that time.
+  # `work` and `clean`. The code is in `master` at that time. It comes after
+  # `queue_follow_ups`.
   # The record of the run stays: the notebook, the log, the papers and the
   # bundle. To keep the copies, remove this step. Also remove
-  # `next: clean_up` of `tidy_lessons`.
+  # `next: clean_up` of `queue_follow_ups`.
   # `rm` gives an error if a folder is not there. Then the run stops with
   # status Stopped, after a good merge. You can remove the folder by hand.
   #

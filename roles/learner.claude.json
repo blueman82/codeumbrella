@@ -6,6 +6,7 @@
       "Grep",
       "Edit(/{project}/.codeumbrella/runs/{run}/work/**)",
       "Edit(/{project}/.codeumbrella/runs/{run}/papers/lessons/**)",
+      "Edit(/{project}/.codeumbrella/runs/{run}/papers/follow_ups/**)",
       "Bash"
     ],
     "deny": [

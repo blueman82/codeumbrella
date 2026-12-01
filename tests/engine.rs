@@ -119,7 +119,9 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
             "simplify",
             "learn",
             "write_pr",
-            "check_tests"
+            "check_tests",
+            "follow_up",
+            "check_follow_ups"
         ]
     );
     // The PR opens before the approval. The merge comes after it.
@@ -158,7 +160,9 @@ fn a_bad_check_goes_to_repair_and_back() {
             "check_tests",
             "repair",
             "write_pr",
-            "check_tests"
+            "check_tests",
+            "follow_up",
+            "check_follow_ups"
         ]
     );
 }
@@ -259,6 +263,8 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
             "learn",
             "write_pr",
             "check_tests",
+            "follow_up",
+            "check_follow_ups",
             "plan",
             "attack_plan"
         ]

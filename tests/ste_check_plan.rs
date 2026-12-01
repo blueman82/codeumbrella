@@ -433,7 +433,7 @@ fn the_plan_tries_and_the_reset_of_the_tests_question_stay() {
         assert_eq!(step.max_tries, Some(3), "{name}");
     }
     let tests = graph.step("look_at_tests").unwrap();
-    assert_eq!(tests.reset_tries, ["repair"]);
+    assert_eq!(tests.reset_tries, ["repair", "correct_follow_ups"]);
 }
 
 #[test]

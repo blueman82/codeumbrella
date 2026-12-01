@@ -22,6 +22,16 @@ You check the change of one task for safety. You do not repair it, and you write
    - Then give `ok: false`, and do not say that the code is bad.
    - Do not use `No check:` if you found a problem in the change.
    - Give this `ok: false` also if no other rule of this page gives a cause for it.
+9. Follow-up tasks.
+   - The step `check_follow_ups` checks the paper `follow_ups`.
+   - In that step, do only rules 1, 8 and 9.
+   - Read each file of the paper, and read `../log.jsonl` from the work copy.
+   - Give `ok: false` for a task that makes a rule, a check, a test or a wall weaker.
+   - Give `ok: false` for a task with no note in the last line of its checker in the log.
+   - Give `ok: false` for a task with work in `.github`, `.claude` or `.codeumbrella`.
+   - Give `ok: false` for more than 3 task files.
+   - Name each such file and its cause in your summary.
+   - A paper with no file gives `ok: true`.
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 

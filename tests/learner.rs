@@ -38,6 +38,13 @@ const CLAUDE_ENTRY: &str = "Edit(/{project}/.codeumbrella/runs/{run}/papers/less
 /// separator after it.
 const CODEX_ENTRY: &str = r#""{project}/.codeumbrella/runs/{run}/papers/lessons"="write", "#;
 
+/// The write entry of the paper `follow_ups` in the Claude settings.
+const CLAUDE_FOLLOW_UPS: &str = "Edit(/{project}/.codeumbrella/runs/{run}/papers/follow_ups/**)";
+
+/// The write entry of the paper `follow_ups` in the Codex settings.
+const CODEX_FOLLOW_UPS: &str =
+    r#""{project}/.codeumbrella/runs/{run}/papers/follow_ups"="write", "#;
+
 /// The rules pages of the roles other than `learner`.
 const OTHERS: [&str; 9] = [
     "attacker",
@@ -244,7 +251,7 @@ fn merge_goes_to_save_lessons_and_save_lessons_goes_to_clean_up() {
     }
     assert_eq!(save.next.as_deref(), Some("tidy_lessons"));
     let tidy = graph.step("tidy_lessons").unwrap();
-    assert_eq!(tidy.next.as_deref(), Some("clean_up"));
+    assert_eq!(tidy.next.as_deref(), Some("queue_follow_ups"));
     let clean = graph.step("clean_up").unwrap();
     assert!(clean.next.is_none(), "{:?}", clean.next);
     assert!(save.on_bad.is_none(), "{:?}", save.on_bad);
@@ -308,6 +315,9 @@ fn the_claude_settings_of_learner_are_those_of_the_simplifier_and_one_entry() {
     let count = allow.iter().filter(|v| **v == entry).count();
     assert_eq!(count, 1, "{allow:?}");
     allow.retain(|v| *v != entry);
+    // The entry of the paper `follow_ups` is the second entry.
+    let follow = Value::from(CLAUDE_FOLLOW_UPS);
+    allow.retain(|v| *v != follow);
     assert_eq!(learner, simplifier);
 }
 
@@ -317,7 +327,9 @@ fn the_codex_settings_of_learner_are_those_of_the_simplifier_and_one_entry() {
     let simplifier = text("roles/simplifier.codex.txt");
     let count = learner.matches(CODEX_ENTRY).count();
     assert_eq!(count, 1, "{learner}");
-    assert_eq!(learner.replacen(CODEX_ENTRY, "", 1), simplifier);
+    let rest = learner.replacen(CODEX_ENTRY, "", 1);
+    // The entry of the paper `follow_ups` is the second entry.
+    assert_eq!(rest.replacen(CODEX_FOLLOW_UPS, "", 1), simplifier);
     assert!(!learner.contains(":tmpdir"), "{learner}");
     assert!(!learner.contains("danger"), "{learner}");
 }
@@ -683,6 +695,8 @@ fn a_run_does_learn_after_simplify_and_check_after_learn() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     assert_eq!(after_yes(&run), path);
@@ -697,8 +711,14 @@ fn a_run_does_learn_after_simplify_and_check_after_learn() {
     run.go(&graph, &roles(), &sim).unwrap();
     assert_eq!(run.state.status, Status::Done);
     let steps: Vec<String> = log(&run).into_iter().map(|(s, _)| s).collect();
-    let last = &steps[steps.len() - 4..];
-    let want = ["merge", "save_lessons", "tidy_lessons", "clean_up"];
+    let last = &steps[steps.len() - 5..];
+    let want = [
+        "merge",
+        "save_lessons",
+        "tidy_lessons",
+        "queue_follow_ups",
+        "clean_up",
+    ];
     assert_eq!(last, want, "{steps:?}");
 }
 
@@ -726,6 +746,8 @@ fn a_bad_check_goes_to_repair_and_back_to_check_with_no_learn() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     assert_eq!(after_yes(&run), path);
@@ -759,6 +781,8 @@ fn after_a_no_at_approval_the_run_does_learn_again_before_check() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     assert_eq!(after_yes(&run), path);

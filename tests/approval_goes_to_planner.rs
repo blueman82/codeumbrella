@@ -274,6 +274,8 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "learn",
             "write_pr",
             "check_tests",
+            "follow_up",
+            "check_follow_ups",
             "plan",
             "attack_plan"
         ]
@@ -296,13 +298,17 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
             "learn",
             "write_pr",
             "check_tests",
+            "follow_up",
+            "check_follow_ups",
             "plan",
             "attack_plan",
             "build",
             "simplify",
             "learn",
             "write_pr",
-            "check_tests"
+            "check_tests",
+            "follow_up",
+            "check_follow_ups"
         ]
     );
 }
@@ -428,11 +434,19 @@ fn after_a_yes_after_a_bad_repair_the_run_does_the_build_again() {
     // After the second yes: the build, the simplifier, the learner and a
     // good check.
     let calls = worker.calls();
-    assert_eq!(calls.len(), 15, "{calls:?}");
+    assert_eq!(calls.len(), 17, "{calls:?}");
     let after = calls[10..].to_vec();
     assert_eq!(
         after,
-        ["build", "simplify", "learn", "write_pr", "check_tests"]
+        [
+            "build",
+            "simplify",
+            "learn",
+            "write_pr",
+            "check_tests",
+            "follow_up",
+            "check_follow_ups"
+        ]
     );
     assert_eq!(worker.count("build"), 2);
     assert_eq!(worker.count("repair"), 1);

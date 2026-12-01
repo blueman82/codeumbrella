@@ -119,6 +119,7 @@ For `answer` and `resume`, use `nohup codeumbrella answer ... > .codeumbrella/ou
 - A bad full check is not an answer. The person can say no with the text of the result. That no sends the work back to the planner.
 - At the question `approval`, compare `.codeumbrella/runs/<run id>/papers/lessons/lessons.md` with `.codeumbrella/lessons.md` of the project. Show the person the change of the paper `lessons`. Also tell the person if the PR adds a lesson test. The file `tests.txt` of that paper names each lesson test.
 - At the question `approval`, read the last line of `ste_check` in `log.jsonl` of the run. Tell the person each line with `not checked:` before the person answers.
+- At the question `approval`, read each file of the paper `follow_ups` of the run. Show the person its first sentence and its line `Purpose:`. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
 - Tell the person each line with `STE note:` too. Such a line names a violation in the paper `lessons`. Correct the paper `lessons` only on the word of the person.
 - Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The person then sees the tests again. The PR stays open.
 - If the person gives you corrections, that is a no with a text. Send the full text of the person.
@@ -167,6 +168,7 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 This rule is for work that the task does not name, or that no worker can do.
 
 - If a worker can do it, write it as a task at the end of the queue.
+- A note of a checker that the run did not repair is not such work. The step `follow_up` writes it as a task.
 - A cause in the factory goes into the queue of the factory project. A cause in the project goes into the queue of the project.
 - If you do not know the folder of the factory project, get it from the person.
 - The task file has a title, `Purpose:`, `Cause:`, `Example:`, `Files:` and `Test command:`.

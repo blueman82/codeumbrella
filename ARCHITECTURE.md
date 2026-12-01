@@ -96,7 +96,15 @@ check: a FAN of 5 checkers at the same time             │
   ▼ all good                                            │
 no change in a locked folder? (clean copy)              │
   ▼ yes                                                 │
-push ──► find the PR, give it the new text, or open one │
+push: sends the branch to GitHub (no AI)                │
+  ▼                                                     │
+follow_up: the learner writes a follow-up task for      │
+each note of a checker that the run did not repair      │
+  ▼                                                     │
+check_follow_ups: the safety checker reads the tasks    │
+  ├── bad ──► correct_follow_ups ──► check_follow_ups   │
+  ▼ good           (correct_follow_ups: 3 tries)        │
+find_pr: find the PR, give it the new text, or open one │
   ▼                                                     │
 YOU: PR? ───────────────────────────────────────────────┘
   ▼ yes
@@ -108,6 +116,8 @@ merge
 save_lessons: adds the lessons to your project (no AI)
   ▼
 tidy_lessons: removes done entries with a merged PR (no AI)
+  ▼
+queue_follow_ups: puts the follow-up tasks into the queue (no AI)
   ▼
 clean_up: removes the two copies work and clean (no AI)
 
@@ -156,6 +166,9 @@ an error · a bad result with no path for it · a changed paper · a maximum
 - After the merge, the step `save_lessons` adds the changes of that paper to `.codeumbrella/lessons.md`. Git does not see that file.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
 - Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
+- The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair.
+- The safety checker reads these tasks in the step `check_follow_ups`. A bad result goes to `correct_follow_ups`, which has 3 tries.
+- After the merge, the step `queue_follow_ups` copies them into `.codeumbrella/queue/`.
 - Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
 - A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
 - For a faster run, remove four parts together. They are the step `learn`, `lessons` in `check_safety`, `lessons` in `check_review`, and `next: save_lessons` of `merge`. Then the run ends after `merge`, and the copies stay.

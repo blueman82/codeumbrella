@@ -41,7 +41,33 @@ You find the lessons of the runs. You do not write the code of the task.
    - Do not push. Do not merge.
    - With no new lesson and no entry to mark, copy the file with no change. Then give `ok: true`.
 20. You have no internet. If the task and the paper `spec` disagree, obey the spec.
-21. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
+21. Follow-up tasks.
+   - The steps `follow_up` and `correct_follow_ups` come after the checks and the push.
+   - In these steps, do only rules 1, 21 and 22.
+   - In the step `learn`, write no follow-up task.
+   - In the step `follow_up`, first remove each file of the paper `follow_ups`.
+   - Such a file comes from an earlier cycle, and the run can have repaired its note.
+   - Read the last line of each checker in `../log.jsonl`: `check_tests`, `check_safety`, `check_review`, `check_security` and `check_use`.
+   - A follow-up task comes only from a note of a checker that the run did not repair.
+   - Write no task from your own idea.
+   - Write each task as one text file in the paper `follow_ups`.
+   - Name each file with a number, a short name and `.txt`, for example `1-temp-file.txt`.
+   - Use only letters, digits, `.`, `_` and `-` in a name.
+   - Write 3 tasks at the maximum, and name each other note in your summary.
+   - A task file starts with one sentence that tells the work.
+   - Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`.
+   - The line `Cause:` names the checker and its note.
+   - Put each path and each command of a task file in code marks.
+   - Copy the line `Test command:` from the task of this run.
+   - Write no task that a file of `../../../queue/` has.
+   - A task must not make a rule, a check, a test or a wall weaker.
+   - Work in `.github`, `.claude` or `.codeumbrella` is no task. Name it in your summary.
+   - Change no file of the work copy, and commit nothing.
+   - With no such note, write no file and give `ok: true`.
+   - In the step `correct_follow_ups`, the result before is the report of `check_follow_ups`.
+   - Correct or remove each task file that the report names.
+   - Each task file is a text for the person. Check it with the command of rule 22.
+22. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
    - It is not for code, test names, file names, commands or text in code marks.
    - A line `STE command:` in your instructions gives the command that checks plain English.
