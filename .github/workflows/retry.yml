@@ -1,0 +1,40 @@
+# Starts a `ci` or `release` run again when GitHub gave it no machine.
+# The cause: on 30 November and 1 December 2026, GitHub had no free Mac
+# machine 7 times. The part of the run had no step, and the run was bad.
+name: retry
+
+on:
+  workflow_run:
+    workflows: [ci, release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  again:
+    # Only a bad run of this project, and 2 new tries at the maximum.
+    if: >-
+      github.repository == 'blueman82/codeumbrella' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # No checkout: this part runs no code of a PR. It reads only numbers.
+      - name: Start the run again if a part had no step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          TRY: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$TRY/jobs"
+          count="$(gh api "$jobs" --jq \
+            '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length')"
+          if [ "$count" -gt 0 ]; then
+            echo "$count part(s) got no machine. Start run $RUN again."
+            gh run rerun "$RUN" --failed --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Each bad part ran its steps. No new start."
+          fi
