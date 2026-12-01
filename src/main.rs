@@ -8,7 +8,7 @@ use codeumbrella::engine::{Job, Lock, Numbers, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Tool};
 use std::collections::BTreeMap;
 use std::fs::DirEntry;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, path::Path, path::PathBuf, process::Command};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -828,7 +828,18 @@ fn keep(path: &Path, old: &[u8], new: &str) -> Result<Option<&'static str>> {
 fn merge_file(path: &Path, copy: &Path, new: &str) -> Result<Option<Vec<u8>>> {
     // Out of the project, so that a merge leaves no file in `.codeumbrella`.
     let theirs = env::temp_dir().join(format!("codeumbrella-default-{}", std::process::id()));
-    fs::write(&theirs, new).with_context(|| format!("cannot write {}", theirs.display()))?;
+    // `create_new` refuses a name that is there, also a link, so the write follows no link.
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&theirs)
+        .with_context(|| format!("cannot make {}", theirs.display()))?;
+    let written = file.write_all(new.as_bytes());
+    drop(file);
+    if let Err(e) = written {
+        remove(&theirs)?;
+        bail!("cannot write {}: {e}", theirs.display());
+    }
     let output = Command::new("git")
         .args(["merge-file", "-p"])
         .args([path, copy, &theirs])

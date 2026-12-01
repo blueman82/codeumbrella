@@ -277,6 +277,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` merges since 30 November 2026. The cause: two updates removed the `ste` line of the sheet of this project. A chat added it again two times.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
+- `init --update` makes its temp file with `create_new`. A file or a symbolic link with that name gives an error. The update follows no link.
+- The cause: on 30 November 2026, the `security` checker of PR 88 found a risk with a symbolic link. A different user can put a link in a temp folder for all users.
 - A paper that a step writes is not compared before that step. Thus a writer can run again after a try that broke its paper.
 - After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first.
 - The plan step has 3 tries for one run. The first plan uses one. A no, a bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run.
