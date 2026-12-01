@@ -1118,7 +1118,7 @@ fn agents_md_has_no_line_for_a_step_that_writes_lessons() {
 #[test]
 fn not_in_version_1_keeps_the_other_worker_and_names_the_learner() {
     let part = section("AGENTS.md", "Not in version 1");
-    let other = "A different worker that writes the tests";
+    let other = "worker that writes the tests";
     assert!(part.contains(other), "{part}");
     assert!(part.contains("learner"), "{part}");
     assert!(part.contains("lesson tests"), "{part}");

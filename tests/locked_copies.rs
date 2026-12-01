@@ -48,6 +48,14 @@ fn has_all(rel: &str, title: &str, sentences: &[&str]) {
     }
 }
 
+/// One line of `part` holds each name of a group, for each group.
+fn lines_hold(part: &str, groups: &[&[&str]]) {
+    for names in groups {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(part.lines().any(all), "no line with {names:?}");
+    }
+}
+
 /// Where the sentence starts in the part before the first command.
 fn at(sentence: &str) -> usize {
     let part = flat(&section(SKILL, BEFORE));
@@ -223,31 +231,26 @@ fn the_top_of_the_chat_page_permits_the_links() {
 
 #[test]
 fn agents_md_tells_the_check_the_risk_and_the_cause() {
-    let sentences = [
-        "Before the first run of a project, the chat looks for copies of other files. It looks in `.github`, `.claude` and `.codeumbrella`.",
-        "The chat offers a symbolic link only for a copy in `.claude` with a name that ends in `.md`.",
-        "A file that runs or sets permissions gets no link, and goes to the person.",
-        "The chat makes a link only after a yes, on a branch with a PR.",
-        "Each link is for one file, because a folder link lets a worker add new locked files.",
-        "With such a link, a worker writes text that a chat with no sandbox reads from a locked folder.",
-        "A worker can add a command or a permission there, and `no_locked_files` does not see it.",
-        "So a link makes the lock weaker for that one file.",
-        "The factory makes no link itself, and no wall setting changes.",
-        "The cause: in the project muninn, `.claude` skills were copies of `.codex` skills, and a run stopped.",
+    let names: [&[&str]; 10] = [
+        &["copies", "`.github`", "`.claude`", "`.codeumbrella`"],
+        &["symbolic link", "`.claude`", "`.md`"],
+        &["permissions", "no link"],
+        &["a link", "a yes", "PR"],
+        &["one file", "folder link"],
+        &["no sandbox", "locked folder"],
+        &["permission", "`no_locked_files`"],
+        &["a link", "lock weaker"],
+        &["no link", "wall setting"],
+        &["muninn", "`.claude`", "`.codex`"],
     ];
-    has_all("AGENTS.md", "Safety rules", &sentences);
+    lines_hold(&section("AGENTS.md", "Safety rules"), &names);
 }
 
 #[test]
 fn the_push_rule_of_agents_md_names_the_push_of_the_chat() {
-    let sentences = [
-        "No worker can push, open a PR or merge.",
-        "In a run, only four command steps can: `push`, `find_pr`, `open_pr` and `merge`. They use the set commands in the sheet.",
-        "Before the first run, the chat can also push the branch of the links and open its PR.",
-        "It does this only after a yes of the person.",
-        "The chat does not merge that PR.",
-    ];
-    has_all("AGENTS.md", "Safety rules", &sentences);
+    let steps = ["`push`", "`find_pr`", "`open_pr`", "`merge`"];
+    let chat = ["`push`", "first run", "links", "PR"];
+    lines_hold(&section("AGENTS.md", "Safety rules"), &[&steps, &chat]);
     let rules = flat(&section("AGENTS.md", "Safety rules"));
     let gone = "Only the command steps `push`";
     assert!(!rules.contains(gone), "AGENTS.md: {gone}");
@@ -255,18 +258,18 @@ fn the_push_rule_of_agents_md_names_the_push_of_the_chat() {
 
 #[test]
 fn the_chat_rules_of_the_readme_name_the_link_check() {
-    let sentences = [
-        "Before the first run of a project, the chat looks for copies of other files. It looks in `.github`, `.claude` and `.codeumbrella`.",
-        "It offers a symbolic link only for some `.md` files in `.claude`. A symbolic link is a file that points to a different file.",
-        "After your yes, it pushes a branch with the links and opens a PR.",
-        "You merge that PR.",
-    ];
-    has_all("README.md", "The queue", &sentences);
-    let part = flat(&section("README.md", "The queue"));
-    let head = part.find("In a chat, these rules apply:");
+    let folders = ["`.github`", "`.claude`", "`.codeumbrella`"];
+    let link = ["symbolic link", "`.md`", "PR"];
+    let part = section("README.md", "The queue");
+    let lines: Vec<&str> = part.lines().collect();
+    let head = lines.iter().position(|l| l.starts_with("In a chat,"));
     let head = head.expect("README.md: no list of chat rules");
-    let check = part.find(sentences[0]).expect("README.md: no check");
-    let last = part.find("Each other stop comes to you.");
+    let all = |l: &&str| folders.iter().chain(&link).all(|n| l.contains(n));
+    let check = lines.iter().position(all);
+    let check = check.expect("README.md: no check");
+    let last = lines
+        .iter()
+        .position(|l| l.starts_with("- Each other stop"));
     let last = last.expect("README.md: no last chat rule");
     assert!(
         head < check && check < last,

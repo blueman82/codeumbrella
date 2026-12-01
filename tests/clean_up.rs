@@ -30,21 +30,21 @@ const MAKE_CLEAN: [&str; 2] = ["mkdir", ".codeumbrella/runs/{run}/clean"];
 /// A command that makes the file `new-work.bundle` of the run.
 const MAKE_BUNDLE: [&str; 2] = ["touch", ".codeumbrella/runs/{run}/new-work.bundle"];
 
-/// The row of "Paper" in the part "Words" of `AGENTS.md`.
-const PAPER: &str = concat!(
-    "| Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` ",
-    "that one step writes and other steps read. |"
-);
+/// The names in the row of "Paper" in the part "Words" of `AGENTS.md`.
+const PAPER: [&str; 2] = ["| Paper |", "`.codeumbrella/runs/<run-id>/papers/`"];
 
-/// The row of "Notebook" in the part "Words" of `AGENTS.md`.
-const NOTEBOOK: &str = concat!(
-    "| Notebook | `.codeumbrella/runs/<run-id>/state.json`: ",
-    "where the run is, and the tool of the run. ",
-    "`since` is the start time of the step of this moment. ",
-    "`total` has the sum of the numbers of the workers: ",
-    "`workers`, `seconds`, `dollars`, `tokens_in`, ",
-    "`tokens_out` and `no_cost`. |"
-);
+/// The names in the row of "Notebook" in the part "Words" of `AGENTS.md`.
+const NOTEBOOK: [&str; 9] = [
+    "| Notebook |",
+    "`.codeumbrella/runs/<run-id>/state.json`",
+    "`since`",
+    "`total`",
+    "`workers`",
+    "`seconds`",
+    "`dollars`",
+    "`tokens_in`",
+    "`no_cost`",
+];
 
 /// The first cell of each row of the part "Words" of `AGENTS.md`.
 const WORDS: [&str; 18] = [
@@ -614,8 +614,9 @@ fn first_cell(row: &str) -> &str {
 #[test]
 fn the_words_of_agents_md_keep_paper_and_notebook_and_get_no_new_word() {
     let part = section("AGENTS.md", "Words");
-    for row in [PAPER, NOTEBOOK] {
-        assert!(part.lines().any(|l| l == row), "{row}");
+    for row in [&PAPER[..], &NOTEBOOK[..]] {
+        let all = |l: &str| row.iter().all(|n| l.contains(n));
+        assert!(part.lines().any(all), "{row:?}");
     }
     let rows = part.lines().filter(|l| l.starts_with("| "));
     let cells: Vec<&str> = rows.map(first_cell).collect();

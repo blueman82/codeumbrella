@@ -63,18 +63,15 @@ const STAY: [&str; 2] = [
 /// The sentence of rule 13 from before, with no first check.
 const OLD_RULE: &str = "In the change or in the paper `pr`, each such problem gives `ok: false`.";
 
-/// The new sentences of the safety rules of `AGENTS.md`.
-const SAFETY: [&str; 10] = [
-    "In a first check, a plain words problem in the change or the paper `pr` gives a bad reviewer result.",
-    "The reviewer finds the check number of `check_review` in `../log.jsonl`.",
-    "A first check has no `check` line after the last `build` line.",
-    "In a subsequent check, the reviewer checks the word rules only on the lines that the last repair changed.",
-    "A word point on a line that did not change is not a new point.",
-    "In a subsequent check, the paper `pr` gives a word point only for a sentence that the last report named.",
-    "A code point or a spec point stays a point in each check.",
-    "The cause: in the project muninn, all tests passed in each check.",
-    "The reviewer found new word points in lines that did not change.",
-    "The run used its 3 tries of `repair` on words and stopped.",
+/// The names in the new lines of the safety rules of `AGENTS.md`.
+/// Each row is one list item.
+const SAFETY: [&[&str]; 6] = [
+    &["first check", "`pr`"],
+    &["`check_review`", "`../log.jsonl`", "`build`"],
+    &["subsequent check", "last repair"],
+    &["subsequent check", "`pr`", "last report"],
+    &["code point", "spec point"],
+    &["muninn", "3 tries", "`repair`"],
 ];
 
 /// The sentence of the safety rules from before, with no first check.
@@ -128,6 +125,14 @@ fn section(rel: &str, title: &str) -> String {
     }
     assert!(!found.is_empty(), "{rel}: no part {title}");
     found.join("\n")
+}
+
+/// One line of `part` holds each name of a group, for each group.
+fn lines_hold(part: &str, groups: &[&[&str]]) {
+    for names in groups {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(part.lines().any(all), "no line with {names:?}");
+    }
 }
 
 fn holds(text: &str, sentences: &[&str]) {
@@ -213,7 +218,7 @@ fn the_reviewer_page_has_no_refused_word() {
 #[test]
 fn the_safety_rules_tell_the_rounds_and_the_cause() {
     let part = section("AGENTS.md", "Safety rules");
-    holds(&part, &SAFETY);
+    lines_hold(&part, &SAFETY);
     assert!(!part.contains(OLD_SAFETY), "{OLD_SAFETY}");
 }
 

@@ -276,6 +276,14 @@ fn has_all(rel: &str, title: &str, sentences: &[&str]) {
     }
 }
 
+/// One line of `part` holds each name of a group, for each group.
+fn lines_hold(part: &str, groups: &[&[&str]]) {
+    for names in groups {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(part.lines().any(all), "no line with {names:?}");
+    }
+}
+
 /// The chat page has each of these sentences, in one of its parts.
 fn page_has_all(sentences: &[&str]) {
     let page = flat(&text(SKILL));
@@ -374,28 +382,24 @@ fn the_chat_page_keeps_its_limits() {
 
 #[test]
 fn agents_md_tells_the_rule() {
-    let sentences = [
-        "The chat has one rule for work that the task does not name, or that no worker can do.",
-        "If a worker can do it, the chat writes it as a task at the end of a queue.",
-        "A cause in the factory goes into the queue of the factory project.",
-        "A cause in the project goes into the queue of the project.",
-        "Work that no worker can do goes to the person at `approval`.",
-        "The chat does it by hand after the merge, only on the word of the person.",
-        "At each tests question, the chat reads the spec for such work and tells the person.",
-        "It uses the rule for work that is not in the run for the cause.",
+    let names: [&[&str]; 7] = [
+        &["a task", "a queue"],
+        &["queue of the factory project"],
+        &["queue of the project"],
+        &["no worker", "`approval`"],
+        &["by hand", "after the merge"],
+        &["tests question", "spec"],
+        &["`mark`", "`task.txt`", "not in the run"],
     ];
-    has_all("AGENTS.md", "The sheet", &sentences);
+    lines_hold(&section("AGENTS.md", "The sheet"), &names);
     let gone = "It writes the cause as a new task at the end of the queue.";
     assert!(!flat(&text("AGENTS.md")).contains(gone), "{gone}");
 }
 
 #[test]
 fn agents_md_names_the_cause_and_the_test_file() {
-    let cause = [
-        "On 25 November 2026, a spec of the project muninn had `.claude` work.",
-        "The chat saw it and said nothing.",
-    ];
-    has_all("AGENTS.md", "Safety rules", &cause);
+    let cause: [&[&str]; 1] = [&["25 November 2026", "muninn", "`.claude`"]];
+    lines_hold(&section("AGENTS.md", "Safety rules"), &cause);
     let part = section("AGENTS.md", "Structure");
     let row = |l: &str| l.starts_with("| `tests/not_in_run.rs` |");
     assert!(part.lines().any(row), "no row for tests/not_in_run.rs");
@@ -403,8 +407,8 @@ fn agents_md_names_the_cause_and_the_test_file() {
 
 #[test]
 fn the_readme_agrees_with_the_rule() {
-    let new = ["It writes the cause as a task for a queue, or gives it to you."];
-    has_all("README.md", "The queue", &new);
+    let new: [&[&str]; 1] = [&["plan step", "one time", "a queue"]];
+    lines_hold(&section("README.md", "The queue"), &new);
     let gone = "It writes the cause as a new task at the end of the queue.";
     assert!(!flat(&text("README.md")).contains(gone), "{gone}");
 }

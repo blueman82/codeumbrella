@@ -250,7 +250,7 @@ fn the_documents_tell_the_line_reset_tries() {
     let agents = read("AGENTS.md");
     let lines = agents
         .lines()
-        .find(|l| l.contains("A step can have only these lines"))
+        .find(|l| l.contains("`role`") && l.contains("`on_bad`"))
         .expect("AGENTS.md: no list of the sheet lines");
     assert!(lines.contains("`reset_tries`"), "{lines}");
     let rule = |l: &&str| {

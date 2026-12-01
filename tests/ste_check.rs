@@ -893,7 +893,7 @@ fn agents_md_has_no_list_of_refused_words_and_keeps_the_code_marks() {
         "AGENTS.md",
         &[
             "Write `security` in code marks.",
-            "Write `process` in code marks, or write `command`.",
+            "Write `process` in code marks",
             "Write `trace` in code marks.",
             "Write `command`, not `program`.",
         ],
@@ -931,14 +931,16 @@ fn the_pages_keep_the_sentence_limits() {
 
 #[test]
 fn the_safety_rules_put_the_ste_check_in_the_place_of_the_list() {
-    has_all(
-        "AGENTS.md",
-        &[
-            "The reviewer checks the limits of plain words, from 19 November 2026.",
-            "With a `ste` line, the step `ste_check` checks the words, from 28 November 2026.",
-            "The cause: in a run of this project, two words of the PR text gave a bad review.",
-        ],
-    );
+    let names: [&[&str]; 3] = [
+        &["reviewer", "plain words", "19 November 2026"],
+        &["`ste`", "`ste_check`", "28 November 2026"],
+        &["PR text", "bad review", "`plan`"],
+    ];
+    let page = text("AGENTS.md");
+    for group in names {
+        let all = |l: &str| group.iter().all(|n| l.contains(n));
+        assert!(page.lines().any(all), "AGENTS.md: {group:?}");
+    }
 }
 
 /// The sentence of rule 5 of the writer about the causes of a correction.

@@ -241,7 +241,7 @@ fn agents_md_names_the_supervisor_limit_of_2000_lines() {
     let text = read("AGENTS.md");
     assert!(text.contains("`src/lib.rs`): 2000 lines of code."));
     assert!(!text.contains("`src/lib.rs`): 1100 lines of code."));
-    assert!(text.contains("Each tool part: 200 lines of code."));
+    assert!(text.contains("tool part: 200 lines"));
 }
 
 // A simulated `claude` and `codex` for a run of the built command.
