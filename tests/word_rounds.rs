@@ -3,6 +3,8 @@
 //! word rules only on the lines that the last repair changed. They read
 //! `roles/reviewer.md` and `AGENTS.md`. No worker, no network.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -127,14 +129,6 @@ fn section(rel: &str, title: &str) -> String {
     found.join("\n")
 }
 
-/// One line of `part` holds each name of a group, for each group.
-fn lines_hold(part: &str, groups: &[&[&str]]) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "no line with {names:?}");
-    }
-}
-
 fn holds(text: &str, sentences: &[&str]) {
     for sentence in sentences {
         assert!(text.contains(sentence), "{sentence}: {text}");
@@ -218,7 +212,7 @@ fn the_reviewer_page_has_no_refused_word() {
 #[test]
 fn the_safety_rules_tell_the_rounds_and_the_cause() {
     let part = section("AGENTS.md", "Safety rules");
-    lines_hold(&part, &SAFETY);
+    common::lines_hold(&part, &SAFETY);
     assert!(!part.contains(OLD_SAFETY), "{OLD_SAFETY}");
 }
 

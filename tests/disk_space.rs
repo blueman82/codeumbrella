@@ -1,6 +1,8 @@
 //! Tests of the free space check, of `codeumbrella clean`, of the copy of
 //! the learner and of the documents. No Claude, no Codex and no network.
 
+mod common;
+
 use codeumbrella::graph::Graph;
 use serde_json::json;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -761,14 +763,6 @@ fn has_each(rel: &str, sentences: &[&str]) {
     }
 }
 
-/// One line of `part` holds each name of a group, for each group.
-fn lines_hold(part: &str, groups: &[&[&str]]) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "no line with {names:?}");
-    }
-}
-
 /// The lines of the part `## title` of a document.
 fn section(rel: &str, title: &str) -> String {
     let page = text(rel);
@@ -837,7 +831,7 @@ fn the_readme_tells_the_limit_and_the_command() {
         &["`codeumbrella clean`", "`Done`", "`Stopped`"],
         &["cleaned run", "`resume`"],
     ];
-    lines_hold(&part, &names);
+    common::lines_hold(&part, &names);
 }
 
 #[test]
@@ -864,7 +858,7 @@ fn agents_md_tells_the_command_the_limit_and_the_rule() {
 fn the_architecture_tells_how_long_a_stopped_run_keeps_its_copies() {
     let page = text("ARCHITECTURE.md");
     let names = ["before the merge", "`codeumbrella clean`", "`resume`"];
-    lines_hold(&page, &[&names]);
+    common::lines_hold(&page, &[&names]);
     let before = "keeps its copies, because";
     assert!(!page.contains(before), "{before}");
 }

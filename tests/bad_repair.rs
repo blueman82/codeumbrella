@@ -3,6 +3,8 @@
 //! and the attacker, the chat page and the documents. Also the path of a
 //! check with a computer error (`No check:`). No Claude, no Codex.
 
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
@@ -449,19 +451,11 @@ fn the_architecture_shows_that_a_bad_repair_goes_to_the_plan() {
     assert!(!text("ARCHITECTURE.md").contains(today), "{today}");
 }
 
-/// One line of `part` holds each name of a group, for each group.
-fn lines_hold(part: &str, groups: &[&[&str]]) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "no line with {names:?}");
-    }
-}
-
 #[test]
 fn the_architecture_has_two_sentences_for_the_server() {
     let page = text("ARCHITECTURE.md");
     let names = ["user checker", "same computer", "database"];
-    lines_hold(&page, &[&names]);
+    common::lines_hold(&page, &[&names]);
     let one = "on the same computer, for example a database.";
     assert!(!page.contains(one), "{one}");
 }
@@ -708,7 +702,7 @@ fn the_safety_rules_tell_the_rule_of_no_check_with_cause_and_date() {
         &["try of `repair`"],
         &["27 November 2026", "`ENOTSUP`"],
     ];
-    lines_hold(&rules, &names);
+    common::lines_hold(&rules, &names);
     for line in rules.lines() {
         if line.contains("No check:") || line.contains("27 November 2026") {
             plain_and_short("AGENTS.md", line);

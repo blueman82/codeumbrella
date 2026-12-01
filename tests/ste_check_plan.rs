@@ -4,6 +4,8 @@
 //! documents. They use a simulated checker and a simulated worker. No
 //! Claude, no Codex.
 
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -880,22 +882,14 @@ const THIRD_OLD: &str = "After the third correction, the person sees the tests."
 /// The names in the line of today about the end of the attacks.
 const THIRD_NEW: [&[&str]; 1] = [&["third correction", "`ste_check_plan`"]];
 
-/// One line of `part` holds each name of a group, for each group.
-fn lines_hold(part: &str, groups: &[&[&str]]) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "no line with {names:?}");
-    }
-}
-
 #[test]
 fn agents_md_tells_the_sheet_and_the_safety_rules() {
     let sheet = section("AGENTS.md", "The sheet");
-    lines_hold(&sheet, &SHEET);
+    common::lines_hold(&sheet, &SHEET);
     let safety = section("AGENTS.md", "Safety rules");
-    lines_hold(&safety, &SAFETY);
+    common::lines_hold(&safety, &SAFETY);
     let page = text("AGENTS.md");
-    lines_hold(&page, &THIRD_NEW);
+    common::lines_hold(&page, &THIRD_NEW);
     assert!(!page.contains(THIRD_OLD), "AGENTS.md: {THIRD_OLD}");
     let row = |l: &str| l.starts_with("| `tests/ste_check_plan.rs`");
     assert!(page.lines().any(row), "no row for the test file");
@@ -920,11 +914,11 @@ fn the_guides_name_the_new_steps() {
         "`correct_words`",
         "`not checked:`",
     ];
-    lines_hold(&text("README.md"), &[&names]);
+    common::lines_hold(&text("README.md"), &[&names]);
     let page = text("ARCHITECTURE.md");
     for word in [STEP, FIX] {
         assert!(page.contains(word), "ARCHITECTURE.md: {word}");
     }
-    lines_hold(&page, &THIRD_NEW);
+    common::lines_hold(&page, &THIRD_NEW);
     assert!(!page.contains(THIRD_OLD), "ARCHITECTURE.md: {THIRD_OLD}");
 }
