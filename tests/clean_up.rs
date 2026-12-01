@@ -47,7 +47,7 @@ const NOTEBOOK: &str = concat!(
 );
 
 /// The first cell of each row of the part "Words" of `AGENTS.md`.
-const WORDS: [&str; 17] = [
+const WORDS: [&str; 18] = [
     "Sheet",
     "Step",
     "Fan",
@@ -64,6 +64,7 @@ const WORDS: [&str; 17] = [
     "`.codeumbrella/lessons.md`",
     "Role",
     "Writer",
+    "Paper `follow_ups`",
     "Queue",
 ];
 
@@ -172,7 +173,7 @@ fn save_lessons_goes_to_clean_up_and_the_run_ends_after_it() {
     let save = graph.step("save_lessons").unwrap();
     assert_eq!(save.next.as_deref(), Some("tidy_lessons"));
     let tidy = graph.step("tidy_lessons").unwrap();
-    assert_eq!(tidy.next.as_deref(), Some("clean_up"));
+    assert_eq!(tidy.next.as_deref(), Some("queue_follow_ups"));
     assert!(save.on_bad.is_none(), "{:?}", save.on_bad);
     let clean = graph.step("clean_up").unwrap();
     assert_eq!(clean.kind, Kind::Command);
@@ -183,10 +184,10 @@ fn save_lessons_goes_to_clean_up_and_the_run_ends_after_it() {
     assert!(clean.reads.is_empty() && clean.writes.is_empty());
     assert!(clean.role.is_none() && clean.fan.is_empty());
     assert_ne!(graph.start, "clean_up");
-    // Only `tidy_lessons` goes to `clean_up`.
+    // Only `queue_follow_ups` goes to `clean_up`.
     for name in graph.steps.keys() {
         let goes = goes_to(&graph, name, "clean_up");
-        assert_eq!(goes, name == "tidy_lessons", "{name}");
+        assert_eq!(goes, name == "queue_follow_ups", "{name}");
     }
 }
 
@@ -288,8 +289,14 @@ fn a_run_of_the_quiet_default_sheet_ends_after_clean_up() {
         let value: Value = serde_json::from_str(line).unwrap();
         steps.push(value["step"].as_str().unwrap().to_owned());
     }
-    let last = &steps[steps.len() - 4..];
-    let want = ["merge", "save_lessons", "tidy_lessons", "clean_up"];
+    let last = &steps[steps.len() - 5..];
+    let want = [
+        "merge",
+        "save_lessons",
+        "tidy_lessons",
+        "queue_follow_ups",
+        "clean_up",
+    ];
     assert_eq!(last, want, "{steps:?}");
 }
 

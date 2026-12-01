@@ -32,6 +32,7 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. Git does not see it. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
 | Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checklist to `body.md` of the paper `pr`. After a bad check, it also corrects named sentences of parts 1 to 5. |
+| Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
 | Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. `run --next` starts the first one. |
 
 ## Commands
@@ -116,6 +117,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/bad_repair.rs` | Tests of the bad repair that goes to the plan, the new rules lines, the chat page and the documents. |
 | `tests/user_checker.rs` | Tests of the fifth checker `check_use`: its step, the files of the role `user`, its rules page and the documents. |
 | `tests/learner.rs` | Tests of the role `learner`: the steps `learn` and `save_lessons`, its files, its rules page and the documents. |
+| `tests/follow_ups.rs` | Tests of the follow-up tasks: the steps `follow_up`, `check_follow_ups`, `correct_follow_ups` and `queue_follow_ups`, the learner settings, the rules pages and the documents. |
 | `tests/lessons_keep.rs` | Tests of the lessons that stay: the steps `copy`, `save_lessons` and `tidy_lessons`, the rules pages and the documents. |
 | `tests/clean_up.rs` | Tests of the step `clean_up`: the default sheet, runs with the built command and the documents. |
 | `tests/disk_space.rs` | Tests of the free space check, of `codeumbrella clean`, of the copy of the learner and of the documents. |
@@ -157,6 +159,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A run can stop at a plan step with no paper to correct, with commits after `mark`. Then the chat puts its `task.txt` back into the queue and starts it again, one time only. It uses the rule for work that is not in the run for the cause.
 - The chat has one rule for work that the task does not name, or that no worker can do.
 - If a worker can do it, the chat writes it as a task at the end of a queue.
+- A note of a checker that the run did not repair is not such work. The step `follow_up` writes it as a task.
 - A cause in the factory goes into the queue of the factory project.
 - A cause in the project goes into the queue of the project.
 - Work that no worker can do goes to the person at `approval`.
@@ -170,7 +173,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `next` is the step after a good result. `on_bad` is the step after a bad result.
 - A step that an `on_bad` line goes to must have `max_tries`.
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After a yes, the try count of each such step is 0. A no or a skip through `skip_if` keeps the counts.
-- In the default sheet, `look_at_tests` has a `reset_tries` line with `repair`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`.
+- In the default sheet, `look_at_tests` has a `reset_tries` line with `repair` and `correct_follow_ups`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`.
 - The cause came from the project muninn. A run used its 3 tries of `repair`, and a repair went back to the plan. The person said yes to the tests again. The next check found one bad sentence, and the run stopped with no repair.
 - A line that the supervisor does not know is an error.
 - The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. A bad result stops the run. A task text names no version: only the script sets it.
@@ -206,8 +209,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. The run then goes on to the checks.
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
 - `same_master` comes after `approval` and before `merge`. A branch with no newest master goes to `take_master`. The person then gets the PR question again.
-- In the default sheet, `approval` has a `reset_tries` line with `take_master` and `fix_merge`. So each has two counts: one before the first PR question, and a new count after each yes.
+- In the default sheet, `approval` has a `reset_tries` line with `take_master`, `fix_merge` and `correct_follow_ups`. So each has two counts: one before the first PR question, and a new count after each yes.
 - `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.
+- The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
+- The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
+- `push` goes to `follow_up`, and `check_follow_ups` goes to `find_pr`. A yes at `look_at_tests` or at `approval` gives `correct_follow_ups` new tries.
+- The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.
 
 ## Safety rules
 
@@ -351,7 +358,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
 - The planner writes the examples, with the names `E1`, `E2` and so on. A task with no command for a user gets `No example:` and a cause.
 - The step `learn` follows `take_master`. After a no of the person, the run comes to it again. The step `repair` does not go through it.
-- The learner has the settings of the simplifier and one write entry for the paper `lessons`. A test on 19 November 2026 showed that this entry works for Claude.
+- The learner has the settings of the simplifier and one write entry for the paper `lessons`. A test on 19 November 2026 showed that this entry works for Claude. It also has one write entry for the paper `follow_ups`.
 - The Codex learner has no entry for the temp folder. A test on 19 November 2026 showed that the sandbox of the simplifier can write there.
 - The learner reads the log of this run and of each run after the line `Runs read to:`. Thus a stopped run also gives its lessons.
 - A lesson test must be bad on the commit from before the repair, and good on the branch. If not, the lesson becomes an entry. The person made this decision on 19 November 2026.
@@ -364,6 +371,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `save_lessons` refuses a paper with a symbolic link or a second hard link. Thus only a file of the paper goes into the lessons file.
 - The builder does not change a lesson test. The file `tests.txt` of the paper `lessons` names each lesson test.
 - Each lesson test goes into a new file of its own. A file of the paper `tests` is not a lesson test, also if `tests.txt` names it.
+- The learner writes the follow-up tasks of a run, from 30 November 2026.
+- The cause: in this project, the `security` checker of PR 88 gave a note about a temp file. Only the log kept it, and a chat wrote the task by hand.
+- A follow-up task comes only from a note of a checker that the run did not repair.
+- A run writes 3 follow-up tasks at the maximum. The limit stops a circle with no end. A run of a follow-up task can also write follow-up tasks.
+- A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
+- The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
+- Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`. It refuses a paper with a symbolic link, a second hard link or a folder in it. Each refusal comes before the first copy.
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. On 19 November 2026 the run folders held 6.8 GB.
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. On 27 November 2026, 13 runs of this project filled the disk 3 times.
 - `open_pr` opens the PR with the title of `title.txt` and the text of `body.md` of the paper `pr`. It does not use `--fill`.

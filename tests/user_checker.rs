@@ -200,6 +200,10 @@ fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
         "save_lessons",
         "tidy_lessons",
         "clean_up",
+        "follow_up",
+        "check_follow_ups",
+        "correct_follow_ups",
+        "queue_follow_ups",
     ];
     want.sort_unstable();
     assert_eq!(names, want);
@@ -718,6 +722,8 @@ fn a_bad_check_use_alone_goes_to_repair_with_its_report() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     assert_eq!(after_yes(&run), path);
@@ -755,6 +761,8 @@ fn with_good_workers_the_run_goes_from_check_to_the_locked_files() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     assert_eq!(after_yes(&run), path);

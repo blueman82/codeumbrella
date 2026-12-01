@@ -66,7 +66,7 @@ const NOT_PERMITTED: [&str; 47] = [
 ];
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 18] = [
+const ON_BAD: [(&str, &str); 19] = [
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
     ("attack_plan_3", "correct_plan_3"),
@@ -85,10 +85,11 @@ const ON_BAD: [(&str, &str); 18] = [
     ("find_pr", "open_pr"),
     ("approval", "plan"),
     ("same_master", "take_master"),
+    ("check_follow_ups", "correct_follow_ups"),
 ];
 
 /// Each step of the default sheet with a `max_tries` line, and its number.
-const MAX_TRIES: [(&str, u32); 12] = [
+const MAX_TRIES: [(&str, u32); 13] = [
     ("plan", 3),
     ("build", 6),
     ("check_no", 3),
@@ -101,6 +102,7 @@ const MAX_TRIES: [(&str, u32); 12] = [
     ("fix_merge", 3),
     ("do_work", 3),
     ("open_pr", 2),
+    ("correct_follow_ups", 3),
 ];
 
 const SKILL: &str = "skills/codeumbrella/SKILL.md";

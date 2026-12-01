@@ -197,7 +197,8 @@ fn only_the_step_save_lessons_writes_the_lessons_file_of_the_project() {
     let edits: Vec<&str> = edits.copied().collect();
     let work = "Edit(/{project}/.codeumbrella/runs/{run}/work/**)";
     let paper = "Edit(/{project}/.codeumbrella/runs/{run}/papers/lessons/**)";
-    assert_eq!(edits, [work, paper]);
+    let follow = "Edit(/{project}/.codeumbrella/runs/{run}/papers/follow_ups/**)";
+    assert_eq!(edits, [work, paper, follow]);
 }
 
 #[test]

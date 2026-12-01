@@ -968,6 +968,8 @@ fn a_run_with_work_goes_through_take_master_to_the_approval() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     let ran = after(&w.run, "look_at_tests");
@@ -1042,6 +1044,8 @@ fn a_commit_of_do_work_passes_the_second_check_and_goes_to_take_master() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     let ran = after(&w.run, "look_at_tests");
@@ -1084,6 +1088,8 @@ fn after_a_no_with_no_commit_files_txt_names_no_file_of_the_merge() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     let ran = after(&w.run, "look_at_tests");
@@ -1173,6 +1179,8 @@ fn after_a_bad_build_with_a_commit_a_build_with_no_commit_goes_on() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     let ran = after(&w.run, "look_at_tests");
@@ -1237,6 +1245,8 @@ fn a_new_commit_of_master_at_the_approval_sends_the_run_to_take_master() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     let ran = after(&w.run, "approval");
@@ -1540,6 +1550,8 @@ fn a_bad_fix_merge_goes_to_fix_merge_again_and_not_to_the_plan() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     let ran = after(&w.run, "look_at_tests");
@@ -1800,6 +1812,8 @@ fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     let ran = after(&w.run, "approval");

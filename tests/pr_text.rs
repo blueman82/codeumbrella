@@ -427,6 +427,8 @@ fn a_run_does_write_pr_after_learn_and_before_check() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     assert_eq!(after_yes(&run), path);
@@ -463,6 +465,8 @@ fn a_repair_goes_to_write_pr_and_then_to_check() {
         ("check", true),
         ("no_locked_files", true),
         ("push", true),
+        ("follow_up", true),
+        ("check_follow_ups", true),
         ("find_pr", true),
     ]);
     assert_eq!(after_yes(&run), path);
