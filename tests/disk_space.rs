@@ -761,6 +761,14 @@ fn has_each(rel: &str, sentences: &[&str]) {
     }
 }
 
+/// One line of `part` holds each name of a group, for each group.
+fn lines_hold(part: &str, groups: &[&[&str]]) {
+    for names in groups {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(part.lines().any(all), "no line with {names:?}");
+    }
+}
+
 /// The lines of the part `## title` of a document.
 fn section(rel: &str, title: &str) -> String {
     let page = text(rel);
@@ -823,15 +831,13 @@ fn the_chat_page_has_the_part_clean_up() {
 #[test]
 fn the_readme_tells_the_limit_and_the_command() {
     let part = section("README.md", "Free disk space");
-    let sentences = [
-        "`codeumbrella run` and `run --next` give an error and start no run with less than 10 GB free.",
-        "The option `--min-free-gb <number>` sets a different limit, and 0 turns the check off.",
-        "The command `codeumbrella clean` removes the copies of each run with status `Done` or `Stopped`.",
-        "A cleaned run cannot continue with `resume`.",
+    let names: [&[&str]; 4] = [
+        &["`codeumbrella run`", "`run --next`", "10 GB"],
+        &["`--min-free-gb <number>`", "0"],
+        &["`codeumbrella clean`", "`Done`", "`Stopped`"],
+        &["cleaned run", "`resume`"],
     ];
-    for sentence in sentences {
-        assert!(part.contains(sentence), "{sentence}: {part}");
-    }
+    lines_hold(&part, &names);
 }
 
 #[test]
@@ -856,12 +862,9 @@ fn agents_md_tells_the_command_the_limit_and_the_rule() {
 
 #[test]
 fn the_architecture_tells_how_long_a_stopped_run_keeps_its_copies() {
-    let sentences = [
-        "A run that stops before the merge keeps its copies until `codeumbrella clean` removes them.",
-        "`resume` uses them.",
-    ];
-    has_each("ARCHITECTURE.md", &sentences);
     let page = text("ARCHITECTURE.md");
+    let names = ["before the merge", "`codeumbrella clean`", "`resume`"];
+    lines_hold(&page, &[&names]);
     let before = "keeps its copies, because";
     assert!(!page.contains(before), "{before}");
 }

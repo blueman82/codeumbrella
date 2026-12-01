@@ -854,45 +854,48 @@ fn the_planner_page_tells_the_correction_of_the_words() {
     assert!(!rule.contains("\n20. "), "rule 19 is not the last");
 }
 
-/// The new sentences of the part "The sheet" of `AGENTS.md`.
-const SHEET: [&str; 9] = [
-    "The command step `ste_check_plan` has no AI.",
-    "It comes after the attack steps and before `look_at_tests`.",
-    "It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.",
-    "A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again.",
-    "`correct_words` has `max_tries: 3`.",
-    "With no `ste` line, the step runs no checker.",
-    "A good result starts with the result of the step before the check.",
-    "Thus the note at `look_at_tests` keeps the result of the attack.",
-    "The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log.",
+/// The names in the new lines of the part "The sheet" of `AGENTS.md`.
+/// Each row is one list item.
+const SHEET: [&[&str]; 6] = [
+    &["`ste_check_plan`", "no AI", "`look_at_tests`"],
+    &["`spec.md`", "`.md`", "`tests`", "`ste`"],
+    &["`correct_words`", "`ste_check_plan`", "`max_tries: 3`"],
+    &["`ste`", "`not checked:`"],
+    &["`look_at_tests`", "attack"],
+    &["`skip_if`", "`look_at_tests`", "`ste_check_plan`"],
 ];
 
-/// The new sentences of the part "Safety rules" of `AGENTS.md`.
-const SAFETY: [&str; 5] = [
-    "`ste_check_plan` checks the spec and the paper tests before the tests question, from 30 November 2026.",
-    "The cause: in a run of this project, no step checked the `spec.md` of the Claude planner.",
-    "The Claude planner keeps `deny: Bash`. The person decided this on 30 November 2026.",
-    "`ste_check_plan` runs with no sandbox.",
-    "It refuses a link and a file with a second hard link in the two papers.",
+/// The names in the new lines of the part "Safety rules" of
+/// `AGENTS.md`. Each row is one list item.
+const SAFETY: [&[&str]; 4] = [
+    &["`ste_check_plan`", "30 November 2026"],
+    &["`spec.md`", "Claude planner"],
+    &["`deny: Bash`", "30 November 2026"],
+    &["`ste_check_plan`", "no sandbox", "hard link"],
 ];
 
-/// The sentence of before, and the sentence of today, about the end of
-/// the attacks.
+/// The sentence of before about the end of the attacks.
 const THIRD_OLD: &str = "After the third correction, the person sees the tests.";
-const THIRD_NEW: &str = "After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.";
+
+/// The names in the line of today about the end of the attacks.
+const THIRD_NEW: [&[&str]; 1] = [&["third correction", "`ste_check_plan`"]];
+
+/// One line of `part` holds each name of a group, for each group.
+fn lines_hold(part: &str, groups: &[&[&str]]) {
+    for names in groups {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(part.lines().any(all), "no line with {names:?}");
+    }
+}
 
 #[test]
 fn agents_md_tells_the_sheet_and_the_safety_rules() {
     let sheet = section("AGENTS.md", "The sheet");
-    for sentence in SHEET {
-        assert!(sheet.contains(sentence), "The sheet: {sentence}");
-    }
+    lines_hold(&sheet, &SHEET);
     let safety = section("AGENTS.md", "Safety rules");
-    for sentence in SAFETY {
-        assert!(safety.contains(sentence), "Safety rules: {sentence}");
-    }
-    has_all("AGENTS.md", &[THIRD_NEW]);
+    lines_hold(&safety, &SAFETY);
     let page = text("AGENTS.md");
+    lines_hold(&page, &THIRD_NEW);
     assert!(!page.contains(THIRD_OLD), "AGENTS.md: {THIRD_OLD}");
     let row = |l: &str| l.starts_with("| `tests/ste_check_plan.rs`");
     assert!(page.lines().any(row), "no row for the test file");
@@ -911,17 +914,17 @@ fn the_chat_page_tells_the_not_checked_lines_at_the_tests_question() {
 
 #[test]
 fn the_guides_name_the_new_steps() {
-    has_all(
-        "README.md",
-        &[
-            "Before the tests question, the step `ste_check_plan` checks `spec.md` and each `.md` file of the paper tests.",
-            "A violation goes back to the planner, in the step `correct_words`.",
-            "At the tests question, the chat tells you each line `not checked:` of that step.",
-        ],
-    );
+    let names = [
+        "`ste_check_plan`",
+        "`spec.md`",
+        "`correct_words`",
+        "`not checked:`",
+    ];
+    lines_hold(&text("README.md"), &[&names]);
     let page = text("ARCHITECTURE.md");
-    for word in [STEP, FIX, THIRD_NEW] {
+    for word in [STEP, FIX] {
         assert!(page.contains(word), "ARCHITECTURE.md: {word}");
     }
+    lines_hold(&page, &THIRD_NEW);
     assert!(!page.contains(THIRD_OLD), "ARCHITECTURE.md: {THIRD_OLD}");
 }

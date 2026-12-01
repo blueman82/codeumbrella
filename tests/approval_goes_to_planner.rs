@@ -546,9 +546,8 @@ fn check_lines(path: &str, marker: &dyn Fn(&str) -> bool) {
 
 #[test]
 fn the_docs_send_a_no_at_the_pr_stop_to_the_planner() {
-    check_lines("AGENTS.md", &|l| {
-        l.contains("A no with a text sends the work")
-    });
+    let marker = |l: &str| l.contains("opens the PR") && l.contains("A no");
+    check_lines("AGENTS.md", &marker);
     check_lines("README.md", &|l| l.starts_with("| The PR |"));
     check_lines("skills/codeumbrella/SKILL.md", &|l| {
         l.contains("A no at `approval` sends the work")

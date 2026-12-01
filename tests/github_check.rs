@@ -59,22 +59,14 @@ const NOT_COMPLETE: &[&str] = &[
     "With no such file, offer to run that check, as above.",
 ];
 
-const RULES: &[&str] = &[
-    "At `approval`, the chat reads the GitHub check of the PR and gives no question about the full check.",
-    "It tells the result in one line, and it names the bad test of a bad check.",
-    "Only a project with no GitHub check of the PR gets the offer of the full check.",
-    "The cause: in the project muninn, GitHub ran the full check, and the person got a question too.",
-    "The person decided this on 29 November 2026.",
-];
+/// The names in the safety line of `AGENTS.md` with the rule.
+const RULES: &[&str] = &["`approval`", "GitHub check", "muninn", "29 November 2026"];
 
-const ATTACKER: &str =
-    "A check of the `Full check:` line gets no offer if GitHub runs it at the PR.";
+/// The names of the exception in the line of the attacker check.
+const ATTACKER: &[&str] = &["`Full check:`", "GitHub"];
 
-const README: &[&str] = &[
-    "No worker runs the full check.",
-    "At the PR question, the chat reads the GitHub check of the PR.",
-    "With no GitHub check, the chat offers to run the full check.",
-];
+/// The names in the list item of `README.md` about the full check.
+const README: &[&str] = &["full check", "GitHub check", "PR question"];
 
 fn text(rel: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -149,26 +141,30 @@ fn a_check_of_the_full_check_gives_no_question_at_the_tests() {
 #[test]
 fn agents_md_tells_the_rule_with_its_cause() {
     let page = text("AGENTS.md");
-    let line = page.lines().find(|l| l.contains(RULES[0]));
-    let line = line.expect("AGENTS.md: no line with the rule");
-    for want in RULES {
-        assert!(line.contains(want), "AGENTS.md: {want}");
-    }
-    assert!(section("AGENTS.md", "Safety rules").contains(RULES[0]));
+    let rules = page.split_once("\n## Safety rules\n");
+    let (_, rules) = rules.expect("AGENTS.md: no part Safety rules");
+    let rules = rules.split("\n## ").next().unwrap_or_default();
+    let all = |l: &str| RULES.iter().all(|n| l.contains(n));
+    assert!(rules.lines().any(all), "AGENTS.md: {RULES:?}");
 }
 
 #[test]
 fn agents_md_tells_the_exception_of_the_attacker_line() {
     let page = text("AGENTS.md");
-    let start = "- A check of the attacker that did not complete";
-    let line = page.lines().find(|l| l.starts_with(start));
-    let line = line.expect("AGENTS.md: no line of the attacker check");
-    assert!(line.contains(ATTACKER), "AGENTS.md: {line}");
+    let all = |l: &str| ATTACKER.iter().all(|n| l.contains(n));
+    let attacker = |l: &&str| l.contains("attacker");
+    let found = page.lines().filter(attacker).any(all);
+    assert!(found, "AGENTS.md: no attacker line with {ATTACKER:?}");
 }
 
 #[test]
 fn the_readme_agrees_with_the_chat_page() {
-    has_all("README.md", "Before a run", README);
+    let page = text("README.md");
+    let part = page.split_once("\n## Before a run\n");
+    let (_, part) = part.expect("README.md: no part Before a run");
+    let part = part.split("\n## ").next().unwrap_or_default();
+    let all = |l: &str| README.iter().all(|n| l.contains(n));
+    assert!(part.lines().any(all), "README.md: {README:?}");
     let gone = "The chat offers to run it at the PR question.";
     assert!(!text("README.md").contains(gone), "{gone}");
 }

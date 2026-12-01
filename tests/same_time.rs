@@ -1639,22 +1639,24 @@ fn the_comment_of_fix_merge_tells_that_it_tries_again() {
 #[test]
 fn agents_md_tells_the_rule_the_cause_and_the_date_of_fix_merge() {
     let rules = section("AGENTS.md", "Safety rules");
-    let lines = [
-        "- A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.",
-        "- The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.",
-        "- In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge.",
-        "- The check cannot see why the run came back. A bad repair that goes to the plan gets the same path.",
+    let lines: [&[&str]; 4] = [
+        &["`fix_merge`", "`max_tries`", "28 November 2026"],
+        &["`plan`", "open merge"],
+        &["`fix_merge`", "builder", "two changes"],
+        &["bad repair", "same path"],
     ];
-    for line in lines {
-        assert!(rules.lines().any(|l| l == line), "no line: {line}");
+    for names in lines {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(rules.lines().any(all), "no line: {names:?}");
     }
     let gone = "A bad repair or `fix_merge` that goes to the plan";
     assert!(!rules.contains(gone), "{gone}");
     let sheet = section("AGENTS.md", "The sheet");
-    let again = "A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.";
-    let mut found = sheet.lines().filter(|l| l.contains(again));
+    let start = "- `take_master` comes after";
+    let mut found = sheet.lines().filter(|l| l.starts_with(start));
     let line = found.next().expect("no line in The sheet");
-    assert!(line.starts_with("- `take_master` comes after"), "{line}");
+    assert!(line.contains("`fix_merge` again"), "{line}");
+    assert!(line.contains("third try"), "{line}");
 }
 
 // ---------------------------------------------------------------------

@@ -75,6 +75,9 @@ fn rule(rel: &str, number: usize) -> String {
     found.join(" ")
 }
 
+/// The roles that read a language page, or a part of it.
+const READERS: [&str; 5] = ["builder", "reviewer", "simplifier", "checker", "attacker"];
+
 fn has_all(found: &str, words: &[&str]) {
     for word in words {
         assert!(found.contains(word), "{word}: {found}");
@@ -203,16 +206,9 @@ fn comment_above(name: &str) -> String {
 
 #[test]
 fn the_sheet_tells_the_path_of_a_part_that_did_not_complete() {
-    let build = [
-        "A build with only `Not complete:` test parts and no bad test is good.",
-        "It does not go to `plan`, and the checkers run the tests after it.",
-    ];
-    has_all(&comment_above("build"), &build);
-    let repair = [
-        "A report with only `Not complete:` parts changes no file.",
-        "The checkers then look again, with no try of `plan`.",
-    ];
-    has_all(&comment_above("repair"), &repair);
+    let names = ["`Not complete:`", "`plan`"];
+    has_all(&comment_above("build"), &names);
+    has_all(&comment_above("repair"), &names);
 }
 
 // The documents.
@@ -220,15 +216,17 @@ fn the_sheet_tells_the_path_of_a_part_that_did_not_complete() {
 #[test]
 fn agents_md_has_the_new_safety_rules() {
     let page = text("AGENTS.md");
-    let lines = [
-        "- A worker runs the test command in parts when one run can use more than 10 minutes. One shell command stops at that limit.",
-        "- The cause: on 28 November 2026, 11 runs of this project worked at the same time. A build stopped at that limit.",
-        "- A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.",
-        "- A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.",
-        "- No worker runs a test part in the background. One rules page is for Claude and Codex.",
+    let lines: [&[&str]; 5] = [
+        &["test command", "10 minutes"],
+        &["28 November 2026", "11 runs"],
+        &["`Not complete:`", "`plan`"],
+        &["`Not complete:`", "`repair`"],
+        &["background", "Claude", "Codex"],
     ];
-    for want in lines {
-        assert!(page.lines().any(|l| l == want), "{want}");
+    for names in lines {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        let item = page.lines().filter(|l| l.starts_with("- "));
+        assert!(item.into_iter().any(all), "{names:?}");
     }
 }
 
@@ -241,26 +239,32 @@ fn the_tables_of_agents_md_name_the_part_and_the_test_file() {
     };
     let pages = row("| `roles/languages/");
     let words = [
-        "Each page has 300 lines at the maximum and the parts `## Write the code like this` and `## A break`.",
-        "Only `rust.md` also has the part `## Run the tests`.",
-        "The builder, the reviewer and the simplifier read the pages, and `init` copies them.",
-        "The checker and the attacker read only the part `## Run the tests`.",
+        "300 lines",
+        "`## Write the code like this`",
+        "`## A break`",
+        "`rust.md`",
+        "`## Run the tests`",
+        "`init`",
     ];
     has_all(&pages, &words);
+    has_all(&pages, &READERS);
     assert!(!pages.contains("two parts"), "{pages}");
     assert!(row("| `tests/test_parts.rs`").contains("parts"));
 }
 
 #[test]
 fn the_other_documents_name_the_two_new_readers() {
-    let new = "The checker and the attacker read only the part `## Run the tests`.";
+    let part = "`## Run the tests`";
     let picture = text("ARCHITECTURE.md");
-    let kept = "They read `general.md` and the page of each language in the change.";
-    has_all(&picture, &[new, kept]);
+    let found = picture.lines().find(|l| l.contains(part));
+    let line = found.expect("ARCHITECTURE.md: no line with the part");
+    has_all(line, &READERS);
+    has_all(line, &["`general.md`", "`roles/languages/`"]);
     assert!(!picture.contains("No other role reads them."));
     let readme = text("README.md");
-    let kept = "The builder, the reviewer and the simplifier read them.";
-    has_all(&readme, &[new, kept]);
+    let found = readme.lines().find(|l| l.contains(part));
+    let line = found.expect("README.md: no line with the part");
+    has_all(line, &READERS);
 }
 
 // The run path, with a simulated worker. These two tests are good before

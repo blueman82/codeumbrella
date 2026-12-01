@@ -1114,18 +1114,16 @@ const COMMIT_LINE: &str = concat!(
     "and no line `Claude-Session:`.",
 );
 
-/// The line of the safety rules with the rule, whole.
-const RULE_LINE: &str = concat!(
-    "- No PR text and no commit message has a link to an AI chat transcript. ",
-    "This is for each AI, also for an AI in a chat that writes a PR by hand. ",
-    "No commit message has a line `Claude-Session:`.",
-);
+/// The names in the line of the safety rules with the rule.
+const RULE_LINE: [&str; 4] = [
+    "PR text",
+    "commit message",
+    "chat transcript",
+    "`Claude-Session:`",
+];
 
-/// The line of the safety rules with the cause and the date, whole.
-const CAUSE_LINE: &str = concat!(
-    "- The cause: a person who reads the PR cannot open a chat transcript ",
-    "of the owner. The person made this decision on 25 November 2026.",
-);
+/// The names in the line of the safety rules with the cause and the date.
+const CAUSE_LINE: [&str; 2] = ["chat transcript", "25 November 2026"];
 
 /// Checks that rule `number` of a page has the line `want`, whole.
 fn rule_has(rel: &str, number: usize, want: &str) {
@@ -1166,8 +1164,8 @@ fn rule_4_of_the_checker_refuses_a_chat_link_in_a_commit_message() {
 #[test]
 fn the_safety_rules_have_the_rule_and_the_cause_with_the_date() {
     let rules = section("AGENTS.md", "Safety rules");
-    for want in [RULE_LINE, CAUSE_LINE] {
-        let found = rules.lines().any(|l| l == want);
-        assert!(found, "AGENTS.md: {want}");
+    for want in [&RULE_LINE[..], &CAUSE_LINE[..]] {
+        let all = |l: &str| want.iter().all(|n| l.contains(n));
+        assert!(rules.lines().any(all), "AGENTS.md: {want:?}");
     }
 }

@@ -449,11 +449,19 @@ fn the_architecture_shows_that_a_bad_repair_goes_to_the_plan() {
     assert!(!text("ARCHITECTURE.md").contains(today), "{today}");
 }
 
+/// One line of `part` holds each name of a group, for each group.
+fn lines_hold(part: &str, groups: &[&[&str]]) {
+    for names in groups {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(part.lines().any(all), "no line with {names:?}");
+    }
+}
+
 #[test]
 fn the_architecture_has_two_sentences_for_the_server() {
     let page = text("ARCHITECTURE.md");
-    let two = "The builder, the checker, the simplifier and the user checker can connect to a server on the same computer. An example is a database.";
-    assert!(page.contains(two), "no two sentences");
+    let names = ["user checker", "same computer", "database"];
+    lines_hold(&page, &[&names]);
     let one = "on the same computer, for example a database.";
     assert!(!page.contains(one), "{one}");
 }
@@ -692,19 +700,15 @@ fn the_chat_tells_the_error_of_a_no_check_line() {
 #[test]
 fn the_safety_rules_tell_the_rule_of_no_check_with_cause_and_date() {
     let rules = section("AGENTS.md", "Safety rules");
-    let sentences = [
-        "A checker that cannot run its commands starts its summary with `No check:` and names the error.",
-        "It does not say that the code is bad.",
-        "If each bad report of the checks starts with `No check:`, the planner changes no paper.",
-        "The planner then gives `ok: true`, and the run goes to the build and the checks again.",
-        "This uses a try of the plan, so an error that stays stops the run after the third try.",
-        "Each such result also uses a try of `repair`.",
-        "The cause: on 27 November 2026 each shell call of the checkers stopped with `ENOTSUP`.",
-        "The planner found no paper to correct, and the run stopped.",
+    let names: [&[&str]; 6] = [
+        &["checker", "`No check:`", "summary"],
+        &["`No check:`", "planner"],
+        &["planner", "`ok: true`"],
+        &["try of the plan", "third try"],
+        &["try of `repair`"],
+        &["27 November 2026", "`ENOTSUP`"],
     ];
-    for sentence in sentences {
-        assert!(rules.contains(sentence), "{sentence}");
-    }
+    lines_hold(&rules, &names);
     for line in rules.lines() {
         if line.contains("No check:") || line.contains("27 November 2026") {
             plain_and_short("AGENTS.md", line);

@@ -490,7 +490,7 @@ fn agents_md_names_the_limit_of_2000_lines() {
     let page = fs::read_to_string(root.join("AGENTS.md")).unwrap();
     assert!(page.contains("`src/lib.rs`): 2000 lines of code."));
     assert!(!page.contains("750 lines of code"));
-    assert!(page.contains("Each tool part: 200 lines of code."));
+    assert!(page.contains("tool part: 200 lines"));
 }
 
 #[test]

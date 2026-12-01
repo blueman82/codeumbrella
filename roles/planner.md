@@ -15,6 +15,9 @@ You plan one task. You do not write the code of the task.
    - With no such cause, give `ok: true` and tell why in the summary.
 5. Change only the papers that you write. Keep only the spec, the test files, `README.md`, `title.txt` and `body.md` in the papers. Remove build output.
 6. Test what the work does, not which words a text has. Look for words only where the task gives the same words. Do not count rules or lines.
+   - A test of a document looks only for names. A name is a step name, a file name, a command, a number or a date. It can look for 2 or 3 names in one line or one list item.
+   - Such a test does not hold a full sentence of the document. Thus a change of words makes no test bad.
+   - A document is a text for a person, for example `README.md`. A rules page or a settings file is not a document.
 7. A point of the task can have two meanings. Then you make a decision. At the top of `spec.md`, list each such decision. Keep this list in each correction. If the person decides a point, write the decision of the person in the list.
 8. The result before can be a bad build or a bad repair that names a paper test. Then correct only that test. Keep each other test and the spec as they are, character for character. Tell in the summary what changed.
    - Correct only a paper test that a checker or the builder named as bad.

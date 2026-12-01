@@ -639,8 +639,9 @@ fn docs_lose_the_sentences_of_the_old_update() {
     for old in gone {
         assert!(!readme.contains(old), "README.md still has: {old}");
     }
-    let kept = "It does not touch your runs or the `.gitignore` of your project.";
-    assert!(readme.contains(kept), "README.md lost: {kept}");
+    let kept = ["`Kept as .before`", "`.gitignore`"];
+    let all = |l: &str| kept.iter().all(|n| l.contains(n));
+    assert!(readme.lines().any(all), "README.md lost: {kept:?}");
 }
 
 /// The `sh` text that puts a link to `$1` at the name in `$t`.

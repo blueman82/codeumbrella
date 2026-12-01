@@ -24,6 +24,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - A paper test that reads the open changes of the folder is a problem. Examples: `git status`, `git diff` with no commit, a list of files that are not committed.
    - Such a test is good in the run and bad after the merge. Name each such test.
    - A test that guards behaviour of today is not a problem, if the spec says so for that test.
+   - A paper test that holds a full sentence of a document is a problem. Name each such test. A rules page or a settings file is not a document.
    - Read the message of each bad test. A test that is bad in its own setup, before it uses the new part, is a problem. Examples: a helper function reads a file or a folder that is not there. Or a simulated tool does not start.
    - Give the file, the line and the message of each such test.
    - If you cannot tell the cause of a bad test, say so in the summary. That is not a problem.

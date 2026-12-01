@@ -126,53 +126,47 @@ const CHAT_RULE: [&str; 3] = [
     "The step `follow_up` writes it as a task.",
 ];
 
-/// The new sentences of the part `## The sheet` of `AGENTS.md`.
-const SHEET_LINES: [&str; 10] = [
-    "The worker step `follow_up` comes after `push` and before `check_follow_ups`.",
-    "The learner writes the paper `follow_ups` there.",
-    "The worker step `check_follow_ups` uses the role `safety`.",
-    "A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again.",
-    "`correct_follow_ups` has `max_tries: 3`.",
-    "The command step `queue_follow_ups` has no AI.",
-    "It comes after `tidy_lessons` and before `clean_up`.",
-    "`push` goes to `follow_up`, and `check_follow_ups` goes to `find_pr`.",
-    "A yes at `look_at_tests` or at `approval` gives `correct_follow_ups` new tries.",
-    "- `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.",
+/// The names in the new lines of the part `## The sheet` of
+/// `AGENTS.md`. Each row is one list item.
+const SHEET_LINES: [&[&str]; 5] = [
+    &[
+        "`follow_up`",
+        "`push`",
+        "`check_follow_ups`",
+        "`follow_ups`",
+    ],
+    &["`check_follow_ups`", "`safety`", "`max_tries: 3`"],
+    &["`queue_follow_ups`", "`tidy_lessons`", "`clean_up`"],
+    &["`follow_up`", "`find_pr`", "`look_at_tests`", "`approval`"],
+    &["`check`", "`no_locked_files`", "`same_master`", "`merge`"],
 ];
 
-/// The new sentences of the part `## Safety rules` of `AGENTS.md`.
-const SAFETY_LINES: [&str; 14] = [
-    "The learner writes the follow-up tasks of a run, from 30 November 2026.",
-    "The cause: in this project, the `security` checker of PR 88 gave a note about a temp file.",
-    "Only the log kept it, and a chat wrote the task by hand.",
-    "A follow-up task comes only from a note of a checker that the run did not repair.",
-    "A run writes 3 follow-up tasks at the maximum.",
-    "The limit stops a circle with no end.",
-    "A run of a follow-up task can also write follow-up tasks.",
-    "A follow-up task cannot make a rule, a check, a test or a wall weaker.",
-    "The safety checker reads the paper in the step `check_follow_ups`.",
-    "The steps `follow_up` and `correct_follow_ups` come after the push.",
-    "Thus no commit of the learner goes to GitHub before a new check.",
-    "Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`.",
-    "It refuses a paper with a symbolic link, a second hard link or a folder in it.",
-    "Each refusal comes before the first copy.",
+/// The names in the new lines of the part `## Safety rules` of
+/// `AGENTS.md`. Each row is one list item.
+const SAFETY_LINES: [&[&str]; 7] = [
+    &["follow-up tasks", "30 November 2026"],
+    &["`security`", "PR 88"],
+    &["follow-up task", "note of a checker"],
+    &["3 follow-up tasks"],
+    &["follow-up task", "wall weaker", "`check_follow_ups`"],
+    &["`follow_up`", "`correct_follow_ups`", "GitHub"],
+    &["`queue_follow_ups`", "`.codeumbrella/queue/`", "hard link"],
 ];
 
-/// The new sentences of `ARCHITECTURE.md`.
-const ARCH_LINES: [&str; 4] = [
-    "The step `follow_up` comes after the checks and the push.",
-    "The learner writes a task for each note of a checker that the run did not repair.",
-    "The safety checker reads these tasks in the step `check_follow_ups`.",
-    "After the merge, the step `queue_follow_ups` copies them into `.codeumbrella/queue/`.",
+/// The names in the new lines of `ARCHITECTURE.md`.
+const ARCH_LINES: [&[&str]; 3] = [
+    &["- The step `follow_up`", "push"],
+    &["safety checker", "`check_follow_ups`"],
+    &["`queue_follow_ups`", "`.codeumbrella/queue/`"],
 ];
 
-/// The new sentences of `README.md`.
-const README_LINES: [&str; 4] = [
-    "At the PR question, the chat shows each follow-up task of the run.",
-    "It shows the first sentence and the line `Purpose:` of each task.",
-    "After the merge, the step `queue_follow_ups` puts these tasks into the queue.",
-    "Then it puts the follow-up tasks into the queue.",
-];
+/// The names in the new list item of `README.md`.
+const README_LINES: [&[&str]; 1] = [&[
+    "PR question",
+    "follow-up task",
+    "`Purpose:`",
+    "`queue_follow_ups`",
+]];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -998,6 +992,14 @@ fn has_all(found: &str, sentences: &[&str], name: &str) {
     }
 }
 
+/// One line of `found` holds each name of a group, for each group.
+fn lines_hold(found: &str, groups: &[&[&str]], name: &str) {
+    for names in groups {
+        let all = |l: &str| names.iter().all(|n| l.contains(n));
+        assert!(found.lines().any(all), "{name}: {names:?}");
+    }
+}
+
 #[test]
 fn rule_21_of_the_learner_tells_the_steps_of_the_follow_up_tasks() {
     let page = text("roles/learner.md");
@@ -1080,13 +1082,13 @@ fn agents_md_has_the_paper_the_test_file_and_the_sheet_lines() {
     let found = line.is_some_and(|l| l.starts_with('|'));
     assert!(found, "no row for the tests");
     let sheet = section("AGENTS.md", "The sheet");
-    has_all(&sheet, &SHEET_LINES, "AGENTS.md, The sheet");
+    lines_hold(&sheet, &SHEET_LINES, "AGENTS.md, The sheet");
 }
 
 #[test]
 fn the_safety_rules_of_agents_md_tell_the_follow_up_tasks() {
     let rules = section("AGENTS.md", "Safety rules");
-    has_all(&rules, &SAFETY_LINES, "AGENTS.md, Safety rules");
+    lines_hold(&rules, &SAFETY_LINES, "AGENTS.md, Safety rules");
 }
 
 /// The position of the first line that starts with `start`.
@@ -1115,17 +1117,17 @@ fn the_architecture_shows_the_new_steps_on_the_path() {
     let queue = line_at(&lines, "queue_follow_ups");
     let clean = line_at(&lines, "clean_up");
     assert!(tidy < queue && queue < clean, "{path}");
-    has_all(&text("ARCHITECTURE.md"), &ARCH_LINES, "ARCHITECTURE.md");
+    lines_hold(&text("ARCHITECTURE.md"), &ARCH_LINES, "ARCHITECTURE.md");
 }
 
 #[test]
 fn the_readme_tells_the_follow_up_tasks() {
     let readme = text("README.md");
-    has_all(&readme, &README_LINES, "README.md");
+    lines_hold(&readme, &README_LINES, "README.md");
     // A table row is one line, so the test reads the lines.
     let row = readme.lines().find(|l| l.starts_with("| The PR |"));
     let row = row.expect("the row The PR");
-    let queue = row.find("Then it puts the follow-up tasks into the queue.");
+    let queue = row.find("follow-up tasks");
     let clean = row.find("`clean_up`");
     let both = queue.zip(clean);
     assert!(both.is_some_and(|(q, c)| q < c), "{row}");

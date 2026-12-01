@@ -6,8 +6,6 @@ use std::path::PathBuf;
 
 const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
-const RULE: &str = "For a known cause only, the chat starts `resume` with no question.";
-
 const CAUSES: [&str; 3] = [
     "`Can't reach the API server`",
     "`ENOTFOUND`",
@@ -17,14 +15,11 @@ const CAUSES: [&str; 3] = [
 const OTHER_STOPS: &str =
     "Each other stop goes to the person. Run `resume` only after a yes of the person.";
 
-const README_MERGE: &str = "The merge cause counts only if a GitHub check had no result.";
+/// The names in the list item of `README.md` about the wait.
+const README_WAIT: [&str; 2] = ["GitHub checks", "`resume`"];
 
-const README_RULES: [&str; 4] = [
-    "The chat first waits until the server answers, or until the GitHub checks end.",
-    "A bad check goes to you.",
-    "A second stop of the same step with the same cause comes to you.",
-    "The chat tells you each such `resume` in one line, at the next question.",
-];
+/// The names in the safety line of `AGENTS.md` with the exception.
+const SAFETY_NAMES: [&str; 4] = ["`resume`", "27 November 2026", "Claude server", "GitHub"];
 
 fn text(rel: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -114,9 +109,8 @@ fn the_chat_page_has_the_one_time_rule() {
 
 #[test]
 fn the_architecture_page_has_the_exception() {
-    let start = "- `resume` tries a stopped step again.";
-    let line = line_of("ARCHITECTURE.md", start);
-    let want = "The person must say yes first. This rule is not for a `known cause`.";
+    let line = line_of("ARCHITECTURE.md", "- `resume` tries");
+    let want = "`known cause`";
     assert!(line.contains(want), "ARCHITECTURE.md: {line}");
 }
 
@@ -135,30 +129,20 @@ fn the_safety_rules_have_the_exception_with_its_cause_and_date() {
     let rules = page.split_once("\n## Safety rules\n");
     let (_, rules) = rules.expect("AGENTS.md: no part Safety rules");
     let rules = rules.split("\n## ").next().unwrap_or_default();
-    let found = rules.lines().find(|l| l.contains(RULE));
-    let line = found.expect("AGENTS.md: no safety line with the exception");
-    let wanted = [
-        "The person decided this on 27 November 2026.",
-        "The cause: in this project, a worker could not connect to the Claude server.",
-        "GitHub also refused a merge while the checks had no result.",
-        "The person said yes to each `resume`, and wants no such simple question.",
-    ];
-    for want in wanted {
-        assert!(line.contains(want), "AGENTS.md: not there: {want}");
-    }
-    let before = "The chat runs `resume` only after the person says yes.";
-    assert!(rules.contains(before), "AGENTS.md: {before}");
+    let all = |l: &&str| SAFETY_NAMES.iter().all(|n| l.contains(n));
+    let found = rules.lines().find(all);
+    found.expect("AGENTS.md: no safety line with the exception");
+    let before = "- The chat runs `resume`";
+    let found = rules.lines().any(|l| l.starts_with(before));
+    assert!(found, "AGENTS.md: no line {before}");
 }
 
 #[test]
 fn the_lines_about_resume_name_the_known_cause() {
     let rows = [
         ("AGENTS.md", "codeumbrella resume <run-id>"),
-        ("AGENTS.md", "- The stopped run prints `To continue:"),
-        (
-            "AGENTS.md",
-            "- The chat runs `resume` only after the person says yes.",
-        ),
+        ("AGENTS.md", "- The stopped run prints"),
+        ("AGENTS.md", "- The chat runs `resume`"),
         ("README.md", "| `codeumbrella resume <run-id>` |"),
     ];
     for (rel, start) in rows {
@@ -169,16 +153,18 @@ fn the_lines_about_resume_name_the_known_cause() {
 
 #[test]
 fn the_readme_tells_the_rule_and_the_causes() {
-    let line = line_of("README.md", &format!("- {RULE}"));
+    let line = line_of("README.md", "- For a known cause");
     for cause in CAUSES {
         assert!(line.contains(cause), "README.md: not there: {cause}");
     }
-    assert!(line.contains(README_MERGE), "README.md: {README_MERGE}");
-    let next = line_of("README.md", &format!("- {}", README_RULES[0]));
-    for want in README_RULES {
-        assert!(next.contains(want), "README.md: not there: {want}");
-    }
-    line_of("README.md", "- Each other stop comes to you.");
+    assert!(line.contains("`resume`"), "README.md: {line}");
+    assert!(line.contains("GitHub check"), "README.md: {line}");
+    let page = text("README.md");
+    let item = |l: &&str| l.starts_with("- ") && !l.contains(CAUSES[0]);
+    let wait = |l: &str| README_WAIT.iter().all(|n| l.contains(n));
+    let found = page.lines().filter(item).any(wait);
+    assert!(found, "README.md: no item with {README_WAIT:?}");
+    line_of("README.md", "- Each other stop");
 }
 
 #[test]
