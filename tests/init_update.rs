@@ -642,3 +642,143 @@ fn docs_lose_the_sentences_of_the_old_update() {
     let kept = "It does not touch your runs or the `.gitignore` of your project.";
     assert!(readme.contains(kept), "README.md lost: {kept}");
 }
+
+/// The `sh` text that puts a link to `$1` at the name in `$t`.
+const LINK: &str = "ln -s \"$1\" \"$t\"";
+
+/// The `sh` text that starts the command with the number of the shell.
+const RUN: &str = "exec \"$0\" init --update";
+
+/// Makes the sheet ready for a merge, and gives back its text.
+fn ready_to_merge(dir: &Path) -> String {
+    let new = read(&home(dir, "graph.yaml"));
+    let old = without_line(&new, AT);
+    put_copy(dir, "graph.yaml", &old);
+    let mine = format!("{old}{STE}");
+    fs::write(home(dir, "graph.yaml"), &mine).expect("write the sheet");
+    mine
+}
+
+/// A new empty folder for the temp files of the command.
+fn temp_of(dir: &Path) -> PathBuf {
+    let tmp = dir.join("tmp");
+    fs::create_dir_all(&tmp).expect("make the temp folder");
+    tmp
+}
+
+/// The paths in a folder.
+fn entries(folder: &Path) -> Vec<PathBuf> {
+    let list = fs::read_dir(folder).expect("read the temp folder");
+    list.flatten().map(|e| e.path()).collect()
+}
+
+/// Runs `init --update` with `tmp` as its temp folder. Before that, `sh`
+/// runs `plant` with the name of the temp file of the update in `$t`.
+/// `exec` keeps the number of the shell, so `$$` gives that name.
+fn update_after(dir: &Path, tmp: &Path, target: &Path, plant: &str) -> Output {
+    let script = format!("t=\"$TMPDIR/codeumbrella-default-$$\"; {plant} && {RUN}");
+    Command::new("sh")
+        .arg("-c")
+        .arg(script)
+        .arg(env!("CARGO_BIN_EXE_codeumbrella"))
+        .arg(target)
+        .current_dir(dir)
+        .env("TMPDIR", tmp)
+        .output()
+        .expect("start sh")
+}
+
+#[test]
+fn update_does_not_write_through_a_link_with_the_temp_name() {
+    let dir = after_init();
+    let mine = ready_to_merge(&dir);
+    let tmp = temp_of(&dir);
+    let target = dir.join("target.txt");
+    fs::write(&target, "keep\n").expect("write the target");
+    let o = update_after(&dir, &tmp, &target, LINK);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert_eq!(read(&target), "keep\n");
+    let text = err(&o);
+    assert!(text.contains("codeumbrella-default-"), "{text}");
+    assert_eq!(read(&home(&dir, "graph.yaml")), mine);
+    let left = entries(&tmp);
+    assert_eq!(left.len(), 1, "{left:?}");
+    let meta = fs::symlink_metadata(&left[0]).expect("read the link");
+    assert!(meta.file_type().is_symlink(), "{left:?}");
+    let points = fs::read_link(&left[0]).expect("read the link");
+    assert_eq!(points, target);
+}
+
+#[test]
+fn update_makes_no_file_through_a_link_to_nothing() {
+    let dir = after_init();
+    let mine = ready_to_merge(&dir);
+    let tmp = temp_of(&dir);
+    let target = dir.join("none.txt");
+    let o = update_after(&dir, &tmp, &target, LINK);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(!target.exists(), "the update made {}", target.display());
+    let text = err(&o);
+    assert!(text.contains("codeumbrella-default-"), "{text}");
+    assert_eq!(read(&home(&dir, "graph.yaml")), mine);
+}
+
+#[test]
+fn update_does_not_write_into_a_file_with_the_temp_name() {
+    let dir = after_init();
+    let mine = ready_to_merge(&dir);
+    let tmp = temp_of(&dir);
+    let o = update_after(&dir, &tmp, &dir, "echo other > \"$t\"");
+    assert!(!o.status.success(), "{}", out(&o));
+    let text = err(&o);
+    assert!(text.contains("codeumbrella-default-"), "{text}");
+    assert_eq!(read(&home(&dir, "graph.yaml")), mine);
+    let left = entries(&tmp);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(read(&left[0]), "other\n");
+}
+
+#[test]
+fn update_removes_its_temp_file_after_a_merge() {
+    let dir = after_init();
+    let new = read(&home(&dir, "graph.yaml"));
+    ready_to_merge(&dir);
+    let tmp = temp_of(&dir);
+    let o = update_after(&dir, &tmp, &dir, "true");
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(read(&home(&dir, "graph.yaml")), format!("{new}{STE}"));
+    let said = line_for(&out(&o), "graph.yaml");
+    assert!(said.starts_with("Merged "), "{said}");
+    assert_eq!(entries(&tmp), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn agents_tells_the_safe_temp_file_of_the_update() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let agents = read(&root.join("AGENTS.md"));
+    let start = agents.find("## Safety rules").expect("a part Safety rules");
+    let part = &agents[start..];
+    let end = part.find("\n## Rust rules").expect("a part after it");
+    let text = &part[..end];
+    let rule = ["init --update", "create_new", "link"];
+    assert!(has_line(text, &rule), "AGENTS.md: no line with the rule");
+    let cause = ["symbolic link", "30 November 2026", "PR 88"];
+    assert!(has_line(text, &cause), "AGENTS.md: no line with the cause");
+}
+
+/// True if one line of the text has each of the words.
+fn has_line(text: &str, words: &[&str]) -> bool {
+    text.lines().any(|l| words.iter().all(|w| l.contains(w)))
+}
+
+#[test]
+fn merge_file_opens_its_temp_file_with_create_new() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let main = read(&root.join("src/main.rs"));
+    let start = main.find("fn merge_file(").expect("fn merge_file");
+    let rest = &main[start..];
+    let end = rest.find("\n}\n").expect("the end of merge_file");
+    let body = &rest[..end];
+    assert!(body.contains("create_new(true)"), "{body}");
+    assert!(!body.contains("fs::write("), "{body}");
+}
