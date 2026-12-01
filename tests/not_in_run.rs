@@ -1,6 +1,8 @@
 //! Tests of the rule for work that is not in the run: the chat page, the
 //! README and `AGENTS.md`. The tests read text. No Claude, no Codex.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -276,14 +278,6 @@ fn has_all(rel: &str, title: &str, sentences: &[&str]) {
     }
 }
 
-/// One line of `part` holds each name of a group, for each group.
-fn lines_hold(part: &str, groups: &[&[&str]]) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "no line with {names:?}");
-    }
-}
-
 /// The chat page has each of these sentences, in one of its parts.
 fn page_has_all(sentences: &[&str]) {
     let page = flat(&text(SKILL));
@@ -391,7 +385,7 @@ fn agents_md_tells_the_rule() {
         &["tests question", "spec"],
         &["`mark`", "`task.txt`", "not in the run"],
     ];
-    lines_hold(&section("AGENTS.md", "The sheet"), &names);
+    common::lines_hold(&section("AGENTS.md", "The sheet"), &names);
     let gone = "It writes the cause as a new task at the end of the queue.";
     assert!(!flat(&text("AGENTS.md")).contains(gone), "{gone}");
 }
@@ -399,7 +393,7 @@ fn agents_md_tells_the_rule() {
 #[test]
 fn agents_md_names_the_cause_and_the_test_file() {
     let cause: [&[&str]; 1] = [&["25 November 2026", "muninn", "`.claude`"]];
-    lines_hold(&section("AGENTS.md", "Safety rules"), &cause);
+    common::lines_hold(&section("AGENTS.md", "Safety rules"), &cause);
     let part = section("AGENTS.md", "Structure");
     let row = |l: &str| l.starts_with("| `tests/not_in_run.rs` |");
     assert!(part.lines().any(row), "no row for tests/not_in_run.rs");
@@ -408,7 +402,7 @@ fn agents_md_names_the_cause_and_the_test_file() {
 #[test]
 fn the_readme_agrees_with_the_rule() {
     let new: [&[&str]; 1] = [&["plan step", "one time", "a queue"]];
-    lines_hold(&section("README.md", "The queue"), &new);
+    common::lines_hold(&section("README.md", "The queue"), &new);
     let gone = "It writes the cause as a new task at the end of the queue.";
     assert!(!flat(&text("README.md")).contains(gone), "{gone}");
 }

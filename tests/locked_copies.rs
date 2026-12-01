@@ -1,6 +1,8 @@
 //! Tests of the copies in locked folders before the first run: the chat page,
 //! `AGENTS.md` and the README. The tests read text. No Claude, no Codex.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -45,14 +47,6 @@ fn has_all(rel: &str, title: &str, sentences: &[&str]) {
     let found = flat(&section(rel, title));
     for one in sentences {
         assert!(found.contains(one), "{rel}, {title}: {one}");
-    }
-}
-
-/// One line of `part` holds each name of a group, for each group.
-fn lines_hold(part: &str, groups: &[&[&str]]) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "no line with {names:?}");
     }
 }
 
@@ -243,14 +237,14 @@ fn agents_md_tells_the_check_the_risk_and_the_cause() {
         &["no link", "wall setting"],
         &["muninn", "`.claude`", "`.codex`"],
     ];
-    lines_hold(&section("AGENTS.md", "Safety rules"), &names);
+    common::lines_hold(&section("AGENTS.md", "Safety rules"), &names);
 }
 
 #[test]
 fn the_push_rule_of_agents_md_names_the_push_of_the_chat() {
     let steps = ["`push`", "`find_pr`", "`open_pr`", "`merge`"];
     let chat = ["`push`", "first run", "links", "PR"];
-    lines_hold(&section("AGENTS.md", "Safety rules"), &[&steps, &chat]);
+    common::lines_hold(&section("AGENTS.md", "Safety rules"), &[&steps, &chat]);
     let rules = flat(&section("AGENTS.md", "Safety rules"));
     let gone = "Only the command steps `push`";
     assert!(!rules.contains(gone), "AGENTS.md: {gone}");

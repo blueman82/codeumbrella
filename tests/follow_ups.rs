@@ -3,6 +3,8 @@
 //! A simulated worker does the work of the AI. The tests use no Claude,
 //! no Codex and no network.
 
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -992,14 +994,6 @@ fn has_all(found: &str, sentences: &[&str], name: &str) {
     }
 }
 
-/// One line of `found` holds each name of a group, for each group.
-fn lines_hold(found: &str, groups: &[&[&str]], name: &str) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(found.lines().any(all), "{name}: {names:?}");
-    }
-}
-
 #[test]
 fn rule_21_of_the_learner_tells_the_steps_of_the_follow_up_tasks() {
     let page = text("roles/learner.md");
@@ -1082,13 +1076,13 @@ fn agents_md_has_the_paper_the_test_file_and_the_sheet_lines() {
     let found = line.is_some_and(|l| l.starts_with('|'));
     assert!(found, "no row for the tests");
     let sheet = section("AGENTS.md", "The sheet");
-    lines_hold(&sheet, &SHEET_LINES, "AGENTS.md, The sheet");
+    common::lines_hold(&sheet, &SHEET_LINES);
 }
 
 #[test]
 fn the_safety_rules_of_agents_md_tell_the_follow_up_tasks() {
     let rules = section("AGENTS.md", "Safety rules");
-    lines_hold(&rules, &SAFETY_LINES, "AGENTS.md, Safety rules");
+    common::lines_hold(&rules, &SAFETY_LINES);
 }
 
 /// The position of the first line that starts with `start`.
@@ -1117,13 +1111,13 @@ fn the_architecture_shows_the_new_steps_on_the_path() {
     let queue = line_at(&lines, "queue_follow_ups");
     let clean = line_at(&lines, "clean_up");
     assert!(tidy < queue && queue < clean, "{path}");
-    lines_hold(&text("ARCHITECTURE.md"), &ARCH_LINES, "ARCHITECTURE.md");
+    common::lines_hold(&text("ARCHITECTURE.md"), &ARCH_LINES);
 }
 
 #[test]
 fn the_readme_tells_the_follow_up_tasks() {
     let readme = text("README.md");
-    lines_hold(&readme, &README_LINES, "README.md");
+    common::lines_hold(&readme, &README_LINES);
     // A table row is one line, so the test reads the lines.
     let row = readme.lines().find(|l| l.starts_with("| The PR |"));
     let row = row.expect("the row The PR");

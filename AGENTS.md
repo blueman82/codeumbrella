@@ -104,6 +104,8 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/attacker.rs` | Tests of the plan attacker: its step, its files, its settings and its rules page. |
 | `tests/attacker_words.rs` | Tests of the plain words check of the attacker and of its documents. |
 | `tests/scratch_folder.rs` | Tests of the scratch folder of the attacker, its Codex entry and the documents. |
+| `tests/common/mod.rs` | The test module that the test files share. It holds `lines_hold`. |
+| `tests/shared_lines_hold.rs` | Tests of the shared module: its `lines_hold`, and the seven files that use it. |
 | `tests/run_tool.rs` | Tests of the stop message and of the tool of the run. |
 | `tests/new_roles.rs` | Tests of the roles `reviewer`, `security` and `simplifier`, the new steps and the documents. |
 | `tests/small_repairs.rs` | Tests of version 0.1.11: the lock number, `status --wait`, the work folder, run ids, the stop message. |
