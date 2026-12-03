@@ -81,7 +81,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `roles/<role>.md` | The default rules page of each role, written by hand. |
 | `roles/learner.md` | The rules page of the learner. It reads the logs of the runs and writes the paper `lessons`. |
 | `roles/inspector.md` | The rules page of the inspector. It finds the cause of a stop, and it checks the new lessons of a run. |
-| `roles/inspector.claude.json` | The Claude settings of the inspector: only `Read`, `Glob` and `Grep`. It has no shell and no write tool. |
+| `roles/inspector.claude.json` | The Claude settings of the inspector: only `Read`, and only in the project folder. The run folder is in the project folder. It has no shell and no write tool. |
 | `roles/inspector.codex.txt` | The Codex settings of the inspector: the file of the safety checker, which is read-only. |
 | `roles/writer.md` | The rules page of the writer. It adds parts 6 to 8 of the PR text and the checklist. |
 | `roles/writer.claude.json` | The Claude settings of the writer: the walls of the reviewer, and one write entry for the paper `pr`. |
@@ -320,6 +320,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The cause: on 29 November 2026 the person had to say yes to each `resume` of this project. No code is live before the merge of the PR, and the merge stays the decision of the person.
 - The safety checker accepts this change of the rule for `resume`. It is the decision of the person of 1 December 2026, and it is not a weaker wall. The cause is the same stops of 29 November 2026 in this project.
 - The inspector has a rules page and two settings files, as each other role has. It reads only: the Claude inspector has no shell and no write tool. The person decided this on 30 November 2026, after the stops of this project on 29 November 2026.
+- The Claude inspector reads only in the project folder. Its allow list has one entry, `Read(/{project}/**)`, and the run folder is in the project folder.
+- The cause is a note of the `security` checker of this project. The note: "the Claude inspector can read files out of the project, as the planner can".
 - Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
 - The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count.
 - The cause of that limit: with no limit, a cause that stays makes a circle with no person. The session that wrote the task of 1 December 2026 for this project set the number.
