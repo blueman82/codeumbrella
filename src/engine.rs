@@ -343,7 +343,12 @@ impl Run {
                         self.save()?;
                         continue;
                     }
-                    format!("Step {name} gave a bad result: {}", outcome.summary)
+                    let note = format!("Step {name} gave a bad result: {}", outcome.summary);
+                    if step.kind == Kind::Person {
+                        // A no of the person is not a problem for the inspector.
+                        return self.halt(Status::Stopped, note);
+                    }
+                    note
                 }
                 Ok(Did::Waits) => return self.save(),
                 Ok(Did::Stop(note)) => note,
@@ -361,7 +366,7 @@ impl Run {
     }
 
     /// Gives a stop of the step `name` to the inspector of the sheet, and
-    /// writes its decision into `inspector.jsonl`. It gives `true` if the
+    /// writes its decision into the record. It gives `true` if the
     /// run does the step again. If not, the run has the status Stopped.
     fn inspect(
         &mut self,
@@ -456,8 +461,8 @@ impl Run {
         Ok(false)
     }
 
-    /// The start of each question note of the run: the first line of the
-    /// task that is not empty, cut at 80 characters, and the run id.
+    /// The start of each question note of the run. It has the first line of
+    /// the task that is not empty, cut at 80 characters. Then the run id comes.
     #[must_use]
     pub fn head(&self) -> String {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();

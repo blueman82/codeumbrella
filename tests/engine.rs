@@ -522,3 +522,21 @@ fn the_sheet_check_refuses_a_fan_part_that_is_not_a_plain_worker_step() {
     let graph: Graph = yaml_serde::from_str(no_fan_line).unwrap();
     assert!(graph.check(&root().join("roles")).is_err());
 }
+
+#[test]
+fn a_no_at_a_person_step_with_no_on_bad_starts_no_inspector() {
+    let text = "inspector: {role: inspector, max_starts: 3, max_dollars: 2}\nstart: ask\nsteps:\n  ask: {type: person}\n";
+    let graph: Graph = yaml_serde::from_str(text).unwrap();
+    let roles = root().join("roles");
+    graph.check(&roles).unwrap();
+    let worker = Script::default();
+    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Waiting);
+    run.answer(false, "Not this.").unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
+    assert!(worker.calls.lock().unwrap().is_empty());
+    assert!(run.state.inspector.is_empty(), "{}", run.state.inspector);
+    assert!(!run.dir.join("inspector.jsonl").exists());
+}

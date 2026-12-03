@@ -140,7 +140,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/ste_check_plan.rs` | Tests of the STE check of the plan: the steps `ste_check_plan` and `correct_words`, the line `skip_if`, the planner settings and the documents. |
 | `tests/ste_check.rs` | Tests of the STE check: the `ste` line, the line of each worker, the step `ste_check`, the rules pages and the documents. |
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
-| `tests/inspector.rs` | Tests of the inspector with a simulated worker: its results, its limits, the record, the question note, the sheet and the settings files. |
+| `tests/inspector.rs` | Tests of the inspector with a simulated worker. They check its results, its limits, the record, the question note, the sheet and the settings files. |
 | `tests/inspector_cli.rs` | Tests of the inspector with the built command: the lines of `status`, `init` and a run that starts again. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
 | `tests/locked_copies.rs` | Tests of the copies in locked folders: the chat page, `AGENTS.md` and the README. |

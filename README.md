@@ -150,9 +150,9 @@ The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
 | `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. The status becomes Stopped. Run it with no sandbox, and only when you say stop. |
 | `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. |
 | The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
-| `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector: one line for each decision, with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
+| `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector. Each decision has one line with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
 
-After a problem stops a run, the inspector looks for the cause. If a new try can be good, the supervisor does the stopped step again. The inspector starts one run again 3 times at the maximum, and your yes to a question gives it 3 new starts. At a cost of 200 dollars or above, it starts nothing. The line `inspector` of `graph.yaml` sets the two limits.
+After a problem stops a run, the inspector looks for the cause. If a new try can be good, the supervisor does the stopped step again. The inspector starts one run again 3 times at the maximum. Your yes to a question gives it 3 new starts. At a cost of 200 dollars or above, it starts nothing. The line `inspector` of `graph.yaml` sets the two limits.
 
 Your `stop`, your no, a changed paper and a stop at `no_locked_files` get no new start. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 

@@ -127,9 +127,10 @@ impl Graph {
     /// on a step that is not a worker step, a bad `skip_if` line, an empty
     /// word in the `ste` line, or `next` lines with no end. It also gives an
     /// error for a `reset_tries` line on a step that is not a person step, or
-    /// with a name of a step that does not exist or has no `max_tries`. An
-    /// `inspector` line gives an error for a role that is a path or has no
-    /// rules page, and for a name in `no_start` that is not a step.
+    /// with a name of a step that does not exist or has no `max_tries`.
+    /// An `inspector` line gives an error for a role that is a path. It
+    /// gives one for a role with no rules page. It also gives one for a
+    /// name in `no_start` that is not a step.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
         if let Some(line) = &self.inspector {

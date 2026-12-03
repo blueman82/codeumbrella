@@ -731,7 +731,7 @@ fn show(run: &Run, others: usize) {
         let others = u64::try_from(others).unwrap_or(u64::MAX);
         line("Waiting", &count(others, "other question"));
     }
-    let record = run.dir.join("inspector.jsonl");
+    let record = run.dir.join(codeumbrella::log::RECORD);
     if record.exists() {
         line("Record", &record.display().to_string());
     }
