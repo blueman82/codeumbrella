@@ -246,7 +246,7 @@ steps:
   # On each doubt or error, the question comes.
   look_at_tests:
     type: person
-    reset_tries: [repair, correct_follow_ups]
+    reset_tries: [repair, correct_follow_ups, correct_lesson]
     skip_if:
       - - sh
         - -c
@@ -624,10 +624,17 @@ steps:
   # becomes a lesson test on the branch. Each other lesson becomes a short
   # entry in the paper `lessons`. After a no, the run comes here again.
   # A bad result stops the run. The step `repair` does not come here.
+  #
+  # Before the commit, the learner checks each lesson test against the rules
+  # of your project for a test file. After a repair, the learner step
+  # `correct_lesson` can correct a lesson test.
+  #
   # For a faster run, remove four parts together: this step, `lessons` in
   # the `reads` of `check_safety`, `lessons` in the `reads` of
   # `check_review`, and `next: save_lessons` of `merge`.
-  # Then set `next` of `take_master` to `set_version`.
+  # Then set `next` of `take_master` to `set_version`. You can then also
+  # remove the steps `look_for_lesson` and `correct_lesson`. The comment of
+  # `look_for_lesson` tells how.
   learn:
     role: learner
     reads: [spec]
@@ -672,8 +679,8 @@ steps:
   #
   # A file with violations gives a bad result, and `repair` gets the text. A
   # violation in the paper `lessons` gives only a line `STE note:`, because no
-  # repair worker can write that paper. A checker that cannot run gives a line
-  # `not checked:`, not a bad result.
+  # repair step corrects an entry of that paper. A checker that cannot run
+  # gives a line `not checked:`, not a bad result.
   #
   # The step does not check the checklist of `body.md`, or a `.md` file that
   # is the same as its paper test. It reads each changed file from the commit
@@ -816,9 +823,11 @@ steps:
     role: user
     reads: [spec]
 
-  # A builder repairs the code. Then the writer makes the PR text agree with
-  # the new change, `ste_check` runs, and the checkers look again.
-  # The builder gets the report of the checker.
+  # A builder repairs the code. The builder gets the report of the checker.
+  # Then `look_for_lesson` reads the summary of the builder. Then the writer
+  # makes the PR text agree with the new change. Then `ste_check` runs, and
+  # the checkers look again.
+  #
   # A yes at `look_at_tests` gives a new build 3 new tries of `repair`.
   # A bad result of the builder goes to the plan, as a bad build does.
   # This is for a paper test that no code can repair. The planner corrects
@@ -832,11 +841,67 @@ steps:
   #
   # A report with only `Not complete:` parts changes no file.
   # The checkers then look again, with no try of `plan`.
+  #
+  # A report can name a problem in a lesson test itself. The builder does not
+  # change that test. Its summary gets a line that starts with `Lesson test:`,
+  # and its result is good. The step `correct_lesson` then corrects the test.
+  # It uses no try of `plan`.
   repair:
     role: builder
     reads: [spec]
     max_tries: 3
     on_bad: plan
+    next: look_for_lesson
+
+  # No AI. This step reads the log of the run. It finds the summary of the
+  # last line of the step `repair`. A summary with the words `Lesson test:`
+  # gives a bad result, and the run goes to `correct_lesson`. That is the
+  # usual path for a problem in a lesson test, not an error. The error text
+  # has the full summary, so the learner gets it.
+  #
+  # The words count at each position of the summary. They count only with
+  # the capital letter and the colon. A summary with no such words gives a
+  # good result. So does a log with no line of `repair`. The output is the
+  # summary of the repair, so the writer gets it as the result before.
+  #
+  # A log that the step cannot read gives a bad result. The step uses `jq`.
+  # The log is data from a worker, so no part of it runs as a command.
+  #
+  # To remove this path, set `next` of `repair` to `write_pr`. Then remove
+  # this step and `correct_lesson`. Also remove `correct_lesson` from the
+  # line `reset_tries` of `look_at_tests`.
+  look_for_lesson:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          r=.codeumbrella/runs/{run}
+          s=$(jq -rs 'map(select(.step == "repair")) | last | .summary // empty' "$r/log.jsonl") || exit 1
+          case $s in
+            *"Lesson test:"*) printf '%s\n' "$s" >&2; exit 1 ;;
+          esac
+          printf '%s\n' "$s"
+    on_bad: correct_lesson
+    next: write_pr
+
+  # A learner corrects each lesson test that the summary of the repair names.
+  # A lesson test is a file that `tests.txt` of the paper `lessons` names. The
+  # learner keeps what the test checks, and commits only lesson tests. It
+  # changes no code of the task and no test of the paper `tests`.
+  #
+  # The learner can remove a lesson test of this run that it cannot correct.
+  # That lesson then becomes an entry in the paper `lessons`. The step corrects
+  # no entry of that paper.
+  #
+  # Then the writer and the checkers work again. A bad result stops the run.
+  # After the third try the run stops. A yes at `look_at_tests` gives 3 new
+  # tries.
+  correct_lesson:
+    role: learner
+    reads: [spec]
+    writes: [lessons]
+    max_tries: 3
     next: write_pr
 
   # The run stops here if the work changes a file in a locked folder.

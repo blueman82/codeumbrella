@@ -316,7 +316,7 @@ fn learn_goes_to_set_version_and_set_version_goes_to_write_pr() {
     let set = graph.step("set_version").unwrap();
     assert_eq!(set.next.as_deref(), Some("write_pr"));
     let repair = graph.step("repair").unwrap();
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     for name in graph.steps.keys() {
         let goes = goes_to(&graph, name, "set_version");
         assert_eq!(goes, name == "learn", "{name}");
