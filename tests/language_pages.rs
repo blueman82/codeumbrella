@@ -114,7 +114,7 @@ fn the_folder_of_the_pages_has_the_seven_files_and_no_other() {
     let entries = fs::read_dir(dir).unwrap();
     let mut found: Vec<String> = entries
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|n| n != ".DS_Store")
+        .filter(|n| n != ".DS_Store" && n != ".claude")
         .collect();
     found.sort();
     let mut seven: Vec<String> = PAGES.iter().map(|(n, _)| format!("{n}.md")).collect();

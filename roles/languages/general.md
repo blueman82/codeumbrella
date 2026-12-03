@@ -7,21 +7,26 @@ Use it only after the rules of `AGENTS.md` and `CLAUDE.md` of the project.
 The layout tool and the linter of the project check layout and names, so this page has none of that.
 
 ## Write the code like this
-- Write the least code that does what the spec says. Use a loop, a map or a function before a class or a layer.
-- Use the standard library before a new helper or package. Look in the project for a helper that does the job.
-- Add no code for a future wish that the spec does not name. Code for a guess about the future costs build time, reading time and repair time.
+- Write the minimum code that does what the spec says. Use a loop, a map or a function before a class or a layer.
+- Use the standard library before a new helper or package. Look in the project for a helper that does the work.
+- Add no code for a future wish that the spec does not name. Code for a guess about the future costs time to build, to read and to repair.
 - Add an option, a parameter or a layer only when a caller uses it today.
 - Give each fact or rule one home. Other code reads it from that home.
 - Give a value that stands for a meaning a name, such as a constant. Do not write `1` for an admin role.
-- Write the same logic one time. When one change means the same edit in two spots, move the logic to one function.
+- Write the same logic one time. When one change means the same edit in two positions, move the logic to one function.
 - Do not add a flag or a branch to a shared helper so that a new caller fits. Give that caller its own code.
 - Write code that a reader follows from top to bottom. The reader should not hold the lines above in mind.
 - Name a block by its purpose when a reader must study it to see what it does.
-- Call a function directly when a wrapper adds no logic of its own.
-- Delete code that nothing uses: a variable, a parameter, a method or a class.
-- Write a comment for the why: a limit, a trick of the platform, or a business rule. Do not write a comment that repeats the code.
-- Handle each error on purpose. Correct it, or add the context that the error lacks, or give it to the caller.
-- Match the pattern of the code near the change. Do not add a second style.
+- Use a function directly when a wrapper adds no logic of its own.
+- Remove code that nothing uses: a `variable`, a parameter, a method or a class.
+- Write a comment for the why: the cause, a limit or a decision that the code cannot show.
+- Make unclear code clearer. Divide it or give it a new name before you add a comment about it.
+- Write each comment as a full sentence, with a capital letter and a full stop.
+- Keep each comment correct when the code changes.
+- Write a TODO as `TODO` in capital letters, with a link to an issue and a short cause.
+- Write a description of code for the caller. Tell what the item does, not how the code of today does it.
+- Deal with each error on purpose. Correct it, or add the context that the error does not have, or give it to the caller.
+- Follow the pattern of the code near the change. Do not add a second style.
 - Keep the change to one task. Do a large refactor in its own change.
 
 ## A break
@@ -34,14 +39,14 @@ Not a break:
 - A regex or a complex algorithm with a comment that explains it.
 
 ### DRY
-- The same logic is in two or more spots of the change. A fix of one spot means the same fix in the other.
+- The same logic is in two or more positions of the change. A fix of one position means the same fix in the other.
 - The same condition is in many branches, or the same lines end each branch.
 - The change copies logic that the project has in a second file.
 - A shared helper has a flag or a branch for each caller. The helper is a bad abstraction, and the fix is to copy it back into the callers.
 
 Not a break:
 - Two lines that look the same but change for different causes. DRY is about one piece of knowledge, not the same text.
-- A repeated check in simple tests, when the repeat makes each test easy to read.
+- A check that comes again in simple tests, when the repeat makes each test easy to read.
 
 ### YAGNI
 - Code in the change that no point of the spec uses.
@@ -69,12 +74,17 @@ Not a break:
 - A comment that explains why the code is as it is.
 - A comment on a complex algorithm that no simpler code can replace.
 - A wrapper that cuts a dependency between two parts. A proxy or a decorator also adds a layer on purpose.
-- A long function that reads well.
+- A long function that is easy to read.
 
 ### No boilerplate
-- An unused variable, parameter, field, method or class.
+- A `variable`, parameter, field, method or class that nothing uses.
 
 Not a break:
 - A proxy, a decorator or a wrapper that cuts a dependency.
 - A hook that a framework caller or a test uses.
-- A repeated line in a simple test that keeps the test easy to read.
+- A line that comes again in a simple test and keeps the test easy to read.
+
+### Comments
+- A comment says the opposite of the code next to it.
+- A TODO has no issue link or no cause.
+- A description of a public item only says its name or its type again.
