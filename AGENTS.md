@@ -142,6 +142,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
 | `tests/inspector.rs` | Tests of the inspector with a simulated worker. They check its results, its limits, the record, the question note, the sheet and the settings files. |
 | `tests/inspector_cli.rs` | Tests of the inspector with the built command: the lines of `status`, `init` and a run that starts again. |
+| `tests/cause_control.rs` | Tests of the line `Cause:` with control characters in the line of the inspector. They use the built command and a simulated worker. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
 | `tests/locked_copies.rs` | Tests of the copies in locked folders: the chat page, `AGENTS.md` and the README. |
 | `tests/reset_tries.rs` | Tests of the sheet line `reset_tries`: the run, the sheet check, the default sheet and the documents. |
@@ -340,6 +341,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. The cause: the chat and three steps of the sheet read the last lines of that log.
 - The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
+- `status` prints one space for each control character in the line of the inspector. Thus that line cannot change the text that the terminal of the person shows. The notebook and `inspector.jsonl` keep the line as the inspector gave it. The cause: in this project, the `security` checker gave a note about the line `Cause:` with no filter.
 - A stopped step runs again only after one of three things. They are a yes of the person, a `known cause`, or `Start again:` of the inspector.
 - The plan step has 3 tries for one run. The first plan uses one. A no, a bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run.
 - The step `build` has `on_bad: plan`. Runs on 18 November 2026 stopped at `build` for one bad paper test each. The code was good. A stopped run refuses a changed paper.
@@ -586,7 +588,7 @@ The status text has one fact on each line. Each value starts at character 11. Th
 
 `More:` with the path of the log is the last line. A line with no value is not there.
 
-- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum.
+- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum. A control character of that line shows as a space.
 - `Record:` comes right before `More:`. It is the full path of `inspector.jsonl`, if the run folder has that file.
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run, as before.

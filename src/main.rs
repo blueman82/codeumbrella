@@ -27,6 +27,14 @@ const DF_BLOCK: u64 = 1024;
 
 /// The status text shows this many characters of a note or of a cause.
 const NOTE_CHARS: usize = 300;
+/// The characters that change the direction or the line of the text on
+/// a terminal, and that `char::is_control` does not name.
+const HIDDEN: [std::ops::RangeInclusive<char>; 4] = [
+    '\u{061C}'..='\u{061C}',
+    '\u{200E}'..='\u{200F}',
+    '\u{2028}'..='\u{202E}',
+    '\u{2066}'..='\u{2069}',
+];
 
 /// The file at the top of a temp folder of a worker. It holds the run id.
 const MARK: &str = "codeumbrella-run";
@@ -697,7 +705,11 @@ fn show(run: &Run, others: usize) {
         line("Note", &note);
     }
     if !state.inspector.is_empty() {
-        line("Cause", &cut(&state.inspector, NOTE_CHARS));
+        // A hidden character prints as one space. Thus the line of the
+        // inspector cannot change what the terminal shows.
+        let hidden = |c: char| c.is_control() || HIDDEN.iter().any(|r| r.contains(&c));
+        let shown = state.inspector.replace(hidden, " ");
+        line("Cause", &cut(&shown, NOTE_CHARS));
     }
     if state.status == Status::Running {
         line("Step", state.at.as_deref().unwrap_or_default());
