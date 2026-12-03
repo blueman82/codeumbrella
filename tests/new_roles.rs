@@ -254,7 +254,7 @@ fn the_default_sheet_has_the_step_simplify_between_build_and_learn() {
     assert_eq!(simplify.next.as_deref(), Some("work_was_done"));
     assert_eq!(simplify.on_bad, None);
     let repair = graph.step("repair").unwrap();
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     // Only the check of the no goes to `simplify`. The repair does not go through it.
     for (name, step) in &graph.steps {
         let to = [&step.next, &step.on_bad].contains(&&Some("simplify".to_owned()));

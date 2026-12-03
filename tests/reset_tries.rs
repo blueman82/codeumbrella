@@ -232,7 +232,7 @@ fn the_default_sheet_resets_repair_and_the_master_merge() {
     let graph = sheet();
     for (name, step) in &graph.steps {
         let want: &[&str] = match name.as_str() {
-            "look_at_tests" => &["repair", "correct_follow_ups"],
+            "look_at_tests" => &["repair", "correct_follow_ups", "correct_lesson"],
             "approval" => &["take_master", "fix_merge", "correct_follow_ups"],
             _ => &[],
         };
