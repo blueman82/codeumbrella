@@ -17,7 +17,7 @@ const SHEET: &str = "graph.example.yaml";
 
 /// A test file can hold a full sentence of a text in these folders.
 /// A rules page in `roles` is a document. A test of a rules page
-/// that is there stays, so the check permits its sentences.
+/// that is there stays, so the check accepts its sentences.
 const PERMITTED_FOLDERS: [&str; 7] = [
     "roles",
     "skills",
