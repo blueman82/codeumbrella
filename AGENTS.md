@@ -493,6 +493,11 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 - The reviewer reads each point of the part `## A break`. The check is "does the change follow this point, yes or no".
 - The person gave approval for the pages on 25 November 2026. So no worker writes or changes a point of a page.
+- Each standards page has points for comments, from the published guides of its language.
+- The cause: a spec of this project wanted the history of a rule in a code comment. No page had a point for it.
+- The person made this decision on 3 December 2026.
+- A chat session selected the points on the word of the person. No worker selects a point.
+- In that change, a worker also corrected sentences of the pages that the STE checker refused. Their meaning stayed.
 - A worker runs the test command in parts when one run can use more than 10 minutes. One shell command stops at that limit.
 - The cause: on 28 November 2026, 11 runs of this project worked at the same time. A build stopped at that limit.
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
