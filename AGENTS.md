@@ -142,6 +142,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
 | `tests/inspector.rs` | Tests of the inspector with a simulated worker. They check its results, its limits, the record, the question note, the sheet and the settings files. |
 | `tests/inspector_cli.rs` | Tests of the inspector with the built command: the lines of `status`, `init` and a run that starts again. |
+| `tests/cause_control.rs` | Tests of the line `Cause:` with control characters in the line of the inspector. They use the built command and a simulated worker. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
 | `tests/locked_copies.rs` | Tests of the copies in locked folders: the chat page, `AGENTS.md` and the README. |
 | `tests/reset_tries.rs` | Tests of the sheet line `reset_tries`: the run, the sheet check, the default sheet and the documents. |
@@ -152,6 +153,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/fuzz_crashes/` | One folder for each target, with the inputs that caused a crash. |
 | `tests/fuzz_crashes.rs` | Runs each crash input again in `cargo test`, on stable Rust. |
 | `tests/lesson_test_owner.rs` | Tests of the path of a problem in a lesson test: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
+| `tests/lesson_entry_owner.rs` | Tests of the path of a problem in a lesson entry: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
 | `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. |
 | `scripts/fuzz-repair` | A script for the Mac. It starts a run for each open issue `fuzz-crash` that the GitHub machine opened. While a run for that issue is not Done, it starts no new run for it. |
 | `scripts/fuzz-repair.plist` | The launchd pattern that starts `scripts/fuzz-repair` each hour. |
@@ -222,7 +224,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `codeumbrella init --update` keeps the `ste` line of the sheet. The merge keeps each line that the project added.
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the sentences.
 - The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
-- A summary with the words `Lesson test:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
+- A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
 - The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
 - A yes at `look_at_tests` gives `correct_lesson` new tries.
 - The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
@@ -342,6 +344,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. The cause: the chat and three steps of the sheet read the last lines of that log.
 - The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
+- `status` prints one space for each control character in the line of the inspector. Thus that line cannot change the text that the terminal of the person shows. The notebook and `inspector.jsonl` keep the line as the inspector gave it. The cause: in this project, the `security` checker gave a note about the line `Cause:` with no filter.
 - A stopped step runs again only after one of three things. They are a yes of the person, a `known cause`, or `Start again:` of the inspector.
 - The plan step has 3 tries for one run. The first plan uses one. A no, a bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run.
 - The step `build` has `on_bad: plan`. Runs on 18 November 2026 stopped at `build` for one bad paper test each. The code was good. A stopped run refuses a changed paper.
@@ -431,6 +434,11 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The learner keeps what the lesson test checks. It can remove a lesson test of this run that it cannot correct. That lesson then becomes an entry.
 - In the step `learn`, the learner checks each lesson test against the rules of the project before the commit.
 - The cause: on 2 December 2026, a run of the project muninn stopped at `plan`. The reviewer found a sentence of 24 words in a lesson test. The project rule permits 20 words. No step could correct that file.
+- A checker can also find a problem in a new entry of the paper `lessons`. Then the builder in `repair` writes a line `Lesson entry:` in its summary.
+- The step `look_for_lesson` finds that line too. The learner corrects or removes the entry in the step `correct_lesson`.
+- The learner changes only a new entry of the run. A correction makes no rule, check, test or wall weaker.
+- The learner gives a bad result for a named entry from before the run. The run then stops at `correct_lesson`.
+- The cause: on 3 December 2026, a run of this project stopped at `plan`. The safety checker said that a new entry was too general. No step could correct the paper `lessons`.
 - The stop with `no paper to correct` stays for a problem that no step owns.
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run, from 30 November 2026.
@@ -484,11 +492,16 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A code point or a spec point stays a point in each check.
 - The cause: in the project muninn, all tests passed in each check. The reviewer found new word points in lines that did not change. The run used its 3 tries of `repair` on words and stopped.
 - A plain words problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
-- No repair step corrects an entry of the paper `lessons`. So the chat corrects an entry on the word of the person.
+- `correct_lesson` corrects an entry only after a bad result of a checker. For a plain words note, the chat corrects the entry on the word of the person.
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 - The reviewer reads each point of the part `## A break`. The check is "does the change follow this point, yes or no".
 - The person gave approval for the pages on 25 November 2026. So no worker writes or changes a point of a page.
+- Each standards page has points for comments, from the published guides of its language.
+- The cause: a spec of this project wanted the history of a rule in a code comment. No page had a point for it.
+- The person made this decision on 3 December 2026.
+- A chat session selected the points on the word of the person. No worker selects a point.
+- In that change, a worker also corrected sentences of the pages that the STE checker refused. Their meaning stayed.
 - A worker runs the test command in parts when one run can use more than 10 minutes. One shell command stops at that limit.
 - The cause: on 28 November 2026, 11 runs of this project worked at the same time. A build stopped at that limit.
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
@@ -588,7 +601,7 @@ The status text has one fact on each line. Each value starts at character 11. Th
 
 `More:` with the path of the log is the last line. A line with no value is not there.
 
-- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum.
+- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum. A control character of that line shows as a space.
 - `Record:` comes right before `More:`. It is the full path of `inspector.jsonl`, if the run folder has that file.
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run, as before.

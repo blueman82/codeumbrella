@@ -697,7 +697,16 @@ fn show(run: &Run, others: usize) {
         line("Note", &note);
     }
     if !state.inspector.is_empty() {
-        line("Cause", &cut(&state.inspector, NOTE_CHARS));
+        // A hidden character prints as one space. Thus the line of the
+        // inspector cannot change what the terminal shows. The named
+        // characters change the direction or the line of the text, and
+        // `char::is_control` does not name them.
+        let hidden = |c: char| {
+            c.is_control()
+                || matches!(c, '\u{061C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+        };
+        let shown = state.inspector.replace(hidden, " ");
+        line("Cause", &cut(&shown, NOTE_CHARS));
     }
     if state.status == Status::Running {
         line("Step", state.at.as_deref().unwrap_or_default());
