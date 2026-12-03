@@ -1,20 +1,25 @@
 //! Tests of the rule for tests of documents. No worker, no network.
 //!
 //! A test of a document looks for names. It holds no full sentence of
-//! the document. A test of a rules page can hold a full sentence.
+//! the document. A rules page is a document too. A test of a rules
+//! page from before 2 December 2026 can hold a full sentence.
 //! A part from the middle of a sentence is a name. So is a heading.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The documents of this project. The sheet comments are one too.
+/// The documents that the check reads. The check reads the sheet
+/// comments too.
 const DOCUMENTS: [&str; 3] = ["AGENTS.md", "README.md", "ARCHITECTURE.md"];
 
 /// The sheet. Only its comment lines are a document.
 const SHEET: &str = "graph.example.yaml";
 
-/// The folders with text that is not a document.
-const OTHER_FOLDERS: [&str; 7] = [
+/// A test file can hold a full sentence of a text in these folders.
+/// A rules page in `roles` is a document. A test of a rules page
+/// from before 2 December 2026 stays, so the check permits its
+/// sentences.
+const PERMITTED_FOLDERS: [&str; 7] = [
     "roles",
     "skills",
     "src",
@@ -24,8 +29,8 @@ const OTHER_FOLDERS: [&str; 7] = [
     ".agents",
 ];
 
-/// The files with text that is not a document.
-const OTHER_FILES: [&str; 5] = [
+/// A test file can hold a full sentence of these files.
+const PERMITTED_FILES: [&str; 5] = [
     "install.sh",
     "default.set-version",
     "default.gitignore",
@@ -200,13 +205,14 @@ fn files_in(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// The texts that are not a document, each with flat white space.
-fn other_texts(sheet_rest: &str) -> Vec<String> {
+/// The texts of the permitted folders and files, and the sheet
+/// lines that are no comment. Each one has flat white space.
+fn permitted_texts(sheet_rest: &str) -> Vec<String> {
     let mut files = Vec::new();
-    for folder in OTHER_FOLDERS {
+    for folder in PERMITTED_FOLDERS {
         files_in(&root().join(folder), &mut files);
     }
-    for file in OTHER_FILES {
+    for file in PERMITTED_FILES {
         files.push(root().join(file));
     }
     let mut found = vec![flat(sheet_rest)];
@@ -453,7 +459,8 @@ fn holds_from_start(doc: &Doc, line: &str) -> bool {
     places.any(|(at, _)| starts_sentence(doc, at))
 }
 
-/// True if `line` is a sentence that only a document holds.
+/// True if `line` is a sentence that a document of the check holds.
+/// No permitted text holds the sentence.
 fn document_sentence(line: &str, documents: &[Doc], others: &[String]) -> bool {
     if plain_words(line) < SENTENCE_WORDS {
         return false;
@@ -498,7 +505,7 @@ fn no_test_file_holds_a_full_sentence_of_a_document() {
     for rel in DOCUMENTS {
         documents.push(document(&text(rel), true));
     }
-    let others = other_texts(&rest);
+    let others = permitted_texts(&rest);
     let mut bad = Vec::new();
     for path in test_files() {
         let rel = rel_name(&path);
