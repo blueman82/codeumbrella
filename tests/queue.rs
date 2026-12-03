@@ -312,14 +312,17 @@ fn goes_to(graph: &Graph, from: &str, to: &str) -> bool {
 fn learn_goes_to_set_version_and_set_version_goes_to_write_pr() {
     let graph = default_sheet();
     let learn = graph.step("learn").unwrap();
-    assert_eq!(learn.next.as_deref(), Some("set_version"));
+    assert_eq!(learn.next.as_deref(), Some("look_for_stops"));
+    let look = graph.step("look_for_stops").unwrap();
+    assert_eq!(look.next.as_deref(), Some("set_version"));
     let set = graph.step("set_version").unwrap();
     assert_eq!(set.next.as_deref(), Some("write_pr"));
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     for name in graph.steps.keys() {
         let goes = goes_to(&graph, name, "set_version");
-        assert_eq!(goes, name == "learn", "{name}");
+        let after_learn = ["look_for_stops", "check_lessons"];
+        assert_eq!(goes, after_learn.contains(&name.as_str()), "{name}");
     }
 }
 

@@ -118,9 +118,12 @@ For `answer` and `resume`, use `nohup codeumbrella answer ... > .codeumbrella/ou
 - Run the full check in a new clone of the run branch from GitHub, in the temp folder. Do not run it in the project folder. Tell the person the result before the person answers.
 - A bad full check is not an answer. The person can say no with the text of the result. That no sends the work back to the planner.
 - At the question `approval`, compare `.codeumbrella/runs/<run id>/papers/lessons/lessons.md` with `.codeumbrella/lessons.md` of the project. Show the person the change of the paper `lessons`. Also tell the person if the PR adds a lesson test. The file `tests.txt` of that paper names each lesson test.
+- At the question `approval`, read the lines of `check_lessons` in `log.jsonl` of the run with `"ok":false`. Each such line names a lesson that the factory did not keep. Tell the person each such lesson in one line.
 - At the question `approval`, read the last line of `ste_check` in `log.jsonl` of the run. Tell the person each line with `not checked:` before the person answers.
 - At the question `approval`, read each file of the paper `follow_ups` of the run. Show the person its first sentence and its line `Purpose:`. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
 - Tell the person each line with `STE note:` too. Such a line names a violation in the paper `lessons`. Correct the paper `lessons` only on the word of the person.
+- At each question, tell the person the task of the run. The note starts with the first line of the task, and then the run id.
+- `codeumbrella status` with no run id shows the oldest question first, if two or more runs wait. Its line `Waiting:` gives the count of the other questions. Tell the person how many other questions wait.
 - Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The person then sees the tests again. The PR stays open.
 - If the person gives you corrections, that is a no with a text. Send the full text of the person.
 - An answer names the step of the question: `look_at_tests` or `approval`. The note of the run gives the step.
@@ -128,6 +131,10 @@ For `answer` and `resume`, use `nohup codeumbrella answer ... > .codeumbrella/ou
 - After a no, run `codeumbrella answer <run id> <step> no "<what the person said>"`.
 - If the command says that a different command works on the run, do not send the answer again. Run `codeumbrella status` and tell the person.
 - Status `Stopped`: show the note to the person. This is not for the stops of "A stop with a rule". After the person corrects the cause, run `codeumbrella resume <run id>` only after the person says yes.
+- At the status `Stopped`, the status text can have a line `Cause:`. The inspector of the run wrote that line. Show it to the person with the note.
+- Give the person also the path of the line `Record:`. That file has one line for each decision of the inspector, with its cause and its proof.
+- A `Cause:` line that starts with `New task:` means that the task text must change. Tell the person that, and do not offer a `resume`.
+- The supervisor can do a stopped step again after the line `Start again:` of the inspector. You do not have that right. You run `resume` only after the person says yes, or for a `known cause`.
 - Status `Stopped` at the step `check_no`: read the last `check_no` line of `log.jsonl`. Tell the person each point that is `not found` or `not kept`.
 - If that last `check_no` line is good, tell the person that the count of checks is full.
 - If the note says that a paper is not as its writer left it, `resume` does not help. A person must put the paper back first, or start a new run.

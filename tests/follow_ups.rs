@@ -353,8 +353,20 @@ fn the_person_steps_reset_correct_follow_ups() {
     let graph = default_sheet();
     for (name, step) in &graph.steps {
         let want: &[&str] = match name.as_str() {
-            "look_at_tests" => &["repair", "correct_follow_ups", "correct_lesson"],
-            "approval" => &["take_master", "fix_merge", "correct_follow_ups"],
+            "look_at_tests" => &[
+                "repair",
+                "correct_follow_ups",
+                "correct_lesson",
+                "check_lessons",
+                "correct_lessons",
+            ],
+            "approval" => &[
+                "take_master",
+                "fix_merge",
+                "correct_follow_ups",
+                "check_lessons",
+                "correct_lessons",
+            ],
             _ => &[],
         };
         assert_eq!(step.reset_tries, want, "{name}");
@@ -556,6 +568,7 @@ fn after_the_push_the_run_goes_to_follow_up_and_then_to_find_pr() {
         ("work_was_done", true),
         ("take_master", true),
         ("learn", true),
+        ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
         ("ste_check", true),

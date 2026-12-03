@@ -42,6 +42,28 @@ pub fn record(
     Ok(())
 }
 
+/// The name of the record of the inspector in the run folder.
+pub const RECORD: &str = "inspector.jsonl";
+
+/// Adds one line to the record in the run folder `dir`.
+/// The line is one decision of the inspector about a stop of the step `step`.
+///
+/// # Errors
+/// Gives an error if the supervisor cannot write the file.
+pub fn decision(
+    dir: &Path,
+    step: &str,
+    result: &str,
+    cause: &str,
+    proof: &str,
+    line: &str,
+) -> Result<()> {
+    let text = json!({"time": now()?, "step": step, "result": result, "cause": cause, "proof": proof, "line": line});
+    let path = dir.join(RECORD);
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    Ok(writeln!(file, "{text}")?)
+}
+
 /// The time of this moment in UTC, in the format of the log (RFC 3339).
 ///
 /// # Errors

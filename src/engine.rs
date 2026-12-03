@@ -13,6 +13,31 @@ use std::{
 /// The stop note for a worker folder that is empty or not there.
 const EMPTY: &str = "the work folder is empty or not there. The sheet is from before version 0.1.2. Run `codeumbrella init --update` and start a new run";
 
+/// The start of the line of the inspector for the result "start again".
+const AGAIN: &str = "Start again:";
+
+/// The start of the line of the inspector for the result "new task".
+const NEW_TASK: &str = "New task:";
+
+/// The start of the line of the inspector for the result "for the person".
+const PERSON: &str = "For the person:";
+
+/// The stop note for a paper that changed. `status` looks for this text.
+pub const CHANGED: &str = "not as its writer left it";
+
+/// The first line of a task has this many characters in a question note.
+const TASK_CHARS: usize = 80;
+
+/// What one call of `Run::step` gives back.
+enum Did {
+    /// The step ended with this result.
+    Result(Outcome),
+    /// The run waits for the person.
+    Waits,
+    /// A problem stopped the run. The text is the stop note.
+    Stop(String),
+}
+
 /// For each paper, the fingerprint of each of its files.
 type Seen = BTreeMap<String, BTreeMap<String, u64>>;
 
@@ -167,6 +192,12 @@ pub struct State {
     /// The total of the numbers of the workers. An older notebook has none.
     #[serde(default)]
     pub total: Total,
+    /// The count of the starts by the inspector. A yes of the person makes it 0.
+    #[serde(default)]
+    pub starts: u32,
+    /// The line of the inspector for the person, from the last stop.
+    #[serde(default)]
+    pub inspector: String,
 }
 
 /// The lock of one run: the file `lock` in the run folder. Only one command
@@ -282,7 +313,9 @@ impl Run {
     /// Gives an error only if the notebook cannot be written. A problem in a
     /// step stops the run and goes into the notebook.
     pub fn go(&mut self, graph: &Graph, roles: &Path, worker: &dyn Worker) -> Result<()> {
-        // The notebook shows `Running` from the start.
+        // The notebook shows `Running` from the start. A run that goes on
+        // shows no line of an earlier stop.
+        self.state.inspector.clear();
         self.halt(Status::Running, String::new())?;
         while let Some(name) = self.state.at.clone() {
             let step = graph.step(&name)?;
@@ -291,38 +324,156 @@ impl Run {
             self.save()?;
             let result = self.step(&name, step, graph, roles, worker);
             let numbers = self.numbers.take();
-            let outcome = match result {
-                Ok(Some(outcome)) => outcome,
-                Ok(None) => return self.save(),
+            let note = match result {
+                Ok(Did::Result(outcome)) => {
+                    let summary = &outcome.summary;
+                    log::record(
+                        &self.dir,
+                        &name,
+                        outcome.ok,
+                        summary,
+                        start,
+                        numbers.as_ref(),
+                    )?;
+                    let target = if outcome.ok { &step.next } else { &step.on_bad };
+                    if outcome.ok || target.is_some() {
+                        self.state.at.clone_from(target);
+                        self.state.last = Some(outcome.clone());
+                        self.state.results.insert(name, outcome);
+                        self.save()?;
+                        continue;
+                    }
+                    let note = format!("Step {name} gave a bad result: {}", outcome.summary);
+                    if step.kind == Kind::Person {
+                        // A no of the person is not a problem for the inspector.
+                        return self.halt(Status::Stopped, note);
+                    }
+                    note
+                }
+                Ok(Did::Waits) => return self.save(),
+                Ok(Did::Stop(note)) => note,
                 Err(error) => {
                     let note = format!("Step {name}: {error:#}");
                     log::record(&self.dir, &name, false, &note, start, numbers.as_ref())?;
-                    return self.halt(Status::Stopped, note);
+                    note
                 }
             };
-            let summary = &outcome.summary;
-            log::record(
-                &self.dir,
-                &name,
-                outcome.ok,
-                summary,
-                start,
-                numbers.as_ref(),
-            )?;
-            let target = if outcome.ok { &step.next } else { &step.on_bad };
-            if !outcome.ok && target.is_none() {
-                let note = format!("Step {name} gave a bad result: {}", outcome.summary);
-                return self.halt(Status::Stopped, note);
+            if !self.inspect(&name, note, graph, roles, worker)? {
+                return Ok(());
             }
-            self.state.at.clone_from(target);
-            self.state.last = Some(outcome.clone());
-            self.state.results.insert(name, outcome);
-            self.save()?;
         }
         self.halt(Status::Done, "All steps are complete.".to_owned())
     }
 
-    /// Does one step. `None` means that the run waits or stopped.
+    /// Gives a stop of the step `name` to the inspector of the sheet, and
+    /// writes its decision into the record. It gives `true` if the
+    /// run does the step again. If not, the run has the status Stopped.
+    fn inspect(
+        &mut self,
+        name: &str,
+        note: String,
+        graph: &Graph,
+        roles: &Path,
+        worker: &dyn Worker,
+    ) -> Result<bool> {
+        let Some(sheet) = &graph.inspector else {
+            self.halt(Status::Stopped, note)?;
+            return Ok(false);
+        };
+        let before = Outcome {
+            ok: false,
+            summary: note,
+        };
+        let (result, numbers) = worker.run_counted(&Job {
+            task: &self.state.task,
+            step: "inspect",
+            ste: &graph.ste,
+            rules: &roles.join(format!("{}.md", sheet.role)),
+            dir: &self.dir,
+            reads: &[],
+            writes: &[],
+            tool: None,
+            model: None,
+            effort: None,
+            before: Some(&before),
+            changed: &[],
+        });
+        self.state.total.add(&numbers);
+        let note = before.summary;
+        let field = |text: &str, key| {
+            let found = text.lines().find_map(|l| l.strip_prefix(key));
+            found.unwrap_or_default().trim().to_owned()
+        };
+        let (mut kind, mut line, cause, proof) = match result {
+            Err(error) => {
+                let error = format!("{error:#}");
+                let line = format!("{PERSON} the inspector gave no result: {error}");
+                (PERSON, line, error, String::new())
+            }
+            Ok(said) => {
+                let text = said.summary.trim_start();
+                let first = text.lines().next().unwrap_or_default().trim_end();
+                let known = [AGAIN, NEW_TASK, PERSON];
+                let mut known = known.into_iter();
+                let kind = known.find(|k| said.ok && first.starts_with(k));
+                let line = match kind {
+                    Some(_) => first.to_owned(),
+                    None => format!("{PERSON} the inspector gave no known result. {first}"),
+                };
+                let (cause, proof) = (field(text, "Cause:"), field(text, "Proof:"));
+                (kind.unwrap_or(PERSON), line, cause, proof)
+            }
+        };
+        if kind == AGAIN {
+            let (starts, dollars) = (sheet.max_starts, sheet.max_dollars);
+            // The first wall that holds gives the stop to the person.
+            let wall = if note.contains(CHANGED) {
+                Some("a person must put the paper back first.".to_owned())
+            } else if sheet.no_start.iter().any(|s| s == name) {
+                Some(format!(
+                    "the sheet gives a stop at the step {name} to the person."
+                ))
+            } else if self.state.starts >= starts {
+                Some(format!(
+                    "the inspector reached its limit of {starts} starts for this run."
+                ))
+            } else if self.state.total.dollars >= f64::from(dollars) {
+                Some(format!(
+                    "the cost of the run is at the limit of {dollars} dollars."
+                ))
+            } else {
+                None
+            };
+            if let Some(wall) = wall {
+                (kind, line) = (PERSON, format!("{PERSON} {wall} {line}"));
+            }
+        }
+        let result = kind.trim_end_matches(':').to_lowercase();
+        log::decision(&self.dir, name, &result, &cause, &proof, &line)?;
+        if kind == AGAIN {
+            // As `resume`: the stopped step gets new tries.
+            self.state.starts = self.state.starts.saturating_add(1);
+            self.state.tries.remove(name);
+            return Ok(true);
+        }
+        self.state.inspector = line;
+        self.halt(Status::Stopped, note)?;
+        Ok(false)
+    }
+
+    /// The start of each question note of the run. It has the first line of
+    /// the task that is not empty, cut at 80 characters. Then the run id comes.
+    #[must_use]
+    pub fn head(&self) -> String {
+        let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
+        let mut lines = self.state.task.lines().map(str::trim);
+        let first = lines.find(|l| !l.is_empty()).unwrap_or_default();
+        let first: String = first.chars().take(TASK_CHARS).collect();
+        let space = if first.is_empty() { "" } else { " " };
+        format!("{first}{space}({id}): ")
+    }
+
+    /// Does one step.
     fn step(
         &mut self,
         name: &str,
@@ -330,14 +481,14 @@ impl Run {
         graph: &Graph,
         roles: &Path,
         worker: &dyn Worker,
-    ) -> Result<Option<Outcome>> {
+    ) -> Result<Did> {
         let before = self.state.last.clone();
         // Before each step, also a step for the person: no paper changed.
         // A paper that this step writes is not compared: the step writes it again.
         let papers = step.reads.iter().chain(self.state.prints.keys());
         for paper in papers.filter(|p| !step.writes.contains(p)) {
             if self.state.prints.get(paper) != Some(&fingerprint(&self.paper(paper))?) {
-                bail!("the paper {paper} is not as its writer left it");
+                bail!("the paper {paper} is {CHANGED}");
             }
         }
         if step.kind == Kind::Person {
@@ -347,39 +498,41 @@ impl Run {
                 if !step.skip_if.is_empty() {
                     let skip = self.commands(&step.skip_if, &graph.ste)?;
                     if skip.ok {
-                        return Ok(Some(skip));
+                        return Ok(Did::Result(skip));
                     }
                 }
                 let last = before.map_or_else(String::new, |o| o.summary);
                 let papers = self.paper("").display().to_string();
+                let head = self.head();
                 let note = format!(
-                    "Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
+                    "{head}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
                 );
                 self.halt(Status::Waiting, note)?;
             }
-            // A yes of the person gives the named steps new tries.
+            // A yes of the person gives the named steps and the inspector new tries.
             if answer.as_ref().is_some_and(|a| a.ok) {
                 for reset in &step.reset_tries {
                     self.state.tries.insert(reset.clone(), 0);
                 }
+                self.state.starts = 0;
             }
-            return Ok(answer);
+            return Ok(answer.map_or(Did::Waits, Did::Result));
         }
         if let Some(max) = step.max_tries {
             let tries = self.state.tries.entry(name.to_owned()).or_default();
             if *tries >= max {
                 let note = format!("Step {name} reached its maximum of {max} tries.");
-                return self.halt(Status::Stopped, note).map(|()| None);
+                return Ok(Did::Stop(note));
             }
             *tries += 1;
         }
         if step.kind == Kind::Command {
-            return self.commands(&step.run, &graph.ste).map(Some);
+            return self.commands(&step.run, &graph.ste).map(Did::Result);
         }
         if step.kind == Kind::Fan {
             return self
                 .fan(step, graph, roles, worker, before.as_ref())
-                .map(Some);
+                .map(Did::Result);
         }
         for paper in &step.writes {
             fs::create_dir_all(self.paper(paper))?;
@@ -393,7 +546,7 @@ impl Run {
             self.state.prints.insert(paper.clone(), print);
         }
         self.state.seen.insert(name.to_owned(), self.snapshot());
-        Ok(Some(outcome))
+        Ok(Did::Result(outcome))
     }
 
     /// Gives one worker step to a worker.

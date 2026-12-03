@@ -853,7 +853,7 @@ fn each_claude_role_keeps_its_hooks_off() {
         assert_eq!(found["disableAllHooks"], true, "{name}");
         seen += 1;
     }
-    assert_eq!(seen, 11);
+    assert_eq!(seen, 12);
 }
 
 // The documents.

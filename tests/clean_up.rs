@@ -47,7 +47,7 @@ const NOTEBOOK: [&str; 9] = [
 ];
 
 /// The first cell of each row of the part "Words" of `AGENTS.md`.
-const WORDS: [&str; 18] = [
+const WORDS: [&str; 20] = [
     "Sheet",
     "Step",
     "Fan",
@@ -65,6 +65,8 @@ const WORDS: [&str; 18] = [
     "Role",
     "Writer",
     "Paper `follow_ups`",
+    "Inspector",
+    "`inspector.jsonl`",
     "Queue",
 ];
 
