@@ -33,6 +33,10 @@ You write the code for one task.
    - Such a problem alone is not a cause for `ok: false`. The step `correct_lesson` corrects it.
    - The builder first repairs each other point of the report and commits that work.
    - A lesson test can be bad because the code of the task is incorrect. Then the builder repairs the code.
+   - A report can name a problem in an entry of the paper `lessons`. The builder cannot write that paper.
+   - In the step `repair`, the summary then gets one line that starts with `Lesson entry:`. The line gives the first words of the entry and the problem.
+   - Such a problem in an entry alone is not a cause for `ok: false`. The step `correct_lesson` corrects it.
+   - With such a line too, the builder first repairs each other point of the report and commits that work.
 10. After a correction of the person, the builder reads the spec again and compares it with the code. It does not report complete only because a commit is there.
    - After a no, the summary lists each point of `Points of the no` in `spec.md`. It gives the file that the builder changed for it.
    - For a point with no changed file, the summary gives the proof.
