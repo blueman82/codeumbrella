@@ -87,7 +87,7 @@ version and commits it (no AI)                          │
 write_pr: the writer completes the PR text              │
   ▼                                                     │
 ste_check: checks the plain English of texts (no AI)    │
-  ├── a violation ──► repair ──► write_pr               │
+  ├── a violation ──► repair, as below                  │
   ▼ good                                                │
 check: a FAN of 5 checkers at the same time             │
   ├──► check_tests    runs the approved tests           │
@@ -96,8 +96,12 @@ check: a FAN of 5 checkers at the same time             │
   ├──► check_security reads the change for security     │
   └──► check_use      runs the examples as a user       │
   │                                                     │
-  ├── one of them bad ──► repair (3 tries) ──► write_pr │
+  ├── one of them bad ──► repair (3 tries)              │
   │                   a bad repair goes to plan         │
+  │   look_for_lesson: does the repair name a           │
+  │   lesson test? (no AI)                              │
+  │     ├── yes ──► correct_lesson ──► write_pr         │
+  │     └── no ──► write_pr                             │
   ▼ all good                                            │
 no change in a locked folder? (clean copy)              │
   ▼ yes                                                 │
@@ -167,10 +171,13 @@ supervisor to do the stopped step again, 3 times at the maximum.
 - A worker can write in `.git`, so `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - The step `simplify` and the three new checkers are for new runs. You can remove them for a faster run.
 - The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time. The step `same_master` before `merge` sends the run back to `take_master` if master changed.
-- The step `learn` comes after `take_master`, and after each no it runs again. The step `repair` goes to `write_pr` with no `learn`.
+- The step `learn` comes after `take_master`, and after each no it runs again. The step `repair` goes to `look_for_lesson` with no `learn`.
 - The step `look_for_stops` comes after `learn` and before `set_version`. It has no AI. With no record of the inspector, the run goes on to `set_version`.
 - After a stop in the run, the step `check_lessons` comes next. The inspector compares each new lesson with the causes in its record. A lesson that names a cause in the computer gives a bad result.
 - A bad result goes to the learner step `correct_lessons`, which removes that lesson from the paper. Then the check runs again. Each of the two steps has 3 tries.
+- The step `look_for_lesson` comes after `repair`. It has no AI. It looks for the words `Lesson test:` in the summary of the repair. With no such words, the run goes to `write_pr`.
+- With these words, its result is bad, and the run goes to `correct_lesson`. The log shows this as bad, but it is not an error.
+- The step `correct_lesson` is a learner that corrects each named lesson test. It has 3 tries, and a bad result stops the run. Then `write_pr` and the checks run again.
 - The step `write_pr` comes after `set_version` and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
 - The step `ste_check` comes after `write_pr` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of the checklist that the change does not show is a bad result.

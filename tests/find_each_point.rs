@@ -424,6 +424,7 @@ fn after_a_build_with_no_commit_a_bad_review_goes_to_repair() {
         ("ste_check", true),
         ("check", false),
         ("repair", true),
+        ("look_for_lesson", true),
         ("write_pr", true),
         ("ste_check", true),
         ("check", true),
@@ -520,7 +521,7 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
     assert_eq!(check.next.as_deref(), Some("no_locked_files"));
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
     let repair = graph.step("repair").unwrap();
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
 
     // Each new step has one way in.
     let ways = [

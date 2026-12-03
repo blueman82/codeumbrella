@@ -244,7 +244,7 @@ fn the_step_ste_check_comes_between_write_pr_and_check() {
     let writer = graph.step("write_pr").unwrap();
     assert_eq!(writer.next.as_deref(), Some("ste_check"));
     let repair = graph.step("repair").unwrap();
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     assert_eq!(repair.max_tries, Some(3));
 }
 

@@ -356,6 +356,7 @@ fn the_person_steps_reset_correct_follow_ups() {
             "look_at_tests" => &[
                 "repair",
                 "correct_follow_ups",
+                "correct_lesson",
                 "check_lessons",
                 "correct_lessons",
             ],

@@ -470,7 +470,7 @@ fn work_was_done_comes_after_simplify_and_check_goes_to_the_locked_files() {
     assert_eq!(next(&graph, "do_work"), "work_was_done");
     assert_eq!(next(&graph, "check"), "no_locked_files");
     assert_eq!(on_bad(&graph, "check"), "repair");
-    assert_eq!(next(&graph, "repair"), "write_pr");
+    assert_eq!(next(&graph, "repair"), "look_for_lesson");
     assert_eq!(ways_to(&graph, "no_locked_files"), ["check"]);
 }
 

@@ -235,6 +235,7 @@ fn the_default_sheet_resets_repair_and_the_master_merge() {
             "look_at_tests" => &[
                 "repair",
                 "correct_follow_ups",
+                "correct_lesson",
                 "check_lessons",
                 "correct_lessons",
             ],

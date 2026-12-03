@@ -151,6 +151,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `fuzz/seeds/` | Good inputs for each target. The fuzzer starts from them. |
 | `tests/fuzz_crashes/` | One folder for each target, with the inputs that caused a crash. |
 | `tests/fuzz_crashes.rs` | Runs each crash input again in `cargo test`, on stable Rust. |
+| `tests/lesson_test_owner.rs` | Tests of the path of a problem in a lesson test: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
 | `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. |
 | `scripts/fuzz-repair` | A script for the Mac. It starts a run for each open issue `fuzz-crash` that the GitHub machine opened. While a run for that issue is not Done, it starts no new run for it. |
 | `scripts/fuzz-repair.plist` | The launchd pattern that starts `scripts/fuzz-repair` each hour. |
@@ -184,7 +185,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `next` is the step after a good result. `on_bad` is the step after a bad result.
 - A step that an `on_bad` line goes to must have `max_tries`.
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After a yes, the try count of each such step is 0. A no or a skip through `skip_if` keeps the counts.
-- In the default sheet, `look_at_tests` has a `reset_tries` line with `repair` and `correct_follow_ups`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`.
+- In the default sheet, `look_at_tests` has a `reset_tries` line with `repair`, `correct_follow_ups` and `correct_lesson`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`.
 - The cause came from the project muninn. A run used its 3 tries of `repair`, and a repair went back to the plan. The person said yes to the tests again. The next check found one bad sentence, and the run stopped with no repair.
 - A line that the supervisor does not know is an error.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `max_starts`, `max_dollars` and `no_start`.
@@ -220,6 +221,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The steps are: run `./install.sh`, run `codeumbrella init --update`, then add the line.
 - `codeumbrella init --update` keeps the `ste` line of the sheet. The merge keeps each line that the project added.
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the sentences.
+- The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
+- A summary with the words `Lesson test:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
+- The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
+- A yes at `look_at_tests` gives `correct_lesson` new tries.
 - The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
 - The worker step `check_no` uses the role `reviewer`. It checks each point of the no against the change. One `not found` goes back to `build`. A good result goes to `simplify`.
 - `check_no` has `max_tries: 3`, and `build` has `max_tries: 6`. After the third bad result, `build` works one more time. Then the run stops at `check_no`.
@@ -419,6 +424,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `save_lessons` refuses a paper with a symbolic link or a second hard link. Thus only a file of the paper goes into the lessons file.
 - The builder does not change a lesson test. The file `tests.txt` of the paper `lessons` names each lesson test.
 - Each lesson test goes into a new file of its own. A file of the paper `tests` is not a lesson test, also if `tests.txt` names it.
+- A checker can find a problem in a lesson test itself. Then the builder in `repair` writes a line `Lesson test:` in its summary.
+- The step `look_for_lesson` finds that line, and the learner corrects the lesson test in the step `correct_lesson`.
+- The learner keeps what the lesson test checks. It can remove a lesson test of this run that it cannot correct. That lesson then becomes an entry.
+- In the step `learn`, the learner checks each lesson test against the rules of the project before the commit.
+- The cause: on 2 December 2026, a run of the project muninn stopped at `plan`. The reviewer found a sentence of 24 words in a lesson test. The project rule permits 20 words. No step could correct that file.
+- The stop with `no paper to correct` stays for a problem that no step owns.
+- `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run, from 30 November 2026.
 - The cause: in this project, the `security` checker of PR 88 gave a note about a temp file. Only the log kept it, and a chat wrote the task by hand.
 - A follow-up task comes only from a note of a checker that the run did not repair.
@@ -470,7 +482,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A code point or a spec point stays a point in each check.
 - The cause: in the project muninn, all tests passed in each check. The reviewer found new word points in lines that did not change. The run used its 3 tries of `repair` on words and stopped.
 - A plain words problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
-- No repair worker can write the paper `lessons`. So the chat corrects that paper on the word of the person.
+- No repair step corrects an entry of the paper `lessons`. So the chat corrects an entry on the word of the person.
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 - The reviewer reads each point of the part `## A break`. The check is "does the change follow this point, yes or no".

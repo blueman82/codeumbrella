@@ -438,6 +438,7 @@ fn the_plan_tries_and_the_reset_of_the_tests_question_stay() {
     let resets = [
         "repair",
         "correct_follow_ups",
+        "correct_lesson",
         "check_lessons",
         "correct_lessons",
     ];

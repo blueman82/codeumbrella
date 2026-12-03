@@ -244,7 +244,7 @@ fn the_default_sheet_sends_a_bad_build_and_a_bad_repair_to_the_plan() {
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.on_bad.as_deref(), Some("plan"));
     assert_eq!(repair.max_tries, Some(3));
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     assert_eq!(graph.step("plan").unwrap().max_tries, Some(3));
 }
 

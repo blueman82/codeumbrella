@@ -212,7 +212,7 @@ fn the_step_learn_comes_after_take_master_and_goes_to_set_version() {
 fn the_repair_goes_to_check_and_not_through_learn() {
     let graph = default_sheet();
     let repair = graph.step("repair").unwrap();
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     let simplify = graph.step("simplify").unwrap();
     assert_eq!(simplify.next.as_deref(), Some("work_was_done"));
     let merge = graph.step("take_master").unwrap();
@@ -743,6 +743,7 @@ fn a_bad_check_goes_to_repair_and_back_to_check_with_no_learn() {
         ("ste_check", true),
         ("check", false),
         ("repair", true),
+        ("look_for_lesson", true),
         ("write_pr", true),
         ("ste_check", true),
         ("check", true),
