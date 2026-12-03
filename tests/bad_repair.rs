@@ -68,7 +68,7 @@ const NOT_PERMITTED: [&str; 47] = [
 ];
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 19] = [
+const ON_BAD: [(&str, &str); 20] = [
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
     ("attack_plan_3", "correct_plan_3"),
@@ -84,6 +84,7 @@ const ON_BAD: [(&str, &str); 19] = [
     ("fix_merge", "fix_merge"),
     ("do_work", "plan"),
     ("repair", "plan"),
+    ("look_for_lesson", "correct_lesson"),
     ("find_pr", "open_pr"),
     ("approval", "plan"),
     ("same_master", "take_master"),
@@ -91,7 +92,7 @@ const ON_BAD: [(&str, &str); 19] = [
 ];
 
 /// Each step of the default sheet with a `max_tries` line, and its number.
-const MAX_TRIES: [(&str, u32); 13] = [
+const MAX_TRIES: [(&str, u32); 14] = [
     ("plan", 3),
     ("build", 6),
     ("check_no", 3),
@@ -100,6 +101,7 @@ const MAX_TRIES: [(&str, u32); 13] = [
     ("correct_plan_3", 3),
     ("correct_words", 3),
     ("repair", 3),
+    ("correct_lesson", 3),
     ("take_master", 3),
     ("fix_merge", 3),
     ("do_work", 3),
@@ -273,7 +275,7 @@ fn only_the_step_repair_gets_a_new_line_in_the_sheet() {
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.role.as_deref(), Some("builder"));
     assert_eq!(repair.reads, ["spec"]);
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     let build = graph.step("build").unwrap();
     assert_eq!(build.next.as_deref(), Some("look_for_no"));
 }

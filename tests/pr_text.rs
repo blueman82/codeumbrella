@@ -190,14 +190,15 @@ fn write_pr_is_a_worker_step_of_the_writer_after_learn_and_repair() {
     let learn = graph.step("learn").unwrap();
     assert_eq!(learn.next.as_deref(), Some("set_version"));
     let repair = graph.step("repair").unwrap();
-    assert_eq!(repair.next.as_deref(), Some("write_pr"));
+    assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     assert_eq!(repair.on_bad.as_deref(), Some("plan"));
     assert_eq!(repair.max_tries, Some(3));
     assert_eq!(repair.role.as_deref(), Some("builder"));
     assert_eq!(repair.reads, ["spec"]);
     for name in graph.steps.keys() {
         let goes = goes_to(&graph, name, "write_pr");
-        let want = name == "set_version" || name == "repair";
+        let after_repair = ["look_for_lesson", "correct_lesson"];
+        let want = name == "set_version" || after_repair.contains(&name.as_str());
         assert_eq!(goes, want, "{name}");
     }
 }
@@ -460,6 +461,7 @@ fn a_repair_goes_to_write_pr_and_then_to_check() {
         ("ste_check", true),
         ("check", false),
         ("repair", true),
+        ("look_for_lesson", true),
         ("write_pr", true),
         ("ste_check", true),
         ("check", true),

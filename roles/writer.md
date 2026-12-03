@@ -15,7 +15,7 @@ You complete the PR text of one task. The PR text is for a person. You do not ch
    7. One part for each area of the change, with the file names. An area is a group of files with one purpose. Examples are the sheet, the rules pages, the tests and the documents. Each part has a `##` title and a list of the files of the change in that area. Each file gets one short line about its change. Each file of the change is in one part. Name no file that the change does not have.
    8. `## PR text checklist` with the 10 items below, in this sequence.
 5. If `body.md` has parts 6 to 8 from an earlier try, replace them.
-   - Read `../log.jsonl` from the work copy, and skip the lines of `write_pr` at the end. The next points apply only if the last other line is of the step `repair`. Then read the last bad line of the step `check` or `ste_check`. It has the report.
+   - Read `../log.jsonl` from the work copy, and skip the lines of `write_pr`, `look_for_lesson` and `correct_lesson` at the end. The next points apply only if the last other line is of the step `repair`. Then read the last bad line of the step `check` or `ste_check`. It has the report.
    - Correct each sentence of parts 1 to 5 that the report names. The causes are a violation of STE, a sentence limit, or a disagreement with the change.
    - Keep the meaning of the sentence.
    - Do not change the purpose of the task or a point of the no.

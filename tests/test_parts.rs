@@ -363,8 +363,15 @@ fn a_check_with_a_short_part_runs_again_with_no_plan() {
     let all = to_approval(&sim);
     let at = all.iter().position(|s| s == "check");
     let at = at.expect("no check");
-    let want = ["check", "repair", "write_pr", "ste_check", "check"];
-    assert_eq!(all[at..at + 5], want, "{all:?}");
+    let want = [
+        "check",
+        "repair",
+        "look_for_lesson",
+        "write_pr",
+        "ste_check",
+        "check",
+    ];
+    assert_eq!(all[at..at + want.len()], want, "{all:?}");
     let plans = all.iter().filter(|s| *s == "plan").count();
     assert_eq!(plans, 1, "{all:?}");
 }

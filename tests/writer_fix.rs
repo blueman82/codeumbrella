@@ -123,11 +123,12 @@ fn a_violation_goes_through_repair_and_write_pr_to_check() {
         "ste_check",
         "check",
         "repair",
+        "look_for_lesson",
         "write_pr",
         "ste_check",
         "check",
     ];
-    assert_eq!(all[from..from + 7], want, "{all:?}");
+    assert_eq!(all[from..from + want.len()], want, "{all:?}");
     let plans = all.iter().filter(|s| **s == "plan").count();
     assert_eq!(plans, 1, "{all:?}");
     let questions = all.iter().filter(|s| **s == "look_at_tests");
@@ -137,7 +138,7 @@ fn a_violation_goes_through_repair_and_write_pr_to_check() {
     let logs = sim.logs.lock().unwrap();
     assert_eq!(logs.len(), 2);
     let second = &logs[1];
-    assert_eq!(names(second).last(), Some(&"repair"));
+    assert!(names(second).ends_with(&["repair", "look_for_lesson"]));
     let check = second.iter().rev().find(|l| l["step"] == "check");
     let check = check.expect("no line of check");
     assert_eq!(check["ok"], false);
