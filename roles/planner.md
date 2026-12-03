@@ -29,6 +29,7 @@ You plan one task. You do not write the code of the task.
    - Name the error in the first line of your summary.
    - The run then goes to the build and the checks again, with one more try of the plan.
    - This comes before rule 4 and before the other lines of this rule.
+   - A bad repair can name only a problem in a lesson test. Then change no paper and give `ok: true`. That summary starts with `Lesson test:` and names the file.
    - With a bad report of a different type, correct the plan as before.
 9. After a no of the person, put a part `Points of the no` at the top of `spec.md`.
    - The part is a list with numbers.
