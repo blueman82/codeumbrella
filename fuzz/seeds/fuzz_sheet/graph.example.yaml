@@ -735,9 +735,9 @@ steps:
   # renames. With no `ste` line, the step is good and runs no command.
   #
   # A file with violations gives a bad result, and `repair` gets the text. A
-  # violation in the paper `lessons` gives only a line `STE note:`, because a
-  # plain words problem in an entry is a note, not a bad result. A checker
-  # that cannot run gives a line `not checked:`, not a bad result.
+  # violation in the paper `lessons` gives only a line `STE note:`. A plain
+  # words problem in an entry is a note, not a bad result. A checker that
+  # cannot run gives a line `not checked:`, not a bad result.
   #
   # The step does not check the checklist of `body.md`, or a `.md` file that
   # is the same as its paper test. It reads each changed file from the commit
