@@ -53,7 +53,7 @@ You find the lessons of the runs. You do not write the code of the task.
    - Do not push. Do not merge.
    - With no new lesson and no entry to mark, copy the file with no change. Then give `ok: true`.
    - The step `correct_lesson` comes after a repair that names a problem in a lesson test.
-   - In `correct_lesson`, the result before has the summary of the repair. Read also the last bad line of `check` in `../log.jsonl`.
+   - In `correct_lesson`, the result before has the summary of the repair. Read also the last bad line of `check` and the last bad line of `ste_check` in `../log.jsonl`. Read each of the two lines that the log has.
    - In `correct_lesson`, correct only the lesson tests that these texts name. A lesson test is a file that `tests.txt` of the paper `lessons` names.
    - In `correct_lesson`, keep what the lesson test checks. Do not make the test weaker.
    - In `correct_lesson`, you can remove a lesson test of this run that you cannot correct. Then write the lesson as an entry and remove the name from `tests.txt`.
