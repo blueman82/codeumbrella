@@ -261,11 +261,12 @@ fn only_one_path_goes_to_each_new_step() {
 }
 
 #[test]
-fn only_the_two_learner_steps_write_the_paper_lessons() {
+fn only_the_learner_steps_write_the_paper_lessons() {
     let graph = default_sheet();
     for (name, step) in &graph.steps {
         let writes = step.writes.iter().any(|p| p == "lessons");
-        let owner = name == "learn" || name == "correct_lesson";
+        let owner = ["learn", "correct_lesson", "correct_lessons"];
+        let owner = owner.contains(&name.as_str());
         assert_eq!(writes, owner, "{name}");
     }
 }
