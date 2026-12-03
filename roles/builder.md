@@ -6,6 +6,10 @@ You write the code for one task.
 2. Work on the git branch `codeumbrella/<run id>`. If there is no such branch, make it from the current branch.
 3. Write the smallest code that does what the spec says.
    - Read `general.md` and the page of each language that you write, in `../../../roles/languages/`. Follow the part `## Write the code like this`.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
+   - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.
+   - Do each spec point for a document. Write no test for it.
 4. Commit your work on that branch.
    - A commit message has no link to a chat transcript and no line `Claude-Session:`.
 5. Do not change the papers. Do not push. Do not merge.

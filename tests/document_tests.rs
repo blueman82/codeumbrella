@@ -110,24 +110,6 @@ const TEST_FILES: [&str; 52] = [
     "writer_fix.rs",
 ];
 
-/// The new sentences of rule 6 of the planner.
-const PLANNER_LINES: [&str; 7] = [
-    "A test of a document looks only for names.",
-    "A name is a step name, a file name, a command, a number or a date.",
-    "It can look for 2 or 3 names in one line or one list item.",
-    "Such a test does not hold a full sentence of the document.",
-    "Thus a change of words makes no test bad.",
-    "A document is a text for a person, for example `README.md`.",
-    "A rules page or a settings file is not a document.",
-];
-
-/// The new sentences of rule 5 of the attacker, in one sub-point.
-const ATTACKER_LINES: [&str; 3] = [
-    "A paper test that holds a full sentence of a document is a problem.",
-    "Name each such test.",
-    "A rules page or a settings file is not a document.",
-];
-
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -543,37 +525,6 @@ fn each_test_file_of_today_stays_with_a_test() {
         let rel = format!("tests/{name}");
         let body = text(&rel);
         assert!(body.contains("#[test]"), "{rel} has no test");
-    }
-}
-
-/// The lines of the rule with this number, with its sub-points.
-fn rule(rel: &str, number: usize) -> String {
-    let page = text(rel);
-    let head = format!("{number}. ");
-    let next = format!("{}. ", number + 1);
-    let from = page.lines().skip_while(|l| !l.starts_with(&head));
-    let lines: Vec<&str> = from.take_while(|l| !l.starts_with(&next)).collect();
-    assert!(!lines.is_empty(), "{rel}: no rule {number}");
-    lines.join("\n")
-}
-
-#[test]
-fn rule_6_of_the_planner_tells_how_to_test_a_document() {
-    let found = rule("roles/planner.md", 6);
-    for sentence in PLANNER_LINES {
-        assert!(found.contains(sentence), "{sentence}: {found}");
-    }
-}
-
-#[test]
-fn rule_5_of_the_attacker_makes_a_document_sentence_a_problem() {
-    let found = rule("roles/attacker.md", 5);
-    let first = ATTACKER_LINES[0];
-    let line = found.lines().find(|l| l.contains(first));
-    let line = line.unwrap_or_else(|| panic!("no line: {first}"));
-    assert!(line.starts_with("   - "), "{line}");
-    for sentence in ATTACKER_LINES {
-        assert!(line.contains(sentence), "{sentence}: {line}");
     }
 }
 

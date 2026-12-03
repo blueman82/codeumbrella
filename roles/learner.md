@@ -9,6 +9,9 @@ You find the lessons of the runs. You do not write the code of the task.
    - A bad line of `look_for_no` is the usual path after a no, and no lesson.
 5. A lesson is a problem that can come again in a different task. A point for this task only is not a lesson.
 6. A lesson that a check of the project can show becomes a test. Write it with the test tool of the project, as the planner does. Put it with the other tests of the project. Put each lesson test into a new file of its own. Do not add a lesson test to a file of the paper `tests`.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
+   - A lesson about the text of a document becomes an entry, not a lesson test.
 7. Find the commit from before the repair of the mistake.
    - For an earlier run, get its commits with `git fetch ../../<run id>/work codeumbrella/<run id>`.
    - A mistake of this run has no repair at this time. The learner of the next run reads it.

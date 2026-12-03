@@ -144,7 +144,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `fuzz/seeds/` | Good inputs for each target. The fuzzer starts from them. |
 | `tests/fuzz_crashes/` | One folder for each target, with the inputs that caused a crash. |
 | `tests/fuzz_crashes.rs` | Runs each crash input again in `cargo test`, on stable Rust. |
-| `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. They also read the rules pages of the planner and the attacker. |
+| `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. |
 | `scripts/fuzz-repair` | A script for the Mac. It starts a run for each open issue `fuzz-crash` that the GitHub machine opened. While a run for that issue is not Done, it starts no new run for it. |
 | `scripts/fuzz-repair.plist` | The launchd pattern that starts `scripts/fuzz-repair` each hour. |
 | `.github/workflows/fuzz.yml` | The fuzz steps on GitHub: `fuzz_pr` on each PR, and `fuzz_master` each night. A chat session adds this file, because a run cannot change `.github`. |
@@ -466,8 +466,14 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - So a link makes the lock weaker for that one file.
 - The factory makes no link itself, and no wall setting changes.
 - The cause: in the project muninn, `.claude` skills were copies of `.codex` skills, and a run stopped.
-- A test of a document looks for names. A name is a step name, a file name, a command, a number or a date.
-- Such a test holds no full sentence of the document. A test of a rules page or of a settings file can hold a full sentence.
+- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+- The cause: in the project muninn, the attacker demanded a test for two document changes. Three runs added 11 tests that read documents, and the person said no to each run.
+- The person made this decision on 2 December 2026.
+- A rules page is a document. A settings file is not a document, because a tool reads it.
+- A test can check text that the code makes, such as output and messages.
+- A test of a document from before 2 December 2026 looks for names. A name is a step name, a file name, a command, a number or a date.
+- Such a test holds no full sentence of the document. A test of a rules page from before 2 December 2026 stays, and it can hold a full sentence.
+- Such a test stays until a task removes it.
 - The cause: PR 77, PR 80, PR 82, PR 84 and PR 87 changed sentences for plain words. Each one also changed test lines of this project that held those sentences.
 - The person made this decision on 1 December 2026. The step `ste_check` checks the words of each changed `.md` file, so no test does that.
 - `tests/document_tests.rs` gives a bad result for a test file that holds a full sentence of a document.
@@ -484,7 +490,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
-| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. A test of a document looks for names and holds no full sentence of it. The documents are `AGENTS.md`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
+| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No new test reads the text of a document. The documents are `AGENTS.md`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
 

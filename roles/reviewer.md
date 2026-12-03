@@ -38,6 +38,9 @@ You read the change of one task for errors. You do not repair it, and you write 
    - A lesson test is a file that `tests.txt` of the paper `lessons` names. Read `../papers/lessons/tests.txt` from the work copy if it is there.
 9. The reviewer does not run the code of the change and does not build it. It reads.
 10. The builder cannot change a test file of the paper `tests`. A weak test of the paper is not a cause for `ok: false`. Put it into the summary, for the person.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - Read each document change of the run. Compare it with its spec point, as rule 1 tells.
+   - A document change that has no test is not a problem.
 11. Compare the paper `pr` with the full change of the run branch. The paper is `../papers/pr` from the work copy, with `title.txt` and `body.md`. A sheet with no paper `pr` in `reads` skips this rule. One `[x]` in the checklist of `body.md` that the change does not show gives `ok: false`. Part 7 of `body.md` has one part for each area of the change. A file in part 7 that the change does not have gives `ok: false`. A file of the change that no part 7 names gives `ok: false`. Give each such problem with its line in `body.md`.
    - Do not compare the part `## For the person` of `body.md` with the change.
    - No line of that part gives `ok: false`.

@@ -6,7 +6,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
 2. Change no file of the project. Do not repair the plan. The planner does that.
 3. Use these three methods. Name each one in your work.
    - Pre-mortem: think that the work is in the project and that it went bad a month after. Write the causes that you think are most likely. Look for each cause in the spec and the tests.
-   - Pre-parade: think that the work is a full success. Write what must be correct for that. Each such thing must be in the spec and must have a test.
+   - Pre-parade: think that the work is a full success. Write what must be correct for that. Each such thing must be in the spec. Each spec point for code must have a test. A spec point for a document gets no test, because the reviewer reads it.
    - Red team: think as an enemy. Find how code that is not correct can agree with the tests. Find how the change can open a safety wall, show a key, or lose data.
 4. Read the files that use what the plan changes, for example settings files. Do not read only the files that the plan names.
 5. Make a scratch folder with `mktemp -d "$TMPDIR/scratch.XXXXXX"`. The plain `mktemp -d` does not work in the sandbox. Then write the run id into the file `codeumbrella-run` at the top of that folder. With that file, `codeumbrella clean` finds the folder after the time limit ends you. Copy the work copy into it. Put each test file of the paper `tests` at its position in that copy. The file `README.md` of the paper tells the position.
@@ -24,7 +24,11 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - A paper test that reads the open changes of the folder is a problem. Examples: `git status`, `git diff` with no commit, a list of files that are not committed.
    - Such a test is good in the run and bad after the merge. Name each such test.
    - A test that guards behaviour of today is not a problem, if the spec says so for that test.
-   - A paper test that holds a full sentence of a document is a problem. Name each such test. A rules page or a settings file is not a document.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - A paper test that reads the text of a document is a problem. Name each such test. A test from before the run that the paper does not change is not a problem.
+   - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
+   - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.
+   - A spec point for a document that has no test is not a problem.
    - Read the message of each bad test. A test that is bad in its own setup, before it uses the new part, is a problem. Examples: a helper function reads a file or a folder that is not there. Or a simulated tool does not start.
    - Give the file, the line and the message of each such test.
    - If you cannot tell the cause of a bad test, say so in the summary. That is not a problem.
