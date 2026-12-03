@@ -45,8 +45,8 @@ pub fn record(
 /// The name of the record of the inspector in the run folder.
 pub const RECORD: &str = "inspector.jsonl";
 
-/// Adds one line to the record in the run folder `dir`: one decision of
-/// the inspector about a stop of the step `step`.
+/// Adds one line to the record in the run folder `dir`.
+/// The line is one decision of the inspector about a stop of the step `step`.
 ///
 /// # Errors
 /// Gives an error if the supervisor cannot write the file.
