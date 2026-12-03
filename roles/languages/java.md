@@ -8,30 +8,36 @@ The layout tool and the linter of the project check layout and names, so this pa
 
 ## Write the code like this
 
-- Handle each caught error: recover, throw it again, or throw a fitting new one. If you ignore it on purpose, write a comment that says why.
-- Catch the narrowest type. Do not catch `NullPointerException`, `RuntimeException`, `Exception` or `Throwable`. Fix the null instead.
-- Throw a specific type. Do not throw or declare `RuntimeException`, `Exception` or `Throwable`.
-- Use a checked type when the caller can recover. Use an unchecked type when the caller cannot.
-- When you wrap an error in a new one, give the first error as the cause.
-- Open each closeable resource in a `try` with resources. It closes the resource in reverse sequence and keeps the first error.
+- `Handle` each caught error: recover, throw it again, or throw a fitting new one. If you ignore it on purpose, write a comment that says why.
+- Catch the narrowest type. Do not catch `NullPointerException`, `RuntimeException`, `Exception` or `Throwable`. Correct the null fault.
+- Throw a narrow type. Do not throw or declare `RuntimeException`, `Exception` or `Throwable`.
+- Use a checked type when the caller can go on after the error. Use an unchecked type when the caller cannot.
+- When you put an error in a new one, give the first error as the cause.
+- Open each closeable resource in a `try` with resources. It closes the resource in the opposite sequence and keeps the first error.
 - Keep paths, queries and internal names out of error messages that reach untrusted users.
 - Mark each method that overrides with `@Override`.
 - Write `hashCode` each time you write `equals`. Equal objects must give equal hash codes.
-- Make `equals` reflexive, symmetric, transitive and consistent. Give `false` for `null`.
-- Give back a copy of a private mutable field. Copy a mutable input before you store it.
+- Make `equals` reflexive, symmetric, transitive and `consistent`. Give `false` for `null`.
+- Give back a copy of a private mutable field. Copy a mutable input before you keep it.
 - Use `Optional` only as the result type of a method. Do not give back a `null` `Optional`.
 - Read an `Optional` with `orElseThrow()`, not `get()`.
-- Send values to SQL with `PreparedStatement` placeholders. Do not join text into a query.
+- Send values to SQL with `PreparedStatement` placeholders. Do not connect text pieces to make a query.
 - Count money in cents, or use `BigDecimal`. Do not use `float` or `double`.
 - Build a `BigDecimal` from a `String` or with `BigDecimal.valueOf`, not from a `double`.
 - Check integer arithmetic on input values for overflow. Use a wider type or `BigInteger`.
 - Name the charset when you turn text into bytes or bytes into text between systems.
 - Lock on a private `final Object`. Do not lock on `this`, a `String`, a boxed value or an `Optional`.
 - Make a shared field `volatile` or protect each read and write with a lock. Make a read and write in one step atomic.
-- Release a lock in a `finally` block. Acquire it right before the `try`.
-- Call `wait()` and `await()` in a loop that tests the condition again.
-- Give each `switch` a `default` label, so it covers every value.
+- Release a lock in a `finally` block. Get it right before the `try`.
+- Use `wait()` and `await()` in a loop that tests the condition again.
+- Give each `switch` a `default` label, so it has code for each value.
 - Do not override `finalize`. Close resources by hand.
+- Write Javadoc for each class and each member that other code can see. A simple member with a clear name can have none.
+- Start with a summary fragment. Give it a capital letter and a full stop.
+- Write the description of a method as a verb phrase in the third person, for example "Gets the label".
+- Put the block tags in this sequence: `@param`, `@return`, `@throws`, `@deprecated`. Each tag has a description.
+- Name the replacement in `@deprecated`.
+- Use one style of Javadoc in one file. Put no box of asterisks around a comment.
 
 ## A break
 
@@ -55,7 +61,7 @@ The layout tool and the linter of the project check layout and names, so this pa
 - A `synchronized` block on a `String`, a boxed value, an interned value or a public object.
 - A shared field that one thread reads in a loop and a second thread writes. It has no `volatile` and no lock.
 - A `count++` on a shared field. `volatile` alone does not make it atomic.
-- A `wait()` or `await()` call inside an `if` and not in a loop.
+- A `wait()` or `await()` call in an `if` and not in a loop.
 - A task in a bounded thread pool that waits for a different task of the same pool.
 - A collection changed while a loop reads it. Do not use `ConcurrentModificationException` as a check for this.
 
@@ -69,8 +75,8 @@ The layout tool and the linter of the project check layout and names, so this pa
 - A method that gives back its private array or list, or stores the caller array with no copy.
 - `new BigDecimal(0.1)`, or two `BigDecimal` values compared with `equals`. Build it from a `String` and use `compareTo`.
 - A `float` or `double` field that holds money.
-- An `int` sum or product of input values with no overflow check.
-- A `get()` call on an `Optional` with no test. A comparison of an `Optional` with `==`.
+- An `int` `+` or `*` of input values with no overflow check.
+- A `get()` call on an `Optional` with no test. An `Optional` that the code compares with `==`.
 - A byte conversion with the default charset between two systems.
 - SQL built from text that holds a user value.
 
@@ -79,3 +85,11 @@ The layout tool and the linter of the project check layout and names, so this pa
 - A result that the code ignores, such as `String.replace` or `File.delete()`.
 - A method that overrides with no `@Override`, so a bad signature goes unseen.
 - A `switch` with no `default` label.
+
+### Comments
+
+- A class or a member that other code can see has no Javadoc. A simple member and an override are not a break.
+- A `@param`, `@return`, `@throws` or `@deprecated` tag has an empty description.
+- The block tags are not in the sequence `@param`, `@return`, `@throws`, `@deprecated`.
+- The summary of a method starts with "This method".
+- A comment is in a box of asterisks or other characters.
