@@ -735,9 +735,9 @@ steps:
   # renames. With no `ste` line, the step is good and runs no command.
   #
   # A file with violations gives a bad result, and `repair` gets the text. A
-  # violation in the paper `lessons` gives only a line `STE note:`, because no
-  # repair step corrects an entry of that paper. A checker that cannot run
-  # gives a line `not checked:`, not a bad result.
+  # violation in the paper `lessons` gives only a line `STE note:`. A plain
+  # words problem in an entry is a note, not a bad result. A checker that
+  # cannot run gives a line `not checked:`, not a bad result.
   #
   # The step does not check the checklist of `body.md`, or a `.md` file that
   # is the same as its paper test. It reads each changed file from the commit
@@ -903,6 +903,11 @@ steps:
   # change that test. Its summary gets a line that starts with `Lesson test:`,
   # and its result is good. The step `correct_lesson` then corrects the test.
   # It uses no try of `plan`.
+  #
+  # A report can also name a problem in an entry of the paper `lessons`. The
+  # builder cannot write that paper. Its summary gets a line that starts with
+  # `Lesson entry:`, and its result is good. The step `correct_lesson` then
+  # corrects or removes the entry. It uses no try of `plan`.
   repair:
     role: builder
     reads: [spec]
@@ -912,9 +917,10 @@ steps:
 
   # No AI. This step reads the log of the run. It finds the summary of the
   # last line of the step `repair`. A summary with the words `Lesson test:`
-  # gives a bad result, and the run goes to `correct_lesson`. That is the
-  # usual path for a problem in a lesson test, not an error. The error text
-  # has the full summary, so the learner gets it.
+  # or `Lesson entry:` gives a bad result, and the run goes to
+  # `correct_lesson`. That is the usual path for a problem in a lesson test
+  # or in a lesson entry, not an error. The error text has the full summary,
+  # so the learner gets it.
   #
   # The words count at each position of the summary. They count only with
   # the capital letter and the colon. A summary with no such words gives a
@@ -936,7 +942,7 @@ steps:
           r=.codeumbrella/runs/{run}
           s=$(jq -rs 'map(select(.step == "repair")) | last | .summary // empty' "$r/log.jsonl") || exit 1
           case $s in
-            *"Lesson test:"*) printf '%s\n' "$s" >&2; exit 1 ;;
+            *"Lesson test:"*|*"Lesson entry:"*) printf '%s\n' "$s" >&2; exit 1 ;;
           esac
           printf '%s\n' "$s"
     on_bad: correct_lesson
@@ -948,8 +954,12 @@ steps:
   # changes no code of the task and no test of the paper `tests`.
   #
   # The learner can remove a lesson test of this run that it cannot correct.
-  # That lesson then becomes an entry in the paper `lessons`. The step corrects
-  # no entry of that paper.
+  # That lesson then becomes an entry in the paper `lessons`.
+  #
+  # The learner also corrects or removes each named new entry of the paper
+  # `lessons`. A new entry is a line that `lessons.before.md` of the run does
+  # not have. A correction makes no rule, check, test or wall weaker. For a
+  # named entry from before the run, the learner gives a bad result.
   #
   # Then the writer and the checkers work again. A bad result stops the run.
   # After the third try the run stops. A yes at `look_at_tests` gives 3 new

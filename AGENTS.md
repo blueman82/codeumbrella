@@ -153,6 +153,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/fuzz_crashes/` | One folder for each target, with the inputs that caused a crash. |
 | `tests/fuzz_crashes.rs` | Runs each crash input again in `cargo test`, on stable Rust. |
 | `tests/lesson_test_owner.rs` | Tests of the path of a problem in a lesson test: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
+| `tests/lesson_entry_owner.rs` | Tests of the path of a problem in a lesson entry: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
 | `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. |
 | `scripts/fuzz-repair` | A script for the Mac. It starts a run for each open issue `fuzz-crash` that the GitHub machine opened. While a run for that issue is not Done, it starts no new run for it. |
 | `scripts/fuzz-repair.plist` | The launchd pattern that starts `scripts/fuzz-repair` each hour. |
@@ -223,7 +224,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `codeumbrella init --update` keeps the `ste` line of the sheet. The merge keeps each line that the project added.
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the sentences.
 - The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
-- A summary with the words `Lesson test:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
+- A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
 - The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
 - A yes at `look_at_tests` gives `correct_lesson` new tries.
 - The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
@@ -431,6 +432,11 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The learner keeps what the lesson test checks. It can remove a lesson test of this run that it cannot correct. That lesson then becomes an entry.
 - In the step `learn`, the learner checks each lesson test against the rules of the project before the commit.
 - The cause: on 2 December 2026, a run of the project muninn stopped at `plan`. The reviewer found a sentence of 24 words in a lesson test. The project rule permits 20 words. No step could correct that file.
+- A checker can also find a problem in a new entry of the paper `lessons`. Then the builder in `repair` writes a line `Lesson entry:` in its summary.
+- The step `look_for_lesson` finds that line too. The learner corrects or removes the entry in the step `correct_lesson`.
+- The learner changes only a new entry of the run. A correction makes no rule, check, test or wall weaker.
+- The learner gives a bad result for a named entry from before the run. The run then stops at `correct_lesson`.
+- The cause: on 3 December 2026, a run of this project stopped at `plan`. The safety checker said that a new entry was too general. No step could correct the paper `lessons`.
 - The stop with `no paper to correct` stays for a problem that no step owns.
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run, from 30 November 2026.
@@ -484,11 +490,16 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A code point or a spec point stays a point in each check.
 - The cause: in the project muninn, all tests passed in each check. The reviewer found new word points in lines that did not change. The run used its 3 tries of `repair` on words and stopped.
 - A plain words problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
-- No repair step corrects an entry of the paper `lessons`. So the chat corrects an entry on the word of the person.
+- `correct_lesson` corrects an entry only after a bad result of a checker. For a plain words note, the chat corrects the entry on the word of the person.
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 - The reviewer reads each point of the part `## A break`. The check is "does the change follow this point, yes or no".
 - The person gave approval for the pages on 25 November 2026. So no worker writes or changes a point of a page.
+- Each standards page has points for comments, from the published guides of its language.
+- The cause: a spec of this project wanted the history of a rule in a code comment. No page had a point for it.
+- The person made this decision on 3 December 2026.
+- A chat session selected the points on the word of the person. No worker selects a point.
+- In that change, a worker also corrected sentences of the pages that the STE checker refused. Their meaning stayed.
 - A worker runs the test command in parts when one run can use more than 10 minutes. One shell command stops at that limit.
 - The cause: on 28 November 2026, 11 runs of this project worked at the same time. A build stopped at that limit.
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
