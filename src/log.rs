@@ -42,6 +42,25 @@ pub fn record(
     Ok(())
 }
 
+/// Adds one line to `inspector.jsonl` in the run folder `dir`: one decision
+/// of the inspector about a stop of the step `step`.
+///
+/// # Errors
+/// Gives an error if the file cannot be written.
+pub fn decision(
+    dir: &Path,
+    step: &str,
+    result: &str,
+    cause: &str,
+    proof: &str,
+    line: &str,
+) -> Result<()> {
+    let text = json!({"time": now()?, "step": step, "result": result, "cause": cause, "proof": proof, "line": line});
+    let path = dir.join("inspector.jsonl");
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    Ok(writeln!(file, "{text}")?)
+}
+
 /// The time of this moment in UTC, in the format of the log (RFC 3339).
 ///
 /// # Errors

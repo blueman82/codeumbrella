@@ -435,7 +435,13 @@ fn the_plan_tries_and_the_reset_of_the_tests_question_stay() {
         assert_eq!(step.max_tries, Some(3), "{name}");
     }
     let tests = graph.step("look_at_tests").unwrap();
-    assert_eq!(tests.reset_tries, ["repair", "correct_follow_ups"]);
+    let resets = [
+        "repair",
+        "correct_follow_ups",
+        "check_lessons",
+        "correct_lessons",
+    ];
+    assert_eq!(tests.reset_tries, resets);
 }
 
 #[test]
@@ -584,7 +590,8 @@ fn violations_that_stay_stop_the_run_after_three_corrections() {
     let note = done.note();
     assert!(note.contains(FIX), "{note}");
     assert!(note.contains("maximum of 3 tries"), "{note}");
-    let want = ["plan", "attack_plan", FIX, FIX, FIX];
+    // The inspector looks at the stop.
+    let want = ["plan", "attack_plan", FIX, FIX, FIX, "inspect"];
     assert_eq!(done.worker.calls(), want);
     let checks = done.checks();
     assert_eq!(checks.len(), 4, "{checks:?}");

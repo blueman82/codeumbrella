@@ -45,7 +45,8 @@
 #   max_tries  The maximum number of times that the run does this step.
 #              At the maximum, the run stops and tells you. The command
 #              `resume` sets the count to 0 for that step. A yes at a step
-#              with `reset_tries` also sets the count to 0.
+#              with `reset_tries` also sets the count to 0. So does a new
+#              start by the inspector.
 #   reset_tries  Only for a person step. A list of steps with `max_tries`.
 #              After your yes, the try count of each such step is 0 again.
 #              A no or a skip through `skip_if` keeps the counts.
@@ -59,6 +60,22 @@
 # Each worker gets the command as one line of its instructions. In a command
 # of a step, the word {ste} becomes the words of the line. With no line, it
 # becomes no word. The step `ste_check` uses it.
+
+# The sheet can also have one line `inspector` at the top level. With it, a
+# worker looks at each problem that stops the run. It finds the cause, and it
+# can tell the supervisor to do the stopped step again. With no line, a
+# stopped run waits for you, as before. The lines of `inspector`:
+#
+#   role         The role of that worker. It must have a rules page.
+#   max_starts   How many times the inspector can start one run again. Your
+#                yes to a question sets the count to 0.
+#   max_dollars  At this cost of the run or above, the inspector starts
+#                nothing. The cost is the number of the line `Cost:`.
+#   no_start     A list of steps. A stop at such a step always goes to you.
+#
+# A stop for a changed paper always goes to you too. Your `stop` and your no
+# start no inspector. The inspector only reads. It writes each decision as one
+# line into `inspector.jsonl` in the run folder.
 
 # Guide for `model` and `effort`. Set them in a step only when you need them.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
@@ -80,6 +97,9 @@
 #     effort: medium
 #     reads: [spec]
 #     next: check
+
+# The inspector of the stops. Remove this line, and a stopped run waits for you.
+inspector: {role: inspector, max_starts: 3, max_dollars: 200, no_start: [no_locked_files]}
 
 # The name of the first step.
 start: copy
@@ -246,7 +266,7 @@ steps:
   # On each doubt or error, the question comes.
   look_at_tests:
     type: person
-    reset_tries: [repair, correct_follow_ups]
+    reset_tries: [repair, correct_follow_ups, check_lessons, correct_lessons]
     skip_if:
       - - sh
         - -c
@@ -627,12 +647,49 @@ steps:
   # For a faster run, remove four parts together: this step, `lessons` in
   # the `reads` of `check_safety`, `lessons` in the `reads` of
   # `check_review`, and `next: save_lessons` of `merge`.
-  # Then set `next` of `take_master` to `set_version`.
+  # Then set `next` of `take_master` to `set_version`. Remove also the steps
+  # `look_for_stops`, `check_lessons` and `correct_lessons`, and their names
+  # in the `reset_tries` lines.
   learn:
     role: learner
     reads: [spec]
     writes: [lessons]
+    next: look_for_stops
+
+  # No AI. This step looks for the record of the inspector in the run folder.
+  # A run with no stop has no record. Then the result is good, and the run
+  # goes to `set_version`. With a line in the record, the result is bad and
+  # the run goes to `check_lessons`. That is the usual path, not an error.
+  look_for_stops:
+    type: command
+    run:
+      - [sh, -c, 'f=.codeumbrella/runs/{run}/inspector.jsonl; [ ! -s "$f" ] || { echo "not an error: after a stop, check_lessons comes next" >&2; exit 1; }']
+    on_bad: check_lessons
     next: set_version
+
+  # The inspector compares each new lesson of the paper `lessons` with the
+  # causes in its record. A new lesson that names a cause in the computer
+  # gives a bad result. An example is a tool that did not start. The factory
+  # must not keep such a lesson.
+  #
+  # A bad result goes to `correct_lessons`. The inspector writes no file.
+  # After the third try the run stops.
+  check_lessons:
+    role: inspector
+    reads: [lessons]
+    max_tries: 3
+    on_bad: correct_lessons
+    next: set_version
+
+  # A learner removes each lesson that the report of `check_lessons` names
+  # from the paper `lessons`. Then the check runs again. After the third try
+  # the run stops. A yes at `look_at_tests` or at `approval` gives 3 new tries.
+  correct_lessons:
+    role: learner
+    reads: [spec]
+    writes: [lessons]
+    max_tries: 3
+    next: check_lessons
 
   # No AI. This step runs the script `.codeumbrella/set-version` of your
   # project on the work copy. The script sets the version of the project and
@@ -936,11 +993,12 @@ steps:
   # You look at the PR on GitHub and answer yes or no.
   # A no with your text sends the work to the planner. The planner corrects
   # the spec and the tests. You then see the tests again.
-  # A yes gives `take_master`, `fix_merge` and `correct_follow_ups` 3 new
-  # tries each. A no keeps their counts.
+  # A yes gives `take_master`, `fix_merge`, `correct_follow_ups`,
+  # `check_lessons` and `correct_lessons` 3 new tries each. A no keeps their
+  # counts.
   approval:
     type: person
-    reset_tries: [take_master, fix_merge, correct_follow_ups]
+    reset_tries: [take_master, fix_merge, correct_follow_ups, check_lessons, correct_lessons]
     on_bad: plan
     next: same_master
 
@@ -948,8 +1006,10 @@ steps:
   # default branch of GitHub into the clean copy, as `no_locked_files` does.
   # The result is good only if the branch of the run in the clean copy has
   # that commit. A bad result goes to `take_master`. The run then does
-  # `learn`, `set_version`, `write_pr`, `ste_check`, `check`, `no_locked_files`,
-  # `push`, `follow_up`, `check_follow_ups` and `find_pr` again. Then you get
+  # `learn`, `look_for_stops`, `set_version`, `write_pr`, `ste_check`, `check`,
+  # `no_locked_files`, `push`, `follow_up`, `check_follow_ups` and `find_pr`
+  # again. After a stop in the run, the lesson check comes after
+  # `look_for_stops`. Then you get
   # the PR question again. The push stays a plain push, because the merge only
   # adds commits to the branch. This step runs no `gh` command and no push.
   same_master:

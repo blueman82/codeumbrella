@@ -75,6 +75,10 @@ In a chat, these rules apply:
 - For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
 - The chat first waits until the server answers, or until the GitHub checks end. A bad check goes to you. A second stop of the same step with the same cause comes to you. The chat tells you each such `resume` in one line, at the next question.
 - At the PR question, the chat shows each follow-up task of the run. It shows the first sentence and the line `Purpose:` of each task. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
+- At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
+- A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
+- At the PR question, the chat tells you each lesson that the factory did not keep.
+- At each question, the chat tells you the task of the run. With two or more questions, `codeumbrella status` shows the oldest one first. The line `Waiting:` gives the count of the others.
 - Each other stop comes to you.
 
 The step `set_version` sets the version of the project before the PR text. It runs the script `.codeumbrella/set-version`. `init` writes a script that does nothing. Put your own version commands in it. A task text names no version.
@@ -145,13 +149,20 @@ The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
 | `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. The status becomes Stopped. Run it with no sandbox, and only when you say stop. |
 | `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. |
+| The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
+| `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector: one line for each decision, with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
 
-Three stops have their own cause:
+After a problem stops a run, the inspector looks for the cause. If a new try can be good, the supervisor does the stopped step again. The inspector starts one run again 3 times at the maximum, and your yes to a question gives it 3 new starts. At a cost of 200 dollars or above, it starts nothing. The line `inspector` of `graph.yaml` sets the two limits.
+
+Your `stop`, your no, a changed paper and a stop at `no_locked_files` get no new start. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
+
+Four stops have their own cause:
 
 | The note says | What you do |
 |---|---|
 | A paper is not as its writer left it | A worker changed a paper. Put the paper back, or start a new run. `resume` does not help. |
 | The step `no_locked_files` gave a bad result | The work changes `.github`, `.claude` or `.codeumbrella`. If the task must do that, remove the folder from that step in `graph.yaml`. |
+| The line `Cause:` starts with `New task:` | No try of the run can do the task as its text is. Change the task text and start a new run. |
 | A different command works on this run | Wait until that command ends. After a kill, run `codeumbrella status <run-id>`. It repairs the run and shows Stopped. |
 
 The factory does not work in a linked git worktree.

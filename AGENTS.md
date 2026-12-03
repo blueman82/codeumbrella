@@ -21,7 +21,7 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | Fan | A step that starts two or more worker steps at the same time, and waits for all of them. |
 | Supervisor | The code in `src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs` and `src/lib.rs`. |
 | Tool part | The code that starts one type of worker. `src/claude.rs` is the part for Claude. `src/codex.rs` is the part for Codex. |
-| Notebook | `.codeumbrella/runs/<run-id>/state.json`: where the run is, and the tool of the run. `since` is the start time of the step of this moment. `total` has the sum of the numbers of the workers: `workers`, `seconds`, `dollars`, `tokens_in`, `tokens_out` and `no_cost`. |
+| Notebook | `.codeumbrella/runs/<run-id>/state.json`: where the run is, and the tool of the run. `since` is the start time of the step of this moment. `total` has the sum of the numbers of the workers: `workers`, `seconds`, `dollars`, `tokens_in`, `tokens_out` and `no_cost`. `starts` is the count of the starts by the inspector. `inspector` is the line of the inspector for the person, from the last stop. |
 | Tool of the run | The tool that `run` got from `--tool` (default Claude). The notebook keeps it. `answer` and `resume` use it. |
 | Log | `log.jsonl` in the run folder: one line for each step that ended. The line of a worker step also has the numbers of its worker: `worker_seconds`, `dollars`, `turns`, `model`, `tokens_in` and `tokens_out`. A field is there only if the tool gives it. |
 | `worker.<number>` | A file in the run folder. It holds the start time of the worker with that number. The computer gives this number to each command. |
@@ -33,6 +33,8 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
 | Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checklist to `body.md` of the paper `pr`. After a bad check, it also corrects named sentences of parts 1 to 5. |
 | Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
+| Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. It only reads. |
+| `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. A line has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. |
 | Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. `run --next` starts the first one. |
 
 ## Commands
@@ -53,7 +55,7 @@ codeumbrella clean [run-id]                    # remove `work`, `clean` and the 
 codeumbrella --min-free-gb <number> run "<task>"  # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
 codeumbrella queue                             # show the tasks that wait: the file name, its `Files:` line and its `Purpose:` line
 codeumbrella --tool codex run "<task>"         # start a run with Codex workers. The run keeps this tool
-codeumbrella status [run-id]                   # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first (see Safety rules)
+codeumbrella status [run-id]                   # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first (see Safety rules). With no run id and two or more questions, it shows the oldest question
 codeumbrella status --wait <run-id>            # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
 codeumbrella stop <run-id>                     # end an active run: its command and its workers. Only after the person says stop
@@ -78,6 +80,9 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `default.gitignore` | The default ignore file. `init` gives it to a project that has no `.gitignore`. |
 | `roles/<role>.md` | The default rules page of each role, written by hand. |
 | `roles/learner.md` | The rules page of the learner. It reads the logs of the runs and writes the paper `lessons`. |
+| `roles/inspector.md` | The rules page of the inspector. It finds the cause of a stop, and it checks the new lessons of a run. |
+| `roles/inspector.claude.json` | The Claude settings of the inspector: only `Read`, `Glob` and `Grep`. It has no shell and no write tool. |
+| `roles/inspector.codex.txt` | The Codex settings of the inspector: the file of the safety checker, which is read-only. |
 | `roles/writer.md` | The rules page of the writer. It adds parts 6 to 8 of the PR text and the checklist. |
 | `roles/writer.claude.json` | The Claude settings of the writer: the walls of the reviewer, and one write entry for the paper `pr`. |
 | `roles/writer.codex.txt` | The Codex settings of the writer: the reviewer file, and one write entry for the paper `pr`. |
@@ -135,6 +140,8 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/ste_check_plan.rs` | Tests of the STE check of the plan: the steps `ste_check_plan` and `correct_words`, the line `skip_if`, the planner settings and the documents. |
 | `tests/ste_check.rs` | Tests of the STE check: the `ste` line, the line of each worker, the step `ste_check`, the rules pages and the documents. |
 | `tests/test_parts.rs` | Tests of the test command in parts. They check the pages, the sheet, the documents and the run path. |
+| `tests/inspector.rs` | Tests of the inspector with a simulated worker: its results, its limits, the record, the question note, the sheet and the settings files. |
+| `tests/inspector_cli.rs` | Tests of the inspector with the built command: the lines of `status`, `init` and a run that starts again. |
 | `tests/known_causes.rs` | Tests of the `resume` after a known cause: the chat page and the documents. |
 | `tests/locked_copies.rs` | Tests of the copies in locked folders: the chat page, `AGENTS.md` and the README. |
 | `tests/reset_tries.rs` | Tests of the sheet line `reset_tries`: the run, the sheet check, the default sheet and the documents. |
@@ -180,6 +187,14 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - In the default sheet, `look_at_tests` has a `reset_tries` line with `repair` and `correct_follow_ups`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`.
 - The cause came from the project muninn. A run used its 3 tries of `repair`, and a repair went back to the plan. The person said yes to the tests again. The next check found one bad sentence, and the run stopped with no repair.
 - A line that the supervisor does not know is an error.
+- The sheet can have one top-level line `inspector`. It has the lines `role`, `max_starts`, `max_dollars` and `no_start`.
+- `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
+- `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
+- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, max_starts: 3, max_dollars: 200, no_start: [no_locked_files]}`.
+- The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line. That is the usual path after a stop, not an error.
+- A bad `look_for_stops` goes to the worker step `check_lessons`, which uses the role `inspector`. It reads the paper `lessons` and writes no paper. A good result goes to `set_version`.
+- A bad `check_lessons` goes to the learner step `correct_lessons`, and then to `check_lessons` again. Each of the two steps has `max_tries: 3`.
+- The `reset_tries` lines of `look_at_tests` and of `approval` also name `check_lessons` and `correct_lessons`.
 - The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. A bad result stops the run. A task text names no version: only the script sets it.
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit, the list stays.
 - `check_review` reads `spec`, `pr` and `lessons`. It reads the paper `lessons` for plain words.
@@ -292,6 +307,35 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The cause: on 30 November 2026, the `security` checker of PR 88 found a risk with a symbolic link. A different user can put a link in a temp folder for all users.
 - A paper that a step writes is not compared before that step. Thus a writer can run again after a try that broke its paper.
 - After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first.
+- The inspector does three things. It finds the cause of a stopped run. It checks each new lesson before the factory keeps it. Each question note names its task. The person decided this on 30 November 2026.
+- The cause: on 29 November 2026 new tools did not start on the Mac, and runs of this project stopped. No one looked for the cause until the person came back.
+- After `Start again:` of the inspector, the supervisor does the stopped step again by itself. The inspector makes that decision for each cause, not only for a small list. The person decided this on 1 December 2026.
+- The cause: on 29 November 2026 the person had to say yes to each `resume` of this project. No code is live before the merge of the PR, and the merge stays the decision of the person.
+- The safety checker accepts this change of the rule for `resume`. It is the decision of the person of 1 December 2026, and it is not a weaker wall. The cause is the same stops of 29 November 2026 in this project.
+- The inspector has a rules page and two settings files, as each other role has. It reads only: the Claude inspector has no shell and no write tool. The person decided this on 30 November 2026, after the stops of this project on 29 November 2026.
+- Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
+- The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count.
+- The cause of that limit: with no limit, a cause that stays makes a circle with no person. The session that wrote the task of 1 December 2026 for this project set the number.
+- At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. The person decided this on 1 December 2026.
+- The cause: on 29 November 2026 three runs of this project worked at the same time. A circle of starts with no person there can use much money.
+- A worker with no cost adds nothing to that sum. So a run where no worker gives a cost has only the limit of starts.
+- At a limit, the inspector finds the cause and the supervisor starts nothing. Thus the person gets the cause with each stop.
+- The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder.
+- The person decided this on 1 December 2026. The cause of the stops of 29 November 2026 in this project was the computer, not the task.
+- The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. The person decided this on 1 December 2026, because a log of this project is data from a worker.
+- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`. It also does not start a run again after a stop for a changed paper.
+- The cause: these two stops are walls, so the code keeps them and not only the rules page. The session that wrote the task of 1 December 2026 for this project decided this.
+- `stop`, a no of the person and the repair after a kill start no inspector. Only a problem that stopped the run in `run`, `answer` or `resume` does.
+- The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder, with its cause and its proof. `status` gives its path. The person decided this on 1 December 2026.
+- The cause: the stops of 29 November 2026 in this project. The person must read what a worker did by itself, and why.
+- The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. The person decided this on 1 December 2026.
+- The cause: these three decisions are the two walls of the factory. The stops of 29 November 2026 in this project gave no cause to change them.
+- The inspector checks the new lessons of a run that had a stop, in the step `check_lessons`. A new lesson that names a cause in the computer gives a bad result. The learner then removes it in `correct_lessons`.
+- The cause: the factory of this project kept an incorrect lesson about the time of an attack step. That lesson came from the computer fault of 29 November 2026. A person removed it from `.codeumbrella/lessons.md` two times. The person decided this on 30 November 2026.
+- A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
+- The inspector gets no line in `log.jsonl`. The cause: the chat and three steps of the sheet read the last lines of that log.
+- The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
+- A stopped step runs again only after one of three things. They are a yes of the person, a `known cause`, or `Start again:` of the inspector.
 - The plan step has 3 tries for one run. The first plan uses one. A no, a bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run.
 - The step `build` has `on_bad: plan`. Runs on 18 November 2026 stopped at `build` for one bad paper test each. The code was good. A stopped run refuses a changed paper.
 - The step `repair` has `on_bad: plan` too. Two runs on 19 November 2026 stopped at `repair` for one bad paper test.
@@ -309,7 +353,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder.
 - Each role has one rules page.
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. It adds `--tool codex` to `run` only. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
-- The chat runs `resume` only after the person says yes. This rule is not for a `known cause`.
+- The chat runs `resume` only after the person says yes. This rule is not for a `known cause`. The chat does not get the right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The checker writes no file. The builder in `repair` then copies the paper file again.
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. A run of this project showed the cause. The builder worked against a test from before a correction of the planner.
@@ -320,7 +364,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The default check step is a fan of five checkers. `check_tests` runs the tests. `check_safety`, `check_review` and `check_security` read the change. They cannot write a file. `check_use` runs the examples of the spec as a user does. It writes only in a scratch folder in the temp folder.
 - The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
 - The reviewer and the `security` checker have the same settings as the safety checker. The simplifier has the same settings as the builder.
-- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. This rule is not for a `known cause`. The limit for the note does not cut them.
+- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. This rule is not for a `known cause`. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. The supervisor itself does a stopped step again after `Start again:` of the inspector.
 - `answer` and `resume` with a `--tool` that is different from the tool of the run give an error. They give it before a step starts and before the answer is written. A notebook with no tool uses Claude, and `--tool` writes it. `status` changes the notebook only in the repair.
 - The safety checker also reads the files that use the changed lines, for example settings files. A run on 17 November 2026 showed the cause.
 - Four checkers work in the same copy. No checker writes a file of the project. `check_use` clones the run branch into its scratch folder.
@@ -529,6 +573,14 @@ An AI in a chat runs the command most of the time. Keep the output of the comman
 The status text has one fact on each line. Each value starts at character 11. The lines are `Run:`, `Status:` and `Note:`. A run with status Running also gets `Step:` and `Since:`. Then come `Workers:`, `Time:`, `Cost:` and `No cost:`.
 
 `More:` with the path of the log is the last line. A line with no value is not there.
+
+- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum.
+- `Record:` comes right before `More:`. It is the full path of `inspector.jsonl`, if the run folder has that file.
+- `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
+- With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run, as before.
+- A question note starts with the first line of the task, then the run id in brackets, then `: `. The supervisor uses 80 characters of that line at the maximum.
+- The cause: with three runs at the same time, a question gave only the run id. The person of this project did not know its task.
+- The line `Note:` shows that start in full, and then 300 characters. Thus the PR link at the end of the note at `approval` stays in the text. Each other note has 300 characters at the maximum.
 
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock. The workers of a fan work at the same time.

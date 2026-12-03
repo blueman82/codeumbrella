@@ -26,6 +26,7 @@ SUPERVISOR ── uses your GitHub key ──► GITHUB: push · PR · merge (me
 │ user      in a sandbox · gets the plan             ──►  runs the examples, scratch only  │
 │ learner   in a sandbox · gets the plan             ──►  writes lessons, lesson tests     │
 │ writer    in a sandbox · gets the plan + the PR    ──►  completes the PR text only       │
+│ inspector reads only   · gets the stop note        ──►  finds the cause of a stop        │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -76,6 +77,10 @@ take_master: merge the newest master (no AI)            │
   ▼ good (3 tries)                                      │
 learn: the learner reads the logs, writes the lessons   │
   ▼                                                     │
+look_for_stops: was there a stop in the run? (no AI)    │
+  ├── yes ──► check_lessons: the inspector reads the    │
+  │   new lessons. bad ──► correct_lessons ──► again    │
+  ▼ none, or after a good check_lessons                 │
 set_version: the script of your project sets the        │
 version and commits it (no AI)                          │
   ▼                                                     │
@@ -127,10 +132,16 @@ at look_at_tests, as each run does.
 
 At each step, four things STOP the run and tell you:
 an error · a bad result with no path for it · a changed paper · a maximum
+After such a stop, the inspector finds the cause. It can tell the
+supervisor to do the stopped step again, 3 times at the maximum.
 ```
 
 - A fan is a step that starts two or more worker steps at the same time. It waits for all of them.
-- `resume` tries a stopped step again. The person must say yes first. This rule is not for a `known cause`. After a changed paper, a person must put the paper back first.
+- `resume` tries a stopped step again. The person must say yes first. This rule is not for a `known cause`. After a changed paper, a person must put the paper back first. The supervisor also does a stopped step again after `Start again:` of the inspector.
+- The inspector is a worker that looks at each problem that stops a run. It reads the log and the files of the stopped step. It gives one line with the cause, the proof and the next step.
+- After its line `Start again:`, the supervisor does the stopped step again, as `resume` does. The other lines are `For the person:` and `New task:`. Then the run stays Stopped.
+- The inspector starts one run again 3 times at the maximum. At a cost of 200 dollars or above, it starts nothing. A stop at `no_locked_files` and a stop for a changed paper always go to the person.
+- The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder. `status` shows the line of the inspector as `Cause:`, and the path of that file as `Record:`.
 - The plan step has 3 tries for one run, and the first plan uses one. A no, a bad build or a bad repair uses one more. After the third try the run stops.
 - A bad build goes to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
 - A bad repair also goes to `plan`, on the same path. After the third try of `repair`, the run stops.
@@ -157,6 +168,9 @@ an error · a bad result with no path for it · a changed paper · a maximum
 - The step `simplify` and the three new checkers are for new runs. You can remove them for a faster run.
 - The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time. The step `same_master` before `merge` sends the run back to `take_master` if master changed.
 - The step `learn` comes after `take_master`, and after each no it runs again. The step `repair` goes to `write_pr` with no `learn`.
+- The step `look_for_stops` comes after `learn` and before `set_version`. It has no AI. With no record of the inspector, the run goes on to `set_version`.
+- After a stop in the run, the step `check_lessons` comes next. The inspector compares each new lesson with the causes in its record. A lesson that names a cause in the computer gives a bad result.
+- A bad result goes to the learner step `correct_lessons`, which removes that lesson from the paper. Then the check runs again. Each of the two steps has 3 tries.
 - The step `write_pr` comes after `set_version` and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
 - The step `ste_check` comes after `write_pr` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of the checklist that the change does not show is a bad result.
@@ -172,4 +186,5 @@ an error · a bad result with no path for it · a changed paper · a maximum
 - Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
 - A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
 - For a faster run, remove four parts together. They are the step `learn`, `lessons` in `check_safety`, `lessons` in `check_review`, and `next: save_lessons` of `merge`. Then the run ends after `merge`, and the copies stay.
+- For that faster run, remove also the steps `look_for_stops`, `check_lessons` and `correct_lessons`.
 - `check_use` clones the run branch into a scratch folder in the temp folder. It builds the work there and runs the examples of the spec.

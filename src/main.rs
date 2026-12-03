@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::claude::Claude;
 use codeumbrella::codex::Codex;
-use codeumbrella::engine::{Job, Lock, Numbers, Outcome, Run, Status, Worker};
+use codeumbrella::engine::{CHANGED, Job, Lock, Numbers, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Tool};
 use std::collections::BTreeMap;
 use std::fs::DirEntry;
@@ -24,6 +24,9 @@ const MB: u64 = 1_000_000;
 
 /// The bytes of one block of `df -Pk`.
 const DF_BLOCK: u64 = 1024;
+
+/// The status text shows this many characters of a note or of a cause.
+const NOTE_CHARS: usize = 300;
 
 /// The file at the top of a temp folder of a worker. It holds the run id.
 const MARK: &str = "codeumbrella-run";
@@ -64,7 +67,8 @@ const DEFAULTS: &[(&str, &str)] = defaults!(
     "simplifier",
     "user",
     "learner",
-    "writer"
+    "writer",
+    "inspector"
 );
 
 /// A software factory: it puts code into main after the tests and your approval.
@@ -173,8 +177,13 @@ fn main() -> Result<()> {
     if let Cmd::Clean { run } = &cli.command {
         return clean(&runs, run.as_deref());
     }
+    let mut others = 0;
     let target = match &cli.command {
-        Cmd::Status { run: None, .. } => Some(newest(&runs)?),
+        Cmd::Status { run: None, .. } => {
+            let (dir, count) = oldest_question(&runs)?;
+            others = count;
+            Some(dir)
+        }
         Cmd::Status { run: Some(id), .. }
         | Cmd::Answer { run: id, .. }
         | Cmd::Resume { run: id } => Some(runs.join(id)),
@@ -262,7 +271,7 @@ fn main() -> Result<()> {
         let tool = run.state.tool.unwrap_or(Tool::Claude);
         run.go(&graph, &cli.roles, &Mixed { tool, time_limit })?;
     }
-    show(&run);
+    show(&run, others);
     Ok(())
 }
 
@@ -492,6 +501,30 @@ fn newest(runs: &Path) -> Result<PathBuf> {
     found.context("there are no runs in this folder")
 }
 
+/// The run folder that `status` with no run id shows, and the count of the
+/// other questions. With two or more runs in Waiting, it is the one with the
+/// earliest `since`. If not, it is the newest run.
+fn oldest_question(runs: &Path) -> Result<(PathBuf, usize)> {
+    let mut waiting = Vec::new();
+    for dir in entries(runs).map(|e| e.path()) {
+        // A notebook that is not readable does not count.
+        let Ok(run) = Run::open(dir.clone()) else {
+            continue;
+        };
+        if run.state.status == Status::Waiting {
+            let since = run.state.since.as_deref();
+            let since = since.and_then(|t| OffsetDateTime::parse(t, &Rfc3339).ok());
+            // A notebook with no `since` comes last. Then the smaller id wins.
+            waiting.push((since.is_none(), since, dir));
+        }
+    }
+    let others = waiting.len().saturating_sub(1);
+    match waiting.into_iter().min() {
+        Some((_, _, dir)) if others > 0 => Ok((dir, others)),
+        _ => Ok((newest(runs)?, 0)),
+    }
+}
+
 /// Reads a text as a number larger than 0.
 fn number(text: &str) -> Option<u32> {
     text.trim().parse().ok().filter(|n| *n > 0)
@@ -639,14 +672,21 @@ fn stop(dir: &Path) -> Result<()> {
     let at = run.state.at.clone().unwrap_or_default();
     let note = format!("A person stopped the run at the step {at}.");
     run.halt(Status::Stopped, note)?;
-    show(&run);
+    show(&run, 0);
     Ok(())
 }
 
-/// Prints the status text of a run.
-fn show(run: &Run) {
+/// Prints the status text of a run. `others` is the count of the other
+/// questions that wait.
+fn show(run: &Run, others: usize) {
     // The screen gets a short note. The full text is in the log.
-    let note: String = run.state.note.chars().take(300).collect();
+    // The start of a question note stays whole, so the PR link stays in the text.
+    let head = run.head();
+    let cut = |text: &str, limit: usize| text.chars().take(limit).collect::<String>();
+    let note = match run.state.note.strip_prefix(&head) {
+        Some(rest) => head.clone() + &cut(rest, NOTE_CHARS),
+        None => cut(&run.state.note, NOTE_CHARS),
+    };
     let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
     // One fact on each line. Each value starts at character 11.
     let line = |name: &str, value: &str| println!("{:<10}{value}", format!("{name}:"));
@@ -655,6 +695,9 @@ fn show(run: &Run) {
     line("Status", &format!("{:?}", state.status));
     if !note.is_empty() {
         line("Note", &note);
+    }
+    if !state.inspector.is_empty() {
+        line("Cause", &cut(&state.inspector, NOTE_CHARS));
     }
     if state.status == Status::Running {
         line("Step", state.at.as_deref().unwrap_or_default());
@@ -678,11 +721,19 @@ fn show(run: &Run) {
     if total.no_cost > 0 && total.no_cost < total.workers {
         line("No cost", &count(total.no_cost, "worker"));
     }
-    if run.state.status == Status::Stopped && note.contains("not as its writer left it") {
+    if run.state.status == Status::Stopped && note.contains(CHANGED) {
         println!("A person must put the paper back first.");
     } else if run.state.status == Status::Stopped {
         println!("To continue: codeumbrella resume {id}");
         println!("Resume only after the person says yes. An AI must not give this approval.");
+    }
+    if others > 0 {
+        let others = u64::try_from(others).unwrap_or(u64::MAX);
+        line("Waiting", &count(others, "other question"));
+    }
+    let record = run.dir.join("inspector.jsonl");
+    if record.exists() {
+        line("Record", &record.display().to_string());
     }
     line("More", &run.dir.join("log.jsonl").display().to_string());
 }

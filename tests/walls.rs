@@ -353,7 +353,11 @@ fn a_claude_worker_gets_its_settings_and_no_github_token() {
 fn a_claude_role_with_no_settings_file_does_not_start() {
     let dir = project();
     tool(&dir, "claude", GOOD_CLAUDE);
-    fs::remove_file(dir.join(".codeumbrella/roles/planner.claude.json")).unwrap();
+    // The inspector looks at the stop, so its settings file goes too.
+    for role in ["planner", "inspector"] {
+        let file = format!(".codeumbrella/roles/{role}.claude.json");
+        fs::remove_file(dir.join(file)).unwrap();
+    }
     let run = cu(&dir, &["run", "a task"]);
     assert!(out(&run).contains("Status:   Stopped"), "{}", out(&run));
     assert!(out(&run).contains("cannot read the settings"));

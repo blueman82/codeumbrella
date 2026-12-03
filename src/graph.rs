@@ -71,6 +71,21 @@ pub struct Step {
     pub effort: Option<String>,
 }
 
+/// The sheet line `inspector`: the worker that looks at each stop of a run.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Inspector {
+    /// The role of the worker. Its rules page is `roles/<role>.md`.
+    pub role: String,
+    /// How many times the inspector can start one run again.
+    pub max_starts: u32,
+    /// The cost of a run in dollars at which the inspector starts nothing.
+    pub max_dollars: u32,
+    /// The steps with a stop that always goes to the person.
+    #[serde(default)]
+    pub no_start: Vec<String>,
+}
+
 /// The full instruction sheet.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +95,9 @@ pub struct Graph {
     /// The words of the STE checker command. Empty: the sheet has no `ste` line.
     #[serde(default)]
     pub ste: Vec<String>,
+    /// The line `inspector`. `None`: no worker looks at a stop.
+    #[serde(default)]
+    pub inspector: Option<Inspector>,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
 }
@@ -109,9 +127,21 @@ impl Graph {
     /// on a step that is not a worker step, a bad `skip_if` line, an empty
     /// word in the `ste` line, or `next` lines with no end. It also gives an
     /// error for a `reset_tries` line on a step that is not a person step, or
-    /// with a name of a step that does not exist or has no `max_tries`.
+    /// with a name of a step that does not exist or has no `max_tries`. An
+    /// `inspector` line gives an error for a role that is a path or has no
+    /// rules page, and for a name in `no_start` that is not a step.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
+        if let Some(line) = &self.inspector {
+            let role = &line.role;
+            ensure!(
+                !is_path(role) && roles.join(format!("{role}.md")).is_file(),
+                "the inspector line: there is no rules page for the role {role}. {INIT}"
+            );
+            for name in &line.no_start {
+                self.step(name).context("the inspector line: no_start")?;
+            }
+        }
         ensure!(
             !self.ste.iter().any(String::is_empty),
             "the ste line has an empty word"
@@ -184,7 +214,7 @@ impl Graph {
             }
             // A paper or a role is one folder or file name, not a path.
             let mut names = step.reads.iter().chain(&step.writes).chain(&step.role);
-            if let Some(bad) = names.find(|n| n.contains(['/', '\\']) || n.starts_with('.')) {
+            if let Some(bad) = names.find(|n| is_path(n)) {
                 bail!("step {name}: the name {bad} must not have a `/` or start with a `.`");
             }
             let (mut at, mut hops) = (Some(name), 0);
@@ -208,4 +238,9 @@ impl Graph {
             .get(name)
             .with_context(|| format!("there is no step with the name {name}"))
     }
+}
+
+/// Tells if a name of a paper or a role is a path, not one folder or file name.
+fn is_path(name: &str) -> bool {
+    name.contains(['/', '\\']) || name.starts_with('.')
 }

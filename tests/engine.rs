@@ -220,7 +220,8 @@ fn the_repair_stops_at_its_maximum() {
     // After `resume`, the run can do the stopped step again.
     run.state.tries.remove("repair");
     run.go(&graph, &roles, &worker).unwrap();
-    assert_eq!(worker.calls.lock().unwrap().len(), 7 + 3 * 3 + 3 * 3);
+    // The inspector looks at each of the two stops.
+    assert_eq!(worker.calls.lock().unwrap().len(), 7 + 3 * 3 + 3 * 3 + 2);
 }
 
 #[test]
