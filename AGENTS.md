@@ -319,7 +319,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The safety checker accepts this change of the rule for `resume`. It is the decision of the person of 1 December 2026, and it is not a weaker wall. The cause is the same stops of 29 November 2026 in this project.
 - The inspector has a rules page and two settings files, as each other role has. It reads only: the Claude inspector has no shell and no write tool. The person decided this on 30 November 2026, after the stops of this project on 29 November 2026.
 - The Claude inspector reads only in the project folder. Its allow list has one entry, `Read(/{project}/**)`, and the run folder is in the project folder.
-- The cause: the `security` checker of this project gave the note "the Claude inspector can read files out of the project, as the planner can".
+- The cause is a note of the `security` checker of this project. The note: "the Claude inspector can read files out of the project, as the planner can".
 - Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
 - The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count.
 - The cause of that limit: with no limit, a cause that stays makes a circle with no person. The session that wrote the task of 1 December 2026 for this project set the number.
