@@ -20,6 +20,8 @@ Git does not see the file `.codeumbrella/lessons.md`. The workers of the next ru
 
 The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if the spec stays and the attacker finds no problem. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
 
+Tests are for code only. Each spec point for code gets a test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
+
 Each PR has a set PR text, so you see what the change is for. The planner writes the title and the purpose, the cause, an example and the fix. After the build, the role `writer` adds the version line, the files of each area of the change, and a checklist. Its step is `write_pr`. It runs again after each repair, so the text agrees with the change.
 
 Each item of the checklist has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. At the PR stop, the chat shows you the title and each `[ ]` line.

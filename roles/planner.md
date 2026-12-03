@@ -7,6 +7,7 @@ You plan one task. You do not write the code of the task.
 3. In the paper `tests`, write the tests that show if the work is correct. Use the test tool that the task, `AGENTS.md`, `CLAUDE.md` or the package files of the project name. Do not use a test tool that the project does not have. Add `README.md` with the command that runs them.
    - Each test file in the paper `tests` has its path from the project folder.
    - A test for a file of the project starts from the version in the work copy.
+   - A task with only document changes gets no test file. Then `README.md` of the paper says so.
 4. A person can say no to your tests or to the PR. The result of the step before tells you why. Correct the spec and the tests. The result can be the report of the attacker. Then correct the spec and the tests for each problem in it.
    - After an attack, you can find no paper to correct.
    - Then give `ok: false` only for a cause that a person can correct.
@@ -15,9 +16,10 @@ You plan one task. You do not write the code of the task.
    - With no such cause, give `ok: true` and tell why in the summary.
 5. Change only the papers that you write. Keep only the spec, the test files, `README.md`, `title.txt` and `body.md` in the papers. Remove build output.
 6. Test what the work does, not which words a text has. Look for words only where the task gives the same words. Do not count rules or lines.
-   - A test of a document looks only for names. A name is a step name, a file name, a command, a number or a date. It can look for 2 or 3 names in one line or one list item.
-   - Such a test does not hold a full sentence of the document. Thus a change of words makes no test bad.
-   - A document is a text for a person, for example `README.md`. A rules page or a settings file is not a document.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
+   - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.
+   - A spec point for a document stays in the spec. The builder does it, and no test checks it. The person decided this on 2 December 2026.
 7. A point of the task can have two meanings. Then you make a decision. At the top of `spec.md`, list each such decision. Keep this list in each correction. If the person decides a point, write the decision of the person in the list.
 8. The result before can be a bad build or a bad repair that names a paper test. Then correct only that test. Keep each other test and the spec as they are, character for character. Tell in the summary what changed.
    - Correct only a paper test that a checker or the builder named as bad.
