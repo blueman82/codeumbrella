@@ -2,7 +2,7 @@
 //!
 //! A test of a document looks for names. It holds no full sentence of
 //! the document. A rules page is a document too. A test of a rules
-//! page from before 2 December 2026 can hold a full sentence.
+//! page that is there can hold a full sentence.
 //! A part from the middle of a sentence is a name. So is a heading.
 
 use std::fs;
@@ -17,8 +17,7 @@ const SHEET: &str = "graph.example.yaml";
 
 /// A test file can hold a full sentence of a text in these folders.
 /// A rules page in `roles` is a document. A test of a rules page
-/// from before 2 December 2026 stays, so the check permits its
-/// sentences.
+/// that is there stays, so the check permits its sentences.
 const PERMITTED_FOLDERS: [&str; 7] = [
     "roles",
     "skills",
