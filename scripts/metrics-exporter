@@ -347,7 +347,7 @@ class Counter:
 def read_lines(path: str, counter: Counter) -> list[tuple[int, dict]]:
     """Give the JSON objects of a JSONL file with their line numbers.
 
-    An empty line is skipped. A bad line is skipped and counted.
+    It skips an empty line. It skips a bad line and counts it.
     """
     text = read_plain(path)
     found = []
@@ -713,7 +713,7 @@ def kill_cause(run: Run, stop: dict, kills: dict) -> tuple[str, float | None]:
                      and abs(event_seq((0, e)) - seq) == 1), None)
     alive = parse_time(text_of(repaired, "last_alive"))
     rep = parse_time(text_of(repaired, "time"))
-    # The exit lines and the boot time are read once, at the first kill.
+    # Read the exit lines and the boot time once, at the first kill.
     if "boot" not in kills:
         kills["boot"] = boot_time()
         kills["exits"] = exit_lines(kills["project"])
