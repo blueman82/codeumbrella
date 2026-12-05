@@ -241,8 +241,8 @@ impl Drop for Lock {
     }
 }
 
-/// The heartbeat of a command: a thread that writes the Unix time into the
-/// file `alive` of a run folder at the start and after each interval.
+/// The heartbeat of a command. A thread writes the Unix time into the file
+/// `alive` of a run folder. It writes at the start and after each interval.
 /// A drop ends the thread at once. The file stays: `Lock` removes it.
 #[derive(Debug)]
 pub struct Heartbeat {

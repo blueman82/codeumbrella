@@ -444,11 +444,23 @@ fn last_event(dir: &Path) -> Option<String> {
 }
 
 /// The time of the last change of a file, as RFC 3339 in UTC. A file that
-/// is not there gives null.
+/// is not there gives null. Each other error prints one line and gives null.
 fn changed_at(path: &Path) -> Value {
-    let time = fs::metadata(path).and_then(|m| m.modified()).ok();
-    let text = time.and_then(|t| OffsetDateTime::from(t).format(&Rfc3339).ok());
-    text.map_or(Value::Null, Value::from)
+    let time = match fs::metadata(path).and_then(|m| m.modified()) {
+        Ok(time) => time,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Value::Null,
+        Err(e) => {
+            eprintln!("cannot read the change time of {}: {e}", path.display());
+            return Value::Null;
+        }
+    };
+    match OffsetDateTime::from(time).format(&Rfc3339) {
+        Ok(text) => Value::from(text),
+        Err(e) => {
+            eprintln!("cannot format the change time of {}: {e}", path.display());
+            Value::Null
+        }
+    }
 }
 
 /// Tells if a run with this status can lose its copies.

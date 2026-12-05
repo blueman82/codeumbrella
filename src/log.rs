@@ -71,8 +71,8 @@ pub const EVENTS: &str = "events.jsonl";
 /// Adds one event line to `events.jsonl` in the run folder `dir`. The line
 /// has `seq`, `time`, `event` and each field of the object `fields`.
 ///
-/// An event is data, not a wall: a read or a write error prints one line
-/// to stderr, and the caller goes on.
+/// An event is data, not a wall. A read or a write error prints one line
+/// to stderr. Then the caller goes on.
 pub fn event(dir: &Path, event: &str, fields: Value) {
     let path = dir.join(EVENTS);
     if let Err(e) = add_event(&path, event, fields) {
