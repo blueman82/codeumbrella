@@ -1,6 +1,7 @@
-//! Tests: a spec point that no worker can do goes to the plan after one
-//! bad repair. The builder gives the line `Person only:`. The tests use a
-//! simulated worker, and each command step does nothing.
+//! Tests: a bad repair goes to the plan after one try. The summary of the
+//! repair, with its line `Person only:`, gets to the planner. These tests
+//! do not test the move of a point to the person. They use a simulated
+//! worker, and each command step does nothing.
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Worker};
@@ -162,9 +163,9 @@ fn from_first(all: &[String], first: &str, count: usize) -> Vec<String> {
     all.iter().skip(at).take(count).cloned().collect()
 }
 
-/// This test is good before the code. The step `repair` uses one try on
-/// a point for the person. The planner gets the line `Person only:`, and
-/// the person gets the tests question.
+/// This test is good before the code. A bad repair goes to the plan after
+/// one try. The planner gets the full summary of the repair, and the
+/// person gets the tests question.
 #[test]
 fn a_person_only_repair_goes_to_the_plan_after_one_try() {
     let dir = project();
@@ -189,10 +190,10 @@ fn a_person_only_repair_goes_to_the_plan_after_one_try() {
     assert!(got[1].contains("I repaired point 2"), "{}", got[1]);
 }
 
-/// This test is good before the code. After a yes to the moved point, the
-/// run builds again. It gets to the PR question with no second repair.
+/// This test is good before the code. After a yes to the new plan, the run
+/// builds again. It gets to the PR question with no second repair.
 #[test]
-fn a_yes_after_the_moved_point_goes_to_the_pr_question() {
+fn a_yes_after_the_new_plan_goes_to_the_pr_question() {
     let dir = project();
     let graph = sheet();
     let mut run = start(&dir, &graph);
