@@ -231,7 +231,12 @@ impl Lock {
 impl Drop for Lock {
     fn drop(&mut self) {
         // A file that is not there is no problem. The lock goes last.
-        let _ = fs::remove_file(self.0.with_file_name(ALIVE));
+        let alive = self.0.with_file_name(ALIVE);
+        if let Err(e) = fs::remove_file(&alive)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("cannot remove the file {}: {e}", alive.display());
+        }
         let _ = fs::remove_file(&self.0);
     }
 }
@@ -241,8 +246,8 @@ impl Drop for Lock {
 /// A drop ends the thread at once. The file stays: `Lock` removes it.
 #[derive(Debug)]
 pub struct Heartbeat {
-    /// A send on this channel ends the thread.
-    stop: Sender<()>,
+    /// A drop of this sender ends the thread.
+    stop: Option<Sender<()>>,
     /// The thread, for the wait at the end.
     thread: Option<JoinHandle<()>>,
 }
@@ -254,19 +259,26 @@ impl Heartbeat {
         let path = dir.join(ALIVE);
         let (stop, ended) = mpsc::channel::<()>();
         let thread = thread::spawn(move || {
+            let mut told = false;
             loop {
                 let since = SystemTime::now().duration_since(UNIX_EPOCH);
                 let seconds = since.unwrap_or_default().as_secs_f64();
                 // A write error does not stop the command: the file is data only.
                 // The heartbeat makes no folder, so a removed run stays removed.
-                let _ = fs::write(&path, seconds.to_string());
+                // It prints the first error only, so stderr gets one line.
+                if let Err(e) = fs::write(&path, seconds.to_string())
+                    && !told
+                {
+                    eprintln!("cannot write the heartbeat into {}: {e}", path.display());
+                    told = true;
+                }
                 if ended.recv_timeout(every) != Err(RecvTimeoutError::Timeout) {
                     return;
                 }
             }
         });
         Self {
-            stop,
+            stop: Some(stop),
             thread: Some(thread),
         }
     }
@@ -274,11 +286,12 @@ impl Heartbeat {
 
 impl Drop for Heartbeat {
     fn drop(&mut self) {
-        // A thread that ended already cannot get the message. That is no problem.
-        let _ = self.stop.send(());
-        if let Some(thread) = self.thread.take() {
-            // The thread cannot panic. If it did, there is nothing to repair.
-            let _ = thread.join();
+        // Without its sender, the channel of the thread is closed. The thread ends.
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            eprintln!("the heartbeat thread of the file {ALIVE} ended with a panic");
         }
     }
 }
