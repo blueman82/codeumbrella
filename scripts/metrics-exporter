@@ -19,6 +19,7 @@ import calendar
 import hashlib
 import http.server
 import json
+import math
 import os
 import re
 import shutil
@@ -265,7 +266,9 @@ def kill_class(last_alive: float | None, repaired: float | None,
         return "unknown"
     if boot is not None and last_alive < boot <= repaired:
         return "reboot"
-    found = [(t, c) for t, c in exits if c != 0 and last_alive <= t <= repaired]
+    # An exit line has full seconds, so cut the fraction of `last_alive`.
+    start = math.floor(last_alive)
+    found = [(t, c) for t, c in exits if c != 0 and start <= t <= repaired]
     if not found:
         return "unknown"
     _, code = max(found)
@@ -356,7 +359,7 @@ def read_lines(path: str, counter: Counter) -> list[tuple[int, dict]]:
             continue
         try:
             value = json.loads(line)
-        except ValueError:
+        except Exception:  # noqa: BLE001 - D86: each error is a bad line.
             value = None
         if isinstance(value, dict):
             found.append((n, value))
@@ -372,7 +375,7 @@ def read_object(path: str, counter: Counter) -> dict:
         return {}
     try:
         value = json.loads(text)
-    except ValueError:
+    except Exception:  # noqa: BLE001 - D86: each error is a bad line.
         value = None
     if not isinstance(value, dict):
         counter.bad += 1
@@ -546,8 +549,16 @@ def read_runs(project: str, counter: Counter) -> list[Run]:
         names = sorted(os.listdir(folder))
     except OSError:
         return []
-    return [Run(os.path.join(folder, n), counter) for n in names
-            if n.startswith("run-") and is_dir(os.path.join(folder, n))]
+    runs = []
+    for name in names:
+        path = os.path.join(folder, name)
+        if not (name.startswith("run-") and is_dir(path)):
+            continue
+        try:
+            runs.append(Run(path, counter))
+        except Exception:  # noqa: BLE001 - D87: each error is a bad line.
+            counter.bad += 1
+    return runs
 
 
 def run_row(project: str, run: Run, hidden: bool) -> dict:
@@ -791,24 +802,45 @@ def save_project(con: sqlite3.Connection, key: str, hidden: bool,
 
 
 def save_runs(con: sqlite3.Connection, key: str, runs: list[Run],
-              hidden: bool, clock: dict) -> list[dict]:
-    """Write the rows of each run of a project. Give the rows of `stops`."""
+              hidden: bool, clock: dict,
+              counter: Counter) -> tuple[list[Run], list[dict]]:
+    """Write the rows of each run of a project.
+
+    An error in the work of one run counts as a bad line. That run keeps
+    the rows of an earlier pass and has no part in the metrics.
+
+    Returns:
+        The runs with no error, and their rows of `stops`.
+    """
     kills: dict = {"project": key}
+    good = []
     stops = []
     for run in runs:
-        run_stops = stop_rows(key, run, runs, kills)
+        try:
+            run_stops = save_run(con, key, run, runs, hidden, clock, kills)
+        except Exception:  # noqa: BLE001 - D87: each error is a bad line.
+            counter.bad += 1
+            continue
+        good.append(run)
         stops += run_stops
-        with con:
-            for table in RUN_TABLES:
-                con.execute(f"DELETE FROM {table} WHERE project = ? "
-                            "AND run_id = ?", (key, run.id))
-            insert(con, "runs", [run_row(key, run, hidden)])
-            insert(con, "steps", step_rows(key, run))
-            insert(con, "events", event_rows(key, run))
-            insert(con, "inspector", inspector_rows(key, run))
-            insert(con, "waits", wait_rows(key, run, clock))
-            insert(con, "stops", run_stops)
-    return stops
+    return good, stops
+
+
+def save_run(con: sqlite3.Connection, key: str, run: Run, runs: list[Run],
+             hidden: bool, clock: dict, kills: dict) -> list[dict]:
+    """Write the rows of one run in one transaction. Give its stops."""
+    run_stops = stop_rows(key, run, runs, kills)
+    with con:
+        for table in RUN_TABLES:
+            con.execute(f"DELETE FROM {table} WHERE project = ? "
+                        "AND run_id = ?", (key, run.id))
+        insert(con, "runs", [run_row(key, run, hidden)])
+        insert(con, "steps", step_rows(key, run))
+        insert(con, "events", event_rows(key, run))
+        insert(con, "inspector", inspector_rows(key, run))
+        insert(con, "waits", wait_rows(key, run, clock))
+        insert(con, "stops", run_stops)
+    return run_stops
 
 
 # ---------------------------------------------------------------------------
@@ -883,19 +915,23 @@ class Pass:
                          f"{line['wall']}"))
 
     def running(self, label: str, run: Run, now: float) -> float:
-        """Give the idle seconds of a Running run, and add its notices."""
+        """Give the idle seconds of a Running run, and add its notices.
+
+        The idle time comes from the work time (D73, D93), not `alive`.
+        """
         alive = mtime(os.path.join(run.folder, "alive"))
-        work = newest_work(run)
         if alive is not None and now - alive > DEAD_SECONDS:
             self.notices.append((f"dead:{label}:{run.id}",
                                  f"{label} {run.id}: the run is dead"))
         since = parse_time(text_of(run.state, "since"))
-        busy = work + ([since] if since is not None else [])
-        if busy and now - max(busy) > HUNG_SECONDS:
+        busy = newest_work(run) + ([since] if since is not None else [])
+        if not busy:
+            return 0.0
+        idle = now - max(busy)
+        if idle > HUNG_SECONDS:
             self.notices.append((f"hung:{label}:{run.id}",
                                  f"{label} {run.id}: the run is hung"))
-        seen = work + ([alive] if alive is not None else [])
-        return now - max(seen) if seen else 0.0
+        return idle
 
     def text(self, free: int, offset: float, now: float) -> str:
         """Give the metrics in the Prometheus text format."""
@@ -952,8 +988,8 @@ def one_pass(con: sqlite3.Connection, args: argparse.Namespace,
         if not present:
             found.missing += 1
             continue
-        runs = read_runs(key, counter)
-        stops = save_runs(con, key, runs, hidden, clock)
+        runs, stops = save_runs(con, key, read_runs(key, counter), hidden,
+                                clock, counter)
         found.project(key, names[key], runs, stops, now)
     free = shutil.disk_usage(os.path.dirname(os.path.abspath(args.db))).free
     if free < args.min_free_gb * GB:
@@ -1034,21 +1070,30 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--print-metrics", action="store_true")
     args = parser.parse_args(argv)
     con = open_db(args.db)
-    text, last = one_pass(con, args, None)
-    if args.print_metrics:
-        sys.stdout.write(text)
+    page = Page()
+    last = None
+    try:
+        text, last = one_pass(con, args, last)
+    except Exception as err:  # noqa: BLE001 - D90: the exporter goes on.
+        print(f"metrics-exporter: pass in {args.db}: {err!r}",
+              file=sys.stderr)
+        if args.once:
+            con.close()
+            return 1
+    else:
+        page.set(text)
+        if args.print_metrics:
+            sys.stdout.write(text)
     if args.once:
         con.close()
         return 0
-    page = Page()
-    page.set(text)
     serve(page, args.port)
     while True:
         time.sleep(TICK_SECONDS)
         try:
             text, last = one_pass(con, args, last)
-        except (OSError, sqlite3.Error) as err:
-            print(f"metrics-exporter: pass in {args.db}: {err}",
+        except Exception as err:  # noqa: BLE001 - D90: the exporter goes on.
+            print(f"metrics-exporter: pass in {args.db}: {err!r}",
                   file=sys.stderr)
             continue
         page.set(text)
