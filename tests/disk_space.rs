@@ -23,9 +23,10 @@ const MARK: &str = "codeumbrella-run";
 const PLENTY: u64 = 900_000_000;
 
 /// The files of a run folder that stay.
-const RECORD: [&str; 5] = [
+const RECORD: [&str; 6] = [
     "state.json",
     "log.jsonl",
+    "events.jsonl",
     "papers/spec/spec.md",
     "new-work.bundle",
     "plan.1.trace.jsonl",

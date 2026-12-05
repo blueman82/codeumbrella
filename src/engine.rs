@@ -4,11 +4,13 @@ use crate::graph::{Graph, Kind, Step, Tool};
 use crate::log;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::{
-    fmt::Write as _, fs, path::Path, path::PathBuf, process::Command, thread, time::Instant,
-};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{fmt::Write as _, fs, path::Path, path::PathBuf, process::Command, thread};
 
 /// The stop note for a worker folder that is empty or not there.
 const EMPTY: &str = "the work folder is empty or not there. The sheet is from before version 0.1.2. Run `codeumbrella init --update` and start a new run";
@@ -24,6 +26,9 @@ const PERSON: &str = "For the person:";
 
 /// The stop note for a paper that changed. `status` looks for this text.
 pub const CHANGED: &str = "not as its writer left it";
+
+/// The name of the heartbeat file in the run folder.
+pub const ALIVE: &str = "alive";
 
 /// The first line of a task has this many characters in a question note.
 const TASK_CHARS: usize = 80;
@@ -225,7 +230,69 @@ impl Lock {
 
 impl Drop for Lock {
     fn drop(&mut self) {
+        // A file that is not there is no problem. The lock goes last.
+        let alive = self.0.with_file_name(ALIVE);
+        if let Err(e) = fs::remove_file(&alive)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("cannot remove the file {}: {e}", alive.display());
+        }
         let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// The heartbeat of a command. A thread writes the Unix time into the file
+/// `alive` of a run folder. It writes at the start and after each interval.
+/// A drop ends the thread at once. The file stays: `Lock` removes it.
+#[derive(Debug)]
+pub struct Heartbeat {
+    /// A drop of this sender ends the thread.
+    stop: Option<Sender<()>>,
+    /// The thread, for the wait at the end.
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Heartbeat {
+    /// Starts the heartbeat for the run folder `dir`, with a write each `every`.
+    #[must_use]
+    pub fn start(dir: &Path, every: Duration) -> Self {
+        let path = dir.join(ALIVE);
+        let (stop, ended) = mpsc::channel::<()>();
+        let thread = thread::spawn(move || {
+            let mut told = false;
+            loop {
+                let since = SystemTime::now().duration_since(UNIX_EPOCH);
+                let seconds = since.unwrap_or_default().as_secs_f64();
+                // A write error does not stop the command: the file is data only.
+                // The heartbeat makes no folder, so a removed run stays removed.
+                // It prints the first error only, so stderr gets one line.
+                if let Err(e) = fs::write(&path, seconds.to_string())
+                    && !told
+                {
+                    eprintln!("cannot write the heartbeat into {}: {e}", path.display());
+                    told = true;
+                }
+                if ended.recv_timeout(every) != Err(RecvTimeoutError::Timeout) {
+                    return;
+                }
+            }
+        });
+        Self {
+            stop: Some(stop),
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Heartbeat {
+    fn drop(&mut self) {
+        // Without its sender, the channel of the thread is closed. The thread ends.
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            eprintln!("the heartbeat thread of the file {ALIVE} ended with a panic");
+        }
     }
 }
 
@@ -304,7 +371,10 @@ impl Run {
         }
         let summary = format!("The person said {}. {text}", if ok { "yes" } else { "no" });
         self.state.answer = Some(Outcome { ok, summary });
-        self.save()
+        self.save()?;
+        let step = self.state.at.as_deref().unwrap_or_default();
+        log::event(&self.dir, "answered", json!({"step": step, "ok": ok}));
+        Ok(())
     }
 
     /// Does steps until the run ends, stops, or waits for the person.
@@ -346,7 +416,10 @@ impl Run {
                     let note = format!("Step {name} gave a bad result: {}", outcome.summary);
                     if step.kind == Kind::Person {
                         // A no of the person is not a problem for the inspector.
-                        return self.halt(Status::Stopped, note);
+                        self.halt(Status::Stopped, note)?;
+                        let why = json!({"step": name, "why": "person_no"});
+                        log::event(&self.dir, "stopped", why);
+                        return Ok(());
                     }
                     note
                 }
@@ -362,7 +435,9 @@ impl Run {
                 return Ok(());
             }
         }
-        self.halt(Status::Done, "All steps are complete.".to_owned())
+        self.halt(Status::Done, "All steps are complete.".to_owned())?;
+        log::event(&self.dir, "done", json!({}));
+        Ok(())
     }
 
     /// Gives a stop of the step `name` to the inspector of the sheet, and
@@ -377,8 +452,7 @@ impl Run {
         worker: &dyn Worker,
     ) -> Result<bool> {
         let Some(sheet) = &graph.inspector else {
-            self.halt(Status::Stopped, note)?;
-            return Ok(false);
+            return self.stop_for_problem(name, note);
         };
         let before = Outcome {
             ok: false,
@@ -454,10 +528,22 @@ impl Run {
             // As `resume`: the stopped step gets new tries.
             self.state.starts = self.state.starts.saturating_add(1);
             self.state.tries.remove(name);
+            let why = json!({"step": name, "why": "problem"});
+            log::event(&self.dir, "stopped", why);
+            let by = json!({"step": name, "by": "inspector"});
+            log::event(&self.dir, "resumed", by);
             return Ok(true);
         }
         self.state.inspector = line;
+        self.stop_for_problem(name, note)
+    }
+
+    /// Stops the run at the step `name` for a problem, with the stop note
+    /// `note`. It gives `false`: the run does not go on.
+    fn stop_for_problem(&mut self, name: &str, note: String) -> Result<bool> {
         self.halt(Status::Stopped, note)?;
+        let why = json!({"step": name, "why": "problem"});
+        log::event(&self.dir, "stopped", why);
         Ok(false)
     }
 
@@ -498,6 +584,7 @@ impl Run {
                 if !step.skip_if.is_empty() {
                     let skip = self.commands(&step.skip_if, &graph.ste)?;
                     if skip.ok {
+                        log::event(&self.dir, "skipped", json!({"step": name}));
                         return Ok(Did::Result(skip));
                     }
                 }
@@ -508,6 +595,7 @@ impl Run {
                     "{head}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
                 );
                 self.halt(Status::Waiting, note)?;
+                log::event(&self.dir, "asked", json!({"step": name}));
             }
             // A yes of the person gives the named steps and the inspector new tries.
             if answer.as_ref().is_some_and(|a| a.ok) {
