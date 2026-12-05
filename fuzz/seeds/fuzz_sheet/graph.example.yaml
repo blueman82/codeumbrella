@@ -146,7 +146,7 @@ steps:
   # bad result only with a cause that a person can act on.
   attack_plan:
     role: attacker
-    reads: [spec, tests]
+    reads: [spec, tests, pr]
     on_bad: correct_plan
     next: ste_check_plan
 
@@ -158,7 +158,7 @@ steps:
 
   attack_plan_2:
     role: attacker
-    reads: [spec, tests]
+    reads: [spec, tests, pr]
     on_bad: correct_plan_2
     next: ste_check_plan
 
@@ -170,7 +170,7 @@ steps:
 
   attack_plan_3:
     role: attacker
-    reads: [spec, tests]
+    reads: [spec, tests, pr]
     on_bad: correct_plan_3
     next: ste_check_plan
 
