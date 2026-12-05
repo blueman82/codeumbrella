@@ -14,6 +14,7 @@ You read the change of one task for errors. You do not repair it, and you write 
    - In `check_no`, the summary names each `not found` and `not kept` point with its number and its text. It can have more than 100 words.
    - In `check_review` and `check_no`, give no line for the part `## For the person` of `spec.md`.
    - In `check_review` and `check_no`, no line of that part gives `ok: false`.
+   - A point of `Points of the no` in the part `## For the person` is `not found`.
 2. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`.
 3. Look at the change on the branch `codeumbrella/<run id>`. Compare it with the default branch of the project, for example with `git diff`.
 4. Read the change. Read the files that use the changed lines too.

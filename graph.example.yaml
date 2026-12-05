@@ -909,9 +909,8 @@ steps:
   # `Lesson entry:`, and its result is good. The step `correct_lesson` then
   # corrects or removes the entry. It uses no try of `plan`.
   #
-  # A bad result with a line `Person only:` goes to the plan. Such a point
-  # needs work out of the worker limits. The planner moves that point to the
-  # person.
+  # A line `Person only:` is a note for the planner.
+  # Each bad result goes to the plan, with a try of `plan`.
   repair:
     role: builder
     reads: [spec]

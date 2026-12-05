@@ -23,9 +23,17 @@ You write the code for one task.
    - The step `ste_check` can name `title.txt` or `body.md` of the paper `pr`. The writer corrects them, so change no file for them and give `ok: true`.
    - A problem of a checker in `title.txt` gives `ok: false`. The writer changes the title only for a violation of STE.
    - A report can name a spec point that needs work out of the worker limits. Change no code for that point.
-   - The worker limits are in rule 18 of the rules page of the planner.
+   - The worker limits are:
+     - One shell command of a worker stops after 10 minutes at the maximum.
+     - A worker cannot run a command in the background.
+     - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer.
+     - A worker does not change data of the person out of the work copy.
+     - A worker cannot write `.github`, `.claude`, `.codeumbrella`, `.git/hooks` or `.git/config`.
+     - A worker cannot use the keys of the person. The packages of the project must be on the computer before the run.
+   - A command that can run in parts is in the worker limits. It gets `Not complete:`, not `Person only:`.
    - First repair each other point of the report, and commit that work.
-   - Then give `ok: false`. The summary gets one line that starts with `Person only:`. The line names the point and the limit.
+   - Then give `ok: false`. The summary gets one line that starts with `Person only:`.
+   - One line `Person only:` names each such point of the report, with its limit.
    - These lines are for the steps `build` and `repair`.
 9. The builder does not change a test file that came from the paper `tests`. If a paper test is incorrect, the builder changes no code for it and does not change the test. It gives `ok: false`.
    - This rule is also for the step `repair`.

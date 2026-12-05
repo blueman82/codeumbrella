@@ -56,7 +56,14 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Before you give your result, remove only that scratch folder. Give `rm -r` the full path that `mktemp` printed. Do not remove `$TMPDIR` itself. Codex refuses `rm -rf`.
 6. Give `ok: false` only for a problem that can make the work go bad or not safe. Give each problem with its file. Tell what the planner must change.
    - The work of a numbered point can be out of the worker limits. That point is a problem.
-   - Give that point and its limit. The worker limits are in rule 18 of the rules page of the planner.
+   - Give that point and its limit.
+   - The worker limits are:
+     - One shell command of a worker stops after 10 minutes at the maximum.
+     - A worker cannot run a command in the background.
+     - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer.
+     - A worker does not change data of the person out of the work copy.
+     - A worker cannot write `.github`, `.claude`, `.codeumbrella`, `.git/hooks` or `.git/config`.
+     - A worker cannot use the keys of the person. The packages of the project must be on the computer before the run.
    - Work in the part `## For the person` of `spec.md` needs no paper test.
 7. Put small points in the summary of a good result.
 8. The result of the step before can be a correction of the planner after an attack. Then look first if each earlier problem is gone.
