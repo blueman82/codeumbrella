@@ -20,7 +20,7 @@ const MORE: [&str; 7] = [
     "Put no such change into a numbered point, into `Points of the no` or into a paper test.",
     "Write that work into a part `## For the person`, after part 5 of `body.md`.",
     "Each line of that part starts with `- `, names one file and tells its change.",
-    "No checker counts that part.",
+    "Only the attacker counts that part, for rule 12.",
     "With no such work, write no such part.",
     "A task with only such work gets `ok: false`, and the summary names that work.",
 ];
