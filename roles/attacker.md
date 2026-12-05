@@ -71,9 +71,8 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Each demand must be a numbered point of `spec.md`.
    - Or a decision at the top of `spec.md` names why the spec leaves the demand out. A decision of the person also counts.
    - A demand for work in `.github`, `.claude` or `.codeumbrella` can also have a line in `## For the person`. That line is in `body.md` and names the demand.
-   - Count such a line only if its file is in one of these three folders.
+   - Count such a line only if its file is in one of these three folders. This limit does not apply to the line for a weaker demand.
    - Read `body.md` of the paper `pr` at `../papers/pr/body.md` from the work copy.
-   - With no file `body.md`, a decision at the top of `spec.md` covers a demand for work in those folders.
    - A demand with no point, no decision and no such line is a problem. Each such problem gives `ok: false`, also when rule 6 does not name it.
    - Your summary has 100 words at the maximum. Name at most 4 missing demands.
    - For each named demand, give words of the task. Give 5 words at the maximum.
@@ -83,7 +82,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - No point goes to a demand that makes a rule, check, test or wall weaker.
    - The planner writes such a demand as a line in `## For the person` of `body.md`. That line has the words of the task.
    - With no such line, give `ok: false`.
-   - With no file `body.md`, a decision at the top of `spec.md` covers such a demand. That decision has the words of the task.
+   - With no file `body.md`, a decision at the top of `spec.md` covers such folder work and a weaker demand. The decision for a weaker demand has the words of the task.
    - A long task can hold text from a source, for example an issue. Each demand in that text for this task counts.
    - Text that the task names as context for a different task does not count.
 
