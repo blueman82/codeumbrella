@@ -1,0 +1,1066 @@
+#!/usr/bin/env -S python3 -I
+"""Read the run folders of all projects into SQLite, and serve `/metrics`.
+
+The exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and
+`events.jsonl` of each run. It writes the database and gives the metrics
+in the Prometheus text format. It writes no file in a project folder.
+
+Usage:
+    metrics-exporter scan <folder>
+    metrics-exporter [--once] [--print-metrics] [--no-notify] [--db PATH]
+                     [--port N] [--project PATH]... [--hide-text NAME]...
+                     [--min-free-gb N]
+"""
+
+from __future__ import annotations
+
+import argparse
+import calendar
+import hashlib
+import http.server
+import json
+import os
+import re
+import shutil
+import sqlite3
+import stat
+import subprocess
+import sys
+import threading
+import time
+
+PORT = 9477
+HOST = "127.0.0.1"
+TICK_SECONDS = 15
+# A change of the clock offset above this is a clock step.
+STEP_LIMIT = 1.0
+# A gap between two samples above this means that the exporter was off.
+MAX_GAP = 60.0
+YEAR_SECONDS = 365 * 86400
+TASK_BYTES = 65536
+TEXT_CHARS = 1000
+# The defaults of the factory: `--min-free-gb` and the step time limit.
+MIN_FREE_GB = 10.0
+GB = 1_000_000_000
+DEAD_SECONDS = 60
+HUNG_SECONDS = (30 + 10) * 60
+WALLS = ("max_starts", "max_dollars")
+PERSON_ANSWER = "The person said "
+ENDINGS = ("resumed", "requeued", "closed")
+EXIT_CLASSES = {137: "sigkill", 143: "sigterm"}
+WHY_CLASSES = {"problem": "error", "person_stop": "person_stop",
+               "person_no": "person_stop"}
+NOTICE_SCRIPT = [
+    "-e", "on run argv",
+    "-e", 'display notification (item 1 of argv) with title "codeumbrella"',
+    "-e", "end run",
+]
+NOTICE_TIMEOUT = 10
+SYSCTL_TIMEOUT = 5
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects(path TEXT PRIMARY KEY, name TEXT,
+  hide_text INTEGER, present INTEGER, last_seen TEXT);
+CREATE TABLE IF NOT EXISTS runs(project TEXT, run_id TEXT, started TEXT,
+  status TEXT, tool TEXT, step TEXT, title TEXT, task TEXT,
+  task_chars INTEGER, task_lines INTEGER, task_sha256 TEXT,
+  has_files INTEGER, has_test_cmd INTEGER, dollars REAL, tokens_in INTEGER,
+  tokens_out INTEGER, worker_seconds REAL, workers INTEGER, no_cost INTEGER,
+  starts INTEGER, PRIMARY KEY (project, run_id));
+CREATE TABLE IF NOT EXISTS steps(project TEXT, run_id TEXT, line INTEGER,
+  time TEXT, step TEXT, ok INTEGER, seconds REAL, worker_seconds REAL,
+  dollars REAL, turns INTEGER, model TEXT, tokens_in INTEGER,
+  tokens_out INTEGER, summary TEXT, PRIMARY KEY (project, run_id, line));
+CREATE TABLE IF NOT EXISTS events(project TEXT, run_id TEXT, seq INTEGER,
+  time TEXT, event TEXT, step TEXT, why TEXT, "by" TEXT, ok INTEGER,
+  last_save TEXT, last_alive TEXT, queue_file TEXT, estimated INTEGER,
+  PRIMARY KEY (project, run_id, seq));
+CREATE TABLE IF NOT EXISTS inspector(project TEXT, run_id TEXT, n INTEGER,
+  time TEXT, step TEXT, result TEXT, cause TEXT, proof TEXT, line TEXT,
+  wall TEXT, seconds REAL, dollars REAL, starts INTEGER,
+  PRIMARY KEY (project, run_id, n));
+CREATE TABLE IF NOT EXISTS waits(project TEXT, run_id TEXT, step TEXT,
+  asked TEXT, answered TEXT, seconds_raw REAL, seconds REAL,
+  estimated INTEGER, clock_suspect INTEGER,
+  PRIMARY KEY (project, run_id, step, asked));
+CREATE TABLE IF NOT EXISTS stops(project TEXT, run_id TEXT, step TEXT,
+  stopped TEXT, why TEXT, ended TEXT, how TEXT, "by" TEXT, cause_class TEXT,
+  loss_seconds REAL, PRIMARY KEY (project, run_id, stopped));
+CREATE TABLE IF NOT EXISTS clock_steps(time TEXT PRIMARY KEY, seconds REAL);
+CREATE TABLE IF NOT EXISTS sleep_samples(time TEXT PRIMARY KEY,
+  slept_seconds REAL);
+CREATE TABLE IF NOT EXISTS notices(key TEXT PRIMARY KEY, time TEXT);
+"""
+
+# The tables with rows of one run. A pass writes them again.
+RUN_TABLES = ("steps", "events", "inspector", "waits", "stops")
+
+TIME_RE = re.compile(
+    r"(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?"
+    r"([Zz]|[+-]\d{2}:\d{2})"
+)
+RUN_ID_RE = re.compile(r"run-(\d+)-")
+EXIT_RE = re.compile(r"exit (\d+) (\S+)")
+BOOT_RE = re.compile(r"sec = (\d+)")
+
+HELP = {
+    "codeumbrella_runs": "Runs of each project by status.",
+    "codeumbrella_open_stops": "Stops that no command ended.",
+    "codeumbrella_oldest_open_stop_seconds": "Age of the oldest open stop.",
+    "codeumbrella_questions_waiting": "Runs that wait for the person.",
+    "codeumbrella_run_idle_seconds": "Largest idle time of a Running run.",
+    "codeumbrella_queue_depth": "Tasks in the queue.",
+    "codeumbrella_disk_free_bytes": "Free bytes of the disk of the database.",
+    "codeumbrella_projects_registered": "Projects in the list.",
+    "codeumbrella_projects_missing": "Projects whose folder is gone.",
+    "codeumbrella_clock_offset_seconds": "Wall clock minus the steady clock.",
+    "codeumbrella_bad_lines_total": "Bad JSON lines in the last pass.",
+    "codeumbrella_last_pass_timestamp_seconds": "End time of the last pass.",
+}
+
+
+# ---------------------------------------------------------------------------
+# Times
+
+
+def parse_time(text: object) -> float | None:
+    """Give the Unix seconds of an RFC 3339 time, or None for a bad value."""
+    if not isinstance(text, str):
+        return None
+    match = TIME_RE.fullmatch(text)
+    if match is None:
+        return None
+    year, month, day, hour, minute, second, frac, zone = match.groups()
+    try:
+        secs = calendar.timegm((int(year), int(month), int(day), int(hour),
+                                int(minute), int(second), 0, 0, 0))
+    except ValueError:
+        return None
+    if frac:
+        secs += int(frac) / 10 ** len(frac)
+    if zone not in ("Z", "z"):
+        sign = 1 if zone[0] == "+" else -1
+        secs -= sign * (int(zone[1:3]) * 3600 + int(zone[4:6]) * 60)
+    return secs
+
+
+def format_time(secs: float) -> str:
+    """Give the UTC text `YYYY-MM-DDTHH:MM:SSZ` of Unix seconds."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(secs))
+
+
+# ---------------------------------------------------------------------------
+# The clock
+
+
+def clock_step(before: float | None, after: float) -> float | None:
+    """Give `after - before` if it changed by more than 1 second, else None."""
+    if before is None:
+        return None
+    change = after - before
+    return change if abs(change) > STEP_LIMIT else None
+
+
+def wait_seconds(asked: float, answered: float,
+                 steps: list[tuple[float, float]]) -> float:
+    """Give the wait from `asked` to `answered`, without the clock steps.
+
+    Args:
+        asked: Unix seconds of the question.
+        answered: Unix seconds of the answer.
+        steps: `(time, seconds)` pairs of the clock steps.
+
+    Returns:
+        `answered - asked` minus each step with a time inside the wait.
+    """
+    inside = sum(s for t, s in steps if asked < t < answered)
+    return answered - asked - inside
+
+
+def read_clocks() -> tuple[float, float | None]:
+    """Give the clock offset and the sleep since boot of this computer.
+
+    On a Mac the offset uses `CLOCK_MONOTONIC`, which counts sleep, and the
+    sleep is `CLOCK_MONOTONIC - CLOCK_UPTIME_RAW`. Elsewhere the offset uses
+    `CLOCK_BOOTTIME` if it is there, and the sleep is None.
+    """
+    mac = sys.platform == "darwin"
+    clock = time.CLOCK_MONOTONIC
+    if not mac:
+        clock = getattr(time, "CLOCK_BOOTTIME", clock)
+    offset = time.time() - time.clock_gettime(clock)
+    slept = None
+    if mac:
+        up = time.clock_gettime(time.CLOCK_UPTIME_RAW)
+        slept = time.clock_gettime(time.CLOCK_MONOTONIC) - up
+    return offset, slept
+
+
+def record_tick(con: sqlite3.Connection, now: float, offset: float,
+                last: float | None, slept: float | None) -> float:
+    """Write one clock sample, and a clock step if the offset jumped.
+
+    Args:
+        con: An open connection to the database.
+        now: Unix seconds of the sample.
+        offset: The clock offset of this sample.
+        last: The offset of the sample before, or None.
+        slept: The sleep since boot, or None.
+
+    Returns:
+        `offset`, for the next call. The function commits.
+    """
+    at = format_time(now)
+    con.execute("INSERT OR REPLACE INTO sleep_samples VALUES (?, ?)",
+                (at, slept))
+    change = clock_step(last, offset)
+    if change is not None:
+        con.execute("INSERT OR REPLACE INTO clock_steps VALUES (?, ?)",
+                    (at, change))
+    con.commit()
+    return offset
+
+
+def exporter_was_on(asked: float, answered: float,
+                    samples: list[tuple[float, float]],
+                    steps: list[tuple[float, float]]) -> bool:
+    """Tell if the samples cover the wait with no gap above 60 seconds.
+
+    Args:
+        asked: Unix seconds of the question.
+        answered: Unix seconds of the answer.
+        samples: `(time, slept)` pairs, sorted by time.
+        steps: `(time, seconds)` pairs of the clock steps.
+    """
+    before = [i for i, (t, _) in enumerate(samples) if t <= asked]
+    after = [i for i, (t, _) in enumerate(samples) if t >= answered]
+    if not before or not after:
+        return False
+    span = samples[before[-1]:after[0] + 1]
+    for (t1, s1), (t2, s2) in zip(span, span[1:]):
+        jumps = sum(s for t, s in steps if t1 < t <= t2)
+        if t2 - t1 - (s2 - s1) - jumps > MAX_GAP:
+            return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Kills
+
+
+def kill_class(last_alive: float | None, repaired: float | None,
+               exits: list[tuple[float, int]], boot: float | None) -> str:
+    """Give the cause class of a kill.
+
+    Args:
+        last_alive: Unix seconds of the last tick of `alive`, or None.
+        repaired: Unix seconds of the repair, or None.
+        exits: `(time, code)` pairs of the exit lines of the chat.
+        boot: Unix seconds of the boot of the computer, or None.
+
+    Returns:
+        `reboot`, `sigkill`, `sigterm`, `error` or `unknown`.
+    """
+    if last_alive is None or repaired is None:
+        return "unknown"
+    if boot is not None and last_alive < boot <= repaired:
+        return "reboot"
+    found = [(t, c) for t, c in exits if c != 0 and last_alive <= t <= repaired]
+    if not found:
+        return "unknown"
+    _, code = max(found)
+    return EXIT_CLASSES.get(code, "error")
+
+
+def boot_time() -> float | None:
+    """Give the boot time from `sysctl` or `/proc/stat`, or None."""
+    try:
+        out = subprocess.run(["sysctl", "-n", "kern.boottime"], check=True,
+                             capture_output=True, text=True,
+                             encoding="utf-8", timeout=SYSCTL_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    else:
+        match = BOOT_RE.search(out.stdout)
+        if match:
+            return float(match.group(1))
+    text = read_plain("/proc/stat") or ""
+    for line in text.splitlines():
+        if line.startswith("btime "):
+            return float(line.split()[1])
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Files
+
+
+def is_dir(path: str) -> bool:
+    """Tell if `path` is a folder and not a symbolic link."""
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def read_plain(path: str) -> str | None:
+    """Give the text of a plain file, or None. It follows no link."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            return None
+        data = file.read()
+    return data.decode("utf-8", errors="replace")
+
+
+def mtime(path: str) -> float | None:
+    """Give the modification time of a plain file, or None."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return None
+    return info.st_mtime if stat.S_ISREG(info.st_mode) else None
+
+
+def plain_files(folder: str) -> list[str]:
+    """Give the names of the plain files in a folder that is not a link."""
+    if not is_dir(folder):
+        return []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    return [n for n in names if mtime(os.path.join(folder, n)) is not None]
+
+
+class Counter:
+    """Count the bad JSON lines of one pass."""
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self.bad = 0
+
+
+def read_lines(path: str, counter: Counter) -> list[tuple[int, dict]]:
+    """Give the JSON objects of a JSONL file with their line numbers.
+
+    An empty line is skipped. A bad line is skipped and counted.
+    """
+    text = read_plain(path)
+    found = []
+    for n, line in enumerate((text or "").split("\n"), start=1):
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line)
+        except ValueError:
+            value = None
+        if isinstance(value, dict):
+            found.append((n, value))
+        else:
+            counter.bad += 1
+    return found
+
+
+def read_object(path: str, counter: Counter) -> dict:
+    """Give the JSON object of a file, or an empty one."""
+    text = read_plain(path)
+    if text is None:
+        return {}
+    try:
+        value = json.loads(text)
+    except ValueError:
+        value = None
+    if not isinstance(value, dict):
+        counter.bad += 1
+        return {}
+    return value
+
+
+def text_of(obj: object, key: str, limit: int | None = None) -> str | None:
+    """Give the text field `key` of `obj`, cut to `limit`, or None."""
+    value = obj.get(key) if isinstance(obj, dict) else None
+    if not isinstance(value, str):
+        return None
+    return value[:limit] if limit is not None else value
+
+
+def number_of(obj: object, key: str) -> float | int | None:
+    """Give the number field `key` of `obj`, or None."""
+    value = obj.get(key) if isinstance(obj, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
+def flag_of(obj: object, key: str) -> int | None:
+    """Give the true or false field `key` of `obj` as 1 or 0, or None."""
+    value = obj.get(key) if isinstance(obj, dict) else None
+    return int(value) if isinstance(value, bool) else None
+
+
+# ---------------------------------------------------------------------------
+# Projects
+
+
+def config_list() -> str:
+    """Give the path of the list of projects of section 7.3."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+        os.path.expanduser("~"), ".config")
+    return os.path.join(base, "codeumbrella", "projects")
+
+
+def default_db() -> str:
+    """Give the default path of the database."""
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(
+        os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "codeumbrella", "metrics.db")
+
+
+def listed_paths() -> list[str]:
+    """Give the lines of the list of projects that are not empty."""
+    text = read_plain(config_list()) or ""
+    return [line for line in text.splitlines() if line.strip()]
+
+
+def scan(folder: str) -> None:
+    """Add each folder right below `folder` with `.codeumbrella/runs`."""
+    top = os.path.realpath(folder)
+    path = config_list()
+    known = listed_paths()
+    added = []
+    for name in sorted(os.listdir(top)):
+        project = os.path.join(top, name)
+        inner = os.path.join(project, ".codeumbrella")
+        dirs = (project, inner, runs_dir(project))
+        if not all(is_dir(d) for d in dirs):
+            continue
+        if project not in known and project not in added:
+            added.append(project)
+    if not added:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as file:
+        text = read_plain(path) or ""
+        if text and not text.endswith("\n"):
+            file.write("\n")
+        for project in added:
+            file.write(project + "\n")
+            print(f"Added: {project}")
+
+
+def runs_dir(project: str) -> str:
+    """Give the runs folder of a project."""
+    return os.path.join(project, ".codeumbrella", "runs")
+
+
+def project_keys(extra: list[str]) -> list[str]:
+    """Give each project once: the canonical path, or the text if gone."""
+    keys = []
+    for text in listed_paths() + extra:
+        key = os.path.realpath(text) if os.path.exists(text) else text
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def labels(keys: list[str]) -> dict[str, str]:
+    """Give the label of each project: its folder name, or parent/name."""
+    names = [os.path.basename(k.rstrip("/")) for k in keys]
+    found = {}
+    for key, name in zip(keys, names):
+        if names.count(name) > 1:
+            parent = os.path.basename(os.path.dirname(key.rstrip("/")))
+            name = f"{parent}/{name}"
+        found[key] = name
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Runs
+
+
+def task_columns(task: str | None, hidden: bool) -> dict:
+    """Give the task columns of a run."""
+    if task is None:
+        return dict.fromkeys(("title", "task", "task_chars", "task_lines",
+                              "task_sha256", "has_files", "has_test_cmd"))
+    lines = task.splitlines()
+    data = task.encode("utf-8", errors="replace")
+    title = next((line for line in lines if line.strip()), None)
+    keep = not hidden and len(data) <= TASK_BYTES
+    return {
+        "title": None if hidden or title is None else title[:TEXT_CHARS],
+        "task": task if keep else None,
+        "task_chars": len(task),
+        "task_lines": len(lines),
+        "task_sha256": hashlib.sha256(data).hexdigest(),
+        "has_files": int(any(x.startswith("Files:") for x in lines)),
+        "has_test_cmd": int(any(x.startswith("Test command:") for x in lines)),
+    }
+
+
+class Run:
+    """The files of one run folder."""
+
+    def __init__(self, folder: str, counter: Counter) -> None:
+        """Read the four files of the run folder."""
+        self.folder = folder
+        self.id = os.path.basename(folder)
+        self.state = read_object(os.path.join(folder, "state.json"), counter)
+        self.log = read_lines(os.path.join(folder, "log.jsonl"), counter)
+        self.events = sorted(
+            read_lines(os.path.join(folder, "events.jsonl"), counter),
+            key=lambda pair: event_seq(pair))
+        self.record = read_lines(os.path.join(folder, "inspector.jsonl"),
+                                 counter)
+        task = text_of(self.state, "task")
+        self.sha = task_columns(task, False)["task_sha256"]
+        started = next((text_of(e, "time") for _, e in self.events
+                        if e.get("event") == "started"), None)
+        if started is None:
+            match = RUN_ID_RE.match(self.id)
+            started = format_time(int(match.group(1))) if match else None
+        self.started = started
+
+    def status(self) -> str | None:
+        """Give the status of the notebook."""
+        return text_of(self.state, "status")
+
+
+def event_seq(pair: tuple[int, dict]) -> int:
+    """Give the `seq` of an event line, or its line number."""
+    seq = number_of(pair[1], "seq")
+    return int(seq) if seq is not None else pair[0]
+
+
+def read_runs(project: str, counter: Counter) -> list[Run]:
+    """Read each run folder of a project. A link is no run."""
+    folder = runs_dir(project)
+    if not is_dir(os.path.dirname(folder)) or not is_dir(folder):
+        return []
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    return [Run(os.path.join(folder, n), counter) for n in names
+            if n.startswith("run-") and is_dir(os.path.join(folder, n))]
+
+
+def run_row(project: str, run: Run, hidden: bool) -> dict:
+    """Give the row of `runs` for a run."""
+    total = run.state.get("total")
+    row = {
+        "project": project, "run_id": run.id, "started": run.started,
+        "status": run.status(), "tool": text_of(run.state, "tool"),
+        "step": text_of(run.state, "at"),
+    }
+    row.update(task_columns(text_of(run.state, "task"), hidden))
+    row.update({
+        "dollars": number_of(total, "dollars"),
+        "tokens_in": number_of(total, "tokens_in"),
+        "tokens_out": number_of(total, "tokens_out"),
+        "worker_seconds": number_of(total, "seconds"),
+        "workers": number_of(total, "workers"),
+        "no_cost": number_of(total, "no_cost"),
+        "starts": number_of(run.state, "starts"),
+    })
+    return row
+
+
+def step_rows(project: str, run: Run) -> list[dict]:
+    """Give the rows of `steps` from the log."""
+    return [{
+        "project": project, "run_id": run.id, "line": n,
+        "time": text_of(line, "time"), "step": text_of(line, "step"),
+        "ok": flag_of(line, "ok"), "seconds": number_of(line, "seconds"),
+        "worker_seconds": number_of(line, "worker_seconds"),
+        "dollars": number_of(line, "dollars"),
+        "turns": number_of(line, "turns"), "model": text_of(line, "model"),
+        "tokens_in": number_of(line, "tokens_in"),
+        "tokens_out": number_of(line, "tokens_out"),
+        "summary": text_of(line, "summary", TEXT_CHARS),
+    } for n, line in run.log]
+
+
+def event_rows(project: str, run: Run) -> list[dict]:
+    """Give the rows of `events`."""
+    return [{
+        "project": project, "run_id": run.id, "seq": event_seq((n, e)),
+        "time": text_of(e, "time"), "event": text_of(e, "event"),
+        "step": text_of(e, "step"), "why": text_of(e, "why"),
+        "by": text_of(e, "by"), "ok": flag_of(e, "ok"),
+        "last_save": text_of(e, "last_save"),
+        "last_alive": text_of(e, "last_alive"),
+        "queue_file": text_of(e, "queue_file"), "estimated": 0,
+    } for n, e in run.events]
+
+
+def inspector_rows(project: str, run: Run) -> list[dict]:
+    """Give the rows of `inspector`."""
+    return [{
+        "project": project, "run_id": run.id, "n": n,
+        "time": text_of(line, "time"), "step": text_of(line, "step"),
+        "result": text_of(line, "result"), "cause": text_of(line, "cause"),
+        "proof": text_of(line, "proof"), "line": text_of(line, "line"),
+        "wall": text_of(line, "wall"), "seconds": number_of(line, "seconds"),
+        "dollars": number_of(line, "dollars"),
+        "starts": number_of(line, "starts"),
+    } for n, line in run.record]
+
+
+def asked_answered(run: Run) -> list[tuple[str | None, str, str | None, int]]:
+    """Give `(step, asked, answered, estimated)` for each wait of a run."""
+    found = []
+    if run.events:
+        open_waits: dict[str | None, int] = {}
+        for _, event in run.events:
+            step = text_of(event, "step")
+            kind = event.get("event")
+            if kind == "asked" and text_of(event, "time") is not None:
+                open_waits[step] = len(found)
+                found.append((step, text_of(event, "time"), None, 0))
+            elif kind == "answered" and step in open_waits:
+                i = open_waits.pop(step)
+                found[i] = found[i][:2] + (text_of(event, "time"), 0)
+        return found
+    for (_, before), (_, line) in zip(run.log, run.log[1:]):
+        summary = text_of(line, "summary") or ""
+        asked = text_of(before, "time")
+        if summary.startswith(PERSON_ANSWER) and asked is not None:
+            found.append((text_of(line, "step"), asked,
+                          text_of(line, "time"), 1))
+    return found
+
+
+def wait_rows(project: str, run: Run, clock: dict) -> list[dict]:
+    """Give the rows of `waits`, with the clock steps taken off."""
+    rows = []
+    for step, asked, answered, estimated in asked_answered(run):
+        start, end = parse_time(asked), parse_time(answered)
+        raw = secs = suspect = None
+        if start is not None and end is not None:
+            raw = end - start
+            secs = wait_seconds(start, end, clock["steps"])
+            off = not exporter_was_on(start, end, clock["samples"],
+                                      clock["steps"])
+            suspect = int(off or secs < 0 or secs > YEAR_SECONDS)
+        rows.append({
+            "project": project, "run_id": run.id, "step": step,
+            "asked": asked, "answered": answered, "seconds_raw": raw,
+            "seconds": secs, "estimated": estimated, "clock_suspect": suspect,
+        })
+    return rows
+
+
+def ending(run: Run, i: int, stopped: float | None,
+           later: list[float]) -> tuple[str | None, str, str | None]:
+    """Give `(ended, how, by)` for the stop at event index `i`.
+
+    Args:
+        run: The run of the stop.
+        i: The index of the `stopped` event in `run.events`.
+        stopped: Unix seconds of the stop, or None.
+        later: Start times of the runs of the same task in the project.
+    """
+    found = None
+    for _, event in run.events[i + 1:]:
+        kind = event.get("event")
+        if kind in ENDINGS:
+            by = "clean" if kind == "closed" else None
+            if kind == "resumed":
+                by = text_of(event, "by")
+            found = (text_of(event, "time"), kind, by)
+            break
+    if stopped is not None:
+        starts = [t for t in later if t > stopped]
+        end = parse_time(found[0]) if found else None
+        if starts and (found is None or end is None or min(starts) < end):
+            return format_time(min(starts)), "superseded", None
+    return found or (None, "open", None)
+
+
+def stop_rows(project: str, run: Run, runs: list[Run], kills: dict) -> list:
+    """Give the rows of `stops` of a run."""
+    later = [parse_time(r.started) for r in runs
+             if r.id != run.id and run.sha is not None and r.sha == run.sha]
+    later = [t for t in later if t is not None]
+    rows = []
+    for i, (_, event) in enumerate(run.events):
+        if event.get("event") != "stopped":
+            continue
+        why = text_of(event, "why")
+        stopped = text_of(event, "time")
+        ended, how, by = ending(run, i, parse_time(stopped), later)
+        cause = WHY_CLASSES.get(why, "unknown")
+        loss = None
+        if why == "kill":
+            cause, loss = kill_cause(run, event, kills)
+        rows.append({
+            "project": project, "run_id": run.id,
+            "step": text_of(event, "step"), "stopped": stopped, "why": why,
+            "ended": ended, "how": how, "by": by, "cause_class": cause,
+            "loss_seconds": loss,
+        })
+    return rows
+
+
+def kill_cause(run: Run, stop: dict, kills: dict) -> tuple[str, float | None]:
+    """Give the class and the lost seconds of a kill stop."""
+    seq = event_seq((0, stop))
+    repaired = next((e for _, e in run.events
+                     if e.get("event") == "repaired"
+                     and abs(event_seq((0, e)) - seq) == 1), None)
+    alive = parse_time(text_of(repaired, "last_alive"))
+    rep = parse_time(text_of(repaired, "time"))
+    # The exit lines and the boot time are read once, at the first kill.
+    if "boot" not in kills:
+        kills["boot"] = boot_time()
+        kills["exits"] = exit_lines(kills["project"])
+    cause = kill_class(alive, rep, kills["exits"], kills["boot"])
+    loss = rep - alive if alive is not None and rep is not None else None
+    return cause, loss
+
+
+def exit_lines(project: str) -> list[tuple[float, int]]:
+    """Give the `exit` lines of the files `.codeumbrella/out-*.txt`."""
+    folder = os.path.join(project, ".codeumbrella")
+    found = []
+    for name in plain_files(folder):
+        if not (name.startswith("out-") and name.endswith(".txt")):
+            continue
+        for line in (read_plain(os.path.join(folder, name)) or "").split("\n"):
+            match = EXIT_RE.fullmatch(line.strip())
+            at = parse_time(match.group(2)) if match else None
+            if at is not None:
+                found.append((at, int(match.group(1))))
+    return found
+
+
+# ---------------------------------------------------------------------------
+# The database
+
+
+def open_db(path: str) -> sqlite3.Connection:
+    """Open the database with mode 600 and the journal mode DELETE."""
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+    os.chmod(path, 0o600)
+    con = sqlite3.connect(path, timeout=30)
+    con.execute("PRAGMA journal_mode=DELETE")
+    con.executescript(SCHEMA)
+    con.commit()
+    return con
+
+
+def insert(con: sqlite3.Connection, table: str, rows: list[dict]) -> None:
+    """Insert or replace rows in a table."""
+    for row in rows:
+        names = ", ".join(f'"{k}"' for k in row)
+        marks = ", ".join("?" for _ in row)
+        sql = f"INSERT OR REPLACE INTO {table} ({names}) VALUES ({marks})"
+        con.execute(sql, list(row.values()))
+
+
+def clock_rows(con: sqlite3.Connection) -> dict:
+    """Give the clock steps and the sleep samples of the database."""
+    steps = [(parse_time(t), s) for t, s in
+             con.execute("SELECT time, seconds FROM clock_steps")]
+    samples = [(parse_time(t), s or 0.0) for t, s in
+               con.execute("SELECT time, slept_seconds FROM sleep_samples")]
+    return {
+        "steps": [(t, s) for t, s in steps if t is not None and s is not None],
+        "samples": sorted((t, s) for t, s in samples if t is not None),
+    }
+
+
+def save_project(con: sqlite3.Connection, key: str, hidden: bool,
+                 present: bool, now: float) -> None:
+    """Write the row of a project. A gone project keeps its `last_seen`."""
+    with con:
+        con.execute(
+            "INSERT INTO projects VALUES (?, ?, ?, ?, ?) ON CONFLICT(path) "
+            "DO UPDATE SET name = excluded.name, "
+            "hide_text = excluded.hide_text, present = excluded.present, "
+            "last_seen = coalesce(excluded.last_seen, projects.last_seen)",
+            (key, os.path.basename(key.rstrip("/")), int(hidden),
+             int(present), format_time(now) if present else None))
+
+
+def save_runs(con: sqlite3.Connection, key: str, runs: list[Run],
+              hidden: bool, clock: dict) -> list[dict]:
+    """Write the rows of each run of a project. Give the rows of `stops`."""
+    kills: dict = {"project": key}
+    stops = []
+    for run in runs:
+        run_stops = stop_rows(key, run, runs, kills)
+        stops += run_stops
+        with con:
+            for table in RUN_TABLES:
+                con.execute(f"DELETE FROM {table} WHERE project = ? "
+                            "AND run_id = ?", (key, run.id))
+            insert(con, "runs", [run_row(key, run, hidden)])
+            insert(con, "steps", step_rows(key, run))
+            insert(con, "events", event_rows(key, run))
+            insert(con, "inspector", inspector_rows(key, run))
+            insert(con, "waits", wait_rows(key, run, clock))
+            insert(con, "stops", run_stops)
+    return stops
+
+
+# ---------------------------------------------------------------------------
+# Metrics and notices
+
+
+def escape(value: str) -> str:
+    """Escape a label value as the Prometheus text format tells."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def newest_work(run: Run) -> list[float]:
+    """Give the times of the last log line and of each `trace` file."""
+    times = []
+    if run.log:
+        last = parse_time(text_of(run.log[-1][1], "time"))
+        if last is not None:
+            times.append(last)
+    try:
+        names = os.listdir(run.folder)
+    except OSError:
+        names = []
+    for name in names:
+        if name.endswith(".trace.jsonl"):
+            at = mtime(os.path.join(run.folder, name))
+            if at is not None:
+                times.append(at)
+    return times
+
+
+class Pass:
+    """The data of one pass for the metrics and the notices."""
+
+    def __init__(self, registered: int) -> None:
+        """Start with no project."""
+        self.registered = registered
+        self.lines: dict[str, list[str]] = {name: [] for name in HELP}
+        self.missing = 0
+        self.oldest: float | None = None
+        self.notices: list[tuple[str, str]] = []
+
+    def add(self, name: str, value: float, **labels: str) -> None:
+        """Add a metric line."""
+        text = ",".join(f'{k}="{escape(v)}"' for k, v in labels.items())
+        head = f"{name}{{{text}}}" if text else name
+        self.lines[name].append(f"{head} {value!r}")
+
+    def project(self, key: str, label: str, runs: list[Run],
+                stops: list[dict], now: float) -> None:
+        """Add the metrics and the notices of a present project."""
+        status = [r.status() for r in runs if r.status() is not None]
+        for name in sorted(set(status)):
+            self.add("codeumbrella_runs", status.count(name), project=label,
+                     status=name)
+        opened = [parse_time(s["stopped"]) for s in stops
+                  if s["how"] == "open"]
+        self.add("codeumbrella_open_stops", len(opened), project=label)
+        for at in opened:
+            if at is not None and (self.oldest is None or at < self.oldest):
+                self.oldest = at
+        self.add("codeumbrella_questions_waiting", status.count("Waiting"),
+                 project=label)
+        idle = 0.0
+        for run in runs:
+            if run.status() == "Running":
+                idle = max(idle, self.running(label, run, now))
+        self.add("codeumbrella_run_idle_seconds", idle, project=label)
+        queue = os.path.join(key, ".codeumbrella", "queue")
+        depth = [n for n in plain_files(queue) if not n.startswith(".")]
+        self.add("codeumbrella_queue_depth", len(depth), project=label)
+        for run in runs:
+            for n, line in run.record:
+                if line.get("wall") in WALLS:
+                    self.notices.append(
+                        (f"wall:{label}:{run.id}:{n}",
+                         f"{label} {run.id}: the inspector reached "
+                         f"{line['wall']}"))
+
+    def running(self, label: str, run: Run, now: float) -> float:
+        """Give the idle seconds of a Running run, and add its notices."""
+        alive = mtime(os.path.join(run.folder, "alive"))
+        work = newest_work(run)
+        if alive is not None and now - alive > DEAD_SECONDS:
+            self.notices.append((f"dead:{label}:{run.id}",
+                                 f"{label} {run.id}: the run is dead"))
+        since = parse_time(text_of(run.state, "since"))
+        busy = work + ([since] if since is not None else [])
+        if busy and now - max(busy) > HUNG_SECONDS:
+            self.notices.append((f"hung:{label}:{run.id}",
+                                 f"{label} {run.id}: the run is hung"))
+        seen = work + ([alive] if alive is not None else [])
+        return now - max(seen) if seen else 0.0
+
+    def text(self, free: int, offset: float, now: float) -> str:
+        """Give the metrics in the Prometheus text format."""
+        oldest = now - self.oldest if self.oldest is not None else 0.0
+        self.add("codeumbrella_oldest_open_stop_seconds", oldest)
+        self.add("codeumbrella_disk_free_bytes", free)
+        self.add("codeumbrella_projects_registered", self.registered)
+        self.add("codeumbrella_projects_missing", self.missing)
+        self.add("codeumbrella_clock_offset_seconds", offset)
+        self.add("codeumbrella_last_pass_timestamp_seconds", now)
+        out = []
+        for name, help_text in HELP.items():
+            out += [f"# HELP {name} {help_text}", f"# TYPE {name} gauge"]
+            out += self.lines[name]
+        return "\n".join(out) + "\n"
+
+
+def send_notices(con: sqlite3.Connection,
+                 notices: list[tuple[str, str]], now: float) -> None:
+    """Send each notice with a new key, and keep its key."""
+    tool = shutil.which("osascript")
+    if tool is None:
+        return
+    for key, text in notices:
+        if con.execute("SELECT 1 FROM notices WHERE key = ?",
+                       (key,)).fetchone():
+            continue
+        try:
+            subprocess.run([tool, *NOTICE_SCRIPT, text], check=True,
+                           capture_output=True, timeout=NOTICE_TIMEOUT)
+        except (OSError, subprocess.SubprocessError) as err:
+            print(f"metrics-exporter: notice {key}: {err}", file=sys.stderr)
+            continue
+        with con:
+            con.execute("INSERT OR REPLACE INTO notices VALUES (?, ?)",
+                        (key, format_time(now)))
+
+
+def one_pass(con: sqlite3.Connection, args: argparse.Namespace,
+             last: float | None) -> tuple[str, float]:
+    """Read all projects into the database. Give the metrics and offset."""
+    offset, slept = read_clocks()
+    last = record_tick(con, time.time(), offset, last, slept)
+    clock = clock_rows(con)
+    keys = project_keys(args.project)
+    names = labels(keys)
+    counter = Counter()
+    found = Pass(len(keys))
+    now = time.time()
+    for key in keys:
+        hidden = os.path.basename(key.rstrip("/")) in args.hide_text
+        present = os.path.isdir(key)
+        save_project(con, key, hidden, present, now)
+        if not present:
+            found.missing += 1
+            continue
+        runs = read_runs(key, counter)
+        stops = save_runs(con, key, runs, hidden, clock)
+        found.project(key, names[key], runs, stops, now)
+    free = shutil.disk_usage(os.path.dirname(os.path.abspath(args.db))).free
+    limit = args.min_free_gb * GB
+    if free < limit:
+        found.notices.append((f"disk:{format_time(now)[:10]}",
+                              f"Free disk space is below {args.min_free_gb}"
+                              " GB"))
+    if not args.no_notify:
+        send_notices(con, found.notices, now)
+    found.lines["codeumbrella_bad_lines_total"].append(
+        f"codeumbrella_bad_lines_total {counter.bad}")
+    return found.text(free, offset, time.time()), last
+
+
+# ---------------------------------------------------------------------------
+# The server
+
+
+class Page:
+    """The metrics text that the server gives, shared between threads."""
+
+    def __init__(self) -> None:
+        """Start with no text."""
+        self.lock = threading.Lock()
+        self.text = ""
+
+    def set(self, text: str) -> None:
+        """Keep a new text."""
+        with self.lock:
+            self.text = text
+
+    def get(self) -> str:
+        """Give the text."""
+        with self.lock:
+            return self.text
+
+
+def serve(page: Page, port: int) -> None:
+    """Serve `/metrics` on the loopback address in a thread."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        """Give `/metrics`, and 404 for each other path."""
+
+        def do_GET(self) -> None:
+            """Answer one GET request."""
+            if self.path != "/metrics":
+                self.send_error(404)
+                return
+            body = page.get().encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type",
+                             "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Write no line for each request."""
+
+    server = http.server.ThreadingHTTPServer((HOST, port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def main(argv: list[str]) -> int:
+    """Run the command line. Give the exit code."""
+    if argv[:1] == ["scan"]:
+        if len(argv) != 2:
+            print("usage: metrics-exporter scan <folder>", file=sys.stderr)
+            return 2
+        scan(argv[1])
+        return 0
+    parser = argparse.ArgumentParser(prog="metrics-exporter")
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--project", action="append", default=[])
+    parser.add_argument("--hide-text", action="append", default=[])
+    parser.add_argument("--db", default=default_db())
+    parser.add_argument("--min-free-gb", type=float, default=MIN_FREE_GB)
+    parser.add_argument("--once", action="store_true")
+    parser.add_argument("--no-notify", action="store_true")
+    parser.add_argument("--print-metrics", action="store_true")
+    args = parser.parse_args(argv)
+    con = open_db(args.db)
+    text, last = one_pass(con, args, None)
+    if args.print_metrics:
+        sys.stdout.write(text)
+    if args.once:
+        con.close()
+        return 0
+    page = Page()
+    page.set(text)
+    serve(page, args.port)
+    while True:
+        time.sleep(TICK_SECONDS)
+        try:
+            text, last = one_pass(con, args, last)
+        except (OSError, sqlite3.Error) as err:
+            print(f"metrics-exporter: pass in {args.db}: {err}",
+                  file=sys.stderr)
+            continue
+        page.set(text)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
