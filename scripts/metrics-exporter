@@ -1051,6 +1051,17 @@ def serve(page: Page, port: int) -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+def try_pass(con: sqlite3.Connection, args: argparse.Namespace,
+             last: float | None) -> tuple[str | None, float | None]:
+    """Run `one_pass`. For an error, print it and give no text and `last`."""
+    try:
+        return one_pass(con, args, last)
+    except Exception as err:  # noqa: BLE001 - D90: the exporter goes on.
+        print(f"metrics-exporter: pass in {args.db}: {err!r}",
+              file=sys.stderr)
+        return None, last
+
+
 def main(argv: list[str]) -> int:
     """Run the command line. Give the exit code."""
     if argv[:1] == ["scan"]:
@@ -1071,32 +1082,20 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     con = open_db(args.db)
     page = Page()
-    last = None
-    try:
-        text, last = one_pass(con, args, last)
-    except Exception as err:  # noqa: BLE001 - D90: the exporter goes on.
-        print(f"metrics-exporter: pass in {args.db}: {err!r}",
-              file=sys.stderr)
-        if args.once:
-            con.close()
-            return 1
-    else:
+    text, last = try_pass(con, args, None)
+    if text is not None:
         page.set(text)
         if args.print_metrics:
             sys.stdout.write(text)
     if args.once:
         con.close()
-        return 0
+        return 0 if text is not None else 1
     serve(page, args.port)
     while True:
         time.sleep(TICK_SECONDS)
-        try:
-            text, last = one_pass(con, args, last)
-        except Exception as err:  # noqa: BLE001 - D90: the exporter goes on.
-            print(f"metrics-exporter: pass in {args.db}: {err!r}",
-                  file=sys.stderr)
-            continue
-        page.set(text)
+        text, last = try_pass(con, args, last)
+        if text is not None:
+            page.set(text)
 
 
 if __name__ == "__main__":
