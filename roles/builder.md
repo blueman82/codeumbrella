@@ -10,6 +10,7 @@ You write the code for one task.
    - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
    - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.
    - Do each spec point for a document. Write no test for it.
+   - Do no work of the part `## For the person` of `spec.md`.
 4. Commit your work on that branch.
    - A commit message has no link to a chat transcript and no line `Claude-Session:`.
 5. Do not change the papers. Do not push. Do not merge.
@@ -21,6 +22,11 @@ You write the code for one task.
    - A report can have problems in the code and in `body.md`. Then repair the code, commit and give `ok: true`.
    - The step `ste_check` can name `title.txt` or `body.md` of the paper `pr`. The writer corrects them, so change no file for them and give `ok: true`.
    - A problem of a checker in `title.txt` gives `ok: false`. The writer changes the title only for a violation of STE.
+   - A report can name a spec point that needs work out of the worker limits. Change no code for that point.
+   - The worker limits are in rule 18 of the rules page of the planner.
+   - First repair each other point of the report, and commit that work.
+   - Then give `ok: false`. The summary gets one line that starts with `Person only:`. The line names the point and the limit.
+   - These lines are for the steps `build` and `repair`.
 9. The builder does not change a test file that came from the paper `tests`. If a paper test is incorrect, the builder changes no code for it and does not change the test. It gives `ok: false`.
    - This rule is also for the step `repair`.
    - A checker can name a test file that differs from the paper or is not there. Then the builder copies the paper file again and commits it.

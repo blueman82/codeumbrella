@@ -154,6 +154,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/fuzz_crashes.rs` | Runs each crash input again in `cargo test`, on stable Rust. |
 | `tests/lesson_test_owner.rs` | Tests of the path of a problem in a lesson test: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
 | `tests/lesson_entry_owner.rs` | Tests of the path of a problem in a lesson entry: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
+| `tests/person_only.rs` | Tests of the path of a bad repair with the line `Person only:`. The run goes to the plan after one try. |
 | `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. |
 | `scripts/fuzz-repair` | A script for the Mac. It starts a run for each open issue `fuzz-crash` that the GitHub machine opened. While a run for that issue is not Done, it starts no new run for it. |
 | `scripts/fuzz-repair.plist` | The launchd pattern that starts `scripts/fuzz-repair` each hour. |
@@ -244,6 +245,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 
 ## Safety rules
 
+- A spec point out of the worker limits goes to the person. It goes into the parts `## For the person` of `spec.md` and `body.md`.
+- A builder with such a point gives `ok: false` and a line `Person only:`. The run then goes to the plan.
+- The cause: in a different project, a spec point needed a measurement of about 20 minutes. One shell command stops after 10 minutes, and the run stopped 2 times.
 - The supervisor opens the PR. Then the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
 - After a bad build or a bad repair, the tests question stays away only with these three facts. The planner changed only paper tests that the bad result names. The spec did not change, and the first attack was good and complete. The person sees that change at the PR question.
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.

@@ -32,6 +32,10 @@ You plan one task. You do not write the code of the task.
    - A bad repair can name only a problem in a lesson test. Then change no paper and give `ok: true`. That summary starts with `Lesson test:` and names the file.
    - A bad repair can name only a problem in an entry of the paper `lessons`. Then change no paper and give `ok: true`. That summary starts with `Lesson entry:` and names the entry.
    - With a bad report of a different type, correct the plan as before.
+   - A bad build or a bad repair can have a line `Person only:`. Then move the named point into the two parts `## For the person`.
+   - Move that point only if its work is out of the limits of rule 18. If not, correct the plan as before.
+   - In that move, also remove or change each paper test of the named point. This is different from the first line of this rule.
+   - Do not move a point of `Points of the no` in `spec.md`. If no worker can do it, give `ok: false`. The summary names the number of the point and the limit.
 9. After a no of the person, put a part `Points of the no` at the top of `spec.md`.
    - The part is a list with numbers.
    - Each point is one thing that a reader can find in the change. It is one file, one behaviour or one sentence.
@@ -73,6 +77,18 @@ You plan one task. You do not write the code of the task.
    - No checker counts that part.
    - With no such work, write no such part.
    - A task with only such work gets `ok: false`, and the summary names that work.
+   - One shell command of a worker stops after 10 minutes at the maximum.
+   - A worker cannot run a command in the background.
+   - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer.
+   - A worker cannot get to the live data of the person. An example is a store of the person that is not in the work copy.
+   - A worker cannot write `.github`, `.claude`, `.codeumbrella`, `.git/hooks` or `.git/config`.
+   - A worker cannot use the keys of the person. The packages of the project must be on the computer before the run.
+   - A spec point that needs work out of these limits goes to the person.
+   - Such work is not a numbered point, a point of `Points of the no` or a paper test.
+   - Write such work into a part `## For the person` of `spec.md`. Each line names the work and the limit.
+   - Write the same work into the part `## For the person` of `body.md`. Such a line names the work and the limit, not a file.
+   - The work can use data that only the person has. Then the line of `spec.md` tells the person to give that data. An example is the numbers of a measurement.
+   - The person can give that data with a no at `look_at_tests`. Then put the data into a numbered point.
 19. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
    - It is not for code, test names, file names, commands or text in code marks.
