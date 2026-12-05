@@ -385,7 +385,7 @@ def text_of(obj: object, key: str, limit: int | None = None) -> str | None:
     value = obj.get(key) if isinstance(obj, dict) else None
     if not isinstance(value, str):
         return None
-    return value[:limit] if limit is not None else value
+    return value[:limit]
 
 
 def number_of(obj: object, key: str) -> float | int | None:
@@ -514,7 +514,7 @@ class Run:
         self.log = read_lines(os.path.join(folder, "log.jsonl"), counter)
         self.events = sorted(
             read_lines(os.path.join(folder, "events.jsonl"), counter),
-            key=lambda pair: event_seq(pair))
+            key=event_seq)
         self.record = read_lines(os.path.join(folder, "inspector.jsonl"),
                                  counter)
         task = text_of(self.state, "task")
@@ -553,13 +553,11 @@ def read_runs(project: str, counter: Counter) -> list[Run]:
 def run_row(project: str, run: Run, hidden: bool) -> dict:
     """Give the row of `runs` for a run."""
     total = run.state.get("total")
-    row = {
+    return {
         "project": project, "run_id": run.id, "started": run.started,
         "status": run.status(), "tool": text_of(run.state, "tool"),
         "step": text_of(run.state, "at"),
-    }
-    row.update(task_columns(text_of(run.state, "task"), hidden))
-    row.update({
+        **task_columns(text_of(run.state, "task"), hidden),
         "dollars": number_of(total, "dollars"),
         "tokens_in": number_of(total, "tokens_in"),
         "tokens_out": number_of(total, "tokens_out"),
@@ -567,8 +565,7 @@ def run_row(project: str, run: Run, hidden: bool) -> dict:
         "workers": number_of(total, "workers"),
         "no_cost": number_of(total, "no_cost"),
         "starts": number_of(run.state, "starts"),
-    })
-    return row
+    }
 
 
 def step_rows(project: str, run: Run) -> list[dict]:
@@ -828,15 +825,10 @@ def newest_work(run: Run) -> list[float]:
         last = parse_time(text_of(run.log[-1][1], "time"))
         if last is not None:
             times.append(last)
-    try:
-        names = os.listdir(run.folder)
-    except OSError:
-        names = []
-    for name in names:
-        if name.endswith(".trace.jsonl"):
-            at = mtime(os.path.join(run.folder, name))
-            if at is not None:
-                times.append(at)
+    for name in plain_files(run.folder):
+        at = mtime(os.path.join(run.folder, name))
+        if name.endswith(".trace.jsonl") and at is not None:
+            times.append(at)
     return times
 
 
@@ -962,15 +954,13 @@ def one_pass(con: sqlite3.Connection, args: argparse.Namespace,
         stops = save_runs(con, key, runs, hidden, clock)
         found.project(key, names[key], runs, stops, now)
     free = shutil.disk_usage(os.path.dirname(os.path.abspath(args.db))).free
-    limit = args.min_free_gb * GB
-    if free < limit:
+    if free < args.min_free_gb * GB:
         found.notices.append((f"disk:{format_time(now)[:10]}",
                               f"Free disk space is below {args.min_free_gb}"
                               " GB"))
     if not args.no_notify:
         send_notices(con, found.notices, now)
-    found.lines["codeumbrella_bad_lines_total"].append(
-        f"codeumbrella_bad_lines_total {counter.bad}")
+    found.add("codeumbrella_bad_lines_total", counter.bad)
     return found.text(free, offset, time.time()), last
 
 
