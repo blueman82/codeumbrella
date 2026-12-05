@@ -56,7 +56,7 @@ fn the_default_sheet_has_the_attack_step_between_the_plan_and_the_person() {
     let attack = graph.step("attack_plan").unwrap();
     assert_eq!(attack.kind, Kind::Worker);
     assert_eq!(attack.role.as_deref(), Some("attacker"));
-    assert_eq!(attack.reads, ["spec", "tests"]);
+    assert_eq!(attack.reads, ["spec", "tests", "pr"]);
     assert_eq!(attack.writes, [] as [String; 0]);
     assert_eq!(attack.on_bad.as_deref(), Some("correct_plan"));
     assert_eq!(attack.next.as_deref(), Some("ste_check_plan"));
