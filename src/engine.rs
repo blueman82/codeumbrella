@@ -528,6 +528,8 @@ impl Run {
             // As `resume`: the stopped step gets new tries.
             self.state.starts = self.state.starts.saturating_add(1);
             self.state.tries.remove(name);
+            let why = json!({"step": name, "why": "problem"});
+            log::event(&self.dir, "stopped", why);
             let by = json!({"step": name, "by": "inspector"});
             log::event(&self.dir, "resumed", by);
             return Ok(true);

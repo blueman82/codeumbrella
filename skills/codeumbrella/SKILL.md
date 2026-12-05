@@ -71,19 +71,22 @@ If a run stops because a package is not on the computer, install that package. T
 
 A `run`, `answer` or `resume` command can outlast a chat shell. So start each of these commands so that it continues after the shell ends and after a time limit. Send the output to a file.
 
-`nohup codeumbrella run "<task>" > .codeumbrella/out-<time>.txt 2>&1 &`
+```sh
+nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh run "<task>" > .codeumbrella/out-<time>.txt 2>&1 &
+```
+
+The output file then gets a last line `exit <code> <UTC time>`.
 
 Pick a new file name for each `run` command, for example with the time. Read the run id from the line `Run:` in that file.
 
-For `answer` and `resume`, use `nohup codeumbrella answer ... > .codeumbrella/out-<run id>.txt 2>&1 &`, with no `--tool`. Then run `codeumbrella status --wait <run id>`, not `status`. Run it again each 3 minutes if your shell has a time limit. Read the output file after that.
-
-Use the next shape for `run`, `answer` and `resume`. The output file then gets a last line `exit <code> <UTC time>`.
+For `answer` and `resume`, use the next shape, with no `--tool`. Each command adds its output to the end of the file with `>>`.
 
 ```sh
-nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh run "<task>" > .codeumbrella/out-<time>.txt 2>&1 &
-nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh answer <run id> <step> yes "<text>" > .codeumbrella/out-<run id>.txt 2>&1 &
-nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh resume <run id> > .codeumbrella/out-<run id>.txt 2>&1 &
+nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh answer <run id> <step> yes "<text>" >> .codeumbrella/out-<run id>.txt 2>&1 &
+nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh resume <run id> >> .codeumbrella/out-<run id>.txt 2>&1 &
 ```
+
+Then run `codeumbrella status --wait <run id>`, not `status`. Run it again each 3 minutes if your shell has a time limit. Read the output file after that.
 
 The words after `sh` go to `codeumbrella` as `"$@"`. Thus a quote in the task text cannot break the command.
 The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.

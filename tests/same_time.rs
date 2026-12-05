@@ -1455,7 +1455,7 @@ fn the_chat_page_gives_each_command_its_own_output_file() {
 fn the_chat_page_picks_a_new_output_file_for_each_run_command() {
     let part = section(SKILL, "The command to run");
     let mut lines = part.lines();
-    let line = lines.find(|l| l.starts_with("`nohup codeumbrella run"));
+    let line = lines.find(|l| l.starts_with("nohup sh -c") && l.contains(" sh run "));
     let line = line.expect("no nohup line for run");
     assert!(line.contains("> .codeumbrella/out-"), "{line}");
     // The chat does not know the id of the run before the start.

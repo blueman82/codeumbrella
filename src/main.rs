@@ -608,6 +608,14 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
+/// Removes the file `alive` of the run folder `dir`. An error prints one
+/// line to stderr and the command goes on, so `alive` cannot keep a run Running.
+fn remove_alive(dir: &Path) {
+    if let Err(e) = remove(&dir.join(ALIVE)) {
+        eprintln!("{e:#}");
+    }
+}
+
 /// The text of `ps -o <columns> -p <pid>`. `None` if `ps` did not end well.
 fn ps(columns: &str, pid: u32) -> Option<String> {
     let out = Command::new("ps")
@@ -676,8 +684,8 @@ fn repair(dir: &Path) -> Result<bool> {
     let last_alive = changed_at(&dir.join(ALIVE));
     let last_save = changed_at(&dir.join("state.json"));
     end_workers(dir)?;
+    remove_alive(dir);
     remove(&lock)?;
-    remove(&dir.join(ALIVE))?;
     if run.state.status == Status::Running {
         let at = run.state.at.clone().unwrap_or_default();
         let times = json!({"step": at, "last_save": last_save, "last_alive": last_alive});
@@ -736,8 +744,8 @@ fn stop(dir: &Path) -> Result<()> {
     end_workers(dir)?;
     // The ended command can write the notebook, so read it again.
     let mut run = Run::open(dir.to_path_buf())?;
+    remove_alive(dir);
     remove(&lock)?;
-    remove(&dir.join(ALIVE))?;
     let at = run.state.at.clone().unwrap_or_default();
     let note = format!("A person stopped the run at the step {at}.");
     run.halt(Status::Stopped, note)?;

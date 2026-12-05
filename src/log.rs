@@ -83,17 +83,25 @@ pub fn event(dir: &Path, event: &str, fields: Value) {
 
 /// Adds one event line to the file `path`. `seq` is the count of its lines plus one.
 fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
-    let count = match fs::read_to_string(path) {
-        Ok(text) => text.lines().count(),
-        Err(e) if e.kind() == ErrorKind::NotFound => 0,
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e.into()),
     };
+    let count = text.lines().count();
     let mut line = json!({"seq": count.saturating_add(1), "time": now()?, "event": event});
     if let (Some(map), Value::Object(more)) = (line.as_object_mut(), fields) {
         map.extend(more);
     }
+    // A last line with no line end gets one, so two events do not share a line.
+    let start = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let full = format!("{start}{line}\n");
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-    Ok(writeln!(file, "{line}")?)
+    Ok(file.write_all(full.as_bytes())?)
 }
 
 /// The time of this moment in UTC, in the format of the log (RFC 3339).
