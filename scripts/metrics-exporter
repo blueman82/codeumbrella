@@ -970,11 +970,29 @@ def send_notices(con: sqlite3.Connection,
                         (key, format_time(now)))
 
 
+class PassError(Exception):
+    """An error after the clock tick of a pass committed its offset."""
+
+    def __init__(self, last: float) -> None:
+        """Keep the offset that the tick committed."""
+        super().__init__(f"pass after the clock tick, offset {last}")
+        self.last = last
+
+
 def one_pass(con: sqlite3.Connection, args: argparse.Namespace,
              last: float | None) -> tuple[str, float]:
     """Read all projects into the database. Give the metrics and offset."""
     offset, slept = read_clocks()
     last = record_tick(con, time.time(), offset, last, slept)
+    try:
+        return rest_of_pass(con, args, offset), last
+    except Exception as err:  # noqa: BLE001 - give the offset of the tick.
+        raise PassError(last) from err
+
+
+def rest_of_pass(con: sqlite3.Connection, args: argparse.Namespace,
+                 offset: float) -> str:
+    """Read all projects after the clock tick. Give the metrics text."""
     clock = clock_rows(con)
     keys = project_keys(args.project)
     names = labels(keys)
@@ -999,7 +1017,7 @@ def one_pass(con: sqlite3.Connection, args: argparse.Namespace,
     if not args.no_notify:
         send_notices(con, found.notices, now)
     found.add("codeumbrella_bad_lines_total", counter.bad)
-    return found.text(free, offset, time.time()), last
+    return found.text(free, offset, time.time())
 
 
 # ---------------------------------------------------------------------------
@@ -1053,9 +1071,19 @@ def serve(page: Page, port: int) -> None:
 
 def try_pass(con: sqlite3.Connection, args: argparse.Namespace,
              last: float | None) -> tuple[str | None, float | None]:
-    """Run `one_pass`. For an error, print it and give no text and `last`."""
+    """Run `one_pass`. For an error, print it and give no text.
+
+    After an error that came after the clock tick, give the new offset.
+    For an earlier error, give `last`.
+    """
     try:
         return one_pass(con, args, last)
+    except PassError as err:
+        # The tick committed a clock step. Keep its offset, so the next
+        # pass does not write the same step again.
+        print(f"metrics-exporter: pass in {args.db}: {err.__cause__!r}",
+              file=sys.stderr)
+        return None, err.last
     except Exception as err:  # noqa: BLE001 - D90: the exporter goes on.
         print(f"metrics-exporter: pass in {args.db}: {err!r}",
               file=sys.stderr)
