@@ -253,12 +253,52 @@ found += [k(100.0, 200.0, e, 250.0), k(100.0, 165.0, e, None)]
 found += [k(100.0, 155.0, [(155.0, 2)], None), k(100.0, 200.0, [], None)]
 found += [k(None, 200.0, e, None), k(100.0, 200.0, e, 100.0)]
 found += [k(100.0, 200.0, e, 200.0), k(150.0, 155.0, e, None)]
+f = [(150.0, 137)]
+found += [k(150.7, 200.0, f, None), k(150.7, 200.0, [(149.0, 143)], None)]
 print(json.dumps(found))
 ";
 
 /// The classes that `KILL_UNIT` must print.
 const KILL_CLASSES: &str = r#"["sigterm","reboot","sigterm","sigkill",
-"error","unknown","unknown","sigterm","reboot","sigkill"]"#;
+"error","unknown","unknown","sigterm","reboot","sigkill",
+"sigkill","unknown"]"#;
+
+/// Runs `main` with a `one_pass` that gives a `KeyError`, then a
+/// `RecursionError`, then a stop. Then `main` with `--once` gets a
+/// `RecursionError`. `serve` and `time.sleep` do nothing.
+const LOOP_UNIT: &str = r"
+class Halt(BaseException):
+    pass
+calls = []
+served = []
+def fake(con, args, last):
+    calls.append(1)
+    if len(calls) == 3:
+        raise Halt()
+    if len(calls) == 1:
+        raise KeyError('first')
+    raise RecursionError('later')
+m.one_pass = fake
+m.serve = lambda page, port: served.append(port)
+m.time.sleep = lambda secs: None
+db = sys.argv[2]
+try:
+    m.main(['--no-notify', '--db', db, '--port', '9999'])
+except Halt:
+    pass
+code = m.main(['--once', '--no-notify', '--db', db])
+print(json.dumps([len(calls), served, code]))
+";
+
+/// A run id with seconds that Python cannot turn into a date.
+const RUN_BIG: &str = "run-99999999999999999999-0005";
+
+/// An event with a `seq` of infinity.
+const SEQ_INF: &str = r#"
+{"seq":1e999,"time":"2025-12-01T10:00:00Z","event":"started"}
+"#;
+
+const CHI_DONE: &str = r#"codeumbrella_runs{project="chi",status="Done"}"#;
 
 /// The events of one wait. `ASK` and `ANS` are times.
 const WAIT_EVENTS: &str = r#"
@@ -421,6 +461,8 @@ const COUNTS: [(&str, f64); 13] = [
 ];
 
 const IDLE: &str = r#"codeumbrella_run_idle_seconds{project="beta"}"#;
+
+const IDLE_KEY: &str = "codeumbrella_run_idle_seconds";
 
 const ONE_GAMMA: &str = r#"codeumbrella_runs{project="one/gamma",status="Done"}"#;
 
@@ -596,12 +638,42 @@ fn files(run: &Path, state: &str, log: &str, events: &str, record: &str) {
     }
 }
 
+/// Sets the modification time of the file `path` to `secs`.
+fn set_time(path: &Path, secs: i64) {
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(at(secs)).unwrap();
+}
+
 /// Writes `alive` in `run`, with the modification time `secs`.
 fn touch_alive(run: &Path, secs: i64) {
     let path = run.join("alive");
     write(&path, &secs.to_string());
-    let file = fs::File::options().write(true).open(&path).unwrap();
-    file.set_modified(at(secs)).unwrap();
+    set_time(&path, secs);
+}
+
+/// A JSON line of 100,000 `[`. Python gives `RecursionError` for it.
+fn deep() -> String {
+    "[".repeat(100_000)
+}
+
+/// A `Running` run of `project` with a new `alive`. `since`, `log` and
+/// `trace` are seconds before now. A zero gives no log line or no trace.
+fn idle_run(project: &Path, since: i64, log: i64, trace: i64) {
+    let now = now_secs();
+    let text = state(TASK_R, "Running", "build", &stamp(now - since));
+    let run = run_dir(project, RUN_R);
+    let mut line = String::new();
+    if log > 0 {
+        let time = stamp(now - log);
+        line = format!(r#"{{"time":"{time}","step":"build","ok":true}}"#);
+    }
+    files(&run, &text, &line, "", "");
+    if trace > 0 {
+        let path = run.join("build.1.trace.jsonl");
+        write(&path, "{}\n");
+        set_time(&path, now - trace);
+    }
+    touch_alive(&run, now);
 }
 
 /// Run A: a wait, three stops, a bad log line and two decisions.
@@ -1096,6 +1168,47 @@ fn a_pass_keeps_each_good_log_line_and_counts_a_bad_line() {
 }
 
 #[test]
+fn a_bad_value_counts_as_a_bad_line_and_the_pass_goes_on() {
+    if skip() {
+        return;
+    }
+    let dir = folder();
+    let chi = dir.join("projects/chi");
+    let done = state(TASK_O, "Done", "merge", "");
+    files(&run_dir(&chi, RUN_A), &done, LOG_O, "", "");
+    // Run B has a deep fourth log line, and run C a deep `state.json`.
+    let log = format!("{}{}\n", LOG_O.trim_start(), deep());
+    files(&run_dir(&chi, RUN_B), &done, &log, "", "");
+    files(&run_dir(&chi, RUN_C), &deep(), "", "", "");
+    files(&run_dir(&chi, RUN_BIG), &done, "", "", "");
+    let stopped = state(TASK_O, "Stopped", "build", "");
+    files(&run_dir(&chi, RUN_D), &stopped, "", SEQ_INF, "");
+    let args = ["--print-metrics", "--project", chi.to_str().unwrap()];
+    let text = stdout(&once(&dir, &args));
+    is(&text, "codeumbrella_bad_lines_total", 4.0);
+    is(&text, CHI_DONE, 2.0);
+    let lines = Value::Array(many(&dir, "SELECT line FROM steps", RUN_B));
+    assert_eq!(lines, json("[[1],[2],[3]]"));
+    let status = one(&dir, "SELECT status FROM runs", RUN_C);
+    assert_eq!(status, json("[null]"));
+    let big = many(&dir, "SELECT status FROM runs", RUN_BIG);
+    assert!(big.is_empty(), "{big:?}");
+    let good = one(&dir, "SELECT status FROM runs", RUN_A);
+    assert_eq!(good, json(r#"["Done"]"#));
+}
+
+#[test]
+fn an_error_of_a_pass_does_not_stop_the_exporter() {
+    if skip() {
+        return;
+    }
+    let dir = folder();
+    let file = db(&dir);
+    let got = unit(LOOP_UNIT, &[file.as_path()]);
+    assert_eq!(got, json("[4, [9999], 1]"));
+}
+
+#[test]
 fn a_pass_keeps_the_events_and_the_decisions() {
     if skip() {
         return;
@@ -1300,6 +1413,26 @@ fn the_kill_class_function_takes_fixed_readings() {
         return;
     }
     assert_eq!(unit(KILL_UNIT, &[]), json(KILL_CLASSES));
+}
+
+#[test]
+fn a_kill_in_the_second_of_the_last_tick_is_a_sigkill() {
+    if skip() {
+        return;
+    }
+    let dir = folder();
+    let kappa = dir.join("projects/kappa");
+    let now = now_secs();
+    let tick = stamp(now - 100);
+    // The exit line has full seconds, and `last_alive` has a fraction.
+    let alive = tick.replace('Z', ".734Z");
+    let id = "run-1796400001-0001";
+    kill_run(&kappa, id, &alive, &stamp(now - 70));
+    let out = format!("exit 137 {tick}\n");
+    write(&kappa.join(".codeumbrella/out-1.txt"), &out);
+    once(&dir, &["--project", kappa.to_str().unwrap()]);
+    let got = Value::Array(rows(&dir, "SELECT cause_class FROM stops"));
+    assert_eq!(got, json(r#"[["sigkill"]]"#));
 }
 
 #[test]
@@ -1564,12 +1697,39 @@ fn the_metrics_give_the_counts_of_each_project() {
     for (key, want) in COUNTS {
         is(&text, key, want);
     }
+    // Run H has a new `alive`, but its `since` is 7200 seconds old.
     let idle = value(&text, IDLE);
-    assert!((100.0..1000.0).contains(&idle), "{idle}");
+    assert!((7000.0..7600.0).contains(&idle), "{idle}");
     let free = value(&text, "codeumbrella_disk_free_bytes");
     assert!(free > 0.0, "{free}");
     let last = value(&text, "codeumbrella_last_pass_timestamp_seconds");
     assert!((last - now_f64()).abs() < 600.0, "{last}");
+}
+
+#[test]
+fn the_idle_time_comes_from_the_log_the_trace_and_since() {
+    if skip() {
+        return;
+    }
+    let dir = folder();
+    let top = dir.join("projects");
+    idle_run(&top.join("iota"), 3000, 2000, 1000);
+    idle_run(&top.join("mu"), 3000, 1500, 0);
+    idle_run(&top.join("nu"), 2500, 0, 0);
+    let mut paths = Vec::new();
+    for name in ["iota", "mu", "nu"] {
+        paths.push(top.join(name).display().to_string());
+    }
+    let mut args = vec!["--print-metrics"];
+    for path in &paths {
+        args.extend_from_slice(&["--project", path.as_str()]);
+    }
+    let text = stdout(&once(&dir, &args));
+    for (name, want) in [("iota", 1000.0), ("mu", 1500.0), ("nu", 2500.0)] {
+        let key = format!(r#"{IDLE_KEY}{{project="{name}"}}"#);
+        let got = value(&text, &key);
+        assert!((got - want).abs() < 120.0, "{key}: {got}\n{text}");
+    }
 }
 
 #[test]
