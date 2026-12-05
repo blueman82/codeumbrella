@@ -355,8 +355,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The attacker runs the test file checks of the project on the paper tests. A rule of the project refused 4 tests on 19 November 2026.
 - A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. This came from the runs of 19 November 2026. A check of the `Full check:` line gets no offer if GitHub runs it at the PR.
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. A run on 18 November 2026 showed the cause. The attacker built the tests and found 10 bad tests, and it gave one cause for all.
-- The attacker reads the spec and the tests after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
+- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
+- The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` is a problem.
+- Before the planner ends, it checks that each demand of the task has a point, decision or such line.
+- A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`.
+- On 5 December 2026 a spec left out a demand of the task. Five checkers passed that PR, because the code agreed with the spec.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The sheet has these six steps in one line, with no path back. Thus a circle is not possible.
 - A live test on 17 November 2026 showed the cause. A Codex attacker gave 5 bad results for a small task, and the run stopped.
