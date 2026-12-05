@@ -122,6 +122,10 @@ const KILL: &str = r#"
 {"seq":2,"time":"REP","event":"repaired","step":"build","last_alive":"ALIVE"}
 "#;
 
+/// 2001-09-09T01:46:40Z. The kill windows of the tests end before
+/// this time, so the boot time of a computer cannot fall in them.
+const KILL_BASE: i64 = 1_000_000_000;
+
 /// The events of a kill with no `repaired` event.
 const KILL_LONE: &str = r#"
 {"seq":1,"time":"REP","event":"stopped","step":"build","why":"kill"}
@@ -1004,9 +1008,11 @@ fn unit(body: &str, extra: &[&Path]) -> Value {
 }
 
 /// The events and the state of a kill. `alive` and `rep` are times.
+/// Each kill run has its own task, so no later run supersedes it.
 fn kill_run(project: &Path, id: &str, alive: &str, rep: &str) {
     let events = KILL.replace("REP", rep).replace("ALIVE", alive);
-    let text = state("Purpose: Kill.\n", "Stopped", "build", rep);
+    let task = format!("Purpose: Kill {id}.\n");
+    let text = state(&task, "Stopped", "build", rep);
     files(&run_dir(project, id), &text, "", &events, "");
 }
 
@@ -1385,8 +1391,7 @@ fn a_kill_gets_its_class_from_the_exit_lines() {
     }
     let dir = folder();
     let kappa = dir.join("projects/kappa");
-    let now = now_secs();
-    let t = |ago: i64| stamp(now - ago);
+    let t = |ago: i64| stamp(KILL_BASE - ago);
     kill_run(&kappa, "run-1796400001-0001", &t(300), &t(200));
     kill_run(&kappa, "run-1796400002-0002", &t(180), &t(150));
     kill_run(&kappa, "run-1796400003-0003", &t(140), &t(110));
@@ -1422,12 +1427,11 @@ fn a_kill_in_the_second_of_the_last_tick_is_a_sigkill() {
     }
     let dir = folder();
     let kappa = dir.join("projects/kappa");
-    let now = now_secs();
-    let tick = stamp(now - 100);
+    let tick = stamp(KILL_BASE - 100);
     // The exit line has full seconds, and `last_alive` has a fraction.
     let alive = tick.replace('Z', ".734Z");
     let id = "run-1796400001-0001";
-    kill_run(&kappa, id, &alive, &stamp(now - 70));
+    kill_run(&kappa, id, &alive, &stamp(KILL_BASE - 70));
     let out = format!("exit 137 {tick}\n");
     write(&kappa.join(".codeumbrella/out-1.txt"), &out);
     once(&dir, &["--project", kappa.to_str().unwrap()]);
