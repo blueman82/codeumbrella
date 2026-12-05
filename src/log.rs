@@ -3,7 +3,8 @@
 use crate::engine::Numbers;
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::{fs::OpenOptions, io::Write, path::Path, time::Instant};
+use std::io::{ErrorKind, Write};
+use std::{fs, fs::OpenOptions, path::Path, time::Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// Adds one line to `log.jsonl` in the run folder `dir`, and prints one short
@@ -62,6 +63,37 @@ pub fn decision(
     let path = dir.join(RECORD);
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     Ok(writeln!(file, "{text}")?)
+}
+
+/// The name of the event file in the run folder.
+pub const EVENTS: &str = "events.jsonl";
+
+/// Adds one event line to `events.jsonl` in the run folder `dir`. The line
+/// has `seq`, `time`, `event` and each field of the object `fields`.
+///
+/// An event is data, not a wall: a read or a write error prints one line
+/// to stderr, and the caller goes on.
+pub fn event(dir: &Path, event: &str, fields: Value) {
+    let path = dir.join(EVENTS);
+    if let Err(e) = add_event(&path, event, fields) {
+        let path = path.display();
+        eprintln!("cannot write the event {event} into {path}: {e:#}");
+    }
+}
+
+/// Adds one event line to the file `path`. `seq` is the count of its lines plus one.
+fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
+    let count = match fs::read_to_string(path) {
+        Ok(text) => text.lines().count(),
+        Err(e) if e.kind() == ErrorKind::NotFound => 0,
+        Err(e) => return Err(e.into()),
+    };
+    let mut line = json!({"seq": count.saturating_add(1), "time": now()?, "event": event});
+    if let (Some(map), Value::Object(more)) = (line.as_object_mut(), fields) {
+        map.extend(more);
+    }
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    Ok(writeln!(file, "{line}")?)
 }
 
 /// The time of this moment in UTC, in the format of the log (RFC 3339).

@@ -77,6 +77,17 @@ Pick a new file name for each `run` command, for example with the time. Read the
 
 For `answer` and `resume`, use `nohup codeumbrella answer ... > .codeumbrella/out-<run id>.txt 2>&1 &`, with no `--tool`. Then run `codeumbrella status --wait <run id>`, not `status`. Run it again each 3 minutes if your shell has a time limit. Read the output file after that.
 
+Use the next shape for `run`, `answer` and `resume`. The output file then gets a last line `exit <code> <UTC time>`.
+
+```sh
+nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh run "<task>" > .codeumbrella/out-<time>.txt 2>&1 &
+nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh answer <run id> <step> yes "<text>" > .codeumbrella/out-<run id>.txt 2>&1 &
+nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh resume <run id> > .codeumbrella/out-<run id>.txt 2>&1 &
+```
+
+The words after `sh` go to `codeumbrella` as `"$@"`. Thus a quote in the task text cannot break the command.
+The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
+
 `codeumbrella --step-minutes <number> run|answer|resume` gives a long check more time: "The maximum number of minutes for one step", default 30.
 
 `status --wait` repairs a run with a dead command and shows Stopped. Tell the person. Then run `codeumbrella resume <run id>` only after the person says yes. Do not remove the file `lock` by hand.
@@ -206,6 +217,8 @@ Write to the person in short, plain sentences. Give the meaning of each technica
 ### Known causes
 
 For a known cause only, start `codeumbrella resume <run id>` with no question to the person.
+For a `known cause`, add `--by chat`: `codeumbrella resume <run id> --by chat`.
+Thus `events.jsonl` of the run shows that the chat ended the stop.
 The line of the stopped run that says to wait for a yes does not count for a known cause.
 Read the full note in `state.json` of the run folder, because the status cuts a long note.
 
