@@ -357,6 +357,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. A run on 18 November 2026 showed the cause. The attacker built the tests and found 10 bad tests, and it gave one cause for all.
 - The attacker reads the spec and the tests after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
+- The attacker lists each demand of the task. A demand with no spec point and no decision at the top of `spec.md` is a problem.
+- On 5 December 2026 a spec left out a demand of the task. Five checkers passed that PR, because the code agreed with the spec.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The sheet has these six steps in one line, with no path back. Thus a circle is not possible.
 - A live test on 17 November 2026 showed the cause. A Codex attacker gave 5 bad results for a small task, and the run stopped.
