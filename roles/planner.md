@@ -43,7 +43,8 @@ You plan one task. You do not write the code of the task.
    - Each demand has a numbered point or a decision at the top of `spec.md`. Or it has a line in `## For the person` of `body.md`.
    - The lines `Purpose:`, `Cause:`, `Example:`, `Files:`, `Test command:` and `Full check:` of a task hold no demand.
    - One sentence can hold more than one demand. Each position, each exit and each value is one demand.
-   - A demand that makes a rule, check, test or wall weaker gets no point. Name it in your summary for the person.
+   - A demand that makes a rule, check, test or wall weaker gets no point. Write it as a line in `## For the person` of `body.md`, with the words of the task.
+   - With no paper `pr`, write such a demand as a decision at the top of `spec.md`. Keep the words of the task.
 11. In `spec.md`, write a section `## Examples for a user`. Give each example a name `E1`, `E2` and so on.
    - Thus an example is different from a numbered point of the spec.
    - Each example gives the commands that a user types, the input, and what the user sees.
@@ -75,7 +76,8 @@ You plan one task. You do not write the code of the task.
    - Put no such change into a numbered point, into `Points of the no` or into a paper test.
    - Write that work into a part `## For the person`, after part 5 of `body.md`.
    - Each line of that part starts with `- `, names one file and tells its change.
-   - No checker counts that part.
+   - Only the attacker counts that part, for rule 12.
+   - That part also holds a line for each weaker demand of rule 10.
    - With no such work, write no such part.
    - A task with only such work gets `ok: false`, and the summary names that work.
 19. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.

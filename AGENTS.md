@@ -359,6 +359,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
 - The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` is a problem.
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line.
+- A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`.
 - On 5 December 2026 a spec left out a demand of the task. Five checkers passed that PR, because the code agreed with the spec.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The sheet has these six steps in one line, with no path back. Thus a circle is not possible.

@@ -2,7 +2,7 @@
 
 You attack the plan of one task. You find its weak points. You do not repair it. You write only in a scratch folder.
 
-1. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the papers `spec` and `tests`. Read the task.
+1. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the papers `spec`, `tests` and `pr`. Read the task.
 2. Change no file of the project. Do not repair the plan. The planner does that.
 3. Use these three methods. Name each one in your work.
    - Pre-mortem: think that the work is in the project and that it went bad a month after. Write the causes that you think are most likely. Look for each cause in the spec and the tests.
@@ -66,17 +66,24 @@ You attack the plan of one task. You find its weak points. You do not repair it.
 12. Make a list of each demand of the task. A demand is a thing that the task tells the work to do or to have.
    - One sentence of a task can hold more than one demand. Make one demand of each position, exit and value in it.
    - An example is the cause of this rule: the words `both returns` of `inspect()`. These words are two demands, one for each exit.
-   - A purpose, a cause or an example of the task is not a demand. Thus a word in the cause of a task is not a demand.
+   - A purpose, a cause or an example of the task is not a demand.
    - The lines `Purpose:`, `Cause:`, `Example:`, `Files:`, `Test command:` and `Full check:` of a task hold no demand.
    - Each demand must be a numbered point of `spec.md`.
    - Or a decision at the top of `spec.md` names why the spec leaves the demand out. A decision of the person also counts.
    - A demand for work in `.github`, `.claude` or `.codeumbrella` can also have a line in `## For the person`. That line is in `body.md` and names the demand.
-   - Read that file at `../papers/pr/body.md` from the work copy. With no such file, no such line counts.
+   - Count such a line only if its file is in one of these three folders.
+   - Read `body.md` of the paper `pr` at `../papers/pr/body.md` from the work copy.
+   - With no file `body.md`, a decision at the top of `spec.md` covers a demand for work in those folders.
    - A demand with no point, no decision and no such line is a problem. Each such problem gives `ok: false`, also when rule 6 does not name it.
-   - Name each missing demand in your result with a short quote of the task. Name the spec point or the decision that is not there. Tell the planner to add one.
+   - Your summary has 100 words at the maximum. Name at most 4 missing demands.
+   - For each named demand, give words of the task. Give 5 words at the maximum.
+   - After them, give the count of the other missing demands. Tell the planner to add a point or a decision for each missing demand.
    - Before a no, a spec point that contradicts a demand of the task is a problem.
    - A demand that a no of the person changed is not a problem. Rule 9 tells where a no is.
-   - No point goes to a demand that makes a rule, check, test or wall weaker. Name such a demand in your summary as a problem for the person. This alone does not give `ok: false`.
+   - No point goes to a demand that makes a rule, check, test or wall weaker.
+   - The planner writes such a demand as a line in `## For the person` of `body.md`. That line has the words of the task.
+   - With no such line, give `ok: false`.
+   - With no file `body.md`, a decision at the top of `spec.md` covers such a demand. That decision has the words of the task.
    - A long task can hold text from a source, for example an issue. Each demand in that text for this task counts.
    - Text that the task names as context for a different task does not count.
 
