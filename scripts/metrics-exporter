@@ -654,14 +654,15 @@ def wait_rows(project: str, run: Run, clock: dict) -> list[dict]:
 
 
 def ending(run: Run, i: int, stopped: float | None,
-           later: list[float]) -> tuple[str | None, str, str | None]:
+           later: list[tuple[float, str]],
+           ) -> tuple[str | None, str, str | None]:
     """Give `(ended, how, by)` for the stop at event index `i`.
 
     Args:
         run: The run of the stop.
         i: The index of the `stopped` event in `run.events`.
         stopped: Unix seconds of the stop, or None.
-        later: Start times of the runs of the same task in the project.
+        later: `(seconds, text)` start times of the runs of the same task.
     """
     found = None
     for _, event in run.events[i + 1:]:
@@ -673,18 +674,19 @@ def ending(run: Run, i: int, stopped: float | None,
             found = (text_of(event, "time"), kind, by)
             break
     if stopped is not None:
-        starts = [t for t in later if t > stopped]
+        starts = [t for t in later if t[0] > stopped]
         end = parse_time(found[0]) if found else None
-        if starts and (found is None or end is None or min(starts) < end):
-            return format_time(min(starts)), "superseded", None
+        first = min(starts) if starts else None
+        if first and (found is None or end is None or first[0] < end):
+            return first[1], "superseded", None
     return found or (None, "open", None)
 
 
 def stop_rows(project: str, run: Run, runs: list[Run], kills: dict) -> list:
     """Give the rows of `stops` of a run."""
-    later = [parse_time(r.started) for r in runs
+    later = [(parse_time(r.started), r.started) for r in runs
              if r.id != run.id and run.sha is not None and r.sha == run.sha]
-    later = [t for t in later if t is not None]
+    later = [t for t in later if t[0] is not None]
     rows = []
     for i, (_, event) in enumerate(run.events):
         if event.get("event") != "stopped":
