@@ -28,7 +28,7 @@ const PERSON: &str = "For the person:";
 pub const CHANGED: &str = "not as its writer left it";
 
 /// The name of the heartbeat file in the run folder.
-const ALIVE: &str = "alive";
+pub const ALIVE: &str = "alive";
 
 /// The first line of a task has this many characters in a question note.
 const TASK_CHARS: usize = 80;
@@ -241,8 +241,8 @@ impl Drop for Lock {
 /// A drop ends the thread at once. The file stays: `Lock` removes it.
 #[derive(Debug)]
 pub struct Heartbeat {
-    /// The drop of this sender ends the thread.
-    stop: Option<Sender<()>>,
+    /// A send on this channel ends the thread.
+    stop: Sender<()>,
     /// The thread, for the wait at the end.
     thread: Option<JoinHandle<()>>,
 }
@@ -266,7 +266,7 @@ impl Heartbeat {
             }
         });
         Self {
-            stop: Some(stop),
+            stop,
             thread: Some(thread),
         }
     }
@@ -274,7 +274,8 @@ impl Heartbeat {
 
 impl Drop for Heartbeat {
     fn drop(&mut self) {
-        drop(self.stop.take());
+        // A thread that ended already cannot get the message. That is no problem.
+        let _ = self.stop.send(());
         if let Some(thread) = self.thread.take() {
             // The thread cannot panic. If it did, there is nothing to repair.
             let _ = thread.join();

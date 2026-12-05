@@ -4,7 +4,9 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::claude::Claude;
 use codeumbrella::codex::Codex;
-use codeumbrella::engine::{CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker};
+use codeumbrella::engine::{
+    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
+};
 use codeumbrella::graph::{Graph, Tool};
 use codeumbrella::log;
 use serde_json::{Value, json};
@@ -29,9 +31,6 @@ const DF_BLOCK: u64 = 1024;
 
 /// The status text shows this many characters of a note or of a cause.
 const NOTE_CHARS: usize = 300;
-
-/// The heartbeat file in a run folder. `repair` reads its time.
-const ALIVE: &str = "alive";
 
 /// The interval of the heartbeat of `run`, `answer` and `resume`.
 const BEAT: Duration = Duration::from_secs(5);
