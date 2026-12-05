@@ -224,7 +224,8 @@ fn the_command_starts_a_stopped_run_again() {
     let settings = fs::read_to_string(dir.join("bin/inspect.settings"));
     let settings: Value = serde_json::from_str(&settings.unwrap()).unwrap();
     let allow = &settings["permissions"]["allow"];
-    assert_eq!(*allow, json!(["Read", "Glob", "Grep"]));
+    let entry = format!("Read(/{}/**)", dir.display());
+    assert_eq!(*allow, json!([entry]));
 }
 
 /// The output has Stopped, then the note, then the line of the inspector.

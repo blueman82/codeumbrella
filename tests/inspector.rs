@@ -976,7 +976,7 @@ const KEYS: [&str; 5] = [
 fn the_claude_inspector_reads_only() {
     let file = json("roles/inspector.claude.json");
     let allow = list(&file["permissions"]["allow"]);
-    assert_eq!(allow, ["Read", "Glob", "Grep"]);
+    assert_eq!(allow, ["Read(/{project}/**)"]);
     let deny = list(&file["permissions"]["deny"]);
     for rule in ["Bash", "Edit", "Write", "WebFetch", "WebSearch"] {
         assert!(deny.contains(&rule), "{rule}: {deny:?}");

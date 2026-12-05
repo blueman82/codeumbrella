@@ -99,7 +99,7 @@ check: a FAN of 5 checkers at the same time             │
   ├── one of them bad ──► repair (3 tries)              │
   │                   a bad repair goes to plan         │
   │   look_for_lesson: does the repair name a           │
-  │   lesson test? (no AI)                              │
+  │   lesson test or a lesson entry? (no AI)            │
   │     ├── yes ──► correct_lesson ──► write_pr         │
   │     └── no ──► write_pr                             │
   ▼ all good                                            │
@@ -175,9 +175,9 @@ supervisor to do the stopped step again, 3 times at the maximum.
 - The step `look_for_stops` comes after `learn` and before `set_version`. It has no AI. With no record of the inspector, the run goes on to `set_version`.
 - After a stop in the run, the step `check_lessons` comes next. The inspector compares each new lesson with the causes in its record. A lesson that names a cause in the computer gives a bad result.
 - A bad result goes to the learner step `correct_lessons`, which removes that lesson from the paper. Then the check runs again. Each of the two steps has 3 tries.
-- The step `look_for_lesson` comes after `repair`. It has no AI. It looks for the words `Lesson test:` in the summary of the repair. With no such words, the run goes to `write_pr`.
+- The step `look_for_lesson` comes after `repair`. It has no AI. It looks for the words `Lesson test:` and `Lesson entry:` in the summary of the repair. With no such words, the run goes to `write_pr`.
 - With these words, its result is bad, and the run goes to `correct_lesson`. The log shows this as bad, but it is not an error.
-- The step `correct_lesson` is a learner that corrects each named lesson test. It has 3 tries, and a bad result stops the run. Then `write_pr` and the checks run again.
+- The step `correct_lesson` is a learner that corrects each named lesson test. It also corrects or removes each named new entry of the paper `lessons`. It has 3 tries, and a bad result stops the run. Then `write_pr` and the checks run again.
 - The step `write_pr` comes after `set_version` and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
 - The step `ste_check` comes after `write_pr` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of the checklist that the change does not show is a bad result.
