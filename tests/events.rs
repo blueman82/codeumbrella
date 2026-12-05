@@ -257,6 +257,20 @@ fn seq_counts_the_lines_that_are_there() {
 }
 
 #[test]
+fn an_event_after_a_cut_line_starts_a_new_line() {
+    let dir = folder();
+    let path = dir.join("events.jsonl");
+    fs::write(&path, "{\"seq\":1,\"event\":\"asked\"}").unwrap();
+    log::event(&dir, "done", json!({}));
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.ends_with('\n'), "{text:?}");
+    let lines = events(&dir);
+    assert_eq!(lines.len(), 2, "{text:?}");
+    assert_eq!(lines[1]["seq"], 2, "{text:?}");
+    assert_eq!(lines[1]["event"], "done");
+}
+
+#[test]
 fn an_event_that_cannot_be_written_does_not_stop_the_caller() {
     let dir = folder();
     let path = dir.join("events.jsonl");
@@ -368,10 +382,13 @@ fn a_start_again_writes_resumed_by_the_inspector() {
     let (_, run) = start(&format!("{LINE}{ONE}"), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let lines = events(&run.dir);
-    assert_eq!(kinds(&lines), ["resumed", "done"]);
-    assert_eq!(keys(&lines[0]), with(&["step", "by"]));
+    assert_eq!(kinds(&lines), ["stopped", "resumed", "done"]);
+    assert_eq!(keys(&lines[0]), with(&["step", "why"]));
     assert_eq!(lines[0]["step"], "w");
-    assert_eq!(lines[0]["by"], "inspector");
+    assert_eq!(lines[0]["why"], "problem");
+    assert_eq!(keys(&lines[1]), with(&["step", "by"]));
+    assert_eq!(lines[1]["step"], "w");
+    assert_eq!(lines[1]["by"], "inspector");
     in_sequence(&lines);
 }
 
@@ -382,7 +399,9 @@ fn a_start_again_at_the_limit_of_starts_writes_no_resumed() {
     worker.set("inspect", &[made(Some(true), AGAIN)]);
     let (_, run) = start(&format!("{LINE}{ONE}"), &worker);
     stopped_for_a_problem(&run, "w");
-    let want = ["resumed", "resumed", "resumed", "stopped"];
+    let pair = ["stopped", "resumed"];
+    let mut want: Vec<&str> = pair.repeat(3);
+    want.push("stopped");
     assert_eq!(kinds(&events(&run.dir)), want);
 }
 
@@ -905,6 +924,54 @@ fn a_repair_of_a_waiting_run_writes_no_event_and_removes_alive() {
     assert!(!run.join("lock").exists(), "lock stays");
     assert!(!run.join("alive").exists(), "alive stays");
     assert_eq!(events(&run), Vec::<Value>::new());
+}
+
+/// Makes `alive` a folder with a file, so no `remove_file` can remove it.
+fn fixed_alive(run: &Path) {
+    let alive = run.join("alive");
+    fs::create_dir(&alive).unwrap();
+    fs::write(alive.join("x"), "1").unwrap();
+}
+
+/// The status in the notebook of a run folder.
+fn status_of(run: &Path) -> String {
+    let text = fs::read_to_string(run.join("state.json")).unwrap();
+    let value: Value = serde_json::from_str(&text).unwrap();
+    field(&value, "status")
+}
+
+#[test]
+fn a_repair_goes_on_when_alive_cannot_be_removed() {
+    let dir = folder();
+    let run = write_run(&dir, RUN_ID, &notebook("Running"));
+    fs::write(run.join("lock"), dead_number()).unwrap();
+    fixed_alive(&run);
+    let o = cu(&dir, &["status", RUN_ID]);
+    assert!(o.status.success(), "{}", out(&o));
+    has(&o, "Status:   Stopped");
+    assert_eq!(status_of(&run), "Stopped");
+    assert!(!run.join("lock").exists(), "lock stays");
+    let lines = events(&run);
+    assert_eq!(kinds(&lines), ["repaired", "stopped"]);
+    assert_eq!(lines[1]["why"], "kill");
+    // A second status changes nothing.
+    let o = cu(&dir, &["status", RUN_ID]);
+    assert!(o.status.success(), "{}", out(&o));
+    assert_eq!(kinds(&events(&run)), ["repaired", "stopped"]);
+}
+
+#[test]
+fn stop_goes_on_when_alive_cannot_be_removed() {
+    let dir = folder();
+    let run = write_run(&dir, RUN_ID, &notebook("Running"));
+    fixed_alive(&run);
+    let o = cu(&dir, &["stop", RUN_ID]);
+    assert!(o.status.success(), "{}", out(&o));
+    has(&o, "Status:   Stopped");
+    assert_eq!(status_of(&run), "Stopped");
+    let lines = events(&run);
+    assert_eq!(kinds(&lines), ["stopped"]);
+    assert_eq!(lines[0]["why"], "person_stop");
 }
 
 #[test]
