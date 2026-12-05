@@ -4,8 +4,12 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::claude::Claude;
 use codeumbrella::codex::Codex;
-use codeumbrella::engine::{CHANGED, Job, Lock, Numbers, Outcome, Run, Status, Worker};
+use codeumbrella::engine::{
+    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
+};
 use codeumbrella::graph::{Graph, Tool};
+use codeumbrella::log;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::DirEntry;
 use std::io::{ErrorKind, Write};
@@ -27,6 +31,9 @@ const DF_BLOCK: u64 = 1024;
 
 /// The status text shows this many characters of a note or of a cause.
 const NOTE_CHARS: usize = 300;
+
+/// The interval of the heartbeat of `run`, `answer` and `resume`.
+const BEAT: Duration = Duration::from_secs(5);
 
 /// The file at the top of a temp folder of a worker. It holds the run id.
 const MARK: &str = "codeumbrella-run";
@@ -154,9 +161,31 @@ enum Cmd {
         text: String,
     },
     /// Try the stopped step of a run again.
-    Resume { run: String },
+    Resume {
+        run: String,
+        /// Who ends the stop: the person, or the chat for a known cause.
+        #[arg(long, value_enum, default_value_t = By::Person)]
+        by: By,
+    },
     /// End an active run. Only after the person says to stop it.
     Stop { run: String },
+}
+
+/// Who ran `resume`. The inspector is not a value: only the supervisor writes it.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum By {
+    Person,
+    Chat,
+}
+
+impl By {
+    /// The value of `by` in the event `resumed`.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Chat => "chat",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -186,7 +215,7 @@ fn main() -> Result<()> {
         }
         Cmd::Status { run: Some(id), .. }
         | Cmd::Answer { run: id, .. }
-        | Cmd::Resume { run: id } => Some(runs.join(id)),
+        | Cmd::Resume { run: id, .. } => Some(runs.join(id)),
         _ => None,
     };
     // A kill leaves a lock and workers. The next command for the run repairs them.
@@ -233,10 +262,12 @@ fn main() -> Result<()> {
             bail!("this command must return before this point")
         }
     };
-    let _lock = match lock {
+    let lock = match lock {
         None if matches!(cli.command, Cmd::Run { .. }) => Some(Lock::take(&run.dir)?),
         lock => lock,
     };
+    // The heartbeat drops before the lock, so `Lock` removes the last `alive`.
+    let _beat = lock.as_ref().map(|_| Heartbeat::start(&run.dir, BEAT));
     // An old notebook has no tool: `--tool` then sets it.
     // `status` ignores `--tool`: it has no sheet.
     match (cli.tool.filter(|_| graph.is_some()), run.state.tool) {
@@ -256,8 +287,8 @@ fn main() -> Result<()> {
         ensure!(at == step, "the run is at {at}, not at {step}");
         run.answer(*answer == YesNo::Yes, text)?;
     }
-    if let (Cmd::Resume { .. }, Some(at)) = (&cli.command, &run.state.at) {
-        run.state.tries.remove(at);
+    if let Cmd::Resume { by, .. } = &cli.command {
+        resume(&mut run, *by);
     }
     if let Some(graph) = graph {
         if run.state.tool.is_none() {
@@ -273,6 +304,15 @@ fn main() -> Result<()> {
     }
     show(&run, others);
     Ok(())
+}
+
+/// Gives the stopped step of the run new tries, and writes who did it.
+fn resume(run: &mut Run, by: By) {
+    if let Some(at) = &run.state.at {
+        run.state.tries.remove(at);
+        let by = json!({"step": at, "by": by.name()});
+        log::event(&run.dir, "resumed", by);
+    }
 }
 
 /// Gives an error if the disk of the project has less than `limit` GB free.
@@ -361,8 +401,14 @@ fn clean(runs: &Path, only: Option<&str>) -> Result<()> {
             }
         };
         // A `resume` can change the status before the lock, so read it again.
-        if !done() {
+        let Ok(run) = Run::open(dir.clone()) else {
             continue;
+        };
+        if !ended(run.state.status) {
+            continue;
+        }
+        if run.state.status == Status::Stopped && last_event(&dir).as_deref() != Some("closed") {
+            log::event(&dir, "closed", json!({"by": "clean"}));
         }
         let marked = temp.iter().filter(|(_, run)| **run == *id);
         let copies = [dir.join("work"), dir.join("clean")];
@@ -387,6 +433,34 @@ fn clean(runs: &Path, only: Option<&str>) -> Result<()> {
     println!("{:<10}{freed}", "Freed:");
     ensure!(complete, "some folders stay. See the lines `Not cleaned:`.");
     Ok(())
+}
+
+/// The field `event` of the last line of `events.jsonl` in the run folder `dir`.
+fn last_event(dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(dir.join(log::EVENTS)).ok()?;
+    let last = text.lines().rev().find(|l| !l.trim().is_empty())?;
+    let line: Value = serde_json::from_str(last).ok()?;
+    line["event"].as_str().map(str::to_owned)
+}
+
+/// The time of the last change of a file, as RFC 3339 in UTC. A file that
+/// is not there gives null. Each other error prints one line and gives null.
+fn changed_at(path: &Path) -> Value {
+    let time = match fs::metadata(path).and_then(|m| m.modified()) {
+        Ok(time) => time,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Value::Null,
+        Err(e) => {
+            eprintln!("cannot read the change time of {}: {e}", path.display());
+            return Value::Null;
+        }
+    };
+    match OffsetDateTime::from(time).format(&Rfc3339) {
+        Ok(text) => Value::from(text),
+        Err(e) => {
+            eprintln!("cannot format the change time of {}: {e}", path.display());
+            Value::Null
+        }
+    }
 }
 
 /// Tells if a run with this status can lose its copies.
@@ -546,6 +620,14 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
+/// Removes the file `alive` of the run folder `dir`. An error prints one
+/// line to stderr and the command goes on, so `alive` cannot keep a run Running.
+fn remove_alive(dir: &Path) {
+    if let Err(e) = remove(&dir.join(ALIVE)) {
+        eprintln!("{e:#}");
+    }
+}
+
 /// The text of `ps -o <columns> -p <pid>`. `None` if `ps` did not end well.
 fn ps(columns: &str, pid: u32) -> Option<String> {
     let out = Command::new("ps")
@@ -611,12 +693,18 @@ fn repair(dir: &Path) -> Result<bool> {
     if fs::read_to_string(&lock).unwrap_or_default() != first {
         return Ok(false);
     }
+    let last_alive = changed_at(&dir.join(ALIVE));
+    let last_save = changed_at(&dir.join("state.json"));
     end_workers(dir)?;
+    remove_alive(dir);
     remove(&lock)?;
     if run.state.status == Status::Running {
         let at = run.state.at.clone().unwrap_or_default();
+        let times = json!({"step": at, "last_save": last_save, "last_alive": last_alive});
+        log::event(dir, "repaired", times);
         let note = format!("The command of the run ended at the step {at} with no result.");
         run.halt(Status::Stopped, note)?;
+        log::event(dir, "stopped", json!({"step": at, "why": "kill"}));
     }
     println!("Repaired: the command of this run was dead.");
     Ok(true)
@@ -668,10 +756,12 @@ fn stop(dir: &Path) -> Result<()> {
     end_workers(dir)?;
     // The ended command can write the notebook, so read it again.
     let mut run = Run::open(dir.to_path_buf())?;
+    remove_alive(dir);
     remove(&lock)?;
     let at = run.state.at.clone().unwrap_or_default();
     let note = format!("A person stopped the run at the step {at}.");
     run.halt(Status::Stopped, note)?;
+    log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
     show(&run, 0);
     Ok(())
 }
@@ -740,7 +830,7 @@ fn show(run: &Run, others: usize) {
         let others = u64::try_from(others).unwrap_or(u64::MAX);
         line("Waiting", &count(others, "other question"));
     }
-    let record = run.dir.join(codeumbrella::log::RECORD);
+    let record = run.dir.join(log::RECORD);
     if record.exists() {
         line("Record", &record.display().to_string());
     }
