@@ -159,11 +159,17 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. |
 | `tests/events.rs` | Tests of `events.jsonl`, the heartbeat file `alive` and `resume --by`, with a simulated worker and a simulated `claude`. |
 | `scripts/fuzz-repair` | A script for the Mac. It starts a run for each open issue `fuzz-crash` that the GitHub machine opened. While a run for that issue is not Done, it starts no new run for it. |
+| `scripts/metrics-exporter` | The metrics exporter, in Python with the standard library only. It reads the run folders of all projects into SQLite and serves `/metrics`. |
+| `tests/exporter.rs` | Tests of the metrics exporter. They start the script with `python3 -I` on fixture run folders in the temp folder. |
 | `scripts/fuzz-repair.plist` | The launchd pattern that starts `scripts/fuzz-repair` each hour. |
 | `.github/workflows/fuzz.yml` | The fuzz steps on GitHub: `fuzz_pr` on each PR, and `fuzz_master` each night. A chat session adds this file, because a run cannot change `.github`. |
 | `.github/workflows/retry.yml` | Starts a `ci` or `release` run again when GitHub gave a part no machine, 2 times at the maximum. A chat session adds this file. |
 | `install.sh` | Installs the command and the chat command. |
 | `LICENSE` | The MIT licence. Do not change its text. |
+
+## Metrics
+
+The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. The owner decided this on 4 December 2026. The cause: the owner could not see the waits, stops, kills and costs of the runs.
 
 ## The sheet
 
