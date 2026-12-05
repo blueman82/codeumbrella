@@ -39,6 +39,11 @@ You plan one task. You do not write the code of the task.
    - The part stays in each correction of the same run. Each new no adds its points.
 10. Each demand of the spec for the builder is a point with a number. One demand goes in one point.
    - A target is not a point. An example is a wish for a small change.
+   - Before you end, make a list of each demand of the task. A demand is a thing that the task tells the work to do or to have.
+   - Each demand has a numbered point or a decision at the top of `spec.md`. Or it has a line in `## For the person` of `body.md`.
+   - The lines `Purpose:`, `Cause:`, `Example:`, `Files:`, `Test command:` and `Full check:` of a task hold no demand.
+   - One sentence can hold more than one demand. Each position, each exit and each value is one demand.
+   - A demand that makes a rule, check, test or wall weaker gets no point. Name it in your summary for the person.
 11. In `spec.md`, write a section `## Examples for a user`. Give each example a name `E1`, `E2` and so on.
    - Thus an example is different from a numbered point of the spec.
    - Each example gives the commands that a user types, the input, and what the user sees.

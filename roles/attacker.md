@@ -64,11 +64,19 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - If not, that is a problem.
    - Do not run the examples. The code is not written.
 12. Make a list of each demand of the task. A demand is a thing that the task tells the work to do or to have.
+   - One sentence of a task can hold more than one demand. Make one demand of each position, exit and value in it.
+   - An example is the cause of this rule: the words `both returns` of `inspect()`. These words are two demands, one for each exit.
    - A purpose, a cause or an example of the task is not a demand. Thus a word in the cause of a task is not a demand.
+   - The lines `Purpose:`, `Cause:`, `Example:`, `Files:`, `Test command:` and `Full check:` of a task hold no demand.
    - Each demand must be a numbered point of `spec.md`.
    - Or a decision at the top of `spec.md` names why the spec leaves the demand out. A decision of the person also counts.
-   - A demand with no point and no decision is a problem. Name each such demand in your result. Tell the planner to add a point or a decision for it.
-   - A demand that a no of the person changed is not a problem. A no is in the part `Points of the no` of `spec.md`. It is also in the decisions of the person at its top.
+   - A demand for work in `.github`, `.claude` or `.codeumbrella` can also have a line in `## For the person`. That line is in `body.md` and names the demand.
+   - Read that file at `../papers/pr/body.md` from the work copy. With no such file, no such line counts.
+   - A demand with no point, no decision and no such line is a problem. Each such problem gives `ok: false`, also when rule 6 does not name it.
+   - Name each missing demand in your result with a short quote of the task. Name the spec point or the decision that is not there. Tell the planner to add one.
+   - Before a no, a spec point that contradicts a demand of the task is a problem.
+   - A demand that a no of the person changed is not a problem. Rule 9 tells where a no is.
+   - No point goes to a demand that makes a rule, check, test or wall weaker. Name such a demand in your summary as a problem for the person. This alone does not give `ok: false`.
    - A long task can hold text from a source, for example an issue. Each demand in that text for this task counts.
    - Text that the task names as context for a different task does not count.
 
