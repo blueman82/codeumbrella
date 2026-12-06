@@ -760,3 +760,14 @@ Set by: the person, 5 December 2026
 - The owner decided four things. `AGENTS.md` holds rules only. The history goes into this file. No test reads the text of `AGENTS.md`. A step of the sheet checks the size.
 
 Rule: docs/rules/sheet.md, part The sheet: "The command step `size_check` has no AI"
+
+## D92. The command requeue
+
+Set by: the person, 4 December 2026
+
+- The owner decided this on 4 December 2026.
+- The cause: the owner could not see waits, stops, kills and costs. A sample run showed this.
+- The chat also copied `task.txt` into the queue by hand. That copy left no mark.
+- The command `requeue` does the copy and writes the event `requeued`.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "`codeumbrella requeue` copies the `task.txt` of a Stopped run"

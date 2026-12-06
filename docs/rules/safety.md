@@ -235,6 +235,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
 - Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`. It refuses a paper with a symbolic link, a second hard link or a folder in it. Each refusal comes before the first copy.
+- `codeumbrella requeue` copies the `task.txt` of a Stopped run into the queue. It refuses a link, a second hard link and a name that the queue has (D92).
 
 ## The PR text
 
