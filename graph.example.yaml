@@ -146,7 +146,7 @@ steps:
   # bad result only with a cause that a person can act on.
   attack_plan:
     role: attacker
-    reads: [spec, tests]
+    reads: [spec, tests, pr]
     on_bad: correct_plan
     next: ste_check_plan
 
@@ -158,7 +158,7 @@ steps:
 
   attack_plan_2:
     role: attacker
-    reads: [spec, tests]
+    reads: [spec, tests, pr]
     on_bad: correct_plan_2
     next: ste_check_plan
 
@@ -170,7 +170,7 @@ steps:
 
   attack_plan_3:
     role: attacker
-    reads: [spec, tests]
+    reads: [spec, tests, pr]
     on_bad: correct_plan_3
     next: ste_check_plan
 
@@ -908,6 +908,9 @@ steps:
   # builder cannot write that paper. Its summary gets a line that starts with
   # `Lesson entry:`, and its result is good. The step `correct_lesson` then
   # corrects or removes the entry. It uses no try of `plan`.
+  #
+  # A line `Person only:` is a note for the planner.
+  # Each bad result goes to the plan, with a try of `plan`.
   repair:
     role: builder
     reads: [spec]

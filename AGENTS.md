@@ -35,6 +35,8 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 | Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
 | Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. It only reads. |
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. A line has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. |
+| `events.jsonl` | The event file, in the run folder: one line for each question, answer, skip, stop, `resume`, repair, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
+| `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
 | Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. `run --next` starts the first one. |
 
 ## Commands
@@ -59,7 +61,7 @@ codeumbrella status [run-id]                   # show where a run is: the step o
 codeumbrella status --wait <run-id>            # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
 codeumbrella stop <run-id>                     # end an active run: its command and its workers. Only after the person says stop
-codeumbrella resume <run-id>                   # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
+codeumbrella resume <run-id> [--by person|chat]  # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
 ```
 
 Run all four `cargo` commands before you say that work is complete.
@@ -155,13 +157,21 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/fuzz_crashes.rs` | Runs each crash input again in `cargo test`, on stable Rust. |
 | `tests/lesson_test_owner.rs` | Tests of the path of a problem in a lesson test: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
 | `tests/lesson_entry_owner.rs` | Tests of the path of a problem in a lesson entry: the steps `look_for_lesson` and `correct_lesson`, with a simulated worker. |
+| `tests/person_only.rs` | Tests of the path of a bad repair with the line `Person only:`. The run goes to the plan after one try. |
 | `tests/document_tests.rs` | Tests of the rule for tests of documents. A test file holds no full sentence of a document. |
+| `tests/events.rs` | Tests of `events.jsonl`, the heartbeat file `alive` and `resume --by`, with a simulated worker and a simulated `claude`. |
 | `scripts/fuzz-repair` | A script for the Mac. It starts a run for each open issue `fuzz-crash` that the GitHub machine opened. While a run for that issue is not Done, it starts no new run for it. |
+| `scripts/metrics-exporter` | The metrics exporter, in Python with the standard library only. It reads the run folders of all projects into SQLite and serves `/metrics`. |
+| `tests/exporter.rs` | Tests of the metrics exporter. They start the script with `python3 -I` on fixture run folders in the temp folder. |
 | `scripts/fuzz-repair.plist` | The launchd pattern that starts `scripts/fuzz-repair` each hour. |
 | `.github/workflows/fuzz.yml` | The fuzz steps on GitHub: `fuzz_pr` on each PR, and `fuzz_master` each night. A chat session adds this file, because a run cannot change `.github`. |
 | `.github/workflows/retry.yml` | Starts a `ci` or `release` run again when GitHub gave a part no machine, 2 times at the maximum. A chat session adds this file. |
 | `install.sh` | Installs the command and the chat command. |
 | `LICENSE` | The MIT licence. Do not change its text. |
+
+## Metrics
+
+The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. The owner decided this on 4 December 2026. The cause: the owner could not see the waits, stops, kills and costs of the runs.
 
 ## The sheet
 
@@ -245,6 +255,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 
 ## Safety rules
 
+- A spec point out of the worker limits goes to the person. It goes into the parts `## For the person` of `spec.md` and `body.md`.
+- A builder with such a point gives `ok: false` and a line `Person only:`. The run then goes to the plan.
+- The cause: in a different project, a spec point needed a measurement of about 20 minutes. One shell command stops after 10 minutes, and the run stopped 2 times.
 - The supervisor opens the PR. Then the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
 - After a bad build or a bad repair, the tests question stays away only with these three facts. The planner changed only paper tests that the bad result names. The spec did not change, and the first attack was good and complete. The person sees that change at the PR question.
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
@@ -356,8 +369,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The attacker runs the test file checks of the project on the paper tests. A rule of the project refused 4 tests on 19 November 2026.
 - A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. This came from the runs of 19 November 2026. A check of the `Full check:` line gets no offer if GitHub runs it at the PR.
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. A run on 18 November 2026 showed the cause. The attacker built the tests and found 10 bad tests, and it gave one cause for all.
-- The attacker reads the spec and the tests after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
+- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
+- The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` is a problem.
+- Before the planner ends, it checks that each demand of the task has a point, decision or such line.
+- A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`.
+- On 5 December 2026 a spec left out a demand of the task. Five checkers passed that PR, because the code agreed with the spec.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The sheet has these six steps in one line, with no path back. Thus a circle is not possible.
 - A live test on 17 November 2026 showed the cause. A Codex attacker gave 5 bad results for a small task, and the run stopped.
@@ -366,6 +383,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. It adds `--tool codex` to `run` only. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
 - The chat runs `resume` only after the person says yes. This rule is not for a `known cause`. The chat does not get the right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
+- Each run folder has the event file `events.jsonl` and the heartbeat file `alive`. The owner decided this on 4 December 2026. Only the supervisor writes the two files. No worker can write them, because no worker can write `.codeumbrella`. `log.jsonl` and `inspector.jsonl` do not change.
+- The cause of the event file and the heartbeat file: the owner could not see waits, stops, kills and costs. A sample run stopped before `build` at a cost of $11.80. Only JSON that a person read by hand showed this.
+- The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`.
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The checker writes no file. The builder in `repair` then copies the paper file again.
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. A run of this project showed the cause. The builder worked against a test from before a correction of the planner.
 - A build after a bad `check_no` does not go through `copy_tests`.
