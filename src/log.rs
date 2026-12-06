@@ -54,9 +54,7 @@ pub fn record(
 /// Gives an error for each other write error or flush error.
 pub fn print_line<W: Write + ?Sized>(out: &mut W, line: &str) -> Result<()> {
     // One write for the full line, so the lines of two threads do not mix.
-    let mut full = String::with_capacity(line.len().saturating_add(1));
-    full.push_str(line);
-    full.push('\n');
+    let full = format!("{line}\n");
     match out.write_all(full.as_bytes()).and_then(|()| out.flush()) {
         Err(e) if e.kind() != ErrorKind::BrokenPipe => {
             bail!("cannot print to the output: {e}")
