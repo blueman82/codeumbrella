@@ -508,12 +508,12 @@ fn run_folder(runs: &Path, id: &str) -> Result<PathBuf> {
 /// JSON does not count. A file that is not there gives no lines.
 ///
 /// # Errors
-/// Gives an error if the file is there but cannot be read.
+/// Gives an error if the command cannot read the file.
 fn events(dir: &Path) -> Result<Vec<Value>> {
     let path = dir.join(log::EVENTS);
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
     };
     let parse = |l: &str| serde_json::from_str(l).ok();
