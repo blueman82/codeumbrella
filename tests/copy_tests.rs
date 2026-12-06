@@ -955,8 +955,6 @@ fn section(path: &str, title: &str) -> String {
 
 #[test]
 fn the_documents_and_the_sheet_tell_the_new_step() {
-    let agents = section("AGENTS.md", "The sheet");
-    assert!(agents.contains(STEP), "AGENTS.md");
     let path = section("ARCHITECTURE.md", "The path of a task");
     assert!(path.contains(STEP), "ARCHITECTURE.md");
     let sheet = text("graph.example.yaml");

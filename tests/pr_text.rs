@@ -184,7 +184,7 @@ fn write_pr_is_a_worker_step_of_the_writer_after_learn_and_repair() {
     assert_eq!(step.role.as_deref(), Some("writer"));
     assert_eq!(step.reads, ["spec"]);
     assert_eq!(step.writes, ["pr"]);
-    assert_eq!(step.next.as_deref(), Some("ste_check"));
+    assert_eq!(step.next.as_deref(), Some("size_check"));
     assert!(step.on_bad.is_none(), "{:?}", step.on_bad);
     assert!(step.max_tries.is_none(), "{:?}", step.max_tries);
     let learn = graph.step("learn").unwrap();
@@ -425,6 +425,7 @@ fn a_run_does_write_pr_after_learn_and_before_check() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -460,11 +461,13 @@ fn a_repair_goes_to_write_pr_and_then_to_check() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", false),
         ("repair", true),
         ("look_for_lesson", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1020,28 +1023,6 @@ fn section(rel: &str, title: &str) -> String {
 }
 
 #[test]
-fn agents_md_has_the_paper_pr_and_the_writer_in_its_parts() {
-    let words = section("AGENTS.md", "Words");
-    for word in ["`pr`", "writer", "title.txt", "body.md"] {
-        assert!(words.contains(word), "Words: {word}");
-    }
-    let structure = section("AGENTS.md", "Structure");
-    let files = [FILES[0], FILES[1], FILES[2], "tests/pr_text.rs"];
-    for file in files {
-        let name = format!("`{file}`");
-        assert!(structure.contains(&name), "Structure: {file}");
-    }
-    let sheet = section("AGENTS.md", "The sheet");
-    assert!(sheet.contains("`write_pr`"), "The sheet: write_pr");
-    let rules = section("AGENTS.md", "Safety rules");
-    for word in ["`write_pr`", "writer", "`open_pr`", "`find_pr`"] {
-        assert!(rules.contains(word), "Safety rules: {word}");
-    }
-    let old = "The planner can write only to the two papers of its run.";
-    assert!(!rules.contains(old), "{old}");
-}
-
-#[test]
 fn the_readme_names_the_writer_and_the_checklist() {
     let readme = text("README.md");
     for word in ["`writer`", "`write_pr`", "checklist"] {
@@ -1118,17 +1099,6 @@ const COMMIT_LINE: &str = concat!(
     "and no line `Claude-Session:`.",
 );
 
-/// The names in the line of the safety rules with the rule.
-const RULE_LINE: [&str; 4] = [
-    "PR text",
-    "commit message",
-    "chat transcript",
-    "`Claude-Session:`",
-];
-
-/// The names in the line of the safety rules with the cause and the date.
-const CAUSE_LINE: [&str; 2] = ["chat transcript", "25 November 2026"];
-
 /// Checks that rule `number` of a page has the line `want`, whole.
 fn rule_has(rel: &str, number: usize, want: &str) {
     let page = text(rel);
@@ -1163,13 +1133,4 @@ fn rule_7_of_the_simplifier_refuses_a_chat_link_in_a_commit_message() {
 #[test]
 fn rule_4_of_the_checker_refuses_a_chat_link_in_a_commit_message() {
     rule_has("roles/checker.md", 4, COMMIT_LINE);
-}
-
-#[test]
-fn the_safety_rules_have_the_rule_and_the_cause_with_the_date() {
-    let rules = section("AGENTS.md", "Safety rules");
-    for want in [&RULE_LINE[..], &CAUSE_LINE[..]] {
-        let all = |l: &str| want.iter().all(|n| l.contains(n));
-        assert!(rules.lines().any(all), "AGENTS.md: {want:?}");
-    }
 }

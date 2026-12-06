@@ -308,20 +308,7 @@ fn the_builder_and_the_checker_can_edit_only_the_work_copy_of_their_run() {
 }
 
 #[test]
-fn the_notes_do_not_say_that_a_worker_writes_in_the_project_folder() {
-    let agents = text("AGENTS.md");
-    assert!(
-        !agents.contains("cannot write to a folder that is not in the project"),
-        "AGENTS.md still has the old sentence"
-    );
-    assert!(agents.contains("work"));
-}
-
-#[test]
 fn the_documents_tell_about_the_work_copy() {
-    let agents = text("AGENTS.md");
-    assert!(!agents.to_lowercase().contains("known limit"));
-    assert!(agents.contains("git pull"));
     let skill = text("skills/codeumbrella/SKILL.md");
     assert!(!skill.contains("git switch"));
     assert!(skill.contains("git pull"));

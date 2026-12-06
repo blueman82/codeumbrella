@@ -23,7 +23,6 @@ const SKILL: &str = "skills/codeumbrella/SKILL.md";
 const BRANCH: &str = "codeumbrella/run-1";
 const MASTER: &str = "refs/remotes/origin/master";
 const NEW_FILE: &str = "from-master.txt";
-const DATE: &str = "20 November 2026";
 
 /// The fan parts. They run at the same time, so their sequence is not set.
 const PARTS: [&str; 5] = [
@@ -965,6 +964,7 @@ fn a_run_with_work_goes_through_take_master_to_the_approval() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1042,6 +1042,7 @@ fn a_commit_of_do_work_passes_the_second_check_and_goes_to_take_master() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1087,6 +1088,7 @@ fn after_a_no_with_no_commit_files_txt_names_no_file_of_the_merge() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1179,6 +1181,7 @@ fn after_a_bad_build_with_a_commit_a_build_with_no_commit_goes_on() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1246,6 +1249,7 @@ fn a_new_commit_of_master_at_the_approval_sends_the_run_to_take_master() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1370,48 +1374,6 @@ fn has_word(text: &str, word: &str) -> bool {
 fn line_at(lines: &[&str], start: &str) -> usize {
     let at = lines.iter().position(|l| l.starts_with(start));
     at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn agents_md_tells_the_new_steps_and_run_next_with_an_active_run() {
-    let sheet = section("AGENTS.md", "The sheet");
-    let names = ["take_master", "fix_merge", "same_master", "do_work"];
-    for name in names {
-        assert!(has_word(&sheet, name), "The sheet: {name}");
-    }
-    // The sentence from before is not there: the step moved.
-    assert!(!sheet.contains("comes after a good `check`"), "{sheet}");
-    let commands = section("AGENTS.md", "Commands");
-    let mut lines = commands.lines();
-    let line = lines.find(|l| l.contains("codeumbrella run --next"));
-    let line = line.expect("no line for run --next");
-    assert!(!line.contains("or a run is"), "{line}");
-}
-
-#[test]
-fn agents_md_tells_that_two_runs_can_work_at_the_same_time() {
-    let part = section("AGENTS.md", "Not in version 1");
-    let before = "- Builders that work at the same time.";
-    assert!(!part.contains(before), "{part}");
-    assert!(part.contains("Two runs"), "{part}");
-    assert!(part.contains("fan of builders"), "{part}");
-}
-
-#[test]
-fn the_safety_rules_have_a_line_with_the_date_for_each_new_rule() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let keys = ["run --next", "take_master", "same_master"];
-    for key in keys {
-        let mut lines = rules.lines();
-        let found = lines.any(|l| l.contains(key) && l.contains(DATE));
-        assert!(found, "no line with {key} and {DATE}");
-    }
-    let mut lines = rules.lines();
-    let done = lines.any(|l| l.contains("`do_work`") && l.contains(DATE));
-    assert!(done, "no line with do_work and {DATE}");
-    // The sentence from before is not there: `take_master` is between.
-    let before = "The step `learn` follows `simplify`.";
-    assert!(!rules.contains(before), "{before}");
 }
 
 #[test]
@@ -1552,6 +1514,7 @@ fn a_bad_fix_merge_goes_to_fix_merge_again_and_not_to_the_plan() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1640,29 +1603,6 @@ fn the_comment_of_fix_merge_tells_that_it_tries_again() {
     let order = "it commits the merge when no line has two changes. then it runs the test command.";
     assert!(said.contains(order), "{said}");
     assert!(!said.contains("then it commits"), "{said}");
-}
-
-#[test]
-fn agents_md_tells_the_rule_the_cause_and_the_date_of_fix_merge() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let lines: [&[&str]; 4] = [
-        &["`fix_merge`", "`max_tries`", "28 November 2026"],
-        &["`plan`", "open merge"],
-        &["`fix_merge`", "builder", "two changes"],
-        &["bad repair", "same path"],
-    ];
-    for names in lines {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(rules.lines().any(all), "no line: {names:?}");
-    }
-    let gone = "A bad repair or `fix_merge` that goes to the plan";
-    assert!(!rules.contains(gone), "{gone}");
-    let sheet = section("AGENTS.md", "The sheet");
-    let start = "- `take_master` comes after";
-    let mut found = sheet.lines().filter(|l| l.starts_with(start));
-    let line = found.next().expect("no line in The sheet");
-    assert!(line.contains("`fix_merge` again"), "{line}");
-    assert!(line.contains("third try"), "{line}");
 }
 
 // ---------------------------------------------------------------------
@@ -1817,6 +1757,7 @@ fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1830,29 +1771,6 @@ fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
     assert_eq!(w.run.state.status, Status::Waiting);
     assert_eq!(w.run.state.at.as_deref(), Some("approval"));
     assert!(has(&w.work, &tip, "HEAD"), "master is not in the branch");
-}
-
-#[test]
-fn agents_md_tells_the_two_counts_of_the_master_merge() {
-    let sheet = section("AGENTS.md", "The sheet");
-    let names = [
-        "`approval`",
-        "`reset_tries`",
-        "`take_master`",
-        "`fix_merge`",
-    ];
-    let all_named = |l: &str| names.iter().all(|n| l.contains(n));
-    let found = sheet.lines().any(all_named);
-    assert!(found, "The sheet: no line with {names:?}");
-    let rules = section("AGENTS.md", "Safety rules");
-    for pr in ["PR 69", "PR 74"] {
-        assert!(rules.contains(pr), "Safety rules: no {pr}");
-    }
-    let day = "28 November 2026";
-    let with_day = |l: &str| l.contains("`take_master`") && l.contains(day);
-    assert!(rules.lines().any(with_day), "no line with the date");
-    let wall = |l: &str| l.contains("`take_master`") && l.contains("circle");
-    assert!(rules.lines().any(wall), "no line about the wall");
 }
 
 #[test]

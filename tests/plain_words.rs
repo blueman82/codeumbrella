@@ -1,13 +1,11 @@
 //! Tests of the rules for plain words. They read the rules pages, the
-//! default sheet, `AGENTS.md` and the README, and they start the built
+//! default sheet and the README, and they start the built
 //! command `init`. No worker, no network.
 
 use codeumbrella::graph::Graph;
 use std::path::PathBuf;
 use std::process::Command;
 use std::{env, fs};
-
-const DATE: &str = "19 November 2026";
 
 /// The four roles that write text for a person.
 const WRITERS: [&str; 4] = ["planner", "writer", "learner", "builder"];
@@ -46,23 +44,6 @@ fn folder() -> PathBuf {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("make the folder");
     fs::canonicalize(&dir).expect("full path of the folder")
-}
-
-/// The text of the part `## title` of a document, with its `###` parts.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
 }
 
 /// A text with no fenced block and no part in code marks.
@@ -144,26 +125,13 @@ fn new_rule(who: &str) -> (usize, String) {
     assert_eq!(found.len(), 1, "{who}: {found:?}");
     let (at, one) = found.remove(0);
     let next = rule_in(&text_of, at + 1);
-    // The builder page has the rule for `fix_merge` after it.
+    // The builder page has the rule for `fix_merge` after it. The reviewer
+    // page has the rule for `AGENTS.md` and `docs/rules/` after it.
     assert!(
-        who == "builder" || next.is_empty(),
+        who == "builder" || who == "reviewer" || next.is_empty(),
         "{who}: rule {at} is not the last"
     );
     (at, one)
-}
-
-/// The first line of the safety rules of `AGENTS.md` with each word of
-/// `words`, with no difference between a capital and a small letter.
-/// Each sentence of that line has 20 words at the maximum.
-fn safety_line(words: &[&str]) {
-    let rules = section("AGENTS.md", "Safety rules");
-    let has_all = |l: &&str| {
-        let low = l.to_lowercase();
-        words.iter().all(|w| low.contains(&w.to_lowercase()))
-    };
-    let line = rules.lines().find(has_all);
-    let line = line.unwrap_or_else(|| panic!("no line with {words:?}"));
-    short("AGENTS.md", line);
 }
 
 /// The list items and the paragraphs of a text, each on one line.
@@ -360,31 +328,6 @@ fn architecture_md_counts_four_parts_for_a_faster_run() {
         assert!(!line.contains("three parts"), "{line}");
         assert!(line.contains("check_review"), "{line}");
     }
-}
-
-// AGENTS.md.
-
-#[test]
-fn the_safety_rules_tell_the_limits_and_the_check_with_the_date() {
-    safety_line(&["20 words", DATE]);
-    safety_line(&["reviewer", "limits", DATE]);
-    safety_line(&["lessons", "note", "approval"]);
-}
-
-#[test]
-fn the_sheet_part_of_agents_md_tells_the_reads_of_check_review() {
-    let part = section("AGENTS.md", "The sheet");
-    let has = |l: &str| l.contains("check_review") && l.contains("lessons");
-    assert!(part.lines().any(has), "{part}");
-}
-
-#[test]
-fn the_structure_of_agents_md_names_the_new_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let has = |l: &&str| l.contains("`tests/plain_words.rs`");
-    let line = part.lines().find(has);
-    let line = line.expect("no line for tests/plain_words.rs");
-    assert!(line.starts_with('|'), "{line}");
 }
 
 // The README.

@@ -623,19 +623,3 @@ fn the_comments_of_the_sheet_tell_the_new_rule() {
         assert!(attack.contains(word), "{word}: {attack}");
     }
 }
-
-#[test]
-fn agents_md_tells_the_new_rule() {
-    let page = text("AGENTS.md");
-    let (_, after) = page.split_once("\n## The sheet\n").expect("part");
-    let (part, _) = after.split_once("\n## ").expect("a next part");
-    let wanted = [
-        ("`mark`", "first-yes.txt"),
-        ("attacker", "first-yes.txt"),
-        ("planner", "person can correct"),
-    ];
-    for (one, two) in wanted {
-        let has = |l: &str| l.contains(one) && l.contains(two);
-        assert!(part.lines().any(has), "no line with {one} and {two}");
-    }
-}

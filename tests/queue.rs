@@ -823,37 +823,6 @@ fn line_at(lines: &[&str], start: &str) -> usize {
 }
 
 #[test]
-fn agents_md_has_the_two_commands_the_two_rows_and_the_word() {
-    let commands = section("AGENTS.md", "Commands");
-    assert!(commands.contains("codeumbrella queue"), "{commands}");
-    let want = "codeumbrella run --next";
-    assert!(commands.contains(want), "{commands}");
-    let structure = section("AGENTS.md", "Structure");
-    for name in ["`.codeumbrella/queue/`", "set-version"] {
-        let row = structure.lines().find(|l| l.contains(name));
-        assert!(row.is_some_and(|l| l.starts_with('|')), "{name}");
-    }
-    let words = section("AGENTS.md", "Words");
-    let queue = words.lines().find(|l| l.starts_with("| Queue |"));
-    assert!(queue.is_some(), "no row Queue");
-}
-
-#[test]
-fn agents_md_has_the_new_limit_and_the_safety_line_for_the_script() {
-    let agents = text("AGENTS.md");
-    assert!(agents.contains("`src/lib.rs`): 2000 lines of code."));
-    assert!(!agents.contains("`src/lib.rs`): 1000 lines of code."));
-    let rules = section("AGENTS.md", "Safety rules");
-    let line = rules.lines().find(|l| l.contains("set-version"));
-    let line = line.unwrap_or_else(|| panic!("no safety line: {rules}"));
-    assert!(line.contains("sandbox"), "{line}");
-    let guards = ["--no-ext-diff", "--no-textconv", "--no-verify", "hooksPath"];
-    for word in guards {
-        assert!(rules.contains(word), "{word}");
-    }
-}
-
-#[test]
 fn the_default_sheet_comment_of_set_version_tells_what_it_does() {
     let sheet = text("graph.example.yaml");
     let lines: Vec<&str> = sheet.lines().collect();

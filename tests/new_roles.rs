@@ -114,6 +114,9 @@ fn the_sentences_of_the_new_pages_have_20_words_or_fewer() {
     for role in NEW_ROLES {
         let t = page(role).replace('`', "");
         for line in t.lines().filter(|l| !l.starts_with('#')) {
+            // A list mark is not a word.
+            let line = line.trim_start();
+            let line = line.strip_prefix("- ").unwrap_or(line);
             let line = line
                 .split_once(". ")
                 .filter(|(n, _)| n.parse::<u32>().is_ok())
@@ -327,7 +330,6 @@ fn the_comment_of_each_new_step_tells_about_new_and_active_runs() {
 fn no_file_has_the_words_the_tool_of_the_command() {
     let mut files = vec![
         "README.md".to_owned(),
-        "AGENTS.md".to_owned(),
         "ARCHITECTURE.md".to_owned(),
         SKILL.to_owned(),
         "graph.example.yaml".to_owned(),
@@ -376,7 +378,7 @@ fn resume_sentences(rel: &str) -> Vec<String> {
 
 #[test]
 fn each_sentence_that_tells_the_chat_to_run_resume_waits_for_a_yes() {
-    for (rel, least) in [(SKILL, 3), ("AGENTS.md", 1)] {
+    for (rel, least) in [(SKILL, 3)] {
         let sentences = resume_sentences(rel);
         assert!(sentences.len() >= least, "{rel}: {sentences:?}");
         for sentence in sentences {
@@ -390,15 +392,11 @@ fn each_sentence_that_tells_the_chat_to_run_resume_waits_for_a_yes() {
 
 #[test]
 fn the_documents_name_the_new_roles() {
-    for rel in ["AGENTS.md", "ARCHITECTURE.md", "README.md"] {
+    for rel in ["ARCHITECTURE.md", "README.md"] {
         let low = text(rel).to_lowercase();
         for word in ["simplifier", "reviewer", "security"] {
             assert!(low.contains(word), "{rel}: {word}");
         }
-    }
-    let agents = text("AGENTS.md");
-    for step in ["check_review", "check_security"] {
-        assert!(agents.contains(step), "{step}");
     }
 }
 

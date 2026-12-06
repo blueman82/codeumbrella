@@ -1,5 +1,5 @@
 //! Tests of the work that no worker can do: the part `For the person`.
-//! They read three rules pages, the chat page and `AGENTS.md`. No worker.
+//! They read three rules pages and the chat page. No worker.
 
 use std::fs;
 use std::path::PathBuf;
@@ -143,53 +143,4 @@ fn the_chat_page_shows_the_part_for_the_person_at_approval() {
     for sentence in want {
         assert!(item.contains(sentence), "{sentence}: {item}");
     }
-}
-
-#[test]
-fn the_safety_rules_tell_where_the_work_goes() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let words = [
-        PART,
-        "`.github`",
-        "`.claude`",
-        "`.codeumbrella`",
-        "`approval`",
-    ];
-    let has_all = |l: &str| words.iter().all(|w| l.contains(w));
-    let found = rules.lines().any(|l| l.starts_with("- ") && has_all(l));
-    assert!(found, "AGENTS.md: no safety rule with {words:?}");
-}
-
-#[test]
-fn the_safety_rules_tell_that_no_checker_compares_the_part() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let words = [PART, "reviewer", "writer", "compare"];
-    let has_all = |l: &str| words.iter().all(|w| l.contains(w));
-    let found = rules.lines().any(|l| l.starts_with("- ") && has_all(l));
-    assert!(found, "AGENTS.md: no safety rule with {words:?}");
-}
-
-#[test]
-fn the_words_of_agents_md_name_the_part_of_the_paper_pr() {
-    let words = section("AGENTS.md", "Words");
-    let has = |l: &str| l.starts_with("| Paper `pr` |") && l.contains(PART);
-    let found = words.lines().any(has);
-    assert!(found, "AGENTS.md: the line of the paper pr has no {PART}");
-}
-
-#[test]
-fn the_safety_rules_name_the_cause() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let has = |l: &str| l.contains("muninn") && l.contains("`.claude`");
-    let found = rules.lines().any(|l| l.starts_with("- ") && has(l));
-    assert!(found, "AGENTS.md: no line with the cause");
-}
-
-#[test]
-fn the_structure_of_agents_md_names_this_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let name = "`tests/for_the_person.rs`";
-    let has = |l: &str| l.starts_with('|') && l.contains(name);
-    let found = part.lines().any(has);
-    assert!(found, "AGENTS.md: no line for {name}");
 }

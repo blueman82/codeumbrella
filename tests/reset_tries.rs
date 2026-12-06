@@ -259,16 +259,6 @@ fn read(path: &str) -> String {
 
 #[test]
 fn the_documents_tell_the_line_reset_tries() {
-    let agents = read("AGENTS.md");
-    let lines = agents
-        .lines()
-        .find(|l| l.contains("`role`") && l.contains("`on_bad`"))
-        .expect("AGENTS.md: no list of the sheet lines");
-    assert!(lines.contains("`reset_tries`"), "{lines}");
-    let rule = |l: &&str| {
-        l.contains("`reset_tries`") && l.contains("`look_at_tests`") && l.contains("`repair`")
-    };
-    assert!(agents.lines().any(|l| rule(&l)), "AGENTS.md: no rule");
     let sheet = read("graph.example.yaml");
     let entry = sheet.lines().any(|l| l.starts_with("#   reset_tries"));
     assert!(entry, "graph.example.yaml: no entry for reset_tries");

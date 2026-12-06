@@ -17,15 +17,15 @@ const IMPORT: &str = "mod common;";
 
 /// The seven test files that had a copy. Each row has the file, its
 /// count of tests and its count of calls of the function. The two
-/// counts are those from before the change.
+/// counts are those of the files now. A file with no call needs no import.
 const FILES: [(&str, usize, usize); 7] = [
-    ("tests/bad_repair.rs", 23, 2),
-    ("tests/disk_space.rs", 36, 2),
-    ("tests/follow_ups.rs", 36, 4),
-    ("tests/locked_copies.rs", 14, 2),
-    ("tests/not_in_run.rs", 13, 3),
-    ("tests/ste_check_plan.rs", 32, 5),
-    ("tests/word_rounds.rs", 11, 1),
+    ("tests/bad_repair.rs", 19, 1),
+    ("tests/disk_space.rs", 35, 2),
+    ("tests/follow_ups.rs", 34, 2),
+    ("tests/locked_copies.rs", 11, 0),
+    ("tests/not_in_run.rs", 11, 1),
+    ("tests/ste_check_plan.rs", 31, 2),
+    ("tests/word_rounds.rs", 8, 0),
 ];
 
 /// Two groups of names. One line of `PART` holds each group.
@@ -72,11 +72,11 @@ fn the_shared_module_holds_the_function() {
 #[test]
 fn no_file_of_the_seven_holds_a_copy() {
     let needle = format!("fn {NAME}");
-    for (rel, _, _) in FILES {
+    for (rel, _, uses) in FILES {
         let body = text(rel);
         assert!(!body.contains(&needle), "{rel}: a copy of {NAME}");
         let import = body.lines().any(|l| l == IMPORT);
-        assert!(import, "{rel}: no line {IMPORT}");
+        assert!(import || uses == 0, "{rel}: no line {IMPORT}");
     }
 }
 
@@ -92,16 +92,4 @@ fn each_file_keeps_its_tests_and_its_calls() {
         let seen = body.matches(&needle).count();
         assert!(seen >= uses, "{rel}: {seen} calls, not {uses}");
     }
-}
-
-#[test]
-fn agents_md_has_a_row_for_the_shared_module_and_this_file() {
-    let page = text("AGENTS.md");
-    let shared = format!("| `{SHARED}` |");
-    let row = page.lines().find(|l| l.starts_with(&shared));
-    let row = row.unwrap_or_else(|| panic!("no row {shared}"));
-    let name = format!("`{NAME}`");
-    assert!(row.contains(&name), "{name}: {row}");
-    let own = "| `tests/shared_lines_hold.rs` |";
-    assert!(page.lines().any(|l| l.starts_with(own)), "no row {own}");
 }

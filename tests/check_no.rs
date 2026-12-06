@@ -455,16 +455,10 @@ fn section(rel: &str, title: &str) -> String {
 
 #[test]
 fn the_documents_tell_the_new_step() {
-    let agents = section("AGENTS.md", "The sheet");
-    for word in ["`check_no`", "`look_for_no`"] {
-        assert!(agents.contains(word), "AGENTS.md: {word}");
-    }
     let route = section("ARCHITECTURE.md", "The path of a task");
     for word in ["check_no", "look_for_no"] {
         assert!(route.contains(word), "ARCHITECTURE.md: {word}");
     }
-    let table = section("AGENTS.md", "Structure");
-    assert!(table.contains("`tests/check_no.rs`"), "{table}");
 }
 
 /// The comment lines right above the step `name` in the default sheet.

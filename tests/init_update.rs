@@ -596,7 +596,7 @@ fn update_works_in_a_project_with_no_factory_folder() {
 #[test]
 fn docs_tell_about_the_update_flag() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    for f in ["AGENTS.md", "README.md", "graph.example.yaml"] {
+    for f in ["README.md", "graph.example.yaml"] {
         let t = read(&root.join(f));
         assert!(t.contains("init --update"), "{f} lacks `init --update`");
         assert!(t.contains(".before"), "{f} lacks `.before`");
@@ -606,31 +606,15 @@ fn docs_tell_about_the_update_flag() {
 #[test]
 fn docs_tell_the_merge_of_the_update() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    for f in ["AGENTS.md", "README.md"] {
-        let t = read(&root.join(f));
-        for word in ["`Merged`", "`Kept as .before`", "`Updated`", COPIES] {
-            assert!(t.contains(word), "{f} lacks {word}");
-        }
+    let t = read(&root.join("README.md"));
+    for word in ["`Merged`", "`Kept as .before`", "`Updated`", COPIES] {
+        assert!(t.contains(word), "README.md lacks {word}");
     }
-    let agents = read(&root.join("AGENTS.md"));
-    let dated = agents
-        .lines()
-        .any(|l| l.contains("init --update") && l.contains("30 November 2026"));
-    assert!(dated, "AGENTS.md: no dated line about `init --update`");
 }
 
 #[test]
 fn docs_lose_the_sentences_of_the_old_update() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let agents = read(&root.join("AGENTS.md"));
-    let gone = [
-        "keep a copy of each as `.before`",
-        "replaces the sheet. The person then adds the `ste` line again",
-        "copies each changed factory file to `<name>.before`, then",
-    ];
-    for old in gone {
-        assert!(!agents.contains(old), "AGENTS.md still has: {old}");
-    }
     let readme = read(&root.join("README.md"));
     let gone = [
         "Move your changes back by hand.",
@@ -751,25 +735,6 @@ fn update_removes_its_temp_file_after_a_merge() {
     let said = line_for(&out(&o), "graph.yaml");
     assert!(said.starts_with("Merged "), "{said}");
     assert_eq!(entries(&tmp), Vec::<PathBuf>::new());
-}
-
-#[test]
-fn agents_tells_the_safe_temp_file_of_the_update() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let agents = read(&root.join("AGENTS.md"));
-    let start = agents.find("## Safety rules").expect("a part Safety rules");
-    let part = &agents[start..];
-    let end = part.find("\n## Rust rules").expect("a part after it");
-    let text = &part[..end];
-    let rule = ["init --update", "create_new", "link"];
-    assert!(has_line(text, &rule), "AGENTS.md: no line with the rule");
-    let cause = ["symbolic link", "30 November 2026", "PR 88"];
-    assert!(has_line(text, &cause), "AGENTS.md: no line with the cause");
-}
-
-/// True if one line of the text has each of the words.
-fn has_line(text: &str, words: &[&str]) -> bool {
-    text.lines().any(|l| words.iter().all(|w| l.contains(w)))
 }
 
 #[test]

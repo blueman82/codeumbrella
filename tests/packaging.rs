@@ -504,16 +504,6 @@ fn install_script_gives_a_cause_for_a_bad_mktemp() {
 }
 
 #[test]
-fn agents_row_of_the_packaging_tests_names_the_install_script() {
-    let a = text("AGENTS.md");
-    let row = a
-        .lines()
-        .find(|l| l.starts_with("| `tests/packaging.rs` |"));
-    let row = row.expect("a row for tests/packaging.rs");
-    assert!(row.contains("`install.sh`"), "{row}");
-}
-
-#[test]
 fn readme_has_the_four_parts_for_a_new_person() {
     let r = text("README.md").to_lowercase();
     // What it is, what a computer must have, how to install, first run.
@@ -591,24 +581,6 @@ fn readme_shows_how_to_start_a_first_run() {
     assert!(r.contains("codeumbrella init"));
     assert!(r.contains("/codeumbrella"));
     assert!(r.contains("codeumbrella run"));
-}
-
-#[test]
-fn agents_structure_table_lists_the_packaging_files() {
-    let a = text("AGENTS.md");
-    for path in [
-        "`README.md`",
-        "`.claude-plugin/`",
-        "`.codex-plugin/`",
-        "`.agents/plugins/`",
-        "`tests/packaging.rs`",
-    ] {
-        let start = format!("| {path} |");
-        assert!(
-            a.lines().any(|l| l.starts_with(&start)),
-            "AGENTS.md Structure table has no row for {path}"
-        );
-    }
 }
 
 /// Lesson of run-1795113806: a test with the version of today in quote

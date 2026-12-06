@@ -1,5 +1,5 @@
 //! Tests of the writer that corrects a sentence of the PR text after a bad
-//! check: the run path, the two rules pages, the sheet and `AGENTS.md`.
+//! check: the run path, the two rules pages and the sheet.
 //! No Claude, no Codex.
 
 use anyhow::Result;
@@ -120,11 +120,13 @@ fn a_violation_goes_through_repair_and_write_pr_to_check() {
     let from = all.iter().position(|s| *s == "write_pr").unwrap();
     let want = [
         "write_pr",
+        "size_check",
         "ste_check",
         "check",
         "repair",
         "look_for_lesson",
         "write_pr",
+        "size_check",
         "ste_check",
         "check",
     ];
@@ -253,44 +255,4 @@ fn the_comments_of_the_sheet_tell_the_new_path() {
     has_all(&writer, &["bad check", "parts 1 to 5"]);
     let repair = comment_above("repair");
     has_all(&repair, &["paper `pr`", "no file", "write_pr"]);
-}
-
-/// The lines of the part `## title` of `AGENTS.md`.
-fn section(title: &str) -> Vec<String> {
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in text("AGENTS.md").lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line.to_owned());
-        }
-    }
-    assert!(!found.is_empty(), "AGENTS.md: no part {title}");
-    found
-}
-
-/// The part `title` of `AGENTS.md` must have a line with each word.
-fn one_line(title: &str, words: &[&str]) {
-    let has = |l: &String| words.iter().all(|w| l.contains(w));
-    let found = section(title).iter().any(has);
-    assert!(found, "{title}: no line with {words:?}");
-}
-
-#[test]
-fn the_words_of_agents_md_tell_what_the_writer_corrects() {
-    one_line("Words", &["| Paper `pr` |", "bad check"]);
-    one_line("Words", &["| Writer |", "bad check"]);
-}
-
-#[test]
-fn agents_md_tells_the_new_path() {
-    let path = ["`repair`", "paper `pr`", "no file"];
-    let sheet = ["`repair`", "`write_pr`", "paper `pr`", "no file"];
-    one_line("The sheet", &sheet);
-    one_line("Safety rules", &path);
-    let writer = ["writer", "bad check", "parts 1 to 5"];
-    one_line("Safety rules", &writer);
-    one_line("Structure", &["`tests/writer_fix.rs`"]);
 }

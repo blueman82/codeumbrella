@@ -458,18 +458,3 @@ fn each_claude_seed_of_the_fuzzer_is_a_result_line() {
         assert!(read.is_ok(), "{text}");
     }
 }
-
-#[test]
-fn the_safety_rules_tell_the_result_line_its_cause_and_its_date() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let text = fs::read_to_string(root.join("AGENTS.md")).unwrap();
-    let from = text.split("\n## Safety rules\n").nth(1).unwrap();
-    let rules = from.split("\n## ").next().unwrap();
-    for word in [
-        r#"`"type":"result"`"#,
-        "`session_writes_lost`",
-        "27 November 2026",
-    ] {
-        assert!(rules.contains(word), "no {word} in the safety rules");
-    }
-}

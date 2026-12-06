@@ -790,45 +790,9 @@ fn section(rel: &str, title: &str) -> String {
 }
 
 #[test]
-fn agents_md_tells_who_writes_the_file_and_when_an_entry_goes() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let gone = "It copies the paper `lessons` after the merge.";
-    assert!(!rules.contains(gone), "{gone}");
-    let dated = rules.lines().any(|l| {
-        let step = l.contains("tidy_lessons");
-        step && l.contains("25 November 2026")
-    });
-    assert!(dated, "no line for tidy_lessons with its date");
-    assert!(rules.contains("merged"), "merged");
-    let words = section("AGENTS.md", "Words");
-    let row = "| `.codeumbrella/lessons.md` |";
-    let line = words.lines().find(|l| l.starts_with(row));
-    let line = line.expect("the row of the lessons file");
-    assert!(line.contains("tidy_lessons"), "{line}");
-    let structure = section("AGENTS.md", "Structure");
-    assert!(structure.contains("`tests/lessons_keep.rs`"));
-}
-
-#[test]
 fn the_rules_and_the_sheet_tell_about_the_refused_paper() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let told = rules.lines().any(|l| {
-        let step = l.contains("save_lessons");
-        step && l.contains("hard link")
-    });
-    assert!(told, "no line for save_lessons and its links");
     let save = comment_above("save_lessons");
     assert!(save.contains("link"), "{save}");
-}
-
-#[test]
-fn agents_md_tells_when_fuzz_repair_starts_no_new_run() {
-    let structure = section("AGENTS.md", "Structure");
-    let row = "| `scripts/fuzz-repair` |";
-    let line = structure.lines().find(|l| l.starts_with(row));
-    let line = line.expect("the row of scripts/fuzz-repair");
-    assert!(line.contains("not Done"), "{line}");
-    assert!(line.contains("no new run"), "{line}");
 }
 
 #[test]

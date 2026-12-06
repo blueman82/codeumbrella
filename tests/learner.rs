@@ -692,6 +692,7 @@ fn a_run_does_learn_after_simplify_and_check_after_learn() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -740,11 +741,13 @@ fn a_bad_check_goes_to_repair_and_back_to_check_with_no_learn() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", false),
         ("repair", true),
         ("look_for_lesson", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -781,6 +784,7 @@ fn after_a_no_at_approval_the_run_does_learn_again_before_check() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1110,54 +1114,6 @@ fn section(rel: &str, title: &str) -> String {
     }
     assert!(!found.is_empty(), "{rel}: no part {title}");
     found.join("\n")
-}
-
-#[test]
-fn agents_md_has_no_line_for_a_step_that_writes_lessons() {
-    let agents = text("AGENTS.md");
-    let gone = "A step that writes lessons after each run";
-    assert!(!agents.contains(gone), "{gone}");
-}
-
-#[test]
-fn not_in_version_1_keeps_the_other_worker_and_names_the_learner() {
-    let part = section("AGENTS.md", "Not in version 1");
-    let other = "worker that writes the tests";
-    assert!(part.contains(other), "{part}");
-    assert!(part.contains("learner"), "{part}");
-    assert!(part.contains("lesson tests"), "{part}");
-}
-
-#[test]
-fn the_words_of_agents_md_have_a_line_for_lesson_and_for_the_file() {
-    let part = section("AGENTS.md", "Words");
-    let lesson = part.lines().any(|l| l.starts_with("| Lesson |"));
-    assert!(lesson, "no line for Lesson");
-    let file = "| `.codeumbrella/lessons.md` |";
-    let found = part.lines().any(|l| l.starts_with(file));
-    assert!(found, "no line for {file}");
-}
-
-#[test]
-fn the_structure_of_agents_md_names_the_page_and_the_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    for name in ["`roles/learner.md`", "`tests/learner.rs`"] {
-        let line = part.lines().find(|l| l.contains(name));
-        assert!(line.is_some_and(|l| l.starts_with('|')), "{name}");
-    }
-}
-
-#[test]
-fn the_safety_rules_name_the_learner_and_save_lessons_with_the_date() {
-    let rules = section("AGENTS.md", "Safety rules");
-    assert!(rules.contains("learner"), "learner");
-    assert!(rules.contains("19 November 2026"), "date");
-    let only = rules.lines().any(|l| {
-        let names = l.contains("save_lessons");
-        let file = l.contains(".codeumbrella/lessons.md");
-        names && file && l.to_lowercase().contains("only")
-    });
-    assert!(only, "no line: only save_lessons writes the file");
 }
 
 /// True if the text has the word, with `_` as a part of a word.

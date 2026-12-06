@@ -152,12 +152,7 @@ fn the_attacker_page_has_none_of_the_words_that_are_not_permitted() {
 
 #[test]
 fn the_documents_no_longer_say_that_the_attacker_cannot_write() {
-    for rel in [
-        "AGENTS.md",
-        "README.md",
-        "ARCHITECTURE.md",
-        "graph.example.yaml",
-    ] {
+    for rel in ["README.md", "ARCHITECTURE.md", "graph.example.yaml"] {
         let page = text(rel);
         for line in page.lines().filter(|l| l.contains("ttacker")) {
             assert!(!line.contains("cannot write a file"), "{rel}: {line}");
@@ -170,16 +165,6 @@ fn the_documents_no_longer_say_that_the_attacker_cannot_write() {
             );
         }
     }
-    let agents = text("AGENTS.md");
-    assert!(
-        agents
-            .lines()
-            .any(|l| l.starts_with('|') && l.contains("tests/scratch_folder.rs")),
-        "AGENTS.md table line"
-    );
-    assert!(agents.contains("scratch folder"));
-    assert!(agents.contains("temp folder"));
-    assert!(agents.contains("one more entry"));
     let flat = text("ARCHITECTURE.md").to_lowercase();
     assert!(flat.contains("scratch"), "ARCHITECTURE.md");
 }

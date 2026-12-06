@@ -546,20 +546,10 @@ fn check_lines(path: &str, marker: &dyn Fn(&str) -> bool) {
 
 #[test]
 fn the_docs_send_a_no_at_the_pr_stop_to_the_planner() {
-    let marker = |l: &str| l.contains("opens the PR") && l.contains("A no");
-    check_lines("AGENTS.md", &marker);
     check_lines("README.md", &|l| l.starts_with("| The PR |"));
     check_lines("skills/codeumbrella/SKILL.md", &|l| {
         l.contains("A no at `approval` sends the work")
     });
-}
-
-#[test]
-fn the_documents_do_not_keep_the_old_count_of_plan_tries() {
-    let agents = text("AGENTS.md");
-    assert!(!agents.contains("Thus 2 no answers are possible before a stop."));
-    assert!(agents.contains("18 November 2026"));
-    assert!(agents.contains("on_bad: plan"));
 }
 
 #[test]

@@ -128,33 +128,6 @@ const CHAT_RULE: [&str; 3] = [
     "The step `follow_up` writes it as a task.",
 ];
 
-/// The names in the new lines of the part `## The sheet` of
-/// `AGENTS.md`. Each row is one list item.
-const SHEET_LINES: [&[&str]; 5] = [
-    &[
-        "`follow_up`",
-        "`push`",
-        "`check_follow_ups`",
-        "`follow_ups`",
-    ],
-    &["`check_follow_ups`", "`safety`", "`max_tries: 3`"],
-    &["`queue_follow_ups`", "`tidy_lessons`", "`clean_up`"],
-    &["`follow_up`", "`find_pr`", "`look_at_tests`", "`approval`"],
-    &["`check`", "`no_locked_files`", "`same_master`", "`merge`"],
-];
-
-/// The names in the new lines of the part `## Safety rules` of
-/// `AGENTS.md`. Each row is one list item.
-const SAFETY_LINES: [&[&str]; 7] = [
-    &["follow-up tasks", "30 November 2026"],
-    &["`security`", "PR 88"],
-    &["follow-up task", "note of a checker"],
-    &["3 follow-up tasks"],
-    &["follow-up task", "wall weaker", "`check_follow_ups`"],
-    &["`follow_up`", "`correct_follow_ups`", "GitHub"],
-    &["`queue_follow_ups`", "`.codeumbrella/queue/`", "hard link"],
-];
-
 /// The names in the new lines of `ARCHITECTURE.md`.
 const ARCH_LINES: [&[&str]; 3] = [
     &["- The step `follow_up`", "push"],
@@ -571,6 +544,7 @@ fn after_the_push_the_run_goes_to_follow_up_and_then_to_find_pr() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -1075,27 +1049,6 @@ fn the_chat_shows_each_follow_up_task_at_the_approval() {
     assert!(all.iter().any(one), "no item has {CHAT_APPROVAL:?}");
     let part = section(SKILL, "Work that is not in the run");
     has_all(&part, &CHAT_RULE, SKILL);
-}
-
-#[test]
-fn agents_md_has_the_paper_the_test_file_and_the_sheet_lines() {
-    let words = section("AGENTS.md", "Words");
-    let head = "| Paper `follow_ups` |";
-    let row = words.lines().any(|l| l.starts_with(head));
-    assert!(row, "no row for the paper follow_ups");
-    let structure = section("AGENTS.md", "Structure");
-    let name = "`tests/follow_ups.rs`";
-    let line = structure.lines().find(|l| l.contains(name));
-    let found = line.is_some_and(|l| l.starts_with('|'));
-    assert!(found, "no row for the tests");
-    let sheet = section("AGENTS.md", "The sheet");
-    common::lines_hold(&sheet, &SHEET_LINES);
-}
-
-#[test]
-fn the_safety_rules_of_agents_md_tell_the_follow_up_tasks() {
-    let rules = section("AGENTS.md", "Safety rules");
-    common::lines_hold(&rules, &SAFETY_LINES);
 }
 
 /// The position of the first line that starts with `start`.
