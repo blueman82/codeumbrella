@@ -317,3 +317,6 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - Each run folder has the event file `events.jsonl` and the heartbeat file `alive`. Only the supervisor writes the two files. No worker can write them, because no worker can write `.codeumbrella`. `log.jsonl` and `inspector.jsonl` do not change. (D90)
 - The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. (D87)
 - The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. (D87)
+- `run`, `run --next`, `init` and `init --update` add the full path of the project to the list of projects. An error gives one line on stderr, and the command goes on. (D93)
+- A project in the temp folder of the computer does not go into the list of projects. (D93)
+- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person. (D93)

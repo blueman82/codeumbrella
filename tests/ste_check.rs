@@ -116,6 +116,8 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
     let path = format!("{bin}:{}", env::var("PATH").unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir).env("PATH", path);
+    command.env("XDG_CONFIG_HOME", dir.join("config"));
+    command.env("HOME", dir.join("home"));
     // A test with the folder `tmp` gets it as the temp folder.
     if dir.join("tmp").is_dir() {
         command.env("TMPDIR", dir.join("tmp"));

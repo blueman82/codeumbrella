@@ -1,6 +1,6 @@
 //! The `codeumbrella` command.
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::claude::Claude;
 use codeumbrella::codex::Codex;
@@ -271,7 +271,11 @@ fn main() -> Result<()> {
         _ => Some(Graph::load(&cli.sheet, &cli.roles)?),
     };
     let mut run = match &cli.command {
-        Cmd::Init { update } => return init(*update, &mut out),
+        Cmd::Init { update } => {
+            init(*update, &mut out)?;
+            add_project();
+            return Ok(());
+        }
         Cmd::Run { task, .. } => start_run(
             &cli,
             &runs,
@@ -357,7 +361,78 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
     run.state.tool = Some(tool);
     let started = json!({"tool": tool, "queue_file": queue_file});
     log::event(&run.dir, "started", started);
+    add_project();
     Ok(run)
+}
+
+/// Adds the project folder to the list of projects. An error prints one line,
+/// and the command goes on.
+fn add_project() {
+    if let Err(e) = list_project() {
+        let line = format!("cannot add the project to the list: {e:#}");
+        print_line(&mut io::stderr(), &line).ok();
+    }
+}
+
+/// Adds the canonical current folder to the list file, unless it is in the
+/// temp folder or the list has it. The lock keeps commands at the same time apart.
+fn list_project() -> Result<()> {
+    let cwd = env::current_dir()?;
+    let project = fs::canonicalize(&cwd).map_err(|e| anyhow!("{}: {e}", cwd.display()))?;
+    // A test project in the temp folder must not fill the list of the person.
+    if fs::canonicalize(env::temp_dir()).is_ok_and(|temp| project.starts_with(temp)) {
+        return Ok(());
+    }
+    let set = |name| {
+        env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let (name, config) = match (set("XDG_CONFIG_HOME"), set("HOME")) {
+        (Some(xdg), _) => ("XDG_CONFIG_HOME", xdg),
+        (None, Some(home)) => ("HOME", home.join(".config")),
+        (None, None) => bail!("HOME and XDG_CONFIG_HOME are not set"),
+    };
+    ensure!(
+        config.is_absolute(),
+        "{name} is not a full path: {}",
+        config.display()
+    );
+    let folder = config.join("codeumbrella");
+    let file = folder.join("projects");
+    let at = |e: io::Error| anyhow!("{}: {e}", file.display());
+    // A line end in a path breaks the list, so the error names the list file only.
+    let line = project
+        .to_str()
+        .with_context(|| format!("{}: the project path is not UTF-8", file.display()))?;
+    let bad = |c: char| c.is_control() || c == '\u{2028}' || c == '\u{2029}';
+    ensure!(
+        !line.chars().any(bad),
+        "{}: the project path has a control character",
+        file.display()
+    );
+    fs::create_dir_all(&folder).map_err(|e| anyhow!("{}: {e}", folder.display()))?;
+    let mut list = fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(&file)
+        .map_err(at)?;
+    list.lock().map_err(at)?;
+    let mut text = Vec::new();
+    io::Read::read_to_end(&mut list, &mut text).map_err(at)?;
+    if text.split(|b| *b == b'\n').any(|l| l == line.as_bytes()) {
+        return Ok(());
+    }
+    let start = if text.is_empty() || text.ends_with(b"\n") {
+        ""
+    } else {
+        "\n"
+    };
+    // One append, so a kill cannot put half a line between two others.
+    list.write_all(format!("{start}{line}\n").as_bytes())
+        .map_err(at)?;
+    list.unlock().map_err(at)
 }
 
 /// Gives the stopped step of the run new tries, and writes who did it.

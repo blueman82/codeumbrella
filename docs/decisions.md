@@ -771,3 +771,13 @@ Set by: the person, 4 December 2026
 - The command `requeue` does the copy and writes the event `requeued`.
 
 Rule: docs/rules/safety.md, part Lessons and follow-ups: "`codeumbrella requeue` copies the `task.txt` of a Stopped run"
+
+## D93. The list of projects
+
+Set by: the person, 4 December 2026
+
+- The owner decided this on 4 December 2026.
+- The cause: the owner could not see waits, stops, kills and costs in all projects. No file listed the projects.
+- The factory found a run only from the current folder. So the metrics exporter could not find each project.
+
+Rule: docs/rules/safety.md, part Events and metrics: "`run`, `run --next`, `init` and `init --update` add the full path"

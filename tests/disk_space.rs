@@ -80,6 +80,8 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     fs::create_dir_all(&temp).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir).env("TMPDIR", temp);
+    command.env("XDG_CONFIG_HOME", dir.join("config"));
+    command.env("HOME", dir.join("home"));
     command.env_remove("CLAUDE_CODE_TMPDIR");
     command
 }
