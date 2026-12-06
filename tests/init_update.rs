@@ -60,6 +60,8 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_codeumbrella"))
         .args(args)
         .current_dir(dir)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("HOME", dir.join("home"))
         .output()
         .expect("start codeumbrella")
 }
@@ -302,6 +304,8 @@ fn update_names_git_and_the_file_when_git_cannot_start() {
         .args(["init", "--update"])
         .current_dir(&dir)
         .env("PATH", &empty)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("HOME", dir.join("home"))
         .output()
         .expect("start codeumbrella");
     assert!(!o.status.success(), "{}", out(&o));
@@ -669,6 +673,8 @@ fn update_after(dir: &Path, tmp: &Path, target: &Path, plant: &str) -> Output {
         .arg(target)
         .current_dir(dir)
         .env("TMPDIR", tmp)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("HOME", dir.join("home"))
         .output()
         .expect("start sh")
 }

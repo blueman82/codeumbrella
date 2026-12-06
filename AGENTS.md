@@ -84,6 +84,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. A line has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. |
 | `events.jsonl` | The event file in the run folder. It has one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
 | `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
+| List of projects | `$XDG_CONFIG_HOME/codeumbrella/projects`, or `~/.config/codeumbrella/projects` with no `XDG_CONFIG_HOME`. It holds the full path of each project, one on each line. `init` and `run` add the project. The metrics exporter reads it. |
 | Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. `run --next` moves the first file into the run as `task.txt`. |
 
 ## Structure
