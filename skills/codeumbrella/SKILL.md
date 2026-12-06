@@ -184,7 +184,6 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 - The new run stops at `look_at_tests`, as each run does. Do not answer it. If the queue is empty, say nothing more.
 - Count only the tasks that you start without a word of the person. A task that the person tells you to start does not count. A word of the person to go on sets the count to 0. A yes to a tests question or to a PR question does not. Each such yes is for one run only.
 - At the stop after 3 tasks, if the queue has tasks, tell the person each one. Give its file name, its first line and its line `Purpose:`.
-- Before you start a task of the queue, note its file name.
 
 ## Work that is not in the run
 
@@ -205,11 +204,11 @@ This rule is for work that the task does not name, or that no worker can do.
 A plan step is `plan`, `correct_plan`, `correct_plan_2` or `correct_plan_3`. A run can stop at a plan step with `no paper to correct` in the note.
 
 - The rule counts only if the run branch has commits after `mark`. In the work copy of the run, run `git -c core.fsmonitor=false -c core.hooksPath=/dev/null rev-list --count refs/codeumbrella/before..HEAD`. A number of 1 or more means such commits.
-- For a stop with no paper to correct, copy the `task.txt` of the run back into `.codeumbrella/queue/`. Give it the file name of before. Then start it with `run --next`, as a new run from master. This start counts as one of the 3 tasks.
+- For a stop with no paper to correct, run `codeumbrella requeue <run id>`. It puts the `task.txt` of the run back into the queue. Then start it with `run --next`, as a new run from master. This start counts as one of the 3 tasks.
 - Also use the rule "Work that is not in the run" for the cause of the stop.
 - At a count of 3, put `task.txt` back and use that rule, but start nothing.
 - A task gets this rule for no paper to correct one time only. A second such stop goes to the person. Look in the run folders for a different run with the same `task.txt` and the same stop.
-- The stop goes to the person if the run has no `task.txt`. It also goes to the person if you do not know the file name of before.
+- The stop goes to the person if the run has no `task.txt`. If `requeue` gives an error, the stop also goes to the person. One example is a run with no queue file name.
 - If a different file is first in the queue, start nothing and tell the person.
 - Each other stop goes to the person. Run `resume` only after a yes of the person.
 - Tell the person each thing that you did by a rule in one line, at the next question. If a PR of the stopped run is open, that line names it.

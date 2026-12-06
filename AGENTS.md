@@ -52,6 +52,7 @@ codeumbrella status --wait <run-id>            # wait until the run is not `Runn
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
 codeumbrella stop <run-id>                     # end an active run: its command and its workers. Only after the person says stop
 codeumbrella resume <run-id> [--by person|chat]  # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
+codeumbrella requeue <run-id>                  # put the `task.txt` of a stopped queue run back into the queue, with its first file name
 ```
 
 Run all four `cargo` commands before you say that work is complete.
@@ -81,7 +82,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
 | Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. It only reads. |
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. A line has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. |
-| `events.jsonl` | The event file, in the run folder: one line for each question, answer, skip, stop, `resume`, repair, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
+| `events.jsonl` | The event file, in the run folder: one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
 | `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
 | Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. `run --next` moves the first file into the run as `task.txt`. |
 
@@ -95,7 +96,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `graph.example.yaml` | The default sheet, with a comment for each option. `init` copies it into a project. |
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
 | `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. |
-| `tests/` | The tests, one file for each area. `tests/common/mod.rs` holds the shared `lines_hold`. `tests/walls.rs` tests each wall. A test that needs `ps` or `pkill` skips itself in a sandbox. |
+| `tests/` | The tests, one file for each area. `tests/common/mod.rs` holds the shared `lines_hold`. `tests/walls.rs` tests each wall. `tests/requeue.rs` tests `requeue` and the events `started` and `closed`. A test that needs `ps` or `pkill` skips itself in a sandbox. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
 | `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls. |

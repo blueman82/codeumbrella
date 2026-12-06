@@ -3,6 +3,7 @@
 use crate::engine::Numbers;
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
+use std::ffi::OsStr;
 use std::io::{self, ErrorKind, Write};
 use std::{fs, fs::OpenOptions, path::Path, time::Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -106,7 +107,10 @@ pub fn event(dir: &Path, event: &str, fields: Value) {
 }
 
 /// Adds one event line to the file `path`. `seq` is the count of its lines plus one.
-fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
+///
+/// # Errors
+/// Gives back each read error and each write error of the file.
+pub fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
@@ -126,6 +130,13 @@ fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
     let full = format!("{start}{line}\n");
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     Ok(file.write_all(full.as_bytes())?)
+}
+
+/// The JSON value of the name of a queue file: the name as a string, or
+/// null for a name that is not UTF-8.
+#[must_use]
+pub fn queue_name(name: &OsStr) -> Value {
+    name.to_str().map_or(Value::Null, Value::from)
 }
 
 /// The time of this moment in UTC, in the format of the log (RFC 3339).

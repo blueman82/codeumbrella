@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::DirEntry;
 use std::io::{self, ErrorKind, Write};
+use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, path::Path, path::PathBuf, process::Command};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -196,6 +197,8 @@ enum Cmd {
     },
     /// End an active run. Only after the person says to stop it.
     Stop { run: String },
+    /// Put the task of a stopped queue run back into the queue, under its old name.
+    Requeue { run: String },
 }
 
 /// Who ran `resume`. The inspector is not a value: only the supervisor writes it.
@@ -239,6 +242,9 @@ fn main() -> Result<()> {
     if let Cmd::Clean { run } = &cli.command {
         return clean(&runs, run.as_deref(), &mut out);
     }
+    if let Cmd::Requeue { run } = &cli.command {
+        return requeue(&runs, run, &mut out);
+    }
     let mut others = 0;
     let target = match &cli.command {
         Cmd::Status { run: None, .. } => {
@@ -276,7 +282,7 @@ fn main() -> Result<()> {
         Cmd::Status { .. } | Cmd::Answer { .. } | Cmd::Resume { .. } => {
             Run::open(target.context("no run")?)?
         }
-        Cmd::Stop { .. } | Cmd::Queue | Cmd::Clean { .. } => {
+        Cmd::Stop { .. } | Cmd::Queue | Cmd::Clean { .. } | Cmd::Requeue { .. } => {
             bail!("this command must return before this point")
         }
     };
@@ -335,6 +341,8 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
         None => next_task()?,
     };
     let dir = new_run_dir(runs)?;
+    let name = queued.as_ref().and_then(|f| f.file_name());
+    let queue_file = name.map_or(Value::Null, log::queue_name);
     // The move decides which command gets the task. A loser leaves no run folder.
     if let Some(file) = queued {
         let moved = fs::rename(&file, dir.join("task.txt"));
@@ -345,7 +353,11 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
     }
     let mut run = Run::start(dir, &task, graph)?;
     // Default is Claude: the factory was built for it, and old notebooks have no tool.
-    run.state.tool = Some(cli.tool.unwrap_or(Tool::Claude));
+    let tool = cli.tool.unwrap_or(Tool::Claude);
+    run.state.tool = Some(tool);
+    let tool = format!("{tool:?}").to_lowercase();
+    let started = json!({"tool": tool, "queue_file": queue_file});
+    log::event(&run.dir, "started", started);
     Ok(run)
 }
 
@@ -402,12 +414,7 @@ fn gigabytes(bytes: u64) -> String {
 fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     let dirs = if let Some(id) = only {
         // One folder name only, so no path gets to a different folder.
-        ensure!(
-            !matches!(id, "" | "." | "..") && !id.contains('/'),
-            "{id} is not a run id"
-        );
-        let dir = runs.join(id);
-        fs::symlink_metadata(&dir).with_context(|| format!("there is no run {id}"))?;
+        let dir = run_folder(runs, id)?;
         if let Ok(run) = Run::open(dir.clone()) {
             let status = run.state.status;
             ensure!(
@@ -450,7 +457,7 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
         if !ended(run.state.status) {
             continue;
         }
-        if run.state.status == Status::Stopped && last_event(&dir).as_deref() != Some("closed") {
+        if run.state.status == Status::Stopped && !since_stop(&events(&dir), "closed") {
             log::event(&dir, "closed", json!({"by": "clean"}));
         }
         let marked = temp.iter().filter(|(_, run)| **run == *id);
@@ -478,12 +485,102 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     Ok(())
 }
 
-/// The field `event` of the last line of `events.jsonl` in the run folder `dir`.
-fn last_event(dir: &Path) -> Option<String> {
-    let text = fs::read_to_string(dir.join(log::EVENTS)).ok()?;
-    let last = text.lines().rev().find(|l| !l.trim().is_empty())?;
-    let line: Value = serde_json::from_str(last).ok()?;
-    line["event"].as_str().map(str::to_owned)
+/// The folder of the run `id`. One folder name only, so no path gets to a
+/// different folder.
+fn run_folder(runs: &Path, id: &str) -> Result<PathBuf> {
+    ensure!(
+        !matches!(id, "" | "." | "..") && !id.contains('/'),
+        "{id} is not a run id"
+    );
+    let dir = runs.join(id);
+    fs::symlink_metadata(&dir).with_context(|| format!("there is no run {id}"))?;
+    Ok(dir)
+}
+
+/// The lines of `events.jsonl` in the run folder `dir`. A line that is not
+/// JSON does not count.
+fn events(dir: &Path) -> Vec<Value> {
+    let text = fs::read_to_string(dir.join(log::EVENTS)).unwrap_or_default();
+    let parse = |l: &str| serde_json::from_str(l).ok();
+    text.lines().filter_map(parse).collect()
+}
+
+/// Tells if an event `name` comes after the last `stopped` event. With no
+/// `stopped` event, each event `name` counts.
+fn since_stop(lines: &[Value], name: &str) -> bool {
+    let mut after = lines.iter().rev().take_while(|l| l["event"] != "stopped");
+    after.any(|l| l["event"] == name)
+}
+
+/// Puts the `task.txt` of a Stopped queue run back into the queue, under the
+/// name in its event `started`. Then it writes the event `requeued`.
+fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
+    let dir = run_folder(runs, id)?;
+    let Ok(_lock) = Lock::take(&dir) else {
+        bail!("the run {id} has a file lock. Run `codeumbrella status {id}` first.");
+    };
+    let status = Run::open(dir.clone())?.state.status;
+    ensure!(
+        status == Status::Stopped,
+        "the run {id} has the status {status:?}, not Stopped, so it cannot go back to the queue"
+    );
+    let lines = events(&dir);
+    let started = lines.iter().find(|l| l["event"] == "started");
+    let name = started.and_then(|l| l["queue_file"].as_str());
+    let name = name.with_context(|| format!("the run {id} has no queue file name"))?;
+    ensure!(
+        !matches!(name, "" | "." | "..") && !name.contains('/') && !name.contains(char::is_control),
+        "the queue file name of the run {id} is not one plain file name"
+    );
+    ensure!(
+        !since_stop(&lines, "requeued"),
+        "the stop of the run {id} went back to the queue already"
+    );
+    let task = dir.join("task.txt");
+    let plain = fs::symlink_metadata(&task).is_ok_and(|m| m.is_file() && m.nlink() == 1);
+    ensure!(
+        plain,
+        "the task.txt of the run {id} is not a plain file with one hard link"
+    );
+    let text =
+        fs::read(&task).with_context(|| format!("cannot read the task.txt of the run {id}"))?;
+    let home = runs
+        .parent()
+        .context("the runs folder has no parent folder")?;
+    let queue = home.join("queue");
+    match fs::symlink_metadata(&queue) {
+        Ok(m) => ensure!(
+            m.is_dir(),
+            "{} is not a folder, so the run {id} stays",
+            queue.display()
+        ),
+        Err(e) if e.kind() == ErrorKind::NotFound => fs::create_dir(&queue)
+            .with_context(|| format!("cannot make {} for the run {id}", queue.display()))?,
+        Err(e) => bail!("cannot read {} for the run {id}: {e}", queue.display()),
+    }
+    let temp = home.join(format!("requeue-{id}.tmp"));
+    let entry = queue.join(name);
+    remove(&temp)?;
+    // A copy in the temp file first, then one hard link: `run --next` sees no part of the text.
+    let copied = fs::File::create_new(&temp)
+        .and_then(|mut f| f.write_all(&text))
+        .and_then(|()| fs::hard_link(&temp, &entry));
+    remove(&temp)?;
+    copied.with_context(|| {
+        format!(
+            "cannot put the task of the run {id} into {}",
+            entry.display()
+        )
+    })?;
+    let path = dir.join(log::EVENTS);
+    if let Err(e) = log::add_event(&path, "requeued", json!({"queue_file": name})) {
+        remove(&entry)?;
+        bail!(
+            "cannot write the event requeued of the run {id} into {}: {e:#}",
+            path.display()
+        );
+    }
+    out.line(&format!("Requeued: {name}"))
 }
 
 /// The time of the last change of a file, as RFC 3339 in UTC. A file that
