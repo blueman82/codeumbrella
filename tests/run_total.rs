@@ -494,7 +494,7 @@ fn a_claude_worker_gives_its_cost_turns_model_and_tokens() {
     let dir = project();
     tool(&dir, "claude", &claude(LAST));
     sheet(&dir, CLI_ONE);
-    let o = cu(&dir, &["run", "a task"]);
+    let o = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     has(&o, "Status:   Done");
     has(&o, "Workers:  1");
     has(&o, "Cost:     1.25 dollars");
@@ -520,7 +520,7 @@ fn a_claude_line_with_no_numbers_gives_only_the_time() {
     let dir = project();
     tool(&dir, "claude", &claude(PLAIN));
     sheet(&dir, CLI_ONE);
-    let o = cu(&dir, &["run", "a task"]);
+    let o = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     has(&o, "Status:   Done");
     let run = run_dir(&dir, &id(&o));
     let one = &log(&run, "one")[0];
@@ -537,7 +537,10 @@ fn a_codex_worker_gives_the_sums_of_its_tokens_and_no_cost() {
     let dir = project();
     tool(&dir, "codex", &codex());
     sheet(&dir, CLI_ONE);
-    let o = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let o = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     has(&o, "Status:   Done");
     has(&o, "Workers:  1");
     // All workers have no cost: no line about the cost.
@@ -561,7 +564,7 @@ fn a_run_from_before_this_version_starts_its_total_at_zero() {
     let dir = project();
     tool(&dir, "claude", &claude(LAST));
     sheet(&dir, CLI_ASK);
-    let o = cu(&dir, &["run", "a task"]);
+    let o = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     has(&o, "Status:   Waiting");
     has(&o, "Workers:  1");
     let id = id(&o);

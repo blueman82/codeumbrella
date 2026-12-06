@@ -378,7 +378,7 @@ fn start(make: &str, merge: &str) -> (PathBuf, String) {
     }
     let path = dir.join(".codeumbrella/graph.yaml");
     fs::write(path, sheet(make, merge)).unwrap();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let printed = all(&run);
     assert!(printed.contains("Status:   Waiting"), "{printed}");
     let id = id(&run);

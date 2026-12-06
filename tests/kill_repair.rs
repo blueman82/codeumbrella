@@ -186,7 +186,7 @@ fn names(dir: &Path) -> Vec<String> {
 
 /// A run that waits at the question. Gives the id.
 fn waiting(dir: &Path) -> String {
-    let run = cu(dir, &["run", "a task"]);
+    let run = cu(dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Waiting");
     id(&run)
 }
@@ -501,7 +501,7 @@ fn the_chat_command_tells_that_status_wait_repairs_a_dead_run() {
 /// command of the run and the number of the worker.
 fn active(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
     tool(dir, "claude", CLAUDE_HANG);
-    let runner = spawn(dir, &["run", "a task"]);
+    let runner = spawn(dir, &["--min-free-gb", "0", "run", "a task"]);
     let runner_pid = runner.id();
     cleanup.children.push(runner);
     let runs = dir.join(".codeumbrella/runs");

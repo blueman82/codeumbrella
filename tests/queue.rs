@@ -191,7 +191,7 @@ fn run_next_starts_the_first_file_and_moves_it_to_task_txt() {
     let dir = project();
     put(&dir, "02-second.txt", "Second task");
     put(&dir, "01-first.txt", "First task\nFiles: a.rs");
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     let printed = all(&out);
     assert!(out.status.success(), "{printed}");
     assert!(printed.contains("Status:   Waiting"), "{printed}");
@@ -208,7 +208,7 @@ fn run_next_starts_the_first_file_and_moves_it_to_task_txt() {
 fn run_next_gives_the_text_of_the_file_to_the_run() {
     let dir = project();
     put(&dir, "01-first.txt", "First task text");
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(out.status.success(), "{}", all(&out));
     let run = run_dir(&dir, &id(&out));
     let state = fs::read_to_string(run.join("state.json")).unwrap();
@@ -218,7 +218,7 @@ fn run_next_gives_the_text_of_the_file_to_the_run() {
 #[test]
 fn run_next_with_an_empty_queue_is_an_error_and_starts_nothing() {
     let dir = project();
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(!out.status.success(), "{}", all(&out));
     let said = all(&out).to_lowercase();
     assert!(said.contains("empty"), "{said}");
@@ -228,12 +228,12 @@ fn run_next_with_an_empty_queue_is_an_error_and_starts_nothing() {
 #[test]
 fn run_next_with_a_waiting_run_starts_the_next_task() {
     let dir = project();
-    let first = cu(&dir, &["run", "a task"]);
+    let first = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let shown = all(&first);
     assert!(shown.contains("Status:   Waiting"), "{shown}");
     let waiting = id(&first);
     put(&dir, "01-next.txt", "Next task");
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(out.status.success(), "{}", all(&out));
     assert_ne!(id(&out), waiting);
     assert_eq!(queued(&dir).len(), 0);
@@ -244,7 +244,7 @@ fn run_next_with_a_waiting_run_starts_the_next_task() {
 #[test]
 fn run_next_with_a_running_run_starts_the_next_task() {
     let dir = project();
-    let first = cu(&dir, &["run", "a task"]);
+    let first = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let running = id(&first);
     let state = run_dir(&dir, &running).join("state.json");
     let json = fs::read_to_string(&state).unwrap();
@@ -252,7 +252,7 @@ fn run_next_with_a_running_run_starts_the_next_task() {
     assert_ne!(json, changed, "no status Waiting in the notebook");
     fs::write(&state, changed).unwrap();
     put(&dir, "01-next.txt", "Next task");
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(out.status.success(), "{}", all(&out));
     assert_ne!(id(&out), running);
     assert_eq!(queued(&dir).len(), 0);
@@ -261,13 +261,13 @@ fn run_next_with_a_running_run_starts_the_next_task() {
 #[test]
 fn run_next_after_a_done_run_is_allowed() {
     let dir = project();
-    let first = cu(&dir, &["run", "a task"]);
+    let first = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let old = id(&first);
     let answer = cu(&dir, &["answer", &old, "look", "yes"]);
     let shown = all(&answer);
     assert!(shown.contains("Status:   Done"), "{shown}");
     put(&dir, "01-next.txt", "Next task");
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(out.status.success(), "{}", all(&out));
     assert_ne!(id(&out), old);
     assert_eq!(queued(&dir).len(), 0);
@@ -277,7 +277,7 @@ fn run_next_after_a_done_run_is_allowed() {
 fn run_with_a_text_works_as_before() {
     let dir = project();
     put(&dir, "01-next.txt", "Queued task");
-    let out = cu(&dir, &["run", "Task by hand"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "Task by hand"]);
     assert!(out.status.success(), "{}", all(&out));
     assert!(all(&out).contains("Status:   Waiting"), "{}", all(&out));
     assert_eq!(queued(&dir), ["01-next.txt"]);
@@ -290,7 +290,7 @@ fn run_next_does_not_follow_a_link_out_of_the_queue() {
     fs::write(&secret, "A secret").unwrap();
     let queue = dir.join(QUEUE);
     symlink(&secret, queue.join("01-link.txt")).unwrap();
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(!out.status.success(), "{}", all(&out));
     assert!(!dir.join(".codeumbrella/runs").exists(), "a run started");
     assert_eq!(fs::read_to_string(&secret).unwrap(), "A secret");

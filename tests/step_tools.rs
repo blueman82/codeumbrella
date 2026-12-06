@@ -157,7 +157,7 @@ fn a_step_with_model_and_effort_gives_them_to_claude() {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     sheet(&dir, TWO_STEPS, "model: opus\n    effort: high", "");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Done"), "{}", out(&run));
     let all = calls(&dir, "claude");
     let (one, other) = split(&all, "--model", "opus");
@@ -171,7 +171,7 @@ fn a_step_with_only_one_of_the_two_lines_gives_only_that_option() {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     sheet(&dir, TWO_STEPS, "effort: xhigh", "model: haiku");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Done"), "{}", out(&run));
     let all = calls(&dir, "claude");
     let (effort, model) = split(&all, "--effort", "xhigh");
@@ -186,7 +186,10 @@ fn a_step_with_model_and_effort_gives_them_to_codex() {
     tool(&dir, "codex", CODEX);
     let lines = "model: gpt-6.2-sol\n    effort: medium";
     sheet(&dir, TWO_STEPS, lines, "");
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     assert!(out(&run).contains("Status:   Done"), "{}", out(&run));
     let all = calls(&dir, "codex");
     let (one, other) = split(&all, "-m", "gpt-6.2-sol");
@@ -204,7 +207,7 @@ fn a_run_with_the_claude_tool_starts_codex_for_a_step_with_tool_codex() {
     tool(&dir, "claude", CLAUDE);
     tool(&dir, "codex", CODEX);
     sheet(&dir, TWO_STEPS, "tool: codex\n    model: gpt-6-luna", "");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Done"), "{}", out(&run));
     let claude = calls(&dir, "claude");
     let codex = calls(&dir, "codex");
@@ -220,7 +223,10 @@ fn a_run_with_the_codex_tool_starts_claude_for_a_step_with_tool_claude() {
     tool(&dir, "claude", CLAUDE);
     tool(&dir, "codex", CODEX);
     sheet(&dir, TWO_STEPS, "", "tool: claude\n    model: sonnet");
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     assert!(out(&run).contains("Status:   Done"), "{}", out(&run));
     let claude = calls(&dir, "claude");
     let codex = calls(&dir, "codex");
@@ -235,7 +241,7 @@ fn the_role_of_a_step_needs_the_settings_file_of_the_tool_that_the_step_uses() {
     tool(&dir, "codex", CODEX);
     fs::remove_file(dir.join(".codeumbrella/roles/builder.codex.txt")).unwrap();
     sheet(&dir, TWO_STEPS, "", "tool: codex");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Stopped"), "{}", out(&run));
     assert!(out(&run).contains("cannot read the settings"));
     assert!(calls(&dir, "codex").is_empty(), "codex started");
@@ -246,7 +252,7 @@ fn the_role_of_a_step_needs_the_settings_file_of_the_tool_that_the_step_uses() {
     tool(&dir, "codex", CODEX);
     fs::remove_file(dir.join(".codeumbrella/roles/builder.codex.txt")).unwrap();
     sheet(&dir, TWO_STEPS, "", "tool: claude");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Done"), "{}", out(&run));
 }
 
@@ -255,7 +261,7 @@ fn a_part_of_a_fan_gets_its_own_model_and_effort() {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     sheet(&dir, A_FAN, "model: opus\n    effort: high", "");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Done"), "{}", out(&run));
     let all = calls(&dir, "claude");
     // One call for `one`, and one for each part of the fan.
@@ -282,7 +288,7 @@ fn a_sheet_with_a_bad_tool_model_or_effort_is_an_error_before_the_run_starts() {
         tool(&dir, "claude", CLAUDE);
         tool(&dir, "codex", CODEX);
         sheet(&dir, TWO_STEPS, "", lines);
-        let run = cu(&dir, &["run", "a task"]);
+        let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
         assert!(!run.status.success(), "{lines}: {}", out(&run));
         assert!(calls(&dir, "claude").is_empty(), "{lines}: claude started");
         assert!(calls(&dir, "codex").is_empty(), "{lines}: codex started");
@@ -348,7 +354,7 @@ fn reply(lines: &[&str], code: i32) -> (PathBuf, String) {
     let script = format!("printf '%s\\n' '{words}'\nexit {code}");
     tool(&dir, "claude", &script);
     sheet(&dir, TWO_STEPS, "", "");
-    let text = out(&cu(&dir, &["run", "a task"]));
+    let text = out(&cu(&dir, &["--min-free-gb", "0", "run", "a task"]));
     (dir, text)
 }
 

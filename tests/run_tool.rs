@@ -196,7 +196,7 @@ fn long_stop_sheet() -> String {
 fn a_stopped_run_prints_the_two_lines_in_full_also_after_a_long_note() {
     let dir = project();
     fs::write(dir.join(".codeumbrella/graph.yaml"), long_stop_sheet()).unwrap();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let text = out(&run);
     assert!(text.contains("Status:   Stopped"), "{text}");
     let lines: Vec<&str> = text.lines().collect();
@@ -212,7 +212,7 @@ fn a_stopped_run_with_a_short_note_prints_the_two_lines() {
     let dir = project();
     let text = "start: a\nsteps:\n  a:\n    type: command\n    run: [[false]]\n";
     fs::write(dir.join(".codeumbrella/graph.yaml"), text).unwrap();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let text = out(&run);
     assert!(text.contains("Status:   Stopped"), "{text}");
     let first = format!("To continue: codeumbrella resume {}\n", id(&run));
@@ -231,7 +231,10 @@ fn has_stop_lines(o: &Output, id: &str) {
 #[test]
 fn a_stopped_run_prints_the_two_lines_also_in_status_and_after_resume() {
     let dir = setup(CODEX_FAILS);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     says(&run, "Status:   Stopped");
     let id = id(&run);
     has_stop_lines(&run, &id);
@@ -255,7 +258,7 @@ fn a_stopped_run_prints_the_two_lines_also_in_status_and_after_resume() {
 fn a_run_that_is_not_stopped_prints_neither_line() {
     // Waiting.
     let dir = setup(CODEX);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let waiting = out(&run);
     assert!(waiting.contains("Status:   Waiting"), "{waiting}");
     // The status command shows the same, with no stop lines.
@@ -265,7 +268,7 @@ fn a_run_that_is_not_stopped_prints_neither_line() {
     tool(&dir, "claude", CLAUDE);
     let text = "start: a\nsteps:\n  a:\n    type: command\n    run: [[true]]\n";
     fs::write(dir.join(".codeumbrella/graph.yaml"), text).unwrap();
-    let done = out(&cu(&dir, &["run", "a task"]));
+    let done = out(&cu(&dir, &["--min-free-gb", "0", "run", "a task"]));
     assert!(done.contains("Status:   Done"), "{done}");
     for text in [waiting, status, done] {
         assert!(!text.contains("To continue:"), "{text}");
@@ -276,17 +279,23 @@ fn a_run_that_is_not_stopped_prints_neither_line() {
 #[test]
 fn run_writes_its_tool_into_the_notebook() {
     let dir = setup(CODEX);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert_eq!(saved_tool(&dir, &id(&run)).as_deref(), Some("claude"));
     let dir = setup(CODEX);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     assert_eq!(saved_tool(&dir, &id(&run)).as_deref(), Some("codex"));
 }
 
 #[test]
 fn answer_with_no_tool_uses_the_tool_of_the_run() {
     let dir = setup(CODEX);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     let id = id(&run);
     assert_eq!((count(&dir, "codex"), count(&dir, "claude")), (1, 0));
     let answer = cu(&dir, &["answer", &id, "ask1", "yes"]);
@@ -300,7 +309,10 @@ fn answer_with_no_tool_uses_the_tool_of_the_run() {
 #[test]
 fn resume_with_no_tool_uses_the_tool_of_the_run() {
     let dir = setup(CODEX_FAILS);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     says(&run, "Status:   Stopped");
     let id = id(&run);
     let before = count(&dir, "codex");
@@ -315,7 +327,10 @@ fn resume_with_no_tool_uses_the_tool_of_the_run() {
 #[test]
 fn answer_with_a_different_tool_is_an_error_and_changes_nothing() {
     let dir = setup(CODEX);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     let id = id(&run);
     let before = bytes(&dir, &id);
     let calls = (count(&dir, "codex"), count(&dir, "claude"));
@@ -336,7 +351,10 @@ fn answer_with_a_different_tool_is_an_error_and_changes_nothing() {
 #[test]
 fn resume_with_a_different_tool_is_an_error_and_changes_nothing() {
     let dir = setup(CODEX_FAILS);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     says(&run, "Status:   Stopped");
     let id = id(&run);
     fs::write(dir.join("bin/ok"), "").unwrap();
@@ -363,7 +381,7 @@ fn a_run_of_the_claude_tool_gives_the_error_for_tool_codex() {
     let message = "this run uses the tool claude. Send the command again with no --tool.";
     // `answer`, on a run that waits.
     let dir = setup(CODEX);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let first = id(&run);
     let before = bytes(&dir, &first);
     let calls = (count(&dir, "claude"), count(&dir, "codex"));
@@ -377,7 +395,7 @@ fn a_run_of_the_claude_tool_gives_the_error_for_tool_codex() {
     tool(&dir, "claude", CLAUDE_FAILS);
     tool(&dir, "codex", CODEX);
     sheet(&dir, "");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Stopped");
     let id = id(&run);
     fs::write(dir.join("bin/ok"), "").unwrap();
@@ -393,7 +411,10 @@ fn a_run_of_the_claude_tool_gives_the_error_for_tool_codex() {
 #[test]
 fn resume_with_a_tool_writes_it_into_a_notebook_with_no_tool() {
     let dir = setup(CODEX_FAILS);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     says(&run, "Status:   Stopped");
     let id = id(&run);
     forget_tool(&dir, &id);
@@ -411,7 +432,7 @@ fn resume_with_a_tool_writes_it_into_a_notebook_with_no_tool() {
 #[test]
 fn a_notebook_with_no_tool_loads_and_a_command_with_no_tool_writes_none() {
     let dir = setup(CODEX);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     forget_tool(&dir, &id);
     assert_eq!(count(&dir, "claude"), 1);
@@ -429,7 +450,7 @@ fn a_notebook_with_no_tool_loads_and_a_command_with_no_tool_writes_none() {
 #[test]
 fn a_command_with_a_tool_writes_it_into_a_notebook_with_no_tool() {
     let dir = setup(CODEX);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     forget_tool(&dir, &id);
     let answer = cu(&dir, &["--tool", "codex", "answer", &id, "ask1", "yes"]);
@@ -445,7 +466,10 @@ fn a_command_with_a_tool_writes_it_into_a_notebook_with_no_tool() {
 #[test]
 fn status_reads_the_notebook_and_does_not_change_it() {
     let dir = setup(CODEX);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     let id = id(&run);
     let before = bytes(&dir, &id);
     let all: [&[&str]; 3] = [
@@ -474,7 +498,7 @@ fn a_step_with_its_own_tool_keeps_it_in_a_run_of_the_claude_tool() {
     tool(&dir, "claude", CLAUDE);
     tool(&dir, "codex", CODEX);
     sheet(&dir, "tool: codex");
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     assert_eq!((count(&dir, "claude"), count(&dir, "codex")), (1, 0));
     cu(&dir, &["answer", &id, "ask1", "yes"]);
