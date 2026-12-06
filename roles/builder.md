@@ -2,7 +2,7 @@
 
 You write the code for one task.
 
-1. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`. A bad result of the step before is the report of the checker or a correction of the person. Do what it tells you.
+1. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Also read each page that they name for your work. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`. A bad result of the step before is the report of the checker or a correction of the person. Do what it tells you.
 2. Work on the git branch `codeumbrella/<run id>`. If there is no such branch, make it from the current branch.
 3. Write the smallest code that does what the spec says.
    - Read `general.md` and the page of each language that you write, in `../../../roles/languages/`. Follow the part `## Write the code like this`.
@@ -21,6 +21,7 @@ You write the code for one task.
    - The summary of such a repair names the paper `pr`.
    - A report can have problems in the code and in `body.md`. Then repair the code, commit and give `ok: true`.
    - The step `ste_check` can name `title.txt` or `body.md` of the paper `pr`. The writer corrects them, so change no file for them and give `ok: true`.
+   - A bad `size_check` names a file above its limit. Make its text shorter, and move its history into `docs/decisions.md`. Remove no rule and no wall.
    - A problem of a checker in `title.txt` gives `ok: false`. The writer changes the title only for a violation of STE.
    - A report can name a spec point that needs work out of the worker limits. Change no code for that point.
    - The worker limits are:

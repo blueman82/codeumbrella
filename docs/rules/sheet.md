@@ -1,0 +1,72 @@
+# The sheet
+
+These are the current rules of the sheet. A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
+
+The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort`, `skip_if` and `reset_tries`. The sheet also has one `start` line.
+
+- A step with `type: person` stops the run until the person answers yes or no.
+- A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
+- A `skip_if` line on a different type of step is an error. So is a command with no words.
+- The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat. Examples are the queue, a stop with a rule, and work that is not in the run.
+- A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
+- A step in a `fan` line has only `role`, `reads`, `tool`, `model` and `effort`. It writes no paper.
+- Only a worker step can have `tool`, `model` and `effort`. `tool` is `claude` or `codex`. With no line, the step uses the tool of the run.
+- The step gives `model` and `effort` to its tool. The role needs the settings file of that tool.
+- A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
+- `next` is the step after a good result. `on_bad` is the step after a bad result.
+- A step that an `on_bad` line goes to must have `max_tries`.
+- A person step can have a `reset_tries` line: a list of steps with `max_tries`. After a yes, the try count of each such step is 0. A no or a skip through `skip_if` keeps the counts.
+- In the default sheet, `look_at_tests` has a `reset_tries` line with `repair`, `correct_follow_ups` and `correct_lesson`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`. (D1)
+- A line that the supervisor does not know is an error.
+- The sheet can have one top-level line `inspector`. It has the lines `role`, `max_starts`, `max_dollars` and `no_start`.
+- `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
+- `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
+- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, max_starts: 3, max_dollars: 200, no_start: [no_locked_files]}`.
+- The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line. That is the usual path after a stop, not an error.
+- A bad `look_for_stops` goes to the worker step `check_lessons`, which uses the role `inspector`. It reads the paper `lessons` and writes no paper. A good result goes to `set_version`.
+- A bad `check_lessons` goes to the learner step `correct_lessons`, and then to `check_lessons` again. Each of the two steps has `max_tries: 3`.
+- The `reset_tries` lines of `look_at_tests` and of `approval` also name `check_lessons` and `correct_lessons`.
+- The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. A bad result stops the run. A task text names no version: only the script sets it.
+- `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit, the list stays.
+- `check_review` reads `spec`, `pr` and `lessons`. It reads the paper `lessons` for plain words.
+- The command step `mark` has no AI. It comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
+- In its first time, `mark` also writes that commit into `first-yes.txt` in the run folder. It does this only if that file and the git name are not there.
+- The attacker runs the check "good before the code is written" on the commit in `first-yes.txt`. With no file, it uses the commit of the start of the run.
+- After an attack, a planner can have no paper to correct. It gives `ok: false` only with a cause that a person can correct. It names that cause in the first line of its summary.
+- Before that, `mark` writes `new-work.bundle` and `files.txt` for the commits of a builder that no check saw. It does this only while the run folder has no `new-work.bundle`.
+- The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
+- `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
+- A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
+- The steps of the planner write the papers `spec`, `tests` and `pr`.
+- The worker step `write_pr` comes after `set_version` and after `repair`, before `size_check`. The writer completes the PR text in the paper `pr`.
+- The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
+- The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
+- It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
+- A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.
+- With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
+- A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
+- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log.
+- The command step `size_check` has no AI. It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
+- The command step `ste_check` has no AI. It comes after `size_check` and before `check`. It checks the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
+- The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
+- The steps are: run `./install.sh`, run `codeumbrella init --update`, then add the line.
+- `codeumbrella init --update` keeps the `ste` line of the sheet. The merge keeps each line that the project added.
+- With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the sentences.
+- The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
+- A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
+- The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
+- A yes at `look_at_tests` gives `correct_lesson` new tries.
+- The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
+- The worker step `check_no` uses the role `reviewer`. It checks each point of the no against the change. One `not found` goes back to `build`. A good result goes to `simplify`.
+- `check_no` has `max_tries: 3`, and `build` has `max_tries: 6`. After the third bad result, `build` works one more time. Then the run stops at `check_no`.
+- `work_was_done` comes right after `simplify`. It makes `new-work.bundle` in the run folder from the commits after `copy_tests`. Only the commits of `build` and `simplify` count.
+- With no new commit and no `new-work.bundle`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
+- After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. The run then goes on to the checks.
+- `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
+- `same_master` comes after `approval` and before `merge`. A branch with no newest master goes to `take_master`. The person then gets the PR question again.
+- In the default sheet, `approval` has a `reset_tries` line with `take_master`, `fix_merge` and `correct_follow_ups`. So each has two counts: one before the first PR question, and a new count after each yes. (D45)
+- `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.
+- The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
+- The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
+- `push` goes to `follow_up`, and `check_follow_ups` goes to `find_pr`. A yes at `look_at_tests` or at `approval` gives `correct_follow_ups` new tries.
+- The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.

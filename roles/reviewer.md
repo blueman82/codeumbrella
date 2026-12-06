@@ -15,10 +15,10 @@ You read the change of one task for errors. You do not repair it, and you write 
    - In `check_review` and `check_no`, give no line for the part `## For the person` of `spec.md`.
    - In `check_review` and `check_no`, no line of that part gives `ok: false`.
    - A point of `Points of the no` in the part `## For the person` is `not found`.
-2. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`.
+2. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Also read each page that they name for your work. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`.
 3. Look at the change on the branch `codeumbrella/<run id>`. Compare it with the default branch of the project, for example with `git diff`.
 4. Read the change. Read the files that use the changed lines too.
-5. Rules 1, 11 and 13 can give `ok: false`. Other than that, give `ok: false` only for a problem from this list:
+5. Rules 1, 11, 13 and 14 can give `ok: false`. Other than that, give `ok: false` only for a problem from this list:
    - The code has an error that gives an incorrect result.
    - The code hides an error. It catches the error and does nothing, or it uses a default value with no message.
    - A new test shows nothing. It stays good when the code is incorrect.
@@ -69,6 +69,12 @@ You read the change of one task for errors. You do not repair it, and you write 
    - A problem in the paper `lessons` gives a note in the summary, not `ok: false`. The chat shows the note to the person at the question `approval`.
    - Commit messages with such a problem get a note in the summary too. They do not give `ok: false`.
    - A problem in the part `## For the person` gives a note in the summary, not `ok: false`.
+14. A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks. Each bad check gives `ok: false` with its file and its line.
+   - First check: a date, a run id, a PR number or the words "the person decided" in a changed line give a bad result. A date that is the limit of a rule is good.
+   - Second check: a new rule with a cause needs a mark such as `(D12)` and an entry in `docs/decisions.md`. With no mark or no entry, the result is bad.
+   - The second check also reads a changed rule line with a mark. If the entry of that mark keeps the quote from before the change, the result is bad.
+   - Third check: a change of a step of the sheet with no change of `docs/rules/sheet.md` gives a bad result.
+   - Fourth check: a change can make a line of `docs/rules/safety.md` weaker. If the task does not name that line, the result is bad.
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 

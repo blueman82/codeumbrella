@@ -727,7 +727,99 @@ steps:
     role: writer
     reads: [spec]
     writes: [pr]
+    next: size_check
+
+  # No AI. This step counts the lines and the bytes of `AGENTS.md`, and of
+  # each file of `docs/rules/` and its folders. It reads the files from the
+  # commit of the run branch, not from the folder. It reads no sentence.
+  #
+  # The limits are 230 lines and 22528 bytes for `AGENTS.md`. The limit is
+  # 40960 bytes for each file of `docs/rules/`. A file above its limit gives
+  # a bad result only if the run changed it. A diff from the merge base with
+  # `origin/HEAD` of the clean copy finds the changed files. With no base,
+  # each file counts as changed.
+  #
+  # The step writes one line for each file. A good result writes the lines
+  # to the standard output, and a bad result to the error output. Thus the
+  # line of the step in `log.jsonl` has them. A link or a submodule is not
+  # checked. A project with no `AGENTS.md` can have a good result.
+  size_check:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -euf
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          w=$r/work
+          h=refs/heads/codeumbrella/{run}
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs "$@"; }
+          g -C "$w" rev-parse --quiet --verify "$h^{commit}" > /dev/null || { echo "size_check: no branch $h." >&2; exit 1; }
+          d=$r/size
+          rm -rf "$d"
+          mkdir "$d"
+          : > "$d/out"
+          say() { printf '%s\n' "$1" >> "$d/out"; }
+          bad=0 all=0
+          if base=$(g -C "$r/clean" rev-parse --quiet --verify 'refs/remotes/origin/HEAD^{commit}' 2> /dev/null) &&
+            g -C "$w" diff --name-only -z --no-renames --no-ext-diff --no-textconv "$base...$h" -- AGENTS.md docs/rules > "$d/changed" 2> /dev/null; then
+            tr '\0' '\n' < "$d/changed" > "$d/list"
+          else
+            say "size_check: no base, each file counts as changed."
+            all=1
+          fi
+          # count <path> <mode> <object> <limit text> <byte limit> [<line limit>]
+          count() {
+            case $2 in 100644 | 100755) ;; *) say "$1: not a plain file, not checked."; return 0 ;; esac
+            bytes=$(g -C "$w" cat-file -s "$3")
+            lines=$(( $(g -C "$w" cat-file blob "$3" | wc -l) ))
+            last=$(( $(g -C "$w" cat-file blob "$3" | tail -c 1 | wc -l) ))
+            # A last line with no line end counts too.
+            [ "$bytes" -eq 0 ] || [ "$last" -eq 1 ] || lines=$((lines + 1))
+            text="$1: $lines lines, $bytes bytes. Limit: $4."
+            if [ "$bytes" -le "$5" ] && [ "$lines" -le "${6:-$lines}" ]; then
+              say "$text"
+            elif [ "$all" -eq 1 ] || grep -Fxq -e "$1" "$d/list"; then
+              say "$text Above the limit."
+              bad=1
+            else
+              say "$1: above the limit, not changed by this run."
+            fi
+          }
+          # entry <path>: the mode, the type and the object of one entry.
+          entry() { g -C "$w" ls-tree "$h" -- "$1" | cut -f 1; }
+          e=$(entry AGENTS.md)
+          if [ -z "$e" ]; then
+            say "AGENTS.md: no file."
+          else
+            set -- $e
+            count AGENTS.md "$1" "$3" "230 lines, 22528 bytes" 22528 230
+          fi
+          folder=$(entry docs)
+          case $folder in "040000 tree "*) folder=$(entry docs/rules) ;; esac
+          case $folder in
+            "") ;;
+            "040000 tree "*)
+              g -C "$w" ls-tree -r -z --name-only "$h" -- docs/rules/ > "$d/names"
+              if [ "$(tr -d '\000' < "$d/names" | wc -c)" -ne "$(tr -d '\000-\037\177' < "$d/names" | wc -c)" ]; then
+                say "docs/rules: a name with a control character."
+                bad=1
+              else
+                g -C "$w" ls-tree -r -z "$h" -- docs/rules/ | tr '\0' '\n' > "$d/entries"
+                tab=$(printf '\t')
+                while IFS= read -r l <&3; do
+                  set -- ${l%%"$tab"*}
+                  count "${l#*"$tab"}" "$1" "$3" "40960 bytes" 40960
+                done 3< "$d/entries"
+              fi
+              ;;
+            *) say "docs/rules: not a folder, not checked." ;;
+          esac
+          [ "$bad" -eq 0 ] || { cat "$d/out" >&2; exit 1; }
+          cat "$d/out"
     next: ste_check
+    on_bad: repair
 
   # No AI. This step runs the command of the `ste` line. It checks `title.txt`
   # and `body.md` of the paper `pr`, and the new lines of the paper `lessons`.
@@ -1084,9 +1176,9 @@ steps:
   # default branch of GitHub into the clean copy, as `no_locked_files` does.
   # The result is good only if the branch of the run in the clean copy has
   # that commit. A bad result goes to `take_master`. The run then does
-  # `learn`, `look_for_stops`, `set_version`, `write_pr`, `ste_check`, `check`,
-  # `no_locked_files`, `push`, `follow_up`, `check_follow_ups` and `find_pr`
-  # again. After a stop in the run, the lesson check comes after
+  # `learn`, `look_for_stops`, `set_version`, `write_pr`, `size_check`,
+  # `ste_check`, `check`, `no_locked_files`, `push`, `follow_up`,
+  # `check_follow_ups` and `find_pr` again. After a stop in the run, the lesson check comes after
   # `look_for_stops`. Then you get
   # the PR question again. The push stays a plain push, because the merge only
   # adds commits to the branch. This step runs no `gh` command and no push.
