@@ -9,10 +9,11 @@ use codeumbrella::engine::{
 };
 use codeumbrella::graph::{Graph, Tool};
 use codeumbrella::log;
+use codeumbrella::log::print_line;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::DirEntry;
-use std::io::{ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, path::Path, path::PathBuf, process::Command};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -124,6 +125,32 @@ impl Worker for Mixed {
     }
 }
 
+/// The lines of a command for stdout.
+struct Out {
+    /// With `keep`, a print error does not stop the command. `end` gives it back.
+    keep: bool,
+    /// The first print error that `keep` kept.
+    error: Option<anyhow::Error>,
+}
+
+impl Out {
+    /// Prints one line to stdout. A closed reader is no error.
+    fn line(&mut self, line: &str) -> Result<()> {
+        match print_line(&mut io::stdout(), line) {
+            Err(e) if self.keep => {
+                self.error.get_or_insert(e);
+                Ok(())
+            }
+            printed => printed,
+        }
+    }
+
+    /// Gives back the kept print error.
+    fn end(self) -> Result<()> {
+        self.error.map_or(Ok(()), Err)
+    }
+}
+
 #[derive(Subcommand)]
 enum Cmd {
     /// Put the default sheet and rules pages into this project.
@@ -197,14 +224,20 @@ enum YesNo {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let runs = env::current_dir()?.join(HOME).join("runs");
+    // A run step must not stop at a print, so these commands keep a print error.
+    let keep = matches!(
+        cli.command,
+        Cmd::Run { .. } | Cmd::Answer { .. } | Cmd::Resume { .. }
+    );
+    let mut out = Out { keep, error: None };
     if let Cmd::Queue = &cli.command {
-        return queue();
+        return queue(&mut out);
     }
     if let Cmd::Stop { run } = &cli.command {
-        return stop(&runs.join(run));
+        return stop(&runs.join(run), &mut out);
     }
     if let Cmd::Clean { run } = &cli.command {
-        return clean(&runs, run.as_deref());
+        return clean(&runs, run.as_deref(), &mut out);
     }
     let mut others = 0;
     let target = match &cli.command {
@@ -220,7 +253,7 @@ fn main() -> Result<()> {
     };
     // A kill leaves a lock and workers. The next command for the run repairs them.
     if let Some(dir) = &target {
-        repair(dir)?;
+        repair(dir, &mut out)?;
     }
     // An answer and a resume take the lock before they read the notebook.
     let lock = match (&cli.command, &target) {
@@ -232,29 +265,14 @@ fn main() -> Result<()> {
         _ => Some(Graph::load(&cli.sheet, &cli.roles)?),
     };
     let mut run = match &cli.command {
-        Cmd::Init { update } => return init(*update),
-        Cmd::Run { task, .. } => {
-            // Before the run folder and the queue: a refused run changes nothing.
-            check_space(cli.min_free_gb)?;
-            let (task, queued) = match task {
-                Some(task) => (task.clone(), None),
-                None => next_task()?,
-            };
-            let dir = new_run_dir(&runs)?;
-            // The move decides which command gets the task. A loser leaves no run folder.
-            if let Some(file) = queued {
-                let moved = fs::rename(&file, dir.join("task.txt"));
-                if let Err(e) = moved {
-                    let _ = fs::remove_dir_all(&dir);
-                    bail!("cannot move {}: {e}", file.display());
-                }
-            }
-            let mut run = Run::start(dir, &task, graph.as_ref().context("no sheet")?)?;
-            // Default is Claude: the factory was built for it, and old notebooks have no tool.
-            run.state.tool = Some(cli.tool.unwrap_or(Tool::Claude));
-            run
-        }
-        Cmd::Status { wait: true, .. } => wait_for(target.as_deref().context("no run")?)?,
+        Cmd::Init { update } => return init(*update, &mut out),
+        Cmd::Run { task, .. } => start_run(
+            &cli,
+            &runs,
+            task.as_deref(),
+            graph.as_ref().context("no sheet")?,
+        )?,
+        Cmd::Status { wait: true, .. } => wait_for(target.as_deref().context("no run")?, &mut out)?,
         Cmd::Status { .. } | Cmd::Answer { .. } | Cmd::Resume { .. } => {
             Run::open(target.context("no run")?)?
         }
@@ -292,18 +310,43 @@ fn main() -> Result<()> {
     }
     if let Some(graph) = graph {
         if run.state.tool.is_none() {
-            println!("This run has no tool, so the command uses Claude.");
+            out.line("This run has no tool, so the command uses Claude.")?;
         }
         if matches!(cli.command, Cmd::Run { .. }) {
             let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
-            println!("{:<10}{id}", "Run:");
+            out.line(&format!("{:<10}{id}", "Run:"))?;
         }
         let time_limit = Duration::from_secs(cli.step_minutes * 60);
         let tool = run.state.tool.unwrap_or(Tool::Claude);
         run.go(&graph, &cli.roles, &Mixed { tool, time_limit })?;
     }
-    show(&run, others);
-    Ok(())
+    // A step error comes first. Then the kept print error comes.
+    show(&run, others, &mut out)?;
+    out.end()
+}
+
+/// Makes the folder and the notebook of a new run for `task`, or for the
+/// first task of the queue.
+fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Result<Run> {
+    // Before the run folder and the queue: a refused run changes nothing.
+    check_space(cli.min_free_gb)?;
+    let (task, queued) = match task {
+        Some(task) => (task.to_owned(), None),
+        None => next_task()?,
+    };
+    let dir = new_run_dir(runs)?;
+    // The move decides which command gets the task. A loser leaves no run folder.
+    if let Some(file) = queued {
+        let moved = fs::rename(&file, dir.join("task.txt"));
+        if let Err(e) = moved {
+            let _ = fs::remove_dir_all(&dir);
+            bail!("cannot move {}: {e}", file.display());
+        }
+    }
+    let mut run = Run::start(dir, &task, graph)?;
+    // Default is Claude: the factory was built for it, and old notebooks have no tool.
+    run.state.tool = Some(cli.tool.unwrap_or(Tool::Claude));
+    Ok(run)
 }
 
 /// Gives the stopped step of the run new tries, and writes who did it.
@@ -356,7 +399,7 @@ fn gigabytes(bytes: u64) -> String {
 
 /// Removes the copies and the temp folders of each Done or Stopped run, or
 /// only of the run `only`. Then it prints the freed space.
-fn clean(runs: &Path, only: Option<&str>) -> Result<()> {
+fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     let dirs = if let Some(id) = only {
         // One folder name only, so no path gets to a different folder.
         ensure!(
@@ -396,7 +439,7 @@ fn clean(runs: &Path, only: Option<&str>) -> Result<()> {
         let _lock = match Lock::take(&dir) {
             Ok(lock) => lock,
             Err(e) => {
-                println!("Not cleaned: {id}: {e:#}");
+                out.line(&format!("Not cleaned: {id}: {e:#}"))?;
                 continue;
             }
         };
@@ -419,7 +462,7 @@ fn clean(runs: &Path, only: Option<&str>) -> Result<()> {
             let before = size(path);
             // `remove_dir_all` removes a link itself and does not follow it.
             if let Err(e) = fs::remove_dir_all(path) {
-                println!("Not cleaned: {id}: {}: {e}", path.display());
+                out.line(&format!("Not cleaned: {id}: {}: {e}", path.display()))?;
                 complete = false;
             }
             freed = freed.saturating_add(before.saturating_sub(size(path)));
@@ -430,7 +473,7 @@ fn clean(runs: &Path, only: Option<&str>) -> Result<()> {
     } else {
         gigabytes(freed)
     };
-    println!("{:<10}{freed}", "Freed:");
+    out.line(&format!("{:<10}{freed}", "Freed:"))?;
     ensure!(complete, "some folders stay. See the lines `Not cleaned:`.");
     Ok(())
 }
@@ -450,14 +493,22 @@ fn changed_at(path: &Path) -> Value {
         Ok(time) => time,
         Err(e) if e.kind() == ErrorKind::NotFound => return Value::Null,
         Err(e) => {
-            eprintln!("cannot read the change time of {}: {e}", path.display());
+            print_line(
+                &mut io::stderr(),
+                &format!("cannot read the change time of {}: {e}", path.display()),
+            )
+            .ok();
             return Value::Null;
         }
     };
     match OffsetDateTime::from(time).format(&Rfc3339) {
         Ok(text) => Value::from(text),
         Err(e) => {
-            eprintln!("cannot format the change time of {}: {e}", path.display());
+            print_line(
+                &mut io::stderr(),
+                &format!("cannot format the change time of {}: {e}", path.display()),
+            )
+            .ok();
             Value::Null
         }
     }
@@ -546,10 +597,10 @@ fn new_run_dir(runs: &Path) -> Result<PathBuf> {
 
 /// Waits until the run is not `Running`, then gives it. It repairs a run
 /// with a dead command.
-fn wait_for(dir: &Path) -> Result<Run> {
+fn wait_for(dir: &Path, out: &mut Out) -> Result<Run> {
     let mut no_lock = None;
     loop {
-        repair(dir)?;
+        repair(dir, out)?;
         let run = Run::open(dir.to_path_buf())?;
         if run.state.status != Status::Running {
             return Ok(run);
@@ -624,7 +675,7 @@ fn remove(path: &Path) -> Result<()> {
 /// line to stderr and the command goes on, so `alive` cannot keep a run Running.
 fn remove_alive(dir: &Path) {
     if let Err(e) = remove(&dir.join(ALIVE)) {
-        eprintln!("{e:#}");
+        print_line(&mut io::stderr(), &format!("{e:#}")).ok();
     }
 }
 
@@ -679,7 +730,7 @@ fn end_workers(dir: &Path) -> Result<()> {
 
 /// Repairs a run after a kill of its command: ends the workers that stay,
 /// removes `lock` and writes Stopped. Gives `false` if it did nothing.
-fn repair(dir: &Path) -> Result<bool> {
+fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     let lock = dir.join("lock");
     let first = fs::read_to_string(&lock).unwrap_or_default();
     let Some(pid) = number(&first) else {
@@ -706,7 +757,7 @@ fn repair(dir: &Path) -> Result<bool> {
         run.halt(Status::Stopped, note)?;
         log::event(dir, "stopped", json!({"step": at, "why": "kill"}));
     }
-    println!("Repaired: the command of this run was dead.");
+    out.line("Repaired: the command of this run was dead.")?;
     Ok(true)
 }
 
@@ -731,7 +782,7 @@ fn owner(pid: u32) -> Result<Option<bool>> {
 }
 
 /// Ends the command of an active run and its workers, removes the lock and writes Stopped.
-fn stop(dir: &Path) -> Result<()> {
+fn stop(dir: &Path, out: &mut Out) -> Result<()> {
     let run = Run::open(dir.to_path_buf())?;
     ensure!(
         run.state.status == Status::Running,
@@ -762,13 +813,12 @@ fn stop(dir: &Path) -> Result<()> {
     let note = format!("A person stopped the run at the step {at}.");
     run.halt(Status::Stopped, note)?;
     log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
-    show(&run, 0);
-    Ok(())
+    show(&run, 0, out)
 }
 
 /// Prints the status text of a run. `others` is the count of the other
-/// questions that wait.
-fn show(run: &Run, others: usize) {
+/// questions that wait. Gives back the print error of `out`.
+fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     // The screen gets a short note. The full text is in the log.
     // The start of a question note stays whole, so the PR link stays in the text.
     let head = run.head();
@@ -779,12 +829,14 @@ fn show(run: &Run, others: usize) {
     };
     let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
     // One fact on each line. Each value starts at character 11.
-    let line = |name: &str, value: &str| println!("{:<10}{value}", format!("{name}:"));
+    let line = |out: &mut Out, name: &str, value: &str| {
+        out.line(&format!("{:<10}{value}", format!("{name}:")))
+    };
     let (state, total) = (&run.state, &run.state.total);
-    line("Run", &id);
-    line("Status", &format!("{:?}", state.status));
+    line(out, "Run", &id)?;
+    line(out, "Status", &format!("{:?}", state.status))?;
     if !note.is_empty() {
-        line("Note", &note);
+        line(out, "Note", &note)?;
     }
     if !state.inspector.is_empty() {
         // A hidden character prints as one space. Thus the line of the
@@ -796,45 +848,50 @@ fn show(run: &Run, others: usize) {
                 || matches!(c, '\u{061C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
         };
         let shown = state.inspector.replace(hidden, " ");
-        line("Cause", &cut(&shown, NOTE_CHARS));
+        line(out, "Cause", &cut(&shown, NOTE_CHARS))?;
     }
     if state.status == Status::Running {
-        line("Step", state.at.as_deref().unwrap_or_default());
+        line(out, "Step", state.at.as_deref().unwrap_or_default())?;
         let since = state.since.as_deref();
         if let Some(Ok(since)) = since.map(|t| OffsetDateTime::parse(t, &Rfc3339)) {
             let minutes = (OffsetDateTime::now_utc() - since).whole_minutes();
             let minutes = u64::try_from(minutes).unwrap_or(0);
-            line("Since", &count(minutes, "minute"));
+            line(out, "Since", &count(minutes, "minute"))?;
         }
     }
     if total.workers > 0 {
-        line("Workers", &total.workers.to_string());
+        line(out, "Workers", &total.workers.to_string())?;
         line(
+            out,
             "Time",
             &format!("{:.1} worker minutes", total.seconds / 60.0),
-        );
+        )?;
     }
     if total.workers > total.no_cost {
-        line("Cost", &format!("{:.2} dollars", total.dollars));
+        line(out, "Cost", &format!("{:.2} dollars", total.dollars))?;
     }
     if total.no_cost > 0 && total.no_cost < total.workers {
-        line("No cost", &count(total.no_cost, "worker"));
+        line(out, "No cost", &count(total.no_cost, "worker"))?;
     }
     if run.state.status == Status::Stopped && note.contains(CHANGED) {
-        println!("A person must put the paper back first.");
+        out.line("A person must put the paper back first.")?;
     } else if run.state.status == Status::Stopped {
-        println!("To continue: codeumbrella resume {id}");
-        println!("Resume only after the person says yes. An AI must not give this approval.");
+        out.line(&format!("To continue: codeumbrella resume {id}"))?;
+        out.line("Resume only after the person says yes. An AI must not give this approval.")?;
     }
     if others > 0 {
         let others = u64::try_from(others).unwrap_or(u64::MAX);
-        line("Waiting", &count(others, "other question"));
+        line(out, "Waiting", &count(others, "other question"))?;
     }
     let record = run.dir.join(log::RECORD);
     if record.exists() {
-        line("Record", &record.display().to_string());
+        line(out, "Record", &record.display().to_string())?;
     }
-    line("More", &run.dir.join("log.jsonl").display().to_string());
+    line(
+        out,
+        "More",
+        &run.dir.join("log.jsonl").display().to_string(),
+    )
 }
 
 /// Gives `n` and the word, with an "s" if `n` is not 1.
@@ -864,18 +921,21 @@ fn task_text(path: &Path) -> Result<String> {
 
 /// Prints for each task that waits: the file name and its `Files:` line. A task
 /// with a `Purpose:` line gets that line below.
-fn queue() -> Result<()> {
+fn queue(out: &mut Out) -> Result<()> {
     let files = queued()?;
     if files.is_empty() {
-        println!("The queue is empty.");
+        out.line("The queue is empty.")?;
     }
     for path in files {
         let text = task_text(&path)?;
         let given = text.lines().find(|l| l.starts_with("Files:"));
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        println!("{name}  {}", given.unwrap_or("Files: not given").trim());
+        out.line(&format!(
+            "{name}  {}",
+            given.unwrap_or("Files: not given").trim()
+        ))?;
         if let Some(purpose) = text.lines().find(|l| l.starts_with("Purpose:")) {
-            println!("  {}", purpose.trim());
+            out.line(&format!("  {}", purpose.trim()))?;
         }
     }
     Ok(())
@@ -892,15 +952,15 @@ fn next_task() -> Result<(String, Option<PathBuf>)> {
 /// of each default that it writes in `.codeumbrella/defaults`. With `update`,
 /// it merges a changed file with the new default. The copy is the default of
 /// before for that merge.
-fn init(update: bool) -> Result<()> {
+fn init(update: bool, out: &mut Out) -> Result<()> {
     let copies = Path::new(HOME).join("defaults");
     if update {
         match fs::metadata(&copies) {
             Ok(m) => ensure!(m.is_dir(), "{} is not a folder", copies.display()),
-            Err(e) if e.kind() == ErrorKind::NotFound => println!(
+            Err(e) if e.kind() == ErrorKind::NotFound => out.line(&format!(
                 "There is no folder {}. So this update keeps each changed file as .before.",
                 copies.display()
-            ),
+            ))?,
             Err(e) => bail!("cannot read {}: {e}", copies.display()),
         }
     }
@@ -923,7 +983,7 @@ fn init(update: bool) -> Result<()> {
             Some(old) => merge(&path, old, &copy, text)?,
         };
         if update && let Some(word) = word {
-            println!("{word} {}", path.display());
+            out.line(&format!("{word} {}", path.display()))?;
         }
         // The `.gitignore` of the project folder gets no copy.
         if !name.starts_with("..") {
@@ -936,7 +996,9 @@ fn init(update: bool) -> Result<()> {
         fs::write(&script, include_str!("../default.set-version"))?;
     }
     fs::create_dir_all(Path::new(HOME).join("queue"))?;
-    println!("The factory files are in {HOME}/. Change them for this project.");
+    out.line(&format!(
+        "The factory files are in {HOME}/. Change them for this project."
+    ))?;
     Ok(())
 }
 

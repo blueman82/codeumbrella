@@ -513,6 +513,7 @@ fn db(dir: &Path) -> PathBuf {
 }
 
 /// True if `python3` with `sqlite3` cannot run here.
+#[allow(clippy::print_stderr)]
 fn skip() -> bool {
     let mut py = Command::new("python3");
     py.args(["-I", "-c", "import sqlite3"]);
@@ -1017,6 +1018,7 @@ fn kill_run(project: &Path, id: &str, alive: &str, rep: &str) {
 }
 
 /// True if the exporter can read the boot time here.
+#[allow(clippy::print_stderr)]
 fn boot_known() -> bool {
     if Path::new("/proc/stat").is_file() {
         return true;
@@ -1031,6 +1033,7 @@ fn boot_known() -> bool {
 }
 
 /// A free local port, or an empty text if no port can open here.
+#[allow(clippy::print_stderr)]
 fn free_port() -> String {
     match TcpListener::bind("127.0.0.1:0") {
         Ok(l) => l.local_addr().unwrap().port().to_string(),
@@ -1875,6 +1878,7 @@ fn a_label_value_escapes_a_quote_and_a_backslash() {
 }
 
 #[test]
+#[allow(clippy::print_stderr)]
 fn the_server_gives_the_metrics_on_the_local_port() {
     if skip() {
         return;

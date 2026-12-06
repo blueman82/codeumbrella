@@ -235,7 +235,11 @@ impl Drop for Lock {
         if let Err(e) = fs::remove_file(&alive)
             && e.kind() != std::io::ErrorKind::NotFound
         {
-            eprintln!("cannot remove the file {}: {e}", alive.display());
+            log::print_line(
+                &mut std::io::stderr(),
+                &format!("cannot remove the file {}: {e}", alive.display()),
+            )
+            .ok();
         }
         let _ = fs::remove_file(&self.0);
     }
@@ -269,7 +273,11 @@ impl Heartbeat {
                 if let Err(e) = fs::write(&path, seconds.to_string())
                     && !told
                 {
-                    eprintln!("cannot write the heartbeat into {}: {e}", path.display());
+                    log::print_line(
+                        &mut std::io::stderr(),
+                        &format!("cannot write the heartbeat into {}: {e}", path.display()),
+                    )
+                    .ok();
                     told = true;
                 }
                 if ended.recv_timeout(every) != Err(RecvTimeoutError::Timeout) {
@@ -291,7 +299,11 @@ impl Drop for Heartbeat {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            eprintln!("the heartbeat thread of the file {ALIVE} ended with a panic");
+            log::print_line(
+                &mut std::io::stderr(),
+                &format!("the heartbeat thread of the file {ALIVE} ended with a panic"),
+            )
+            .ok();
         }
     }
 }
