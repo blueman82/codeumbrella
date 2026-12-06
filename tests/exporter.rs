@@ -4,6 +4,7 @@
 //! No worker and no network.
 //!
 //! Each test prints one line and ends good if `python3` cannot run.
+//! But with the value `CI` in the environment, such a test fails.
 //! The test of the server also needs a local port.
 
 use serde_json::Value;
@@ -440,7 +441,7 @@ const NAMES: [&str; 12] = [
     "codeumbrella_projects_registered",
     "codeumbrella_projects_missing",
     "codeumbrella_clock_offset_seconds",
-    "codeumbrella_bad_lines_total",
+    "codeumbrella_bad_lines",
     "codeumbrella_last_pass_timestamp_seconds",
 ];
 
@@ -461,7 +462,7 @@ const COUNTS: [(&str, f64); 13] = [
     (r#"codeumbrella_queue_depth{project="beta"}"#, 2.0),
     ("codeumbrella_projects_registered", 4.0),
     ("codeumbrella_projects_missing", 1.0),
-    ("codeumbrella_bad_lines_total", 1.0),
+    ("codeumbrella_bad_lines", 1.0),
 ];
 
 const IDLE: &str = r#"codeumbrella_run_idle_seconds{project="beta"}"#;
@@ -512,12 +513,15 @@ fn db(dir: &Path) -> PathBuf {
     dir.join("metrics.db")
 }
 
-/// True if `python3` with `sqlite3` cannot run here.
+/// True if `python3` with `sqlite3` cannot run here. With the value
+/// `CI` in the environment, the test fails and does not skip.
 #[allow(clippy::print_stderr)]
 fn skip() -> bool {
     let mut py = Command::new("python3");
     py.args(["-I", "-c", "import sqlite3"]);
     let ok = py.output().is_ok_and(|o| o.status.success());
+    let ci = env::var_os("CI").is_some();
+    assert!(ok || !ci, "python3 with sqlite3 cannot run, and CI is set");
     if !ok {
         eprintln!("skipped: python3 cannot run here");
     }
@@ -1173,7 +1177,7 @@ fn a_pass_keeps_each_good_log_line_and_counts_a_bad_line() {
     assert_eq!(got, json(STEPS_A));
     let long = one(&dir, "SELECT length(summary) FROM steps", RUN_D);
     assert_eq!(long, json("[1000]"));
-    is(&text, "codeumbrella_bad_lines_total", 1.0);
+    is(&text, "codeumbrella_bad_lines", 1.0);
 }
 
 #[test]
@@ -1194,7 +1198,7 @@ fn a_bad_value_counts_as_a_bad_line_and_the_pass_goes_on() {
     files(&run_dir(&chi, RUN_D), &stopped, "", SEQ_INF, "");
     let args = ["--print-metrics", "--project", chi.to_str().unwrap()];
     let text = stdout(&once(&dir, &args));
-    is(&text, "codeumbrella_bad_lines_total", 4.0);
+    is(&text, "codeumbrella_bad_lines", 4.0);
     is(&text, CHI_DONE, 2.0);
     let lines = Value::Array(many(&dir, "SELECT line FROM steps", RUN_B));
     assert_eq!(lines, json("[[1],[2],[3]]"));

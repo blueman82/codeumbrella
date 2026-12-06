@@ -15,7 +15,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import bisect
 import calendar
+import errno
+import fcntl
 import hashlib
 import http.server
 import json
@@ -115,7 +118,7 @@ HELP = {
     "codeumbrella_projects_registered": "Projects in the list.",
     "codeumbrella_projects_missing": "Projects whose folder is gone.",
     "codeumbrella_clock_offset_seconds": "Wall clock minus the steady clock.",
-    "codeumbrella_bad_lines_total": "Bad JSON lines in the last pass.",
+    "codeumbrella_bad_lines": "Bad JSON lines in the last pass.",
     "codeumbrella_last_pass_timestamp_seconds": "End time of the last pass.",
 }
 
@@ -233,16 +236,31 @@ def exporter_was_on(asked: float, answered: float,
         samples: `(time, slept)` pairs, sorted by time.
         steps: `(time, seconds)` pairs of the clock steps.
     """
-    before = [i for i, (t, _) in enumerate(samples) if t <= asked]
-    after = [i for i, (t, _) in enumerate(samples) if t >= answered]
-    if not before or not after:
+    # The tuple bounds compare by time first. The Python of macOS has no
+    # `key` argument for `bisect`.
+    first = bisect.bisect_right(samples, (asked, math.inf)) - 1
+    last = bisect.bisect_left(samples, (answered, -math.inf))
+    if first < 0 or last == len(samples):
         return False
-    span = samples[before[-1]:after[0] + 1]
+    span = samples[first:last + 1]
     for (t1, s1), (t2, s2) in zip(span, span[1:]):
         jumps = sum(s for t, s in steps if t1 < t <= t2)
         if t2 - t1 - (s2 - s1) - jumps > MAX_GAP:
             return False
     return True
+
+
+def gap_before(con: sqlite3.Connection, now: float) -> float | None:
+    """Give the seconds from the newest sample to `now`, or None.
+
+    `now` counts in full seconds, as a sample does. The sleep of the
+    samples does not change the gap.
+    """
+    newest = con.execute("SELECT max(time) FROM sleep_samples").fetchone()[0]
+    at = parse_time(newest)
+    if at is None:
+        return None
+    return parse_time(format_time(now)) - at
 
 
 # ---------------------------------------------------------------------------
@@ -287,7 +305,10 @@ def boot_time() -> float | None:
         match = BOOT_RE.search(out.stdout)
         if match:
             return float(match.group(1))
-    text = read_plain("/proc/stat") or ""
+    try:
+        text = read_plain("/proc/stat") or ""
+    except OSError:
+        text = ""
     for line in text.splitlines():
         if line.startswith("btime "):
             return float(line.split()[1])
@@ -307,16 +328,42 @@ def is_dir(path: str) -> bool:
 
 
 def read_plain(path: str) -> str | None:
-    """Give the text of a plain file, or None. It follows no link."""
+    """Give the text of a plain file. It follows no link.
+
+    Returns:
+        None for a missing path, a link or a path that is not a plain file.
+
+    Raises:
+        OSError: For each other error of the open or the read.
+    """
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except OSError:
+    except FileNotFoundError:
+        return None
+    except OSError as err:
+        # With O_NOFOLLOW, the open of a link gives ELOOP.
+        if err.errno == errno.ELOOP:
+            return None
+        raise
+    try:
+        regular = stat.S_ISREG(os.fstat(fd).st_mode)
+    except OSError as err:
+        os.close(fd)
+        raise with_path(err, path) from err
+    if not regular:
+        os.close(fd)
         return None
     with os.fdopen(fd, "rb") as file:
-        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-            return None
-        data = file.read()
+        try:
+            data = file.read()
+        except OSError as err:
+            raise with_path(err, path) from err
     return data.decode("utf-8", errors="replace")
+
+
+def with_path(err: OSError, path: str) -> OSError:
+    """Give an error of the same class that names the path."""
+    return type(err)(err.errno, err.strerror, path)
 
 
 def mtime(path: str) -> float | None:
@@ -429,30 +476,70 @@ def listed_paths() -> list[str]:
     return [line for line in text.splitlines() if line.strip()]
 
 
-def scan(folder: str) -> None:
-    """Add each folder right below `folder` with `.codeumbrella/runs`."""
+def bad_char(char: str) -> bool:
+    """Tell if a character breaks a line of the list of projects."""
+    code = ord(char)
+    return code < 0x20 or 0x7F <= code <= 0x9F or char in "\u2028\u2029"
+
+
+def scan(folder: str) -> int:
+    """Add each folder right below `folder` with `.codeumbrella/runs`.
+
+    It refuses a path with a control character, U+2028 or U+2029, and
+    writes one stderr line for it. Like the factory command, it holds an
+    exclusive lock on the list of projects while it reads and writes it.
+
+    Returns:
+        0, or 1 after a refused path or an error of the list file.
+    """
     top = os.path.realpath(folder)
     path = config_list()
-    known = listed_paths()
-    added = []
+    found = []
+    code = 0
     for name in sorted(os.listdir(top)):
         project = os.path.join(top, name)
         inner = os.path.join(project, ".codeumbrella")
         dirs = (project, inner, runs_dir(project))
         if not all(is_dir(d) for d in dirs):
             continue
-        if project not in known and project not in added:
-            added.append(project)
-    if not added:
-        return
+        if any(bad_char(c) for c in project):
+            print(f"metrics-exporter: scan: {ascii(project)} has a bad "
+                  "character, so scan does not add it", file=sys.stderr)
+            code = 1
+            continue
+        found.append(project)
+    try:
+        added = add_projects(path, found)
+    except OSError as err:
+        print(f"metrics-exporter: scan: cannot change {path}: "
+              f"{type(err).__name__}", file=sys.stderr)
+        return 1
+    for project in added:
+        print(f"Added: {project}")
+    return code
+
+
+def add_projects(path: str, found: list[str]) -> list[str]:
+    """Add each path of `found` that is not in the list file `path`.
+
+    Returns:
+        The added paths.
+
+    Raises:
+        OSError: If the list file cannot open, lock, read or change.
+    """
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as file:
-        text = read_plain(path) or ""
-        if text and not text.endswith("\n"):
-            file.write("\n")
-        for project in added:
-            file.write(project + "\n")
-            print(f"Added: {project}")
+    with open(path, "a+", encoding="utf-8") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.seek(0)
+        text = file.read()
+        known = text.splitlines()
+        added = [p for p in found if p not in known]
+        start = "\n" if added and text and not text.endswith("\n") else ""
+        file.write(start + "".join(p + "\n" for p in added))
+        file.flush()
+        fcntl.flock(file, fcntl.LOCK_UN)
+    return added
 
 
 def runs_dir(project: str) -> str:
@@ -556,6 +643,11 @@ def read_runs(project: str, counter: Counter) -> list[Run]:
             continue
         try:
             runs.append(Run(path, counter))
+        except OSError as err:
+            # The run keeps the rows of an earlier pass.
+            print(f"metrics-exporter: cannot read {err.filename}: "
+                  f"{type(err).__name__}", file=sys.stderr)
+            counter.bad += 1
         except Exception:  # noqa: BLE001 - D87: each error is a bad line.
             counter.bad += 1
     return runs
@@ -676,8 +768,16 @@ def ending(run: Run, i: int, stopped: float | None,
         later: `(seconds, text)` start times of the runs of the same task.
     """
     found = None
-    for _, event in run.events[i + 1:]:
+    rest = run.events[i + 1:]
+    for k, (_, event) in enumerate(rest):
         kind = event.get("event")
+        if kind == "closed":
+            # A cleaned run cannot resume, so a requeue after the close ends
+            # the stop.
+            requeue = next((e for _, e in rest[k + 1:]
+                            if e.get("event") == "requeued"), None)
+            if requeue is not None:
+                event, kind = requeue, "requeued"
         if kind in ENDINGS:
             by = "clean" if kind == "closed" else None
             if kind == "resumed":
@@ -688,7 +788,11 @@ def ending(run: Run, i: int, stopped: float | None,
         starts = [t for t in later if t[0] > stopped]
         end = parse_time(found[0]) if found else None
         first = min(starts) if starts else None
-        if first and (found is None or end is None or first[0] < end):
+        # A requeue starts a new run of the task, so each later start ends
+        # the stop.
+        requeued = found is not None and found[1] == "requeued"
+        if first and (found is None or requeued or end is None
+                      or first[0] < end):
             return first[1], "superseded", None
     return found or (None, "open", None)
 
@@ -742,7 +846,11 @@ def exit_lines(project: str) -> list[tuple[float, int]]:
     for name in plain_files(folder):
         if not (name.startswith("out-") and name.endswith(".txt")):
             continue
-        for line in (read_plain(os.path.join(folder, name)) or "").split("\n"):
+        try:
+            text = read_plain(os.path.join(folder, name)) or ""
+        except OSError:
+            continue
+        for line in text.split("\n"):
             match = EXIT_RE.fullmatch(line.strip())
             at = parse_time(match.group(2)) if match else None
             if at is not None:
@@ -869,9 +977,15 @@ def newest_work(run: Run) -> list[float]:
 class Pass:
     """The data of one pass for the metrics and the notices."""
 
-    def __init__(self, registered: int) -> None:
-        """Start with no project."""
+    def __init__(self, registered: int, slept: bool) -> None:
+        """Start with no project.
+
+        After a gap above `MAX_GAP`, the work times are from before the
+        sleep. So with `slept`, the pass gives no idle time and no `dead`
+        or `hung` notice.
+        """
         self.registered = registered
+        self.slept = slept
         self.lines: dict[str, list[str]] = {name: [] for name in HELP}
         self.missing = 0
         self.oldest: float | None = None
@@ -900,7 +1014,7 @@ class Pass:
                  project=label)
         idle = 0.0
         for run in runs:
-            if run.status() == "Running":
+            if run.status() == "Running" and not self.slept:
                 idle = max(idle, self.running(label, run, now))
         self.add("codeumbrella_run_idle_seconds", idle, project=label)
         queue = os.path.join(key, ".codeumbrella", "queue")
@@ -921,7 +1035,7 @@ class Pass:
         """
         alive = mtime(os.path.join(run.folder, "alive"))
         if alive is not None and now - alive > DEAD_SECONDS:
-            self.notices.append((f"dead:{label}:{run.id}",
+            self.notices.append((f"dead:{label}:{run.id}:{format_time(alive)}",
                                  f"{label} {run.id}: the run is dead"))
         since = parse_time(text_of(run.state, "since"))
         busy = newest_work(run) + ([since] if since is not None else [])
@@ -983,21 +1097,31 @@ def one_pass(con: sqlite3.Connection, args: argparse.Namespace,
              last: float | None) -> tuple[str, float]:
     """Read all projects into the database. Give the metrics and offset."""
     offset, slept = read_clocks()
-    last = record_tick(con, time.time(), offset, last, slept)
+    now = time.time()
+    gap = gap_before(con, now)
+    last = record_tick(con, now, offset, last, slept)
     try:
-        return rest_of_pass(con, args, offset), last
+        return rest_of_pass(con, args, offset, gap), last
     except Exception as err:  # noqa: BLE001 - give the offset of the tick.
         raise PassError(last) from err
 
 
 def rest_of_pass(con: sqlite3.Connection, args: argparse.Namespace,
-                 offset: float) -> str:
-    """Read all projects after the clock tick. Give the metrics text."""
+                 offset: float, gap: float | None) -> str:
+    """Read all projects after the clock tick. Give the metrics text.
+
+    `gap` is the time from the sample before the tick, or None.
+    """
     clock = clock_rows(con)
     keys = project_keys(args.project)
     names = labels(keys)
     counter = Counter()
-    found = Pass(len(keys))
+    slept = gap is not None and gap > MAX_GAP
+    if slept:
+        print(f"metrics-exporter: a gap of {int(gap)} seconds is above the "
+              f"limit of {int(MAX_GAP)} seconds, so this pass sends no dead "
+              "or hung notice", file=sys.stderr)
+    found = Pass(len(keys), slept)
     now = time.time()
     for key in keys:
         hidden = os.path.basename(key.rstrip("/")) in args.hide_text
@@ -1016,7 +1140,7 @@ def rest_of_pass(con: sqlite3.Connection, args: argparse.Namespace,
                               " GB"))
     if not args.no_notify:
         send_notices(con, found.notices, now)
-    found.add("codeumbrella_bad_lines_total", counter.bad)
+    found.add("codeumbrella_bad_lines", counter.bad)
     return found.text(free, offset, time.time())
 
 
@@ -1062,6 +1186,9 @@ def serve(page: Page, port: int) -> None:
             self.end_headers()
             self.wfile.write(body)
 
+        # A client that sends nothing cannot keep a socket open.
+        timeout = 5
+
         def log_message(self, format: str, *args: object) -> None:
             """Write no line for each request."""
 
@@ -1096,8 +1223,7 @@ def main(argv: list[str]) -> int:
         if len(argv) != 2:
             print("usage: metrics-exporter scan <folder>", file=sys.stderr)
             return 2
-        scan(argv[1])
-        return 0
+        return scan(argv[1])
     parser = argparse.ArgumentParser(prog="metrics-exporter")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--project", action="append", default=[])
