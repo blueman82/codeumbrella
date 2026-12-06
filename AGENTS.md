@@ -91,7 +91,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `src/graph.rs` | Reads the sheet and finds its errors before a run. |
 | `src/engine.rs` | Does one step at a time, keeps the notebook, keeps the papers safe. |
 | `src/main.rs` | The `codeumbrella` command. |
-| `src/log.rs` | Writes one line in the log of a run for each step. |
+| `src/log.rs` | Writes one line in the log of a run for each step. It has `print_line`, the one function for each printed line. |
 | `deny.toml` | The settings of the package check `cargo deny`. |
 | `roles/<role>.codex.txt` | The Codex sandbox settings of each role. In this file, `{run}` is the id of the run and `{home}` is the home folder of the person. |
 | `src/claude.rs` | Starts one `claude -p` worker. |
@@ -115,6 +115,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `tests/new_roles.rs` | Tests of the roles `reviewer`, `security` and `simplifier`, the new steps and the documents. |
 | `tests/small_repairs.rs` | Tests of version 0.1.11: the lock number, `status --wait`, the work folder, run ids, the stop message. |
 | `tests/kill_repair.rs` | Tests of the repair after a kill. The last four use `ps` and `pkill`, and skip themselves in a sandbox. |
+| `tests/closed_output.rs` | Tests of `print_line` and of commands with a closed reader or a full output. |
 | `tests/stop.rs` | Tests of `stop`, with a simulated `claude`. The last three use `ps` and `pkill`, and skip themselves in a sandbox. |
 | `tests/copy_tests.rs` | Tests of the step `copy_tests`, the list of changed papers, the checker page and the documents. |
 | `tests/copy_repairs.rs` | Tests of the run branch that keeps its commits, the merge that did not complete, the note and the lesson test rules. |

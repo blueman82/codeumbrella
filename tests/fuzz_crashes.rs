@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 
 /// Calls `read` with each input of the target that is text, as the target does.
+#[allow(clippy::print_stdout)]
 fn each_input(target: &str, read: impl Fn(&str)) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dir = root.join("tests/fuzz_crashes").join(target);

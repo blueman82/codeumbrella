@@ -1,13 +1,14 @@
 //! The log of a run: one line for each step that ended.
 
 use crate::engine::Numbers;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde_json::{Value, json};
-use std::{fs::OpenOptions, io::Write, path::Path, time::Instant};
+use std::io::{self, ErrorKind, Write};
+use std::{fs::OpenOptions, path::Path, time::Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// Adds one line to `log.jsonl` in the run folder `dir`, and prints one short
-/// line for the person. The time is in UTC. `start` is when the step started.
+/// line for the person to stderr. The time is in UTC. `start` is when the step started.
 /// `numbers` are the numbers of the worker of the step, if it has one.
 ///
 /// # Errors
@@ -38,8 +39,30 @@ pub fn record(
     let path = dir.join("log.jsonl");
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     writeln!(file, "{line}")?;
-    eprintln!("{step}  {}  {took} s", if ok { "good" } else { "BAD" });
+    let shown = format!("{step}  {}  {took} s", if ok { "good" } else { "BAD" });
+    // `log.jsonl` keeps each step, so an error of this print does not stop the run.
+    print_line(&mut io::stderr(), &shown).ok();
     Ok(())
+}
+
+/// Prints `line` and one line end to `out` with one write, then flushes `out`.
+///
+/// A reader that closed its end, as `head` does, is no error: the line then
+/// goes nowhere.
+///
+/// # Errors
+/// Gives an error for each other write error or flush error.
+pub fn print_line<W: Write + ?Sized>(out: &mut W, line: &str) -> Result<()> {
+    // One write for the full line, so the lines of two threads do not mix.
+    let mut full = String::with_capacity(line.len().saturating_add(1));
+    full.push_str(line);
+    full.push('\n');
+    match out.write_all(full.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
+            bail!("cannot print to the output: {e}")
+        }
+        _ => Ok(()),
+    }
 }
 
 /// The name of the record of the inspector in the run folder.

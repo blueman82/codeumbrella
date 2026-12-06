@@ -249,6 +249,7 @@ fn locked_run(dir: &Path) -> String {
 }
 
 #[test]
+#[allow(clippy::print_stderr)]
 fn status_wait_waits_for_a_live_run_and_then_prints_the_status_text() {
     // The repair needs `ps` to read the name of the live command.
     let me = std::process::id().to_string();

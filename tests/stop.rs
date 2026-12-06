@@ -284,6 +284,7 @@ fn spawn(dir: &Path, args: &[&str]) -> Child {
 }
 
 /// True if this computer does not let the test use `ps` and `pgrep`.
+#[allow(clippy::print_stderr)]
 fn skip() -> bool {
     let me = std::process::id().to_string();
     let mut ps = Command::new("ps");
