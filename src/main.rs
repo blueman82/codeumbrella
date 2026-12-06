@@ -412,7 +412,6 @@ fn gigabytes(bytes: u64) -> String {
 /// only of the run `only`. Then it prints the freed space.
 fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     let dirs = if let Some(id) = only {
-        // One folder name only, so no path gets to a different folder.
         let dir = run_folder(runs, id)?;
         if let Ok(run) = Run::open(dir.clone()) {
             let status = run.state.status;
@@ -463,7 +462,7 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
                 }
                 Ok(_) => {}
                 Err(e) => {
-                    log::print_line(&mut std::io::stderr(), &format!("Not closed: {id}: {e:#}"))?;
+                    log::print_line(&mut io::stderr(), &format!("Not closed: {id}: {e:#}"))?;
                 }
             }
         }
