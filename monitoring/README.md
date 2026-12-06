@@ -91,6 +91,7 @@ If Prometheus cannot read the exporter on your computer, run Prometheus on the h
 3. Start Prometheus with that file and `--web.listen-address=127.0.0.1:9090`.
 4. Remove the service `prometheus` from `docker-compose.yml`.
 5. Change the Prometheus URL in `grafana/provisioning/datasources/datasources.yml` to `http://host.docker.internal:9090`.
+6. If Grafana cannot read this URL, run Grafana on the host too. Then use `http://127.0.0.1:9090`.
 
 ## The data of the stack
 
