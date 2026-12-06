@@ -82,7 +82,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
 | Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. It only reads. |
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. A line has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. |
-| `events.jsonl` | The event file, in the run folder: one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
+| `events.jsonl` | The event file in the run folder. It has one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
 | `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
 | Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. `run --next` moves the first file into the run as `task.txt`. |
 
