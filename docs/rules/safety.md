@@ -63,6 +63,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
 - Thus Claude does not read `AGENTS.md` and `CLAUDE.md` of a project by itself. Each rules page tells the worker to read them.
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
+- No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`. They hold the Grafana password and the metrics database.
 - A role with no settings file is an error. A worker does not start with no settings.
 - All factory files of a project are in the folder `.codeumbrella`: the sheet, the rules pages and the runs. The folder has its own `.gitignore`, so git does not see it.
 - The Claude planner has no shell. The builder, the checker, the simplifier and the learner can run all commands, but only in the sandbox.

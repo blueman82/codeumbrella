@@ -137,7 +137,7 @@ fn the_attacker_has_a_shell_in_the_sandbox_and_writes_only_in_the_temp_folder() 
     let network = file["sandbox"]["network"].as_object().expect("network");
     assert_eq!(network.keys().collect::<Vec<_>>(), ["allowLocalBinding"]);
     let keys = list(&file["sandbox"]["filesystem"]["denyRead"]);
-    assert_eq!(keys.len(), 5, "{keys:?}");
+    assert_eq!(keys.len(), 7, "{keys:?}");
     for key in ["~/.ssh", "~/.config/gh", "~/.netrc", "~/.git-credentials"] {
         assert!(keys.contains(&key), "{key}");
     }

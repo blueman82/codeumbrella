@@ -24,7 +24,9 @@
       "Read(~/.config/gh/**)",
       "Read(~/.netrc)",
       "Read(~/.git-credentials)",
-      "Read(~/Library/Keychains/**)"
+      "Read(~/Library/Keychains/**)",
+      "Read(~/.config/codeumbrella/**)",
+      "Read(~/.local/share/codeumbrella/**)"
     ]
   },
   "sandbox": {
@@ -40,7 +42,9 @@
         "~/.config/gh",
         "~/.netrc",
         "~/.git-credentials",
-        "~/Library/Keychains"
+        "~/Library/Keychains",
+        "~/.config/codeumbrella",
+        "~/.local/share/codeumbrella"
       ]
     }
   },

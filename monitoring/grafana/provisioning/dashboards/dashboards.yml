@@ -1,0 +1,10 @@
+# Grafana reads the dashboard files from this folder.
+apiVersion: 1
+
+providers:
+  - name: codeumbrella
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/codeumbrella/dashboards

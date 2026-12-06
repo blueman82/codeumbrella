@@ -1,0 +1,20 @@
+# The two datasources of the dashboards. No other datasource.
+apiVersion: 1
+
+datasources:
+  - name: SQLite
+    uid: codeumbrella-sqlite
+    type: frser-sqlite-datasource
+    access: proxy
+    isDefault: true
+    editable: false
+    jsonData:
+      path: /var/lib/codeumbrella/metrics.db
+      pathPrefix: "file:"
+      pathOptions: "mode=ro"
+  - name: Prometheus
+    uid: codeumbrella-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    editable: false

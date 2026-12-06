@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts scripts/metrics-exporter and keeps it on. At the install, replace
+     three words. Use the full path of the project folder for {project}. Use
+     the full path of your home folder for {home}. Use the folder name of a
+     project with hidden task text for {hide_text}. Add one more pair of
+     two strings for each other hidden project. Remove the pair if you hide
+     no project. See monitoring/README.md. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>codeumbrella.metrics-exporter</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{project}/scripts/metrics-exporter</string>
+    <string>--hide-text</string>
+    <string>{hide_text}</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{project}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>{home}</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>{home}/Library/Logs/codeumbrella.metrics-exporter.log</string>
+  <key>StandardErrorPath</key>
+  <string>{home}/Library/Logs/codeumbrella.metrics-exporter.log</string>
+</dict>
+</plist>

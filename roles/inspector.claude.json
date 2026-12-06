@@ -13,7 +13,9 @@
       "Read(~/.config/gh/**)",
       "Read(~/.netrc)",
       "Read(~/.git-credentials)",
-      "Read(~/Library/Keychains/**)"
+      "Read(~/Library/Keychains/**)",
+      "Read(~/.config/codeumbrella/**)",
+      "Read(~/.local/share/codeumbrella/**)"
     ]
   },
   "disableAllHooks": true
