@@ -355,7 +355,6 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
     // Default is Claude: the factory was built for it, and old notebooks have no tool.
     let tool = cli.tool.unwrap_or(Tool::Claude);
     run.state.tool = Some(tool);
-    let tool = format!("{tool:?}").to_lowercase();
     let started = json!({"tool": tool, "queue_file": queue_file});
     log::event(&run.dir, "started", started);
     Ok(run)
