@@ -478,8 +478,8 @@ def scan(folder: str) -> int:
     """Add each folder right below `folder` with `.codeumbrella/runs`.
 
     It refuses a path with a control character, U+2028 or U+2029, and
-    writes one stderr line for it. It holds an exclusive lock on the list
-    of projects while it reads and writes it, as the factory command does.
+    writes one stderr line for it. Like the factory command, it holds an
+    exclusive lock on the list of projects while it reads and writes it.
 
     Returns:
         0, or 1 after a refused path or an error of the list file.
@@ -495,8 +495,8 @@ def scan(folder: str) -> int:
         if not all(is_dir(d) for d in dirs):
             continue
         if any(bad_char(c) for c in project):
-            print(f"metrics-exporter: scan: {ascii(project)} has a control "
-                  "character, so it is not added", file=sys.stderr)
+            print(f"metrics-exporter: scan: {ascii(project)} has a bad "
+                  "character, so scan does not add it", file=sys.stderr)
             code = 1
             continue
         found.append(project)
