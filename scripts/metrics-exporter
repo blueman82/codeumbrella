@@ -347,15 +347,23 @@ def read_plain(path: str) -> str | None:
         raise
     try:
         regular = stat.S_ISREG(os.fstat(fd).st_mode)
-    except OSError:
+    except OSError as err:
         os.close(fd)
-        raise
+        raise with_path(err, path) from err
     if not regular:
         os.close(fd)
         return None
     with os.fdopen(fd, "rb") as file:
-        data = file.read()
+        try:
+            data = file.read()
+        except OSError as err:
+            raise with_path(err, path) from err
     return data.decode("utf-8", errors="replace")
+
+
+def with_path(err: OSError, path: str) -> OSError:
+    """Give an error of the same class that names the path."""
+    return type(err)(err.errno, err.strerror, path)
 
 
 def mtime(path: str) -> float | None:
