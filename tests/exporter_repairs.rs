@@ -137,8 +137,8 @@ const ASCII_NAMES: [&str; 7] = [
     r"/tab\tx",
     r"/del\x7fx",
     r"/nel\x85x",
-    r"/ls x",
-    r"/ps x",
+    concat!(r"/ls\u", "2028x"),
+    concat!(r"/ps\u", "2029x"),
 ];
 
 /// Calls `read_plain` on a regular file while `os.open` fails with
