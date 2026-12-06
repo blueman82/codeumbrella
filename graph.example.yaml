@@ -1292,11 +1292,12 @@ steps:
   #
   # A new name is the last name of the queue without `.txt`, then `~`, the run
   # id, `-` and the paper file name. The part before the paper file name has
-  # 200 bytes at the maximum. Above that limit, the step uses a short name. It
-  # keeps only the bytes at the start of the last name that are `~` or above.
-  # Then come `~`, the run id, `-` and the paper file name. Thus a long chain
-  # of follow-ups does not stop a run. If the short name is also too long, the
-  # step refuses.
+  # 200 bytes at the maximum.
+  #
+  # Above that limit, the step uses a short name. It keeps only the bytes at
+  # the start of the last name that are `~` or above. Then come `~`, the run
+  # id, `-` and the paper file name. Thus a long chain of follow-ups does not
+  # stop a run. If the short name is also too long, the step refuses.
   #
   # With no paper or an empty paper, the step changes nothing. It changes no
   # file of the queue, and it replaces no file.
@@ -1346,13 +1347,14 @@ steps:
           # without `.txt`, and then `~`. So it sorts after each task that waits.
           last=
           [ ! -d "$q" ] || last=$(find "$q" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | sort | tail -n 1)
+          max=200
           head=${last%.txt}~{run}-
-          if [ "${#head}" -gt 200 ]; then
+          if [ "${#head}" -gt "$max" ]; then
             # The short name: the bytes at the start of the last name that are
             # `~` or above, then `~`. It also sorts after each task that waits.
             top=$(printf '%s' "$last" | tr '\000-\175' '\n' | head -n 1)
             head=$top~{run}-
-            [ "${#head}" -le 200 ] || no "the short name for the queue is too long"
+            [ "${#head}" -le "$max" ] || no "the short name for the queue is too long"
           fi
           mkdir -p "$q"
           set -C
