@@ -540,19 +540,17 @@ impl Run {
             if let Some((name, text)) = found {
                 wall = name;
                 (kind, line) = (PERSON, format!("{PERSON} {text} {line}"));
+            } else {
+                // As `resume`: the stopped step gets new tries.
+                self.state.starts = self.state.starts.saturating_add(1);
             }
         }
-        if kind == AGAIN {
-            // As `resume`: the stopped step gets new tries.
-            self.state.starts = self.state.starts.saturating_add(1);
-        }
         let result = kind.trim_end_matches(':').to_lowercase();
-        let (seconds, dollars, starts) = (numbers.seconds, numbers.dollars, self.state.starts);
         let extra = log::Extra {
             wall,
-            seconds,
-            dollars,
-            starts,
+            seconds: numbers.seconds,
+            dollars: numbers.dollars,
+            starts: self.state.starts,
         };
         log::decision(&self.dir, name, &result, &cause, &proof, &line, &extra)?;
         if kind == AGAIN {
