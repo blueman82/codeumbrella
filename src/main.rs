@@ -374,8 +374,9 @@ fn add_project() {
     }
 }
 
-/// Adds the canonical current folder to the list file, unless it is in the
-/// temp folder or the list has it. The lock keeps commands at the same time apart.
+/// Adds the canonical current folder to the list file. It skips a folder in
+/// the temp folder. It skips a folder that the list has. The lock keeps
+/// commands at the same time apart.
 fn list_project() -> Result<()> {
     let cwd = env::current_dir()?;
     let project = fs::canonicalize(&cwd).map_err(|e| anyhow!("{}: {e}", cwd.display()))?;
