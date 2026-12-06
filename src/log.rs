@@ -67,6 +67,18 @@ pub fn print_line<W: Write + ?Sized>(out: &mut W, line: &str) -> Result<()> {
 /// The name of the record of the inspector in the run folder.
 pub const RECORD: &str = "inspector.jsonl";
 
+/// The four fields of a decision that came after the first six.
+pub struct Extra<'a> {
+    /// The wall that refused a start, or `none`.
+    pub wall: &'a str,
+    /// The time of the inspector worker, if the tool gives it.
+    pub seconds: Option<f64>,
+    /// The cost of the inspector worker, if the tool gives it.
+    pub dollars: Option<f64>,
+    /// The count of the starts by the inspector, after this decision.
+    pub starts: u32,
+}
+
 /// Adds one line to the record in the run folder `dir`.
 /// The line is one decision of the inspector about a stop of the step `step`.
 ///
@@ -79,8 +91,10 @@ pub fn decision(
     cause: &str,
     proof: &str,
     line: &str,
+    extra: &Extra,
 ) -> Result<()> {
-    let text = json!({"time": now()?, "step": step, "result": result, "cause": cause, "proof": proof, "line": line});
+    let text = json!({"time": now()?, "step": step, "result": result, "cause": cause, "proof": proof, "line": line,
+        "wall": extra.wall, "seconds": extra.seconds, "dollars": extra.dollars, "starts": extra.starts});
     let path = dir.join(RECORD);
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     Ok(writeln!(file, "{text}")?)

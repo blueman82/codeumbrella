@@ -490,6 +490,7 @@ impl Run {
             let found = text.lines().find_map(|l| l.strip_prefix(key));
             found.unwrap_or_default().trim().to_owned()
         };
+        let mut wall = "none";
         let (mut kind, mut line, cause, proof) = match result {
             Err(error) => {
                 let error = format!("{error:#}");
@@ -513,32 +514,46 @@ impl Run {
         if kind == AGAIN {
             let (starts, dollars) = (sheet.max_starts, sheet.max_dollars);
             // The first wall that holds gives the stop to the person.
-            let wall = if note.contains(CHANGED) {
-                Some("a person must put the paper back first.".to_owned())
+            let found = if note.contains(CHANGED) {
+                Some((
+                    "changed_paper",
+                    "a person must put the paper back first.".to_owned(),
+                ))
             } else if sheet.no_start.iter().any(|s| s == name) {
-                Some(format!(
-                    "the sheet gives a stop at the step {name} to the person."
+                Some((
+                    "no_start",
+                    format!("the sheet gives a stop at the step {name} to the person."),
                 ))
             } else if self.state.starts >= starts {
-                Some(format!(
-                    "the inspector reached its limit of {starts} starts for this run."
+                Some((
+                    "max_starts",
+                    format!("the inspector reached its limit of {starts} starts for this run."),
                 ))
             } else if self.state.total.dollars >= f64::from(dollars) {
-                Some(format!(
-                    "the cost of the run is at the limit of {dollars} dollars."
+                Some((
+                    "max_dollars",
+                    format!("the cost of the run is at the limit of {dollars} dollars."),
                 ))
             } else {
                 None
             };
-            if let Some(wall) = wall {
-                (kind, line) = (PERSON, format!("{PERSON} {wall} {line}"));
+            if let Some((name, text)) = found {
+                wall = name;
+                (kind, line) = (PERSON, format!("{PERSON} {text} {line}"));
+            } else {
+                // As `resume`: the stopped step gets new tries.
+                self.state.starts = self.state.starts.saturating_add(1);
             }
         }
         let result = kind.trim_end_matches(':').to_lowercase();
-        log::decision(&self.dir, name, &result, &cause, &proof, &line)?;
+        let extra = log::Extra {
+            wall,
+            seconds: numbers.seconds,
+            dollars: numbers.dollars,
+            starts: self.state.starts,
+        };
+        log::decision(&self.dir, name, &result, &cause, &proof, &line, &extra)?;
         if kind == AGAIN {
-            // As `resume`: the stopped step gets new tries.
-            self.state.starts = self.state.starts.saturating_add(1);
             self.state.tries.remove(name);
             let why = json!({"step": name, "why": "problem"});
             log::event(&self.dir, "stopped", why);
