@@ -1,0 +1,2123 @@
+{
+  "uid": "codeumbrella",
+  "title": "Codeumbrella",
+  "tags": [
+    "codeumbrella"
+  ],
+  "timezone": "utc",
+  "editable": false,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+          "type": "frser-sqlite-datasource",
+          "uid": "codeumbrella-sqlite"
+        },
+        "query": {
+          "queryText": "SELECT project || '/' || run_id AS run\nFROM runs\nORDER BY started DESC",
+          "rawQueryText": "SELECT project || '/' || run_id AS run\nFROM runs\nORDER BY started DESC"
+        },
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false,
+        "sort": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Health",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Runs by status",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT status, count(*) AS runs\nFROM runs\nGROUP BY status\nORDER BY runs DESC",
+          "rawQueryText": "SELECT status, count(*) AS runs\nFROM runs\nGROUP BY status\nORDER BY runs DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Stops for each step",
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT step, count(*) AS stops\nFROM stops\nGROUP BY step\nORDER BY stops DESC",
+          "rawQueryText": "SELECT step, count(*) AS stops\nFROM stops\nGROUP BY step\nORDER BY stops DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Tries of each step against max_tries",
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "WITH sheet(step, max_tries) AS (VALUES\n  ('plan', 3),\n  ('correct_plan', 3),\n  ('correct_plan_2', 3),\n  ('correct_plan_3', 3),\n  ('correct_words', 3),\n  ('build', 6),\n  ('check_no', 3),\n  ('do_work', 3),\n  ('take_master', 3),\n  ('fix_merge', 3),\n  ('check_lessons', 3),\n  ('correct_lessons', 3),\n  ('repair', 3),\n  ('correct_lesson', 3),\n  ('correct_follow_ups', 3),\n  ('open_pr', 2)\n),\ncounts AS (\n  SELECT step, count(*) AS lines\n  FROM steps\n  GROUP BY project, run_id, step\n)\nSELECT sheet.step AS step,\n       (SELECT max(lines) FROM counts WHERE counts.step = sheet.step) AS tries,\n       sheet.max_tries AS max_tries\nFROM sheet\nORDER BY tries IS NULL, tries DESC, step",
+          "rawQueryText": "WITH sheet(step, max_tries) AS (VALUES\n  ('plan', 3),\n  ('correct_plan', 3),\n  ('correct_plan_2', 3),\n  ('correct_plan_3', 3),\n  ('correct_words', 3),\n  ('build', 6),\n  ('check_no', 3),\n  ('do_work', 3),\n  ('take_master', 3),\n  ('fix_merge', 3),\n  ('check_lessons', 3),\n  ('correct_lessons', 3),\n  ('repair', 3),\n  ('correct_lesson', 3),\n  ('correct_follow_ups', 3),\n  ('open_pr', 2)\n),\ncounts AS (\n  SELECT step, count(*) AS lines\n  FROM steps\n  GROUP BY project, run_id, step\n)\nSELECT sheet.step AS step,\n       (SELECT max(lines) FROM counts WHERE counts.step = sheet.step) AS tries,\n       sheet.max_tries AS max_tries\nFROM sheet\nORDER BY tries IS NULL, tries DESC, step",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "tries is the largest count of the log lines of the step in one run. max_tries comes from graph.example.yaml.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Open stops",
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT count(*) AS open_stops\nFROM stops\nWHERE how = 'open'",
+          "rawQueryText": "SELECT count(*) AS open_stops\nFROM stops\nWHERE how = 'open'",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Free disk space",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codeumbrella-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "codeumbrella-prometheus"
+          },
+          "expr": "codeumbrella_disk_free_bytes",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Tasks in the queue",
+      "gridPos": {
+        "x": 4,
+        "y": 9,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codeumbrella-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "codeumbrella-prometheus"
+          },
+          "expr": "sum(codeumbrella_queue_depth)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Questions that wait",
+      "gridPos": {
+        "x": 8,
+        "y": 9,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codeumbrella-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "codeumbrella-prometheus"
+          },
+          "expr": "sum(codeumbrella_questions_waiting)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Age of the last pass of the exporter",
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codeumbrella-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "codeumbrella-prometheus"
+          },
+          "expr": "time() - max_over_time(codeumbrella_last_pass_timestamp_seconds[1d])",
+          "instant": true
+        }
+      ],
+      "description": "Seconds since the last pass. The value stays after the exporter stops.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Bad lines in the last pass",
+      "gridPos": {
+        "x": 16,
+        "y": 9,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codeumbrella-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "codeumbrella-prometheus"
+          },
+          "expr": "codeumbrella_bad_lines",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Projects in the list",
+      "gridPos": {
+        "x": 20,
+        "y": 9,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "codeumbrella-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "codeumbrella-prometheus"
+          },
+          "expr": "codeumbrella_projects_registered",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Waits and stops",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Wait time for each question type",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT step,\n       avg(seconds) AS wait_seconds,\n       max(seconds) AS longest_seconds,\n       count(*) AS waits,\n       sum(estimated) AS estimated,\n       sum(clock_suspect) AS clock_suspect\nFROM waits\nGROUP BY step\nORDER BY wait_seconds DESC",
+          "rawQueryText": "SELECT step,\n       avg(seconds) AS wait_seconds,\n       max(seconds) AS longest_seconds,\n       count(*) AS waits,\n       sum(estimated) AS estimated,\n       sum(clock_suspect) AS clock_suspect\nFROM waits\nGROUP BY step\nORDER BY wait_seconds DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "Each wait counts, also a wait with clock_suspect = 1.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Time to close a stop, and who closed it",
+      "gridPos": {
+        "x": 8,
+        "y": 14,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT project, run_id, step, stopped, why, how, \"by\" AS \"by\",\n       (julianday(ended) - julianday(stopped)) * 86400 AS close_seconds\nFROM stops\nORDER BY stopped DESC",
+          "rawQueryText": "SELECT project, run_id, step, stopped, why, how, \"by\" AS \"by\",\n       (julianday(ended) - julianday(stopped)) * 86400 AS close_seconds\nFROM stops\nORDER BY stopped DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Inspector fix rate",
+      "gridPos": {
+        "x": 18,
+        "y": 14,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT sum(coalesce((\n         SELECT s.ok FROM steps s\n         WHERE s.project = i.project AND s.run_id = i.run_id\n           AND s.step = i.step\n           AND julianday(s.time) > julianday(i.time)\n         ORDER BY julianday(s.time), s.line\n         LIMIT 1), 0)) AS fixed,\n       count(*) AS decisions\nFROM inspector i\nWHERE i.result = 'start again'",
+          "rawQueryText": "SELECT sum(coalesce((\n         SELECT s.ok FROM steps s\n         WHERE s.project = i.project AND s.run_id = i.run_id\n           AND s.step = i.step\n           AND julianday(s.time) > julianday(i.time)\n         ORDER BY julianday(s.time), s.line\n         LIMIT 1), 0)) AS fixed,\n       count(*) AS decisions\nFROM inspector i\nWHERE i.result = 'start again'",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "fixed counts each decision Start again: with a good next log line of the same step in the same run. decisions counts all of them.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Cost",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 17,
+      "type": "barchart",
+      "title": "Cost for each project",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT project, sum(dollars) AS cost_dollars, sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS cost_tokens\nFROM steps\nGROUP BY project\nORDER BY cost_dollars DESC",
+          "rawQueryText": "SELECT project, sum(dollars) AS cost_dollars, sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS cost_tokens\nFROM steps\nGROUP BY project\nORDER BY cost_dollars DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "Log lines of workers only. The inspector has no log line, so its cost is not here.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "barchart",
+      "title": "Cost for each step",
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT step, sum(dollars) AS cost_dollars, sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS cost_tokens\nFROM steps\nGROUP BY step\nORDER BY cost_dollars DESC",
+          "rawQueryText": "SELECT step, sum(dollars) AS cost_dollars, sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS cost_tokens\nFROM steps\nGROUP BY step\nORDER BY cost_dollars DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "Log lines of workers only. The inspector has no log line, so its cost is not here.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "barchart",
+      "title": "Cost for each role",
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT role, sum(cost_dollars) AS cost_dollars,\n       sum(cost_tokens) AS cost_tokens\nFROM (\n  SELECT CASE step\n  WHEN 'plan' THEN 'planner'\n  WHEN 'attack_plan' THEN 'attacker'\n  WHEN 'correct_plan' THEN 'planner'\n  WHEN 'attack_plan_2' THEN 'attacker'\n  WHEN 'correct_plan_2' THEN 'planner'\n  WHEN 'attack_plan_3' THEN 'attacker'\n  WHEN 'correct_plan_3' THEN 'planner'\n  WHEN 'correct_words' THEN 'planner'\n  WHEN 'build' THEN 'builder'\n  WHEN 'check_no' THEN 'reviewer'\n  WHEN 'simplify' THEN 'simplifier'\n  WHEN 'do_work' THEN 'builder'\n  WHEN 'fix_merge' THEN 'builder'\n  WHEN 'learn' THEN 'learner'\n  WHEN 'check_lessons' THEN 'inspector'\n  WHEN 'correct_lessons' THEN 'learner'\n  WHEN 'write_pr' THEN 'writer'\n  WHEN 'check_tests' THEN 'checker'\n  WHEN 'check_safety' THEN 'safety'\n  WHEN 'check_review' THEN 'reviewer'\n  WHEN 'check_security' THEN 'security'\n  WHEN 'check_use' THEN 'user'\n  WHEN 'repair' THEN 'builder'\n  WHEN 'correct_lesson' THEN 'learner'\n  WHEN 'follow_up' THEN 'learner'\n  WHEN 'check_follow_ups' THEN 'safety'\n  WHEN 'correct_follow_ups' THEN 'learner'\n  ELSE 'other'\nEND AS role,\n         dollars AS cost_dollars, coalesce(tokens_in, 0) + coalesce(tokens_out, 0) AS cost_tokens\n  FROM steps\n  UNION ALL\n  SELECT 'inspector', dollars, 0\n  FROM inspector\n)\nGROUP BY role\nORDER BY cost_dollars DESC",
+          "rawQueryText": "SELECT role, sum(cost_dollars) AS cost_dollars,\n       sum(cost_tokens) AS cost_tokens\nFROM (\n  SELECT CASE step\n  WHEN 'plan' THEN 'planner'\n  WHEN 'attack_plan' THEN 'attacker'\n  WHEN 'correct_plan' THEN 'planner'\n  WHEN 'attack_plan_2' THEN 'attacker'\n  WHEN 'correct_plan_2' THEN 'planner'\n  WHEN 'attack_plan_3' THEN 'attacker'\n  WHEN 'correct_plan_3' THEN 'planner'\n  WHEN 'correct_words' THEN 'planner'\n  WHEN 'build' THEN 'builder'\n  WHEN 'check_no' THEN 'reviewer'\n  WHEN 'simplify' THEN 'simplifier'\n  WHEN 'do_work' THEN 'builder'\n  WHEN 'fix_merge' THEN 'builder'\n  WHEN 'learn' THEN 'learner'\n  WHEN 'check_lessons' THEN 'inspector'\n  WHEN 'correct_lessons' THEN 'learner'\n  WHEN 'write_pr' THEN 'writer'\n  WHEN 'check_tests' THEN 'checker'\n  WHEN 'check_safety' THEN 'safety'\n  WHEN 'check_review' THEN 'reviewer'\n  WHEN 'check_security' THEN 'security'\n  WHEN 'check_use' THEN 'user'\n  WHEN 'repair' THEN 'builder'\n  WHEN 'correct_lesson' THEN 'learner'\n  WHEN 'follow_up' THEN 'learner'\n  WHEN 'check_follow_ups' THEN 'safety'\n  WHEN 'correct_follow_ups' THEN 'learner'\n  ELSE 'other'\nEND AS role,\n         dollars AS cost_dollars, coalesce(tokens_in, 0) + coalesce(tokens_out, 0) AS cost_tokens\n  FROM steps\n  UNION ALL\n  SELECT 'inspector', dollars, 0\n  FROM inspector\n)\nGROUP BY role\nORDER BY cost_dollars DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "The role of a step comes from graph.example.yaml. A step that is not in the sheet has the role other. The row inspector also has the dollars of inspector.jsonl.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "barchart",
+      "title": "Cost for each model",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT coalesce(model, 'none') AS model, sum(dollars) AS cost_dollars,\n       sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS cost_tokens\nFROM steps\nGROUP BY model\nORDER BY cost_dollars DESC",
+          "rawQueryText": "SELECT coalesce(model, 'none') AS model, sum(dollars) AS cost_dollars,\n       sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS cost_tokens\nFROM steps\nGROUP BY model\nORDER BY cost_dollars DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "Log lines of workers only. The inspector has no log line, so its cost is not here.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Claude dollars",
+      "gridPos": {
+        "x": 8,
+        "y": 31,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT sum(dollars) AS claude_dollars\nFROM steps\nWHERE (model IS NOT NULL OR dollars IS NOT NULL)",
+          "rawQueryText": "SELECT sum(dollars) AS claude_dollars\nFROM steps\nWHERE (model IS NOT NULL OR dollars IS NOT NULL)",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "Log lines of workers only. The inspector has no log line, so its cost is not here. A Claude line has a model or dollars.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Codex tokens",
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS codex_tokens\nFROM steps\nWHERE (model IS NULL AND dollars IS NULL AND (tokens_in IS NOT NULL OR tokens_out IS NOT NULL))",
+          "rawQueryText": "SELECT sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS codex_tokens\nFROM steps\nWHERE (model IS NULL AND dollars IS NULL AND (tokens_in IS NOT NULL OR tokens_out IS NOT NULL))",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "Log lines of workers only. The inspector has no log line, so its cost is not here. A Codex line has tokens and no model. Codex gives no dollars.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Dollars of runs that did not merge",
+      "gridPos": {
+        "x": 16,
+        "y": 31,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT coalesce(sum(dollars), 0) AS unmerged_dollars\nFROM runs\nWHERE status IS NOT 'Done'",
+          "rawQueryText": "SELECT coalesce(sum(dollars), 0) AS unmerged_dollars\nFROM runs\nWHERE status IS NOT 'Done'",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "The total of each run that is not Done, with the inspector.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 24,
+      "type": "table",
+      "title": "Cost of each task over all its runs",
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT project, substr(max(title), 1, 200) AS title,\n       count(*) AS runs,\n       sum(dollars) AS task_dollars,\n       sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS task_tokens\nFROM runs\nGROUP BY project, task_sha256\nORDER BY task_dollars DESC",
+          "rawQueryText": "SELECT project, substr(max(title), 1, 200) AS title,\n       count(*) AS runs,\n       sum(dollars) AS task_dollars,\n       sum(coalesce(tokens_in, 0) + coalesce(tokens_out, 0)) AS task_tokens\nFROM runs\nGROUP BY project, task_sha256\nORDER BY task_dollars DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 400
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 25,
+      "type": "table",
+      "title": "Most costly runs",
+      "gridPos": {
+        "x": 12,
+        "y": 39,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT project, run_id, status, dollars AS run_dollars\nFROM runs\nORDER BY dollars DESC\nLIMIT 20",
+          "rawQueryText": "SELECT project, run_id, status, dollars AS run_dollars\nFROM runs\nORDER BY dollars DESC\nLIMIT 20",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "The total of each run, with the inspector. The limit max_dollars of the sheet is 200 dollars.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 200
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "run_dollars"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 26,
+      "type": "row",
+      "title": "Quality",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "First-pass yield of each step",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT s.step AS step, sum(s.ok) AS first_good, count(*) AS first_runs\nFROM steps s\nJOIN (\n  SELECT project, run_id, step, min(line) AS line\n  FROM steps\n  GROUP BY project, run_id, step\n) f ON f.project = s.project AND f.run_id = s.run_id AND f.line = s.line\nGROUP BY s.step\nORDER BY s.step",
+          "rawQueryText": "SELECT s.step AS step, sum(s.ok) AS first_good, count(*) AS first_runs\nFROM steps s\nJOIN (\n  SELECT project, run_id, step, min(line) AS line\n  FROM steps\n  GROUP BY project, run_id, step\n) f ON f.project = s.project AND f.run_id = s.run_id AND f.line = s.line\nGROUP BY s.step\nORDER BY s.step",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "The first log line of the step in each run. first_good counts the good first lines.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 28,
+      "type": "table",
+      "title": "No of the person at look_at_tests",
+      "gridPos": {
+        "x": 8,
+        "y": 48,
+        "w": 4,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT step, sum(ok = 0) AS noes, count(*) AS answers\nFROM steps\nWHERE step = 'look_at_tests' AND substr(summary, 1, 16) = 'The person said '\nGROUP BY step",
+          "rawQueryText": "SELECT step, sum(ok = 0) AS noes, count(*) AS answers\nFROM steps\nWHERE step = 'look_at_tests' AND substr(summary, 1, 16) = 'The person said '\nGROUP BY step",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "An answer is a log line with a summary that starts with The person said.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 29,
+      "type": "table",
+      "title": "No of the person at approval",
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 4,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT step, sum(ok = 0) AS noes, count(*) AS answers\nFROM steps\nWHERE step = 'approval' AND substr(summary, 1, 16) = 'The person said '\nGROUP BY step",
+          "rawQueryText": "SELECT step, sum(ok = 0) AS noes, count(*) AS answers\nFROM steps\nWHERE step = 'approval' AND substr(summary, 1, 16) = 'The person said '\nGROUP BY step",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "An answer is a log line with a summary that starts with The person said.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 30,
+      "type": "table",
+      "title": "First checker in the list that gives a bad result",
+      "gridPos": {
+        "x": 16,
+        "y": 48,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT step AS checker, count(*) AS fails\nFROM steps s\nWHERE ok = 0 AND step IN ('check_tests', 'check_safety', 'check_review', 'check_security', 'check_use')\n  AND line = (\n    SELECT min(t.line) FROM steps t\n    WHERE t.project = s.project AND t.run_id = s.run_id\n      AND t.ok = 0 AND t.step IN ('check_tests', 'check_safety', 'check_review', 'check_security', 'check_use'))\nGROUP BY step\nORDER BY fails DESC",
+          "rawQueryText": "SELECT step AS checker, count(*) AS fails\nFROM steps s\nWHERE ok = 0 AND step IN ('check_tests', 'check_safety', 'check_review', 'check_security', 'check_use')\n  AND line = (\n    SELECT min(t.line) FROM steps t\n    WHERE t.project = s.project AND t.run_id = s.run_id\n      AND t.ok = 0 AND t.step IN ('check_tests', 'check_safety', 'check_review', 'check_security', 'check_use'))\nGROUP BY step\nORDER BY fails DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "For each run, the bad line of the fan with the lowest line number.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 31,
+      "type": "stat",
+      "title": "Runs that saved lessons",
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT count(DISTINCT project || '/' || run_id) AS runs_saved\nFROM steps\nWHERE step = 'save_lessons' AND ok = 1",
+          "rawQueryText": "SELECT count(DISTINCT project || '/' || run_id) AS runs_saved\nFROM steps\nWHERE step = 'save_lessons' AND ok = 1",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 32,
+      "type": "stat",
+      "title": "Runs that tidied lessons",
+      "gridPos": {
+        "x": 4,
+        "y": 56,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT count(DISTINCT project || '/' || run_id) AS runs_tidied\nFROM steps\nWHERE step = 'tidy_lessons' AND ok = 1",
+          "rawQueryText": "SELECT count(DISTINCT project || '/' || run_id) AS runs_tidied\nFROM steps\nWHERE step = 'tidy_lessons' AND ok = 1",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 33,
+      "type": "table",
+      "title": "Claude and Codex side by side",
+      "gridPos": {
+        "x": 8,
+        "y": 56,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT CASE WHEN (model IS NOT NULL OR dollars IS NOT NULL) THEN 'claude' ELSE 'codex' END AS tool,\n       sum(ok) AS good_lines, count(*) AS all_lines\nFROM steps\nWHERE (model IS NOT NULL OR dollars IS NOT NULL) OR (model IS NULL AND dollars IS NULL AND (tokens_in IS NOT NULL OR tokens_out IS NOT NULL))\nGROUP BY tool\nORDER BY tool",
+          "rawQueryText": "SELECT CASE WHEN (model IS NOT NULL OR dollars IS NOT NULL) THEN 'claude' ELSE 'codex' END AS tool,\n       sum(ok) AS good_lines, count(*) AS all_lines\nFROM steps\nWHERE (model IS NOT NULL OR dollars IS NOT NULL) OR (model IS NULL AND dollars IS NULL AND (tokens_in IS NOT NULL OR tokens_out IS NOT NULL))\nGROUP BY tool\nORDER BY tool",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "Only the log lines of workers. The tool comes from each line.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 34,
+      "type": "row",
+      "title": "Walls",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 35,
+      "type": "stat",
+      "title": "Stops at no_locked_files",
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 6,
+        "h": 6
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT count(*) AS locked_stops\nFROM stops\nWHERE step = 'no_locked_files'",
+          "rawQueryText": "SELECT count(*) AS locked_stops\nFROM stops\nWHERE step = 'no_locked_files'",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 36,
+      "type": "stat",
+      "title": "Stops for a changed paper",
+      "gridPos": {
+        "x": 6,
+        "y": 65,
+        "w": 6,
+        "h": 6
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT count(*) AS changed_paper_stops\nFROM inspector\nWHERE wall = 'changed_paper'",
+          "rawQueryText": "SELECT count(*) AS changed_paper_stops\nFROM inspector\nWHERE wall = 'changed_paper'",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 37,
+      "type": "barchart",
+      "title": "Decisions of the inspector by wall",
+      "gridPos": {
+        "x": 12,
+        "y": 65,
+        "w": 12,
+        "h": 6
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT coalesce(wall, 'none') AS wall, count(*) AS wall_decisions\nFROM inspector\nGROUP BY coalesce(wall, 'none')\nORDER BY wall_decisions DESC",
+          "rawQueryText": "SELECT coalesce(wall, 'none') AS wall, count(*) AS wall_decisions\nFROM inspector\nGROUP BY coalesce(wall, 'none')\nORDER BY wall_decisions DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 38,
+      "type": "row",
+      "title": "Kills and clock",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 39,
+      "type": "barchart",
+      "title": "Kills by cause class",
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT cause_class, count(*) AS kills\nFROM stops\nWHERE why = 'kill'\nGROUP BY cause_class\nORDER BY kills DESC",
+          "rawQueryText": "SELECT cause_class, count(*) AS kills\nFROM stops\nWHERE why = 'kill'\nGROUP BY cause_class\nORDER BY kills DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 40,
+      "type": "table",
+      "title": "Kills",
+      "gridPos": {
+        "x": 8,
+        "y": 72,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT project, run_id, step, stopped, cause_class, loss_seconds\nFROM stops\nWHERE why = 'kill'\nORDER BY stopped DESC",
+          "rawQueryText": "SELECT project, run_id, step, stopped, cause_class, loss_seconds\nFROM stops\nWHERE why = 'kill'\nORDER BY stopped DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "loss_seconds is the time from the last heartbeat to the repair.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 41,
+      "type": "table",
+      "title": "Clock steps",
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT time, seconds AS clock_seconds\nFROM clock_steps\nORDER BY time DESC",
+          "rawQueryText": "SELECT time, seconds AS clock_seconds\nFROM clock_steps\nORDER BY time DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 42,
+      "type": "table",
+      "title": "Sleep time of each run",
+      "gridPos": {
+        "x": 8,
+        "y": 80,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "WITH ends AS (\n  SELECT r.project, r.run_id, julianday(r.started) AS start_day,\n         max(coalesce((SELECT max(julianday(s.time)) FROM steps s\n                       WHERE s.project = r.project\n                         AND s.run_id = r.run_id), 0),\n             coalesce((SELECT max(julianday(e.time)) FROM events e\n                       WHERE e.project = r.project\n                         AND e.run_id = r.run_id), 0)) AS end_day\n  FROM runs r\n)\nSELECT project, run_id,\n       (SELECT slept_seconds FROM sleep_samples\n        WHERE julianday(time) <= end_day\n        ORDER BY julianday(time) DESC LIMIT 1)\n       - (SELECT slept_seconds FROM sleep_samples\n          WHERE julianday(time) <= start_day\n          ORDER BY julianday(time) DESC LIMIT 1) AS sleep_seconds\nFROM ends\nORDER BY sleep_seconds DESC",
+          "rawQueryText": "WITH ends AS (\n  SELECT r.project, r.run_id, julianday(r.started) AS start_day,\n         max(coalesce((SELECT max(julianday(s.time)) FROM steps s\n                       WHERE s.project = r.project\n                         AND s.run_id = r.run_id), 0),\n             coalesce((SELECT max(julianday(e.time)) FROM events e\n                       WHERE e.project = r.project\n                         AND e.run_id = r.run_id), 0)) AS end_day\n  FROM runs r\n)\nSELECT project, run_id,\n       (SELECT slept_seconds FROM sleep_samples\n        WHERE julianday(time) <= end_day\n        ORDER BY julianday(time) DESC LIMIT 1)\n       - (SELECT slept_seconds FROM sleep_samples\n          WHERE julianday(time) <= start_day\n          ORDER BY julianday(time) DESC LIMIT 1) AS sleep_seconds\nFROM ends\nORDER BY sleep_seconds DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "The change of the sleep samples from the start of the run to its last log line or event.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 43,
+      "type": "row",
+      "title": "Run browser",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 88,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 44,
+      "type": "table",
+      "title": "Runs",
+      "gridPos": {
+        "x": 0,
+        "y": 89,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT project, run_id, started, status, tool, step,\n       substr(title, 1, 200) AS title, dollars, starts\nFROM runs\nORDER BY started DESC",
+          "rawQueryText": "SELECT project, run_id, started, status, tool, step,\n       substr(title, 1, 200) AS title, dollars, starts\nFROM runs\nORDER BY started DESC",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "title"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 400
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 45,
+      "type": "table",
+      "title": "Task of the run",
+      "gridPos": {
+        "x": 0,
+        "y": 99,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT task\nFROM runs\nWHERE project || '/' || run_id = '${run}'",
+          "rawQueryText": "SELECT task\nFROM runs\nWHERE project || '/' || run_id = '${run}'",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 46,
+      "type": "table",
+      "title": "Steps of the run",
+      "gridPos": {
+        "x": 0,
+        "y": 105,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT s.line, s.time, s.step, s.ok, s.seconds, s.worker_seconds,\n       s.dollars, s.turns, s.model, s.tokens_in, s.tokens_out,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE s.summary END AS summary\nFROM steps s\nLEFT JOIN projects p ON p.path = s.project\nWHERE s.project || '/' || s.run_id = '${run}'\nORDER BY s.line",
+          "rawQueryText": "SELECT s.line, s.time, s.step, s.ok, s.seconds, s.worker_seconds,\n       s.dollars, s.turns, s.model, s.tokens_in, s.tokens_out,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE s.summary END AS summary\nFROM steps s\nLEFT JOIN projects p ON p.path = s.project\nWHERE s.project || '/' || s.run_id = '${run}'\nORDER BY s.line",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 47,
+      "type": "table",
+      "title": "Events of the run",
+      "gridPos": {
+        "x": 0,
+        "y": 115,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT seq, time, event, step, why, \"by\" AS \"by\", ok, last_save,\n       last_alive, queue_file\nFROM events\nWHERE project || '/' || run_id = '${run}'\nORDER BY seq",
+          "rawQueryText": "SELECT seq, time, event, step, why, \"by\" AS \"by\", ok, last_save,\n       last_alive, queue_file\nFROM events\nWHERE project || '/' || run_id = '${run}'\nORDER BY seq",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 48,
+      "type": "table",
+      "title": "Inspector decisions of the run",
+      "gridPos": {
+        "x": 0,
+        "y": 123,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "SELECT i.n, i.time, i.step, i.result, i.wall, i.seconds, i.dollars,\n       i.starts,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE i.cause END AS cause,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE i.proof END AS proof,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE i.line END AS line\nFROM inspector i\nLEFT JOIN projects p ON p.path = i.project\nWHERE i.project || '/' || i.run_id = '${run}'\nORDER BY i.n",
+          "rawQueryText": "SELECT i.n, i.time, i.step, i.result, i.wall, i.seconds, i.dollars,\n       i.starts,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE i.cause END AS cause,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE i.proof END AS proof,\n       CASE WHEN coalesce(p.hide_text, 0) = 1 THEN NULL ELSE i.line END AS line\nFROM inspector i\nLEFT JOIN projects p ON p.path = i.project\nWHERE i.project || '/' || i.run_id = '${run}'\nORDER BY i.n",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}

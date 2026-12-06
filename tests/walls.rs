@@ -47,7 +47,11 @@ fn the_builder_and_the_checker_run_in_the_claude_sandbox_with_the_locks() {
                 "{role}"
             );
         }
-        assert_eq!(list(&sandbox["filesystem"]["denyRead"]), KEYS, "{role}");
+        assert_eq!(
+            list(&sandbox["filesystem"]["denyRead"]),
+            DENY_READ,
+            "{role}"
+        );
     }
 }
 
@@ -58,6 +62,18 @@ const KEYS: [&str; 5] = [
     "~/.netrc",
     "~/.git-credentials",
     "~/Library/Keychains",
+];
+
+/// The keys of the person, and then the folders of the password file
+/// and the database of the metrics.
+const DENY_READ: [&str; 7] = [
+    "~/.ssh",
+    "~/.config/gh",
+    "~/.netrc",
+    "~/.git-credentials",
+    "~/Library/Keychains",
+    "~/.config/codeumbrella",
+    "~/.local/share/codeumbrella",
 ];
 
 #[test]
@@ -536,7 +552,11 @@ fn the_safety_checker_the_reviewer_and_the_security_checker_cannot_write_a_file(
         assert_eq!(sandbox["failIfUnavailable"], true, "{role}");
         let network = sandbox["network"].as_object().expect("network");
         assert_eq!(network.keys().collect::<Vec<_>>(), ["allowLocalBinding"]);
-        assert_eq!(list(&sandbox["filesystem"]["denyRead"]), KEYS, "{role}");
+        assert_eq!(
+            list(&sandbox["filesystem"]["denyRead"]),
+            DENY_READ,
+            "{role}"
+        );
         let codex = text(&format!("roles/{role}.codex.txt"));
         assert!(codex.starts_with("{extends=\":read-only\""), "{codex}");
         assert!(!codex.contains("\"write\""), "{codex}");

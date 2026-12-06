@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts Prometheus and Grafana with docker compose, in the foreground, and
+     keeps them on. At the install, replace two words. Use the full path of
+     the project folder for {project}. Use the full path of your home folder
+     for {home}. See monitoring/README.md. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>codeumbrella.monitoring</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec docker compose up</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{project}/monitoring</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>{home}</string>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:{home}/.orbstack/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>{home}/Library/Logs/codeumbrella.monitoring.log</string>
+  <key>StandardErrorPath</key>
+  <string>{home}/Library/Logs/codeumbrella.monitoring.log</string>
+</dict>
+</plist>
