@@ -799,7 +799,7 @@ fn two_builds() -> PathBuf {
     put(&bin, "plan2.sh", PLAN_2);
     git(&dir, &["init", "--quiet"]);
     git(&dir, &["commit", "--quiet", "--allow-empty", "-m", "x"]);
-    let out = cu(&dir, &["run", "a task"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let shown = String::from_utf8_lossy(&out.stdout).into_owned();
     let line = shown.lines().find_map(|l| l.strip_prefix("Run:"));
     let id = line.expect("no run id").trim().to_owned();

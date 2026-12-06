@@ -209,7 +209,7 @@ fn the_lock_file_holds_the_process_number_of_the_command() {
     let dir = project();
     tool(&dir, "claude", CLAUDE_LOCK);
     write_sheet(&dir, THREE);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Waiting");
     let lock = fs::read_to_string(dir.join("bin/lockcopy")).unwrap();
     let parent = fs::read_to_string(dir.join("bin/ppid")).unwrap();
@@ -223,7 +223,7 @@ fn the_lock_file_holds_the_process_number_of_the_command() {
 #[test]
 fn status_wait_with_a_run_that_is_not_running_prints_the_status_text_at_once() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     let before = bytes(&dir, &id);
     let plain = cu(&dir, &["status", &id]);
@@ -260,7 +260,7 @@ fn status_wait_waits_for_a_live_run_and_then_prints_the_status_text() {
     }
     let dir = setup();
     tool(&dir, "claude", CLAUDE_SLOW);
-    let runner = spawn(&dir, &["run", "a task"]);
+    let runner = spawn(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = locked_run(&dir);
     let start = Instant::now();
     let wait = finish(spawn(&dir, &["status", "--wait", &id]), 30);
@@ -277,7 +277,7 @@ fn status_wait_waits_for_a_live_run_and_then_prints_the_status_text() {
 #[test]
 fn status_wait_stops_with_a_message_when_the_command_of_the_run_is_dead() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     // A process that is gone: it ended and its parent collected it.
     let mut gone = Command::new("true").spawn().unwrap();
@@ -299,7 +299,7 @@ fn status_wait_stops_with_a_message_when_the_command_of_the_run_is_dead() {
 #[test]
 fn status_wait_does_not_stop_when_the_command_of_the_run_is_alive() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     // An empty lock reads as a live command.
     set_status(&dir, &id, "Running");
@@ -331,7 +331,7 @@ fn listing(dir: &Path) -> Vec<(String, u64)> {
 #[test]
 fn status_wait_stops_when_the_run_says_running_and_has_no_lock() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     set_status(&dir, &id, "Running");
     let folder = run_dir(&dir, &id);
@@ -358,7 +358,7 @@ fn status_wait_stops_when_the_run_says_running_and_has_no_lock() {
 #[test]
 fn status_wait_starts_its_count_again_when_the_lock_comes_back() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     set_status(&dir, &id, "Running");
     let lock = run_dir(&dir, &id).join("lock");
@@ -404,7 +404,7 @@ fn a_worker_step_stops_the_run_when_the_work_folder_is_empty() {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     write_sheet(&dir, ONE_WORKER);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Stopped");
     says(&run, "0.1.2");
     says(&run, "codeumbrella init --update");
@@ -416,7 +416,7 @@ fn a_worker_step_stops_the_run_when_the_work_folder_is_not_there() {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     write_sheet(&dir, REMOVE_WORK);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Stopped");
     says(&run, "0.1.2");
     says(&run, "codeumbrella init --update");
@@ -426,7 +426,7 @@ fn a_worker_step_stops_the_run_when_the_work_folder_is_not_there() {
 #[test]
 fn a_worker_step_with_a_filled_work_folder_starts_the_worker() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Waiting");
     assert_eq!(count(&dir, "claude"), 1);
 }
@@ -445,7 +445,9 @@ fn runs_that_start_in_the_same_second_get_different_ids() {
     let dir = project();
     write_sheet(&dir, TRUE_SHEET);
     // All four commands start at once, so they meet in one second.
-    let children: Vec<Child> = (0..4).map(|_| spawn(&dir, &["run", "a task"])).collect();
+    let children: Vec<Child> = (0..4)
+        .map(|_| spawn(&dir, &["--min-free-gb", "0", "run", "a task"]))
+        .collect();
     let mut ids = BTreeSet::new();
     for child in children {
         let run = finish(child, 60);
@@ -467,7 +469,7 @@ fn run_stops_with_a_message_when_it_cannot_make_the_run_folder() {
     fs::set_permissions(&runs, fs::Permissions::from_mode(0o555)).unwrap();
     // A person with full rights (for example root) can write anyway.
     let can_write = fs::create_dir(runs.join("probe")).is_ok();
-    let run = (!can_write).then(|| spawn(&dir, &["run", "a task"]));
+    let run = (!can_write).then(|| spawn(&dir, &["--min-free-gb", "0", "run", "a task"]));
     let result = run.map(|child| finish(child, 20));
     fs::set_permissions(&runs, fs::Permissions::from_mode(0o755)).unwrap();
     let Some(run) = result else { return };
@@ -481,7 +483,7 @@ fn run_stops_with_a_message_when_it_cannot_make_the_run_folder() {
 #[test]
 fn a_bad_sheet_does_not_write_the_tool_into_a_notebook_with_no_tool() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     forget_tool(&dir, &id);
     write_sheet(&dir, "this: [is: not a sheet");
@@ -499,7 +501,7 @@ fn a_bad_sheet_does_not_write_the_tool_into_a_notebook_with_no_tool() {
 fn a_missing_rules_page_says_to_run_init_update() {
     let dir = setup();
     fs::remove_file(dir.join(".codeumbrella/roles/builder.md")).unwrap();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(!run.status.success(), "{}", out(&run));
     says(&run, "codeumbrella init --update");
 }
@@ -514,12 +516,15 @@ fn missing_settings(args: &[&str], file: &str) {
 
 #[test]
 fn a_missing_settings_file_says_to_run_init_update_for_claude() {
-    missing_settings(&["run", "a task"], "planner.claude.json");
+    missing_settings(
+        &["--min-free-gb", "0", "run", "a task"],
+        "planner.claude.json",
+    );
 }
 
 #[test]
 fn a_missing_settings_file_says_to_run_init_update_for_codex() {
-    let args = ["--tool", "codex", "run", "a task"];
+    let args = ["--min-free-gb", "0", "--tool", "codex", "run", "a task"];
     missing_settings(&args, "planner.codex.txt");
 }
 
@@ -557,7 +562,7 @@ fn a_stop_for_a_changed_paper_has_no_resume_line_and_says_to_put_the_paper_back(
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     write_sheet(&dir, TAMPER);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Stopped");
     says(&run, "not as its writer left it");
     lacks(&run, "To continue:");
@@ -583,7 +588,7 @@ steps:
 fn a_stop_for_a_different_cause_keeps_the_two_resume_lines() {
     let dir = project();
     write_sheet(&dir, FALSE_SHEET);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let line = format!("To continue: codeumbrella resume {}\n", id(&run));
     says(&run, &line);
     let rule = "Resume only after the person says yes.";
@@ -597,7 +602,7 @@ const NO_TOOL_LINE: &str = "This run has no tool, so the command uses Claude.";
 #[test]
 fn a_command_that_uses_claude_on_a_notebook_with_no_tool_says_so_in_one_line() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     lacks(&run, NO_TOOL_LINE);
     forget_tool(&dir, &id);
@@ -617,7 +622,7 @@ fn a_command_that_uses_claude_on_a_notebook_with_no_tool_says_so_in_one_line() {
 #[test]
 fn status_and_a_notebook_with_a_tool_print_no_line_about_the_tool() {
     let dir = setup();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     let answer = cu(&dir, &["answer", &id, "ask1", "yes"]);
     lacks(&answer, NO_TOOL_LINE);
@@ -631,7 +636,10 @@ fn status_and_a_notebook_with_a_tool_print_no_line_about_the_tool() {
 fn status_with_a_different_tool_shows_the_run_and_does_not_change_the_notebook() {
     // Decision 1 in `spec.md`: `status` ignores `--tool`. It gives no error.
     let dir = setup();
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     let id = id(&run);
     let before = bytes(&dir, &id);
     let status = cu(&dir, &["--tool", "claude", "status", &id]);

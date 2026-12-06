@@ -231,7 +231,7 @@ fn run_with_a_simulated_claude_gives_an_id_with_four_digits() {
     let dir = project("claude", WORKER);
     tool(&dir, "claude", CLAUDE);
     let before = now();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let after = now();
     assert!(run.status.success(), "{}", out(&run));
     says(&run, "Status:   Done");
@@ -246,7 +246,7 @@ fn run_with_a_simulated_claude_gives_an_id_with_four_digits() {
 /// the run of the other thread.
 fn run_at(dir: &Path, start: &std::sync::Barrier) -> String {
     start.wait();
-    let run = cu(dir, &["run", "a task"]);
+    let run = cu(dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Done");
     id(&run)
 }

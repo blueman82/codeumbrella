@@ -329,7 +329,7 @@ echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":tr
 fn a_claude_worker_gets_its_settings_and_no_github_token() {
     let dir = project();
     tool(&dir, "claude", GOOD_CLAUDE);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
     let args = fs::read_to_string(dir.join("bin/args.txt")).unwrap();
     let lines: Vec<&str> = args.lines().collect();
@@ -358,7 +358,7 @@ fn a_claude_role_with_no_settings_file_does_not_start() {
         let file = format!(".codeumbrella/roles/{role}.claude.json");
         fs::remove_file(dir.join(file)).unwrap();
     }
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Stopped"), "{}", out(&run));
     assert!(out(&run).contains("cannot read the settings"));
     assert!(!dir.join("bin/args.txt").exists(), "the worker started");
@@ -368,7 +368,7 @@ fn a_claude_role_with_no_settings_file_does_not_start() {
 fn a_worker_that_ends_with_an_error_code_is_not_good() {
     let dir = project();
     tool(&dir, "claude", &format!("{GOOD_CLAUDE}\nexit 3"));
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Stopped"), "{}", out(&run));
     // This simulated codex writes a good result, and then ends with an error code.
     // A new project gives the run its own id: two runs in one second would share an id.
@@ -377,7 +377,10 @@ fn a_worker_that_ends_with_an_error_code_is_not_good() {
 echo '{"ok":true,"summary":"done"}' > "$2"
 exit 3"#;
     tool(&dir, "codex", codex);
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     assert!(out(&run).contains("Status:   Stopped"), "{}", out(&run));
 }
 
@@ -395,7 +398,10 @@ if [ -f "$PWD/bin/called" ]; then touch "$PWD/bin/called2"; else touch "$PWD/bin
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"try 1"}' > "$2""#,
     );
-    let run = cu(&dir, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
     let args = fs::read_to_string(dir.join("bin/args.txt")).unwrap();
     assert!(args.contains("--enable\nnetwork_proxy\n"), "{args}");
@@ -431,7 +437,7 @@ echo '{"ok":true,"summary":"try 1"}' > "$2""#,
 fn an_answer_is_only_for_the_step_that_it_names() {
     let dir = project();
     tool(&dir, "claude", GOOD_CLAUDE);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     // A yes for the PR does not answer the question about the tests.
     let yes = cu(&dir, &["answer", &id, "approval", "yes"]);
@@ -453,7 +459,7 @@ fn an_answer_is_only_for_the_step_that_it_names() {
 fn a_second_command_cannot_work_on_a_run_that_has_a_lock() {
     let dir = project();
     tool(&dir, "claude", GOOD_CLAUDE);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let folder = dir.join(".codeumbrella/runs").join(id(&run));
     assert!(
         !folder.join("lock").exists(),
@@ -504,7 +510,7 @@ fn a_codex_worker_does_not_start_with_no_home_folder() {
         env::var("PATH").unwrap()
     );
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
-    command.args(["--tool", "codex", "run", "a task"]);
+    command.args(["--min-free-gb", "0", "--tool", "codex", "run", "a task"]);
     command
         .current_dir(&dir)
         .env("PATH", path)

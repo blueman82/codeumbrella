@@ -209,7 +209,17 @@ fn check_with(dir: PathBuf, words: &[String], extra: &str) -> Done {
 "#
     );
     fs::write(dir.join("sheet.yaml"), sheet).unwrap();
-    let out = cu(&dir, &["--sheet", "sheet.yaml", "run", "a task"]);
+    let out = cu(
+        &dir,
+        &[
+            "--min-free-gb",
+            "0",
+            "--sheet",
+            "sheet.yaml",
+            "run",
+            "a task",
+        ],
+    );
     assert!(out.status.success(), "{}", all(&out));
     let found = log_line(&dir, "ste_check");
     let ok = found["ok"].as_bool().unwrap();
@@ -636,7 +646,17 @@ fn a_word_ste_of_a_command_gets_the_words_of_the_setting() {
 "#
         );
         fs::write(dir.join("sheet.yaml"), sheet).unwrap();
-        let out = cu(&dir, &["--sheet", "sheet.yaml", "run", "a task"]);
+        let out = cu(
+            &dir,
+            &[
+                "--min-free-gb",
+                "0",
+                "--sheet",
+                "sheet.yaml",
+                "run",
+                "a task",
+            ],
+        );
         assert!(out.status.success(), "{}", all(&out));
         assert_eq!(log_line(&dir, "a")["summary"], want);
     }
@@ -659,7 +679,17 @@ fn a_word_ste_of_skip_if_gets_the_words_of_the_setting() {
 "#
         );
         fs::write(dir.join("sheet.yaml"), sheet).unwrap();
-        let out = cu(&dir, &["--sheet", "sheet.yaml", "run", "a task"]);
+        let out = cu(
+            &dir,
+            &[
+                "--min-free-gb",
+                "0",
+                "--sheet",
+                "sheet.yaml",
+                "run",
+                "a task",
+            ],
+        );
         let found = all(&out);
         assert!(found.contains("Status:   Done"), "{line}: {found}");
     }
@@ -712,7 +742,16 @@ fn prompt(dir: &Path, tool: &str, line: &str) -> String {
 "
     );
     fs::write(dir.join("sheet.yaml"), sheet).unwrap();
-    let args = ["--sheet", "sheet.yaml", "--tool", tool, "run", "t"];
+    let args = [
+        "--min-free-gb",
+        "0",
+        "--sheet",
+        "sheet.yaml",
+        "--tool",
+        tool,
+        "run",
+        "t",
+    ];
     let out = cu(dir, &args);
     assert!(all(&out).contains("Status:   Done"), "{}", all(&out));
     fs::read_to_string(bin.join("prompt.txt")).unwrap()

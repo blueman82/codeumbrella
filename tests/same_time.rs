@@ -234,7 +234,9 @@ fn active(dir: &Path) -> usize {
 /// Starts `run --next` in `dir` and does not wait for its end.
 fn start_next(dir: &Path) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
-    command.args(["run", "--next"]).current_dir(dir);
+    command
+        .args(["--min-free-gb", "0", "run", "--next"])
+        .current_dir(dir);
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     command.spawn().unwrap()
 }
@@ -242,21 +244,21 @@ fn start_next(dir: &Path) -> Child {
 #[test]
 fn run_next_starts_while_a_different_run_waits() {
     let dir = project();
-    let first = cu(&dir, &["run", "a task"]);
+    let first = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let shown = all(&first);
     assert!(shown.contains("Status:   Waiting"), "{shown}");
     let waiting = id(&first);
     let notebook = run_dir(&dir, &waiting).join("state.json");
     let before = fs::read(&notebook).unwrap();
     // An empty queue stays an error, and it starts no run.
-    let empty = cu(&dir, &["run", "--next"]);
+    let empty = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(!empty.status.success(), "{}", all(&empty));
     let said = all(&empty).to_lowercase();
     assert!(said.contains("empty"), "{said}");
     assert_eq!(statuses(&dir).len(), 1, "a run started");
     // With a task in the queue, the second run starts.
     put(&dir, "01-next.txt", "Next task");
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(out.status.success(), "{}", all(&out));
     assert!(all(&out).contains("Status:   Waiting"), "{}", all(&out));
     let new = id(&out);
@@ -271,7 +273,7 @@ fn run_next_starts_while_a_different_run_waits() {
 #[test]
 fn run_next_starts_while_a_different_run_is_running() {
     let dir = project();
-    let first = cu(&dir, &["run", "a task"]);
+    let first = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let running = id(&first);
     let notebook = run_dir(&dir, &running).join("state.json");
     let json = fs::read_to_string(&notebook).unwrap();
@@ -279,7 +281,7 @@ fn run_next_starts_while_a_different_run_is_running() {
     assert_ne!(json, changed, "no status Waiting in the notebook");
     fs::write(&notebook, &changed).unwrap();
     put(&dir, "01-next.txt", "Next task");
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(out.status.success(), "{}", all(&out));
     assert_ne!(id(&out), running);
     assert!(queued(&dir).is_empty(), "the task is in the queue");
@@ -295,7 +297,7 @@ fn a_run_next_that_cannot_move_the_task_file_makes_no_run() {
     // A folder that is read-only refuses the move of its file.
     let closed = fs::Permissions::from_mode(0o555);
     fs::set_permissions(&queue, closed).unwrap();
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     let open = fs::Permissions::from_mode(0o755);
     fs::set_permissions(&queue, open).unwrap();
     assert!(!out.status.success(), "{}", all(&out));
@@ -305,7 +307,7 @@ fn a_run_next_that_cannot_move_the_task_file_makes_no_run() {
     let kept = run_folders(&dir);
     assert!(kept.is_empty(), "a run folder stays: {kept:?}");
     // With the folder open again, the same command starts the run.
-    let out = cu(&dir, &["run", "--next"]);
+    let out = cu(&dir, &["--min-free-gb", "0", "run", "--next"]);
     assert!(out.status.success(), "{}", all(&out));
     assert_eq!(active(&dir), 1, "{:?}", statuses(&dir));
     assert_eq!(run_folders(&dir).len(), 1);
@@ -314,7 +316,7 @@ fn a_run_next_that_cannot_move_the_task_file_makes_no_run() {
 #[test]
 fn two_run_next_commands_for_one_task_file_start_one_run() {
     let dir = project();
-    let first = cu(&dir, &["run", "a task"]);
+    let first = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let waiting = run_dir(&dir, &id(&first));
     let before = fs::read(waiting.join("state.json")).unwrap();
     put(&dir, "01-only.txt", "The only task");
@@ -351,7 +353,9 @@ fn run_prints_the_run_line_before_the_first_step() {
     fs::write(dir.join(".codeumbrella/graph.yaml"), SEE).unwrap();
     let file = fs::File::create(dir.join("out.txt")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
-    command.args(["run", "a task"]).current_dir(&dir);
+    command
+        .args(["--min-free-gb", "0", "run", "a task"])
+        .current_dir(&dir);
     command.stderr(Stdio::null());
     let status = command.stdout(file).status().unwrap();
     assert!(status.success(), "the run gave an error");

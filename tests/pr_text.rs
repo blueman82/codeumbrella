@@ -674,7 +674,7 @@ fn start() -> (PathBuf, PathBuf, String) {
     let sheet = SHEET.replace("FIND_RUN", &commands("find_pr"));
     let sheet = sheet.replace("OPEN_RUN", &commands("open_pr"));
     fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
-    let run = cu(&dir, &bin, &["run", "a task"]);
+    let run = cu(&dir, &bin, &["--min-free-gb", "0", "run", "a task"]);
     let printed = all(&run);
     assert!(printed.contains("Status:   Waiting"), "{printed}");
     let id = id(&run);

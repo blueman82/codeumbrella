@@ -273,7 +273,7 @@ fn a_claude_sum_that_is_too_large_gives_no_panic() {
     );
     let script = format!("echo '{{\"type\":\"system\"}}'\necho '{line}'");
     let dir = project("claude", &script);
-    no_panic(&cu(&dir, &["run", "a task"]));
+    no_panic(&cu(&dir, &["--min-free-gb", "0", "run", "a task"]));
 }
 
 #[test]
@@ -285,7 +285,10 @@ fn a_codex_sum_that_is_too_large_gives_no_panic() {
     let end = "while [ \"$1\" != \"--output-last-message\" ]; do shift; done\necho '{\"ok\":true,\"summary\":\"done\"}' > \"$2\"";
     let script = format!("echo '{turn}'\necho '{turn}'\n{end}");
     let dir = project("codex", &script);
-    no_panic(&cu(&dir, &["--tool", "codex", "run", "a task"]));
+    no_panic(&cu(
+        &dir,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    ));
 }
 
 #[test]
@@ -394,7 +397,7 @@ fn a_claude_worker_still_gives_the_numbers_of_today() {
         r#""cache_read_input_tokens":3000,"output_tokens":40}}"#,
     );
     let dir = project("claude", &format!("echo '{line}'"));
-    let o = cu(&dir, &["run", "a task"]);
+    let o = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(text.contains("Status:   Done"), "{text}");
     assert!(text.contains("Cost:     1.25 dollars"), "{text}");
