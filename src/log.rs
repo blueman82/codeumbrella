@@ -132,8 +132,8 @@ pub fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
     Ok(file.write_all(full.as_bytes())?)
 }
 
-/// The JSON value of the name of a queue file: the name as a string, or
-/// null for a name that is not UTF-8.
+/// The JSON value of the name of a queue file. This is the name as a
+/// string, or null for a name that is not UTF-8.
 #[must_use]
 pub fn queue_name(name: &OsStr) -> Value {
     name.to_str().map_or(Value::Null, Value::from)

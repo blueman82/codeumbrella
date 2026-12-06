@@ -456,8 +456,16 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
         if !ended(run.state.status) {
             continue;
         }
-        if run.state.status == Status::Stopped && !since_stop(&events(&dir), "closed") {
-            log::event(&dir, "closed", json!({"by": "clean"}));
+        if run.state.status == Status::Stopped {
+            match events(&dir) {
+                Ok(lines) if !since_stop(&lines, "closed") => {
+                    log::event(&dir, "closed", json!({"by": "clean"}));
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    log::print_line(&mut std::io::stderr(), &format!("Not closed: {id}: {e:#}"))?;
+                }
+            }
         }
         let marked = temp.iter().filter(|(_, run)| **run == *id);
         let copies = [dir.join("work"), dir.join("clean")];
@@ -497,11 +505,19 @@ fn run_folder(runs: &Path, id: &str) -> Result<PathBuf> {
 }
 
 /// The lines of `events.jsonl` in the run folder `dir`. A line that is not
-/// JSON does not count.
-fn events(dir: &Path) -> Vec<Value> {
-    let text = fs::read_to_string(dir.join(log::EVENTS)).unwrap_or_default();
+/// JSON does not count. A file that is not there gives no lines.
+///
+/// # Errors
+/// Gives an error if the file is there but cannot be read.
+fn events(dir: &Path) -> Result<Vec<Value>> {
+    let path = dir.join(log::EVENTS);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
+    };
     let parse = |l: &str| serde_json::from_str(l).ok();
-    text.lines().filter_map(parse).collect()
+    Ok(text.lines().filter_map(parse).collect())
 }
 
 /// Tells if an event `name` comes after the last `stopped` event. With no
@@ -523,7 +539,7 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
         status == Status::Stopped,
         "the run {id} has the status {status:?}, not Stopped, so it cannot go back to the queue"
     );
-    let lines = events(&dir);
+    let lines = events(&dir)?;
     let started = lines.iter().find(|l| l["event"] == "started");
     let name = started.and_then(|l| l["queue_file"].as_str());
     let name = name.with_context(|| format!("the run {id} has no queue file name"))?;
