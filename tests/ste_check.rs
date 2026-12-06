@@ -242,7 +242,7 @@ fn the_step_ste_check_comes_between_write_pr_and_check() {
     assert_eq!(step.next.as_deref(), Some("check"));
     assert_eq!(step.on_bad.as_deref(), Some("repair"));
     let writer = graph.step("write_pr").unwrap();
-    assert_eq!(writer.next.as_deref(), Some("ste_check"));
+    assert_eq!(writer.next.as_deref(), Some("size_check"));
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     assert_eq!(repair.max_tries, Some(3));
@@ -812,7 +812,7 @@ fn the_writer_page_corrects_the_violations_of_the_paper_pr() {
             "Your files are `title.txt` and `body.md` of the paper `pr`.",
             "Run the command before you add the part `## PR text checklist`.",
             "Correct also the title or a sentence of parts 1 to 5 that the command names.",
-            "Then read the last bad line of the step `check` or `ste_check`.",
+            "Then read the last bad line of the step `check`, `ste_check` or `size_check`.",
             "Do not change `title.txt` if it has no violation of STE.",
         ],
     );
@@ -872,35 +872,6 @@ fn the_chat_page_tells_the_notes_of_the_step() {
 }
 
 #[test]
-fn agents_md_has_no_list_of_refused_words_and_keeps_the_code_marks() {
-    let page = text("AGENTS.md");
-    let head = page.lines().any(|l| l == "### Refused words");
-    assert!(!head, "the part Refused words is there");
-    let list = page.lines().any(|l| l.starts_with("- Words:"));
-    assert!(!list, "the list is there");
-    let gone = [
-        "The workers obey this list",
-        "A word in code marks is not refused.",
-        "This list is for this project only.",
-        "They name no word of a list.",
-        "the reviewer refused two words",
-        "the list of `AGENTS.md`",
-    ];
-    for sentence in gone {
-        assert!(!page.contains(sentence), "{sentence}");
-    }
-    has_all(
-        "AGENTS.md",
-        &[
-            "Write `security` in code marks.",
-            "Write `process` in code marks",
-            "Write `trace` in code marks.",
-            "Write `command`, not `program`.",
-        ],
-    );
-}
-
-#[test]
 fn no_page_and_no_document_tells_about_refused_words() {
     for rel in [
         "roles/planner.md",
@@ -909,7 +880,6 @@ fn no_page_and_no_document_tells_about_refused_words() {
         "roles/learner.md",
         "roles/reviewer.md",
         "roles/attacker.md",
-        "AGENTS.md",
         "README.md",
     ] {
         let low = text(rel).to_lowercase();
@@ -929,20 +899,6 @@ fn the_pages_keep_the_sentence_limits() {
     has_all("README.md", &["20 words"]);
 }
 
-#[test]
-fn the_safety_rules_put_the_ste_check_in_the_place_of_the_list() {
-    let names: [&[&str]; 3] = [
-        &["reviewer", "plain words", "19 November 2026"],
-        &["`ste`", "`ste_check`", "28 November 2026"],
-        &["PR text", "bad review", "`plan`"],
-    ];
-    let page = text("AGENTS.md");
-    for group in names {
-        let all = |l: &str| group.iter().all(|n| l.contains(n));
-        assert!(page.lines().any(all), "AGENTS.md: {group:?}");
-    }
-}
-
 /// The sentence of rule 5 of the writer about the causes of a correction.
 const CAUSES: &str =
     "The causes are a violation of STE, a sentence limit, or a disagreement with the change.";
@@ -954,16 +910,11 @@ fn the_writer_page_names_the_causes_of_a_correction() {
 
 #[test]
 fn the_documents_name_the_step_and_the_setting() {
-    for rel in ["AGENTS.md", "README.md", "ARCHITECTURE.md"] {
+    for rel in ["README.md", "ARCHITECTURE.md"] {
         let page = text(rel);
         assert!(page.contains("ste_check"), "{rel}: ste_check");
     }
-    for rel in ["AGENTS.md", "README.md"] {
-        let page = text(rel);
-        assert!(page.contains("ste:"), "{rel}: ste:");
-        assert!(page.contains("--check"), "{rel}: --check");
-    }
-    let page = text("AGENTS.md");
-    let row = |l: &str| l.starts_with("| `tests/ste_check.rs`");
-    assert!(page.lines().any(row), "no row for the test file");
+    let page = text("README.md");
+    assert!(page.contains("ste:"), "README.md: ste:");
+    assert!(page.contains("--check"), "README.md: --check");
 }

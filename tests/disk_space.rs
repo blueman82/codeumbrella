@@ -836,26 +836,6 @@ fn the_readme_tells_the_limit_and_the_command() {
 }
 
 #[test]
-fn agents_md_tells_the_command_the_limit_and_the_rule() {
-    let commands = section("AGENTS.md", "Commands");
-    let mut rows = commands.lines();
-    assert!(rows.any(|l| l.starts_with("codeumbrella clean")));
-    let mut rows = commands.lines();
-    let limit = |l: &str| l.contains("--min-free-gb") && l.contains("10 GB");
-    assert!(rows.any(limit), "{commands}");
-    let rules = section("AGENTS.md", "Safety rules");
-    let rule = |l: &str| {
-        let named = l.contains("`codeumbrella clean`");
-        named && l.contains("27 November 2026")
-    };
-    assert!(rules.lines().any(rule), "{rules}");
-    let before = "removes no file. The person cleans it up.";
-    assert!(!rules.contains(before), "{before}");
-    let table = section("AGENTS.md", "Structure");
-    assert!(table.contains("| `tests/disk_space.rs` |"), "{table}");
-}
-
-#[test]
 fn the_architecture_tells_how_long_a_stopped_run_keeps_its_copies() {
     let page = text("ARCHITECTURE.md");
     let names = ["before the merge", "`codeumbrella clean`", "`resume`"];

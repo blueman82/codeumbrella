@@ -1,5 +1,5 @@
 //! Tests of the run id with four digits, of `status` on an id of the
-//! form of before, of the chat page and of `AGENTS.md`. They start the
+//! form of before and of the chat page. They start the
 //! built command with a simulated `claude`. No worker, no network.
 
 use std::os::unix::fs::PermissionsExt;
@@ -14,8 +14,6 @@ static COUNT: AtomicU32 = AtomicU32::new(0);
 const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
 const BEFORE: &str = "Before the first command";
-
-const DATE: &str = "19 November 2026";
 
 /// The words of point K of the task.
 const NOT_PERMITTED: [&str; 69] = [
@@ -397,43 +395,4 @@ fn the_chat_page_names_the_open_prs_before_the_start() {
         assert!(line.contains(word), "{word}: {line}");
     }
     plain_and_short(&line);
-}
-
-#[test]
-fn agents_md_tells_the_new_id_its_chance_and_its_cause() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let shape = line_with(&rules, "`run-<Unix seconds>-<four digits>`");
-    plain_and_short(&shape);
-    let chance = line_with(&rules, "chance is small");
-    plain_and_short(&chance);
-    let has = |l: &&str| l.contains("same id") && l.contains(DATE);
-    let cause = rules.lines().find(has);
-    let cause = cause.unwrap_or_else(|| panic!("no line: same id"));
-    plain_and_short(cause);
-}
-
-#[test]
-fn agents_md_says_that_the_chat_page_stops_in_a_linked_git_worktree() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let line = line_with(&rules, "linked git worktree");
-    assert!(line.contains("chat page"), "{line}");
-    let before = "before the first command";
-    assert!(line.contains(before), "{line}");
-    plain_and_short(&line);
-}
-
-#[test]
-fn agents_md_says_that_the_chat_tells_about_a_run_that_is_not_complete() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let line = line_with(&rules, "run that is not complete");
-    assert!(line.contains("chat"), "{line}");
-    assert!(line.contains("new run"), "{line}");
-    plain_and_short(&line);
-}
-
-#[test]
-fn the_structure_of_agents_md_names_the_new_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let line = line_with(&part, "`tests/run_id.rs`");
-    assert!(line.starts_with('|'), "{line}");
 }

@@ -219,6 +219,7 @@ fn good_path() -> Vec<(String, bool)> {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -282,6 +283,7 @@ fn a_commit_of_do_work_passes_the_second_check_and_goes_to_take_master() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -421,11 +423,13 @@ fn after_a_build_with_no_commit_a_bad_review_goes_to_repair() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", false),
         ("repair", true),
         ("look_for_lesson", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -580,12 +584,9 @@ fn the_comment_and_the_documents_tell_what_mark_keeps() {
     assert!(mark.contains("new-work.bundle"), "{mark}");
     let before = "from before a no does not count";
     assert!(!mark.contains(before), "{mark}");
-    let agents = section("AGENTS.md", "The sheet");
     let path = section("ARCHITECTURE.md", "The path of a task");
-    for (name, doc) in [("AGENTS.md", agents), ("ARCHITECTURE.md", path)] {
-        let found = line_with(&doc, "`mark`", "new-work.bundle");
-        assert!(found, "{name}: no line for what mark keeps");
-    }
+    let found = line_with(&path, "`mark`", "new-work.bundle");
+    assert!(found, "ARCHITECTURE.md: no line for what mark keeps");
 }
 
 /// The lines of the rule with this number, with its sub-points.
@@ -737,13 +738,8 @@ fn has_word(text: &str, word: &str) -> bool {
 
 #[test]
 fn the_documents_name_the_two_new_steps() {
-    let agents = section("AGENTS.md", "The sheet");
     let path = section("ARCHITECTURE.md", "The path of a task");
-    let docs = [
-        ("AGENTS.md", agents),
-        ("README.md", text("README.md")),
-        ("ARCHITECTURE.md", path),
-    ];
+    let docs = [("README.md", text("README.md")), ("ARCHITECTURE.md", path)];
     for (name, doc) in docs {
         for step in ["mark", "work_was_done"] {
             assert!(has_word(&doc, step), "{name}: {step}");
@@ -762,30 +758,9 @@ fn line_with(text: &str, first: &str, second: &str) -> bool {
 
 #[test]
 fn the_documents_tell_the_path_of_a_build_with_no_commit_after_a_no() {
-    let agents = section("AGENTS.md", "The sheet");
     let path = section("ARCHITECTURE.md", "The path of a task");
-    for (name, doc) in [("AGENTS.md", agents), ("ARCHITECTURE.md", path)] {
-        let found = line_with(&doc, "work_was_done", "after a no");
-        assert!(found, "{name}: no line for the path after a no");
-    }
-    let rules = section("AGENTS.md", "Safety rules");
-    let found = line_with(&rules, "work_was_done", "new-work.bundle");
-    assert!(found, "no safety rule for the bundle");
-}
-
-#[test]
-fn the_safety_rules_tell_the_new_rules() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let words = [
-        "Points of the no",
-        "`not found`",
-        "work_was_done",
-        "not a wall",
-        "18 November 2026",
-    ];
-    for word in words {
-        assert!(rules.contains(word), "{word}");
-    }
+    let found = line_with(&path, "work_was_done", "after a no");
+    assert!(found, "ARCHITECTURE.md: no line for the path after a no");
 }
 
 #[test]

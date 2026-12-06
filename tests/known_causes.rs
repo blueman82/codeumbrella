@@ -18,9 +18,6 @@ const OTHER_STOPS: &str =
 /// The names in the list item of `README.md` about the wait.
 const README_WAIT: [&str; 2] = ["GitHub checks", "`resume`"];
 
-/// The names in the safety line of `AGENTS.md` with the exception.
-const SAFETY_NAMES: [&str; 4] = ["`resume`", "27 November 2026", "Claude server", "GitHub"];
-
 fn text(rel: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
     let read = fs::read_to_string(path);
@@ -124,27 +121,8 @@ fn the_chat_page_tells_the_person_each_resume() {
 }
 
 #[test]
-fn the_safety_rules_have_the_exception_with_its_cause_and_date() {
-    let page = text("AGENTS.md");
-    let rules = page.split_once("\n## Safety rules\n");
-    let (_, rules) = rules.expect("AGENTS.md: no part Safety rules");
-    let rules = rules.split("\n## ").next().unwrap_or_default();
-    let all = |l: &&str| SAFETY_NAMES.iter().all(|n| l.contains(n));
-    let found = rules.lines().find(all);
-    found.expect("AGENTS.md: no safety line with the exception");
-    let before = "- The chat runs `resume`";
-    let found = rules.lines().any(|l| l.starts_with(before));
-    assert!(found, "AGENTS.md: no line {before}");
-}
-
-#[test]
 fn the_lines_about_resume_name_the_known_cause() {
-    let rows = [
-        ("AGENTS.md", "codeumbrella resume <run-id>"),
-        ("AGENTS.md", "- The stopped run prints"),
-        ("AGENTS.md", "- The chat runs `resume`"),
-        ("README.md", "| `codeumbrella resume <run-id>` |"),
-    ];
+    let rows = [("README.md", "| `codeumbrella resume <run-id>` |")];
     for (rel, start) in rows {
         let line = line_of(rel, start);
         assert!(line.contains("known cause"), "{rel}: {line}");
@@ -169,7 +147,7 @@ fn the_readme_tells_the_rule_and_the_causes() {
 
 #[test]
 fn each_sentence_that_starts_a_resume_names_a_known_cause() {
-    for rel in [SKILL, "AGENTS.md", "README.md"] {
+    for rel in [SKILL, "README.md"] {
         let page = text(rel);
         let mut count = 0;
         for sentence in page.lines().flat_map(|l| l.split(". ")) {
@@ -184,9 +162,4 @@ fn each_sentence_that_starts_a_resume_names_a_known_cause() {
         }
         assert!(count > 0, "{rel}: no sentence starts a resume");
     }
-}
-
-#[test]
-fn the_structure_table_names_this_test_file() {
-    line_of("AGENTS.md", "| `tests/known_causes.rs` |");
 }

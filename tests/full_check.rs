@@ -8,8 +8,6 @@ use std::{env, fs};
 
 const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
-const DATE: &str = "19 November 2026";
-
 const FULL: &str = "Full check:";
 
 const NOT_RUN: &str = "Not run: full check";
@@ -152,20 +150,6 @@ fn short(name: &str, new: &str) {
     }
 }
 
-/// The first line of the safety rules of `AGENTS.md` with each word of
-/// `words`, with no difference between a capital and a small letter.
-/// Each sentence of that line has 20 words at the maximum.
-fn safety_line(words: &[&str]) {
-    let rules = section("AGENTS.md", "Safety rules");
-    let has_all = |l: &&str| {
-        let low = l.to_lowercase();
-        words.iter().all(|w| low.contains(&w.to_lowercase()))
-    };
-    let line = rules.lines().find(has_all);
-    let line = line.unwrap_or_else(|| panic!("no line with {words:?}"));
-    short("AGENTS.md", line);
-}
-
 // The chat page.
 
 #[test]
@@ -275,15 +259,6 @@ fn init_writes_the_new_rules_pages() {
 // The documents.
 
 #[test]
-fn agents_md_tells_the_new_rules_with_their_date() {
-    safety_line(&[FULL, "Test command:", DATE]);
-    safety_line(&[NOT_RUN, "test command", DATE]);
-    safety_line(&["git status", "merge", DATE]);
-    let chat = ["full check", "no sandbox", "person says yes", DATE];
-    safety_line(&chat);
-}
-
-#[test]
 fn the_readme_tells_the_two_lines_of_the_task() {
     let part = part_with("README.md", FULL);
     for word in ["Full check: <command>", "sandbox"] {
@@ -294,13 +269,4 @@ fn the_readme_tells_the_two_lines_of_the_task() {
             short("README.md", line);
         }
     }
-}
-
-#[test]
-fn the_structure_of_agents_md_names_the_new_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let has = |l: &&str| l.contains("`tests/full_check.rs`");
-    let line = part.lines().find(has);
-    let line = line.expect("no line for tests/full_check.rs");
-    assert!(line.starts_with('|'), "{line}");
 }

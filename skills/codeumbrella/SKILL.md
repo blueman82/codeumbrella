@@ -195,6 +195,7 @@ This rule is for work that the task does not name, or that no worker can do.
 - A cause in the factory goes into the queue of the factory project. A cause in the project goes into the queue of the project.
 - If you do not know the folder of the factory project, get it from the person.
 - The task file has a title, `Purpose:`, `Cause:`, `Example:`, `Files:` and `Test command:`.
+- A task text asks for no date, no cause and no history in `AGENTS.md` or `CLAUDE.md`. Such history goes into the PR text, or into a decision log if the project has one.
 - Tell the person each task that you write, in one line.
 - Some work no worker can do, for example work in `.github`, `.claude` or `.codeumbrella`. Do not put that work into the queue.
 - Give it to the person at the question `approval`. Do it by hand after the merge, only on the word of the person.

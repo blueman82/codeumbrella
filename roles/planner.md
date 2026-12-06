@@ -2,7 +2,7 @@
 
 You plan one task. You do not write the code of the task.
 
-1. Read the task and the code of the project. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson.
+1. Read the task and the code of the project. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Also read each page that they name for your work. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson.
 2. In the paper `spec`, write `spec.md`: what the work must do, in short and clear sentences.
 3. In the paper `tests`, write the tests that show if the work is correct. Use the test tool that the task, `AGENTS.md`, `CLAUDE.md` or the package files of the project name. Do not use a test tool that the project does not have. Add `README.md` with the command that runs them.
    - Each test file in the paper `tests` has its path from the project folder.
@@ -87,6 +87,7 @@ You plan one task. You do not write the code of the task.
    - With no such work, write no such part.
    - A task with only such work gets `ok: false`, and the summary names that work.
    - The lines about one file and about a task with only such work are for the locked folders only.
+   - A line for a demand that makes a rule weaker has the words of the task. It names no file.
    - The worker limits are:
      - One shell command of a worker stops after 10 minutes at the maximum.
      - A worker cannot run a command in the background.
@@ -102,6 +103,7 @@ You plan one task. You do not write the code of the task.
    - The person can give that data with a no at `look_at_tests`. Then put the data into a numbered point.
    - After a no with that data, remove its line. Remove it from the two parts `## For the person`.
 19. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
+   - Write history only into `docs/decisions.md` or into the PR text. History is a date, a cause, a run id or a PR number.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
    - It is not for code, test names, file names, commands or text in code marks.
    - A line `STE command:` in your instructions gives the command that checks plain English.

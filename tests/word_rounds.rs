@@ -1,9 +1,7 @@
 //! Tests of the first check and each subsequent check of `check_review`.
 //! The first check gives all word points. A subsequent check checks the
 //! word rules only on the lines that the last repair changed. They read
-//! `roles/reviewer.md` and `AGENTS.md`. No worker, no network.
-
-mod common;
+//! `roles/reviewer.md`. No worker, no network.
 
 use std::fs;
 use std::path::PathBuf;
@@ -42,10 +40,6 @@ const MERGE: [&str; 3] = [
     "A line that a merge of the default branch brought is not a line of the last repair.",
 ];
 
-/// The sentence of `AGENTS.md` for the lines of a merge.
-const MERGE_SAFETY: &str =
-    "A line that a merge of the default branch brought is not a line of the last repair.";
-
 /// The sentences of rule 13 for a subsequent check.
 const LATER: [&str; 6] = [
     "In a subsequent check, check the word rules only on these lines.",
@@ -64,21 +58,6 @@ const STAY: [&str; 2] = [
 
 /// The sentence of rule 13 from before, with no first check.
 const OLD_RULE: &str = "In the change or in the paper `pr`, each such problem gives `ok: false`.";
-
-/// The names in the new lines of the safety rules of `AGENTS.md`.
-/// Each row is one list item.
-const SAFETY: [&[&str]; 6] = [
-    &["first check", "`pr`"],
-    &["`check_review`", "`../log.jsonl`", "`build`"],
-    &["subsequent check", "last repair"],
-    &["subsequent check", "`pr`", "last report"],
-    &["code point", "spec point"],
-    &["muninn", "3 tries", "`repair`"],
-];
-
-/// The sentence of the safety rules from before, with no first check.
-const OLD_SAFETY: &str =
-    "In the change or the paper `pr`, a plain words problem gives a bad reviewer result.";
 
 fn text(rel: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -110,23 +89,6 @@ fn rule_13() -> String {
     let all = rules(&text(REVIEWER));
     let found = all.into_iter().find(|r| r.starts_with("13. "));
     found.unwrap_or_else(|| panic!("{REVIEWER}: no rule 13"))
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
 }
 
 fn holds(text: &str, sentences: &[&str]) {
@@ -181,8 +143,6 @@ fn rule_13_finds_the_lines_of_the_last_repair() {
 #[test]
 fn a_merge_of_the_default_branch_gives_no_repair_lines() {
     holds(&rule_13(), &MERGE);
-    let part = section("AGENTS.md", "Safety rules");
-    holds(&part, &[MERGE_SAFETY]);
 }
 
 #[test]
@@ -205,30 +165,4 @@ fn rule_13_has_no_word_check_with_no_round() {
 #[test]
 fn the_reviewer_page_has_no_refused_word() {
     no_refused_word(REVIEWER, &text(REVIEWER));
-}
-
-// AGENTS.md.
-
-#[test]
-fn the_safety_rules_tell_the_rounds_and_the_cause() {
-    let part = section("AGENTS.md", "Safety rules");
-    common::lines_hold(&part, &SAFETY);
-    assert!(!part.contains(OLD_SAFETY), "{OLD_SAFETY}");
-}
-
-#[test]
-fn the_structure_of_agents_md_names_the_new_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let has = |l: &&str| l.contains("`tests/word_rounds.rs`");
-    let line = part.lines().find(has);
-    let line = line.expect("no line for tests/word_rounds.rs");
-    assert!(line.starts_with('|'), "{line}");
-    assert!(line.contains("check_review"), "{line}");
-    assert!(line.contains("first check"), "{line}");
-    assert!(line.contains("subsequent check"), "{line}");
-}
-
-#[test]
-fn agents_md_has_no_refused_word() {
-    no_refused_word("AGENTS.md", &text("AGENTS.md"));
 }

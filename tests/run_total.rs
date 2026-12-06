@@ -829,32 +829,8 @@ fn read(name: &str) -> String {
     fs::read_to_string(root().join(name)).unwrap()
 }
 
-/// The first line of `text` that starts with `start`.
-fn row(text: &str, start: &str) -> String {
-    let line = text.lines().find(|l| l.starts_with(start));
-    line.unwrap_or_default().to_owned()
-}
-
 #[test]
 fn the_documents_name_the_new_lines_and_fields() {
-    let agents = read("AGENTS.md");
-    let notebook = row(&agents, "| Notebook |");
-    for field in ["total", "since"] {
-        assert!(notebook.contains(field), "{notebook}");
-    }
-    let log = row(&agents, "| Log |");
-    for field in ["worker_seconds", "dollars"] {
-        assert!(log.contains(field), "{log}");
-    }
-    for word in [
-        "Limits of the numbers",
-        "tests/run_total.rs",
-        "Workers:",
-        "Time:",
-        "Cost:",
-    ] {
-        assert!(agents.contains(word), "AGENTS.md: {word}");
-    }
     let skill = read("skills/codeumbrella/SKILL.md");
     for word in ["Workers:", "Time:", "Cost:"] {
         assert!(skill.contains(word), "SKILL.md: {word}");

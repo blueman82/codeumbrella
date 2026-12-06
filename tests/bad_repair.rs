@@ -68,7 +68,7 @@ const NOT_PERMITTED: [&str; 47] = [
 ];
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 22] = [
+const ON_BAD: [(&str, &str); 23] = [
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
     ("attack_plan_3", "correct_plan_3"),
@@ -77,6 +77,7 @@ const ON_BAD: [(&str, &str); 22] = [
     ("build", "plan"),
     ("look_for_no", "check_no"),
     ("check_no", "build"),
+    ("size_check", "repair"),
     ("ste_check", "repair"),
     ("check", "repair"),
     ("work_was_done", "do_work"),
@@ -395,56 +396,6 @@ fn the_help_names_step_minutes_and_its_default() {
 // ---------------------------------------------------------------------
 
 #[test]
-fn agents_md_counts_a_bad_repair_in_the_tries_of_the_plan() {
-    let agents = text("AGENTS.md");
-    let today = "A no of the person or a bad build uses one more.";
-    assert!(!agents.contains(today), "{today}");
-    let none = "The step `repair` has no such line.";
-    assert!(!agents.contains(none), "{none}");
-    let rules = section("AGENTS.md", "Safety rules");
-    let plan_line = |l: &str| {
-        let names_plan = l.contains("3 tries") && l.contains("plan");
-        names_plan && l.contains("bad repair")
-    };
-    let tries = rules.lines().any(plan_line);
-    assert!(tries, "no line about the tries of plan with a bad repair");
-}
-
-#[test]
-fn the_safety_rules_tell_the_three_new_rules_with_the_date() {
-    let rules = section("AGENTS.md", "Safety rules");
-    assert!(rules.contains("19 November 2026"), "date");
-    assert!(rules.contains("Paper test:"), "Paper test:");
-    assert!(rules.contains("Not complete:"), "Not complete:");
-    let repair_line = |l: &str| {
-        let names_repair = l.contains("`repair`");
-        names_repair && l.contains("on_bad: plan")
-    };
-    let repair = rules.lines().any(repair_line);
-    assert!(repair, "no line for on_bad: plan of repair");
-    let marks = [
-        "19 November 2026",
-        "Paper test:",
-        "Not complete:",
-        "bad repair",
-    ];
-    for line in rules.lines() {
-        let is_new = marks.iter().any(|m| line.contains(m));
-        if is_new {
-            plain_and_short("AGENTS.md", line);
-        }
-    }
-}
-
-#[test]
-fn the_structure_of_agents_md_names_the_new_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let name = "`tests/bad_repair.rs`";
-    let line = part.lines().find(|l| l.contains(name));
-    assert!(line.is_some_and(|l| l.starts_with('|')), "no table line");
-}
-
-#[test]
 fn the_architecture_shows_that_a_bad_repair_goes_to_the_plan() {
     let path = section("ARCHITECTURE.md", "The path of a task");
     let both = |l: &str| {
@@ -695,23 +646,4 @@ fn the_chat_tells_the_error_of_a_no_check_line() {
         assert!(item.contains(sentence), "{sentence}: {item}");
     }
     plain_and_short("SKILL.md", &item);
-}
-
-#[test]
-fn the_safety_rules_tell_the_rule_of_no_check_with_cause_and_date() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let names: [&[&str]; 6] = [
-        &["checker", "`No check:`", "summary"],
-        &["`No check:`", "planner"],
-        &["planner", "`ok: true`"],
-        &["try of the plan", "third try"],
-        &["try of `repair`"],
-        &["27 November 2026", "`ENOTSUP`"],
-    ];
-    common::lines_hold(&rules, &names);
-    for line in rules.lines() {
-        if line.contains("No check:") || line.contains("27 November 2026") {
-            plain_and_short("AGENTS.md", line);
-        }
-    }
 }

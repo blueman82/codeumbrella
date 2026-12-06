@@ -663,12 +663,7 @@ fn the_chat_page_tells_each_test_change_at_the_pr_question() {
 
 #[test]
 fn the_documents_tell_the_new_rules() {
-    for rel in ["AGENTS.md", "README.md"] {
-        has_item(rel, &["3 tasks"]);
-    }
-    has_item("AGENTS.md", &["no paper to correct", "`task.txt`"]);
-    has_item("AGENTS.md", &["`skip_if`"]);
-    has_item("AGENTS.md", &["`tests/queue_rules.rs`"]);
+    has_item("README.md", &["3 tasks"]);
     has_item("README.md", &["no paper to correct"]);
     has_item("README.md", &["paper test", "tests question"]);
 }

@@ -229,7 +229,7 @@ fn rule_5_of_the_reviewer_has_six_items_and_one_is_a_break_of_a_page() {
         .lines()
         .any(|l| l.starts_with("   - ") && l.contains(new));
     assert!(found, "{block}");
-    let kept = "Rules 1, 11 and 13 can give `ok: false`.";
+    let kept = "Rules 1, 11, 13 and 14 can give `ok: false`.";
     assert!(block.contains(kept), "{block}");
 }
 
@@ -332,110 +332,6 @@ fn the_builder_page_gets_no_new_numbered_rule() {
         head.is_some_and(|n| n.parse::<u32>().is_ok())
     };
     assert_eq!(page.lines().filter(numbered).count(), 15);
-}
-
-#[test]
-fn agents_md_has_the_new_language_rule_and_not_the_old_sentence() {
-    let agents = text("AGENTS.md");
-    let old = "Put no knowledge of one language into the supervisor, the default sheet or the default rules pages.";
-    assert!(!agents.contains(old));
-    assert!(agents.contains("roles/languages"));
-    assert!(agents.contains("only in the language pages"));
-}
-
-/// The text of the part `## title` of `AGENTS.md`.
-fn section(title: &str) -> String {
-    let page = text("AGENTS.md");
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    found.join("\n")
-}
-
-/// The first row of the table of `Structure` that starts with `start`.
-fn row(start: &str) -> String {
-    let part = section("Structure");
-    let found = part.lines().find(|l| l.starts_with(start));
-    let found = found.unwrap_or_else(|| panic!("no row {start}"));
-    found.to_owned()
-}
-
-#[test]
-fn agents_md_names_seven_page_file_names() {
-    let part = section("What this project is");
-    assert!(part.contains("seven page file names"), "{part}");
-    assert!(!part.contains("six page file names"), "{part}");
-}
-
-#[test]
-fn the_table_row_of_the_pages_tells_the_new_facts() {
-    let line = row("| `roles/languages/");
-    let words = [
-        "general.md",
-        "300 lines",
-        "## Write the code like this",
-        "## A break",
-        "builder",
-    ];
-    has_all(&line, &words);
-    let gone = "Only the reviewer and the simplifier read them";
-    assert!(!line.contains(gone), "{line}");
-}
-
-#[test]
-fn the_table_row_of_this_test_file_names_seven_pages() {
-    let line = row("| `tests/language_pages.rs`");
-    has_all(&line, &["seven", "three rules pages"]);
-}
-
-/// A line of `Safety rules` with each of `words`, in small letters.
-fn safety_line(words: &[&str]) {
-    let rules = section("Safety rules").to_lowercase();
-    let has = |l: &&str| words.iter().all(|w| l.contains(w));
-    let line = rules.lines().find(has);
-    let line = line.unwrap_or_else(|| panic!("no line with {words:?}"));
-    short(line);
-}
-
-#[test]
-fn the_safety_rules_tell_the_new_cause_of_a_bad_result() {
-    safety_line(&["standards page", "bad result", "25 november 2026"]);
-}
-
-#[test]
-fn the_safety_rules_tell_the_question_of_the_check() {
-    safety_line(&["does the change follow this point, yes or no"]);
-}
-
-#[test]
-fn the_safety_rules_say_that_no_worker_changes_a_point() {
-    safety_line(&["no worker writes or changes a point of a page"]);
-}
-
-#[test]
-fn agents_md_names_the_simplifier_in_the_three_safety_sentences() {
-    let agents = text("AGENTS.md");
-    let lines: Vec<&str> = agents
-        .lines()
-        .filter(|l| {
-            l.contains("can run all commands")
-                || l.contains("can connect to a server on the same computer")
-                || l.contains("run in the Claude sandbox")
-        })
-        .collect();
-    assert_eq!(lines.len(), 3, "expected 3 safety lines: {lines:?}");
-    for line in lines {
-        assert!(line.contains("simplifier"), "{line}");
-        // The learner runs commands in the sandbox too.
-        assert!(line.contains("learner"), "{line}");
-    }
 }
 
 #[test]

@@ -154,31 +154,6 @@ fn the_numbers_of_the_rules_stay_in_sequence() {
 }
 
 #[test]
-fn agents_md_has_a_line_for_each_repair() {
-    let a = text("AGENTS.md");
-    assert!(
-        a.lines()
-            .any(|l| l.starts_with("- ") && l.contains("nohup") && l.contains("lock")),
-        "no line about a command that outlives the shell"
-    );
-    assert!(
-        a.lines().any(|l| l.starts_with("- ")
-            && l.contains("checker")
-            && l.contains("`tests`")
-            && l.to_lowercase().contains("paper")
-            && l.contains("different")),
-        "no line about the test files of the paper"
-    );
-}
-
-#[test]
-fn the_line_limits_in_agents_md_are_the_agreed_ones() {
-    let a = text("AGENTS.md");
-    assert!(a.contains("`src/lib.rs`): 2000 lines of code."));
-    assert!(a.contains("tool part: 200 lines"));
-}
-
-#[test]
 fn the_four_files_have_the_same_version_with_three_numbers() {
     let v = version("Cargo.toml");
     assert_ne!(v, "");

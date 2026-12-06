@@ -823,23 +823,6 @@ fn has_all(rel: &str, sentences: &[&str]) {
     }
 }
 
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
 /// The new sentences of rule 19 of the planner page.
 const PLANNER: [&str; 8] = [
     "The step `ste_check_plan` runs that command on `spec.md` and each `.md` file of the paper `tests`.",
@@ -864,44 +847,11 @@ fn the_planner_page_tells_the_correction_of_the_words() {
     assert!(!rule.contains("\n20. "), "rule 19 is not the last");
 }
 
-/// The names in the new lines of the part "The sheet" of `AGENTS.md`.
-/// Each row is one list item.
-const SHEET: [&[&str]; 6] = [
-    &["`ste_check_plan`", "no AI", "`look_at_tests`"],
-    &["`spec.md`", "`.md`", "`tests`", "`ste`"],
-    &["`correct_words`", "`ste_check_plan`", "`max_tries: 3`"],
-    &["`ste`", "`not checked:`"],
-    &["`look_at_tests`", "attack"],
-    &["`skip_if`", "`look_at_tests`", "`ste_check_plan`"],
-];
-
-/// The names in the new lines of the part "Safety rules" of
-/// `AGENTS.md`. Each row is one list item.
-const SAFETY: [&[&str]; 4] = [
-    &["`ste_check_plan`", "30 November 2026"],
-    &["`spec.md`", "Claude planner"],
-    &["`deny: Bash`", "30 November 2026"],
-    &["`ste_check_plan`", "no sandbox", "hard link"],
-];
-
 /// The sentence of before about the end of the attacks.
 const THIRD_OLD: &str = "After the third correction, the person sees the tests.";
 
 /// The names in the line of today about the end of the attacks.
 const THIRD_NEW: [&[&str]; 1] = [&["third correction", "`ste_check_plan`"]];
-
-#[test]
-fn agents_md_tells_the_sheet_and_the_safety_rules() {
-    let sheet = section("AGENTS.md", "The sheet");
-    common::lines_hold(&sheet, &SHEET);
-    let safety = section("AGENTS.md", "Safety rules");
-    common::lines_hold(&safety, &SAFETY);
-    let page = text("AGENTS.md");
-    common::lines_hold(&page, &THIRD_NEW);
-    assert!(!page.contains(THIRD_OLD), "AGENTS.md: {THIRD_OLD}");
-    let row = |l: &str| l.starts_with("| `tests/ste_check_plan.rs`");
-    assert!(page.lines().any(row), "no row for the test file");
-}
 
 #[test]
 fn the_chat_page_tells_the_not_checked_lines_at_the_tests_question() {

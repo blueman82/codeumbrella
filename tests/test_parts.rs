@@ -214,45 +214,6 @@ fn the_sheet_tells_the_path_of_a_part_that_did_not_complete() {
 // The documents.
 
 #[test]
-fn agents_md_has_the_new_safety_rules() {
-    let page = text("AGENTS.md");
-    let lines: [&[&str]; 5] = [
-        &["test command", "10 minutes"],
-        &["28 November 2026", "11 runs"],
-        &["`Not complete:`", "`plan`"],
-        &["`Not complete:`", "`repair`"],
-        &["background", "Claude", "Codex"],
-    ];
-    for names in lines {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        let item = page.lines().filter(|l| l.starts_with("- "));
-        assert!(item.into_iter().any(all), "{names:?}");
-    }
-}
-
-#[test]
-fn the_tables_of_agents_md_name_the_part_and_the_test_file() {
-    let page = text("AGENTS.md");
-    let row = |start: &str| {
-        let found = page.lines().find(|l| l.starts_with(start));
-        found.unwrap_or_else(|| panic!("no row {start}")).to_owned()
-    };
-    let pages = row("| `roles/languages/");
-    let words = [
-        "300 lines",
-        "`## Write the code like this`",
-        "`## A break`",
-        "`rust.md`",
-        "`## Run the tests`",
-        "`init`",
-    ];
-    has_all(&pages, &words);
-    has_all(&pages, &READERS);
-    assert!(!pages.contains("two parts"), "{pages}");
-    assert!(row("| `tests/test_parts.rs`").contains("parts"));
-}
-
-#[test]
 fn the_other_documents_name_the_two_new_readers() {
     let part = "`## Run the tests`";
     let picture = text("ARCHITECTURE.md");
@@ -368,6 +329,7 @@ fn a_check_with_a_short_part_runs_again_with_no_plan() {
         "repair",
         "look_for_lesson",
         "write_pr",
+        "size_check",
         "ste_check",
         "check",
     ];

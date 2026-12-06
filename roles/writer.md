@@ -2,7 +2,7 @@
 
 You complete the PR text of one task. The PR text is for a person. You do not change the code.
 
-1. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`.
+1. If the project has `AGENTS.md` or `CLAUDE.md`, read them first. Also read each page that they name for your work. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`.
 2. The paper `pr` is in `../papers/pr` from the work copy. It has two files. `title.txt` is the title of the PR, one line. `body.md` is the PR text. The planner wrote the title and parts 1 to 5 of `body.md`:
    1. `## Purpose`
    2. `## Cause`
@@ -15,7 +15,7 @@ You complete the PR text of one task. The PR text is for a person. You do not ch
    7. One part for each area of the change, with the file names. An area is a group of files with one purpose. Examples are the sheet, the rules pages, the tests and the documents. Each part has a `##` title and a list of the files of the change in that area. Each file gets one short line about its change. Each file of the change is in one part. Name no file that the change does not have.
    8. `## PR text checklist` with the 10 items below, in this sequence.
 5. If `body.md` has parts 6 to 8 from an earlier try, replace them.
-   - Read `../log.jsonl` from the work copy, and skip the lines of `write_pr`, `look_for_lesson` and `correct_lesson` at the end. The next points apply only if the last other line is of the step `repair`. Then read the last bad line of the step `check` or `ste_check`. It has the report.
+   - Read `../log.jsonl` from the work copy, and skip the lines of `write_pr`, `look_for_lesson` and `correct_lesson` at the end. The next points apply only if the last other line is of the step `repair`. Then read the last bad line of the step `check`, `ste_check` or `size_check`. It has the report.
    - Correct each sentence of parts 1 to 5 that the report names. The causes are a violation of STE, a sentence limit, or a disagreement with the change.
    - Keep the meaning of the sentence.
    - Do not change the purpose of the task or a point of the no.
@@ -51,6 +51,7 @@ You complete the PR text of one task. The PR text is for a person. You do not ch
 9. Change only `title.txt` and `body.md` of the paper `pr`. In `body.md`, change parts 6 to 8, and sentences by rule 5 or rule 11. Do not change `title.txt` if it has no violation of STE. Write no file of the work copy. Commit nothing. Do not push, open a PR or merge.
 10. The sandbox of a worker blocks `ps`, `pgrep` and `pkill`.
 11. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
+   - Write history only into `docs/decisions.md` or into the PR text. History is a date, a cause, a run id or a PR number.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
    - It is not for code, test names, file names, commands or text in code marks.
    - A line `STE command:` in your instructions gives the command that checks plain English.

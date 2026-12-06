@@ -86,6 +86,10 @@ version and commits it (no AI)                          │
   ▼                                                     │
 write_pr: the writer completes the PR text              │
   ▼                                                     │
+size_check: counts the size of AGENTS.md and of the     │
+files of docs/rules/ (no AI)                            │
+  ├── above a limit ──► repair, as below                │
+  ▼ good                                                │
 ste_check: checks the plain English of texts (no AI)    │
   ├── a violation ──► repair, as below                  │
   ▼ good                                                │
@@ -179,7 +183,8 @@ supervisor to do the stopped step again, 3 times at the maximum.
 - With these words, its result is bad, and the run goes to `correct_lesson`. The log shows this as bad, but it is not an error.
 - The step `correct_lesson` is a learner that corrects each named lesson test. It also corrects or removes each named new entry of the paper `lessons`. It has 3 tries, and a bad result stops the run. Then `write_pr` and the checks run again.
 - The step `write_pr` comes after `set_version` and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
-- The step `ste_check` comes after `write_pr` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
+- The step `size_check` comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
+- The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of the checklist that the change does not show is a bad result.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
 - `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub.

@@ -1,7 +1,5 @@
-//! Tests of the copies in locked folders before the first run: the chat page,
-//! `AGENTS.md` and the README. The tests read text. No Claude, no Codex.
-
-mod common;
+//! Tests of the copies in locked folders before the first run: the chat page
+//! and the README. The tests read text. No Claude, no Codex.
 
 use std::fs;
 use std::path::PathBuf;
@@ -224,33 +222,6 @@ fn the_top_of_the_chat_page_permits_the_links() {
 }
 
 #[test]
-fn agents_md_tells_the_check_the_risk_and_the_cause() {
-    let names: [&[&str]; 10] = [
-        &["copies", "`.github`", "`.claude`", "`.codeumbrella`"],
-        &["symbolic link", "`.claude`", "`.md`"],
-        &["permissions", "no link"],
-        &["a link", "a yes", "PR"],
-        &["one file", "folder link"],
-        &["no sandbox", "locked folder"],
-        &["permission", "`no_locked_files`"],
-        &["a link", "lock weaker"],
-        &["no link", "wall setting"],
-        &["muninn", "`.claude`", "`.codex`"],
-    ];
-    common::lines_hold(&section("AGENTS.md", "Safety rules"), &names);
-}
-
-#[test]
-fn the_push_rule_of_agents_md_names_the_push_of_the_chat() {
-    let steps = ["`push`", "`find_pr`", "`open_pr`", "`merge`"];
-    let chat = ["`push`", "first run", "links", "PR"];
-    common::lines_hold(&section("AGENTS.md", "Safety rules"), &[&steps, &chat]);
-    let rules = flat(&section("AGENTS.md", "Safety rules"));
-    let gone = "Only the command steps `push`";
-    assert!(!rules.contains(gone), "AGENTS.md: {gone}");
-}
-
-#[test]
 fn the_chat_rules_of_the_readme_name_the_link_check() {
     let folders = ["`.github`", "`.claude`", "`.codeumbrella`"];
     let link = ["symbolic link", "`.md`", "PR"];
@@ -269,11 +240,4 @@ fn the_chat_rules_of_the_readme_name_the_link_check() {
         head < check && check < last,
         "not in the list of chat rules"
     );
-}
-
-#[test]
-fn the_structure_of_agents_md_names_this_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let row = |l: &str| l.starts_with("| `tests/locked_copies.rs` |");
-    assert!(part.lines().any(row), "no row for tests/locked_copies.rs");
 }

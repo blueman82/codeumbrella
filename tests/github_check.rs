@@ -59,12 +59,6 @@ const NOT_COMPLETE: &[&str] = &[
     "With no such file, offer to run that check, as above.",
 ];
 
-/// The names in the safety line of `AGENTS.md` with the rule.
-const RULES: &[&str] = &["`approval`", "GitHub check", "muninn", "29 November 2026"];
-
-/// The names of the exception in the line of the attacker check.
-const ATTACKER: &[&str] = &["`Full check:`", "GitHub"];
-
 /// The names in the list item of `README.md` about the full check.
 const README: &[&str] = &["full check", "GitHub check", "PR question"];
 
@@ -139,25 +133,6 @@ fn a_check_of_the_full_check_gives_no_question_at_the_tests() {
 }
 
 #[test]
-fn agents_md_tells_the_rule_with_its_cause() {
-    let page = text("AGENTS.md");
-    let rules = page.split_once("\n## Safety rules\n");
-    let (_, rules) = rules.expect("AGENTS.md: no part Safety rules");
-    let rules = rules.split("\n## ").next().unwrap_or_default();
-    let all = |l: &str| RULES.iter().all(|n| l.contains(n));
-    assert!(rules.lines().any(all), "AGENTS.md: {RULES:?}");
-}
-
-#[test]
-fn agents_md_tells_the_exception_of_the_attacker_line() {
-    let page = text("AGENTS.md");
-    let all = |l: &str| ATTACKER.iter().all(|n| l.contains(n));
-    let attacker = |l: &&str| l.contains("attacker");
-    let found = page.lines().filter(attacker).any(all);
-    assert!(found, "AGENTS.md: no attacker line with {ATTACKER:?}");
-}
-
-#[test]
 fn the_readme_agrees_with_the_chat_page() {
     let page = text("README.md");
     let part = page.split_once("\n## Before a run\n");
@@ -167,11 +142,4 @@ fn the_readme_agrees_with_the_chat_page() {
     assert!(part.lines().any(all), "README.md: {README:?}");
     let gone = "The chat offers to run it at the PR question.";
     assert!(!text("README.md").contains(gone), "{gone}");
-}
-
-#[test]
-fn the_structure_table_names_this_test_file() {
-    let page = text("AGENTS.md");
-    let row = |l: &str| l.starts_with("| `tests/github_check.rs` |");
-    assert!(page.lines().any(row), "no row for tests/github_check.rs");
 }

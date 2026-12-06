@@ -201,29 +201,6 @@ fn the_script_has_valid_shell_syntax() {
 }
 
 #[test]
-fn agents_md_has_the_lines_of_design_step_six() {
-    let text = read("AGENTS.md");
-    assert!(text.contains("`libfuzzer-sys`"), "no package line");
-    for path in [
-        "fuzz/deny.toml",
-        "fuzz/seeds/",
-        "tests/fuzz_crashes/",
-        "tests/fuzz_crashes.rs",
-        "scripts/fuzz-repair",
-        "scripts/fuzz-repair.plist",
-        ".github/workflows/fuzz.yml",
-    ] {
-        assert!(text.contains(path), "AGENTS.md has no {path}");
-    }
-    assert!(text.contains("cargo +nightly fuzz run <target> --sanitizer none"));
-    assert!(
-        text.contains("19 November 2026"),
-        "no approval of the person"
-    );
-    assert!(text.contains("fuzz/"), "no line for fuzz/");
-}
-
-#[test]
 fn the_limits_for_lines_of_code_hold() {
     assert!(code_lines("src/claude.rs") <= 200);
     assert!(code_lines("src/codex.rs") <= 200);
@@ -234,14 +211,6 @@ fn the_limits_for_lines_of_code_hold() {
         .sum();
     // The person set this limit.
     assert!(sum <= 2000, "the supervisor has {sum} lines");
-}
-
-#[test]
-fn agents_md_names_the_supervisor_limit_of_2000_lines() {
-    let text = read("AGENTS.md");
-    assert!(text.contains("`src/lib.rs`): 2000 lines of code."));
-    assert!(!text.contains("`src/lib.rs`): 1100 lines of code."));
-    assert!(text.contains("tool part: 200 lines"));
 }
 
 // A simulated `claude` and `codex` for a run of the built command.

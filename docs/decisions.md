@@ -1,0 +1,762 @@
+# Decisions
+
+Each entry holds the history of one decision or incident, word for word. Each entry names the rule that it set.
+
+A new entry gets the next number. An entry keeps its number. When a task changes the words of a rule, it also changes the `Rule:` quote of its entry.
+
+## D1. Reset of tries at the tests question
+
+Set by: an incident, no date
+
+- The cause came from the project muninn. A run used its 3 tries of `repair`, and a repair went back to the plan. The person said yes to the tests again. The next check found one bad sentence, and the run stopped with no repair.
+
+Rule: docs/rules/sheet.md, part The sheet: "In the default sheet, `look_at_tests` has a `reset_tries`"
+
+## D2. Config check of the version script
+
+Set by: an incident, 21 November 2026
+
+- The config check of that script reads only the settings of the work copy and each file that they include. A CI run on 21 November 2026 showed the cause. A computer with Git LFS has a filter in the settings of the computer, and the script stopped there.
+
+Rule: docs/rules/safety.md, part Pushes and the clean copy: "The config check of that script reads only"
+
+## D3. Letter case in locked folders
+
+Set by: a test, 16 November 2026
+
+- That step reads a capital letter and a small letter as the same letter. A test on 16 November 2026 showed the cause. On a Mac, a commit with `.Claude/settings.json` got through the step and changed `.claude/settings.json`.
+
+Rule: docs/rules/safety.md, part Pushes and the clean copy: "That step reads a capital letter and a"
+
+## D4. Branch name in the push
+
+Set by: a test, 16 November 2026
+
+- The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`. Tests on 16 November 2026 showed these attacks with git.
+
+Rule: docs/rules/safety.md, part Pushes and the clean copy: "The push gives the full name of the"
+
+## D5. Repair after a kill
+
+Set by: an incident, 18 November 2026
+
+- After a kill of a command, `lock`, a Running notebook and workers stay. Three runs on 18 November 2026 showed this. No code catches a signal, so the next command repairs the run.
+
+Rule: docs/rules/safety.md, part Locks, stop and repair: "After a kill of a command, `lock`, a"
+
+## D6. Same run id in two folders
+
+Set by: an incident, 19 November 2026
+
+- Two runs in two folders got the same id on 19 November 2026. The two runs pushed to one branch.
+
+Rule: docs/rules/safety.md, part Locks, stop and repair: "The id of a new run is `run-<Unix"
+
+## D7. Full disk and the Claude result line
+
+Set by: an incident, 27 November 2026
+
+- The cause: on 27 November 2026 the disk of the Mac was full. After the result of a safety checker, `claude` wrote a `session_writes_lost` line. The run stopped and did not use the result.
+
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The result of a Claude worker is the"
+
+## D8. Project settings in a worker
+
+Set by: a test, 16 November 2026
+
+- A live test on 16 November 2026 showed the cause. With the project settings, a hook of the project ran in a worker, with no sandbox.
+
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "For a Claude worker, only the settings file"
+
+## D9. The key store lock
+
+Set by: a test, 16 November 2026
+
+- A live test on 16 November 2026 showed the cause. A worker in the sandbox got the GitHub key from the macOS key store. The lock on `~/Library/Keychains` stopped it, for Claude and for Codex.
+
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials`"
+
+## D10. Local network for workers
+
+Set by: a test, 16 November 2026
+
+- The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer. An example is a test database. A test on 16 November 2026 showed that the internet and GitHub stay closed with this setting. A worker can thus talk to each server that runs on the computer of the person.
+
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The builder, the checker, the simplifier, the learner"
+
+## D11. No internet for workers
+
+Set by: a test, 16 November 2026
+
+- Workers have no internet. The packages of a project must be on the computer before a run. A test on 16 November 2026 showed the cause. With internet, a worker can use the GitHub key of the person.
+
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "Workers have no internet. The packages of a"
+
+## D12. Deny rules and the sandbox
+
+Set by: a test, 15 November 2026
+
+- A deny rule such as `Edit(.codeumbrella/**)` is what makes the sandbox lock a path. The tests of 15 November 2026 showed this. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing in those tests.
+
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "A deny rule such as `Edit(.codeumbrella/**)` is what"
+
+## D13. Merge in init --update
+
+Set by: an incident, 30 November 2026
+
+- `init --update` merges since 30 November 2026. The cause: two updates removed the `ste` line of the sheet of this project. A chat added it again two times.
+
+Rule: docs/rules/safety.md, part Init and update: "`init --update` merges three texts with `git merge-file`:"
+
+## D14. Temp file of init --update
+
+Set by: a review, 30 November 2026
+
+- The cause: on 30 November 2026, the `security` checker of PR 88 found a risk with a symbolic link. A different user can put a link in a temp folder for all users.
+
+Rule: docs/rules/safety.md, part Init and update: "`init --update` makes its temp file with `create_new`."
+
+## D15. Three jobs of the inspector
+
+Set by: the person, 30 November 2026
+
+- The inspector does three things. It finds the cause of a stopped run. It checks each new lesson before the factory keeps it. Each question note names its task. The person decided this on 30 November 2026.
+- The cause: on 29 November 2026 new tools did not start on the Mac, and runs of this project stopped. No one looked for the cause until the person came back.
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector does three things. It finds the"
+
+## D16. Start again by the supervisor
+
+Set by: the person, 1 December 2026
+
+- After `Start again:` of the inspector, the supervisor does the stopped step again by itself. The inspector makes that decision for each cause, not only for a small list. The person decided this on 1 December 2026.
+- The cause: on 29 November 2026 the person had to say yes to each `resume` of this project. No code is live before the merge of the PR, and the merge stays the decision of the person.
+- The safety checker accepts this change of the rule for `resume`. It is the decision of the person of 1 December 2026, and it is not a weaker wall. The cause is the same stops of 29 November 2026 in this project.
+
+Rule: docs/rules/safety.md, part The inspector: "After `Start again:` of the inspector, the supervisor"
+
+## D17. The inspector reads only
+
+Set by: the person, 30 November 2026
+
+- The inspector has a rules page and two settings files, as each other role has. It reads only: the Claude inspector has no shell and no write tool. The person decided this on 30 November 2026, after the stops of this project on 29 November 2026.
+- The cause is a note of the `security` checker of this project. The note: "the Claude inspector can read files out of the project, as the planner can".
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector has a rules page and two"
+
+## D18. Limit of starts
+
+Set by: a session, 1 December 2026
+
+- The cause of that limit: with no limit, a cause that stays makes a circle with no person. The session that wrote the task of 1 December 2026 for this project set the number.
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector starts one run again 3 times"
+
+## D19. Limit of cost
+
+Set by: the person, 1 December 2026
+
+- At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. The person decided this on 1 December 2026.
+- The cause: on 29 November 2026 three runs of this project worked at the same time. A circle of starts with no person there can use much money.
+
+Rule: docs/rules/safety.md, part The inspector: "At a cost of 200 dollars or above"
+
+## D20. Advice for a cause in the computer
+
+Set by: the person, 1 December 2026
+
+- The person decided this on 1 December 2026. The cause of the stops of 29 November 2026 in this project was the computer, not the task.
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector changes only things in the run."
+
+## D21. The inspector and its own rules
+
+Set by: the person, 1 December 2026
+
+- The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. The person decided this on 1 December 2026, because a log of this project is data from a worker.
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector cannot change `.codeumbrella` files of the"
+
+## D22. Stops with no start
+
+Set by: a session, 1 December 2026
+
+- The cause: these two stops are walls, so the code keeps them and not only the rules page. The session that wrote the task of 1 December 2026 for this project decided this.
+
+Rule: docs/rules/safety.md, part The inspector: "The supervisor does not start a run again"
+
+## D23. Record of the inspector
+
+Set by: the person, 1 December 2026
+
+- The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder, with its cause and its proof. `status` gives its path. The person decided this on 1 December 2026.
+- The cause: the stops of 29 November 2026 in this project. The person must read what a worker did by itself, and why.
+
+Rule: docs/rules/safety.md, part The inspector: "The supervisor writes each decision of the inspector"
+
+## D24. Questions that stay with the person
+
+Set by: the person, 1 December 2026
+
+- The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. The person decided this on 1 December 2026.
+- The cause: these three decisions are the two walls of the factory. The stops of 29 November 2026 in this project gave no cause to change them.
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector does not answer `look_at_tests` or `approval`,"
+
+## D25. Check of new lessons
+
+Set by: the person, 30 November 2026
+
+- The cause: the factory of this project kept an incorrect lesson about the time of an attack step. That lesson came from the computer fault of 29 November 2026. A person removed it from `.codeumbrella/lessons.md` two times. The person decided this on 30 November 2026.
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector checks the new lessons of a"
+
+## D26. The inspector and the log
+
+Set by: no one named, no date
+
+- The inspector gets no line in `log.jsonl`. The cause: the chat and three steps of the sheet read the last lines of that log.
+
+Rule: docs/rules/safety.md, part The inspector: "The inspector gets no line in `log.jsonl`."
+
+## D27. Control characters in the line Cause
+
+Set by: a review, no date
+
+- `status` prints one space for each control character in the line of the inspector. Thus that line cannot change the text that the terminal of the person shows. The notebook and `inspector.jsonl` keep the line as the inspector gave it. The cause: in this project, the `security` checker gave a note about the line `Cause:` with no filter.
+
+Rule: docs/rules/safety.md, part The inspector: "`status` prints one space for each control character"
+
+## D28. Paper tests and on_bad plan
+
+Set by: an incident, 18 and 19 November 2026
+
+- The step `build` has `on_bad: plan`. Runs on 18 November 2026 stopped at `build` for one bad paper test each. The code was good. A stopped run refuses a changed paper.
+- The step `repair` has `on_bad: plan` too. Two runs on 19 November 2026 stopped at `repair` for one bad paper test.
+- A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. A run on 19 November 2026 showed the cause.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "The step `build` has `on_bad: plan`. A stopped"
+
+## D29. Removal of the scratch folder
+
+Set by: an incident, 19 November 2026
+
+- The attacker waits until each command ends before it removes its scratch folder. On 19 November 2026 a removal broke a check.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker waits until each command ends before"
+
+## D30. Test file checks of the attacker
+
+Set by: an incident, 19 November 2026
+
+- The attacker runs the test file checks of the project on the paper tests. A rule of the project refused 4 tests on 19 November 2026.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker runs the test file checks of"
+
+## D31. A check that did not complete
+
+Set by: an incident, 19 November 2026
+
+- A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. This came from the runs of 19 November 2026. A check of the `Full check:` line gets no offer if GitHub runs it at the PR.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "A check of the attacker that did not"
+
+## D32. Bad tests in their own setup
+
+Set by: an incident, 18 November 2026
+
+- The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. A run on 18 November 2026 showed the cause. The attacker built the tests and found 10 bad tests, and it gave one cause for all.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker runs the test command in its"
+
+## D33. A Codex attacker with bad results
+
+Set by: a test, 17 November 2026
+
+- A live test on 17 November 2026 showed the cause. A Codex attacker gave 5 bad results for a small task, and the run stopped.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "For Claude, the settings of the attacker are"
+
+## D34. Resume for a known cause
+
+Set by: the person, 27 November 2026
+
+- For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
+
+Rule: docs/rules/safety.md, part The person and the merge: "For a known cause only, the chat starts"
+
+## D35. Copy of the paper tests
+
+Set by: an incident, no date
+
+- The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. A run of this project showed the cause. The builder worked against a test from before a correction of the planner.
+
+Rule: docs/rules/safety.md, part Builds and merges: "The step `copy_tests` copies the paper tests before"
+
+## D36. The paper test wins
+
+Set by: the person, no date
+
+- The paper test always wins, also when master changed or removed that test. The person decided this for this project.
+
+Rule: docs/rules/safety.md, part Builds and merges: "The paper test always wins, also when master"
+
+## D37. Safe copy_tests
+
+Set by: no one named, no date
+
+- `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. The cause: a worker of a project can write that copy and the paper.
+- `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. The cause is the same: a worker of a project must not get to a file of the person.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`copy_tests` runs with no sandbox in the work"
+
+## D38. Files that use the changed lines
+
+Set by: an incident, 17 November 2026
+
+- The safety checker also reads the files that use the changed lines, for example settings files. A run on 17 November 2026 showed the cause.
+
+Rule: docs/rules/safety.md, part The checkers: "The safety checker also reads the files that"
+
+## D39. Points of the no
+
+Set by: an incident, 18 and 25 November 2026
+
+- A run on 18 November 2026 showed this. After a no of the person, the builder changed no file. All four checkers gave a good result.
+- The cause: in 5 runs of this project, the builder did not do points of a no (25 November 2026).
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "After a no, the planner puts a part"
+
+## D40. A complete build after a no
+
+Set by: an incident, no date
+
+- A run of this project showed the cause. A build with complete code stopped a run after a no.
+
+Rule: docs/rules/safety.md, part Builds and merges: "The step `mark` keeps the commit of the"
+
+## D41. Queue and run --next
+
+Set by: an incident, 20 November 2026
+
+- `run --next` starts while a different run is active. The move of the queue file to the run folder gives the task to one command only. A command that gets no task ends with an error and removes its run folder. Cause: on 20 November 2026 four tasks waited in a queue, one at a time.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`run --next` starts while a different run is"
+
+## D42. Merge and config of the work copy
+
+Set by: an incident, 20 November 2026
+
+- `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. Cause: on 20 November 2026 two PRs of two runs could change the same file or get the same version. A worker can write that config.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`take_master` merges the newest master into the branch"
+
+## D43. Config names that pass
+
+Set by: a test, 21 November 2026
+
+- `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. A test on 21 November 2026 showed the cause. Four other entries ran a command of the work copy with no sandbox, for example `core.sshCommand`. The step `mark` has `-c core.hooksPath=/dev/null`, because it ran a hook in that test.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`take_master` and the version script let through only"
+
+## D44. Newest master before the merge
+
+Set by: an incident, 20 November 2026
+
+- `same_master` gives a good result only if the pushed branch has the newest master. Cause: on 20 November 2026 master could change while the person looked at the PR. Only `same_master` goes to `merge`.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`same_master` gives a good result only if the"
+
+## D45. Tries after a yes at approval
+
+Set by: the person, 28 November 2026
+
+- A yes at `approval` gives `take_master` and `fix_merge` 3 new tries each. The person decided this on 28 November 2026.
+- The cause: a yes sent the run to `take_master` with a count that the first merge used.
+- So a new master after a yes stopped two runs of this project: PR 69 and PR 74. The code and the checks were good.
+
+Rule: docs/rules/safety.md, part Builds and merges: "A yes at `approval` gives `take_master` and `fix_merge`"
+
+## D46. work_was_done before take_master
+
+Set by: an incident, 20 November 2026
+
+- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. Cause: on 20 November 2026 the commits of `set_version` and `take_master` hid a builder that did nothing.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`work_was_done` comes before `take_master` and counts only the"
+
+## D47. The user checker
+
+Set by: an incident, 18 November 2026
+
+- On 18 November 2026 a person ran the built command by hand with a live worker. The person found two errors that no checker found.
+
+Rule: docs/rules/safety.md, part The checkers: "The role `user` runs the software as a"
+
+## D48. Write entries of the learner
+
+Set by: a test, 19 November 2026
+
+- The learner has the settings of the simplifier and one write entry for the paper `lessons`. A test on 19 November 2026 showed that this entry works for Claude. It also has one write entry for the paper `follow_ups`.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "The learner has the settings of the simplifier"
+
+## D49. Temp folder of the Codex learner
+
+Set by: a test, 19 November 2026
+
+- The Codex learner has no entry for the temp folder. A test on 19 November 2026 showed that the sandbox of the simplifier can write there.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "The Codex learner has no entry for the"
+
+## D50. Lesson test or lesson entry
+
+Set by: the person, 19 November 2026
+
+- A lesson test must be bad on the commit from before the repair, and good on the branch. If not, the lesson becomes an entry. The person made this decision on 19 November 2026.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "A lesson test must be bad on the"
+
+## D51. Copy of the learner
+
+Set by: an incident, 19 November 2026
+
+- The learner keeps its copy in the temp folder and removes no file. After its step, `clean_up` or `codeumbrella clean` removes the copy. On 19 November 2026 a removal of the attacker broke a check.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "The learner keeps its copy in the temp"
+
+## D52. A lesson cannot weaken a wall
+
+Set by: the person, 19 November 2026
+
+- A lesson cannot make a rule, a check, a test or a wall weaker. The person made this decision on 19 November 2026, because a log is data from a worker.
+- The safety checker reads the paper `lessons`. An entry that makes a wall weaker gives a bad result. This came from the decisions of 19 November 2026.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "A lesson cannot make a rule, a check,"
+
+## D53. Writers of the lessons file
+
+Set by: the person, 19 November 2026
+
+- Only the steps `save_lessons` and `tidy_lessons` write `.codeumbrella/lessons.md`. The person made this decision on 19 November 2026.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "Only the steps `save_lessons` and `tidy_lessons` write `.codeumbrella/lessons.md`."
+
+## D54. save_lessons and tidy_lessons
+
+Set by: no one named, 25 November 2026
+
+- `save_lessons` adds the changes of the paper `lessons` with `git merge-file --union`. `tidy_lessons` removes an entry only with a strikethrough and a merged PR. The date is 25 November 2026.
+- The cause: a limit removed useful entries, and a copy could remove the entries of a second run.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "`save_lessons` adds the changes of the paper `lessons`"
+
+## D55. Sentence limit in a lesson test
+
+Set by: an incident, 2 December 2026
+
+- The cause: on 2 December 2026, a run of the project muninn stopped at `plan`. The reviewer found a sentence of 24 words in a lesson test. The project rule permits 20 words. No step could correct that file.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "In the step `learn`, the learner checks each"
+
+## D56. A problem in a lesson entry
+
+Set by: an incident, 3 December 2026
+
+- The cause: on 3 December 2026, a run of this project stopped at `plan`. The safety checker said that a new entry was too general. No step could correct the paper `lessons`.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "A checker can also find a problem in"
+
+## D57. Follow-up tasks
+
+Set by: a review, 30 November 2026
+
+- The learner writes the follow-up tasks of a run, from 30 November 2026.
+- The cause: in this project, the `security` checker of PR 88 gave a note about a temp file. Only the log kept it, and a chat wrote the task by hand.
+
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "The learner writes the follow-up tasks of a"
+
+## D58. Size of the run folders
+
+Set by: an incident, 19 November 2026
+
+- After the merge, the step `clean_up` removes `work` and `clean` of the run. On 19 November 2026 the run folders held 6.8 GB.
+
+Rule: docs/rules/safety.md, part Builds and merges: "After the merge, the step `clean_up` removes `work`"
+
+## D59. Free disk space
+
+Set by: an incident, 27 November 2026
+
+- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. On 27 November 2026, 13 runs of this project filled the disk 3 times.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`codeumbrella clean` removes the copies of ended runs,"
+
+## D60. Title of the PR
+
+Set by: an incident, 19 November 2026
+
+- On 19 November 2026 a PR had the branch name as its title. Its text had only the commit lines.
+
+Rule: docs/rules/safety.md, part The PR text: "`open_pr` opens the PR with the title of"
+
+## D61. The writer corrects the PR text
+
+Set by: an incident, no date
+
+- The cause: in a run of this project, two words of the PR text gave a bad review. The run used its last try of `plan`.
+
+Rule: docs/rules/safety.md, part The PR text: "After a bad check, the writer corrects only"
+
+## D62. Test command and full check lines
+
+Set by: an incident, 19 November 2026
+
+- A task can end with `Test command:` and `Full check:` lines. The cause: a run of 19 November 2026 in a different project.
+
+Rule: docs/rules/safety.md, part The full check: "A task can end with `Test command:` and"
+
+## D63. Full check in a different project
+
+Set by: an incident, 19 November 2026
+
+- A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. The cause: a run of 19 November 2026 in a different project.
+
+Rule: docs/rules/safety.md, part The full check: "A worker gives `Not run: full check` for"
+
+## D64. Test that reads git status
+
+Set by: an incident, 19 November 2026
+
+- The attacker names a paper test that reads `git status`. It is bad after the merge. A run of 19 November 2026 showed it.
+
+Rule: docs/rules/safety.md, part The full check: "The attacker names a paper test that reads"
+
+## D65. The chat and the full check
+
+Set by: the person, 19 November 2026
+
+- The chat runs the full check with no sandbox only after the person says yes. The cause: the check runs code that a worker wrote. The person decided this on 19 November 2026, after a run in a different project.
+
+Rule: docs/rules/safety.md, part The full check: "The chat runs the full check with no"
+
+## D66. The GitHub check at approval
+
+Set by: the person, 29 November 2026
+
+- At `approval`, the chat reads the GitHub check of the PR and gives no question about the full check. It tells the result in one line, and it names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. The cause: in the project muninn, GitHub ran the full check, and the person got a question too. The person decided this on 29 November 2026.
+
+Rule: docs/rules/safety.md, part The full check: "At `approval`, the chat reads the GitHub check"
+
+## D67. Sentence limits for four workers
+
+Set by: an incident, 19 November 2026
+
+- The planner, the writer, the learner and the builder write 20 words at the maximum in a sentence. The cause: workers wrote long sentences on 19 November 2026.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "The planner, the writer, the learner and the"
+
+## D68. Plain words in the reviewer
+
+Set by: no one named, 19 November 2026
+
+- The reviewer checks the limits of plain words, from 19 November 2026.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks the limits of plain words."
+
+## D69. The STE check after the PR text
+
+Set by: an incident, 28 November 2026
+
+- With a `ste` line, the step `ste_check` checks the words, from 28 November 2026.
+- The cause: on 28 November 2026 the STE hook of the chat refused four words. The learner of this project wrote them. The reviewer let them through.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "With a `ste` line, the step `ste_check` checks"
+
+## D70. The STE check of the plan
+
+Set by: an incident, 30 November 2026
+
+- `ste_check_plan` checks the spec and the paper tests before the tests question, from 30 November 2026.
+- The cause: in a run of this project, no step checked the `spec.md` of the Claude planner.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "`ste_check_plan` checks the spec and the paper tests"
+
+## D71. The planner has no shell
+
+Set by: the person, 30 November 2026
+
+- The Claude planner keeps `deny: Bash`. The person decided this on 30 November 2026.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "The Claude planner keeps `deny: Bash`."
+
+## D72. Word points in a later check
+
+Set by: an incident, no date
+
+- The cause: in the project muninn, all tests passed in each check. The reviewer found new word points in lines that did not change. The run used its 3 tries of `repair` on words and stopped.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "In a subsequent check, the reviewer checks the"
+
+## D73. A break of a standards point
+
+Set by: the person, 24 and 25 November 2026
+
+- A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
+- The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "A break of a point of a standards"
+
+## D74. Approval of the standards pages
+
+Set by: the person, 25 November 2026
+
+- The person gave approval for the pages on 25 November 2026. So no worker writes or changes a point of a page.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "No worker writes or changes a point of"
+
+## D75. Points for comments
+
+Set by: the person, 3 December 2026
+
+- The cause: a spec of this project wanted the history of a rule in a code comment. No page had a point for it.
+- The person made this decision on 3 December 2026.
+- A chat session selected the points on the word of the person. No worker selects a point.
+- In that change, a worker also corrected sentences of the pages that the STE checker refused. Their meaning stayed.
+
+Rule: docs/rules/safety.md, part Plain words and STE: "Each standards page has points for comments, from"
+
+## D76. Test command in parts
+
+Set by: an incident, 28 November 2026
+
+- The cause: on 28 November 2026, 11 runs of this project worked at the same time. A build stopped at that limit.
+
+Rule: docs/rules/safety.md, part The checkers: "A worker runs the test command in parts"
+
+## D77. A checker that cannot run
+
+Set by: an incident, 27 November 2026
+
+- The cause: on 27 November 2026 each shell call of the checkers stopped with `ENOTSUP`.
+- The planner found no paper to correct, and the run stopped.
+
+Rule: docs/rules/safety.md, part The checkers: "A checker that cannot run its commands starts"
+
+## D78. Sentence limits in paper tests
+
+Set by: an incident, 25 November 2026
+
+- A run of this project showed the cause on 25 November 2026. One word in a paper test stopped it.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker checks the comments and texts of"
+
+## D79. Work for the person in the spec
+
+Set by: an incident, 25 November 2026
+
+- The cause: in the project muninn, a spec point wanted a change in `.claude`. No worker can write there, so each build was bad and the run stopped.
+- On 25 November 2026, a spec of the project muninn had `.claude` work. The chat saw it and said nothing.
+
+Rule: docs/rules/safety.md, part The checkers: "The spec does not tell the builder to"
+
+## D80. A bad fix_merge
+
+Set by: no one named, 28 November 2026
+
+- A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.
+
+Rule: docs/rules/safety.md, part Builds and merges: "A bad result of `fix_merge` goes to `fix_merge`"
+
+## D81. A plan with an open merge
+
+Set by: an incident, no date
+
+- The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.
+
+Rule: docs/rules/safety.md, part Builds and merges: "In `fix_merge`, the builder commits the merge when"
+
+## D82. No transcript link
+
+Set by: the person, 25 November 2026
+
+- The cause: a person who reads the PR cannot open a chat transcript of the owner. The person made this decision on 25 November 2026.
+
+Rule: docs/rules/safety.md, part The PR text: "No PR text and no commit message has"
+
+## D83. Links for copies of files
+
+Set by: an incident, no date
+
+- The cause: in the project muninn, `.claude` skills were copies of `.codex` skills, and a run stopped.
+
+Rule: docs/rules/safety.md, part Links for copies of files: "Before the first run of a project, the"
+
+## D84. Tests are for code only
+
+Set by: the person, 2 December 2026
+
+- The cause: in the project muninn, the attacker demanded a test for two document changes. Three runs added 11 tests that read documents, and the person said no to each run.
+- The person made this decision on 2 December 2026.
+
+Rule: docs/rules/safety.md, part Documents and tests: "Tests are for code only. Each spec point"
+
+## D85. Tests of documents from before 2 December 2026
+
+Set by: the person, 1 December 2026
+
+- The cause: PR 77, PR 80, PR 82, PR 84 and PR 87 changed sentences for plain words. Each one also changed test lines of this project that held those sentences.
+- The person made this decision on 1 December 2026. The step `ste_check` checks the words of each changed `.md` file, so no test does that.
+
+Rule: docs/rules/safety.md, part Documents and tests: "The step `ste_check` checks the words of each"
+
+## D86. The fuzzer came with no run
+
+Set by: the person, 19 November 2026
+
+- The person gave approval on 19 November 2026 for one part with no run: the fuzzer in `fuzz/`.
+
+Rule: AGENTS.md, part Rules for growth: "The fuzzer in `fuzz/` is the one part"
+
+## D87. The metrics exporter
+
+Set by: the person, 4 December 2026
+
+- The owner decided this on 4 December 2026. The cause: the owner could not see the waits, stops, kills and costs of the runs.
+
+Rule: docs/rules/safety.md, part Events and metrics: "The full task text goes only to the SQLite database"
+
+## D88. Work that no worker can do goes to the person
+
+Set by: an incident, December 2026
+
+- The cause: in a different project, a spec point needed a measurement of about 20 minutes. One shell command stops after 10 minutes, and the run stopped 2 times.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "A spec point out of the worker limits goes to the person"
+
+## D89. The attacker finds each demand of the task
+
+Set by: an incident, 5 December 2026
+
+- On 5 December 2026 a spec left out a demand of the task. Five checkers passed that PR, because the code agreed with the spec.
+
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker lists each demand of the task"
+
+## D90. The event file and the heartbeat file
+
+Set by: the person, 4 December 2026
+
+- The owner decided this on 4 December 2026.
+- The cause of the event file and the heartbeat file: the owner could not see waits, stops, kills and costs. A sample run stopped before `build` at a cost of $11.80. Only JSON that a person read by hand showed this.
+
+Rule: docs/rules/safety.md, part Events and metrics: "Each run folder has the event file"
+
+## D91. Rules only in AGENTS.md, and a size check
+
+Set by: the person, 5 December 2026
+
+- `AGENTS.md` grew from 2,904 words on 16 November 2026 to more than 15,000 words in December 2026. It had 81,991 bytes. Codex reads only 32 KiB of such a file.
+- 122 of 180 commits of master changed it. 25 of 68 task texts asked for the rule, the cause and the date in it. Tests pinned its text, so each new sentence had to stay.
+- The owner decided four things. `AGENTS.md` holds rules only. The history goes into this file. No test reads the text of `AGENTS.md`. A step of the sheet checks the size.
+
+Rule: docs/rules/sheet.md, part The sheet: "The command step `size_check` has no AI"

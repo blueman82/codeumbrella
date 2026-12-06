@@ -365,35 +365,6 @@ fn rule_9_of_the_builder_has_no_two_demands_for_one_file() {
     }
 }
 
-/// The text of the part `## title` of a document.
-fn section(path: &str, title: &str) -> String {
-    let page = text(path);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{path}: no part {title}");
-    found.join("\n")
-}
-
-#[test]
-fn agents_tells_the_new_rules() {
-    let part = section("AGENTS.md", "The sheet");
-    assert!(part.contains(MERGE), "{part}");
-    let page = text("AGENTS.md");
-    let lesson = |l: &str| l.contains("lesson test") && l.contains("file of its own");
-    assert!(page.lines().any(lesson), "no lesson line");
-    let table = section("AGENTS.md", "Structure");
-    let row = |l: &str| l.starts_with('|') && l.contains("`tests/copy_repairs.rs`");
-    assert!(table.lines().any(row), "{table}");
-}
-
 #[test]
 fn the_comment_of_the_step_tells_the_merge_rule() {
     let sheet = text("graph.example.yaml");

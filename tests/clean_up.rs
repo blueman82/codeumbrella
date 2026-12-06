@@ -30,48 +30,6 @@ const MAKE_CLEAN: [&str; 2] = ["mkdir", ".codeumbrella/runs/{run}/clean"];
 /// A command that makes the file `new-work.bundle` of the run.
 const MAKE_BUNDLE: [&str; 2] = ["touch", ".codeumbrella/runs/{run}/new-work.bundle"];
 
-/// The names in the row of "Paper" in the part "Words" of `AGENTS.md`.
-const PAPER: [&str; 2] = ["| Paper |", "`.codeumbrella/runs/<run-id>/papers/`"];
-
-/// The names in the row of "Notebook" in the part "Words" of `AGENTS.md`.
-const NOTEBOOK: [&str; 9] = [
-    "| Notebook |",
-    "`.codeumbrella/runs/<run-id>/state.json`",
-    "`since`",
-    "`total`",
-    "`workers`",
-    "`seconds`",
-    "`dollars`",
-    "`tokens_in`",
-    "`no_cost`",
-];
-
-/// The first cell of each row of the part "Words" of `AGENTS.md`.
-const WORDS: [&str; 22] = [
-    "Sheet",
-    "Step",
-    "Fan",
-    "Supervisor",
-    "Tool part",
-    "Notebook",
-    "Tool of the run",
-    "Log",
-    "`worker.<number>`",
-    "`trace`",
-    "Paper",
-    "Paper `pr`",
-    "Lesson",
-    "`.codeumbrella/lessons.md`",
-    "Role",
-    "Writer",
-    "Paper `follow_ups`",
-    "Inspector",
-    "`inspector.jsonl`",
-    "`events.jsonl`",
-    "`alive`",
-    "Queue",
-];
-
 /// The words of point J of the task.
 const NOT_PERMITTED: [&str; 40] = [
     "program",
@@ -597,35 +555,6 @@ fn plain_and_short(text: &str) {
         let count = sentence.split_whitespace().count();
         assert!(count <= 20, "{count} words: {sentence}");
     }
-}
-
-#[test]
-fn agents_md_has_a_safety_line_for_clean_up_with_the_date() {
-    let rules = section("AGENTS.md", "Safety rules");
-    let date = "19 November 2026";
-    let mut lines = rules.lines().filter(|l| l.contains("clean_up"));
-    let line = lines.find(|l| l.contains(date));
-    let line = line.unwrap_or_else(|| panic!("no line: {rules}"));
-    plain_and_short(line);
-}
-
-/// The first cell of a row of a table.
-fn first_cell(row: &str) -> &str {
-    let cell = row.split('|').nth(1).unwrap_or_default();
-    cell.trim()
-}
-
-#[test]
-fn the_words_of_agents_md_keep_paper_and_notebook_and_get_no_new_word() {
-    let part = section("AGENTS.md", "Words");
-    for row in [&PAPER[..], &NOTEBOOK[..]] {
-        let all = |l: &str| row.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "{row:?}");
-    }
-    let rows = part.lines().filter(|l| l.starts_with("| "));
-    let cells: Vec<&str> = rows.map(first_cell).collect();
-    let found: Vec<&str> = cells.into_iter().filter(|c| *c != "Word").collect();
-    assert_eq!(found, WORDS);
 }
 
 #[test]

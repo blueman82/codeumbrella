@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// The documents that the check reads. The check reads the sheet
 /// comments too.
-const DOCUMENTS: [&str; 3] = ["AGENTS.md", "README.md", "ARCHITECTURE.md"];
+const DOCUMENTS: [&str; 2] = ["README.md", "ARCHITECTURE.md"];
 
 /// The sheet. Only its comment lines are a document.
 const SHEET: &str = "graph.example.yaml";
@@ -532,48 +532,4 @@ fn each_test_file_of_today_stays_with_a_test() {
         let body = text(&rel);
         assert!(body.contains("#[test]"), "{rel} has no test");
     }
-}
-
-/// The lines of the part `## title` of `AGENTS.md`.
-fn part(title: &str) -> Vec<String> {
-    let page = text("AGENTS.md");
-    let head = format!("## {title}");
-    let from = page.lines().skip_while(|l| *l != head).skip(1);
-    let lines = from.take_while(|l| !l.starts_with("## "));
-    lines.map(str::to_owned).collect()
-}
-
-#[test]
-fn the_rust_rules_of_agents_md_name_the_documents() {
-    let rules = part("Rust rules");
-    let row = rules.iter().find(|l| l.starts_with("| Tests |"));
-    let row = row.expect("no row Tests");
-    let names = [
-        "`AGENTS.md`",
-        "`README.md`",
-        "`ARCHITECTURE.md`",
-        "`graph.example.yaml`",
-        "simulated worker",
-    ];
-    for name in names {
-        assert!(row.contains(name), "{name}: {row}");
-    }
-}
-
-#[test]
-fn agents_md_has_a_row_for_the_new_test_file() {
-    let rows = part("Structure");
-    let head = "| `tests/document_tests.rs` |";
-    let found = rows.iter().any(|l| l.starts_with(head));
-    assert!(found, "no row {head}");
-}
-
-#[test]
-fn the_safety_rules_give_the_cause_and_the_date() {
-    let rules = part("Safety rules");
-    let prs = ["PR 77", "PR 80", "PR 82", "PR 84", "PR 87"];
-    let cause = rules.iter().any(|l| prs.iter().all(|p| l.contains(p)));
-    assert!(cause, "no item names {prs:?}");
-    let date = rules.iter().any(|l| l.contains("1 December 2026"));
-    assert!(date, "no item with the date");
 }

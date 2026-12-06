@@ -1,5 +1,5 @@
 //! Tests of the rule for work that is not in the run: the chat page, the
-//! README and `AGENTS.md`. The tests read text. No Claude, no Codex.
+//! README. The tests read text. No Claude, no Codex.
 
 mod common;
 
@@ -370,31 +370,6 @@ fn the_chat_page_keeps_the_demands_after_a_command() {
 fn the_chat_page_keeps_its_limits() {
     page_has_all(LOG_AND_QUEUE);
     page_has_all(REST);
-}
-
-#[test]
-fn agents_md_tells_the_rule() {
-    let names: [&[&str]; 7] = [
-        &["a task", "a queue"],
-        &["queue of the factory project"],
-        &["queue of the project"],
-        &["no worker", "`approval`"],
-        &["by hand", "after the merge"],
-        &["tests question", "spec"],
-        &["`mark`", "`task.txt`", "not in the run"],
-    ];
-    common::lines_hold(&section("AGENTS.md", "The sheet"), &names);
-    let gone = "It writes the cause as a new task at the end of the queue.";
-    assert!(!flat(&text("AGENTS.md")).contains(gone), "{gone}");
-}
-
-#[test]
-fn agents_md_names_the_cause_and_the_test_file() {
-    let cause: [&[&str]; 1] = [&["25 November 2026", "muninn", "`.claude`"]];
-    common::lines_hold(&section("AGENTS.md", "Safety rules"), &cause);
-    let part = section("AGENTS.md", "Structure");
-    let row = |l: &str| l.starts_with("| `tests/not_in_run.rs` |");
-    assert!(part.lines().any(row), "no row for tests/not_in_run.rs");
 }
 
 #[test]

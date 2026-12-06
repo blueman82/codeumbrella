@@ -185,6 +185,7 @@ fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
         "correct_lessons",
         "set_version",
         "write_pr",
+        "size_check",
         "ste_check",
         "check",
         "work_was_done",
@@ -549,25 +550,6 @@ fn section(rel: &str, title: &str) -> String {
 }
 
 #[test]
-fn the_safety_rules_of_agents_md_name_five_checkers_and_check_use() {
-    let rules = section("AGENTS.md", "Safety rules");
-    assert!(rules.contains("fan of five checkers"), "five");
-    assert!(!rules.contains("fan of four checkers"), "four");
-    assert!(rules.contains("check_use"), "check_use");
-    let old = "The four checkers work in the same copy.";
-    assert!(!rules.contains(old), "{old}");
-    assert!(rules.contains("18 November 2026"), "date");
-}
-
-#[test]
-fn the_structure_of_agents_md_names_the_test_file() {
-    let part = section("AGENTS.md", "Structure");
-    let name = "`tests/user_checker.rs`";
-    let line = part.lines().find(|l| l.contains(name));
-    assert!(line.is_some_and(|l| l.starts_with('|')), "no table line");
-}
-
-#[test]
 fn the_readme_and_the_architecture_name_the_fifth_checker() {
     let readme = text("README.md");
     assert!(!readme.contains("Four checkers"), "README.md");
@@ -720,11 +702,13 @@ fn a_bad_check_use_alone_goes_to_repair_with_its_report() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", false),
         ("repair", true),
         ("look_for_lesson", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),
@@ -765,6 +749,7 @@ fn with_good_workers_the_run_goes_from_check_to_the_locked_files() {
         ("look_for_stops", true),
         ("set_version", true),
         ("write_pr", true),
+        ("size_check", true),
         ("ste_check", true),
         ("check", true),
         ("no_locked_files", true),

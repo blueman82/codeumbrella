@@ -237,6 +237,7 @@ fn a_repair_with_a_lesson_entry_line_goes_to_the_learner() {
         "look_for_lesson bad",
         "correct_lesson good",
         "write_pr good",
+        "size_check good",
         "ste_check good",
         "check good",
     ];
