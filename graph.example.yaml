@@ -769,16 +769,16 @@ steps:
             say "size_check: no base, each file counts as changed."
             all=1
           fi
-          # count <path> <mode> <object> <limit text> <byte limit> [<line limit>]
+          # count <path> <mode> <object> <byte limit> [<line limit>]
           count() {
             case $2 in 100644 | 100755) ;; *) say "$1: not a plain file, not checked."; return 0 ;; esac
             bytes=$(g -C "$w" cat-file -s "$3")
-            lines=$(( $(g -C "$w" cat-file blob "$3" | wc -l) ))
-            last=$(( $(g -C "$w" cat-file blob "$3" | tail -c 1 | wc -l) ))
-            # A last line with no line end counts too.
-            [ "$bytes" -eq 0 ] || [ "$last" -eq 1 ] || lines=$((lines + 1))
-            text="$1: $lines lines, $bytes bytes. Limit: $4."
-            if [ "$bytes" -le "$5" ] && [ "$lines" -le "${6:-$lines}" ]; then
+            # The awk count includes a last line with no line end.
+            lines=$(g -C "$w" cat-file blob "$3" | awk 'END { print NR }')
+            limit="$4 bytes"
+            [ -z "${5:-}" ] || limit="$5 lines, $limit"
+            text="$1: $lines lines, $bytes bytes. Limit: $limit."
+            if [ "$bytes" -le "$4" ] && [ "$lines" -le "${5:-$lines}" ]; then
               say "$text"
             elif [ "$all" -eq 1 ] || grep -Fxq -e "$1" "$d/list"; then
               say "$text Above the limit."
@@ -794,7 +794,7 @@ steps:
             say "AGENTS.md: no file."
           else
             set -- $e
-            count AGENTS.md "$1" "$3" "230 lines, 22528 bytes" 22528 230
+            count AGENTS.md "$1" "$3" 22528 230
           fi
           folder=$(entry docs)
           case $folder in "040000 tree "*) folder=$(entry docs/rules) ;; esac
@@ -810,7 +810,7 @@ steps:
                 tab=$(printf '\t')
                 while IFS= read -r l <&3; do
                   set -- ${l%%"$tab"*}
-                  count "${l#*"$tab"}" "$1" "$3" "40960 bytes" 40960
+                  count "${l#*"$tab"}" "$1" "$3" 40960
                 done 3< "$d/entries"
               fi
               ;;
