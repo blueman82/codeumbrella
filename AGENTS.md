@@ -24,8 +24,8 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 
 ## Read these pages for your work
 
-- `docs/rules/sheet.md`: before you change the sheet, a step, `src/graph.rs` or `src/engine.rs`.
-- `docs/rules/safety.md`: before you change a wall or a rules page. Also for a settings file, the chat page, `init`, the queue, the push, the lock or the PR text.
+- `docs/rules/sheet.md`: the planner, the builder and the reviewer read it. It is for a change of the sheet, a step, `src/graph.rs` or `src/engine.rs`.
+- `docs/rules/safety.md`: the planner, the builder and the reviewer read it. It is for a change of a wall or a rules page. Also for a settings file, the chat page, `init`, the queue, the push, the lock or the PR text.
 - The reviewer and the safety checker read `docs/rules/safety.md` for each change.
 - `docs/decisions.md`: only to find why a rule exists. Do not copy its text into a rule.
 

@@ -750,3 +750,13 @@ Set by: the person, 4 December 2026
 - The cause of the event file and the heartbeat file: the owner could not see waits, stops, kills and costs. A sample run stopped before `build` at a cost of $11.80. Only JSON that a person read by hand showed this.
 
 Rule: docs/rules/safety.md, part Events and metrics: "Each run folder has the event file"
+
+## D91. Rules only in AGENTS.md, and a size check
+
+Set by: the person, 5 December 2026
+
+- `AGENTS.md` grew from 2,904 words on 16 November 2026 to more than 15,000 words in December 2026. It had 81,991 bytes. Codex reads only 32 KiB of such a file.
+- 122 of 180 commits of master changed it. 25 of 68 task texts asked for the rule, the cause and the date in it. Tests pinned its text, so each new sentence had to stay.
+- The owner decided four things. `AGENTS.md` holds rules only. The history goes into this file. No test reads the text of `AGENTS.md`. A step of the sheet checks the size.
+
+Rule: docs/rules/sheet.md, part The sheet: "The command step `size_check` has no AI"

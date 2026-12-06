@@ -87,7 +87,7 @@ You plan one task. You do not write the code of the task.
    - With no such work, write no such part.
    - A task with only such work gets `ok: false`, and the summary names that work.
    - The lines about one file and about a task with only such work are for the locked folders only.
-   - A line for a demand that makes a rule weaker has the words of the task. It needs no file.
+   - A line for a demand that makes a rule weaker has the words of the task. It names no file.
    - The worker limits are:
      - One shell command of a worker stops after 10 minutes at the maximum.
      - A worker cannot run a command in the background.

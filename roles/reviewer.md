@@ -70,7 +70,7 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Commit messages with such a problem get a note in the summary too. They do not give `ok: false`.
    - A problem in the part `## For the person` gives a note in the summary, not `ok: false`.
 14. A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks. Each bad check gives `ok: false` with its file and its line.
-   - First check: a date, a run id, a PR number or the words "the person decided" in a changed line give a bad result. A date that is the limit of a rule is good.
+   - First check: a changed line with a date, a run id, a PR number or "the person decided" is bad. A date that is the limit of a rule is good.
    - Second check: a new rule with a cause needs a mark such as `(D12)` and an entry in `docs/decisions.md`. With no mark or no entry, the result is bad.
    - The second check also reads a changed rule line with a mark. If the entry of that mark keeps the quote from before the change, the result is bad.
    - Third check: a change of a step of the sheet with no change of `docs/rules/sheet.md` gives a bad result.
