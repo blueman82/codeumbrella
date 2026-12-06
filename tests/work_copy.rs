@@ -139,7 +139,7 @@ fn a_claude_worker_starts_in_the_work_folder_and_the_project_stays_as_it_was() {
     tool(&tools, "claude", &claude(&tools));
     let branch = git(&dir, &["branch", "--show-current"]);
     let head = git(&dir, &["rev-parse", "HEAD"]);
-    let run = cu(&dir, &tools, &["run", "a task"]);
+    let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
     let id = id(&run);
     let work = dir.join(".codeumbrella/runs").join(&id).join("work");
@@ -160,7 +160,7 @@ fn a_claude_worker_starts_in_the_work_folder_and_the_project_stays_as_it_was() {
 fn a_claude_worker_gets_full_paths_for_the_papers_and_the_project() {
     let (dir, tools) = project();
     tool(&tools, "claude", &claude(&tools));
-    let run = cu(&dir, &tools, &["run", "a task"]);
+    let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     let args = fs::read_to_string(tools.join("args.txt")).unwrap();
     let papers = format!("{}/.codeumbrella/runs/{id}/papers", dir.display());
@@ -182,7 +182,11 @@ fn a_claude_worker_gets_full_paths_for_the_papers_and_the_project() {
 fn a_codex_worker_starts_in_the_work_folder_with_the_full_project_path_in_its_settings() {
     let (dir, tools) = project();
     tool(&tools, "codex", &codex(&tools));
-    let run = cu(&dir, &tools, &["--tool", "codex", "run", "a task"]);
+    let run = cu(
+        &dir,
+        &tools,
+        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+    );
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
     let id = id(&run);
     let work = dir.join(".codeumbrella/runs").join(&id).join("work");
@@ -214,7 +218,11 @@ fn a_codex_worker_does_not_start_in_a_project_path_with_a_bad_character() {
             "codex",
             &format!("touch \"{}/started\"", tools.display()),
         );
-        let run = cu(&dir, &tools, &["--tool", "codex", "run", "a task"]);
+        let run = cu(
+            &dir,
+            &tools,
+            &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
+        );
         assert!(
             out(&run).contains("Status:   Stopped"),
             "{bad:?}: {}",

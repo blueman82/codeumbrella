@@ -521,7 +521,7 @@ fn lessons_run(gh: &str) -> (PathBuf, String) {
     fs::write(dir.join("bin/lessons.md"), LESSONS).unwrap();
     let sheet = dir.join(".codeumbrella/graph.yaml");
     fs::write(sheet, lessons_sheet()).unwrap();
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(all(&run).contains("Status:   Waiting"), "{}", all(&run));
     let id = id(&run);
     (dir, id)

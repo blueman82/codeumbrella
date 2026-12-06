@@ -690,7 +690,7 @@ fn full_run(gh: &str) -> String {
     let sheet = sheet.replace("SAVE", &commands("save_lessons"));
     let sheet = sheet.replace("TIDY", &commands("tidy_lessons"));
     put(&dir, ".codeumbrella/graph.yaml", &sheet);
-    let run = cu(&dir, &["run", "a task"]);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let printed = all(&run);
     assert!(printed.contains("Status:   Waiting"), "{printed}");
     let line = printed.lines().find(|l| l.starts_with("Run:      "));
