@@ -24,7 +24,7 @@ The layout tool and the linter of the project check layout and names, so this pa
 - Use an arrow function for a callback in a method. Write object methods in the short method syntax, not as arrows.
 - Put an object literal in parentheses when an arrow function gives it back: `() => ({ a: 1 })`.
 - Give `sort` a compare function for numbers. Sort a copy or use `toSorted`, because `sort` changes the array.
-- Think of spread and `Object.assign` as shallow copies. Use `structuredClone` when nested data must not be shared.
+- Think of spread and `Object.assign` as shallow copies. Use `structuredClone` when two copies must not share nested data.
 - Loop with `for...of` or `Object.keys`. Use `for...in` only on plain dictionary objects, with `hasOwnProperty`.
 - Write array literals, not `new Array(n)`. Do not use `new` with `Number`, `String` or `Boolean`.
 - Declare each `variable` before the first assignment. Strict mode, in modules and classes, turns a typo into a `ReferenceError`.
