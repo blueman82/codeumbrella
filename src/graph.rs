@@ -77,6 +77,10 @@ pub struct Step {
 pub struct Inspector {
     /// The role of the worker. Its rules page is `roles/<role>.md`.
     pub role: String,
+    /// The model of the tool. Without it, the tool uses its default.
+    pub model: Option<String>,
+    /// How much the AI thinks. Without it, the tool uses its default.
+    pub effort: Option<String>,
     /// How many times the inspector can start one run again.
     pub max_starts: u32,
     /// The cost of a run in dollars at which the inspector starts nothing.
@@ -130,7 +134,8 @@ impl Graph {
     /// with a name of a step that does not exist or has no `max_tries`.
     /// An `inspector` line gives an error for a role that is a path. It
     /// gives one for a role with no rules page. It also gives one for a
-    /// name in `no_start` that is not a step.
+    /// name in `no_start` that is not a step, and for a bad `model` or
+    /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
         if let Some(line) = &self.inspector {
@@ -142,6 +147,13 @@ impl Graph {
             for name in &line.no_start {
                 self.step(name).context("the inspector line: no_start")?;
             }
+            ensure!(
+                [&line.model, &line.effort]
+                    .into_iter()
+                    .flatten()
+                    .all(|v| is_word(v)),
+                "the inspector line: a bad model or effort line"
+            );
         }
         ensure!(
             !self.ste.iter().any(String::is_empty),
@@ -167,9 +179,7 @@ impl Graph {
                 _ => {}
             }
             let own = [&step.model, &step.effort];
-            let safe = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
-            let good = |v: &String| !v.is_empty() && !v.starts_with('-') && v.chars().all(safe);
-            let fine = own.into_iter().flatten().all(good);
+            let fine = own.into_iter().flatten().all(|v| is_word(v));
             let set = step.tool.is_some() || own.iter().any(|o| o.is_some());
             let wrong = set && step.kind != Kind::Worker;
             ensure!(
@@ -239,6 +249,16 @@ impl Graph {
             .get(name)
             .with_context(|| format!("there is no step with the name {name}"))
     }
+}
+
+/// Tells if a `model` or `effort` value is safe to give to a tool.
+///
+/// A good value is not empty and does not start with `-`, so the tool
+/// cannot read it as a flag. Each character is an ASCII letter, a digit,
+/// `.`, `-` or `_`.
+fn is_word(value: &str) -> bool {
+    let safe = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+    !value.is_empty() && !value.starts_with('-') && value.chars().all(safe)
 }
 
 /// Tells if a name of a paper or a role is a path, not one folder or file name.

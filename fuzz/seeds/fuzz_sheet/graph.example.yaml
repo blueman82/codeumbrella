@@ -67,6 +67,8 @@
 # stopped run waits for you, as before. The lines of `inspector`:
 #
 #   role         The role of that worker. It must have a rules page.
+#   model        The model of the inspector. The tool has a default.
+#   effort       How much the inspector thinks. The tool has a default.
 #   max_starts   How many times the inspector can start one run again. Your
 #                yes to a question sets the count to 0.
 #   max_dollars  At this cost of the run or above, the inspector starts
@@ -99,7 +101,7 @@
 #     next: check
 
 # The inspector of the stops. Remove this line, and a stopped run waits for you.
-inspector: {role: inspector, max_starts: 3, max_dollars: 200, no_start: [no_locked_files]}
+inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files]}
 
 # The name of the first step.
 start: copy
