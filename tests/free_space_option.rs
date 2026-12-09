@@ -115,9 +115,7 @@ fn each_test_that_starts_run_gives_min_free_gb_0_first() {
             continue;
         }
         let text = packed(&path);
-        // A file with no `BUILT` cannot start the built command. Its
-        // `"run"` is data, such as `"name": "run"` in `dashboards.rs`.
-        if !text.contains(BUILT) || helper_gives_off(&text) {
+        if helper_gives_off(&text) {
             continue;
         }
         for list in run_lists(&text) {
