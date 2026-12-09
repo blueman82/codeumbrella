@@ -1878,7 +1878,7 @@ fn the_template_value_run_changes_only_its_query() {
         "ORDER BY started DESC",
     );
     let want = serde_json::json!({
-        "name": "run",
+        "name": String::from("run"),
         "label": "Run",
         "type": "query",
         "datasource": {
