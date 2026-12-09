@@ -84,15 +84,13 @@ fn packed(path: &Path) -> String {
 }
 
 /// Each list of words in `text` with the word `run` in it. A list goes
-/// from the last `[` before `run` to the end of `run`. A list item comes
-/// after `[` or `,`, so a JSON value such as `"name":"run",` is no item.
+/// from the last `[` before `run` to the end of `run`.
 fn run_lists(text: &str) -> Vec<String> {
     let mut lists = Vec::new();
     for (at, _) in text.match_indices(RUN) {
         let end = at + RUN.len();
-        let before = text[..at].chars().next_back();
         let after = text[end..].chars().next();
-        if !matches!(before, Some('[' | ',')) || !matches!(after, Some(',' | ']')) {
+        if !matches!(after, Some(',' | ']')) {
             continue;
         }
         let start = text[..at].rfind('[').unwrap_or(0);
@@ -117,7 +115,9 @@ fn each_test_that_starts_run_gives_min_free_gb_0_first() {
             continue;
         }
         let text = packed(&path);
-        if helper_gives_off(&text) {
+        // A file with no `BUILT` cannot start the built command. Its
+        // `"run"` is data, such as `"name": "run"` in `dashboards.rs`.
+        if !text.contains(BUILT) || helper_gives_off(&text) {
             continue;
         }
         for list in run_lists(&text) {
