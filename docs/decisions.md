@@ -809,7 +809,21 @@ Set by: a test, 9 December 2026
 
 Rule: docs/rules/safety.md, part The checkers: "Each `roles/*.claude.json` has an `env` block"
 
-## D96. Expert views of the attacker
+## D96. The user checker ends its server in the same shell command
+
+Set by: a test, 9 December 2026
+
+- The cause: rule 8 of `roles/user.md` told the worker to end its server with `kill` in a second shell command.
+- The sandbox of a Claude worker refused that `kill` with `operation not permitted`. It refused 5 of 10 such commands of the role `user`.
+- A server from `&` stayed on after its shell command. One such server stayed for 3 days on `127.0.0.1:9477`.
+- That address is the network address of the metrics exporter.
+- A live test used Claude Code 2.1.340. A server with `P=$!` and the two `trap` lines ended with its shell command. It also ended at a time limit.
+- In the live test, a `kill` in the next shell command gave `operation not permitted`.
+- No test showed the sandbox of a Codex worker.
+
+Rule: docs/rules/safety.md, part The checkers: "It ends each command that it starts with `kill`, in the shell command that started it"
+
+## D97. Expert views of the attacker
 
 Set by: the person, 9 December 2026
 
