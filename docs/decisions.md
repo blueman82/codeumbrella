@@ -808,3 +808,15 @@ Set by: a test, 9 December 2026
 - `BASH_DEFAULT_TIMEOUT_MS` is not set. A command with no time value stops after 2 minutes, as before.
 
 Rule: docs/rules/safety.md, part The checkers: "Each `roles/*.claude.json` has an `env` block"
+
+## D96. Expert views of the attacker
+
+Set by: the person, 9 December 2026
+
+- The cause: the attacker and the 5 checkers gave a good result for a change of the rules pages. Then a review by hand found faults in the plan.
+- Two sentences of one rule disagreed. One sentence gave a worker limit that the settings files do not show.
+- The checkers compare the change with the spec. Only the attacker examines if the spec is correct.
+- So the attacker also looks at the plan as experts of its fields do. It also checks two sentences of one page, and each fact of the spec.
+- Then a fault of the spec costs one correction of the plan, not a new plan and a full build.
+
+Rule: AGENTS.md, part Words: "| Attacker | The role `attacker`."
