@@ -1003,17 +1003,39 @@ fn stop(dir: &Path, out: &mut Out) -> Result<()> {
     show(&run, 0, out)
 }
 
-/// Returns `text` with one space for each character that can change what
-/// the terminal shows.
+/// Returns `text` with no terminal codes and one space for each other
+/// character that can change what the terminal shows.
 ///
-/// These are the control characters and the characters that change the
-/// direction or the line of the text. The count of characters stays.
+/// It removes CSI codes (ESC `[` or U+009B), OSC codes (ESC `]` or U+009D)
+/// and string codes (ESC `P`, `X`, `^`, `_` or U+0090, U+0098, U+009E,
+/// U+009F). It also removes ESC with middle characters and a last character,
+/// and each other ESC with its next character. A code with no end goes away
+/// up to the end of the text. Each other control character and each
+/// character that changes the direction or the line becomes one space.
 fn hide(text: &str) -> String {
-    let hidden = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{061C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-    };
-    text.replace(hidden, " ")
+    // A code ends at its last character, and that is never ESC. So `last` needs no reset.
+    let (mut out, mut chars, mut last) = (String::new(), text.chars().peekable(), ' ');
+    while let Some(c) = chars.next() {
+        // A second ESC is not part of the code. It starts a new code.
+        let next = chars.next_if(|&n| c == '\u{1b}' && n != '\u{1b}');
+        let csi = c == '\u{9b}' || next == Some('[');
+        let osc = c == '\u{9d}' || next == Some(']');
+        let sos =
+            next.is_some_and(|n| "PX^_".contains(n)) || "\u{90}\u{98}\u{9e}\u{9f}".contains(c);
+        if csi || matches!(next, Some(' '..='/')) {
+            let (mid, end) = if csi { ('?', '@') } else { ('/', '0') };
+            while chars.next_if(|&n| (' '..=mid).contains(&n)).is_some() {}
+            chars.next_if(|&n| (end..='~').contains(&n));
+        } else if osc || sos {
+            // The code ends at ESC `\`, at U+009C, or for OSC also at BEL.
+            let mut end = |n| (std::mem::replace(&mut last, n), n) == ('\u{1b}', '\\');
+            chars.find(|&n| end(n) || n == '\u{9c}' || (osc && n == '\u{7}'));
+        } else if c != '\u{1b}' {
+            let bidi = matches!(c, '\u{61C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+            out.push(if c.is_control() || bidi { ' ' } else { c });
+        }
+    }
+    out
 }
 
 /// Prints the status text of a run. `others` is the count of the other
@@ -1022,13 +1044,17 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     // The screen gets a short note. The full text is in the log.
     // The start of a question note stays whole, so the PR link stays in the text.
     let head = run.head();
-    let cut = |text: &str, limit: usize| text.chars().take(limit).collect::<String>();
-    let note = match run.state.note.strip_prefix(&head) {
-        Some(rest) => head.clone() + &cut(rest, NOTE_CHARS),
-        None => cut(&run.state.note, NOTE_CHARS),
-    };
-    let note = hide(&note);
     let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
+    let cut = |text: &str| hide(text).chars().take(NOTE_CHARS).collect::<String>();
+    let note = match run.state.note.strip_prefix(&head) {
+        Some(rest) => {
+            // The run id comes from the folder name, so it stays as it is.
+            let task = head.strip_suffix(&format!(" ({id}): ")).unwrap_or_default();
+            let id_part = head.get(task.len()..).unwrap_or_default();
+            format!("{}{id_part}{}", hide(task), cut(rest))
+        }
+        None => cut(&run.state.note),
+    };
     // One fact on each line. Each value starts at character 11.
     let line = |out: &mut Out, name: &str, value: &str| {
         out.line(&format!("{:<10}{value}", format!("{name}:")))
@@ -1036,11 +1062,10 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     let (state, total) = (&run.state, &run.state.total);
     line(out, "Run", &id)?;
     line(out, "Status", &format!("{:?}", state.status))?;
-    if !note.is_empty() {
-        line(out, "Note", &note)?;
-    }
-    if !state.inspector.is_empty() {
-        line(out, "Cause", &cut(&hide(&state.inspector), NOTE_CHARS))?;
+    for (name, value) in [("Note", &note), ("Cause", &cut(&run.state.inspector))] {
+        if !value.is_empty() {
+            line(out, name, value)?;
+        }
     }
     if state.status == Status::Running {
         line(out, "Step", state.at.as_deref().unwrap_or_default())?;
