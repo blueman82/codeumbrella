@@ -161,7 +161,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The user checker makes a scratch folder with `mktemp`. It clones the run branch there with `git clone`, and builds it.
 - It runs each example of the part `Examples for a user` of `spec.md`. It sets `HOME` to a folder in the scratch folder for each command of the software.
 - It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
-- It ends each command that it starts with `kill`, and looks with `kill -0`. The sandbox blocks `ps`, `pgrep` and `pkill`.
+- It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot, because the sandbox of a Claude worker refuses `kill` and `kill -0` there. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
 - The planner writes the examples, with the names `E1`, `E2` and so on. A task with no command for a user gets `No example:` and a cause.
