@@ -116,7 +116,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. (D26)
 - The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
-- `status` prints one space for each control character in the line of the inspector. Thus that line cannot change the text that the terminal of the person shows. The notebook and `inspector.jsonl` keep the line as the inspector gave it. (D27)
+- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. Thus these lines cannot change the text that the terminal of the person shows. The notebook and `inspector.jsonl` keep the text as the worker gave it. (D94)
 
 ## Planning and the attacker
 

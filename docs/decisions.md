@@ -781,3 +781,17 @@ Set by: the person, 4 December 2026
 - The factory found a run only from the current folder. So the metrics exporter could not find each project.
 
 Rule: docs/rules/safety.md, part Events and metrics: "`run`, `run --next`, `init` and `init --update` add the full path"
+
+## D94. Terminal codes in the lines Note and Cause
+
+Set by: the person, 9 December 2026
+
+- This entry replaces the rule of D27.
+- `status` removes each terminal code from the lines `Note:` and `Cause:`. A code goes away in full, so no part of it gets to the terminal.
+- The codes are CSI codes, OSC codes and string codes. A CSI code starts with ESC `[` or U+009B. An OSC code starts with ESC `]` or U+009D.
+- A string code starts with ESC and `P`, `X`, `^` or `_`. It can also start with U+0090, U+0098, U+009E or U+009F.
+- `status` also removes ESC with its middle characters and its last character, and each other ESC with its next character. A code with no end goes away up to the end of the text.
+- Each other control character and each bidi character shows as one space.
+- The cause: the `security` checker gave a note that the line `Note:` printed with no filter.
+
+Rule: docs/rules/safety.md, part The inspector: "`status` removes each terminal code from the lines `Note:` and `Cause:`"
