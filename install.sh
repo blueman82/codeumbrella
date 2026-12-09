@@ -4,10 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# The store with the built command of each commit of `master`. The store is
-# optional: with no file there, this script builds the command on this computer.
-store="${CODEUMBRELLA_STORE:-https://dl.cloudsmith.io/public/tester-mjrq/tester}"
-name=codeumbrella-aarch64-apple-darwin
+# The GitHub project. Its release of the version in `Cargo.toml` has the
+# built command. With no file of that release for the commit of this folder,
+# this script builds the command on this computer.
+store="${CODEUMBRELLA_STORE:-https://github.com/blueman82/codeumbrella}"
 
 # need <tool> <what it is> <how to install it>
 not_found=0
@@ -35,23 +35,39 @@ command -v claude >/dev/null || command -v codex >/dev/null || {
 stop_if_not_found
 echo "Tools: git, gh and an AI tool found."
 
-# Gets the built command of the commit of this folder. A bad result means
-# "build on this computer", for each cause. `set -e` is off in this function,
-# so it checks the result of each command that can stop the install.
+# Gets the built command of the release of the version in `Cargo.toml`, only
+# if that release is from the commit of this folder. A bad result means
+# "build on this computer", for each cause. The result 2 means "stop the
+# install". `set -e` is off in this function, so it checks the result of each
+# command that can stop the install.
 download() {
   [ "$(uname -sm)" = "Darwin arm64" ] || { echo "the built command is only for a Mac with Apple hardware"; return 1; }
   git diff --quiet HEAD 2>/dev/null || { echo "this folder has changes of its own, or it is not a git copy"; return 1; }
-  local commit file tmp bin side
+  local version commit ref tags tag file tmp bin side
+  version="$(sed -n '/^version = "/{s/^version = "\(.*\)"$/\1/p;q;}' Cargo.toml 2>/dev/null)"
+  # The version goes into an address and a ref name.
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+    { echo "Cargo.toml of this folder has no version of three numbers"; return 1; }
   commit="$(git rev-parse HEAD)" ||
     { echo "git cannot read the commit of this folder"; return 1; }
-  file="codeumbrella-$commit-aarch64-apple-darwin.tar.gz"
+  # `gh release create --target` puts the tag on the commit of the release.
+  # The project is public, so git needs no login. It must ask for nothing.
+  ref="refs/tags/v$version"
+  tags="$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" \
+    git ls-remote "$store" "$ref" "$ref^{}" 2>/dev/null)" ||
+    { echo "git cannot read the tags of $store"; return 1; }
+  # An annotated tag has a second line, with `^{}`, for its commit.
+  tag="$(printf '%s\n' "$tags" | awk -v t="$ref" '$2 == t "^{}" { print $1; exit }')"
+  [ -n "$tag" ] || tag="$(printf '%s\n' "$tags" | awk -v t="$ref" '$2 == t { print $1; exit }')"
+  [ -n "$tag" ] || { echo "the GitHub project has no release v$version"; return 1; }
+  [ "$tag" = "$commit" ] || { echo "the release v$version is from a different commit"; return 1; }
+  file="codeumbrella-$version-aarch64-apple-darwin.tar.gz"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/codeumbrella.XXXXXX")" ||
     { echo "mktemp cannot make a temporary folder"; return 1; }
-  curl -fsSL -o "$tmp/$file" "$store/raw/names/$name/versions/$commit/$file" 2>/dev/null &&
-    curl -fsSL -o "$tmp/$file.sha256" "$store/raw/names/$name-sha256/versions/$commit/$file.sha256" 2>/dev/null ||
-    { echo "the store has no file for this commit"; return 1; }
-  (cd "$tmp" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1) ||
-    { echo "the checksum of the downloaded file does not agree. The script does not use that file"; return 1; }
+  curl -fsSL -o "$tmp/$file" "$store/releases/download/v$version/$file" 2>/dev/null &&
+    curl -fsSL -o "$tmp/$file.sha256" "$store/releases/download/v$version/$file.sha256" 2>/dev/null ||
+    { echo "the release v$version has no file of the built command"; return 1; }
+  (cd "$tmp" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1) || return 2
   tar -xzf "$tmp/$file" -C "$tmp" && "$tmp/codeumbrella" --version >/dev/null 2>&1 ||
     { echo "the downloaded command does not run on this computer"; return 1; }
   # A copy that stops in the middle must not damage the command. So the copy
@@ -63,8 +79,14 @@ download() {
     { rm -f "$side"; echo "cannot put the command into $bin"; return 1; }
 }
 
-if cause="$(download)"; then
+cause="$(download)" && result=0 || result=$?
+if [ "$result" -eq 0 ]; then
   echo "Download of the built command for this commit: found. Checksum: OK."
+elif [ "$result" -eq 2 ]; then
+  # A bad checksum can mean a changed file. So the script builds nothing.
+  echo "Stop: the checksum of the downloaded file does not agree."
+  echo "Nothing was installed."
+  exit 1
 else
   echo "No download of the built command: $cause."
   echo "The script builds the command on this computer."
