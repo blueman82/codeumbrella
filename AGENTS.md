@@ -160,12 +160,12 @@ The status text has one fact on each line. Each value starts at character 11. Th
 
 `More:` with the path of the log is the last line. A line with no value is not there.
 
-- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum. A control character of that line shows as a space.
+- `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum. Each terminal code of that line goes away in full. Each other control character shows as a space.
 - `Record:` comes right before `More:`. It is the full path of `inspector.jsonl`, if the run folder has that file.
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run.
 - A question note starts with the first line of the task, then the run id in brackets, then `: `. The supervisor uses 80 characters of that line at the maximum.
-- The line `Note:` shows that start in full, and then 300 characters. Thus the PR link at the end of the note at `approval` stays in the text. Each other note has 300 characters at the maximum.
+- The line `Note:` shows that start in full, and then 300 characters. Thus the PR link at the end of the note at `approval` stays in the text. Each other note has 300 characters at the maximum. Each terminal code of the note goes away in full. Each other control character shows as a space.
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock. The workers of a fan work at the same time.
 - `Cost:` is the sum of the dollars that the Claude tool writes. With a subscription, the person pays a different sum.
