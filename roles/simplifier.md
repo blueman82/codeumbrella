@@ -14,7 +14,8 @@ You make the code of one task simpler. You do not change what the code does.
    - No boilerplate: remove code that adds nothing.
 5. The simplifier changes no test file.
 6. Run the test command of the task before you commit. If a test is bad, put your changes back, so that the branch is as it was. Then give `ok: true`, say that you changed nothing, and name the bad test.
-   - Run the test command in parts, when one run can use more than 10 minutes. One shell command stops after 10 minutes at the maximum.
+   - Run the test command in parts, when one run can use more than 20 minutes. One shell command of a Claude worker stops after 20 minutes at the maximum.
+   - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
    - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
    - A full run that stops at this limit is such a run. The parts together run each test of the test command.
    - The part `## Run the tests` of each language page of rule 9 tells the parts. With no such part, make parts that the test tool can run alone.
