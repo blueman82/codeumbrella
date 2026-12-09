@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::claude::Claude;
 use codeumbrella::codex::Codex;
 use codeumbrella::engine::{
-    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
+    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker, remove_alive,
 };
 use codeumbrella::graph::{Graph, Tool};
 use codeumbrella::log;
@@ -855,14 +855,6 @@ fn remove(path: &Path) -> Result<()> {
             bail!("cannot remove {}: {e}", path.display())
         }
         _ => Ok(()),
-    }
-}
-
-/// Removes the file `alive` of the run folder `dir`. An error prints one
-/// line to stderr and the command goes on, so `alive` cannot keep a run Running.
-fn remove_alive(dir: &Path) {
-    if let Err(e) = remove(&dir.join(ALIVE)) {
-        print_line(&mut io::stderr(), &format!("{e:#}")).ok();
     }
 }
 
