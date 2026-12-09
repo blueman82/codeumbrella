@@ -822,3 +822,26 @@ Set by: a test, 9 December 2026
 - No test showed the sandbox of a Codex worker.
 
 Rule: docs/rules/safety.md, part The checkers: "It ends each command that it starts with `kill`, in the shell command that started it"
+
+## D97. Expert views of the attacker
+
+Set by: the person, 9 December 2026
+
+- The cause: the attacker and the 5 checkers gave a good result for a change of the rules pages. Then a review by hand found faults in the plan.
+- Two sentences of one rule disagreed. One sentence gave a worker limit that the settings files do not show.
+- The checkers compare the change with the spec. Only the attacker examines if the spec is correct.
+- So the attacker also looks at the plan as experts of its fields do. It also checks two sentences of one page, and each fact of the spec.
+- Then a fault of the spec costs one correction of the plan, not a new plan and a full build.
+
+Rule: AGENTS.md, part Words: "| Attacker | The role `attacker`."
+
+## D98. The model and the effort of the inspector
+
+Set by: the person, 9 December 2026
+
+- The person decided this on 9 December 2026.
+- The cause: the inspector always started with the default `model` and `effort` of the tool. So it used the largest model for each stop.
+- The line `inspector` gets `model` and `effort`, as a worker step. The default sheet sets `sonnet` and `medium`.
+- The inspector reads a small number of files and gives a short summary. So a usual model is sufficient for it.
+
+Rule: docs/rules/sheet.md, part with the line `inspector`: "`model` and `effort` are optional"
