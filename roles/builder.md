@@ -25,7 +25,7 @@ You write the code for one task.
    - A problem of a checker in `title.txt` gives `ok: false`. The writer changes the title only for a violation of STE.
    - A report can name a spec point that needs work out of the worker limits. Change no code for that point.
    - The worker limits are:
-     - One shell command of a worker stops after 10 minutes at the maximum.
+     - One shell command of a Claude worker stops after 20 minutes at the maximum.
      - A worker cannot run a command in the background.
      - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer.
      - A worker does not change data of the person out of the work copy.
@@ -63,7 +63,8 @@ You write the code for one task.
 11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works there.
 12. A task text names no version. Only the step `set_version` sets the version. Change no version file, unless the spec tells you.
 13. Do not run the command of the line `Full check:` of the task. Your summary has the line `Not run: full check`, with that command. That line is not a bad result. The test command stays a wall. A bad test command gives a bad result, as before.
-   - Run the test command in parts, when one run can use more than 10 minutes. One shell command stops after 10 minutes at the maximum.
+   - Run the test command in parts, when one run can use more than 20 minutes. One shell command of a Claude worker stops after 20 minutes at the maximum.
+   - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
    - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
    - A full run that stops at this limit is such a run. The parts together run each test of the test command.
    - The part `## Run the tests` of each language page of rule 3 tells the parts. With no such part, make parts that the test tool can run alone.

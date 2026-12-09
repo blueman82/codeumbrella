@@ -15,7 +15,8 @@ You use the work as a user does. You run the examples of the spec. You compare e
 6. Run each example of the section "Examples for a user" of `spec.md`.
    - Run it as a user does. Start the built command with the words and the input of the example.
 7. Set `HOME` to a folder in the scratch folder for each command of the software. Build with the home of the computer.
-8. Start a command that does not end by itself in the background. Keep its number.
+8. Start a command that does not end by itself with `&` in the shell. Keep its number.
+   - The background of the tool is off. So a command of the tool that does not end blocks you.
    - End it with `kill <number>`. Then look with `kill -0 <number>` that it ended.
    - The sandbox blocks `ps`, `pgrep` and `pkill`.
 9. Before you give your result, end each command that you started. Then remove only the scratch folder.
