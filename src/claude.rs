@@ -16,6 +16,9 @@ pub(crate) const INIT: &str = "Run `codeumbrella init --update`.";
 /// The error for a reply with no `structured_output`.
 const NO_FORMAT: &str = "claude gave no result in the correct format";
 
+/// The fix for a bad project path.
+const RENAME: &str = "Rename the folder or move the project.";
+
 /// Starts Claude workers.
 #[derive(Debug)]
 pub struct Claude {
@@ -72,8 +75,9 @@ impl Claude {
         let settings = fs::read_to_string(&path)
             .with_context(|| format!("cannot read the settings {}. {INIT}", path.display()))?;
         let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
+        let project = env::current_dir()?;
         let settings = settings
-            .replace("{project}", &env::current_dir()?.to_string_lossy())
+            .replace("{project}", settings_path(&project)?)
             .replace("{run}", &run);
         let (out, err) = files(job);
         let child = Command::new("claude")
@@ -115,6 +119,26 @@ impl Claude {
         );
         result
     }
+}
+
+/// Gives back the project path as text for the settings of a role.
+///
+/// # Errors
+/// Gives an error for a path that is not UTF-8 text. A path with a bad
+/// character also gives an error. The bad characters are `"`, `\`, `{`, `}`,
+/// `(`, `)`, `*`, `?`, `[`, `]` and each control character. No error has the
+/// path itself.
+pub fn settings_path(path: &Path) -> Result<&str> {
+    let Some(text) = path.to_str() else {
+        bail!("the project path is not UTF-8 text. {RENAME}");
+    };
+    // These characters can break the JSON text, get the run id, close a rule
+    // `Tool(...)` or make a rule apply to more files.
+    let bad = |c: char| c.is_control() || "\"\\{}()*?[]".contains(c);
+    if let Some(c) = text.chars().find(|c| bad(*c)) {
+        bail!("the project path has a bad character: {c:?}. {RENAME}");
+    }
+    Ok(text)
 }
 
 /// Reads the reply text of a Claude worker. The result is the last line with
