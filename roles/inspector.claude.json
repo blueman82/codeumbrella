@@ -1,4 +1,8 @@
 {
+  "env": {
+    "BASH_MAX_TIMEOUT_MS": "1200000",
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"
+  },
   "permissions": {
     "allow": [
       "Read(/{project}/**)"

@@ -795,3 +795,16 @@ Set by: the person, 9 December 2026
 - The cause: the `security` checker gave a note that the line `Note:` printed with no filter.
 
 Rule: docs/rules/safety.md, part The inspector: "`status` removes each terminal code from the lines `Note:` and `Cause:`"
+
+## D95. A shell command of 20 minutes, with no background
+
+Set by: a test, 9 December 2026
+
+- The cause: the Claude tool stopped a wait for one shell command after 10 minutes. Then it moved the command to the background.
+- The command ran on, and the worker gave a reply with no result of the command.
+- Tests by hand on a Mac used Claude Code 2.1.340. Each test ran one time.
+- With the two values in the `env` block, a command of 660 seconds ran and gave its result.
+- With `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` at `1`, the tool stopped a command at its limit. It gave "Command timed out" and the exit code 143.
+- `BASH_DEFAULT_TIMEOUT_MS` is not set. A command with no time value stops after 2 minutes, as before.
+
+Rule: docs/rules/safety.md, part The checkers: "Each `roles/*.claude.json` has an `env` block"
