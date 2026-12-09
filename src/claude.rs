@@ -132,8 +132,8 @@ pub fn settings_path(path: &Path) -> Result<&str> {
     let Some(text) = path.to_str() else {
         bail!("the project path is not UTF-8 text. {RENAME}");
     };
-    // These characters can break the JSON text, get the run id, close a rule
-    // `Tool(...)` or make a rule apply to more files.
+    // These characters can break the JSON text or get the run id. They can
+    // also close a rule `Tool(...)` or make a rule apply to more files.
     if let Some(c) = text
         .chars()
         .find(|&c| c.is_control() || "\"\\{}()*?[]".contains(c))
