@@ -7,7 +7,8 @@ You check the code of one task. You do not repair it.
 3. A test file that differs or is not there gives `ok: false`, with its name in the summary.
 4. Then run the tests. Write no file of the project and commit nothing. A step before the build copies the paper tests.
    - A commit message has no link to a chat transcript and no line `Claude-Session:`.
-   - Run the test command in parts, when one run can use more than 10 minutes. One shell command stops after 10 minutes at the maximum.
+   - Run the test command in parts, when one run can use more than 20 minutes. One shell command of a Claude worker stops after 20 minutes at the maximum.
+   - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
    - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
    - A full run that stops at this limit is such a run. The parts together run each test of the test command.
    - Read the part `## Run the tests` of each language page of the project, if it is there. The pages are in the folder `languages` of `../../../roles/`. With no such part, make parts that the test tool can run alone.

@@ -26,8 +26,8 @@ const FAN: [&str; 5] = [
 
 /// The sentences that each of the four rules pages has.
 const COMMON: [&str; 13] = [
-    "Run the test command in parts, when one run can use more than 10 minutes.",
-    "One shell command stops after 10 minutes at the maximum.",
+    "Run the test command in parts, when one run can use more than 20 minutes.",
+    "One shell command of a Claude worker stops after 20 minutes at the maximum.",
     "For each test command, set the longest time limit of the shell tool.",
     "With no set limit, the shell tool can stop a command much sooner.",
     "A full run that stops at this limit is such a run.",
@@ -171,7 +171,7 @@ fn the_rust_page_tells_the_parts_before_the_two_parts_of_the_standards() {
     assert!(run < write, "the part of the tests comes first");
     let part = &page[run..write];
     let words = [
-        "One run of `cargo test` can use more than 10 minutes.",
+        "One run of `cargo test` can use more than 20 minutes.",
         "`cargo test --test <name>`",
         "`cargo test --lib --bins`",
         "`cargo test --examples`",

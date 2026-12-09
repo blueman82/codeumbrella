@@ -8,7 +8,7 @@ The layout tool and the linter of the project check layout and names, so this pa
 
 ## Run the tests
 
-One run of `cargo test` can use more than 10 minutes. Then run these parts:
+One run of `cargo test` can use more than 20 minutes. Then run these parts:
 
 - For each test target, one part: `cargo test --test <name>`. For a file in `tests/`, the name has no `.rs`.
 - One part for the library and the commands: `cargo test --lib --bins`.
@@ -17,6 +17,8 @@ One run of `cargo test` can use more than 10 minutes. Then run these parts:
 - A project with no library has no `--lib` and no `--doc`.
 
 Add the other words of the test command, such as `--offline`, to each part.
+
+Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
 
 ## Write the code like this
 
