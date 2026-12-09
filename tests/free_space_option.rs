@@ -84,13 +84,15 @@ fn packed(path: &Path) -> String {
 }
 
 /// Each list of words in `text` with the word `run` in it. A list goes
-/// from the last `[` before `run` to the end of `run`.
+/// from the last `[` before `run` to the end of `run`. A list item comes
+/// after `[` or `,`, so a JSON value such as `"name":"run",` is no item.
 fn run_lists(text: &str) -> Vec<String> {
     let mut lists = Vec::new();
     for (at, _) in text.match_indices(RUN) {
         let end = at + RUN.len();
+        let before = text[..at].chars().next_back();
         let after = text[end..].chars().next();
-        if !matches!(after, Some(',' | ']')) {
+        if !matches!(before, Some('[' | ',')) || !matches!(after, Some(',' | ']')) {
             continue;
         }
         let start = text[..at].rfind('[').unwrap_or(0);

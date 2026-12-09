@@ -2,8 +2,9 @@
 """Read the run folders of all projects into SQLite, and serve `/metrics`.
 
 The exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and
-`events.jsonl` of each run. It writes the database and gives the metrics
-in the Prometheus text format. It writes no file in a project folder.
+`events.jsonl` of each run. It writes the work file `<db>.work`, and after
+each pass it puts a copy at the database path with one rename. It gives the
+metrics in the Prometheus text format. It writes no file in a project folder.
 
 Usage:
     metrics-exporter scan <folder>
@@ -17,6 +18,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import calendar
+import contextlib
 import errno
 import fcntl
 import hashlib
@@ -24,6 +26,7 @@ import http.server
 import json
 import math
 import os
+import pathlib
 import re
 import shutil
 import sqlite3
@@ -32,6 +35,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 
 PORT = 9477
 HOST = "127.0.0.1"
@@ -875,6 +879,90 @@ def open_db(path: str) -> sqlite3.Connection:
     return con
 
 
+def remove_file(path: str) -> None:
+    """Remove the file or the link `path`, if it is there.
+
+    Raises:
+        OSError: The path is a folder, or the removal failed.
+    """
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(path)
+
+
+@contextlib.contextmanager
+def copy_lock(db: str) -> Iterator[None]:
+    """Hold the exclusive lock `<db>.lock` with `flock`. Wait for it.
+
+    Two exporters can run at the same time, so the lock keeps their copies
+    apart. The lock file stays.
+    """
+    fd = os.open(db + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def start_work(db: str) -> sqlite3.Connection:
+    """Make the work file `<db>.work` from the database file. Open it.
+
+    The database file stays the one source of the data. With no database
+    file, the work file starts empty. The function does not change the
+    database file.
+
+    Raises:
+        OSError, sqlite3.Error: The copy or the open failed.
+    """
+    work = db + ".work"
+    os.makedirs(os.path.dirname(os.path.abspath(db)), exist_ok=True)
+    with copy_lock(db):
+        # A journal from before would roll back into the new work file.
+        remove_file(work)
+        remove_file(work + "-journal")
+        con = open_db(work)
+        if not os.path.exists(db):
+            return con
+        uri = pathlib.Path(db).resolve().as_uri() + "?mode=ro"
+        try:
+            with contextlib.closing(sqlite3.connect(uri, uri=True)) as src:
+                src.backup(con)
+            # A database of an earlier version can lack a table.
+            con.executescript(SCHEMA)
+            con.commit()
+        except sqlite3.Error:
+            con.close()
+            raise
+    return con
+
+
+def publish(con: sqlite3.Connection, db: str) -> bool:
+    """Put a complete copy of the work database at `db` with one rename.
+
+    Grafana reads `db` from a Docker container, and a file lock of the
+    computer does not stop that reader. So the exporter never writes into
+    `db`. It keeps the file of the pass before as `<db>.prev`, because a
+    reader can still have it. For an error, print one line and give False.
+    """
+    new, prev = db + ".new", db + ".prev"
+    try:
+        with copy_lock(db):
+            remove_file(new)
+            remove_file(new + "-journal")
+            os.close(os.open(new, os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                             0o600))
+            with contextlib.closing(sqlite3.connect(new)) as out:
+                con.backup(out)
+            remove_file(prev)
+            with contextlib.suppress(FileNotFoundError):
+                os.link(db, prev)
+            os.replace(new, db)
+    except (OSError, sqlite3.Error) as err:
+        print(f"metrics-exporter: copy into {db}: {err}", file=sys.stderr)
+        return False
+    return True
+
+
 def insert(con: sqlite3.Connection, table: str, rows: list[dict]) -> None:
     """Insert or replace rows in a table."""
     for row in rows:
@@ -1234,20 +1322,27 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--no-notify", action="store_true")
     parser.add_argument("--print-metrics", action="store_true")
     args = parser.parse_args(argv)
-    con = open_db(args.db)
+    try:
+        con = start_work(args.db)
+    except (OSError, sqlite3.Error) as err:
+        print(f"metrics-exporter: start from {args.db}: {err}",
+              file=sys.stderr)
+        return 1
     page = Page()
     text, last = try_pass(con, args, None)
+    copied = publish(con, args.db)
     if text is not None:
         page.set(text)
         if args.print_metrics:
             sys.stdout.write(text)
     if args.once:
         con.close()
-        return 0 if text is not None else 1
+        return 0 if text is not None and copied else 1
     serve(page, args.port)
     while True:
         time.sleep(TICK_SECONDS)
         text, last = try_pass(con, args, last)
+        publish(con, args.db)
         if text is not None:
             page.set(text)
 
