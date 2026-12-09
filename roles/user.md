@@ -17,7 +17,9 @@ You use the work as a user does. You run the examples of the spec. You compare e
 7. Set `HOME` to a folder in the scratch folder for each command of the software. Build with the home of the computer.
 8. Start a command that does not end by itself with `&` in the shell. Keep its number.
    - The background of the tool is off. So a command of the tool that does not end blocks you.
-   - End it with `kill <number>`. Then look with `kill -0 <number>` that it ended.
+   - Run the checks that use it in the same shell command that started it.
+   - End it in that shell command. Write `P=$!` after the `&`, then `trap 'kill $P 2>/dev/null' EXIT` and `trap 'exit 143' INT TERM`.
+   - A second shell command cannot end it. The sandbox of a Claude worker refuses `kill` and `kill -0` there with `operation not permitted`.
    - The sandbox blocks `ps`, `pgrep` and `pkill`.
 9. Before you give your result, end each command that you started. Then remove only the scratch folder.
    - Give `rm -r` the full path that `mktemp` printed. Do not remove `$TMPDIR` itself. Codex refuses `rm -rf`.
