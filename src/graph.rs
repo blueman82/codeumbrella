@@ -32,30 +32,24 @@ pub enum Tool {
 
 /// One step of the work.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, default)]
 pub struct Step {
     /// The role of the worker. Its rules page is `roles/<role>.md`.
     pub role: Option<String>,
     /// Who does the step.
-    #[serde(rename = "type", default)]
+    #[serde(rename = "type")]
     pub kind: Kind,
     /// The commands of a command step. Each command is a list of words.
-    #[serde(default)]
     pub run: Vec<Vec<String>>,
     /// The commands of a person step. If all are good, no question comes.
-    #[serde(default)]
     pub skip_if: Vec<Vec<String>>,
     /// The steps of a person step that get a try count of 0 after a yes.
-    #[serde(default)]
     pub reset_tries: Vec<String>,
     /// The steps of a fan step. They run at the same time.
-    #[serde(default)]
     pub fan: Vec<String>,
     /// The papers that the step reads.
-    #[serde(default)]
     pub reads: Vec<String>,
     /// The papers that the step writes.
-    #[serde(default)]
     pub writes: Vec<String>,
     /// The step after a good result. Without it, the run ends here.
     pub next: Option<String>,
@@ -77,6 +71,10 @@ pub struct Step {
 pub struct Inspector {
     /// The role of the worker. Its rules page is `roles/<role>.md`.
     pub role: String,
+    /// The model of the tool. Without it, the tool uses its default.
+    pub model: Option<String>,
+    /// How much the AI thinks. Without it, the tool uses its default.
+    pub effort: Option<String>,
     /// How many times the inspector can start one run again.
     pub max_starts: u32,
     /// The cost of a run in dollars at which the inspector starts nothing.
@@ -130,7 +128,8 @@ impl Graph {
     /// with a name of a step that does not exist or has no `max_tries`.
     /// An `inspector` line gives an error for a role that is a path. It
     /// gives one for a role with no rules page. It also gives one for a
-    /// name in `no_start` that is not a step.
+    /// name in `no_start` that is not a step, and for a bad `model` or
+    /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
         if let Some(line) = &self.inspector {
@@ -142,6 +141,8 @@ impl Graph {
             for name in &line.no_start {
                 self.step(name).context("the inspector line: no_start")?;
             }
+            let fine = good_words([&line.model, &line.effort]);
+            ensure!(fine, "the inspector line: a bad model or effort line");
         }
         ensure!(
             !self.ste.iter().any(String::is_empty),
@@ -167,13 +168,9 @@ impl Graph {
                 _ => {}
             }
             let own = [&step.model, &step.effort];
-            let safe = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
-            let good = |v: &String| !v.is_empty() && !v.starts_with('-') && v.chars().all(safe);
-            let fine = own.into_iter().flatten().all(good);
             let set = step.tool.is_some() || own.iter().any(|o| o.is_some());
-            let wrong = set && step.kind != Kind::Worker;
             ensure!(
-                fine && !wrong,
+                good_words(own) && !(set && step.kind != Kind::Worker),
                 "step {name}: a bad tool, model or effort line"
             );
             if (step.kind == Kind::Command) == step.run.is_empty() {
@@ -239,6 +236,17 @@ impl Graph {
             .get(name)
             .with_context(|| format!("there is no step with the name {name}"))
     }
+}
+
+/// Tells if each set `model` or `effort` value is safe to give to a tool.
+///
+/// A good value is not empty and does not start with `-`, so the tool
+/// cannot read it as a flag. Each character is an ASCII letter, a digit,
+/// `.`, `-` or `_`.
+fn good_words(values: [&Option<String>; 2]) -> bool {
+    let safe = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+    let good = |v: &String| !v.is_empty() && !v.starts_with('-') && v.chars().all(safe);
+    values.into_iter().flatten().all(good)
 }
 
 /// Tells if a name of a paper or a role is a path, not one folder or file name.

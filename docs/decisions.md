@@ -834,3 +834,14 @@ Set by: the person, 9 December 2026
 - Then a fault of the spec costs one correction of the plan, not a new plan and a full build.
 
 Rule: AGENTS.md, part Words: "| Attacker | The role `attacker`."
+
+## D98. The model and the effort of the inspector
+
+Set by: the person, 9 December 2026
+
+- The person decided this on 9 December 2026.
+- The cause: the inspector always started with the default `model` and `effort` of the tool. So it used the largest model for each stop.
+- The line `inspector` gets `model` and `effort`, as a worker step. The default sheet sets `sonnet` and `medium`.
+- The inspector reads a small number of files and gives a short summary. So a usual model is sufficient for it.
+
+Rule: docs/rules/sheet.md, part with the line `inspector`: "`model` and `effort` are optional"

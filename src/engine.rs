@@ -486,8 +486,8 @@ impl Run {
             reads: &[],
             writes: &[],
             tool: None,
-            model: None,
-            effort: None,
+            model: sheet.model.as_deref(),
+            effort: sheet.effort.as_deref(),
             before: Some(&before),
             changed: &[],
         });
