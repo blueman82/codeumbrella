@@ -5,6 +5,10 @@ on:
   pull_request:
   push:
     branches: [master]
+  schedule:
+    # Each night at 03:00 UTC, on master. Only `packages` runs. Thus a new
+    # package warning shows before the next PR.
+    - cron: '0 3 * * *'
 
 permissions:
   contents: read
@@ -18,6 +22,7 @@ concurrency:
 jobs:
   test:
     # The README says macOS. The tests use `ps` and `pgrep` of macOS.
+    if: github.event_name != 'schedule'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
