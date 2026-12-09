@@ -4,6 +4,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::claude::Claude;
 use codeumbrella::codex::Codex;
+use codeumbrella::engine;
 use codeumbrella::engine::{
     ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
 };
@@ -858,14 +859,6 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
-/// Removes the file `alive` of the run folder `dir`. An error prints one
-/// line to stderr and the command goes on, so `alive` cannot keep a run Running.
-fn remove_alive(dir: &Path) {
-    if let Err(e) = remove(&dir.join(ALIVE)) {
-        print_line(&mut io::stderr(), &format!("{e:#}")).ok();
-    }
-}
-
 /// The text of `ps -o <columns> -p <pid>`. `None` if `ps` did not end well.
 fn ps(columns: &str, pid: u32) -> Option<String> {
     let out = Command::new("ps")
@@ -934,7 +927,7 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     let last_alive = changed_at(&dir.join(ALIVE));
     let last_save = changed_at(&dir.join("state.json"));
     end_workers(dir)?;
-    remove_alive(dir);
+    engine::remove_alive(dir);
     remove(&lock)?;
     if run.state.status == Status::Running {
         let at = run.state.at.clone().unwrap_or_default();
@@ -994,7 +987,7 @@ fn stop(dir: &Path, out: &mut Out) -> Result<()> {
     end_workers(dir)?;
     // The ended command can write the notebook, so read it again.
     let mut run = Run::open(dir.to_path_buf())?;
-    remove_alive(dir);
+    engine::remove_alive(dir);
     remove(&lock)?;
     let at = run.state.at.clone().unwrap_or_default();
     let note = format!("A person stopped the run at the step {at}.");
