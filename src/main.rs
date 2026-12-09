@@ -4,9 +4,8 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::claude::Claude;
 use codeumbrella::codex::Codex;
-use codeumbrella::engine;
 use codeumbrella::engine::{
-    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
+    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker, remove_alive,
 };
 use codeumbrella::graph::{Graph, Tool};
 use codeumbrella::log;
@@ -927,7 +926,7 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     let last_alive = changed_at(&dir.join(ALIVE));
     let last_save = changed_at(&dir.join("state.json"));
     end_workers(dir)?;
-    engine::remove_alive(dir);
+    remove_alive(dir);
     remove(&lock)?;
     if run.state.status == Status::Running {
         let at = run.state.at.clone().unwrap_or_default();
@@ -987,7 +986,7 @@ fn stop(dir: &Path, out: &mut Out) -> Result<()> {
     end_workers(dir)?;
     // The ended command can write the notebook, so read it again.
     let mut run = Run::open(dir.to_path_buf())?;
-    engine::remove_alive(dir);
+    remove_alive(dir);
     remove(&lock)?;
     let at = run.state.at.clone().unwrap_or_default();
     let note = format!("A person stopped the run at the step {at}.");
