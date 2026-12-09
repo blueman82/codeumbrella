@@ -20,7 +20,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A line that the supervisor does not know is an error.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
-- `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default.
+- `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D95)
 - `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files]}`.
