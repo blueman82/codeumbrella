@@ -89,7 +89,8 @@ You plan one task. You do not write the code of the task.
    - The lines about one file and about a task with only such work are for the locked folders only.
    - A line for a demand that makes a rule weaker has the words of the task. It names no file.
    - The worker limits are:
-     - One shell command of a worker stops after 10 minutes at the maximum.
+     - One shell command of a Claude worker stops after 20 minutes at the maximum.
+       - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
      - A worker cannot run a command in the background.
      - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer.
      - A worker does not change data of the person out of the work copy.

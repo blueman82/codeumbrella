@@ -17,7 +17,7 @@ The layout tool and the linter of the project check layout and names, so this pa
 - Keep paths, queries and internal names out of error messages that reach untrusted users.
 - Mark each method that overrides with `@Override`.
 - Write `hashCode` each time you write `equals`. Equal objects must give equal hash codes.
-- Make `equals` reflexive, symmetric, transitive and `consistent`. Give `false` for `null`.
+- Make `equals` reflexive, symmetric and transitive. Two calls on the same unchanged objects give the same result. Give `false` for `null`.
 - Give back a copy of a private mutable field. Copy a mutable input before you keep it.
 - Use `Optional` only as the result type of a method. Do not give back a `null` `Optional`.
 - Read an `Optional` with `orElseThrow()`, not `get()`.
@@ -75,7 +75,7 @@ The layout tool and the linter of the project check layout and names, so this pa
 - A method that gives back its private array or list, or stores the caller array with no copy.
 - `new BigDecimal(0.1)`, or two `BigDecimal` values compared with `equals`. Build it from a `String` and use `compareTo`.
 - A `float` or `double` field that holds money.
-- An `int` sum or `product` of input values with no overflow check.
+- An `int` value that adds or multiplies input values with no overflow check.
 - A `get()` call on an `Optional` with no test. An `Optional` that the code compares with `==`.
 - A byte conversion with the default charset between two systems.
 - SQL built from text that holds a user value.
