@@ -92,9 +92,9 @@ fn cause(o: &Output) -> String {
 /// The run id in the line `Run:`.
 fn id(o: &Output) -> String {
     let all = lines(o);
-    let line = all.iter().find(|l| l.starts_with("Run:"));
-    let line = line.unwrap_or_else(|| panic!("no line Run:\n{}", out(o)));
-    line["Run:".len()..].trim().to_owned()
+    let value = all.iter().find_map(|l| l.strip_prefix("Run:"));
+    let value = value.unwrap_or_else(|| panic!("no line Run:\n{}", out(o)));
+    value.trim().to_owned()
 }
 
 fn run_dir(dir: &Path, id: &str) -> PathBuf {
