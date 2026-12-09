@@ -230,18 +230,25 @@ impl Lock {
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        // A file that is not there is no problem. The lock goes last.
-        let alive = self.0.with_file_name(ALIVE);
-        if let Err(e) = fs::remove_file(&alive)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            log::print_line(
-                &mut std::io::stderr(),
-                &format!("cannot remove the file {}: {e}", alive.display()),
-            )
-            .ok();
+        // The lock goes last.
+        if let Some(dir) = self.0.parent() {
+            remove_alive(dir);
         }
         let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Removes the file `alive` of the run folder `dir`.
+///
+/// A missing file or folder is no error. A different error prints one line
+/// to stderr, and the command goes on. So `alive` cannot keep a run Running.
+pub fn remove_alive(dir: &Path) {
+    let alive = dir.join(ALIVE);
+    if let Err(e) = fs::remove_file(&alive)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        let line = format!("cannot remove the file {}: {e}", alive.display());
+        log::print_line(&mut std::io::stderr(), &line).ok();
     }
 }
 
