@@ -1,8 +1,9 @@
-//! Tests of the line `Note:` with control characters in the note of
-//! the run. They use the built command and a simulated `claude`.
-//! No AI, no network.
+//! Tests of the line `Note:` with control characters and terminal codes
+//! in the note of the run. They use the built command and a simulated
+//! `claude`. No AI, no network.
 
 use serde_json::{Value, json};
+use std::ops::Deref;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -14,19 +15,41 @@ static COUNT: AtomicU32 = AtomicU32::new(0);
 /// The start of the line `Note:`. The value starts at character 11.
 const HEAD: &str = "Note:     ";
 
+/// The start of the line `Cause:`.
+const CAUSE: &str = "Cause:    ";
+
+/// A test folder. A drop removes it.
+struct Temp(PathBuf);
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+impl Deref for Temp {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
 /// A new empty folder. The path is the full one, as the computer gives it.
-fn folder(name: &str) -> PathBuf {
+fn folder(name: &str) -> Temp {
     let n = COUNT.fetch_add(1, Ordering::SeqCst);
     let pid = std::process::id();
     let dir = env::temp_dir().join(format!("cu-note-{name}-{pid}-{n}"));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+    Temp(fs::canonicalize(&dir).unwrap())
 }
 
 fn git(dir: &Path, args: &[&str]) {
     let mut command = Command::new("git");
     command.args(args).current_dir(dir);
+    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
     command.env("GIT_AUTHOR_NAME", "t");
     command.env("GIT_AUTHOR_EMAIL", "t@t");
     command.env("GIT_COMMITTER_NAME", "t");
@@ -37,12 +60,14 @@ fn git(dir: &Path, args: &[&str]) {
 /// The built command, with the simulated tools first on the PATH.
 fn cu(dir: &Path, args: &[&str]) -> Output {
     let bin = dir.join("bin").display().to_string();
-    let old = env::var("PATH").unwrap();
+    let path = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
-    command.env("PATH", format!("{bin}:{old}"));
+    command.env("PATH", format!("{bin}:{path}"));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env("HOME", dir.join("home"));
+    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
     command.output().expect("start codeumbrella")
 }
 
@@ -58,16 +83,22 @@ fn lines(o: &Output) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-/// The value of the line `Note:`. The output must have one such line.
-fn note(o: &Output) -> String {
+/// The value of the line that starts with `start`. The output must have
+/// one such line.
+fn value(o: &Output, start: &str) -> String {
     let all = lines(o);
-    let values = all.iter().filter_map(|l| l.strip_prefix(HEAD));
+    let values = all.iter().filter_map(|l| l.strip_prefix(start));
     let found: Vec<&str> = values.collect();
     assert_eq!(found.len(), 1, "{}", out(o));
     found[0].to_owned()
 }
 
-/// Each character that `status` must print as a space.
+/// The value of the line `Note:`.
+fn note(o: &Output) -> String {
+    value(o, HEAD)
+}
+
+/// Each character of the set of D1 of the spec.
 fn hidden() -> Vec<char> {
     let mut codes: Vec<u32> = (0..=0x1f).collect();
     codes.extend(0x7f..=0x9f);
@@ -76,6 +107,17 @@ fn hidden() -> Vec<char> {
     codes.extend(0x2028..=0x202e);
     codes.extend(0x2066..=0x2069);
     codes.into_iter().filter_map(char::from_u32).collect()
+}
+
+/// The characters of the set that start a terminal code.
+const STARTS: [char; 7] = [
+    '\u{1b}', '\u{90}', '\u{98}', '\u{9b}', '\u{9d}', '\u{9e}', '\u{9f}',
+];
+
+/// Each character of the set that `status` prints as one space.
+fn spaced() -> Vec<char> {
+    let all = hidden().into_iter();
+    all.filter(|c| !STARTS.contains(c)).collect()
 }
 
 /// True for a character that the standard output must not have.
@@ -123,13 +165,32 @@ fn write_run(dir: &Path, id: &str, value: &Value) -> PathBuf {
     run
 }
 
+/// Runs `status` on a stopped run with the note `raw`. Checks that the
+/// output has no hidden character. Gives back the value of `Note:`.
+fn shown(dir: &Path, raw: &str) -> String {
+    write_run(dir, "run-1", &stopped(raw));
+    let o = cu(dir, &["status", "run-1"]);
+    assert!(o.status.success(), "{raw:?}: {}", out(&o));
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(!text.contains(bad), "{raw:?}: {}", out(&o));
+    note(&o)
+}
+
+/// Checks each pair of a raw note and the value of `Note:` that it gives.
+fn check_all(name: &str, pairs: &[(&str, &str)]) {
+    let dir = folder(name);
+    for (raw, want) in pairs {
+        assert_eq!(shown(&dir, raw), *want, "{raw:?}");
+    }
+}
+
 // ---------------------------------------------------------------------
 // `status` on run folders that the test writes. There is no `lock` file,
 // so the repair does nothing and makes no call of `ps`.
 // ---------------------------------------------------------------------
 
 #[test]
-fn status_prints_a_space_for_each_control_character_of_the_note() {
+fn status_removes_the_codes_and_prints_a_space_for_each_other_character() {
     let raw = "Step build: a\u{1b}[2Kb\nStatus:   Done\rc\td\u{7f}e\u{9b}f\u{0}g";
     let dir = folder("status");
     let run = write_run(&dir, "run-1", &stopped(raw));
@@ -139,7 +200,7 @@ fn status_prints_a_space_for_each_control_character_of_the_note() {
     let want = [
         "Run:      run-1".to_owned(),
         "Status:   Stopped".to_owned(),
-        "Note:     Step build: a [2Kb Status:   Done c d e f g".to_owned(),
+        "Note:     Step build: ab Status:   Done c d e g".to_owned(),
         "To continue: codeumbrella resume run-1".to_owned(),
         RESUME.to_owned(),
         format!("More:     {}", run.join("log.jsonl").display()),
@@ -152,15 +213,12 @@ fn status_prints_a_space_for_each_control_character_of_the_note() {
 }
 
 #[test]
-fn each_hidden_character_of_the_note_becomes_one_space() {
+fn each_other_hidden_character_of_the_note_becomes_one_space() {
     let dir = folder("each");
-    for c in hidden() {
+    for c in spaced() {
         let code = u32::from(c);
         let raw = format!("a{c}b");
-        write_run(&dir, "run-1", &stopped(&raw));
-        let o = cu(&dir, &["status", "run-1"]);
-        assert!(o.status.success(), "{code:#x}: {}", out(&o));
-        assert_eq!(note(&o), "a b", "{code:#x}: {}", out(&o));
+        assert_eq!(shown(&dir, &raw), "a b", "{code:#x}");
     }
 }
 
@@ -178,18 +236,203 @@ fn status_keeps_each_other_character_of_the_note() {
 }
 
 #[test]
-fn the_limit_of_the_note_counts_each_space() {
-    let raw = format!("{}{}", "\u{1b}".repeat(150), "é".repeat(250));
-    let dir = folder("limit");
-    write_run(&dir, "run-1", &stopped(&raw));
-    let o = cu(&dir, &["status", "run-1"]);
-    assert!(o.status.success(), "{}", out(&o));
-    let want = format!("{}{}", " ".repeat(150), "é".repeat(150));
-    assert_eq!(note(&o), want, "{}", out(&o));
+fn a_csi_code_with_esc_goes_away_in_full() {
+    check_all(
+        "csi",
+        &[
+            ("a\u{1b}[31mb", "ab"),
+            ("a\u{1b}[1;31mb", "ab"),
+            ("a\u{1b}[?25lb", "ab"),
+            ("a\u{1b}[1 qb", "ab"),
+            ("a\u{1b}[mb", "ab"),
+            ("a\u{1b}[2J\u{1b}[Hb", "ab"),
+        ],
+    );
 }
 
 #[test]
-fn a_question_note_gets_the_filter_also_in_its_start() {
+fn an_osc_code_with_esc_goes_away_in_full() {
+    check_all(
+        "osc",
+        &[
+            ("a\u{1b}]0;title\u{7}b", "ab"),
+            ("a\u{1b}]8;;https://x\u{1b}\\b", "ab"),
+            ("a\u{1b}]0;x\u{1b}[31m\u{7}b", "ab"),
+            ("a\u{1b}]0;x y\u{1b}\\b\u{7}c", "ab c"),
+        ],
+    );
+}
+
+#[test]
+fn each_other_esc_goes_away_with_its_next_character() {
+    check_all(
+        "esc",
+        &[
+            ("a\u{1b}cb", "ab"),
+            ("a\u{1b}7b", "ab"),
+            ("a\u{1b}Mb", "ab"),
+            ("a\u{1b}\\b", "ab"),
+            ("a\u{1b}\nb", "ab"),
+        ],
+    );
+}
+
+#[test]
+fn a_second_esc_starts_a_new_code() {
+    check_all(
+        "esc-esc",
+        &[
+            ("a\u{1b}\u{1b}[31mb", "ab"),
+            ("a\u{1b}\u{1b}7b", "ab"),
+            ("a\u{1b}\u{1b}]0;t\u{7}b", "ab"),
+            ("a\u{1b}\u{1b}\u{1b}(0b", "ab"),
+        ],
+    );
+}
+
+#[test]
+fn hide_works_on_characters_not_on_bytes() {
+    check_all(
+        "chars",
+        &[
+            ("a\u{1b}éb", "ab"),
+            ("a\u{1b}\u{1f44d}b", "ab"),
+            ("a\u{9b}1;2\u{e9}b", "aéb"),
+            ("a\u{1b}[1\u{1b}[2mb", "ab"),
+        ],
+    );
+}
+
+#[test]
+fn a_string_code_with_esc_goes_away_in_full() {
+    check_all(
+        "string",
+        &[
+            ("a\u{1b}Pq#0;2\u{1b}\\b", "ab"),
+            ("a\u{1b}Xx y\u{1b}\\b", "ab"),
+            ("a\u{1b}^x\u{9c}b", "ab"),
+            ("a\u{1b}_Gf=1;x\u{1b}\\b", "ab"),
+            ("a\u{1b}Px\u{7}y\u{1b}\\b", "ab"),
+            ("a\u{1b}Px\u{1b}[31my\u{9c}b", "ab"),
+        ],
+    );
+}
+
+#[test]
+fn the_one_character_starts_of_a_string_code_go_away_in_full() {
+    check_all(
+        "string-c1",
+        &[
+            ("a\u{90}q#0\u{1b}\\b", "ab"),
+            ("a\u{98}x y\u{9c}b", "ab"),
+            ("a\u{9e}x\u{1b}\\b", "ab"),
+            ("a\u{9f}x\u{9c}b", "ab"),
+        ],
+    );
+}
+
+#[test]
+fn an_osc_code_also_ends_at_the_one_character_end() {
+    check_all(
+        "osc-end",
+        &[
+            ("a\u{1b}]0;t\u{9c}b", "ab"),
+            ("a\u{9d}0;t\u{9c}b", "ab"),
+            ("a\u{9c}b", "a b"),
+        ],
+    );
+}
+
+#[test]
+fn an_esc_with_middle_characters_goes_away_in_full() {
+    check_all(
+        "nf",
+        &[
+            ("a\u{1b}(0b", "ab"),
+            ("a\u{1b}(Bb", "ab"),
+            ("a\u{1b}#8b", "ab"),
+            ("a\u{1b} %Gb", "ab"),
+            ("a\u{1b}(\nb", "a b"),
+            ("a\u{1b}(éb", "aéb"),
+        ],
+    );
+}
+
+#[test]
+fn the_one_character_starts_of_csi_and_osc_go_away_in_full() {
+    check_all(
+        "c1",
+        &[
+            ("a\u{9b}31mb", "ab"),
+            ("a\u{9b}?25hb", "ab"),
+            ("a\u{9d}0;t\u{7}b", "ab"),
+            ("a\u{9d}0;t\u{1b}\\b", "ab"),
+        ],
+    );
+}
+
+#[test]
+fn a_code_with_no_end_goes_away_up_to_the_end_of_the_note() {
+    check_all(
+        "open",
+        &[
+            ("a\u{1b}", "a"),
+            ("a\u{1b}[", "a"),
+            ("a\u{1b}[12;3", "a"),
+            ("a\u{1b}]0;title b", "a"),
+            ("a\u{1b}]0;t\u{1b}", "a"),
+            ("a\u{9b}", "a"),
+            ("a\u{9b}1;2", "a"),
+            ("a\u{9d}8;;x b", "a"),
+            ("a\u{1b}Pq b", "a"),
+            ("a\u{1b}_x\u{7}b", "a"),
+            ("a\u{90}x b", "a"),
+            ("a\u{9f}", "a"),
+            ("a\u{1b}(", "a"),
+            ("a\u{1b} %", "a"),
+        ],
+    );
+}
+
+#[test]
+fn a_csi_code_ends_before_a_character_that_is_not_a_code_character() {
+    check_all(
+        "csi-end",
+        &[
+            ("a\u{1b}[1\nb", "a b"),
+            ("a\u{1b}[1éb", "aéb"),
+            ("a\u{1b}[1\u{202e}b", "a b"),
+        ],
+    );
+}
+
+#[test]
+fn a_bracket_with_no_esc_before_it_stays() {
+    check_all(
+        "bracket",
+        &[
+            ("a[31mb", "a[31mb"),
+            ("[2K]0;x\\c", "[2K]0;x\\c"),
+            ("a [?25l b", "a [?25l b"),
+        ],
+    );
+}
+
+#[test]
+fn the_limit_of_the_note_comes_after_hide() {
+    let dir = folder("limit");
+    let codes = format!("{}{}", "\u{1b}[31m".repeat(100), "é".repeat(350));
+    assert_eq!(shown(&dir, &codes), "é".repeat(300));
+    let tabs = format!("{}{}", "\t".repeat(150), "é".repeat(250));
+    let want = format!("{}{}", " ".repeat(150), "é".repeat(150));
+    assert_eq!(shown(&dir, &tabs), want);
+    // A code at the limit does not use one of the 300 characters.
+    let edge = format!("{}\u{1b}[31mxyz", "é".repeat(299));
+    assert_eq!(shown(&dir, &edge), format!("{}x", "é".repeat(299)));
+}
+
+#[test]
+fn a_question_note_gets_hide_also_in_its_start() {
     let dir = folder("question");
     let task = "Fix\u{1b}[31m it\nmore text";
     let start = "Fix\u{1b}[31m it (run-1): ";
@@ -200,13 +443,110 @@ fn a_question_note_gets_the_filter_also_in_its_start() {
     let before = fs::read(run.join("state.json")).unwrap();
     let o = cu(&dir, &["status", "run-1"]);
     assert!(o.status.success(), "{}", out(&o));
-    let space = |c: char| if hidden().contains(&c) { ' ' } else { c };
-    let shown: String = rest.chars().map(space).take(300).collect();
-    let want = format!("Fix [31m it (run-1): {shown}");
-    assert_eq!(note(&o), want, "{}", out(&o));
+    let plain = format!("Step approval: xz{}", "w".repeat(400));
+    let kept: String = plain.chars().take(300).collect();
+    assert_eq!(note(&o), format!("Fix it (run-1): {kept}"), "{}", out(&o));
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(!text.contains(bad), "{}", out(&o));
     assert_eq!(fs::read(run.join("state.json")).unwrap(), before);
+}
+
+#[test]
+fn the_pr_link_at_the_end_of_a_question_note_stays() {
+    let dir = folder("link");
+    let task = "Fix\u{1b}[31m it";
+    let start = "Fix\u{1b}[31m it (run-1): ";
+    let codes = "\u{1b}[2K".repeat(200);
+    let raw = format!("{start}Step approval: x{codes} https://h/pull/1");
+    let value = notebook("Waiting", task, "approval", &raw);
+    write_run(&dir, "run-1", &value);
+    let o = cu(&dir, &["status", "run-1"]);
+    assert!(o.status.success(), "{}", out(&o));
+    let want = "Fix it (run-1): Step approval: x https://h/pull/1";
+    assert_eq!(note(&o), want, "{}", out(&o));
+}
+
+#[test]
+fn a_code_with_no_end_in_the_start_stops_at_the_end_of_the_start() {
+    let dir = folder("open-start");
+    let task = "Fix\u{1b}]0;t it";
+    let start = "Fix\u{1b}]0;t it (run-1): ";
+    let raw = format!("{start}Step approval: x");
+    let value = notebook("Waiting", task, "approval", &raw);
+    write_run(&dir, "run-1", &value);
+    let o = cu(&dir, &["status", "run-1"]);
+    assert!(o.status.success(), "{}", out(&o));
+    let want = "Fix (run-1): Step approval: x";
+    assert_eq!(note(&o), want, "{}", out(&o));
+}
+
+#[test]
+fn a_task_with_a_bracket_gets_hide_after_the_bracket() {
+    let dir = folder("split");
+    let pairs = [
+        ("a (b\u{1b}[2J", "a (b"),
+        ("x (run-1): y\u{1b}[31m", "x (run-1): y"),
+        ("p (q) r\u{1b}]0;t\u{7}s", "p (q) rs"),
+    ];
+    for (task, shown) in pairs {
+        let raw = format!("{task} (run-1): Step approval: x");
+        let value = notebook("Waiting", task, "approval", &raw);
+        write_run(&dir, "run-1", &value);
+        let o = cu(&dir, &["status", "run-1"]);
+        assert!(o.status.success(), "{task:?}: {}", out(&o));
+        let want = format!("{shown} (run-1): Step approval: x");
+        assert_eq!(note(&o), want, "{task:?}: {}", out(&o));
+        let text = String::from_utf8_lossy(&o.stdout);
+        assert!(!text.contains(bad), "{task:?}: {}", out(&o));
+    }
+}
+
+#[test]
+fn a_code_that_the_cut_at_80_characters_splits_keeps_the_run_id() {
+    let dir = folder("cut");
+    for n in [77, 79] {
+        let task = format!("{}\u{1b}[31mb", "a".repeat(n));
+        let first: String = task.chars().take(80).collect();
+        let raw = format!("{first} (run-1): Step approval: x");
+        let value = notebook("Waiting", &task, "approval", &raw);
+        write_run(&dir, "run-1", &value);
+        let o = cu(&dir, &["status", "run-1"]);
+        assert!(o.status.success(), "{n}: {}", out(&o));
+        let want = format!("{} (run-1): Step approval: x", "a".repeat(n));
+        assert_eq!(note(&o), want, "{n}: {}", out(&o));
+        let text = String::from_utf8_lossy(&o.stdout);
+        assert!(!text.contains(bad), "{n}: {}", out(&o));
+    }
+}
+
+#[test]
+fn a_note_of_only_codes_prints_no_line_note() {
+    let dir = folder("empty");
+    let raw = "\u{1b}[31m\u{9d}0;t";
+    let run = write_run(&dir, "run-1", &stopped(raw));
+    let o = cu(&dir, &["status", "run-1"]);
+    assert!(o.status.success(), "{}", out(&o));
+    let want = [
+        "Run:      run-1".to_owned(),
+        "Status:   Stopped".to_owned(),
+        "To continue: codeumbrella resume run-1".to_owned(),
+        RESUME.to_owned(),
+        format!("More:     {}", run.join("log.jsonl").display()),
+    ];
+    assert_eq!(lines(&o), want, "{}", out(&o));
+}
+
+#[test]
+fn the_line_cause_also_removes_the_codes() {
+    let dir = folder("cause");
+    let mut book = stopped("a note");
+    book["inspector"] = json!("a\u{1b}[31mb\u{7}c\u{9d}0;t");
+    write_run(&dir, "run-1", &book);
+    let o = cu(&dir, &["status", "run-1"]);
+    assert!(o.status.success(), "{}", out(&o));
+    assert_eq!(value(&o, CAUSE), "ab c", "{}", out(&o));
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(!text.contains(bad), "{}", out(&o));
 }
 
 #[test]
@@ -216,7 +556,7 @@ fn a_changed_paper_note_still_asks_for_the_paper() {
     write_run(&dir, "run-1", &stopped(raw));
     let o = cu(&dir, &["status", "run-1"]);
     assert!(o.status.success(), "{}", out(&o));
-    let want = "Step build: the paper spec is not as its writer left it. [2K";
+    let want = "Step build: the paper spec is not as its writer left it.";
     assert_eq!(note(&o), want, "{}", out(&o));
     let all = lines(&o);
     let back = "A person must put the paper back first.";
@@ -224,13 +564,13 @@ fn a_changed_paper_note_still_asks_for_the_paper() {
 }
 
 #[test]
-fn status_wait_prints_the_note_with_spaces() {
+fn status_wait_prints_the_note_with_no_codes() {
     let dir = folder("wait");
     let raw = "Step build: a\u{1b}[2Kb\u{202e}c";
     write_run(&dir, "run-1", &stopped(raw));
     let o = cu(&dir, &["status", "--wait", "run-1"]);
     assert!(o.status.success(), "{}", out(&o));
-    assert_eq!(note(&o), "Step build: a [2Kb c", "{}", out(&o));
+    assert_eq!(note(&o), "Step build: ab c", "{}", out(&o));
 }
 
 // ---------------------------------------------------------------------
@@ -266,7 +606,7 @@ fn reply() -> String {
 }
 
 /// A new project with the factory files, the sheet and the simulated tool.
-fn project() -> PathBuf {
+fn project() -> Temp {
     let dir = folder("cli");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
@@ -293,11 +633,11 @@ fn id(o: &Output) -> String {
 }
 
 #[test]
-fn a_bad_worker_summary_prints_with_spaces() {
+fn a_bad_worker_summary_prints_with_no_codes() {
     let dir = project();
     let args = ["--min-free-gb", "0", "run", "a task"];
     let o = cu(&dir, &args);
-    let shown = "a [2Jb Status:   Done c";
+    let shown = "ab Status:   Done c";
     let value = note(&o);
     assert!(value.contains(shown), "{}", out(&o));
     let text = String::from_utf8_lossy(&o.stdout);
