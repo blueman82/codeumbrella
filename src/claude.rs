@@ -134,8 +134,10 @@ pub fn settings_path(path: &Path) -> Result<&str> {
     };
     // These characters can break the JSON text, get the run id, close a rule
     // `Tool(...)` or make a rule apply to more files.
-    let bad = |c: char| c.is_control() || "\"\\{}()*?[]".contains(c);
-    if let Some(c) = text.chars().find(|c| bad(*c)) {
+    if let Some(c) = text
+        .chars()
+        .find(|&c| c.is_control() || "\"\\{}()*?[]".contains(c))
+    {
         bail!("the project path has a bad character: {c:?}. {RENAME}");
     }
     Ok(text)
