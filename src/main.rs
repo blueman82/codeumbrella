@@ -1003,6 +1003,19 @@ fn stop(dir: &Path, out: &mut Out) -> Result<()> {
     show(&run, 0, out)
 }
 
+/// Returns `text` with one space for each character that can change what
+/// the terminal shows.
+///
+/// These are the control characters and the characters that change the
+/// direction or the line of the text. The count of characters stays.
+fn hide(text: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{061C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    };
+    text.replace(hidden, " ")
+}
+
 /// Prints the status text of a run. `others` is the count of the other
 /// questions that wait. Gives back the print error of `out`.
 fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
@@ -1014,6 +1027,7 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
         Some(rest) => head.clone() + &cut(rest, NOTE_CHARS),
         None => cut(&run.state.note, NOTE_CHARS),
     };
+    let note = hide(&note);
     let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
     // One fact on each line. Each value starts at character 11.
     let line = |out: &mut Out, name: &str, value: &str| {
@@ -1026,16 +1040,7 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
         line(out, "Note", &note)?;
     }
     if !state.inspector.is_empty() {
-        // A hidden character prints as one space. Thus the line of the
-        // inspector cannot change what the terminal shows. The named
-        // characters change the direction or the line of the text, and
-        // `char::is_control` does not name them.
-        let hidden = |c: char| {
-            c.is_control()
-                || matches!(c, '\u{061C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
-        };
-        let shown = state.inspector.replace(hidden, " ");
-        line(out, "Cause", &cut(&shown, NOTE_CHARS))?;
+        line(out, "Cause", &cut(&hide(&state.inspector), NOTE_CHARS))?;
     }
     if state.status == Status::Running {
         line(out, "Step", state.at.as_deref().unwrap_or_default())?;
