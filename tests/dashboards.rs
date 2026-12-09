@@ -5,8 +5,8 @@
 //!
 //! Some tests build a database with `scripts/metrics-exporter` from a
 //! fixture with two projects. They run each SQL query of the
-//! dashboards on it, read-only, with `python3 -I`. No worker and no
-//! network.
+//! dashboards and of their templates on it, read-only, with
+//! `python3 -I`. No worker and no network.
 //!
 //! A test that needs `python3` prints one line and ends good if it
 //! cannot run. But with the value `CI` in the environment, it fails.
@@ -946,9 +946,27 @@ fn all_at(key: &str) -> Vec<Value> {
     found
 }
 
-/// Each SQL query of the dashboards.
-fn queries() -> Vec<String> {
+/// The `query` of each template of the `SQLite` datasource in all the
+/// dashboards. The plugin reads such a `query` as a text.
+fn template_queries() -> Vec<String> {
     let mut found = Vec::new();
+    for templating in all_at("templating") {
+        let list = templating["list"].as_array().cloned();
+        for item in list.unwrap_or_default() {
+            if item["datasource"]["type"] != SQLITE {
+                continue;
+            }
+            let text = item["query"].as_str();
+            let text = text.expect("a template query is a text");
+            found.push(text.to_owned());
+        }
+    }
+    found
+}
+
+/// Each SQL query of the dashboards, also the query of each template.
+fn queries() -> Vec<String> {
+    let mut found = template_queries();
     for key in ["queryText", "rawQueryText"] {
         for item in all_at(key) {
             let text = item.as_str().expect("a query is a text");
@@ -1172,7 +1190,7 @@ fn the_template_value_run_names_the_project_and_the_run() {
         let list = templating["list"].as_array().cloned();
         for item in list.unwrap_or_default() {
             if item["name"] == "run" {
-                let text = item["query"]["queryText"].as_str();
+                let text = item["query"].as_str();
                 sql.push(text.unwrap_or_default().to_owned());
             }
         }
@@ -1833,19 +1851,56 @@ fn each_target_reads_the_datasource_of_its_query() {
 }
 
 #[test]
-fn the_template_value_run_and_each_sqlite_template_keep_their_query() {
+fn each_sqlite_template_has_a_query_that_is_a_text() {
     let mut names = Vec::new();
+    let mut seen = 0;
     for templating in all_at("templating") {
         let list = templating["list"].as_array().cloned();
         for item in list.unwrap_or_default() {
             names.push(item["name"].clone());
-            if item["datasource"]["type"] == SQLITE {
-                let text = &item["query"]["queryText"];
-                assert!(text.is_string(), "{item}");
+            if item["datasource"]["type"] != SQLITE {
+                continue;
             }
+            let text = item["query"].as_str().unwrap_or_default();
+            assert!(!text.trim().is_empty(), "{item}");
+            seen += 1;
         }
     }
     assert!(names.iter().any(|n| n == "run"), "{names:?}");
+    assert!(seen > 0, "no template of the SQLite datasource");
+}
+
+#[test]
+fn the_template_value_run_changes_only_its_query() {
+    let sql = concat!(
+        "SELECT project || '/' || run_id AS run\n",
+        "FROM runs\n",
+        "ORDER BY started DESC",
+    );
+    let want = serde_json::json!({
+        "name": "run",
+        "label": "Run",
+        "type": "query",
+        "datasource": {
+            "type": SQLITE,
+            "uid": "codeumbrella-sqlite"
+        },
+        "query": sql,
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false,
+        "sort": 0
+    });
+    let mut found = Vec::new();
+    for templating in all_at("templating") {
+        let list = templating["list"].as_array().cloned();
+        for item in list.unwrap_or_default() {
+            if item["name"] == "run" {
+                found.push(item);
+            }
+        }
+    }
+    assert_eq!(found, [want]);
 }
 
 // ---------------------------------------------------------------------
