@@ -97,11 +97,12 @@ def free():
         os.close(fd)
 ";
 
-/// Runs the loop of `main` for two passes. `serve` starts no server.
-/// It looks at the files before the server starts. The second sleep
-/// stops the loop. Each sleep tries the lock. Prints the count of the
-/// sleeps, if the second name is there, and the result of each try of
-/// the lock. Then it prints the facts at the start of the server.
+/// Runs the loop of `main` for two passes. `serve` starts no server,
+/// and it looks at the files before the server starts. The second
+/// sleep stops the loop, and each sleep tries the lock. Prints the
+/// count of the sleeps and if the second name is there. Also prints
+/// the result of each try of the lock. Then it prints the facts at the
+/// start of the server.
 const LOOP_UNIT: &str = r"
 import os, pathlib, sqlite3
 class Halt(BaseException):
@@ -180,8 +181,8 @@ print(json.dumps([code] + there))
 
 /// Runs `main` with `--once`. Then it puts a folder with a file at
 /// the second name, and runs the loop for two passes. Each sleep tries
-/// the lock. Prints the exit code of the first start, the count of the
-/// sleeps and the result of each try of the lock.
+/// the lock. Prints the exit code of the first start and the count of
+/// the sleeps. Also prints the result of each try of the lock.
 const BAD_LOOP_UNIT: &str = r"
 import os
 class Halt(BaseException):
