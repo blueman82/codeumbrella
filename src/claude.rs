@@ -19,6 +19,9 @@ const NO_FORMAT: &str = "claude gave no result in the correct format";
 /// The fix for a bad project path.
 const RENAME: &str = "Rename the folder or move the project.";
 
+/// The one internet host that a project can give a Claude role.
+const API_HOST: &str = "api.anthropic.com";
+
 /// Starts Claude workers.
 #[derive(Debug)]
 pub struct Claude {
@@ -79,6 +82,7 @@ impl Claude {
         let settings = settings
             .replace("{project}", settings_path(&project)?)
             .replace("{run}", &run);
+        check_hosts(&settings, &path)?;
         let (out, err) = files(job);
         let child = Command::new("claude")
             .args(["-p", &prompt(job), "--append-system-prompt", &rules])
@@ -141,6 +145,19 @@ pub fn settings_path(path: &Path) -> Result<&str> {
         bail!("the project path has a bad character: {c:?}. {RENAME}");
     }
     Ok(text)
+}
+
+/// Refuses settings that let a worker connect to a host other than `API_HOST`.
+/// A text that is not JSON gets no check, so `claude` reports its error.
+fn check_hosts(settings: &str, path: &Path) -> Result<()> {
+    let file: serde_json::Value = serde_json::from_str(settings).unwrap_or_default();
+    let hosts = &file["sandbox"]["network"]["allowedDomains"];
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    ensure!(
+        hosts.is_null() || *hosts == serde_json::json!([API_HOST]),
+        "the settings file {name} lets a worker connect to {hosts}. Keep only \"{API_HOST}\" in allowedDomains."
+    );
+    Ok(())
 }
 
 /// Reads the reply text of a Claude worker. The result is the last line with

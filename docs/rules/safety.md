@@ -70,6 +70,15 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer. An example is a test database. A worker can thus talk to each server that runs on the computer of the person. (D10)
 - The Codex part always turns on the Codex network proxy. Without the proxy, a Codex role that has network settings gets the full internet.
 - Workers have no internet. The packages of a project must be on the computer before a run. With internet, a worker can use the GitHub key of the person. (D11)
+- One opening: a project can give a Claude role the host `api.anthropic.com`. (D99)
+  - The cause: a task can tell a worker to measure with a live Claude session. An example is recall on the data of a project. With no internet, that measure goes to the person. (D99)
+  - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write that file. (D99)
+  - The tool part for Claude refuses each other value of `allowedDomains`, and no worker starts. (D99)
+  - The risks: a live session costs money of the person. The sandbox checks only the host, not the account. (D99)
+  - So a worker with the key of a stranger can send text of the project to that account. It can also send the Claude login of the person there. (D99)
+  - The inner session uses the Claude login of the person. Its reply is data from a worker. Only the person can stop these risks, with the decision to turn the right on. (D99)
+  - The walls stay: a worker cannot read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. It gets no GitHub token. (D99)
+  - A Codex worker keeps no internet. (D99)
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
 - A deny rule such as `Edit(.codeumbrella/**)` is what makes the sandbox lock a path. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing. (D12)

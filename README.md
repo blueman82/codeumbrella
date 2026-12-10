@@ -93,7 +93,7 @@ A cleaned run cannot continue with `resume`.
 
 ## Before a run
 
-- Workers have no internet. Install the packages of your project first.
+- Workers have no internet. Install the packages of your project first. You can give a Claude role the host `api.anthropic.com` for a live Claude session, as `docs/rules/safety.md` tells.
 - Workers can connect to a server on your computer, for example a test database.
 - Put the test command at the end of the task: `Test command: <command>`
 - A tool in your project folder, for example in `.venv`, needs its full path in the test command.

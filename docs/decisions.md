@@ -846,7 +846,30 @@ Set by: the person, 9 December 2026
 
 Rule: docs/rules/sheet.md, part with the line `inspector`: "`model` and `effort` are optional"
 
-## D99. The built command from the GitHub release
+## D99. A Claude role can connect to `api.anthropic.com`
+
+Set by: the person, 10 December 2026
+
+- The cause: a task can tell a worker to measure with a live Claude session. An example is recall on the data of a project.
+- With no internet (D11), that measure went to the person. The person saw the result "a worker cannot start a live Claude session".
+- The words of the person: "Keep working on this to ensure it can".
+- The tests by hand of 10 December 2026 used the builder settings of a project.
+  - With the settings of before, the sandbox printed `deny network-outbound api.anthropic.com:443`.
+  - With the entry `"allowedDomains": ["api.anthropic.com"]`, the inner `claude -p` tried `mcp-proxy.anthropic.com` and a write into `~/.claude/projects`. The sandbox refused the two.
+  - With that entry, the inner command with `--strict-mcp-config`, `--setting-sources ""` and `--no-session-persistence` gave its answer with `EXIT=0`.
+- The person turns the right on for one role in `.codeumbrella/roles/<role>.claude.json`. The default stays off.
+- The tool part for Claude refuses each other value of `allowedDomains`. Thus a project cannot give a different host by error.
+- The risks:
+  - A live session costs money of the person.
+  - The sandbox checks only the host, not the account. So a worker with the key of a stranger can send text of the project to that account.
+  - A worker can also send the Claude login of the person to such an account.
+  - The inner session uses the Claude login of the person. Its reply is data from a worker.
+  - The tool part cannot stop these risks. Only the person can, with the decision to turn the right on.
+- A Codex worker keeps no internet, because the tests by hand used only Claude.
+
+Rule: docs/rules/safety.md, part with D11: "One opening: a project can give a Claude role the host `api.anthropic.com`."
+
+## D100. The built command from the GitHub release
 
 Set by: the person, 9 December 2026
 

@@ -92,10 +92,11 @@ You plan one task. You do not write the code of the task.
      - One shell command of a Claude worker stops after 20 minutes at the maximum.
        - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
      - A worker cannot run a command in the background.
-     - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer.
+     - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer. A project can give a Claude role the one host `api.anthropic.com` for a live Claude session.
      - A worker does not change data of the person out of the work copy.
      - A worker cannot write `.github`, `.claude`, `.codeumbrella`, `.git/hooks` or `.git/config`.
      - A worker cannot use the keys of the person. The packages of the project must be on the computer before the run.
+   - For a live Claude session, read the settings of the role in `.codeumbrella/roles/` for `api.anthropic.com`. With that host, a spec point with a live session is in the worker limits.
    - A spec point that needs work out of these limits goes to the person.
    - Such work is not a numbered point, a point of `Points of the no` or a paper test.
    - Write such work into a part `## For the person` of `spec.md`. Each line names the work and the limit.
