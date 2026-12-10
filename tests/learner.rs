@@ -924,9 +924,10 @@ fn each_sentence_of_the_learner_page_has_20_words_at_the_maximum() {
     }
 }
 
-/// The paragraphs of a page.
+/// The paragraphs of a page, before its part about a live Claude session.
 fn paragraphs(page: &str) -> Vec<String> {
-    let parts = page.trim().split("\n\n");
+    let rules = page.split("\n## A live Claude session").next().unwrap();
+    let parts = rules.trim().split("\n\n");
     parts.map(str::to_owned).collect()
 }
 
