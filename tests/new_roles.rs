@@ -83,10 +83,11 @@ fn the_settings_files_are_the_same_text_as_the_files_of_their_model_role() {
     }
 }
 
-/// The paragraphs of a page.
+/// The paragraphs of a page, before its part about a live Claude session.
 fn paragraphs(role: &str) -> Vec<String> {
     let page = page(role);
-    page.trim().split("\n\n").map(str::to_owned).collect()
+    let rules = page.split("\n## A live Claude session").next().unwrap();
+    rules.trim().split("\n\n").map(str::to_owned).collect()
 }
 
 #[test]
