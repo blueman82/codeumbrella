@@ -889,6 +889,17 @@ def remove_file(path: str) -> None:
         os.remove(path)
 
 
+def remove_database(path: str) -> None:
+    """Remove the database file `path` and its journal, if they are there.
+
+    Raises:
+        OSError: A removal failed.
+    """
+    remove_file(path)
+    # A journal from before would roll back into a new file at `path`.
+    remove_file(path + "-journal")
+
+
 @contextlib.contextmanager
 def copy_lock(db: str) -> Iterator[None]:
     """Hold the exclusive lock `<db>.lock` with `flock`. Wait for it.
@@ -904,6 +915,20 @@ def copy_lock(db: str) -> Iterator[None]:
         os.close(fd)
 
 
+def copy_database(src: sqlite3.Connection, path: str) -> None:
+    """Make a complete copy of the database `src` at `path`, with mode 600.
+
+    A file or a link at `path` is removed first, and also its journal.
+
+    Raises:
+        OSError, sqlite3.Error: The copy failed.
+    """
+    remove_database(path)
+    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    with contextlib.closing(sqlite3.connect(path)) as out:
+        src.backup(out)
+
+
 def start_work(db: str) -> sqlite3.Connection:
     """Make the work file `<db>.work` from the database file. Open it.
 
@@ -917,23 +942,14 @@ def start_work(db: str) -> sqlite3.Connection:
     work = db + ".work"
     os.makedirs(os.path.dirname(os.path.abspath(db)), exist_ok=True)
     with copy_lock(db):
-        # A journal from before would roll back into the new work file.
-        remove_file(work)
-        remove_file(work + "-journal")
-        con = open_db(work)
-        if not os.path.exists(db):
-            return con
-        uri = pathlib.Path(db).resolve().as_uri() + "?mode=ro"
-        try:
+        if os.path.exists(db):
+            uri = pathlib.Path(db).resolve().as_uri() + "?mode=ro"
             with contextlib.closing(sqlite3.connect(uri, uri=True)) as src:
-                src.backup(con)
-            # A database of an earlier version can lack a table.
-            con.executescript(SCHEMA)
-            con.commit()
-        except sqlite3.Error:
-            con.close()
-            raise
-    return con
+                copy_database(src, work)
+        else:
+            remove_database(work)
+        # This also adds a table that an earlier version did not have.
+        return open_db(work)
 
 
 def publish(con: sqlite3.Connection, db: str) -> bool:
@@ -947,12 +963,7 @@ def publish(con: sqlite3.Connection, db: str) -> bool:
     new, prev = db + ".new", db + ".prev"
     try:
         with copy_lock(db):
-            remove_file(new)
-            remove_file(new + "-journal")
-            os.close(os.open(new, os.O_CREAT | os.O_EXCL | os.O_WRONLY,
-                             0o600))
-            with contextlib.closing(sqlite3.connect(new)) as out:
-                con.backup(out)
+            copy_database(con, new)
             remove_file(prev)
             with contextlib.suppress(FileNotFoundError):
                 os.link(db, prev)
