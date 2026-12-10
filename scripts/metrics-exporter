@@ -918,7 +918,7 @@ def copy_lock(db: str) -> Iterator[None]:
 def copy_database(src: sqlite3.Connection, path: str) -> None:
     """Make a complete copy of the database `src` at `path`, with mode 600.
 
-    A file or a link at `path` is removed first, and also its journal.
+    The function first removes a file or a link at `path`, and its journal.
 
     Raises:
         OSError, sqlite3.Error: The copy failed.
@@ -927,6 +927,27 @@ def copy_database(src: sqlite3.Connection, path: str) -> None:
     os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     with contextlib.closing(sqlite3.connect(path)) as out:
         src.backup(out)
+
+
+def open_work(work: str) -> sqlite3.Connection:
+    """Open the work file `work`, and keep a database that is there.
+
+    A link, or a file that is no database, goes away first.
+
+    Raises:
+        OSError, sqlite3.Error: The open failed.
+    """
+    # A running exporter has the file open. After a removal, SQLite refuses
+    # each of its writes.
+    if os.path.islink(work) or not os.path.exists(work):
+        remove_database(work)
+    try:
+        return open_db(work)
+    except sqlite3.OperationalError:
+        raise  # A busy database is not a bad one.
+    except sqlite3.DatabaseError:
+        remove_database(work)
+        return open_db(work)
 
 
 def start_work(db: str) -> sqlite3.Connection:
@@ -939,17 +960,17 @@ def start_work(db: str) -> sqlite3.Connection:
     Raises:
         OSError, sqlite3.Error: The copy or the open failed.
     """
-    work = db + ".work"
     os.makedirs(os.path.dirname(os.path.abspath(db)), exist_ok=True)
     with copy_lock(db):
+        source = ":memory:"
         if os.path.exists(db):
-            uri = pathlib.Path(db).resolve().as_uri() + "?mode=ro"
-            with contextlib.closing(sqlite3.connect(uri, uri=True)) as src:
-                copy_database(src, work)
-        else:
-            remove_database(work)
-        # This also adds a table that an earlier version did not have.
-        return open_db(work)
+            source = pathlib.Path(db).resolve().as_uri() + "?mode=ro"
+        with contextlib.closing(sqlite3.connect(source, uri=True)) as src:
+            con = open_work(db + ".work")
+            src.backup(con)
+        # This adds each table that the database file does not have.
+        con.executescript(SCHEMA)
+        return con
 
 
 def publish(con: sqlite3.Connection, db: str) -> bool:
@@ -1299,18 +1320,23 @@ def try_pass(con: sqlite3.Connection, args: argparse.Namespace,
              last: float | None) -> tuple[str | None, float | None]:
     """Run `one_pass`. For an error, print it and give no text.
 
+    An error also rolls back the open transaction.
+
     After an error that came after the clock tick, give the new offset.
     For an earlier error, give `last`.
     """
     try:
         return one_pass(con, args, last)
     except PassError as err:
+        # The `backup` of an open transaction waits with no end.
+        con.rollback()
         # The tick committed a clock step. Keep its offset, so the next
         # pass does not write the same step again.
         print(f"metrics-exporter: pass in {args.db}: {err.__cause__!r}",
               file=sys.stderr)
         return None, err.last
     except Exception as err:  # noqa: BLE001 - D90: the exporter goes on.
+        con.rollback()
         print(f"metrics-exporter: pass in {args.db}: {err!r}",
               file=sys.stderr)
         return None, last
