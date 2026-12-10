@@ -49,7 +49,6 @@ The plugin brings only the chat command `/codeumbrella`. The `codeumbrella` comm
 
 1. Install the command. In this folder, run one of these:
    - `./install.sh`. It also puts the chat command into `~/.claude` and `~/.codex`. The plugin is for a person who does not run `./install.sh`.
-     On a Mac with Apple hardware, it first tries to download the built command of your commit. The file comes from the public GitHub release of the version in `Cargo.toml`, if that release is from your commit. The script compares its checksum, and a bad checksum stops the install. With no file there, it builds the command on your computer with Rust. If a tool is not on the computer, it tells you how to install it. It then stops and installs nothing.
    - `cargo install --path . --locked`
 2. Install the plugin for the chat command.
    - Claude Code:
@@ -62,6 +61,8 @@ The plugin brings only the chat command `/codeumbrella`. The `codeumbrella` comm
      codex plugin marketplace add <path or GitHub name of this folder>
      ```
      Then open Codex, type `/plugins`, and install `codeumbrella`.
+
+On a Mac with Apple hardware, `./install.sh` first tries to download the built command of your commit. The file comes from the public GitHub release of the version in `Cargo.toml`, if that release is from your commit. The script compares its checksum. With a bad checksum, it downloads the file one more time. With no good file, it builds the command on your computer with Rust. If a tool is not on the computer, the script tells you how to install it, and then it stops.
 
 ## The queue
 

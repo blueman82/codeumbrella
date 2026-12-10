@@ -37,13 +37,12 @@ echo "Tools: git, gh and an AI tool found."
 
 # Gets the built command of the release of the version in `Cargo.toml`, only
 # if that release is from the commit of this folder. A bad result means
-# "build on this computer", for each cause. The result 2 means "stop the
-# install". `set -e` is off in this function, so it checks the result of each
-# command that can stop the install.
+# "build on this computer", for each cause. `set -e` is off in this function,
+# so it checks the result of each command that can stop the install.
 download() {
   [ "$(uname -sm)" = "Darwin arm64" ] || { echo "the built command is only for a Mac with Apple hardware"; return 1; }
   git diff --quiet HEAD 2>/dev/null || { echo "this folder has changes of its own, or it is not a git copy"; return 1; }
-  local version commit ref tags tag file tmp bin side
+  local version commit ref tags tag file tmp try bin side
   version="$(sed -n '/^version = "/{s/^version = "\(.*\)"$/\1/p;q;}' Cargo.toml 2>/dev/null)"
   # The version goes into an address and a ref name.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
@@ -64,10 +63,14 @@ download() {
   file="codeumbrella-$version-aarch64-apple-darwin.tar.gz"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/codeumbrella.XXXXXX")" ||
     { echo "mktemp cannot make a temporary folder"; return 1; }
-  curl -fsSL -o "$tmp/$file" "$store/releases/download/v$version/$file" 2>/dev/null &&
-    curl -fsSL -o "$tmp/$file.sha256" "$store/releases/download/v$version/$file.sha256" 2>/dev/null ||
-    { echo "the release v$version has no file of the built command"; return 1; }
-  (cd "$tmp" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1) || return 2
+  # A bad checksum can come from a broken download. So there is one more try.
+  for try in 1 2; do
+    curl -fsSL -o "$tmp/$file" "$store/releases/download/v$version/$file" 2>/dev/null &&
+      curl -fsSL -o "$tmp/$file.sha256" "$store/releases/download/v$version/$file.sha256" 2>/dev/null ||
+      { echo "the release v$version has no file of the built command"; return 1; }
+    (cd "$tmp" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1) && break
+    [ "$try" -eq 1 ] || { echo "the checksum of the downloaded file does not agree"; return 1; }
+  done
   tar -xzf "$tmp/$file" -C "$tmp" && "$tmp/codeumbrella" --version >/dev/null 2>&1 ||
     { echo "the downloaded command does not run on this computer"; return 1; }
   # A copy that stops in the middle must not damage the command. So the copy
@@ -79,14 +82,8 @@ download() {
     { rm -f "$side"; echo "cannot put the command into $bin"; return 1; }
 }
 
-cause="$(download)" && result=0 || result=$?
-if [ "$result" -eq 0 ]; then
+if cause="$(download)"; then
   echo "Download of the built command for this commit: found. Checksum: OK."
-elif [ "$result" -eq 2 ]; then
-  # A bad checksum can mean a changed file. So the script builds nothing.
-  echo "Stop: the checksum of the downloaded file does not agree."
-  echo "Nothing was installed."
-  exit 1
 else
   echo "No download of the built command: $cause."
   echo "The script builds the command on this computer."

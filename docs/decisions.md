@@ -855,6 +855,7 @@ Set by: the person, 9 December 2026
 - The result: the store had no file for a new commit. So each install built the command on the computer.
 - The change: `install.sh` gets the files of the release `v<version>` of the GitHub project. It does this only if `git ls-remote` gives the commit of the folder for the tag of the release.
 - A PR by hand can change the code with no new version. Then the tag has a different commit, and the script builds the command.
-- A bad checksum stops the install, with no build.
+- A bad checksum gives one more download. A second bad checksum gives a build on the computer.
+- The script does not use a file with a bad checksum.
 
 Rule: install.sh, the line store=
