@@ -203,6 +203,7 @@ const PACK: &str = "set -e
 /// release files are in `releases/download/v7.8.9`, as GitHub has them.
 /// `store` is `good`, `bad` (a checksum that does not agree), `tag` (no
 /// release files) or `none` (no store).
+///
 /// `before` is a shell line that runs in the test folder, after the commit
 /// and the store, and before the script. That folder has `repo`, `store`,
 /// `home` and `bin`, the folder of the simulated tools.
@@ -295,6 +296,8 @@ fn install_script_downloads_the_built_command_with_no_cargo() {
     assert!(got_tar, "no download of {tar}: {log}");
     let got_sum = log.lines().any(|l| l.contains(&sum));
     assert!(got_sum, "no download of {sum}: {log}");
+    // A good checksum at the first try gives no second download.
+    assert_eq!(downloads(&home), (1, 1), "{log}");
 }
 
 /// The body of a simulated `curl`. It writes its words into `curl.log`,
@@ -313,20 +316,71 @@ fn install_script_tells_how_to_get_cargo_when_the_store_has_no_file() {
     assert!(!home.join(".claude/skills").exists(), "{text}");
 }
 
+/// The path of the checksum file of the release, from the test folder.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn store_sum() -> String {
+    let v = FIXTURE_VERSION;
+    let dir = format!("store/releases/download/v{v}");
+    format!("{dir}/codeumbrella-{v}-aarch64-apple-darwin.tar.gz.sha256")
+}
+
+/// The number of downloads of the archive and of its checksum file, from
+/// the log of the simulated `curl`.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn downloads(home: &Path) -> (usize, usize) {
+    let read = std::fs::read_to_string(home.with_file_name("bin").join("curl.log"));
+    let log = read.expect("the script downloads with curl");
+    let sum = log.lines().filter(|l| l.contains(".tar.gz.sha256")).count();
+    let all = log.lines().filter(|l| l.contains(".tar.gz")).count();
+    (all - sum, sum)
+}
+
+/// A simulated `cargo`. It writes its words into `cargo.log`.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const LOG_CARGO: &str = r#"echo "$*" >> "$0.log""#;
+
 #[test]
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn install_script_refuses_a_file_with_a_bad_checksum() {
-    // `cargo` is there, but a bad checksum stops the install with no build.
-    let before = fake_tool("cargo", r#"echo "$*" >> "$0.log""#);
-    let (text, ok, home) = run_install("bad", "bad", &before);
-    assert!(!ok, "{text}");
-    let stop = "Stop: the checksum of the downloaded file does not agree.";
-    assert!(text.contains(stop), "{text}");
-    assert!(text.contains("Nothing was installed."), "{text}");
+fn install_script_downloads_again_after_a_bad_checksum() {
+    // The first checksum file is bad. After its download, the simulated
+    // `curl` puts the good checksum file back into the store.
+    let sum = store_sum();
+    let save = format!("cp {sum} good.sha256 && sed -i.x 's/^..../0000/' {sum}");
+    let top = "${0%/bin/curl}";
+    let fix = format!("cp {top}/good.sha256 {top}/{sum}");
+    let fix = format!("case $last in *.sha256) {fix};; esac");
+    let body = format!("{LOG_CURL}; r=$?; {fix}; exit $r");
+    let curl = fake_tool("curl", &body);
+    let cargo = fake_tool("cargo", LOG_CARGO);
+    let before = format!("{save} && {curl} && {cargo}");
+    let (text, ok, home) = run_install("again", "good", &before);
+    assert!(ok, "{text}");
+    assert!(text.contains("Checksum: OK"), "{text}");
+    assert!(home.join(".cargo/bin/codeumbrella").is_file(), "{text}");
     let built = home.with_file_name("bin").join("cargo.log");
     assert!(!built.exists(), "the script started cargo: {text}");
-    assert!(!home.join(".cargo").exists(), "{text}");
-    assert!(!home.join(".claude/skills").exists(), "{text}");
+    assert_eq!(downloads(&home), (2, 2), "{text}");
+}
+
+#[test]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn install_script_builds_after_two_bad_checksums() {
+    // The checksum stays bad. The install goes on with a build by `cargo`.
+    let curl = fake_tool("curl", LOG_CURL);
+    let cargo = fake_tool("cargo", LOG_CARGO);
+    let (text, ok, home) = run_install("bad", "bad", &format!("{curl} && {cargo}"));
+    assert!(ok, "{text}");
+    assert!(!text.contains("Checksum: OK"), "{text}");
+    assert!(!text.contains("Stop:"), "{text}");
+    let wanted = "the checksum of the downloaded file does not agree";
+    assert_eq!(cause_of(&text), wanted, "{text}");
+    let read = std::fs::read_to_string(home.with_file_name("bin").join("cargo.log"));
+    let built = read.expect("the script starts cargo");
+    assert!(built.contains("install"), "{built}");
+    // The script uses no file with a bad checksum.
+    assert_eq!(installed(&home), Vec::<String>::new(), "{text}");
+    assert!(home.join(".claude/skills/codeumbrella").exists(), "{text}");
+    assert_eq!(downloads(&home), (2, 2), "{text}");
 }
 
 /// The value of the first line that starts with `key`, with no quote marks.
