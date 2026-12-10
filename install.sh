@@ -35,14 +35,14 @@ command -v claude >/dev/null || command -v codex >/dev/null || {
 stop_if_not_found
 echo "Tools: git, gh and an AI tool found."
 
-# Gets the built command of the release of the version in `Cargo.toml`, only
-# if that release is from the commit of this folder. A bad result means
-# "build on this computer", for each cause. `set -e` is off in this function,
-# so it checks the result of each command that can stop the install.
+# Gets the built command of the release of the version in `Cargo.toml`. The
+# release must be from the commit of this folder. A bad result means "build on
+# this computer", for each cause. `set -e` is off in this function, so it
+# checks the result of each command that can stop the install.
 download() {
   [ "$(uname -sm)" = "Darwin arm64" ] || { echo "the built command is only for a Mac with Apple hardware"; return 1; }
   git diff --quiet HEAD 2>/dev/null || { echo "this folder has changes of its own, or it is not a git copy"; return 1; }
-  local version commit ref tags tag file url tmp try bin side
+  local version commit ref tags name tag file url tmp try bin side
   version="$(sed -n '/^version = "/{s/^version = "\(.*\)"$/\1/p;q;}' Cargo.toml 2>/dev/null)"
   # The version goes into an address and a ref name.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
@@ -56,8 +56,10 @@ download() {
     git ls-remote "$store" "$ref" "$ref^{}" 2>/dev/null)" ||
     { echo "git cannot read the tags of $store"; return 1; }
   # An annotated tag has a second line, with `^{}`, for its commit.
-  tag="$(printf '%s\n' "$tags" | awk -v t="$ref" '$2 == t "^{}" { print $1; exit }')"
-  [ -n "$tag" ] || tag="$(printf '%s\n' "$tags" | awk -v t="$ref" '$2 == t { print $1; exit }')"
+  for name in "$ref^{}" "$ref"; do
+    tag="$(printf '%s\n' "$tags" | awk -v n="$name" '$2 == n { print $1; exit }')"
+    [ -z "$tag" ] || break
+  done
   [ -n "$tag" ] || { echo "the GitHub project has no release v$version"; return 1; }
   [ "$tag" = "$commit" ] || { echo "the release v$version is from a different commit"; return 1; }
   file="codeumbrella-$version-aarch64-apple-darwin.tar.gz"
