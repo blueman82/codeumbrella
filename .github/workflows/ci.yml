@@ -58,3 +58,25 @@ jobs:
       - run: cargo deny check
       # A package warning also stops this check.
       - run: cargo audit --deny warnings
+
+  github_files:
+    # The tool actionlint reads each file of `.github/workflows` for errors,
+    # also the shell text of each step. A Linux machine does this work.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # actionlint 1.7.12, by its checksum, so a changed download stops the
+      # step. SC2012 is a note about `ls` in `fuzz.yml`, not an error.
+      - run: |
+          set -euo pipefail
+          file=actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL -o "$RUNNER_TEMP/$file" \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$file"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/$file" |
+            sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -ignore 'SC2012'
