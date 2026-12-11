@@ -635,12 +635,13 @@ impl Run {
                 self.halt(Status::Waiting, note)?;
                 log::event(&self.dir, "asked", json!({"step": name}));
             }
-            // A yes of the person gives the named steps and the inspector new tries.
-            if answer.as_ref().is_some_and(|a| a.ok) {
+            // Each answer of the person, yes or no, starts a new cycle: the named
+            // steps get new tries. Only a yes gives the inspector new starts.
+            if let Some(a) = &answer {
                 for reset in &step.reset_tries {
                     self.state.tries.insert(reset.clone(), 0);
                 }
-                self.state.starts = 0;
+                self.state.starts *= u32::from(!a.ok);
             }
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }

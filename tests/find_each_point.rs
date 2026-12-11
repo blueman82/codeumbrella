@@ -341,8 +341,8 @@ fn after_a_no_a_build_with_no_commit_goes_to_the_checks() {
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     assert!(worker.got("do_work").is_empty(), "do_work ran");
-    // The first plan and the no. The build used no try.
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // The yes at the tests question gave the plan new tries. The build used no try.
+    assert_eq!(run.state.tries.get("plan"), Some(&0));
 }
 
 #[test]
@@ -358,7 +358,7 @@ fn after_a_second_no_a_build_with_no_commit_goes_to_the_checks_too() {
         assert_eq!(after_yes(&run), good_path(), "{}", run.state.note);
     }
     assert_eq!(run.state.at.as_deref(), Some("approval"));
-    assert_eq!(run.state.tries.get("plan"), Some(&3));
+    assert_eq!(run.state.tries.get("plan"), Some(&0));
 }
 
 #[test]
@@ -398,7 +398,8 @@ fn after_a_no_a_bad_result_of_the_builder_goes_to_the_plan() {
     ]);
     let after = after_yes(&run);
     assert_eq!(after.get(..4), Some(&head[..]), "{after:?}");
-    assert_eq!(run.state.tries.get("plan"), Some(&3));
+    // The yes gave the plan new tries. The new plan used one.
+    assert_eq!(run.state.tries.get("plan"), Some(&1));
 }
 
 #[test]

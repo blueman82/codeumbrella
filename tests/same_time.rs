@@ -1531,7 +1531,8 @@ fn four_new_masters_after_a_yes_each_do_not_stop_the_run() {
     to_build(&mut w, &graph, &worker);
     assert_eq!(w.run.state.at.as_deref(), Some("approval"));
     let plan = w.run.state.tries.get("plan").copied();
-    assert_eq!(plan, Some(1));
+    // The yes at the tests question gave the plan new tries.
+    assert_eq!(plan, Some(0));
     for n in 0..4 {
         let file = format!("master-{n}.txt");
         let tip = push_to(&w.base, &w.server, &file, "m");
