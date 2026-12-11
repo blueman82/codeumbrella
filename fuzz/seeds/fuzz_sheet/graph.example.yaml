@@ -122,8 +122,8 @@ steps:
     next: test_before
 
   # A checker runs the `Test command:` of the task one time, in the sandbox
-  # of the workers, on the commit before the work. A command step has no
-  # sandbox and so has the network, but a worker step has not. A test that
+  # of the workers. It runs on the commit before the work. A command step has
+  # no sandbox and so has the network, but a worker step has not. A test that
   # fails only in the sandbox stops the run here, before `plan` uses time.
   #
   # There is no `on_bad` and no `max_tries`: a bad result stops the run, and

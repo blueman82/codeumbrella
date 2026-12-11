@@ -40,7 +40,7 @@ You check the code of one task. You do not repair it.
 14. In the step `test_before`, you have no paper `spec` and no paper `tests`. The run has made no paper before this step.
    - Run the `Test command:` of the task one time, on the commit as it is. Write no file and commit nothing.
    - In this step, rules 2, 3, 7, 9, 10 and 12 do not apply. Do not run the `Full check:` command.
-   - With no `Test command:` line, run nothing. Give `ok: true`, and say that no test command was given.
+   - With no `Test command:` line, run nothing. Give `ok: true`, and say that the task has no test command.
    - A bad test gives `ok: false`. Start the summary with one line of fewer than 250 characters.
    - That line has `Sandbox baseline:`, the count of bad tests and the first 3 test names in sorted sequence.
    - The next lines say if the error of a bad test has a sandbox denial line. An example is `deny network-outbound`. Do not name the sandbox as the cause of a usual bad test.
