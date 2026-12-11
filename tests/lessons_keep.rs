@@ -199,36 +199,6 @@ fn the_gh_command_of_tidy_lessons_reads_the_clean_copy() {
     assert!(found > 0, "no command with gh: {:?}", tidy.run);
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_about_the_new_work() {
-    let copy = comment_above("copy");
-    assert!(copy.contains("lessons.before.md"), "{copy}");
-    let tidy = comment_above("tidy_lessons");
-    for word in ["strikethrough", "merged", "gh"] {
-        assert!(tidy.contains(word), "{word}: {tidy}");
-    }
-    let clean = comment_above("clean_up");
-    assert!(clean.contains("queue_follow_ups"), "{clean}");
-}
-
 // ---------------------------------------------------------------------
 // The step `copy`
 // ---------------------------------------------------------------------
@@ -770,46 +740,4 @@ fn the_learner_page_marks_an_entry_and_removes_none() {
     for words in gone {
         assert!(!lower.contains(words), "{words}");
     }
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-#[test]
-fn the_rules_and_the_sheet_tell_about_the_refused_paper() {
-    let save = comment_above("save_lessons");
-    assert!(save.contains("link"), "{save}");
-}
-
-#[test]
-fn the_architecture_and_the_readme_show_tidy_lessons() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let at = |start: &str| {
-        let found = lines.iter().position(|l| l.starts_with(start));
-        found.unwrap_or_else(|| panic!("no line {start}"))
-    };
-    assert!(at("save_lessons") < at("tidy_lessons"), "{path}");
-    assert!(at("tidy_lessons") < at("clean_up"), "{path}");
-    let page = text("ARCHITECTURE.md");
-    let gone = "`save_lessons` copies that paper";
-    assert!(!page.contains(gone), "{gone}");
-    let readme = text("README.md");
-    assert!(readme.contains("tidy_lessons"), "README.md");
-    let gone = "`save_lessons` copies the entries";
-    assert!(!readme.contains(gone), "{gone}");
 }

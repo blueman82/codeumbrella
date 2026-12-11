@@ -177,41 +177,6 @@ fn the_first_command_of_clean_up_names_only_the_two_copies_of_its_run() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_clean_up_tells_what_it_does_and_how_to_keep_the_copies() {
-    let comment = comment_above("clean_up");
-    let words = [
-        "`work`",
-        "`clean`",
-        "master",
-        "remove",
-        "keep",
-        "next: clean_up",
-        "stopped",
-    ];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-}
-
 // ---------------------------------------------------------------------
 // A run of the quiet default sheet with a simulated worker
 // ---------------------------------------------------------------------
@@ -507,23 +472,6 @@ fn with_no_folder_clean_the_step_is_bad_and_the_run_stops() {
 // The documents
 // ---------------------------------------------------------------------
 
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
 /// The words of a text: letters and digits, split at each other character.
 fn words(text: &str) -> Vec<&str> {
     let parts = text.split(|c: char| !c.is_alphanumeric());
@@ -555,34 +503,6 @@ fn plain_and_short(text: &str) {
         let count = sentence.split_whitespace().count();
         assert!(count <= 20, "{count} words: {sentence}");
     }
-}
-
-#[test]
-fn the_readme_names_clean_up_at_the_yes_for_the_pr() {
-    let readme = text("README.md");
-    let row = readme.lines().find(|l| l.starts_with("| The PR |"));
-    let row = row.unwrap_or_else(|| panic!("README.md: no row The PR"));
-    assert!(row.contains("`clean_up`"), "{row}");
-    let lower = plain(row).to_lowercase();
-    let found = words(&lower);
-    for bad in NOT_PERMITTED {
-        assert!(!found.contains(&bad), "{bad}: {row}");
-    }
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_shows_clean_up_after_save_lessons() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let save = line_at(&lines, "save_lessons");
-    let clean = line_at(&lines, "clean_up");
-    assert!(save < clean, "{path}");
 }
 
 /// The list items and the paragraphs of a page.

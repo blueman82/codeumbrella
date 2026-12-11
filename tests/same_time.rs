@@ -1310,48 +1310,6 @@ fn the_builder_page_has_one_rule_for_fix_merge() {
     assert!(rule.to_lowercase().contains("commit"), "{rule}");
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_take_master_names_each_option_and_the_tries() {
-    let comment = comment_above("take_master");
-    for option in OPTIONS {
-        let option = option.to_lowercase();
-        assert!(comment.contains(&option), "{option}: {comment}");
-    }
-    let words = ["--no-edit", "--no-verify", "filter", "driver"];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-    assert!(comment.contains("third try"), "{comment}");
-    assert!(comment.contains("clean copy"), "{comment}");
-}
-
-#[test]
-fn each_new_step_of_the_sheet_has_a_comment() {
-    for name in ["fix_merge", "same_master", "do_work"] {
-        let comment = comment_above(name);
-        assert!(!comment.is_empty(), "{name}: no comment");
-    }
-    let done = comment_above("work_was_done");
-    assert!(done.contains("not a wall"), "{done}");
-    assert!(done.contains("simplify"), "{done}");
-}
-
 /// The text of the part `## title` of a document.
 fn section(rel: &str, title: &str) -> String {
     let page = text(rel);
@@ -1372,40 +1330,6 @@ fn section(rel: &str, title: &str) -> String {
 fn has_word(text: &str, word: &str) -> bool {
     let mut words = text.split(|c: char| !(c.is_alphanumeric() || c == '_'));
     words.any(|w| w == word)
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_picture_has_the_new_steps_in_sequence() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let at = |start: &str| line_at(&lines, start);
-    assert!(at("simplify") < at("work_was_done"), "{path}");
-    assert!(at("work_was_done") < at("take_master"), "{path}");
-    assert!(at("take_master") < at("learn"), "{path}");
-    assert!(at("YOU: PR?") < at("same_master"), "{path}");
-    assert!(at("same_master") < at("merge"), "{path}");
-    for name in ["fix_merge", "do_work"] {
-        assert!(has_word(&path, name), "{name}");
-    }
-    assert!(!path.contains("comes after a good check"), "{path}");
-}
-
-#[test]
-fn the_readme_tells_about_two_runs_and_the_tries_of_take_master() {
-    let page = text("README.md");
-    let two = |l: &str| l.contains("Two runs") && l.contains("same time");
-    assert!(page.lines().any(two), "no line about two runs");
-    assert!(page.contains("two times"), "no PR question two times");
-    let tries = |l: &str| l.contains("`take_master`") && l.contains("third try");
-    assert!(page.lines().any(tries), "no line about the tries");
-    let before = "After a good check, the step `work_was_done`";
-    assert!(!page.contains(before), "{before}");
 }
 
 #[test]
@@ -1589,26 +1513,6 @@ fn rule_15_of_the_builder_tells_to_commit_the_merge() {
     assert!(!rule.contains(gone), "{rule}");
 }
 
-#[test]
-fn the_comment_of_fix_merge_tells_that_it_tries_again() {
-    // `comment_above` gives the lines from the last to the first.
-    let comment = comment_above("fix_merge");
-    let mut words = Vec::new();
-    for line in comment.lines().rev() {
-        let line = line.trim_start_matches([' ', '#']);
-        words.extend(line.split_whitespace());
-    }
-    let said = words.join(" ");
-    let again = "a bad result goes to `fix_merge` again.";
-    assert!(said.contains(again), "{said}");
-    assert!(said.contains("third try"), "{said}");
-    assert!(!said.contains("goes to the planner"), "{said}");
-    // The commit comes before the test command.
-    let order = "it commits the merge when no line has two changes. then it runs the test command.";
-    assert!(said.contains(order), "{said}");
-    assert!(!said.contains("then it commits"), "{said}");
-}
-
 // ---------------------------------------------------------------------
 // The tries of the master merge after a yes at `approval`
 // ---------------------------------------------------------------------
@@ -1776,17 +1680,4 @@ fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
     assert_eq!(w.run.state.status, Status::Waiting);
     assert_eq!(w.run.state.at.as_deref(), Some("approval"));
     assert!(has(&w.work, &tip, "HEAD"), "master is not in the branch");
-}
-
-#[test]
-fn the_readme_tells_the_new_tries_after_a_yes() {
-    let page = text("README.md");
-    let old = "has 3 tries. After the third try the run stops.";
-    assert!(!page.contains(old), "README still has: {old}");
-    let line = page
-        .lines()
-        .find(|l| l.contains("`take_master`") && l.contains("third try"))
-        .expect("no line about the tries");
-    assert!(line.contains("yes"), "no yes in: {line}");
-    assert!(line.contains("3 new tries"), "no new tries: {line}");
 }

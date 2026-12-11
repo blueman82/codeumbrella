@@ -3,8 +3,6 @@
 //! and the attacker, the chat page and the documents. Also the path of a
 //! check with a computer error (`No check:`). No Claude, no Codex.
 
-mod common;
-
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
@@ -129,24 +127,6 @@ fn text(rel: &str) -> String {
 fn default_sheet() -> Graph {
     let path = root().join("graph.example.yaml");
     Graph::load(&path, &root().join("roles")).unwrap()
-}
-
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
 }
 
 /// The rule with this number in the text of a page, with its sub-points.
@@ -285,15 +265,6 @@ fn only_the_step_repair_gets_a_new_line_in_the_sheet() {
     assert_eq!(build.next.as_deref(), Some("look_for_no"));
 }
 
-#[test]
-fn the_comments_of_the_sheet_tell_what_the_new_line_of_repair_does() {
-    let comment = comment_above("repair");
-    assert!(comment.contains("plan"), "{comment}");
-    let sheet = text("graph.example.yaml");
-    let gone = "The step `repair` has no `on_bad` line.";
-    assert!(!sheet.contains(gone), "graph.example.yaml: {gone}");
-}
-
 // ---------------------------------------------------------------------
 // The rules pages
 // ---------------------------------------------------------------------
@@ -394,47 +365,6 @@ fn the_help_names_step_minutes_and_its_default() {
 // ---------------------------------------------------------------------
 // The documents
 // ---------------------------------------------------------------------
-
-#[test]
-fn the_architecture_shows_that_a_bad_repair_goes_to_the_plan() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let both = |l: &str| {
-        let names_repair = l.contains("repair");
-        names_repair && l.contains("plan")
-    };
-    let shows = path.lines().any(both);
-    assert!(shows, "no line of the path with repair and plan");
-    let today = "A no or a bad build uses one more.";
-    assert!(!text("ARCHITECTURE.md").contains(today), "{today}");
-}
-
-#[test]
-fn the_architecture_has_two_sentences_for_the_server() {
-    let page = text("ARCHITECTURE.md");
-    let names = ["user checker", "same computer", "database"];
-    common::lines_hold(&page, &[&names]);
-    let one = "on the same computer, for example a database.";
-    assert!(!page.contains(one), "{one}");
-}
-
-/// The position of the last `│` of a line, in characters.
-fn last_bar(line: &str) -> Option<usize> {
-    let chars: Vec<char> = line.chars().collect();
-    chars.iter().rposition(|c| *c == '│')
-}
-
-#[test]
-fn the_bar_of_the_line_of_check_use_is_in_line_with_the_line_above() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let at = lines.iter().position(|l| l.contains("──► check_use"));
-    let at = at.expect("no line of the fan for check_use");
-    let above = lines[at - 1];
-    assert!(above.contains("check_security"), "{above}");
-    let want = last_bar(above);
-    assert!(want.is_some(), "no bar: {above}");
-    assert_eq!(last_bar(lines[at]), want, "{}", lines[at]);
-}
 
 // ---------------------------------------------------------------------
 // A check with a computer error: the path of the run

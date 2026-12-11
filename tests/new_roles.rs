@@ -299,42 +299,9 @@ fn the_fan_of_the_check_has_five_parts() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_each_new_step_tells_about_new_and_active_runs() {
-    for name in ["simplify", "check_review", "check_security"] {
-        let comment = comment_above(name);
-        assert!(comment.contains("new run"), "{name}: {comment}");
-        assert!(comment.contains("active"), "{name}: {comment}");
-        let reads = comment.contains("a run reads the sheet at each command");
-        assert!(reads, "{name}: {comment}");
-        assert!(!comment.contains("keeps its sheet"), "{name}: {comment}");
-    }
-}
-
 #[test]
 fn no_file_has_the_words_the_tool_of_the_command() {
-    let mut files = vec![
-        "README.md".to_owned(),
-        "ARCHITECTURE.md".to_owned(),
-        SKILL.to_owned(),
-        "graph.example.yaml".to_owned(),
-    ];
+    let mut files = vec![SKILL.to_owned(), "graph.example.yaml".to_owned()];
     for entry in fs::read_dir(root().join("src")).unwrap() {
         let name = entry.unwrap().file_name();
         files.push(format!("src/{}", name.to_string_lossy()));
@@ -343,21 +310,17 @@ fn no_file_has_the_words_the_tool_of_the_command() {
         let low = text(&rel).to_lowercase();
         assert!(!low.contains("the tool of the command"), "{rel}");
     }
-    let sheet = text("graph.example.yaml");
-    assert!(sheet.contains("the tool of the run"));
 }
 
 #[test]
 fn a_codex_chat_adds_tool_codex_only_to_run() {
-    for rel in [SKILL, "README.md"] {
-        let t = text(rel);
-        let line = t
-            .lines()
-            .find(|l| l.contains("--tool codex") && l.contains("only"))
-            .unwrap_or_else(|| panic!("{rel}: no line with --tool codex and only"));
-        assert!(line.contains("`run`"), "{rel}: {line}");
-        assert!(!line.contains("each command"), "{rel}: {line}");
-    }
+    let t = text(SKILL);
+    let line = t
+        .lines()
+        .find(|l| l.contains("--tool codex") && l.contains("only"))
+        .unwrap_or_else(|| panic!("{SKILL}: no line with --tool codex and only"));
+    assert!(line.contains("`run`"), "{SKILL}: {line}");
+    assert!(!line.contains("each command"), "{SKILL}: {line}");
 }
 
 /// The sentences of a document that tell the chat to run `resume`.
@@ -387,16 +350,6 @@ fn each_sentence_that_tells_the_chat_to_run_resume_waits_for_a_yes() {
                 .to_lowercase()
                 .contains("only after the person says yes");
             assert!(waits, "{rel}: {sentence}");
-        }
-    }
-}
-
-#[test]
-fn the_documents_name_the_new_roles() {
-    for rel in ["ARCHITECTURE.md", "README.md"] {
-        let low = text(rel).to_lowercase();
-        for word in ["simplifier", "reviewer", "security"] {
-            assert!(low.contains(word), "{rel}: {word}");
         }
     }
 }

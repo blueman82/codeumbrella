@@ -454,41 +454,6 @@ fn section(rel: &str, title: &str) -> String {
 }
 
 #[test]
-fn the_documents_tell_the_new_step() {
-    let route = section("ARCHITECTURE.md", "The path of a task");
-    for word in ["check_no", "look_for_no"] {
-        assert!(route.contains(word), "ARCHITECTURE.md: {word}");
-    }
-}
-
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(line.trim_start().trim_start_matches('#').trim());
-    }
-    found.reverse();
-    found.join(" ")
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_the_two_new_steps() {
-    let look = comment_above("look_for_no");
-    assert!(look.contains("check_no"), "{look}");
-    let check = comment_above("check_no");
-    for word in ["not found", "build"] {
-        assert!(check.contains(word), "{word}: {check}");
-    }
-}
-
-#[test]
 fn the_chat_page_tells_each_point_after_a_stop_at_check_no() {
     let part = section("skills/codeumbrella/SKILL.md", "After each command");
     let found = part

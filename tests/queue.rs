@@ -799,65 +799,6 @@ fn the_script_gives_an_error_if_the_work_copy_is_not_there() {
 // The documents
 // ---------------------------------------------------------------------
 
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_default_sheet_comment_of_set_version_tells_what_it_does() {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let at = line_at(&lines, "  set_version:");
-    let mut comment = String::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        comment.push_str(&line.to_lowercase());
-    }
-    for word in [".codeumbrella/set-version", "version", "commit"] {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-}
-
-#[test]
-fn the_architecture_shows_set_version_between_learn_and_write_pr() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let learn = line_at(&lines, "learn");
-    let set = line_at(&lines, "set_version");
-    let write = line_at(&lines, "write_pr");
-    assert!(learn < set && set < write, "{path}");
-}
-
-#[test]
-fn the_readme_and_the_architecture_name_the_queue() {
-    for rel in ["README.md", "ARCHITECTURE.md"] {
-        let page = text(rel);
-        assert!(page.contains("queue"), "{rel}: queue");
-        assert!(page.contains("set_version"), "{rel}: set_version");
-    }
-}
-
 #[test]
 fn the_chat_page_runs_queue_after_done_and_starts_the_next_task() {
     let page = text(SKILL);

@@ -6,7 +6,7 @@ Code goes into `main` only after two things. First, the code agrees with the tes
 
 The factory stops two times for you. First, you look at the tests. Second, you give approval for the `pull request` (PR). A PR is a proposal to add code to `main`. You answer yes or no each time.
 
-The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in two pictures.
+The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
 Before the plan, the step `test_before` runs your test command one time in the sandbox of the workers. A test that fails only there stops the run before the plan. The note names the bad tests.
 
