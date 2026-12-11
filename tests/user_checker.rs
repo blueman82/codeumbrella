@@ -173,6 +173,7 @@ fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
         "check_no",
         "simplify",
         "take_master",
+        "test_before",
         "fix_merge",
         "do_work",
         "same_master",

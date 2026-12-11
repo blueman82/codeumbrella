@@ -100,25 +100,26 @@ fn tool(top: &Path, script: &str) {
 }
 
 /// A simulated `claude`: it keeps the first settings that it gets, and
-/// gives a good result. The first worker step is `plan`.
+/// gives a good result. It keeps only settings that name the paper `spec`,
+/// so the first such step is `plan`.
 fn claude(top: &Path) -> String {
     let t = top.join("tools");
     let t = t.display();
     format!(
-        r#"p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "{t}/settings.json" ] && printf '%s' "$a" > "{t}/settings.json"; p="$a"; done
+        r#"p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "{t}/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "{t}/settings.json"; p="$a"; done
 echo '{{"type":"result","is_error":false,"result":"","structured_output":{{"ok":true,"summary":"done"}}}}'"#
     )
 }
 
-/// The summary of the first `plan` line of `log.jsonl` in the run folder.
+/// The summary of the first `test_before` line of `log.jsonl` in the run folder.
 fn plan_summary(dir: &Path, id: &str) -> String {
     let file = dir.join(".codeumbrella/runs").join(id).join("log.jsonl");
     let text = fs::read_to_string(&file).unwrap();
     let lines = text
         .lines()
         .map(|l| serde_json::from_str::<Value>(l).unwrap());
-    let mut plan = lines.filter(|v| v["step"] == "plan");
-    let line = plan.next().expect("a plan line");
+    let mut plan = lines.filter(|v| v["step"] == "test_before");
+    let line = plan.next().expect("a test_before line");
     assert_eq!(line["ok"], false, "{line}");
     line["summary"].as_str().unwrap().to_owned()
 }
@@ -187,7 +188,7 @@ fn a_claude_worker_does_not_start_in_a_project_path_with_a_bad_character() {
         assert!(all.contains("Status:   Stopped"), "{c:?}: {all}");
         assert!(!started.exists(), "{c:?}: a claude command started");
         let summary = plan_summary(&dir, &id(&run));
-        let want = format!("Step plan: {START}");
+        let want = format!("Step test_before: {START}");
         assert!(summary.starts_with(&want), "{c:?}: {summary}");
         assert!(summary.contains(&format!("{c:?}")), "{c:?}: {summary}");
     }

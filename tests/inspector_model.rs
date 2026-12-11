@@ -190,7 +190,7 @@ fn the_default_sheet_sets_sonnet_and_medium_for_the_inspector() {
         assert_eq!(line.effort.as_deref(), Some("medium"), "{rel}");
         assert_eq!(line.max_starts, 3, "{rel}");
         assert_eq!(line.max_dollars, 200, "{rel}");
-        assert_eq!(line.no_start, ["no_locked_files"], "{rel}");
+        assert_eq!(line.no_start, ["no_locked_files", "test_before"], "{rel}");
     }
     let read = |rel: &str| fs::read(root().join(rel)).unwrap();
     assert_eq!(read(SEED), read("graph.example.yaml"));

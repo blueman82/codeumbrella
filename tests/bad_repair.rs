@@ -530,7 +530,8 @@ fn a_no_check_result_goes_through_the_plan_back_to_the_build() {
     let (mut run, _dir) = started(&graph, &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(worker.count("plan"), 2);
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // The yes started a new cycle with new tries. The new plan uses one.
+    assert_eq!(run.state.tries.get("plan"), Some(&1));
     assert_eq!(run.state.tries.get("repair"), Some(&1));
     // The planner reads the reports of the checks in this log line.
     let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
@@ -545,23 +546,22 @@ fn a_no_check_result_goes_through_the_plan_back_to_the_build() {
 }
 
 #[test]
-fn the_third_no_check_result_stops_the_run() {
+fn each_yes_gives_new_tries_after_a_no_check_result() {
     let graph = quiet_sheet();
     let worker = NoCheck::new(3);
     let (mut run, _dir) = started(&graph, &worker);
     yes(&mut run, &graph, &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
-    assert_eq!(run.state.tries.get("plan"), Some(&3));
+    assert_eq!(run.state.tries.get("plan"), Some(&1));
 
+    // Before the change, the plan had no try left here and the run stopped.
     yes(&mut run, &graph, &worker);
-    assert_eq!(run.state.status, Status::Stopped);
-    assert_eq!(run.state.at.as_deref(), Some("plan"));
-    let note = &run.state.note;
-    assert!(note.contains("maximum of 3 tries"), "{note}");
+    assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
+    assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     assert_eq!(worker.count("build"), 3);
     assert_eq!(worker.count("check_tests"), 3);
-    assert_eq!(worker.count("plan"), 3);
-    // Each yes at `look_at_tests` gives `repair` new tries.
+    assert_eq!(worker.count("plan"), 4);
+    assert_eq!(run.state.tries.get("plan"), Some(&1));
     assert_eq!(run.state.tries.get("repair"), Some(&1));
 }
 

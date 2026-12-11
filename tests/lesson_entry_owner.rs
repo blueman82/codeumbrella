@@ -245,8 +245,8 @@ fn a_repair_with_a_lesson_entry_line_goes_to_the_learner() {
     assert_eq!(got.len(), 1, "{got:?}");
     assert!(got[0].contains(LINE), "{}", got[0]);
     assert!(got[0].contains("I repaired the code."), "{}", got[0]);
-    // The correction uses no try of the plan.
-    assert_eq!(run.state.tries.get("plan"), Some(&1));
+    // The correction uses no try of the plan. The yes gave it new tries.
+    assert_eq!(run.state.tries.get("plan"), Some(&0));
     assert_eq!(sim.got("plan").len(), 1);
     assert_eq!(run.state.tries.get("correct_lesson"), Some(&1));
 }

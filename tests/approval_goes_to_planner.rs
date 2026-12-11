@@ -267,6 +267,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
     assert_eq!(
         *worker.calls.lock().unwrap(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "build",
@@ -291,6 +292,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
     assert_eq!(
         *worker.calls.lock().unwrap(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "build",
@@ -330,14 +332,21 @@ fn a_bad_build_goes_to_the_planner_and_waits_at_look_at_tests() {
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["plan", "attack_plan", "build", "plan", "attack_plan"]
+        [
+            "test_before",
+            "plan",
+            "attack_plan",
+            "build",
+            "plan",
+            "attack_plan"
+        ]
     );
     // The planner gets the bad result of the builder.
     let before = worker.before_plan.lock().unwrap().clone();
     assert_eq!(before.len(), 2);
     assert_eq!(before[1], "test is bad in line 7");
-    // A bad build uses one try of the plan, as a no of the person does.
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // The yes started a new cycle with new tries. The new plan uses one.
+    assert_eq!(run.state.tries.get("plan"), Some(&1));
 }
 
 #[test]
@@ -359,30 +368,24 @@ fn after_a_yes_at_look_at_tests_the_run_does_the_build_again() {
 }
 
 #[test]
-fn three_bad_builds_stop_the_run_because_the_plan_has_no_try_left() {
+fn each_yes_at_look_at_tests_gives_the_plan_new_tries_after_a_bad_build() {
     let (graph, roles) = sheet();
     let worker = BadBuilds::new(3);
     let dir = folder();
     let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
-    // The first plan used try 1. Bad build 1 gives try 2. Bad build 2 gives try 3.
-    for _ in 0..2 {
+    // Each yes starts a new cycle. Before the change, bad build 3 stopped the run
+    // at the plan, because the tries of the plan added up over the cycles.
+    for _ in 0..3 {
         run.answer(true, "").unwrap();
         run.go(&graph, &roles, &worker).unwrap();
-        assert_eq!(run.state.status, Status::Waiting);
+        assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
         assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
+        assert_eq!(run.state.tries.get("plan"), Some(&1));
     }
-    assert_eq!(run.state.tries.get("plan"), Some(&3));
-
-    // Bad build 3 finds no try left for the plan.
-    run.answer(true, "").unwrap();
-    run.go(&graph, &roles, &worker).unwrap();
-    assert_eq!(run.state.status, Status::Stopped);
-    assert_eq!(run.state.at.as_deref(), Some("plan"));
-    assert!(run.state.note.contains("maximum of 3 tries"));
     assert_eq!(worker.count("build"), 3);
-    assert_eq!(worker.count("plan"), 3);
+    assert_eq!(worker.count("plan"), 4);
 }
 
 #[test]
@@ -401,6 +404,7 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     let calls = [
+        "test_before",
         "plan",
         "attack_plan",
         "build",
@@ -417,8 +421,8 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
     let before = worker.before_plan.lock().unwrap().clone();
     assert_eq!(before.len(), 2);
     assert_eq!(before[1], "test is bad in line 9");
-    // A bad repair uses one try of the plan, as a bad build does.
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // The yes started a new cycle with new tries. The new plan uses one.
+    assert_eq!(run.state.tries.get("plan"), Some(&1));
     assert_eq!(run.state.tries.get("repair"), Some(&1));
     assert!(!run.state.results.contains_key("merge"));
 }
@@ -439,8 +443,8 @@ fn after_a_yes_after_a_bad_repair_the_run_does_the_build_again() {
     // After the second yes: the build, the simplifier, the learner and a
     // good check.
     let calls = worker.calls();
-    assert_eq!(calls.len(), 17, "{calls:?}");
-    let after = calls[10..].to_vec();
+    assert_eq!(calls.len(), 18, "{calls:?}");
+    let after = calls[11..].to_vec();
     assert_eq!(
         after,
         [

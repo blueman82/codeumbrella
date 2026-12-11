@@ -99,7 +99,8 @@ fn second_question(worker: &Scripted) -> (Graph, Run, common::TempDir) {
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     assert_eq!(count(worker, "repair"), 3);
     assert_eq!(run.state.tries.get("repair"), Some(&3));
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // The first yes gave the plan new tries. The new plan used one.
+    assert_eq!(run.state.tries.get("plan"), Some(&1));
     (graph, run, dir)
 }
 
@@ -114,25 +115,26 @@ fn a_yes_at_the_tests_question_gives_repair_new_tries() {
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     assert_eq!(count(&worker, "repair"), 4);
     assert_eq!(run.state.tries.get("repair"), Some(&1));
-    // The count of plan tries does not change.
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // The yes also gave the plan new tries, and no plan ran.
+    assert_eq!(run.state.tries.get("plan"), Some(&0));
 
-    // A yes at `approval` keeps the count of `repair`.
+    // A yes at `approval` also gives `repair` new tries.
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), &worker).unwrap();
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
-    assert_eq!(run.state.tries.get("repair"), Some(&1));
+    assert_eq!(run.state.tries.get("repair"), Some(&0));
 }
 
 #[test]
-fn a_no_at_the_tests_question_keeps_the_tries_of_repair() {
+fn a_no_at_the_tests_question_gives_repair_new_tries() {
     let worker = muninn();
     let (graph, mut run, _dir) = second_question(&worker);
     run.answer(false, "Add a test.").unwrap();
     run.go(&graph, &roles(), &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
-    assert_eq!(run.state.tries.get("repair"), Some(&3));
+    // Before the change, a no kept the count of 3 here.
+    assert_eq!(run.state.tries.get("repair"), Some(&0));
     assert_eq!(count(&worker, "repair"), 3);
 }
 
@@ -141,6 +143,14 @@ const ASKED: &str = concat!(
     "start: w\nsteps:\n",
     "  w: {role: planner, max_tries: 3, next: ask}\n",
     "  ask: {type: person, skip_if: [[false]], reset_tries: [w], next: end}\n",
+    "  end: {type: command, run: [[true]]}\n",
+);
+
+/// A no goes back to `w`. A yes goes on.
+const CYCLE: &str = concat!(
+    "start: w\nsteps:\n",
+    "  w: {role: planner, max_tries: 2, next: ask}\n",
+    "  ask: {type: person, reset_tries: [w], on_bad: w, next: end}\n",
     "  end: {type: command, run: [[true]]}\n",
 );
 
@@ -178,6 +188,45 @@ fn a_yes_resets_the_named_tries_and_a_skip_does_not() {
     let (_, run, _dir) = small_run(SKIPPED, &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     assert_eq!(run.state.tries.get("w"), Some(&1));
+}
+
+#[test]
+fn a_no_resets_the_named_tries_for_the_new_cycle() {
+    let worker = Scripted::default();
+    let (graph, mut run, _dir) = small_run(CYCLE, &worker);
+    // Each cycle of a no runs `w` once. With a maximum of 2, the third cycle
+    // stopped the run before the change, although each cycle used one try.
+    for cycle in 1..=3 {
+        assert_eq!(
+            run.state.status,
+            Status::Waiting,
+            "{cycle}: {}",
+            run.state.note
+        );
+        run.answer(false, "again").unwrap();
+        run.go(&graph, &roles(), &worker).unwrap();
+        assert_eq!(run.state.tries.get("w"), Some(&1), "{cycle}");
+    }
+    assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
+    assert_eq!(count(&worker, "w"), 4);
+}
+
+#[test]
+fn the_limit_inside_one_cycle_stays() {
+    let worker = Scripted::default();
+    worker
+        .results
+        .lock()
+        .unwrap()
+        .insert("w".into(), vec![false; 5]);
+    let text = concat!(
+        "start: w\nsteps:\n",
+        "  w: {role: planner, max_tries: 2, on_bad: w, next: end}\n",
+        "  end: {type: command, run: [[true]]}\n",
+    );
+    let (_, run, _dir) = small_run(text, &worker);
+    assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
+    assert_eq!(count(&worker, "w"), 2);
 }
 
 /// Parses a sheet from text and checks it.
@@ -225,30 +274,28 @@ fn the_sheet_check_knows_the_line_reset_tries() {
     ));
 }
 
-/// Two person steps of the default sheet reset tries. A yes at
-/// `approval` gives the master merge new tries.
+/// The two person steps of the default sheet give each step with `max_tries`
+/// new tries after an answer, as each such step runs again in a new cycle.
+/// Only `open_pr` is not in the lines: it runs once, before the PR question.
 #[test]
-fn the_default_sheet_resets_repair_and_the_master_merge() {
+fn the_default_sheet_resets_each_step_with_tries() {
     let graph = sheet();
+    let mut want: Vec<&str> = graph
+        .steps
+        .iter()
+        .filter(|(name, step)| step.max_tries.is_some() && name.as_str() != "open_pr")
+        .map(|(name, _)| name.as_str())
+        .collect();
+    want.sort_unstable();
     for (name, step) in &graph.steps {
-        let want: &[&str] = match name.as_str() {
-            "look_at_tests" => &[
-                "repair",
-                "correct_follow_ups",
-                "correct_lesson",
-                "check_lessons",
-                "correct_lessons",
-            ],
-            "approval" => &[
-                "take_master",
-                "fix_merge",
-                "correct_follow_ups",
-                "check_lessons",
-                "correct_lessons",
-            ],
-            _ => &[],
-        };
-        assert_eq!(step.reset_tries, want, "{name}");
+        let mut got: Vec<&str> = step.reset_tries.iter().map(String::as_str).collect();
+        got.sort_unstable();
+        let person = matches!(name.as_str(), "look_at_tests" | "approval");
+        assert_eq!(
+            got,
+            if person { want.clone() } else { Vec::new() },
+            "{name}"
+        );
     }
 }
 

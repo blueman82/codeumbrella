@@ -261,7 +261,7 @@ fn a_good_attack_result_goes_to_the_person() {
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
-    assert_eq!(worker.calls(), ["plan", "attack_plan"]);
+    assert_eq!(worker.calls(), ["test_before", "plan", "attack_plan"]);
 }
 
 #[test]
@@ -275,7 +275,13 @@ fn one_bad_attack_gets_one_correction_and_a_second_attack() {
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     assert_eq!(
         worker.calls(),
-        ["plan", "attack_plan", "correct_plan", "attack_plan_2"]
+        [
+            "test_before",
+            "plan",
+            "attack_plan",
+            "correct_plan",
+            "attack_plan_2"
+        ]
     );
 }
 
@@ -292,6 +298,7 @@ fn an_attacker_that_is_always_bad_gets_three_rounds_and_then_the_person_sees_the
     assert_eq!(
         worker.calls(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "correct_plan",
@@ -317,7 +324,7 @@ fn a_no_from_the_person_still_goes_to_the_planner_and_the_attacker() {
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     assert_eq!(
         worker.calls(),
-        ["plan", "attack_plan", "plan", "attack_plan"]
+        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
     );
 }
 
@@ -481,7 +488,14 @@ fn after_a_bad_build_with_a_commit_the_attack_sees_the_code_from_before() {
     assert_eq!(run.state.status, Status::Waiting, "{note}");
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"), "{note}");
     let calls = worker.calls.lock().unwrap().clone();
-    let want = ["plan", "attack_plan", "build", "plan", "attack_plan"];
+    let want = [
+        "test_before",
+        "plan",
+        "attack_plan",
+        "build",
+        "plan",
+        "attack_plan",
+    ];
     assert_eq!(calls, want);
     // The work copy holds the commit of the bad build.
     let work = run.dir.join("work");

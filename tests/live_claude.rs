@@ -182,7 +182,12 @@ fn a_worker_gets_the_settings_text_of_its_role_with_no_change() {
     let all = out(&started);
     assert!(all.contains("Status:   Waiting"), "{all}");
     let run_id = id(&started);
-    for (step, role) in [("plan", "planner"), ("attack_plan", "attacker")] {
+    let steps = [
+        ("test_before", "checker"),
+        ("plan", "planner"),
+        ("attack_plan", "attacker"),
+    ];
+    for (step, role) in steps {
         let got = fs::read_to_string(call_of(&dir, step).join("settings.json"));
         assert_eq!(got.unwrap(), expected(&dir, role, &run_id), "{step}");
     }
@@ -270,12 +275,12 @@ fn a_role_with_a_different_host_does_not_start() {
             .filter(|l| !l.starts_with("inspector:"))
             .collect();
         fs::write(&sheet, kept.join("\n") + "\n").unwrap();
-        give_hosts(&dir, "planner", &bad);
+        give_hosts(&dir, "checker", &bad);
         let started = run(&dir);
         let all = out(&started);
         assert!(all.contains("Status:   Stopped"), "{bad}: {all}");
         let value = serde_json::to_string(&bad).unwrap();
-        let file = "the settings file planner.claude.json";
+        let file = "the settings file checker.claude.json";
         let error = format!("{file} lets a worker connect to {value}. {FIX}");
         assert!(all.contains(&error), "{bad}: {all}");
         assert!(calls(&dir).is_empty(), "{bad}: a worker started");

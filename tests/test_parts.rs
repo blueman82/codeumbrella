@@ -295,7 +295,8 @@ fn to_approval(sim: &Sim) -> Vec<String> {
     run.go(&graph, &roles, sim).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
-    assert_eq!(run.state.tries.get("plan"), Some(&1));
+    // The yes at the tests question gave the plan new tries.
+    assert_eq!(run.state.tries.get("plan"), Some(&0));
     let lines = log(&run.dir.join("log.jsonl"));
     let all = lines.iter().filter_map(|l| l["step"].as_str());
     let all = all.filter(|s| !FAN.contains(s));

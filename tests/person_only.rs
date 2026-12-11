@@ -202,5 +202,6 @@ fn a_yes_after_the_new_plan_goes_to_the_pr_question() {
     assert_eq!(at, Some("approval"), "{}", run.state.note);
     assert_eq!(sim.got("repair").len(), 1);
     assert_eq!(sim.got("build").len(), 2);
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // Each yes gave the plan new tries. No plan ran after the second one.
+    assert_eq!(run.state.tries.get("plan"), Some(&0));
 }

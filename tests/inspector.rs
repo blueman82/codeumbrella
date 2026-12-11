@@ -832,7 +832,7 @@ fn the_default_sheet_has_the_inspector_line() {
         assert_eq!(line.effort.as_deref(), Some("medium"), "{rel}");
         assert_eq!(line.max_starts, 3, "{rel}");
         assert_eq!(line.max_dollars, 200, "{rel}");
-        assert_eq!(line.no_start, ["no_locked_files"], "{rel}");
+        assert_eq!(line.no_start, ["no_locked_files", "test_before"], "{rel}");
         assert!(graph.steps.contains_key("check_lessons"), "{rel}");
     }
 }
