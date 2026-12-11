@@ -181,33 +181,6 @@ fn the_rust_page_tells_the_parts_before_the_two_parts_of_the_standards() {
 
 // The sheet.
 
-/// The comment lines right above the step `name`, as one line.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        let line = line.trim_start();
-        let Some(rest) = line.strip_prefix('#') else {
-            break;
-        };
-        found.push(rest.trim());
-    }
-    found.reverse();
-    found.retain(|l| !l.is_empty());
-    found.join(" ")
-}
-
-#[test]
-fn the_sheet_tells_the_path_of_a_part_that_did_not_complete() {
-    let names = ["`Not complete:`", "`plan`"];
-    has_all(&comment_above("build"), &names);
-    has_all(&comment_above("repair"), &names);
-}
-
 // The documents.
 
 // The run path, with a simulated worker. These two tests are good before

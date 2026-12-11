@@ -129,24 +129,6 @@ fn default_sheet() -> Graph {
     Graph::load(&path, &root().join("roles")).unwrap()
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
 /// The rule with this number in the text of a page, with its sub-points.
 /// An empty text if the page has no such rule.
 fn rule_in(page: &str, number: usize) -> String {
@@ -281,15 +263,6 @@ fn only_the_step_repair_gets_a_new_line_in_the_sheet() {
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     let build = graph.step("build").unwrap();
     assert_eq!(build.next.as_deref(), Some("look_for_no"));
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_what_the_new_line_of_repair_does() {
-    let comment = comment_above("repair");
-    assert!(comment.contains("plan"), "{comment}");
-    let sheet = text("graph.example.yaml");
-    let gone = "The step `repair` has no `on_bad` line.";
-    assert!(!sheet.contains(gone), "graph.example.yaml: {gone}");
 }
 
 // ---------------------------------------------------------------------

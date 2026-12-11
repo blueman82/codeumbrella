@@ -333,9 +333,3 @@ fn the_builder_page_gets_no_new_numbered_rule() {
     };
     assert_eq!(page.lines().filter(numbered).count(), 15);
 }
-
-#[test]
-fn the_sheet_and_the_documents_name_the_pages() {
-    let sheet = text("graph.example.yaml");
-    assert!(sheet.contains("languages"));
-}

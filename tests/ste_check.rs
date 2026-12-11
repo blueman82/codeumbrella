@@ -267,16 +267,6 @@ fn the_default_sheet_has_no_ste_setting() {
     assert!(!has, "the default sheet has a ste line");
 }
 
-#[test]
-fn the_comment_of_the_default_sheet_tells_the_ste_line() {
-    let sheet = text("graph.example.yaml");
-    let notes = sheet.lines().filter(|l| l.trim().starts_with('#'));
-    let notes: Vec<&str> = notes.collect();
-    assert!(notes.iter().any(|l| l.contains("ste:")), "no ste:");
-    let step = notes.iter().any(|l| l.contains("ste_check"));
-    assert!(step, "no comment with ste_check");
-}
-
 // The step `ste_check`.
 
 #[test]

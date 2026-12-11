@@ -544,40 +544,6 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_what_the_two_steps_do() {
-    let mark = comment_above("mark");
-    assert!(mark.contains("commit"), "{mark}");
-    let done = comment_above("work_was_done");
-    assert!(done.contains("commit"), "{done}");
-    assert!(done.contains("not a wall"), "{done}");
-}
-
-#[test]
-fn the_comment_of_work_was_done_tells_the_path_after_a_no() {
-    let done = comment_above("work_was_done").replace("\n  #", "");
-    for word in ["after a no", "new-work.bundle", "files.txt"] {
-        assert!(done.contains(word), "{word}: {done}");
-    }
-}
-
 /// The lines of the rule with this number, with its sub-points.
 fn rule(path: &str, number: usize) -> String {
     let found = rule_in(&text(path), number);

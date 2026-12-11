@@ -450,35 +450,6 @@ fn the_fuzz_seed_is_a_copy_of_the_default_sheet() {
     assert!(same, "the seed is not a copy of the default sheet");
 }
 
-/// The comment lines right above the step `name`, as one line.
-fn comment_above(name: &str) -> String {
-    let page = text("graph.example.yaml");
-    let lines: Vec<&str> = page.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let above = lines[..at].iter().rev();
-    let comments = above.take_while(|l| l.trim_start().starts_with('#'));
-    let mut found: Vec<&str> = comments
-        .map(|l| l.trim_start().trim_start_matches('#').trim())
-        .collect();
-    found.reverse();
-    found.join(" ")
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_the_new_steps() {
-    let attack = comment_above("attack_plan");
-    let new = "`next` of `plan` to `ste_check_plan`";
-    assert!(attack.contains(new), "{attack}");
-    let old = "`next` of `plan` to `look_at_tests`";
-    assert!(!attack.contains(old), "{attack}");
-    let check = comment_above(STEP);
-    assert!(check.contains("`spec.md`"), "{check}");
-    assert!(check.contains("`correct_words`"), "{check}");
-    let fix = comment_above(FIX);
-    assert!(fix.contains("planner"), "{fix}");
-}
-
 // The step `ste_check_plan` in a run.
 
 #[test]

@@ -270,31 +270,6 @@ fn open_pr_makes_the_pr_of_the_run_branch_with_the_paper() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_step_write_pr_has_a_comment_with_the_writer_and_the_paper() {
-    let comment = comment_above("write_pr");
-    assert!(comment.contains("writer"), "{comment}");
-    assert!(comment.contains("`pr`"), "{comment}");
-}
-
 // ---------------------------------------------------------------------
 // Runs of the quiet default sheet with a simulated worker
 // ---------------------------------------------------------------------

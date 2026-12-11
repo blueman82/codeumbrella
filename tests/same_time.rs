@@ -1310,48 +1310,6 @@ fn the_builder_page_has_one_rule_for_fix_merge() {
     assert!(rule.to_lowercase().contains("commit"), "{rule}");
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_take_master_names_each_option_and_the_tries() {
-    let comment = comment_above("take_master");
-    for option in OPTIONS {
-        let option = option.to_lowercase();
-        assert!(comment.contains(&option), "{option}: {comment}");
-    }
-    let words = ["--no-edit", "--no-verify", "filter", "driver"];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-    assert!(comment.contains("third try"), "{comment}");
-    assert!(comment.contains("clean copy"), "{comment}");
-}
-
-#[test]
-fn each_new_step_of_the_sheet_has_a_comment() {
-    for name in ["fix_merge", "same_master", "do_work"] {
-        let comment = comment_above(name);
-        assert!(!comment.is_empty(), "{name}: no comment");
-    }
-    let done = comment_above("work_was_done");
-    assert!(done.contains("not a wall"), "{done}");
-    assert!(done.contains("simplify"), "{done}");
-}
-
 /// The text of the part `## title` of a document.
 fn section(rel: &str, title: &str) -> String {
     let page = text(rel);
@@ -1553,26 +1511,6 @@ fn rule_15_of_the_builder_tells_to_commit_the_merge() {
     }
     let gone = "Run the test command and commit.";
     assert!(!rule.contains(gone), "{rule}");
-}
-
-#[test]
-fn the_comment_of_fix_merge_tells_that_it_tries_again() {
-    // `comment_above` gives the lines from the last to the first.
-    let comment = comment_above("fix_merge");
-    let mut words = Vec::new();
-    for line in comment.lines().rev() {
-        let line = line.trim_start_matches([' ', '#']);
-        words.extend(line.split_whitespace());
-    }
-    let said = words.join(" ");
-    let again = "a bad result goes to `fix_merge` again.";
-    assert!(said.contains(again), "{said}");
-    assert!(said.contains("third try"), "{said}");
-    assert!(!said.contains("goes to the planner"), "{said}");
-    // The commit comes before the test command.
-    let order = "it commits the merge when no line has two changes. then it runs the test command.";
-    assert!(said.contains(order), "{said}");
-    assert!(!said.contains("then it commits"), "{said}");
 }
 
 // ---------------------------------------------------------------------

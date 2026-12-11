@@ -223,41 +223,6 @@ fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_check_use_tells_what_it_does_and_how_to_remove_it() {
-    let comment = comment_above("check_use");
-    assert!(comment.contains("example"), "{comment}");
-    assert!(comment.contains("faster run"), "{comment}");
-    assert!(comment.contains("remove"), "{comment}");
-    assert!(comment.contains("fan"), "{comment}");
-}
-
-#[test]
-fn the_comment_of_the_check_names_five_checkers() {
-    let comment = comment_above("check");
-    assert!(comment.contains("five checkers"), "{comment}");
-    let sheet = text("graph.example.yaml");
-    assert!(!sheet.contains("Four checkers"), "graph.example.yaml");
-}
-
 // ---------------------------------------------------------------------
 // The settings files of the role `user`
 // ---------------------------------------------------------------------

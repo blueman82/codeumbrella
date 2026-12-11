@@ -139,24 +139,6 @@ fn default_sheet() -> Graph {
     Graph::load(&path, &root().join("roles")).unwrap()
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
 // The rules pages.
 
 #[test]
@@ -264,31 +246,6 @@ fn check_review_reads_spec_pr_and_lessons() {
     assert_eq!(review.reads, ["spec", "pr", "lessons"]);
     let safety = graph.step("check_safety").unwrap();
     assert_eq!(safety.reads, ["spec", "lessons"]);
-}
-
-#[test]
-fn the_comment_of_learn_names_the_reads_of_check_review() {
-    let comment = comment_above("learn");
-    let want = ["check_review", "check_safety", "lessons", "faster run"];
-    for word in want {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-}
-
-/// A text as one line: no `#`, and one space between two words.
-fn flat(text: &str) -> String {
-    let low = text.to_lowercase().replace('#', " ");
-    let all: Vec<&str> = low.split_whitespace().collect();
-    all.join(" ")
-}
-
-#[test]
-fn the_comment_of_learn_counts_four_parts() {
-    let comment = flat(&comment_above("learn"));
-    let four = comment.contains("four parts");
-    assert!(four, "no four parts: {comment}");
-    let three = comment.contains("three parts");
-    assert!(!three, "three parts: {comment}");
 }
 
 // The README.

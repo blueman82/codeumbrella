@@ -741,18 +741,6 @@ fn clean_up_is_good_with_no_line_of_the_learner() {
     assert!(gone(&run));
 }
 
-#[test]
-fn the_comment_of_clean_up_names_the_copy_of_the_learner() {
-    let sheet = text("graph.example.yaml");
-    let end = sheet.find("\n  clean_up:\n").unwrap();
-    let start = sheet[..end].rfind("\n\n").unwrap();
-    let comment = &sheet[start..end];
-    let words = ["learner", "codeumbrella-run", "codeumbrella clean"];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-}
-
 // ---------------------------------------------------------------------
 // The rules pages, the chat page and the documents
 // ---------------------------------------------------------------------

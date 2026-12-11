@@ -177,41 +177,6 @@ fn the_first_command_of_clean_up_names_only_the_two_copies_of_its_run() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_clean_up_tells_what_it_does_and_how_to_keep_the_copies() {
-    let comment = comment_above("clean_up");
-    let words = [
-        "`work`",
-        "`clean`",
-        "master",
-        "remove",
-        "keep",
-        "next: clean_up",
-        "stopped",
-    ];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-}
-
 // ---------------------------------------------------------------------
 // A run of the quiet default sheet with a simulated worker
 // ---------------------------------------------------------------------

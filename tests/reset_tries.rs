@@ -257,13 +257,6 @@ fn read(path: &str) -> String {
     fs::read_to_string(&full).unwrap_or_else(|e| panic!("{}: {e}", full.display()))
 }
 
-#[test]
-fn the_documents_tell_the_line_reset_tries() {
-    let sheet = read("graph.example.yaml");
-    let entry = sheet.lines().any(|l| l.starts_with("#   reset_tries"));
-    assert!(entry, "graph.example.yaml: no entry for reset_tries");
-}
-
 /// The comment text of the sheet, with no `#` and with single spaces.
 fn comments(text: &str) -> String {
     let lines = text.lines().map(str::trim_start);

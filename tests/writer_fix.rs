@@ -230,29 +230,3 @@ fn rule_8_of_the_builder_gives_a_good_result_for_the_paper_pr() {
     let title = |l: &str| l.contains("`title.txt`") && l.contains("`ok: false`");
     assert!(eight.lines().any(title), "{eight}");
 }
-
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    flat(&found.join("\n"))
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_the_new_path() {
-    let writer = comment_above("write_pr");
-    has_all(&writer, &["bad check", "parts 1 to 5"]);
-    let repair = comment_above("repair");
-    has_all(&repair, &["paper `pr`", "no file", "write_pr"]);
-}

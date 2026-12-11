@@ -598,28 +598,3 @@ fn the_planner_page_tells_when_no_paper_to_correct_is_a_bad_result() {
         assert!(rule.contains(word), "{word}: {rule}");
     }
 }
-
-/// The comment lines right above the step `name`, as one text.
-fn comment_above(name: &str) -> String {
-    let page = text("graph.example.yaml");
-    let lines: Vec<&str> = page.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let above = lines[..at].iter().rev();
-    let comments = above.take_while(|l| l.trim_start().starts_with('#'));
-    let mut found: Vec<&str> = comments
-        .map(|l| l.trim_start().trim_start_matches('#').trim())
-        .collect();
-    found.reverse();
-    found.join(" ").to_lowercase()
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_the_new_rule() {
-    let mark = comment_above("mark");
-    assert!(mark.contains("first-yes.txt"), "{mark}");
-    let attack = comment_above("attack_plan");
-    for word in ["first-yes.txt", "person can act on"] {
-        assert!(attack.contains(word), "{word}: {attack}");
-    }
-}

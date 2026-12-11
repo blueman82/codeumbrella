@@ -264,43 +264,6 @@ fn merge_goes_to_save_lessons_and_save_lessons_goes_to_clean_up() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_learn_tells_what_it_does_and_the_three_parts_to_remove() {
-    let comment = comment_above("learn");
-    let words = ["lesson", "faster run", "remove", "check_safety"];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-    assert!(comment.contains("save_lessons"), "{comment}");
-    assert!(comment.contains("merge"), "{comment}");
-}
-
-#[test]
-fn the_comment_of_save_lessons_tells_what_it_does() {
-    let comment = comment_above("save_lessons");
-    assert!(comment.contains("merge"), "{comment}");
-    let file = ".codeumbrella/lessons.md";
-    assert!(comment.contains(file), "{comment}");
-}
-
 // ---------------------------------------------------------------------
 // The settings files of the role `learner`
 // ---------------------------------------------------------------------

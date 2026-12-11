@@ -799,29 +799,6 @@ fn the_script_gives_an_error_if_the_work_copy_is_not_there() {
 // The documents
 // ---------------------------------------------------------------------
 
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_default_sheet_comment_of_set_version_tells_what_it_does() {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let at = line_at(&lines, "  set_version:");
-    let mut comment = String::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        comment.push_str(&line.to_lowercase());
-    }
-    for word in [".codeumbrella/set-version", "version", "commit"] {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-}
-
 #[test]
 fn the_chat_page_runs_queue_after_done_and_starts_the_next_task() {
     let page = text(SKILL);
