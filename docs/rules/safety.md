@@ -22,6 +22,9 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - No worker can push, open a PR or merge. In a run, only four command steps can: `push`, `find_pr`, `open_pr` and `merge`. They use the set commands in the sheet. Before the first run, the chat can also push the branch of the links and open its PR. It does this only after a yes of the person. The chat does not merge that PR.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox, as each command step does. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write. So the diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. Each git call of the script also has `-c core.fsmonitor=false`. The script stops if the config of the work copy has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
+- The step `test_before` runs the `Test command:` in the work copy before `plan`. A project test can change files there. The work copy is a clone, and the role `checker` writes no file by rule. (D101)
+- A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
+- The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
 - The step `no_locked_files` stops the run if the work changes `.github`, `.claude` or `.codeumbrella`. A worker cannot write to these folders, but git can put such a file into a commit.
 - That step reads a capital letter and a small letter as the same letter. (D3)
 - The push does not send tags.
@@ -41,7 +44,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if `lock` holds a dead number or a live command that is not `codeumbrella`.
 - For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
-- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command saves the notebook before it gets the lock. So a new notebook is safe. The repair then works as for a dead command, with `why` `kill`. (D101)
+- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command saves the notebook before it gets the lock. So a new notebook is safe. The repair then works as for a dead command, with `why` `kill`. (D102)
 - An empty `lock` is not repaired, because a new command writes its number after it makes the file.
 - The repair reads `lock` again after it opens the notebook. A new text means a new command: the repair does nothing.
 - A tool part writes `worker.<number>` with the start time of the worker, and removes it at the end. It writes none if `ps` cannot run.
@@ -118,7 +121,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - At a limit, the inspector finds the cause and the supervisor starts nothing. Thus the person gets the cause with each stop.
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
-- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`. It also does not start a run again after a stop for a changed paper. (D22)
+- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files` and `test_before`. It also does not start a run again after a stop for a changed paper. (D22)
 - `stop`, a no of the person and the repair after a kill start no inspector. Only a problem that stopped the run in `run`, `answer` or `resume` does.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder, with its cause and its proof. The line also has `wall`, `seconds`, `dollars` and `starts`. `status` gives its path. (D23)
 - The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. (D24)
@@ -130,7 +133,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 
 ## Planning and the attacker
 
-- The plan step has 3 tries for one cycle. The first plan uses one. A bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run. Each answer of the person sets the count to 0. (D101)
+- The plan step has 3 tries for one cycle. The first plan uses one. A bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run. Each answer of the person sets the count to 0. (D102)
 - The step `build` has `on_bad: plan`. A stopped run refuses a changed paper. (D28)
 - The step `repair` has `on_bad: plan` too. (D28)
 - The builder cannot change a paper test. After the third try of `repair`, the run stops, as before.
@@ -208,7 +211,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. A worker can write that config. (D42)
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. Four other entries ran a command of the work copy with no sandbox, for example `core.sshCommand`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
 - `same_master` gives a good result only if the pushed branch has the newest master. Only `same_master` goes to `merge`. (D44)
-- Each answer at `approval` gives `take_master` and `fix_merge` 3 new tries each. (D45, D101)
+- Each answer at `approval` gives `take_master` and `fix_merge` 3 new tries each. (D45, D102)
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)

@@ -267,6 +267,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
     assert_eq!(
         *worker.calls.lock().unwrap(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "build",
@@ -291,6 +292,7 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
     assert_eq!(
         *worker.calls.lock().unwrap(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "build",
@@ -329,7 +331,14 @@ fn a_bad_build_goes_to_the_planner_and_waits_at_look_at_tests() {
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["plan", "attack_plan", "build", "plan", "attack_plan"]
+        [
+            "test_before",
+            "plan",
+            "attack_plan",
+            "build",
+            "plan",
+            "attack_plan"
+        ]
     );
     // The planner gets the bad result of the builder.
     let before = worker.before_plan.lock().unwrap().clone();
@@ -391,6 +400,7 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     let calls = [
+        "test_before",
         "plan",
         "attack_plan",
         "build",
@@ -428,8 +438,8 @@ fn after_a_yes_after_a_bad_repair_the_run_does_the_build_again() {
     // After the second yes: the build, the simplifier, the learner and a
     // good check.
     let calls = worker.calls();
-    assert_eq!(calls.len(), 17, "{calls:?}");
-    let after = calls[10..].to_vec();
+    assert_eq!(calls.len(), 18, "{calls:?}");
+    let after = calls[11..].to_vec();
     assert_eq!(
         after,
         [
