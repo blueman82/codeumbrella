@@ -23,10 +23,7 @@
           "type": "frser-sqlite-datasource",
           "uid": "codeumbrella-sqlite"
         },
-        "query": {
-          "queryText": "SELECT project || '/' || run_id AS run\nFROM runs\nORDER BY started DESC",
-          "rawQueryText": "SELECT project || '/' || run_id AS run\nFROM runs\nORDER BY started DESC"
-        },
+        "query": "SELECT project || '/' || run_id AS run\nFROM runs\nORDER BY started DESC",
         "refresh": 1,
         "includeAll": false,
         "multi": false,
