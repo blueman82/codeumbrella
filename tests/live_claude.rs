@@ -184,7 +184,12 @@ fn a_worker_gets_the_settings_text_of_its_role_with_no_change() {
     let all = out(&started);
     assert!(all.contains("Status:   Waiting"), "{all}");
     let run_id = id(&started);
-    for (step, role) in [("plan", "planner"), ("attack_plan", "attacker")] {
+    let steps = [
+        ("test_before", "checker"),
+        ("plan", "planner"),
+        ("attack_plan", "attacker"),
+    ];
+    for (step, role) in steps {
         let got = fs::read_to_string(call_of(&dir, step).join("settings.json"));
         assert_eq!(got.unwrap(), expected(&dir, role, &run_id), "{step}");
     }
