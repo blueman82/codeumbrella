@@ -51,7 +51,7 @@ Before you start a run, you must put all that the task uses into the project fol
 - Read the task. If the task uses a new package or a new tool, add it to the list.
 - For a new project with no code, get the language and the packages from the person.
 - Install the packages with the usual install command of the project. Put them in the project folder when the language permits it, for example `node_modules` or `.venv`.
-- Run the test command of the project one time. Your shell has the network, so this run cannot show a problem of the sandbox of the workers.
+- Do not run the test command of the project before the run. Your shell has the network, so it cannot show a problem of the sandbox of the workers. The step `test_before` runs it.
 - Put that test command at the end of the task text, for example: `Test command: <command>`.
 - A number in a task text is a limit only if the task names it as a limit.
 - Before the first run of a project, tell the person this. The workers run the test command in a sandbox, in a clone of the project. A tool of the project folder, a git hook and a second sandbox do not work there.
