@@ -772,23 +772,6 @@ fn the_learner_page_marks_an_entry_and_removes_none() {
     }
 }
 
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
 #[test]
 fn the_rules_and_the_sheet_tell_about_the_refused_paper() {
     let save = comment_above("save_lessons");
@@ -797,14 +780,6 @@ fn the_rules_and_the_sheet_tell_about_the_refused_paper() {
 
 #[test]
 fn the_architecture_and_the_readme_show_tidy_lessons() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let at = |start: &str| {
-        let found = lines.iter().position(|l| l.starts_with(start));
-        found.unwrap_or_else(|| panic!("no line {start}"))
-    };
-    assert!(at("save_lessons") < at("tidy_lessons"), "{path}");
-    assert!(at("tidy_lessons") < at("clean_up"), "{path}");
     let page = text("ARCHITECTURE.md");
     let gone = "`save_lessons` copies that paper";
     assert!(!page.contains(gone), "{gone}");

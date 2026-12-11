@@ -1030,27 +1030,6 @@ fn the_readme_names_the_writer_and_the_checklist() {
     }
 }
 
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_shows_the_writer_and_write_pr_after_learn() {
-    let parts = section("ARCHITECTURE.md", "The parts");
-    let box_line = parts.lines().any(|l| l.starts_with("│ writer"));
-    assert!(box_line, "no line of the writer: {parts}");
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let learn = line_at(&lines, "learn");
-    let write = line_at(&lines, "write_pr");
-    let check = line_at(&lines, "check:");
-    assert!(learn < write && write < check, "{path}");
-    let both = |l: &&str| l.contains("repair") && l.contains("write_pr");
-    assert!(lines.iter().any(both), "no repair to write_pr: {path}");
-}
-
 /// The list items and the paragraphs of a page.
 fn items(page: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();

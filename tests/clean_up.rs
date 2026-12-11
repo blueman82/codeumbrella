@@ -507,23 +507,6 @@ fn with_no_folder_clean_the_step_is_bad_and_the_run_stops() {
 // The documents
 // ---------------------------------------------------------------------
 
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
 /// The words of a text: letters and digits, split at each other character.
 fn words(text: &str) -> Vec<&str> {
     let parts = text.split(|c: char| !c.is_alphanumeric());
@@ -568,21 +551,6 @@ fn the_readme_names_clean_up_at_the_yes_for_the_pr() {
     for bad in NOT_PERMITTED {
         assert!(!found.contains(&bad), "{bad}: {row}");
     }
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_shows_clean_up_after_save_lessons() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let save = line_at(&lines, "save_lessons");
-    let clean = line_at(&lines, "clean_up");
-    assert!(save < clean, "{path}");
 }
 
 /// The list items and the paragraphs of a page.

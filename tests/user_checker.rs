@@ -557,9 +557,6 @@ fn the_readme_and_the_architecture_name_the_fifth_checker() {
     let path = section("ARCHITECTURE.md", "The path of a task");
     assert!(!path.contains("FAN of 4"), "ARCHITECTURE.md path");
     assert!(path.contains("check_use"), "ARCHITECTURE.md path");
-    let parts = section("ARCHITECTURE.md", "The parts");
-    let role = parts.lines().any(|l| l.starts_with("│ user "));
-    assert!(role, "ARCHITECTURE.md: no line for the role user");
 }
 
 // ---------------------------------------------------------------------

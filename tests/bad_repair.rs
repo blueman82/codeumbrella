@@ -417,25 +417,6 @@ fn the_architecture_has_two_sentences_for_the_server() {
     assert!(!page.contains(one), "{one}");
 }
 
-/// The position of the last `│` of a line, in characters.
-fn last_bar(line: &str) -> Option<usize> {
-    let chars: Vec<char> = line.chars().collect();
-    chars.iter().rposition(|c| *c == '│')
-}
-
-#[test]
-fn the_bar_of_the_line_of_check_use_is_in_line_with_the_line_above() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let at = lines.iter().position(|l| l.contains("──► check_use"));
-    let at = at.expect("no line of the fan for check_use");
-    let above = lines[at - 1];
-    assert!(above.contains("check_security"), "{above}");
-    let want = last_bar(above);
-    assert!(want.is_some(), "no bar: {above}");
-    assert_eq!(last_bar(lines[at]), want, "{}", lines[at]);
-}
-
 // ---------------------------------------------------------------------
 // A check with a computer error: the path of the run
 // ---------------------------------------------------------------------

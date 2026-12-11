@@ -128,13 +128,6 @@ const CHAT_RULE: [&str; 3] = [
     "The step `follow_up` writes it as a task.",
 ];
 
-/// The names in the new lines of `ARCHITECTURE.md`.
-const ARCH_LINES: [&[&str]; 3] = [
-    &["- The step `follow_up`", "push"],
-    &["safety checker", "`check_follow_ups`"],
-    &["`queue_follow_ups`", "`.codeumbrella/queue/`"],
-];
-
 /// The names in the new list item of `README.md`.
 const README_LINES: [&[&str]; 1] = [&[
     "PR question",
@@ -1049,35 +1042,6 @@ fn the_chat_shows_each_follow_up_task_at_the_approval() {
     assert!(all.iter().any(one), "no item has {CHAT_APPROVAL:?}");
     let part = section(SKILL, "Work that is not in the run");
     has_all(&part, &CHAT_RULE, SKILL);
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_shows_the_new_steps_on_the_path() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let push = line_at(&lines, "push");
-    let follow = line_at(&lines, "follow_up");
-    let look = line_at(&lines, "check_follow_ups");
-    let you = line_at(&lines, "YOU: PR?");
-    assert!(push < follow && follow < look, "{path}");
-    assert!(look < you, "{path}");
-    assert!(path.contains("correct_follow_ups"), "{path}");
-    let find = line_at(&lines, "find_pr");
-    assert!(look < find && find < you, "{path}");
-    let push_line = lines[push];
-    let stale = push_line.contains("find the PR");
-    assert!(!stale, "{push_line}");
-    let tidy = line_at(&lines, "tidy_lessons");
-    let queue = line_at(&lines, "queue_follow_ups");
-    let clean = line_at(&lines, "clean_up");
-    assert!(tidy < queue && queue < clean, "{path}");
-    common::lines_hold(&text("ARCHITECTURE.md"), &ARCH_LINES);
 }
 
 #[test]

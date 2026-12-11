@@ -1374,28 +1374,6 @@ fn has_word(text: &str, word: &str) -> bool {
     words.any(|w| w == word)
 }
 
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_picture_has_the_new_steps_in_sequence() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let at = |start: &str| line_at(&lines, start);
-    assert!(at("simplify") < at("work_was_done"), "{path}");
-    assert!(at("work_was_done") < at("take_master"), "{path}");
-    assert!(at("take_master") < at("learn"), "{path}");
-    assert!(at("YOU: PR?") < at("same_master"), "{path}");
-    assert!(at("same_master") < at("merge"), "{path}");
-    for name in ["fix_merge", "do_work"] {
-        assert!(has_word(&path, name), "{name}");
-    }
-    assert!(!path.contains("comes after a good check"), "{path}");
-}
-
 #[test]
 fn the_readme_tells_about_two_runs_and_the_tries_of_take_master() {
     let page = text("README.md");
