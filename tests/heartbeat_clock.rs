@@ -1,14 +1,18 @@
 //! Tests of the line of the heartbeat for a clock before 1970.
 //! A child test gives the heartbeat a simulated clock. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use codeumbrella::engine::Heartbeat;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
 
-static FOLDERS: AtomicU32 = AtomicU32::new(0);
 static PHASE: AtomicU32 = AtomicU32::new(GOOD);
 static READS: AtomicU32 = AtomicU32::new(0);
 
@@ -82,24 +86,9 @@ fn beat(dir: &Path, phases: &[u32]) -> Output {
     o
 }
 
-/// Removes its folder at the end of a test.
-struct Folder(PathBuf);
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// A new empty folder, with the full path that the computer gives back.
-fn folder() -> (Folder, PathBuf) {
-    let n = FOLDERS.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-clock-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let full = fs::canonicalize(&dir).unwrap();
-    (Folder(full.clone()), full)
+fn folder() -> common::TempDir {
+    common::temp_folder("clock")
 }
 
 /// The lines of stderr that start with `start`.
@@ -150,7 +139,7 @@ fn alive(dir: &Path) -> String {
 
 #[test]
 fn a_clock_before_1970_prints_one_line_and_writes_0() {
-    let (_keep, dir) = folder();
+    let dir = folder();
     let o = beat(&dir, &[BAD]);
     told_once(&o, &dir);
     assert_eq!(alive(&dir), "0");
@@ -158,7 +147,7 @@ fn a_clock_before_1970_prints_one_line_and_writes_0() {
 
 #[test]
 fn a_clock_a_moment_before_1970_prints_the_line() {
-    let (_keep, dir) = folder();
+    let dir = folder();
     let o = beat(&dir, &[NEAR]);
     told_once(&o, &dir);
     assert_eq!(alive(&dir), "0");
@@ -166,7 +155,7 @@ fn a_clock_a_moment_before_1970_prints_the_line() {
 
 #[test]
 fn the_start_of_1970_prints_no_line() {
-    let (_keep, dir) = folder();
+    let dir = folder();
     let o = beat(&dir, &[EPOCH]);
     told_nothing(&o);
     assert_eq!(alive(&dir), "0");
@@ -174,7 +163,7 @@ fn the_start_of_1970_prints_no_line() {
 
 #[test]
 fn a_correct_clock_prints_no_line() {
-    let (_keep, dir) = folder();
+    let dir = folder();
     let o = beat(&dir, &[GOOD]);
     told_nothing(&o);
     assert_eq!(alive(&dir), GOOD_SECONDS.to_string());
@@ -182,7 +171,7 @@ fn a_correct_clock_prints_no_line() {
 
 #[test]
 fn a_clock_that_goes_before_1970_later_prints_the_line() {
-    let (_keep, dir) = folder();
+    let dir = folder();
     let o = beat(&dir, &[GOOD, BAD]);
     told_once(&o, &dir);
     assert_eq!(alive(&dir), "0");
@@ -190,7 +179,7 @@ fn a_clock_that_goes_before_1970_later_prints_the_line() {
 
 #[test]
 fn a_clock_that_becomes_correct_gives_the_correct_time() {
-    let (_keep, dir) = folder();
+    let dir = folder();
     let o = beat(&dir, &[BAD, GOOD]);
     told_once(&o, &dir);
     assert_eq!(alive(&dir), GOOD_SECONDS.to_string());
@@ -198,14 +187,14 @@ fn a_clock_that_becomes_correct_gives_the_correct_time() {
 
 #[test]
 fn a_second_time_before_1970_prints_no_second_line() {
-    let (_keep, dir) = folder();
+    let dir = folder();
     let o = beat(&dir, &[BAD, GOOD, BAD]);
     told_once(&o, &dir);
 }
 
 #[test]
 fn the_clock_line_does_not_stop_the_write_error_line() {
-    let (_keep, root) = folder();
+    let root = folder();
     let dir = root.join("gone");
     let o = beat(&dir, &[BAD]);
     told_once(&o, &dir);
@@ -215,7 +204,7 @@ fn the_clock_line_does_not_stop_the_write_error_line() {
 
 #[test]
 fn the_write_error_line_does_not_stop_the_clock_line() {
-    let (_keep, root) = folder();
+    let root = folder();
     let dir = root.join("gone");
     let o = beat(&dir, &[GOOD, BAD]);
     told_once(&o, &dir);

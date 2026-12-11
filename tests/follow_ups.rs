@@ -3,6 +3,9 @@
 //! A simulated worker does the work of the AI. The tests use no Claude,
 //! no Codex and no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
 mod common;
 
 use anyhow::Result;
@@ -13,10 +16,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The run of the step tests.
 const ID: &str = "run-1795000000-0007";
@@ -178,13 +178,8 @@ fn quiet_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-follow-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("follow")
 }
 
 // ---------------------------------------------------------------------
@@ -464,16 +459,17 @@ impl Worker for Sim {
 
 /// A run with the quiet default sheet. It goes to `look_at_tests`, gets a
 /// yes, and goes on.
-fn run_with(sim: &Sim) -> Run {
+fn run_with(sim: &Sim) -> (Run, common::TempDir) {
     let graph = quiet_sheet();
-    let dir = folder().join(".codeumbrella/runs/run-1");
+    let top = folder();
+    let dir = top.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
-    run
+    (run, top)
 }
 
 /// The lines of the log: each step with its result.
@@ -530,7 +526,7 @@ fn safety_calls(sim: &Sim, times: usize) {
 #[test]
 fn after_the_push_the_run_goes_to_follow_up_and_then_to_find_pr() {
     let sim = Sim::new(&[]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
         ("mark", true),
@@ -562,7 +558,7 @@ fn after_the_push_the_run_goes_to_follow_up_and_then_to_find_pr() {
 #[test]
 fn a_bad_check_of_the_tasks_goes_to_correct_follow_ups_and_back() {
     let sim = Sim::new(&["check_follow_ups"]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
         ("check", true),
@@ -586,7 +582,7 @@ fn a_bad_check_of_the_tasks_goes_to_correct_follow_ups_and_back() {
 fn a_fourth_bad_check_of_the_tasks_stops_the_run() {
     let bad = ["check_follow_ups"; 4];
     let sim = Sim::new(&bad);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Stopped);
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("correct_follow_ups"));
@@ -607,7 +603,8 @@ fn a_new_cycle_gives_correct_follow_ups_new_tries() {
         step.skip_if.clear();
     }
     let sim = Sim::new(&["check_follow_ups"; 3]);
-    let dir = folder().join(".codeumbrella/runs/run-1");
+    let top = folder();
+    let dir = top.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), &sim).unwrap();
@@ -633,7 +630,7 @@ fn a_new_cycle_gives_correct_follow_ups_new_tries() {
 fn after_a_yes_at_approval_queue_follow_ups_comes_before_clean_up() {
     let graph = quiet_sheet();
     let sim = Sim::new(&[]);
-    let mut run = run_with(&sim);
+    let (mut run, _dir) = run_with(&sim);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), &sim).unwrap();
@@ -655,7 +652,7 @@ fn after_a_yes_at_approval_queue_follow_ups_comes_before_clean_up() {
 // ---------------------------------------------------------------------
 
 /// A folder with the empty paper folder of the run `ID`.
-fn place() -> PathBuf {
+fn place() -> common::TempDir {
     let dir = folder();
     fs::create_dir_all(dir.join(PAPER)).unwrap();
     dir
@@ -808,7 +805,7 @@ fn a_run_with_no_paper_folder_changes_nothing() {
 
 /// A place with one good task in the paper and one task in the queue. The
 /// file `outside.txt` is not a part of the paper.
-fn place_with_good_task() -> PathBuf {
+fn place_with_good_task() -> common::TempDir {
     let dir = place();
     put(&dir, &format!("{PAPER}/1-good.txt"), TASK_A);
     put(&dir, &format!("{QUEUE}/01-a.txt"), "a task");

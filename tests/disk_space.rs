@@ -1,6 +1,9 @@
 //! Tests of the free space check, of `codeumbrella clean`, of the copy of
 //! the learner and of the documents. No Claude, no Codex and no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
 mod common;
 
 use codeumbrella::graph::Graph;
@@ -8,10 +11,7 @@ use serde_json::json;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A sheet with one step for the person.
 const SHEET: &str = "start: ask\nsteps:\n  ask:\n    type: person\n";
@@ -42,13 +42,8 @@ fn text(rel: &str) -> String {
 }
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-disk-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("disk")
 }
 
 /// A run id that no other test and no run of the computer has.
@@ -117,7 +112,7 @@ fn has_line(printed: &str, line: &str) -> bool {
 // ---------------------------------------------------------------------
 
 /// A project whose run stops at once at a step for the person.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
     good(&cu(&dir, &["init"]));
     write(&dir.join(".codeumbrella/graph.yaml"), SHEET);
@@ -367,7 +362,8 @@ fn clean_with_an_unknown_id_or_a_path_removes_nothing() {
     assert!(above.join("work/file").is_file(), "{up}");
     assert!(kept(&run));
     // The full path of a run of a different project.
-    let far = record(&folder(), &id("far-path"), "Done");
+    let other = folder();
+    let far = record(&other, &id("far-path"), "Done");
     bad(&cu(&dir, &["clean", far.to_str().unwrap()]));
     assert!(kept(&far), "an absolute path");
 }
@@ -483,7 +479,7 @@ fn clean_removes_the_marked_temp_folders_of_a_cleaned_run() {
     }
     large(&found[0].join("large"), 2_000_000);
     let mut clean = command(&dir, &["clean"]);
-    clean.env("CLAUDE_CODE_TMPDIR", &more);
+    clean.env("CLAUDE_CODE_TMPDIR", more.path());
     let printed = good(&clean.output().unwrap());
     assert!(has_line(&printed, "Freed:    5 MB"), "{printed}");
     for scratch in &found {
@@ -593,15 +589,16 @@ fn is_claude_in_tmp(path: &Path) -> bool {
 
 /// A new folder `scratch.*` in `/tmp`, or in a `claude` folder of `/tmp`.
 /// A sandbox lets a test write only in some of these folders.
-fn scratch_in_tmp() -> PathBuf {
+fn scratch_in_tmp() -> common::TempDir {
     let name = format!("scratch.cu-tmp-{}", std::process::id());
     let claude = Some(PathBuf::from("/tmp/claude"));
-    let own = Some(env::temp_dir()).filter(|p| is_claude_in_tmp(p));
+    let own = env::var_os("TMPDIR").map(PathBuf::from);
+    let own = own.filter(|p| is_claude_in_tmp(p));
     let top = Some(PathBuf::from("/tmp"));
     for base in [claude, own, top].into_iter().flatten() {
         let scratch = base.join(&name);
         if fs::create_dir_all(&scratch).is_ok() {
-            return scratch;
+            return common::guard(scratch);
         }
     }
     panic!("this test can write no folder in /tmp");
@@ -618,7 +615,6 @@ fn clean_finds_a_marked_temp_folder_through_slash_tmp() {
     marked(&scratch, &name);
     let out = cu(&dir, &["clean", &name]);
     let stays = scratch.exists();
-    let _ = fs::remove_dir_all(&scratch);
     good(&out);
     assert!(!stays, "{}", scratch.display());
 }

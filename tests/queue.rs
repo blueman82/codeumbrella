@@ -2,16 +2,18 @@
 //! `work_was_done`, `init`, the script `scripts/set-version` and the
 //! documents. No Claude, no Codex and no `gh`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const QUEUE: &str = ".codeumbrella/queue";
 const SCRIPT: &str = ".codeumbrella/set-version";
@@ -46,13 +48,8 @@ fn default_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-queue-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("queue")
 }
 
 /// Starts the built command in `dir`.
@@ -86,7 +83,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 /// A project after `init`, with the sheet that waits at once.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
     let out = cu(&dir, &["init"]);
     assert!(out.status.success(), "{}", all(&out));
@@ -459,7 +456,10 @@ fn init_writes_the_default_script_that_does_nothing_and_is_good() {
     assert!(script.lines().any(|l| l.starts_with('#')), "{script}");
     let work = folder();
     let mut command = Command::new("sh");
-    command.arg(dir.join(SCRIPT)).arg(&work).current_dir(&dir);
+    command
+        .arg(dir.join(SCRIPT))
+        .arg(work.path())
+        .current_dir(&dir);
     let run = command.output().unwrap();
     assert!(run.status.success(), "{}", all(&run));
     let count = fs::read_dir(&work).unwrap().count();
@@ -533,7 +533,7 @@ const PLUGIN: &str = "{\n  \"name\": \"codeumbrella\",\n  \"version\": \"0.7.3\"
 
 /// A bare folder as `origin`, and a clone of it as the work copy. `origin`
 /// has the branch master with the four files of the old version.
-fn copy_with_origin() -> (PathBuf, PathBuf) {
+fn copy_with_origin() -> (common::TempDir, PathBuf) {
     let base = folder();
     let origin = base.join("origin.git");
     let seed = base.join("seed");

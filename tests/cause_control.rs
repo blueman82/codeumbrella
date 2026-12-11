@@ -2,44 +2,23 @@
 //! in the line of the inspector. They use the built command and a
 //! simulated `claude`. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::{Value, json};
-use std::ops::Deref;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The start of the line `Cause:`. The value starts at character 11.
 const HEAD: &str = "Cause:    ";
 
-/// A test folder. A drop removes it.
-struct Temp(PathBuf);
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-impl Deref for Temp {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
 /// A new empty folder. The path is the full one, as the computer gives it.
-fn folder(name: &str) -> Temp {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-cause-{name}-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    Temp(fs::canonicalize(&dir).unwrap())
+fn folder(name: &str) -> common::TempDir {
+    common::temp_folder(&format!("cause-{name}"))
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -292,7 +271,7 @@ steps:
 ";
 
 /// A new project with the factory files, the sheet and the simulated tool.
-fn project() -> Temp {
+fn project() -> common::TempDir {
     let dir = folder("cli");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());

@@ -2,6 +2,11 @@
 //! `writer`, the step `write_pr`, the steps `find_pr` and `open_pr` with a
 //! simulated `gh`, the rules pages and the documents. No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -10,10 +15,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The fan parts of `check`, in the sequence of the sheet.
 const PARTS: [&str; 5] = [
@@ -134,13 +136,8 @@ fn quiet_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-pr-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("pr")
 }
 
 // ---------------------------------------------------------------------
@@ -357,16 +354,17 @@ impl Worker for Sim {
 
 /// A run with the quiet default sheet. It goes to `look_at_tests`, gets a
 /// yes, and goes on.
-fn run_with(sim: &Sim) -> Run {
+fn run_with(sim: &Sim) -> (Run, common::TempDir) {
     let graph = quiet_sheet();
-    let dir = folder().join(".codeumbrella/runs/run-1");
+    let top = folder();
+    let dir = top.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
-    run
+    (run, top)
 }
 
 /// The lines of the log: each step with its result.
@@ -410,7 +408,7 @@ fn writer_jobs(sim: &Sim, times: usize) {
 #[test]
 fn a_run_does_write_pr_after_learn_and_before_check() {
     let sim = Sim::new(&[]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
@@ -447,7 +445,7 @@ fn a_run_does_write_pr_after_learn_and_before_check() {
 #[test]
 fn a_repair_goes_to_write_pr_and_then_to_check() {
     let sim = Sim::new(&["check_tests"]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
         ("mark", true),
@@ -484,7 +482,7 @@ fn a_repair_goes_to_write_pr_and_then_to_check() {
 #[test]
 fn a_bad_repair_still_goes_to_the_plan() {
     let sim = Sim::new(&["check_tests", "repair"]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     let all = log(&run);
@@ -497,7 +495,7 @@ fn a_bad_repair_still_goes_to_the_plan() {
 #[test]
 fn a_bad_result_of_write_pr_stops_the_run() {
     let sim = Sim::new(&["write_pr"]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Stopped);
     assert_eq!(run.state.at.as_deref(), Some("write_pr"));
     assert!(run.state.note.contains("write_pr"), "{}", run.state.note);
@@ -509,7 +507,7 @@ fn a_bad_result_of_write_pr_stops_the_run() {
 fn after_a_no_at_approval_the_planner_and_the_writer_write_pr_again() {
     let graph = quiet_sheet();
     let sim = Sim::new(&[]);
-    let mut run = run_with(&sim);
+    let (mut run, _dir) = run_with(&sim);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     run.answer(false, "Say why.").unwrap();
     run.go(&graph, &roles(), &sim).unwrap();
@@ -632,7 +630,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A folder with the simulated `gh`.
-fn bin() -> PathBuf {
+fn bin() -> common::TempDir {
     let dir = folder();
     let log = dir.join("gh.log").display().to_string();
     let open = dir.join("open").display().to_string();
@@ -662,7 +660,7 @@ fn id(out: &Output) -> String {
 
 /// A project with the test sheet, a folder with the simulated `gh`, and
 /// a run that waits at the step `wait`.
-fn start() -> (PathBuf, PathBuf, String) {
+fn start() -> (common::TempDir, common::TempDir, String) {
     let dir = folder();
     let bin = bin();
     let out = cu(&dir, &bin, &["init"]);
@@ -782,8 +780,8 @@ fn after_a_no_the_second_try_puts_the_new_text_into_the_open_pr() {
 const SECRET: &str = "SECRET-KEY-of-the-person";
 
 /// A file outside the project with the secret text.
-fn secret() -> PathBuf {
-    let path = folder().join("id_key");
+fn secret(dir: &Path) -> PathBuf {
+    let path = dir.join("id_key");
     fs::write(&path, format!("{SECRET}\n")).unwrap();
     path
 }
@@ -827,7 +825,8 @@ fn a_title_that_is_a_symbolic_link_gives_a_bad_step() {
     write_paper(&dir, &id, FIRST_TITLE, &pr_text("first-try"));
     let title = paper_dir(&dir, &id).join("title.txt");
     fs::remove_file(&title).unwrap();
-    symlink(secret(), &title).unwrap();
+    let keys = folder();
+    symlink(secret(&keys), &title).unwrap();
     refused(&dir, &bin, &id, 0);
 }
 
@@ -837,7 +836,8 @@ fn a_text_that_is_a_hard_link_gives_a_bad_step() {
     write_paper(&dir, &id, FIRST_TITLE, &pr_text("first-try"));
     let body = paper_dir(&dir, &id).join("body.md");
     fs::remove_file(&body).unwrap();
-    fs::hard_link(secret(), &body).unwrap();
+    let keys = folder();
+    fs::hard_link(secret(&keys), &body).unwrap();
     refused(&dir, &bin, &id, 0);
 }
 
@@ -849,7 +849,7 @@ fn a_paper_folder_that_is_a_symbolic_link_gives_a_bad_step() {
     fs::write(other.join("title.txt"), &line).unwrap();
     fs::write(other.join("body.md"), &line).unwrap();
     let paper = paper_dir(&dir, &id);
-    let _ = fs::remove_dir_all(&paper);
+    fs::remove_dir_all(&paper).ok();
     fs::create_dir_all(paper.parent().unwrap()).unwrap();
     symlink(&other, &paper).unwrap();
     refused(&dir, &bin, &id, 0);
@@ -871,7 +871,8 @@ fn after_a_no_a_linked_title_gives_no_text_to_the_open_pr() {
     write_paper(&dir, &id, SECOND_TITLE, &pr_text("second-try"));
     let title = paper_dir(&dir, &id).join("title.txt");
     fs::remove_file(&title).unwrap();
-    symlink(secret(), &title).unwrap();
+    let keys = folder();
+    symlink(secret(&keys), &title).unwrap();
     refused(&dir, &bin, &id, from);
     let steps = logged(&dir, &id);
     let bad = ("find_pr".to_owned(), false);

@@ -2,15 +2,18 @@
 //! language page, the sheet, the documents and the run path.
 //! No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The summary of a simulated worker with a part that did not complete.
 const SHORT: &str = "Not complete: the part of tests/engine.rs.";
@@ -283,12 +286,7 @@ fn log(path: &Path) -> Vec<Value> {
 fn to_approval(sim: &Sim) -> Vec<String> {
     let graph = quiet_sheet();
     let roles = root().join("roles");
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-parts-{}-{n}", std::process::id());
-    let base = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&base);
-    fs::create_dir_all(&base).unwrap();
-    let base = fs::canonicalize(&base).unwrap();
+    let base = common::temp_folder("parts");
     let dir = base.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();

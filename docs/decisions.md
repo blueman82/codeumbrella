@@ -882,3 +882,21 @@ Set by: the person, 9 December 2026
 - The script does not use a file with a bad checksum.
 
 Rule: install.sh, the line store=
+
+## D101. One source of a temp folder for the tests
+
+Set by: the person, 11 December 2026
+
+- The cause: no test removed its folder in the temp folder of the computer.
+- The proof: on 5 December 2026 the temp folder of the Mac had 4716 folders `cu-`. The disk had 6 GB free.
+- On 11 December 2026 it had 23338 such folders, and the Claude temp folder held 45 GB.
+- The result: the free space check stopped each test that starts `run`. Its limit is 10 GB.
+- One run gave 155 bad tests in 18 test files, for code that was good.
+- The change: only `temp_folder` in `tests/common/mod.rs` reads the temp folder of the computer.
+- Its guard `TempDir` removes the folder at the end of a test, also after a panic.
+- A test that starts `run` gives `--min-free-gb 0`. Only `tests/disk_space.rs` keeps its own limits.
+- `install.sh` removes the folder of its `mktemp` at each end of the download.
+- The Clippy check `let_underscore_must_use` is on in each test file. `let _ =` before a guard removes the folder immediately.
+- The line is at the top of each test file. The `[lints]` table of `Cargo.toml` also checks `src/`.
+
+Rule: AGENTS.md, the row `tests/` of the part "Structure"

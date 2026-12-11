@@ -2,6 +2,11 @@
 //! default sheet and the README, and they start the built
 //! command `init`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use codeumbrella::graph::Graph;
 use std::path::PathBuf;
 use std::process::Command;
@@ -37,13 +42,8 @@ fn page(role: &str) -> String {
 }
 
 /// A new empty folder in the temp folder. It gives the full path.
-fn folder() -> PathBuf {
-    let me = std::process::id();
-    let name = format!("cu-plainwords-{me}");
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("make the folder");
-    fs::canonicalize(&dir).expect("full path of the folder")
+fn folder() -> common::TempDir {
+    common::temp_folder("plainwords")
 }
 
 /// A text with no fenced block and no part in code marks.
@@ -272,7 +272,6 @@ fn init_writes_the_pages_with_the_new_rules() {
         let low = copy.to_lowercase();
         assert!(low.contains("active voice"), "{name}");
     }
-    let _ = fs::remove_dir_all(&dir);
 }
 
 // The default sheet.

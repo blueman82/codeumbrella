@@ -1,10 +1,14 @@
 //! Tests of the seven standards pages, `init`, the three rules
 //! pages and the documents. No worker is started.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
+use std::{env, fs};
 
 const PAGES: [(&str, &[&str]); 7] = [
     ("python", &["PEP 8", "PEP 20", "PEP 257"]),
@@ -41,12 +45,8 @@ fn text(rel: &str) -> String {
     fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let n = NEXT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("codeumbrella-lang-{}-{n}", process::id()));
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn folder() -> common::TempDir {
+    common::temp_folder("lang")
 }
 
 fn cu(dir: &Path, args: &[&str]) -> bool {

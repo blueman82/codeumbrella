@@ -1,13 +1,17 @@
 //! Tests of the supervisor with a simulated worker. No Claude and no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
+use std::{env, fs};
 
 /// A worker that follows a script and records the steps that it did.
 #[derive(Default)]
@@ -67,14 +71,8 @@ fn sheet() -> (Graph, PathBuf) {
 }
 
 /// A new empty folder for one test run.
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let name = format!(
-        "codeumbrella-test-{}-{}",
-        process::id(),
-        NEXT.fetch_add(1, Ordering::SeqCst)
-    );
-    env::temp_dir().join(name)
+fn folder() -> common::TempDir {
+    common::temp_folder("engine")
 }
 
 fn bad(step: &str, times: u32) -> Mutex<BTreeMap<String, u32>> {
@@ -92,7 +90,7 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
     let (graph, roles) = sheet();
     let worker = Script::default();
     let dir = folder();
-    let mut run = Run::start(dir.clone(), "a task", &graph).unwrap();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
 
     run.go(&graph, &roles, &worker).unwrap();
@@ -100,13 +98,13 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
 
     // Open the run from the notebook, as a new start of the command does.
-    let mut run = Run::open(dir.clone()).unwrap();
+    let mut run = Run::open(dir.to_path_buf()).unwrap();
     run.answer(true, "").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
 
-    let mut run = Run::open(dir).unwrap();
+    let mut run = Run::open(dir.to_path_buf()).unwrap();
     run.answer(true, "").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Done);
@@ -138,7 +136,8 @@ fn a_bad_check_goes_to_repair_and_back() {
         bad: bad("check_tests", 2),
         ..Script::default()
     };
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
@@ -175,7 +174,8 @@ fn a_bad_review_or_security_part_also_goes_to_repair() {
             bad: bad(part, 1),
             ..Script::default()
         };
-        let mut run = Run::start(folder(), "a task", &graph).unwrap();
+        let dir = folder();
+        let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
         std::fs::write(run.dir.join("work/file"), "x").unwrap();
         run.go(&graph, &roles, &worker).unwrap();
         run.answer(true, "").unwrap();
@@ -197,7 +197,8 @@ fn the_repair_stops_at_its_maximum() {
         bad: bad("check_tests", 99),
         ..Script::default()
     };
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
@@ -228,7 +229,8 @@ fn the_repair_stops_at_its_maximum() {
 fn a_no_from_the_person_goes_back_to_the_plan() {
     let (graph, roles) = sheet();
     let worker = Script::default();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(false, "The tests are too easy.").unwrap();
@@ -244,7 +246,8 @@ fn a_no_from_the_person_goes_back_to_the_plan() {
 fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
     let (graph, roles) = sheet();
     let worker = Script::default();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
@@ -278,7 +281,8 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
 fn a_command_step_obeys_its_maximum() {
     let text = "start: a\nsteps:\n  a: {type: command, run: [[false]], on_bad: a, max_tries: 2}\n";
     let graph: Graph = yaml_serde::from_str(text).unwrap();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &root().join("roles"), &Script::default())
         .unwrap();
@@ -294,7 +298,8 @@ fn a_command_step_obeys_its_maximum() {
 fn a_bad_command_goes_to_its_on_bad_step() {
     let text = "start: a\nsteps:\n  a: {type: command, run: [[false]], on_bad: b}\n  b: {type: command, run: [[true]], max_tries: 1}\n";
     let graph: Graph = yaml_serde::from_str(text).unwrap();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &root().join("roles"), &Script::default())
         .unwrap();
@@ -303,26 +308,27 @@ fn a_bad_command_goes_to_its_on_bad_step() {
 }
 
 /// Does a sheet with one command step, and gives back the run.
-fn command_run(words: &str) -> Run {
+fn command_run(words: &str) -> (Run, common::TempDir) {
     let text = format!("start: a\nsteps:\n  a: {{type: command, run: [[{words}]]}}\n");
     let graph: Graph = yaml_serde::from_str(&text).unwrap();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &root().join("roles"), &Script::default())
         .unwrap();
-    run
+    (run, dir)
 }
 
 #[test]
 fn a_command_step_runs_its_commands_and_a_bad_command_stops_the_run() {
-    let run = command_run("echo, \"id {run}\"");
+    let (run, _dir) = command_run("echo, \"id {run}\"");
     assert_eq!(run.state.status, Status::Done);
     let id = run.dir.file_name().unwrap().to_string_lossy();
     assert_eq!(run.state.results["a"].summary, format!("id {id}"));
 
-    assert_eq!(command_run("false").state.status, Status::Stopped);
+    assert_eq!(command_run("false").0.state.status, Status::Stopped);
     assert_eq!(
-        command_run("no-such-command-here").state.status,
+        command_run("no-such-command-here").0.state.status,
         Status::Stopped
     );
 }
@@ -334,7 +340,8 @@ fn a_worker_that_changes_the_tests_stops_the_run() {
         cheat: Some("build".to_owned()),
         ..Script::default()
     };
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
@@ -354,7 +361,8 @@ fn a_worker_that_changes_the_tests_stops_the_run() {
 fn a_paper_that_the_person_changes_at_a_stop_does_not_stop_the_run() {
     let (graph, roles) = sheet();
     let worker = Script::default();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     fs::write(run.dir.join("papers/tests/file.md"), "better tests").unwrap();
@@ -371,7 +379,8 @@ fn a_worker_change_to_a_paper_stops_the_run_before_the_question_for_the_person()
         cheat: Some("check_tests".to_owned()),
         ..Script::default()
     };
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
@@ -385,7 +394,8 @@ fn a_worker_change_to_a_paper_stops_the_run_before_the_question_for_the_person()
 #[test]
 fn an_answer_with_no_open_question_is_an_error() {
     let (graph, _) = sheet();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     assert!(run.answer(true, "").is_err());
 }
@@ -436,7 +446,8 @@ fn the_sheet_of_the_project_is_correct() {
 fn a_step_can_run_again_after_its_own_try_broke_its_papers() {
     let (graph, roles) = sheet();
     let worker = Script::default();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     // A second planner try wrote a part of its papers and then gave an error.
@@ -470,7 +481,8 @@ fn a_fan_is_good_only_if_all_its_parts_are_good() {
         bad: bad("b", 1),
         ..Script::default()
     };
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &root().join("roles"), &worker).unwrap();
     assert_eq!(run.state.status, Status::Done);
@@ -496,7 +508,8 @@ fn the_parts_of_a_fan_run_at_the_same_time() {
         }
     }
     let graph = fan_sheet("").unwrap();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     let worker = Meet(std::sync::Barrier::new(2));
     run.go(&graph, &root().join("roles"), &worker).unwrap();
@@ -530,7 +543,8 @@ fn a_no_at_a_person_step_with_no_on_bad_starts_no_inspector() {
     let roles = root().join("roles");
     graph.check(&roles).unwrap();
     let worker = Script::default();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
     run.answer(false, "Not this.").unwrap();

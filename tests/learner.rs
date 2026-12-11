@@ -2,6 +2,11 @@
 //! settings files, `init`, the rules pages and the documents. The worker is
 //! simulated. No Claude and no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -10,10 +15,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The fan parts of `check`, in the sequence of the sheet.
 const PARTS: [&str; 5] = [
@@ -167,13 +169,8 @@ fn quiet_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-learner-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("learner")
 }
 
 // ---------------------------------------------------------------------
@@ -417,7 +414,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 /// A new project: a git repo with the factory files, and a folder `bin`
 /// for the simulated tools.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
     fs::create_dir_all(dir.join("bin")).unwrap();
     let out = cu(&dir, &["init"]);
@@ -514,7 +511,7 @@ fn logged(dir: &Path, id: &str) -> Vec<String> {
 
 /// A project with the small sheet and the simulated tools. It starts a run
 /// and gives the project folder and the id of the run.
-fn lessons_run(gh: &str) -> (PathBuf, String) {
+fn lessons_run(gh: &str) -> (common::TempDir, String) {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     tool(&dir, "gh", gh);
@@ -623,16 +620,17 @@ impl Worker for Sim {
 
 /// A run with the quiet default sheet. It goes to `look_at_tests`, gets a
 /// yes, and goes on.
-fn run_with(sim: &Sim) -> Run {
+fn run_with(sim: &Sim) -> (Run, common::TempDir) {
     let graph = quiet_sheet();
-    let dir = folder().join(".codeumbrella/runs/run-1");
+    let top = folder();
+    let dir = top.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
-    run
+    (run, top)
 }
 
 /// The lines of the log: each step with its result.
@@ -677,7 +675,7 @@ fn learn_jobs(sim: &Sim, times: usize) {
 fn a_run_does_learn_after_simplify_and_check_after_learn() {
     let graph = quiet_sheet();
     let sim = Sim::new(&[]);
-    let mut run = run_with(&sim);
+    let (mut run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
@@ -727,7 +725,7 @@ fn a_run_does_learn_after_simplify_and_check_after_learn() {
 #[test]
 fn a_bad_check_goes_to_repair_and_back_to_check_with_no_learn() {
     let sim = Sim::new(&["check_tests"]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
         ("mark", true),
@@ -764,7 +762,7 @@ fn a_bad_check_goes_to_repair_and_back_to_check_with_no_learn() {
 fn after_a_no_at_approval_the_run_does_learn_again_before_check() {
     let graph = quiet_sheet();
     let sim = Sim::new(&[]);
-    let mut run = run_with(&sim);
+    let (mut run, _dir) = run_with(&sim);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     run.answer(false, "Change the heading.").unwrap();
     run.go(&graph, &roles(), &sim).unwrap();
@@ -800,7 +798,7 @@ fn after_a_no_at_approval_the_run_does_learn_again_before_check() {
 #[test]
 fn a_bad_result_of_learn_stops_the_run() {
     let sim = Sim::new(&["learn"]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Stopped);
     assert_eq!(run.state.at.as_deref(), Some("learn"));
     assert!(run.state.note.contains("learn"), "{}", run.state.note);

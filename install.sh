@@ -42,7 +42,7 @@ echo "Tools: git, gh and an AI tool found."
 download() {
   [ "$(uname -sm)" = "Darwin arm64" ] || { echo "the built command is only for a Mac with Apple hardware"; return 1; }
   git diff --quiet HEAD 2>/dev/null || { echo "this folder has changes of its own, or it is not a git copy"; return 1; }
-  local version commit ref tags name tag file url tmp try bin side
+  local version commit ref tags name tag file url try bin side
   version="$(sed -n '/^version = "/{s/^version = "\(.*\)"$/\1/p;q;}' Cargo.toml 2>/dev/null)"
   # The version goes into an address and a ref name.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
@@ -66,6 +66,10 @@ download() {
   url="$store/releases/download/v$version/$file"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/codeumbrella.XXXXXX")" ||
     { echo "mktemp cannot make a temporary folder"; return 1; }
+  # The caller starts this function in a subshell. So this trap removes the
+  # folder at each end of the function. `tmp` is not local, because the trap
+  # reads it after the function. An error of `rm` changes no output line.
+  trap 'rm -rf "$tmp" >/dev/null 2>&1' EXIT
   # A bad checksum can come from a broken download. So there is one more try.
   for try in 1 2; do
     curl -fsSL -o "$tmp/$file" "$url" 2>/dev/null &&

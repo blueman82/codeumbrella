@@ -1,15 +1,17 @@
 //! Tests of `scripts/fuzz-repair` and its launchd pattern. The script runs
 //! with a simulated `gh` and `codeumbrella`. No network, no factory run.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use std::{env, fs, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const INPUT: &str = "AAEC/3t9+w==";
 
@@ -47,13 +49,9 @@ exec "$@"
 /// The folder and the words of one `codeumbrella` command.
 type Call = (String, Vec<String>);
 
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-repair-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("repair");
     fs::create_dir_all(dir.join("bin")).unwrap();
-    let dir = fs::canonicalize(&dir).unwrap();
     let tools = [
         ("gh", GH),
         ("codeumbrella", RUNNER),
@@ -103,8 +101,8 @@ fn records(dir: &Path) -> Vec<Call> {
 /// Runs the script one time, and gives the `codeumbrella` commands that it
 /// started. `want` is the count to wait for.
 fn repair(dir: &Path, issues: &[Value], want: usize) -> Vec<Call> {
-    let _ = fs::remove_dir_all(dir.join("calls"));
-    let _ = fs::remove_file(dir.join("nohup.args"));
+    fs::remove_dir_all(dir.join("calls")).ok();
+    fs::remove_file(dir.join("nohup.args")).ok();
     fs::create_dir_all(dir.join("calls")).unwrap();
     let text = serde_json::to_string(issues).unwrap();
     fs::write(dir.join("issues.json"), text).unwrap();

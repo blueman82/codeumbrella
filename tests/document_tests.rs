@@ -5,6 +5,8 @@
 //! page that is there can hold a full sentence.
 //! A part from the middle of a sentence is a name. So is a heading.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

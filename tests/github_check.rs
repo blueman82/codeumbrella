@@ -1,6 +1,8 @@
 //! Tests of the GitHub check that the chat reads for the full check: the
 //! chat page and the documents. They only read files. No worker, no AI.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 

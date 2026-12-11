@@ -2,6 +2,11 @@
 //! the settings files, `init`, the rules pages and the documents. The worker
 //! is simulated. No Claude and no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -9,10 +14,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The fan parts of `check`, in the sequence of the sheet.
 const PARTS: [&str; 5] = [
@@ -114,13 +116,8 @@ fn quiet_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-user-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("user")
 }
 
 // ---------------------------------------------------------------------
@@ -627,16 +624,17 @@ impl Worker for Sim {
 
 /// A run with the quiet default sheet. It goes to `look_at_tests`, gets a
 /// yes, and goes on.
-fn run_with(sim: &Sim) -> Run {
+fn run_with(sim: &Sim) -> (Run, common::TempDir) {
     let graph = quiet_sheet();
-    let dir = folder().join(".codeumbrella/runs/run-1");
+    let top = folder();
+    let dir = top.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), sim).unwrap();
-    run
+    (run, top)
 }
 
 /// The lines of the log: each step with its result.
@@ -687,7 +685,7 @@ fn check_use_jobs(sim: &Sim, times: usize) {
 #[test]
 fn a_bad_check_use_alone_goes_to_repair_with_its_report() {
     let sim = Sim::new(&["check_use"]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
@@ -734,7 +732,7 @@ fn a_bad_check_use_alone_goes_to_repair_with_its_report() {
 #[test]
 fn with_good_workers_the_run_goes_from_check_to_the_locked_files() {
     let sim = Sim::new(&[]);
-    let run = run_with(&sim);
+    let (run, _dir) = run_with(&sim);
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[

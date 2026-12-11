@@ -1,5 +1,7 @@
 //! The limit of lines of code of the supervisor. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 

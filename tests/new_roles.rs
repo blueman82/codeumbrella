@@ -1,12 +1,16 @@
 //! Tests of the three new roles, the new steps of the default sheet, the words
 //! of the documents and the sentences about `resume`. No worker is started.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
+use std::{env, fs};
 
 const NEW_ROLES: [&str; 3] = ["reviewer", "security", "simplifier"];
 const SKILL: &str = "skills/codeumbrella/SKILL.md";
@@ -27,10 +31,8 @@ fn graph() -> Graph {
     Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap()
 }
 
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let n = NEXT.fetch_add(1, Ordering::SeqCst);
-    env::temp_dir().join(format!("codeumbrella-newroles-{}-{n}", process::id()))
+fn folder() -> common::TempDir {
+    common::temp_folder("newroles")
 }
 
 fn cu(dir: &Path, args: &[&str]) -> bool {

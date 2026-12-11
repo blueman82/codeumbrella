@@ -1,6 +1,8 @@
 //! Tests of the papers that each attack step of the default sheet reads.
 //! The attacker reads the paper `pr` too. No AI runs here.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use codeumbrella::graph::Graph;
 use std::path::PathBuf;
 

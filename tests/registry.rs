@@ -1,17 +1,19 @@
 //! Tests of the list of projects: the file `codeumbrella/projects` in the
 //! config folder of the person. No Claude, no Codex and no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use std::{env, fs, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A sheet with one question, so a run stops at once.
 const SHEET: &str = "start: ask\nsteps:\n  ask: {type: person}\n";
@@ -46,23 +48,9 @@ const KNOWN: [&str; 4] = [
     "ste_check.rs",
 ];
 
-/// A test folder. A drop removes it.
-struct Test(PathBuf);
-
-impl Drop for Test {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// A new empty test folder, with its full path.
-fn test() -> Test {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-registry-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    Test(fs::canonicalize(&dir).unwrap())
+fn test() -> common::TempDir {
+    common::temp_folder("registry")
 }
 
 /// The built command in `cwd`. Its temp folder is `temp`.
@@ -189,262 +177,262 @@ fn only_the_other_project_is_listed(dir: &Path) {
 #[test]
 fn init_adds_the_full_path_of_the_project() {
     let dir = test();
-    let path = project(&dir.0, "proj");
+    let path = project(&dir, "proj");
     let want = format!("{}\n", text(&path));
-    assert_eq!(fs::read_to_string(list(&dir.0)).unwrap(), want);
+    assert_eq!(fs::read_to_string(list(&dir)).unwrap(), want);
 }
 
 #[test]
 fn init_update_adds_the_project() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
-    good(&cu(&dir.0, &path, &["init", "--update"]));
-    assert_eq!(lines(&list(&dir.0)), [text(&path)]);
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
+    good(&cu(&dir, &path, &["init", "--update"]));
+    assert_eq!(lines(&list(&dir)), [text(&path)]);
 }
 
 #[test]
 fn run_adds_the_project() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
-    let o = cu(&dir.0, &path, &RUN);
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
+    let o = cu(&dir, &path, &RUN);
     good(&o);
     assert_eq!(status(&path, &o), "Waiting", "{}", all(&o));
-    assert_eq!(lines(&list(&dir.0)), [text(&path)]);
+    assert_eq!(lines(&list(&dir)), [text(&path)]);
 }
 
 #[test]
 fn run_next_adds_the_project() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
     let queue = path.join(".codeumbrella/queue");
     fs::create_dir_all(&queue).unwrap();
     let task = queue.join("01 task.txt");
     fs::write(task, "Do a thing.\n").unwrap();
-    let o = cu(&dir.0, &path, &NEXT);
+    let o = cu(&dir, &path, &NEXT);
     good(&o);
-    assert_eq!(lines(&list(&dir.0)), [text(&path)]);
+    assert_eq!(lines(&list(&dir)), [text(&path)]);
 }
 
 #[test]
 fn a_refused_run_adds_nothing() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
     // The queue is empty, so `run --next` starts no run.
-    let o = cu(&dir.0, &path, &NEXT);
+    let o = cu(&dir, &path, &NEXT);
     assert!(!o.status.success(), "{}", all(&o));
-    assert!(!list(&dir.0).exists(), "{}", all(&o));
+    assert!(!list(&dir).exists(), "{}", all(&o));
 }
 
 #[test]
 fn a_run_with_a_bad_sheet_adds_nothing() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
     let file = path.join(".codeumbrella/graph.yaml");
     fs::write(file, "start: [\n").unwrap();
-    let o = cu(&dir.0, &path, &RUN);
+    let o = cu(&dir, &path, &RUN);
     assert!(!o.status.success(), "{}", all(&o));
-    assert!(!list(&dir.0).exists(), "{}", all(&o));
+    assert!(!list(&dir).exists(), "{}", all(&o));
 }
 
 #[test]
 fn a_failed_init_update_adds_nothing() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
     // The copy, the sheet and the default differ, so the update starts git.
     let copy = path.join(".codeumbrella/defaults/graph.yaml");
     fs::write(copy, "x\n").unwrap();
     // An empty folder as the only path, so the command finds no `git`.
-    let empty = dir.0.join("no-tools");
+    let empty = dir.join("no-tools");
     fs::create_dir_all(&empty).unwrap();
-    let temp = dir.0.join("tmp");
-    let mut c = command(&dir.0, &path, &temp, &["init", "--update"]);
+    let temp = dir.join("tmp");
+    let mut c = command(&dir, &path, &temp, &["init", "--update"]);
     c.env("PATH", &empty);
     let o = c.output().unwrap();
     assert!(!o.status.success(), "{}", all(&o));
-    assert!(!list(&dir.0).exists(), "{}", all(&o));
+    assert!(!list(&dir).exists(), "{}", all(&o));
 }
 
 #[test]
 fn a_second_run_adds_no_second_line() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    good(&cu(&dir.0, &path, &RUN));
-    good(&cu(&dir.0, &path, &RUN));
-    good(&cu(&dir.0, &path, &["init"]));
-    assert_eq!(lines(&list(&dir.0)), [text(&path)]);
+    let path = project(&dir, "proj");
+    good(&cu(&dir, &path, &RUN));
+    good(&cu(&dir, &path, &RUN));
+    good(&cu(&dir, &path, &["init"]));
+    assert_eq!(lines(&list(&dir)), [text(&path)]);
 }
 
 #[test]
 fn the_other_lines_of_the_list_stay() {
     let dir = test();
-    let path = project(&dir.0, "proj");
+    let path = project(&dir, "proj");
     // No line end at the end of the file.
-    fs::write(list(&dir.0), "/a/one\n/b/two").unwrap();
-    good(&cu(&dir.0, &path, &RUN));
+    fs::write(list(&dir), "/a/one\n/b/two").unwrap();
+    good(&cu(&dir, &path, &RUN));
     let want = text(&path);
-    let found = lines(&list(&dir.0));
+    let found = lines(&list(&dir));
     assert_eq!(found, ["/a/one", "/b/two", want.as_str()]);
 }
 
 #[test]
 fn a_line_that_only_starts_with_the_path_is_no_match() {
     let dir = test();
-    let path = project(&dir.0, "proj");
+    let path = project(&dir, "proj");
     let longer = format!("{}/old", text(&path));
-    fs::write(list(&dir.0), format!("{longer}\n")).unwrap();
-    good(&cu(&dir.0, &path, &RUN));
+    fs::write(list(&dir), format!("{longer}\n")).unwrap();
+    good(&cu(&dir, &path, &RUN));
     let want = text(&path);
-    let found = lines(&list(&dir.0));
+    let found = lines(&list(&dir));
     assert_eq!(found, [longer.as_str(), want.as_str()]);
 }
 
 #[test]
 fn two_projects_get_two_lines() {
     let dir = test();
-    let first = project(&dir.0, "one");
-    let second = project(&dir.0, "two");
-    let found = lines(&list(&dir.0));
+    let first = project(&dir, "one");
+    let second = project(&dir, "two");
+    let found = lines(&list(&dir));
     assert_eq!(found, [text(&first), text(&second)]);
 }
 
 #[test]
 fn a_project_under_the_temp_folder_is_skipped() {
     let dir = test();
-    let path = dir.0.join("proj");
+    let path = dir.join("proj");
     fs::create_dir_all(&path).unwrap();
     // The temp folder of the command is the parent of the project.
-    let o = command(&dir.0, &path, &dir.0, &["init"]).output().unwrap();
+    let o = command(&dir, &path, &dir, &["init"]).output().unwrap();
     good(&o);
     sheet(&path);
-    let o = command(&dir.0, &path, &dir.0, &RUN).output().unwrap();
+    let o = command(&dir, &path, &dir, &RUN).output().unwrap();
     good(&o);
-    assert!(!list(&dir.0).exists(), "{:?}", lines(&list(&dir.0)));
-    only_the_other_project_is_listed(&dir.0);
+    assert!(!list(&dir).exists(), "{:?}", lines(&list(&dir)));
+    only_the_other_project_is_listed(&dir);
 }
 
 #[test]
 fn a_temp_project_with_no_home_gives_no_output() {
     let dir = test();
-    let path = dir.0.join("proj");
+    let path = dir.join("proj");
     fs::create_dir_all(&path).unwrap();
     // The temp folder of the command is the parent of the project.
-    let mut c = command(&dir.0, &path, &dir.0, &["init"]);
+    let mut c = command(&dir, &path, &dir, &["init"]);
     c.env_remove("HOME").env_remove("XDG_CONFIG_HOME");
     let o = c.output().unwrap();
     good(&o);
     // The skip comes before the check of the two values.
     assert!(o.stderr.is_empty(), "{}", all(&o));
-    nothing_written(&dir.0, &path);
+    nothing_written(&dir, &path);
 }
 
 #[test]
 fn a_temp_folder_given_with_a_link_also_skips() {
     let dir = test();
-    let path = dir.0.join("proj");
+    let path = dir.join("proj");
     fs::create_dir_all(&path).unwrap();
-    let link = dir.0.join("link");
-    symlink(&dir.0, &link).unwrap();
-    let o = command(&dir.0, &path, &link, &["init"]).output().unwrap();
+    let link = dir.join("link");
+    symlink(&dir, &link).unwrap();
+    let o = command(&dir, &path, &link, &["init"]).output().unwrap();
     good(&o);
-    assert!(!list(&dir.0).exists(), "{:?}", lines(&list(&dir.0)));
-    only_the_other_project_is_listed(&dir.0);
+    assert!(!list(&dir).exists(), "{:?}", lines(&list(&dir)));
+    only_the_other_project_is_listed(&dir);
 }
 
 #[test]
 fn a_name_that_only_starts_like_the_temp_folder_is_added() {
     let dir = test();
-    let path = dir.0.join("t2");
+    let path = dir.join("t2");
     fs::create_dir_all(&path).unwrap();
-    let temp = dir.0.join("t");
-    let o = command(&dir.0, &path, &temp, &["init"]).output().unwrap();
+    let temp = dir.join("t");
+    let o = command(&dir, &path, &temp, &["init"]).output().unwrap();
     good(&o);
-    assert_eq!(lines(&list(&dir.0)), [text(&path)]);
+    assert_eq!(lines(&list(&dir)), [text(&path)]);
 }
 
 #[test]
 fn xdg_config_home_is_used() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    let file = dir.0.join("config/codeumbrella/projects");
+    let path = project(&dir, "proj");
+    let file = dir.join("config/codeumbrella/projects");
     assert_eq!(lines(&file), [text(&path)]);
     // The helper sets `HOME` to `dir/home`, so this file can be there.
-    let home = dir.0.join("home/.config").join(LIST);
+    let home = dir.join("home/.config").join(LIST);
     assert!(!home.exists());
 }
 
 #[test]
 fn home_is_used_with_no_xdg_config_home() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    let temp = dir.0.join("tmp");
-    let mut c = command(&dir.0, &path, &temp, &RUN);
+    let path = project(&dir, "proj");
+    let temp = dir.join("tmp");
+    let mut c = command(&dir, &path, &temp, &RUN);
     c.env_remove("XDG_CONFIG_HOME");
     good(&c.output().unwrap());
-    let file = dir.0.join("home/.config").join(LIST);
+    let file = dir.join("home/.config").join(LIST);
     assert_eq!(lines(&file), [text(&path)]);
 }
 
 #[test]
 fn an_empty_xdg_config_home_counts_as_not_set() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    let temp = dir.0.join("tmp");
-    let mut c = command(&dir.0, &path, &temp, &RUN);
+    let path = project(&dir, "proj");
+    let temp = dir.join("tmp");
+    let mut c = command(&dir, &path, &temp, &RUN);
     c.env("XDG_CONFIG_HOME", "");
     good(&c.output().unwrap());
-    let file = dir.0.join("home/.config").join(LIST);
+    let file = dir.join("home/.config").join(LIST);
     assert_eq!(lines(&file), [text(&path)]);
 }
 
 #[test]
 fn no_home_and_no_xdg_config_home_give_one_error_line() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
-    let temp = dir.0.join("tmp");
-    let mut c = command(&dir.0, &path, &temp, &["init"]);
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
+    let temp = dir.join("tmp");
+    let mut c = command(&dir, &path, &temp, &["init"]);
     c.env_remove("HOME").env_remove("XDG_CONFIG_HOME");
     let o = c.output().unwrap();
     good(&o);
     assert_eq!(errors(&o).len(), 1, "{}", all(&o));
-    let mut c = command(&dir.0, &path, &temp, &["init"]);
+    let mut c = command(&dir, &path, &temp, &["init"]);
     c.env_remove("HOME").env("XDG_CONFIG_HOME", "");
     let o = c.output().unwrap();
     good(&o);
     assert_eq!(errors(&o).len(), 1, "{}", all(&o));
-    nothing_written(&dir.0, &path);
+    nothing_written(&dir, &path);
 }
 
 #[test]
 fn a_relative_xdg_config_home_gives_one_error_line() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    fs::remove_file(list(&dir.0)).unwrap();
-    let temp = dir.0.join("tmp");
-    let mut c = command(&dir.0, &path, &temp, &RUN);
+    let path = project(&dir, "proj");
+    fs::remove_file(list(&dir)).unwrap();
+    let temp = dir.join("tmp");
+    let mut c = command(&dir, &path, &temp, &RUN);
     c.env("XDG_CONFIG_HOME", "rel");
     let o = c.output().unwrap();
     good(&o);
     assert_eq!(status(&path, &o), "Waiting", "{}", all(&o));
     assert_eq!(errors(&o).len(), 1, "{}", all(&o));
-    nothing_written(&dir.0, &path);
+    nothing_written(&dir, &path);
 }
 
 #[test]
 fn a_failed_write_does_not_stop_a_run() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    let config = dir.0.join("config");
+    let path = project(&dir, "proj");
+    let config = dir.join("config");
     fs::remove_dir_all(&config).unwrap();
     // A plain file where the config folder must be.
     fs::write(&config, "a file").unwrap();
-    let o = cu(&dir.0, &path, &RUN);
+    let o = cu(&dir, &path, &RUN);
     good(&o);
     assert_eq!(status(&path, &o), "Waiting", "{}", all(&o));
     one_error_for(&o, &config.join("codeumbrella"));
@@ -454,12 +442,12 @@ fn a_failed_write_does_not_stop_a_run() {
 #[test]
 fn a_failed_write_does_not_stop_init() {
     let dir = test();
-    let path = project(&dir.0, "proj");
-    let file = list(&dir.0);
+    let path = project(&dir, "proj");
+    let file = list(&dir);
     fs::remove_file(&file).unwrap();
     // A folder where the list file must be.
     fs::create_dir(&file).unwrap();
-    let o = cu(&dir.0, &path, &["init"]);
+    let o = cu(&dir, &path, &["init"]);
     good(&o);
     one_error_for(&o, &file);
     assert!(file.is_dir());
@@ -468,20 +456,20 @@ fn a_failed_write_does_not_stop_init() {
 #[test]
 fn a_path_with_a_control_character_is_not_added() {
     let dir = test();
-    let file = list(&dir.0);
+    let file = list(&dir);
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, "/a/one\n").unwrap();
     // The list has `\r` and each other character of `BAD`.
     for (n, c) in BAD.chars().enumerate() {
-        let path = dir.0.join(format!("p{n}{c}x"));
+        let path = dir.join(format!("p{n}{c}x"));
         fs::create_dir_all(&path).unwrap();
-        let o = cu(&dir.0, &path, &["init"]);
+        let o = cu(&dir, &path, &["init"]);
         good(&o);
         one_error_for(&o, &file);
         let found = fs::read_to_string(&file).unwrap();
         assert_eq!(found, "/a/one\n", "{c:?}");
     }
-    let other = project(&dir.0, "other");
+    let other = project(&dir, "other");
     let want = text(&other);
     assert_eq!(lines(&file), ["/a/one", want.as_str()]);
 }
@@ -490,15 +478,15 @@ fn a_path_with_a_control_character_is_not_added() {
 fn a_path_that_is_not_utf8_is_not_added() {
     let dir = test();
     let name = OsStr::from_bytes(b"pro\xffj");
-    let path = dir.0.join(name);
+    let path = dir.join(name);
     // A Mac refuses such a name. Then this test has no work.
     if fs::create_dir(&path).is_err() {
         return;
     }
-    let o = cu(&dir.0, &path, &["init"]);
+    let o = cu(&dir, &path, &["init"]);
     good(&o);
-    one_error_for(&o, &list(&dir.0));
-    only_the_other_project_is_listed(&dir.0);
+    one_error_for(&o, &list(&dir));
+    only_the_other_project_is_listed(&dir);
 }
 
 #[test]
@@ -506,16 +494,16 @@ fn commands_at_the_same_time_keep_each_line() {
     let dir = test();
     let mut paths = Vec::new();
     for n in 0..16 {
-        let path = dir.0.join(format!("p{n:02}"));
+        let path = dir.join(format!("p{n:02}"));
         fs::create_dir_all(&path).unwrap();
         paths.push(fs::canonicalize(&path).unwrap());
     }
     // All commands start before the first one ends.
-    let children: Vec<_> = paths.iter().map(|p| spawn_init(&dir.0, p)).collect();
+    let children: Vec<_> = paths.iter().map(|p| spawn_init(&dir, p)).collect();
     for child in children {
         good(&child.wait_with_output().unwrap());
     }
-    let mut found = lines(&list(&dir.0));
+    let mut found = lines(&list(&dir));
     found.sort();
     let want: Vec<String> = paths.iter().map(PathBuf::as_path).map(text).collect();
     assert_eq!(found, want);
@@ -524,24 +512,24 @@ fn commands_at_the_same_time_keep_each_line() {
 #[test]
 fn eight_commands_in_one_project_give_one_line() {
     let dir = test();
-    let path = project(&dir.0, "proj");
+    let path = project(&dir, "proj");
     // The test makes the list empty and locks it.
-    let file = fs::File::create(list(&dir.0)).unwrap();
+    let file = fs::File::create(list(&dir)).unwrap();
     file.lock().unwrap();
-    let mut children: Vec<_> = (0..8).map(|_| spawn_init(&dir.0, &path)).collect();
+    let mut children: Vec<_> = (0..8).map(|_| spawn_init(&dir, &path)).collect();
     // Each command now waits for the lock of the test.
     thread::sleep(Duration::from_secs(2));
     for child in &mut children {
         let state = child.try_wait().unwrap();
         assert!(state.is_none(), "a command ended with no lock: {state:?}");
     }
-    let before = fs::read_to_string(list(&dir.0)).unwrap();
+    let before = fs::read_to_string(list(&dir)).unwrap();
     assert_eq!(before, "", "a command wrote with no lock");
     file.unlock().unwrap();
     for child in children {
         good(&child.wait_with_output().unwrap());
     }
-    assert_eq!(lines(&list(&dir.0)), [text(&path)]);
+    assert_eq!(lines(&list(&dir)), [text(&path)]);
 }
 
 #[test]

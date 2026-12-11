@@ -1,13 +1,17 @@
 //! Tests: a no at the PR stop goes to the planner. The worker is simulated.
 //! A bad build goes to the planner too. A bad repair goes to the planner too.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
+use std::{env, fs};
 
 /// The fan parts of `check` that the call lists do not show. They run at
 /// the same time, so their order is not fixed.
@@ -178,13 +182,8 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    env::temp_dir().join(format!(
-        "codeumbrella-planner-test-{}-{}",
-        process::id(),
-        NEXT.fetch_add(1, Ordering::SeqCst)
-    ))
+fn folder() -> common::TempDir {
+    common::temp_folder("planner-test")
 }
 
 /// The default sheet, with a command that does nothing in each command step.
@@ -252,7 +251,8 @@ fn the_default_sheet_sends_a_bad_build_and_a_bad_repair_to_the_plan() {
 fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests() {
     let (graph, roles) = sheet();
     let worker = Script::default();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
@@ -317,7 +317,8 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
 fn a_bad_build_goes_to_the_planner_and_waits_at_look_at_tests() {
     let (graph, roles) = sheet();
     let worker = BadBuilds::new(1);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
@@ -343,7 +344,8 @@ fn a_bad_build_goes_to_the_planner_and_waits_at_look_at_tests() {
 fn after_a_yes_at_look_at_tests_the_run_does_the_build_again() {
     let (graph, roles) = sheet();
     let worker = BadBuilds::new(1);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
@@ -360,7 +362,8 @@ fn after_a_yes_at_look_at_tests_the_run_does_the_build_again() {
 fn three_bad_builds_stop_the_run_because_the_plan_has_no_try_left() {
     let (graph, roles) = sheet();
     let worker = BadBuilds::new(3);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     // The first plan used try 1. Bad build 1 gives try 2. Bad build 2 gives try 3.
@@ -386,7 +389,8 @@ fn three_bad_builds_stop_the_run_because_the_plan_has_no_try_left() {
 fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
     let (graph, roles) = sheet();
     let worker = BadRepairs::new(1, 1);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
@@ -423,7 +427,8 @@ fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
 fn after_a_yes_after_a_bad_repair_the_run_does_the_build_again() {
     let (graph, roles) = sheet();
     let worker = BadRepairs::new(1, 1);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     for _ in 0..2 {
@@ -458,7 +463,8 @@ fn after_a_yes_after_a_bad_repair_the_run_does_the_build_again() {
 fn three_good_repairs_with_a_bad_check_each_time_stop_the_run_at_repair() {
     let (graph, roles) = sheet();
     let worker = BadRepairs::new(4, 0);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(true, "").unwrap();
