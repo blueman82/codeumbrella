@@ -40,14 +40,22 @@ fn install_script_makes_its_temp_folder_in_tmpdir() {
     }
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("install.sh");
     fs::copy(script, repo.join("install.sh")).expect("copy install.sh");
+    let toml = "[package]\nname = \"fixture\"\nversion = \"7.8.9\"\n";
+    fs::write(repo.join("Cargo.toml"), toml).expect("write Cargo.toml");
     let commit =
         "git init -q && git add . && git -c user.name=t -c user.email=t@t.t commit -q -m t";
     sh(&dir, &repo, commit);
+    // The store has the tag of the release on the commit, but no file.
+    sh(
+        &dir,
+        &dir,
+        "git clone -q --bare repo store && git -C store tag v7.8.9 HEAD",
+    );
 
-    // The store has no file, so the script stops after it makes the folder.
+    // The release has no file, so the script stops after it makes the folder.
     let text = sh(&dir, &repo, "./install.sh");
 
-    assert!(text.contains("the store has no file"), "{text}");
+    assert!(text.contains("has no file of the built command"), "{text}");
     let made = fs::read_dir(&tmp)
         .expect("read the temp folder")
         .flatten()
