@@ -72,9 +72,9 @@
 
     <!-- Replace path-1-plan with a unique slug for this diagram before export. -->
     <div class="diagram-container">
-      <svg viewBox="0 0 640 472" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="path-1-plan-title path-1-plan-desc">
+      <svg viewBox="0 0 640 568" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="path-1-plan-title path-1-plan-desc">
         <title id="path-1-plan-title">Part 1: the plan</title>
-        <desc id="path-1-plan-desc">Flowchart showing how the planner writes the plan, the attacker and the word check send it back for corrections, and you say yes or no to the tests.</desc>
+        <desc id="path-1-plan-desc">Flowchart showing the test command before the plan, how the planner writes the plan, the corrections after the attacker and the word check, and your yes or no to the tests.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
@@ -97,10 +97,6 @@
 
         <line x1="160" y1="96" x2="160" y2="136" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
 
-        <line x1="240" y1="152" x2="400" y2="152" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-
-        <line x1="400" y1="176" x2="240" y2="176" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-
         <line x1="160" y1="192" x2="160" y2="232" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
 
         <line x1="240" y1="248" x2="400" y2="248" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
@@ -109,35 +105,44 @@
 
         <line x1="160" y1="288" x2="160" y2="328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
 
-        <line x1="240" y1="356" x2="400" y2="356" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="240" y1="344" x2="400" y2="344" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
 
-        <path d="M80,356 L48,356 Q40,356 40,348 L40,76 Q40,68 48,68 L80,68" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="400" y1="368" x2="240" y2="368" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <line x1="160" y1="384" x2="160" y2="424" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <line x1="240" y1="452" x2="400" y2="452" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <path d="M80,452 L48,452 Q40,452 40,444 L40,172 Q40,164 48,164 L80,164" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
 
         <!-- arrow labels -->
 
-        <rect x="290" y="132" width="60" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="320" y="141" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">A PROBLEM</text>
+        <rect x="168" y="110" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="200" y="119" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">TESTS GOOD</text>
 
-        <rect x="282" y="184" width="76" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="320" y="193" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ATTACK AGAIN</text>
+        <rect x="290" y="228" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="320" y="237" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">A PROBLEM</text>
 
-        <rect x="168" y="206" width="64" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="200" y="215" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NO PROBLEM</text>
+        <rect x="282" y="280" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="320" y="289" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ATTACK AGAIN</text>
 
-        <rect x="286" y="228" width="68" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="320" y="237" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">A VIOLATION</text>
+        <rect x="168" y="302" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="200" y="311" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NO PROBLEM</text>
 
-        <rect x="286" y="280" width="68" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="320" y="289" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHECK AGAIN</text>
+        <rect x="286" y="324" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="320" y="333" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">A VIOLATION</text>
 
-        <rect x="168" y="302" width="32" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="184" y="311" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GOOD</text>
+        <rect x="286" y="376" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="320" y="385" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHECK AGAIN</text>
 
-        <rect x="306" y="336" width="28" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="320" y="345" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">YES</text>
+        <rect x="168" y="398" width="32" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="184" y="407" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GOOD</text>
 
-        <rect x="48" y="206" width="20" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="58" y="215" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NO</text>
+        <rect x="306" y="432" width="28" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="320" y="441" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">YES</text>
+
+        <rect x="48" y="302" width="20" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="58" y="311" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NO</text>
 
         <!-- nodes -->
 
@@ -145,79 +150,86 @@
         <rect x="80" y="40" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="88" y="46" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
         <text x="102" y="55" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
-        <text x="160.0" y="70.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">plan</text>
-        <text x="160.0" y="86.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">writes the papers</text>
+        <text x="160.0" y="70.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">test_before</text>
+        <text x="160.0" y="86.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">runs your test command</text>
 
         <rect x="80" y="136" width="160" height="56" rx="6" fill="#f5f5f5"/>
         <rect x="80" y="136" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="88" y="142" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
         <text x="102" y="151" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
-        <text x="160.0" y="166.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">attack_plan</text>
-        <text x="160.0" y="182.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">looks for weak points</text>
-
-        <rect x="400" y="136" width="160" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="400" y="136" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="408" y="142" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
-        <text x="422" y="151" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
-        <text x="480.0" y="166.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">correct_plan</text>
-        <text x="480.0" y="182.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">the planner corrects</text>
+        <text x="160.0" y="166.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">plan</text>
+        <text x="160.0" y="182.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">writes the papers</text>
 
         <rect x="80" y="232" width="160" height="56" rx="6" fill="#f5f5f5"/>
         <rect x="80" y="232" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="88" y="238" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
-        <text x="102" y="247" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CMD</text>
-        <text x="160.0" y="262.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">ste_check_plan</text>
-        <text x="160.0" y="278.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">checks the words</text>
+        <text x="102" y="247" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+        <text x="160.0" y="262.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">attack_plan</text>
+        <text x="160.0" y="278.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">looks for weak points</text>
 
         <rect x="400" y="232" width="160" height="56" rx="6" fill="#f5f5f5"/>
         <rect x="400" y="232" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="408" y="238" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
         <text x="422" y="247" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
-        <text x="480.0" y="262.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">correct_words</text>
+        <text x="480.0" y="262.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">correct_plan</text>
         <text x="480.0" y="278.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">the planner corrects</text>
 
         <rect x="80" y="328" width="160" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="80" y="328" width="160" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="80" y="328" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
         <rect x="88" y="334" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
-        <text x="102" y="343" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">YOU</text>
-        <text x="160.0" y="358.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">look_at_tests</text>
-        <text x="160.0" y="374.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">you: are the tests good?</text>
+        <text x="102" y="343" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CMD</text>
+        <text x="160.0" y="358.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">ste_check_plan</text>
+        <text x="160.0" y="374.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">checks the words</text>
 
-        <rect x="400" y="332" width="160" height="48" rx="20" fill="#f5f5f5"/>
-        <rect x="400" y="332" width="160" height="48" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
-        <text x="480.0" y="360.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Part 2: build</text>
+        <rect x="400" y="328" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="400" y="328" width="160" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="408" y="334" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="422" y="343" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+        <text x="480.0" y="358.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">correct_words</text>
+        <text x="480.0" y="374.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">the planner corrects</text>
+
+        <rect x="80" y="424" width="160" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="424" width="160" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="88" y="430" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="102" y="439" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">YOU</text>
+        <text x="160.0" y="454.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">look_at_tests</text>
+        <text x="160.0" y="470.0" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">you: are the tests good?</text>
+
+        <rect x="400" y="428" width="160" height="48" rx="20" fill="#f5f5f5"/>
+        <rect x="400" y="428" width="160" height="48" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <text x="480.0" y="456.0" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Part 2: build</text>
 
         <!-- legend -->
 
-        <line x1="40" y1="424" x2="600" y2="424" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <line x1="40" y1="520" x2="600" y2="520" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
 
-        <text x="40" y="444" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <text x="40" y="540" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
 
-        <rect x="96" y="434" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
+        <rect x="96" y="530" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
 
-        <text x="110" y="443" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
+        <text x="110" y="539" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AI</text>
 
-        <text x="132" y="443.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">A worker</text>
+        <text x="132" y="539.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">A worker</text>
 
-        <rect x="188" y="434" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
+        <rect x="188" y="530" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
 
-        <text x="202" y="443" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CMD</text>
+        <text x="202" y="539" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CMD</text>
 
-        <text x="224" y="443.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Command, no AI</text>
+        <text x="224" y="539.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Command, no AI</text>
 
-        <rect x="308" y="434" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
+        <rect x="308" y="530" width="28" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
 
-        <text x="322" y="443" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">YOU</text>
+        <text x="322" y="539" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">YOU</text>
 
-        <text x="344" y="443.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Your answer</text>
+        <text x="344" y="539.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Your answer</text>
 
-        <rect x="416" y="434" width="24" height="12" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="416" y="530" width="24" height="12" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
 
-        <text x="448" y="443.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Other part</text>
+        <text x="448" y="539.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Other part</text>
 
-        <rect x="512" y="434" width="24" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="512" y="530" width="24" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
 
-        <text x="544" y="443.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Key step</text>
+        <text x="544" y="539.5" fill="#4f5d75" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Key step</text>
 
       </svg>
     </div>

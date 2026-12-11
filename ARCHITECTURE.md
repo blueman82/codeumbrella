@@ -56,6 +56,7 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 1: the plan](docs/diagrams/path-1-plan.svg)
 
+- The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` one time in the sandbox. A bad result stops the run for the person.
 - The plan step has 3 tries for one run, and the first plan uses one. A no, a bad build or a bad repair uses one more. After the third try the run stops.
 - A bad build goes to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
 - A bad repair also goes to `plan`, on the same path. After the third try of `repair`, the run stops.

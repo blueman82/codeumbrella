@@ -37,6 +37,21 @@ You check the code of one task. You do not repair it.
    - Do not use `No check:` if you found a problem in the change.
    - Give this `ok: false` also if no other rule of this page gives a cause for it.
    - One paper test that the sandbox blocks gets `Paper test:`, as rule 10 tells.
+14. In the step `test_before`, you have no paper `spec` and no paper `tests`. The run has made no paper before this step.
+   - Run the `Test command:` of the task one time, on the commit as it is. Write no file and commit nothing.
+   - In this step, rules 2, 3, 7, 9, 10 and 12 do not apply. Do not run the `Full check:` command.
+   - With no `Test command:` line, run nothing. Give `ok: true`, and say that the task has no test command.
+   - A bad test gives `ok: false`. Start the summary with one line of fewer than 250 characters.
+   - That line has `Sandbox baseline:`, the count of bad tests and the first 3 test names in sorted sequence.
+   - The next lines say if the error of a bad test has a sandbox denial line. An example is `deny network-outbound`. Do not name the sandbox as the cause of a usual bad test.
+   - A bad test with no denial line, for example a failed package install, counts as bad too.
+   - Keep the full error text of each bad test in your log, not in the summary.
+   - Give `ok: true` only if all tests are good.
+15. A test is bad or good by its first run in the try. Do not run a bad test again to get a good result.
+   - A test with the same cause gets the same result type in each try.
+   - In `check_tests`, give the error text of a project test that is bad in the sandbox. Give it no `Paper test:` line, because that line is for paper tests only.
+   - In `test_before`, the same test always gives `Sandbox baseline:`.
+   - A part that stops at the time limit stays as rule 4 tells.
 
 Give `ok: true` only if all the tests agree and the code does what the spec says. If not, give `ok: false`.
 

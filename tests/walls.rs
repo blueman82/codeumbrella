@@ -338,7 +338,7 @@ fn id(o: &Output) -> String {
 /// A simulated `claude` that records what it got and gives a good result.
 const GOOD_CLAUDE: &str = r#"env > "$PWD/bin/env.txt"
 for a in "$@"; do echo "$a"; done > "$PWD/bin/args.txt"
-p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "$PWD/bin/settings.json" ] && printf '%s' "$a" > "$PWD/bin/settings.json"; p="$a"; done
+p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "$PWD/bin/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "$PWD/bin/settings.json"; p="$a"; done
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 #[test]
@@ -370,7 +370,7 @@ fn a_claude_role_with_no_settings_file_does_not_start() {
     let dir = project();
     tool(&dir, "claude", GOOD_CLAUDE);
     // The inspector looks at the stop, so its settings file goes too.
-    for role in ["planner", "inspector"] {
+    for role in ["checker", "planner", "inspector"] {
         let file = format!(".codeumbrella/roles/{role}.claude.json");
         fs::remove_file(dir.join(file)).unwrap();
     }
@@ -403,14 +403,14 @@ exit 3"#;
 #[test]
 fn a_codex_try_cannot_use_the_result_of_a_try_before() {
     let dir = project();
-    // The first two calls (plan, attack) write a result. Each call after that writes nothing.
+    // The first three calls (test_before, plan, attack) write a result. Each call after that writes nothing.
     tool(
         &dir,
         "codex",
         r#"env > "$PWD/bin/env.txt"
 for a in "$@"; do echo "$a"; done > "$PWD/bin/args.txt"
-[ -f "$PWD/bin/called2" ] && exit 0
-if [ -f "$PWD/bin/called" ]; then touch "$PWD/bin/called2"; else touch "$PWD/bin/called"; fi
+[ -f "$PWD/bin/called3" ] && exit 0
+if [ -f "$PWD/bin/called2" ]; then touch "$PWD/bin/called3"; elif [ -f "$PWD/bin/called" ]; then touch "$PWD/bin/called2"; else touch "$PWD/bin/called"; fi
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"try 1"}' > "$2""#,
     );

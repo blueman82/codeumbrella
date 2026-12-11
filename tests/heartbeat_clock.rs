@@ -2,6 +2,7 @@
 //! A child test gives the heartbeat a simulated clock. No AI, no network.
 
 use codeumbrella::engine::Heartbeat;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -24,6 +25,7 @@ const EPOCH: u32 = 3;
 const GOOD_SECONDS: u64 = 1_000_000;
 const DIR: &str = "CU_CLOCK_DIR";
 const PHASES: &str = "CU_CLOCK_PHASES";
+const DROP: &str = "CU_DROP_PATH";
 
 /// The simulated clock. It counts each read.
 fn clock() -> SystemTime {
@@ -82,24 +84,52 @@ fn beat(dir: &Path, phases: &[u32]) -> Output {
     o
 }
 
+/// Removes the folder `dir`. A folder that is not there is no error.
+/// Each other error comes back as a line that names the folder.
+fn remove(dir: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != ErrorKind::NotFound => {
+            Err(format!("cannot remove the folder {}: {e}", dir.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Removes its folder at the end of a test.
 struct Folder(PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        // A panic in a drop during a failed test would hide that failure.
+        // The write goes to the real stderr, which the test tool keeps.
+        if let Err(line) = remove(&self.0) {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
     }
 }
 
-/// A new empty folder, with the full path that the computer gives back.
+/// Makes `dir` new and empty, with the full path that the computer gives back.
+fn make(dir: &Path) -> (Folder, PathBuf) {
+    remove(dir).unwrap();
+    fs::create_dir_all(dir).unwrap();
+    let full = fs::canonicalize(dir).unwrap();
+    (Folder(full.clone()), full)
+}
+
+/// A new empty folder in the temp folder.
 fn folder() -> (Folder, PathBuf) {
     let n = FOLDERS.fetch_add(1, Ordering::SeqCst);
     let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-clock-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let full = fs::canonicalize(&dir).unwrap();
-    (Folder(full.clone()), full)
+    make(&env::temp_dir().join(format!("cu-clock-{pid}-{n}")))
+}
+
+/// Drops a `Folder` for the path in `CU_DROP_PATH`, only in a child.
+#[test]
+fn drop_child() {
+    let Some(path) = env::var_os(DROP) else {
+        return;
+    };
+    drop(Folder(PathBuf::from(path)));
 }
 
 /// The lines of stderr that start with `start`.
@@ -146,6 +176,52 @@ fn told_nothing(o: &Output) {
 /// The text of the file `alive` in `dir`.
 fn alive(dir: &Path) -> String {
     fs::read_to_string(dir.join("alive")).unwrap()
+}
+
+#[test]
+fn a_folder_that_is_not_there_is_no_remove_error() {
+    let (_keep, root) = folder();
+    assert_eq!(remove(&root.join("none")), Ok(()));
+}
+
+#[test]
+fn a_remove_error_names_the_folder_and_the_cause() {
+    let (_keep, root) = folder();
+    let file = root.join("file");
+    fs::write(&file, "").unwrap();
+    let cause = fs::remove_dir_all(&file).unwrap_err();
+    let line = format!("cannot remove the folder {}: {cause}", file.display());
+    assert_eq!(remove(&file), Err(line));
+}
+
+#[test]
+fn a_folder_that_cannot_be_removed_writes_its_line_to_stderr() {
+    let (_keep, root) = folder();
+    let file = root.join("file");
+    fs::write(&file, "").unwrap();
+    let cause = fs::remove_dir_all(&file).unwrap_err();
+    let line = format!("cannot remove the folder {}: {cause}", file.display());
+    let mut command = Command::new(env::current_exe().unwrap());
+    command.args(["drop_child", "--exact"]).env(DROP, &file);
+    let o = command.output().expect("start the child test");
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{err}");
+    assert_eq!(lines(&o, "cannot remove"), vec![line], "{err}");
+}
+
+#[test]
+fn a_folder_that_cannot_be_removed_stops_the_helper() {
+    let (_keep, root) = folder();
+    let file = root.join("file");
+    fs::write(&file, "").unwrap();
+    let result = std::panic::catch_unwind(|| make(&file).1);
+    let payload = result.expect_err("the helper did not stop");
+    let text = match payload.downcast_ref::<String>() {
+        Some(s) => s.clone(),
+        None => String::new(),
+    };
+    assert!(text.contains("cannot remove the folder"), "{text}");
+    assert!(text.contains(&file.display().to_string()), "{text}");
 }
 
 #[test]

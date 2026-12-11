@@ -65,6 +65,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 |---|---|
 | Sheet | `.codeumbrella/graph.yaml` in a project: the steps and the rules between them. `graph.example.yaml` is the default. |
 | Step | One piece of the work. A worker does it, a person does it, or the supervisor runs its commands. |
+| `test_before` | The first worker step, after `copy` and before `plan`. It runs the `Test command:` one time in the sandbox of the workers. A bad result stops the run, and the inspector starts nothing. |
 | Fan | A step that starts two or more worker steps at the same time, and waits for all of them. |
 | Supervisor | The code in `src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs` and `src/lib.rs`. |
 | Tool part | The code that starts one type of worker. `src/claude.rs` is the part for Claude. `src/codex.rs` is the part for Codex. |

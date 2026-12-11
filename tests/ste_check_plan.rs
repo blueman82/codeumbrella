@@ -457,7 +457,7 @@ fn good_papers_go_to_the_tests_question_with_the_result_of_the_attack() {
     let done = go_with(Sim::new(good, nothing), true);
     assert_eq!(done.run.state.status, Status::Waiting);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["plan", "attack_plan"]);
+    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_plan"]);
     let checks = done.checks();
     assert_eq!(checks.len(), 1, "{checks:?}");
     let (ok, summary) = checks[0].clone();
@@ -477,7 +477,13 @@ fn good_papers_go_to_the_tests_question_with_the_result_of_the_attack() {
 fn a_second_attack_gives_its_own_result_to_the_check() {
     let done = go_with(Sim::bad_first(good, nothing), true);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    let want = ["plan", "attack_plan", "correct_plan", "attack_plan_2"];
+    let want = [
+        "test_before",
+        "plan",
+        "attack_plan",
+        "correct_plan",
+        "attack_plan_2",
+    ];
     assert_eq!(done.worker.calls(), want);
     let checks = done.checks();
     assert_eq!(checks.len(), 1, "{checks:?}");
@@ -495,7 +501,7 @@ fn a_second_attack_gives_its_own_result_to_the_check() {
 fn with_no_setting_the_step_is_good_and_runs_no_checker() {
     let done = go_with(Sim::new(bad_spec, nothing), false);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["plan", "attack_plan"]);
+    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_plan"]);
     assert_eq!(done.checked(), "");
     let checks = done.checks();
     assert_eq!(checks.len(), 1, "{checks:?}");
@@ -509,7 +515,10 @@ fn a_spec_with_violations_goes_to_correct_words_and_then_to_the_check() {
     let done = go_with(Sim::new(bad_spec, fix_spec), true);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
     // The attacker does not look again after a correction of words.
-    assert_eq!(done.worker.calls(), ["plan", "attack_plan", FIX]);
+    assert_eq!(
+        done.worker.calls(),
+        ["test_before", "plan", "attack_plan", FIX]
+    );
     let checks = done.checks();
     assert_eq!(checks.len(), 2, "{checks:?}");
     let (ok, summary) = checks[0].clone();
@@ -532,7 +541,10 @@ fn a_spec_with_violations_goes_to_correct_words_and_then_to_the_check() {
 fn a_paper_test_with_violations_is_named_with_its_path() {
     let done = go_with(Sim::new(bad_test, fix_test), true);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["plan", "attack_plan", FIX]);
+    assert_eq!(
+        done.worker.calls(),
+        ["test_before", "plan", "attack_plan", FIX]
+    );
     let checks = done.checks();
     let (ok, summary) = checks[0].clone();
     assert!(!ok, "{summary}");
@@ -561,7 +573,15 @@ fn violations_that_stay_stop_the_run_after_three_corrections() {
     assert!(note.contains(FIX), "{note}");
     assert!(note.contains("maximum of 3 tries"), "{note}");
     // The inspector looks at the stop.
-    let want = ["plan", "attack_plan", FIX, FIX, FIX, "inspect"];
+    let want = [
+        "test_before",
+        "plan",
+        "attack_plan",
+        FIX,
+        FIX,
+        FIX,
+        "inspect",
+    ];
     assert_eq!(done.worker.calls(), want);
     let checks = done.checks();
     assert_eq!(checks.len(), 4, "{checks:?}");
@@ -572,7 +592,7 @@ fn violations_that_stay_stop_the_run_after_three_corrections() {
 fn not_checked_is_good_and_goes_into_the_log() {
     let done = go_with(Sim::new(nocheck_readme, nothing), true);
     assert_eq!(done.at(), Some("look_at_tests"), "{}", done.note());
-    assert_eq!(done.worker.calls(), ["plan", "attack_plan"]);
+    assert_eq!(done.worker.calls(), ["test_before", "plan", "attack_plan"]);
     let checks = done.checks();
     let (ok, summary) = checks[0].clone();
     assert!(ok, "{summary}");
