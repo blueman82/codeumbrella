@@ -202,7 +202,9 @@ fn a_folder_that_cannot_be_removed_writes_its_line_to_stderr() {
     let cause = fs::remove_dir_all(&file).unwrap_err();
     let line = format!("cannot remove the folder {}: {cause}", file.display());
     let mut command = Command::new(env::current_exe().unwrap());
-    command.args(["drop_child", "--exact"]).env(DROP, &file);
+    command
+        .args(["heartbeat_clock::drop_child", "--exact"])
+        .env(DROP, &file);
     let o = command.output().expect("start the child test");
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(o.status.success(), "{err}");
