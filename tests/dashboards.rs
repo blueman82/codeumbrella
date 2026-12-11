@@ -202,7 +202,8 @@ enum Who {
 type Line = (&'static str, &'static str, bool, Who);
 
 /// The log of run A of alpha. The second build uses Codex.
-const LOG_A: [Line; 5] = [
+const LOG_A: [Line; 6] = [
+    ("10:02:00Z", "test_before", true, Who::Claude),
     ("10:04:00Z", "plan", true, Who::Claude),
     ("10:20:00Z", "look_at_tests", true, Who::Person),
     ("10:30:00Z", "build", false, Who::Claude),
@@ -212,7 +213,8 @@ const LOG_A: [Line; 5] = [
 
 /// The log of run B. The second build uses Claude. `skip_if` skips
 /// the second question at `look_at_tests`: it is no answer.
-const LOG_B: [Line; 6] = [
+const LOG_B: [Line; 7] = [
+    ("12:02:00Z", "test_before", true, Who::Codex),
     ("12:04:00Z", "plan", true, Who::Codex),
     ("12:10:00Z", "look_at_tests", true, Who::Person),
     ("12:15:00Z", "build", false, Who::Codex),
@@ -224,7 +226,8 @@ const LOG_B: [Line; 6] = [
 /// The log of run C. The fan writes the lines of its parts in the
 /// sequence of its list, all with the same time. `check_safety` is
 /// the first part with a bad result.
-const LOG_C: [Line; 11] = [
+const LOG_C: [Line; 12] = [
+    ("13:00:30Z", "test_before", true, Who::Free),
     ("13:01:00Z", "plan", true, Who::Free),
     ("13:05:00Z", "look_at_tests", false, Who::Person),
     ("13:08:00Z", "check_no", false, Who::Free),
@@ -542,8 +545,8 @@ fn fixture(dir: &Path) -> (PathBuf, PathBuf) {
     let alpha = dir.join("projects/alpha");
     let runs = alpha.join(".codeumbrella/runs");
     let first = runs.join(RUN_A);
-    // $2.50 of log lines and three decisions of $0.50.
-    let stopped = state(&task(), "claude", "Stopped", (4.0, 3000, 600));
+    // $3.75 of log lines and three decisions of $0.50.
+    let stopped = state(&task(), "claude", "Stopped", (5.25, 4000, 800));
     write(&first.join("state.json"), &stopped);
     write(&first.join("log.jsonl"), &log(&LOG_A, SUMMARY));
     write(&first.join("events.jsonl"), EVENTS_A.trim_start());
@@ -551,7 +554,7 @@ fn fixture(dir: &Path) -> (PathBuf, PathBuf) {
     let out = alpha.join(".codeumbrella/out-1.txt");
     write(&out, EXIT_LINE);
     let codex = runs.join(RUN_B);
-    let done = state(&task(), "codex", "Done", (1.25, 3000, 600));
+    let done = state(&task(), "codex", "Done", (1.25, 4000, 800));
     write(&codex.join("state.json"), &done);
     write(&codex.join("log.jsonl"), &log(&LOG_B, OTHER_SUMMARY));
     write(&codex.join("events.jsonl"), EVENTS_B.trim_start());
@@ -1251,13 +1254,13 @@ fn the_cost_of_a_task_counts_each_of_its_runs() {
     let found = pairs(&answers, "title", "runs");
     let want = (Value::String(title_head()), Value::from(2));
     assert!(found.contains(&want), "{found:?}");
-    // The runs A and B: $4.00 and $1.25, 3600 tokens each.
+    // The runs A and B: $5.25 and $1.25, 4800 tokens each.
     let names = ["title", "runs", "task_dollars", "task_tokens"];
     let found = rows_with(&answers, &names);
     let head = Value::String(title_head());
-    let want = [head, Value::from(2), Value::from(5.25)];
+    let want = [head, Value::from(2), Value::from(6.5)];
     assert!(has_row(&found, &want), "{found:?}");
-    let hit = found.iter().any(|r| near(&r[3], 7200.0));
+    let hit = found.iter().any(|r| near(&r[3], 9600.0));
     assert!(hit, "{found:?}");
 }
 
@@ -1356,9 +1359,9 @@ fn the_claude_dollars_and_the_codex_tokens_are_in_different_panels() {
         both.iter().all(|n| cols.iter().any(|c| c == *n))
     });
     assert!(!mixed, "one query has both columns");
-    // The tool of each line: three Claude lines of $1.25, and three
+    // The tool of each line: four Claude lines of $1.25, and four
     // Codex lines of 1200 tokens.
-    for (name, want) in [("claude_dollars", 3.75), ("codex_tokens", 3600.0)] {
+    for (name, want) in [("claude_dollars", 5.0), ("codex_tokens", 4800.0)] {
         let found = sums(&answers, name);
         assert!(!found.is_empty(), "no column {name}");
         for sum in &found {
@@ -1428,13 +1431,13 @@ fn the_cost_row_sums_each_project_step_role_and_model() {
     }
     let fix = database(&[]);
     let answers = all_answers(&fix.db, &fix.run_a);
-    // Three Claude lines of $1.25. Six worker lines of 1200 tokens.
+    // Four Claude lines of $1.25. Eight worker lines of 1200 tokens.
     // The role panel also has the inspector: 4 decisions of $0.50.
     let want = [
-        ("project", 3.75, Some(7200.0)),
-        ("step", 3.75, Some(7200.0)),
-        ("role", 5.75, Some(7200.0)),
-        ("model", 3.75, None),
+        ("project", 5.0, Some(9600.0)),
+        ("step", 5.0, Some(9600.0)),
+        ("role", 7.0, Some(9600.0)),
+        ("model", 5.0, None),
     ];
     for (key, dollars, tokens) in want {
         let found = cost_sums(&answers, key);
@@ -1462,13 +1465,13 @@ fn the_cost_row_shows_the_dollars_of_runs_that_did_not_merge() {
         return;
     }
     let fix = database(&[]);
-    // Run A ($4.00), run C ($0.50) and the run of beta ($0) are not
+    // Run A ($5.25), run C ($0.50) and the run of beta ($0) are not
     // Done.
     let answers = all_answers(&fix.db, &fix.run_a);
     let found = sums(&answers, "unmerged_dollars");
     assert!(!found.is_empty(), "no column unmerged_dollars");
     for sum in &found {
-        assert!((sum - 4.5).abs() < 0.01, "unmerged_dollars: {sum}");
+        assert!((sum - 5.75).abs() < 0.01, "unmerged_dollars: {sum}");
     }
 }
 
@@ -1495,8 +1498,8 @@ fn the_dollars_of_a_run_are_its_log_lines_and_its_inspector() {
         assert!((run - lines - inspector).abs() <= 0.01, "{row}");
         total += run;
     }
-    // $3.75 of log lines and $2.00 of the inspector.
-    assert!((total - 5.75).abs() <= 0.01, "{total}");
+    // $5.00 of log lines and $2.00 of the inspector.
+    assert!((total - 7.0).abs() <= 0.01, "{total}");
 }
 
 #[test]
@@ -1609,8 +1612,8 @@ fn the_limit_of_200_dollars_is_on_a_panel_of_the_most_costly_runs() {
     }
     assert!(!sql.is_empty(), "no SQL panel with a limit of 200");
     let found = column(&run_all(&fix.db, &sql), "run_dollars");
-    // Run A costs most: $4.00.
-    let first = found.first().is_some_and(|v| near(v, 4.0));
+    // Run A costs most: $5.25.
+    let first = found.first().is_some_and(|v| near(v, 5.25));
     assert!(first, "{found:?}");
 }
 
@@ -1685,7 +1688,7 @@ fn the_quality_row_shows_both_tools_from_the_worker_lines() {
     let answers = all_answers(&fix.db, &fix.run_a);
     let names = ["tool", "good_lines", "all_lines"];
     let found = rows_with(&answers, &names);
-    for (tool, good, all) in [("claude", 4, 8), ("codex", 2, 3)] {
+    for (tool, good, all) in [("claude", 6, 10), ("codex", 3, 4)] {
         let want = [Value::from(tool), Value::from(good), Value::from(all)];
         assert!(has_row(&found, &want), "{tool}: {found:?}");
     }
@@ -2219,4 +2222,11 @@ fn the_stack_launchd_file_runs_compose_in_the_foreground() {
     for dir in ["/usr/local/bin", "/opt/homebrew/bin"] {
         assert!(path.split(':').any(|p| p == dir), "{path}");
     }
+}
+
+#[test]
+fn the_cost_query_of_each_role_lists_test_before_as_checker() {
+    let text =
+        fs::read_to_string(root().join("monitoring/grafana/dashboards/codeumbrella.json")).unwrap();
+    assert!(text.contains("WHEN 'test_before' THEN 'checker'"));
 }
