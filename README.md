@@ -6,7 +6,7 @@ Code goes into `main` only after two things. First, the code agrees with the tes
 
 The factory stops two times for you. First, you look at the tests. Second, you give approval for the `pull request` (PR). A PR is a proposal to add code to `main`. You answer yes or no each time.
 
-The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in two pictures.
+The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
 An attacker looks for weak points in the plan before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Five checkers look at each piece of work at the same time. One runs the tests that you gave approval for. One reads the change for safety problems. A reviewer reads it for errors.
 
