@@ -97,7 +97,7 @@ If Prometheus cannot read the exporter on your computer, run Prometheus on the h
 
 Each volume is read-only. So Prometheus and Grafana keep their data in their containers. A restart keeps that data. `docker compose down` removes the data of Prometheus and Grafana. Prometheus keeps its data for 30 days.
 
-The exporter writes its data into the work file `metrics.db.work`, next to `metrics.db`. Grafana does not read the work file. After each pass, the exporter makes a complete copy of the work file. It gives the current `metrics.db` the second name `metrics.db.prev`. Then it puts the copy in the position of `metrics.db` with one rename. The lock file `metrics.db.lock` keeps the copies of two exporters apart.
+The exporter writes its data into the work file `metrics.db.work`, next to `metrics.db`. Grafana does not read the work file. After each pass, the exporter makes a complete copy of the work file. It gives the current `metrics.db` the second name `metrics.db.prev`. Then it puts the copy in the position of `metrics.db` with one rename. The lock file `metrics.db.lock` keeps two exporters apart for each `pass` and its copy.
 
 The cause is Grafana in a Docker container. It can read the file in the middle of a write. A file lock of the computer does not stop that reader. Also, a container on Docker Desktop does not see the new size of a file that stays open. The second name lets a reader open the file of the pass before until the next rename.
 

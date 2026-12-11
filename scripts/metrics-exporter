@@ -904,8 +904,11 @@ def remove_database(path: str) -> None:
 def copy_lock(db: str) -> Iterator[None]:
     """Hold the exclusive lock `<db>.lock` with `flock`. Wait for it.
 
-    Two exporters can run at the same time, so the lock keeps their copies
-    apart. The lock file stays.
+    Two exporters can run at the same time, so the lock keeps them apart.
+    `start_work` holds it while it makes the work file. `locked_pass` holds
+    it for one pass and its copy, so a second start cannot drop the rows of
+    that pass. A second lock in the same exporter waits with no end. The
+    lock file stays.
     """
     fd = os.open(db + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -980,15 +983,15 @@ def publish(con: sqlite3.Connection, db: str) -> bool:
     computer does not stop that reader. So the exporter never writes into
     `db`. It keeps the file of the pass before as `<db>.prev`, because a
     reader can still have it. For an error, print one line and give False.
+    The caller holds `copy_lock`.
     """
     new, prev = db + ".new", db + ".prev"
     try:
-        with copy_lock(db):
-            copy_database(con, new)
-            remove_file(prev)
-            with contextlib.suppress(FileNotFoundError):
-                os.link(db, prev)
-            os.replace(new, db)
+        copy_database(con, new)
+        remove_file(prev)
+        with contextlib.suppress(FileNotFoundError):
+            os.link(db, prev)
+        os.replace(new, db)
     except (OSError, sqlite3.Error) as err:
         print(f"metrics-exporter: copy into {db}: {err}", file=sys.stderr)
         return False
@@ -1342,6 +1345,28 @@ def try_pass(con: sqlite3.Connection, args: argparse.Namespace,
         return None, last
 
 
+def locked_pass(con: sqlite3.Connection, args: argparse.Namespace,
+                last: float | None) -> tuple[str | None, float | None, bool]:
+    """Run one pass and copy its rows, with `copy_lock` held for the two.
+
+    For an error of the lock, print one line, and run no pass and no copy.
+
+    Returns:
+        The results of `try_pass` and then of `publish`. After a lock
+        error: None, `last` and False.
+    """
+    try:
+        # `try_pass` and `publish` catch their errors, so an `OSError` here
+        # comes from the lock.
+        with copy_lock(args.db):
+            text, last = try_pass(con, args, last)
+            copied = publish(con, args.db)
+    except OSError as err:
+        print(f"metrics-exporter: lock of {args.db}: {err}", file=sys.stderr)
+        return None, last, False
+    return text, last, copied
+
+
 def main(argv: list[str]) -> int:
     """Run the command line. Give the exit code."""
     if argv[:1] == ["scan"]:
@@ -1366,8 +1391,7 @@ def main(argv: list[str]) -> int:
               file=sys.stderr)
         return 1
     page = Page()
-    text, last = try_pass(con, args, None)
-    copied = publish(con, args.db)
+    text, last, copied = locked_pass(con, args, None)
     if text is not None:
         page.set(text)
         if args.print_metrics:
@@ -1378,8 +1402,7 @@ def main(argv: list[str]) -> int:
     serve(page, args.port)
     while True:
         time.sleep(TICK_SECONDS)
-        text, last = try_pass(con, args, last)
-        publish(con, args.db)
+        text, last, _ = locked_pass(con, args, last)
         if text is not None:
             page.set(text)
 
