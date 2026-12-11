@@ -24,6 +24,7 @@ mod queue_names;
 mod size_check;
 mod ste_check;
 mod ste_check_plan;
+mod test_before;
 mod user_checker;
 mod walls;
 mod word_rounds;

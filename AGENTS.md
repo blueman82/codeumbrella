@@ -65,6 +65,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 |---|---|
 | Sheet | `.codeumbrella/graph.yaml` in a project: the steps and the rules between them. `graph.example.yaml` is the default. |
 | Step | One piece of the work. A worker does it, a person does it, or the supervisor runs its commands. |
+| `test_before` | The first worker step, after `copy` and before `plan`. It runs the `Test command:` one time in the sandbox of the workers. A bad result stops the run, and the inspector starts nothing. |
 | Fan | A step that starts two or more worker steps at the same time, and waits for all of them. |
 | Supervisor | The code in `src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs` and `src/lib.rs`. |
 | Tool part | The code that starts one type of worker. `src/claude.rs` is the part for Claude. `src/codex.rs` is the part for Codex. |
@@ -122,7 +123,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
 | Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No new test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
-| Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D101) |
+| Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D102) |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
 

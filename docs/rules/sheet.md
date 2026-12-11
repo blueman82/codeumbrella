@@ -23,7 +23,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
 - `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files]}`.
+- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before]}`.
+- The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
+- `test_before` has no `on_bad` and no `max_tries`. A bad result stops the run, and the note holds its summary after `Step test_before gave a bad result:`. The summary starts with `Sandbox baseline:`.
+- `test_before` is in the `no_start` list. So the inspector looks at its stop, but starts no new run. (D101)
 - The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line. That is the usual path after a stop, not an error.
 - A bad `look_for_stops` goes to the worker step `check_lessons`, which uses the role `inspector`. It reads the paper `lessons` and writes no paper. A good result goes to `set_version`.
 - A bad `check_lessons` goes to the learner step `correct_lessons`, and then to `check_lessons` again. Each of the two steps has `max_tries: 3`.

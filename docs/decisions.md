@@ -883,7 +883,27 @@ Set by: the person, 9 December 2026
 
 Rule: install.sh, the line store=
 
-## D101. The folders of `tests/` follow the code
+## D101. A first test step in the sandbox
+
+Set by: the person, 11 December 2026
+
+- The cause: GitHub issue 108. In a different project, 2 tests installed packages from pypi.org. They were good on the computer of the person and in CI. They were bad in the sandbox of the workers.
+- The proof: `check_tests` gave good 2 times and bad 3 times for the same 2 tests. Then `repair` used its 3 tries and the run stopped for hours.
+- The chat has the network, so its one run of the test command could not show the problem.
+- Selected: fix 1. The worker step `test_before` runs the `Test command:` one time before `plan`. A bad result stops the run, with the bad tests in the note.
+- Selected from fix 5: the chat page and the factory agree where the test command runs. The chat offers the options to the person.
+- Selected from fix 4: the same cause gives the same result each time. This is rule 15 of `roles/checker.md`, text for a worker.
+- Refused fix 2 (hosts for each role). The person must name the hosts. In the project of the issue, the denial went away and pip failed with no known cause. It also weakens the wall.
+- Refused fix 3 (a fake for the install). It changes the project, not the factory. The chat page offers it as an option.
+- Refused fix 4 alone (a result type for a denial). A bad test in the sandbox can have no denial line.
+- Refused fix 5 alone (the factory proposes the lines). The factory cannot edit the task text.
+- No rule tells a check to ignore a bad test. A bad `test_before` stays bad.
+- `test_before` is in `no_start`, because the same slow error can come again. A test that is bad only sometimes stops each run that it hits.
+- The step adds about 158 seconds and 0.30 dollars to each run.
+
+Rule: graph.example.yaml, the step test_before
+
+## D102. The folders of `tests/` follow the code
 
 Set by: the person, 11 December 2026
 
