@@ -45,6 +45,9 @@ SUPERVISOR ── uses your GitHub key ──► GITHUB: push · PR · merge (me
 ## The path of a task
 
 ```
+test_before: the test command runs one time in the
+sandbox of the workers. A bad result stops the run.
+  ▼
 plan (3 tries) ◄─────────────────────────────┬──────────┐
   ▼                                          │          │
 attack_plan: the attacker looks for weak     │          │
@@ -154,6 +157,7 @@ supervisor to do the stopped step again, 3 times at the maximum.
 - A bad build goes to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
 - A bad repair also goes to `plan`, on the same path. After the third try of `repair`, the run stops.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
+- The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` one time in the sandbox. A bad result stops the run for the person.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The six steps go in one line, with no path back. Thus the two workers cannot go in a circle.
 - The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI.

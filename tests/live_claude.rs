@@ -275,12 +275,12 @@ fn a_role_with_a_different_host_does_not_start() {
             .filter(|l| !l.starts_with("inspector:"))
             .collect();
         fs::write(&sheet, kept.join("\n") + "\n").unwrap();
-        give_hosts(&dir, "planner", &bad);
+        give_hosts(&dir, "checker", &bad);
         let started = run(&dir);
         let all = out(&started);
         assert!(all.contains("Status:   Stopped"), "{bad}: {all}");
         let value = serde_json::to_string(&bad).unwrap();
-        let file = "the settings file planner.claude.json";
+        let file = "the settings file checker.claude.json";
         let error = format!("{file} lets a worker connect to {value}. {FIX}");
         assert!(all.contains(&error), "{bad}: {all}");
         assert!(calls(&dir).is_empty(), "{bad}: a worker started");

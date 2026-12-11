@@ -113,6 +113,7 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
     assert_eq!(
         *worker.calls.lock().unwrap(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "build",
@@ -148,6 +149,7 @@ fn a_bad_check_goes_to_repair_and_back() {
     assert_eq!(
         *worker.calls.lock().unwrap(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "build",
@@ -221,7 +223,7 @@ fn the_repair_stops_at_its_maximum() {
     run.state.tries.remove("repair");
     run.go(&graph, &roles, &worker).unwrap();
     // The inspector looks at each of the two stops.
-    assert_eq!(worker.calls.lock().unwrap().len(), 7 + 3 * 3 + 3 * 3 + 2);
+    assert_eq!(worker.calls.lock().unwrap().len(), 8 + 3 * 3 + 3 * 3 + 2);
 }
 
 #[test]
@@ -236,7 +238,7 @@ fn a_no_from_the_person_goes_back_to_the_plan() {
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["plan", "attack_plan", "plan", "attack_plan"]
+        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
     );
 }
 
@@ -257,6 +259,7 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
     assert_eq!(
         *worker.calls.lock().unwrap(),
         [
+            "test_before",
             "plan",
             "attack_plan",
             "build",
@@ -447,7 +450,7 @@ fn a_step_can_run_again_after_its_own_try_broke_its_papers() {
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["plan", "attack_plan", "plan", "attack_plan"]
+        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
     );
 }
 
