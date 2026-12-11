@@ -1029,7 +1029,10 @@ fn boot_known() -> bool {
     }
     let mut cmd = Command::new("sysctl");
     cmd.args(["-n", "kern.boottime"]);
-    let known = cmd.output().is_ok_and(|o| o.status.success());
+    // A sandbox can give no text with a good exit. The exporter needs `sec = `.
+    let known = cmd
+        .output()
+        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("sec = "));
     if !known {
         eprintln!("skipped: no boot time here");
     }
