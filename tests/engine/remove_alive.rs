@@ -179,7 +179,7 @@ fn remove_alive_child() {
 fn stderr_of_remove_alive(dir: &Path) -> Output {
     let me = env::current_exe().unwrap();
     let mut command = Command::new(me);
-    command.args(["remove_alive_child", "--exact", "--nocapture"]);
+    command.args(["remove_alive::remove_alive_child", "--exact", "--nocapture"]);
     command.env(CHILD_DIR, dir);
     let o = command.output().expect("start the child test");
     let err = String::from_utf8_lossy(&o.stderr);

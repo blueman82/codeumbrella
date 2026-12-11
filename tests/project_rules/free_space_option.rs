@@ -19,24 +19,24 @@ const RUN: &str = r#""run""#;
 
 /// The test files of the task that start the built command with `run`.
 const STARTS_RUN: [&str; 18] = [
-    "clean_up.rs",
-    "copy_tests.rs",
-    "fuzz_plan.rs",
-    "pr_text.rs",
-    "learner.rs",
-    "run_total.rs",
-    "lessons_keep.rs",
-    "queue.rs",
-    "kill_repair.rs",
-    "run_id.rs",
-    "run_tool.rs",
-    "same_time.rs",
-    "stop.rs",
-    "step_tools.rs",
-    "walls.rs",
-    "small_repairs.rs",
-    "work_copy.rs",
-    "ste_check.rs",
+    "sheet/clean_up.rs",
+    "sheet/copy_tests.rs",
+    "fuzz/fuzz_plan.rs",
+    "sheet/pr_text.rs",
+    "sheet/learner.rs",
+    "engine/run_total.rs",
+    "sheet/lessons_keep.rs",
+    "main/queue.rs",
+    "main/kill_repair.rs",
+    "main/run_id.rs",
+    "main/run_tool.rs",
+    "main/same_time.rs",
+    "main/stop.rs",
+    "engine/step_tools.rs",
+    "sheet/walls.rs",
+    "engine/small_repairs.rs",
+    "engine/work_copy.rs",
+    "sheet/ste_check.rs",
 ];
 
 fn root() -> PathBuf {
@@ -100,7 +100,7 @@ fn run_lists(text: &str) -> Vec<String> {
 }
 
 /// `true` if each start of the built command in `text` gets `OFF` from a
-/// helper line, as in `tests/size_check.rs`.
+/// helper line, as in `tests/sheet/size_check.rs`.
 fn helper_gives_off(text: &str) -> bool {
     let starts = text.matches(BUILT).count();
     starts > 0 && text.matches(HELPER).count() == starts
@@ -143,7 +143,7 @@ fn each_file_of_the_task_starts_run_with_min_free_gb_0() {
 
 #[test]
 fn the_tests_of_the_free_space_check_keep_their_own_limits() {
-    let text = packed(&root().join("tests/disk_space.rs"));
+    let text = packed(&root().join("tests/main/disk_space.rs"));
     let kept = [
         r#"["--min-free-gb","4","run","atask"]"#,
         r#"["--min-free-gb","2","run","atask"]"#,

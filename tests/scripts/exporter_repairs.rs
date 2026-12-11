@@ -167,7 +167,7 @@ print(json.dumps(got))
 ";
 
 /// The test of `tests/exporter.rs` that the CI test starts.
-const PROBE_TEST: &str = "a_pass_fills_the_task_columns_of_a_run";
+const PROBE_TEST: &str = "exporter::a_pass_fills_the_task_columns_of_a_run";
 
 /// Prints the rows of a query, one JSON array for each row.
 const QUERY: &str = r"
@@ -540,59 +540,12 @@ fn rows_of_p(dir: &Path) -> Vec<String> {
     found
 }
 
-/// True for an executable file `exporter` or `exporter-<hex>`.
-fn is_exporter_binary(path: &Path, meta: &fs::Metadata) -> bool {
-    let name = path.file_name().unwrap().to_string_lossy();
-    let hex = |h: &str| h.chars().all(|c| c.is_ascii_hexdigit());
-    let named = match name.strip_prefix("exporter-") {
-        Some(hash) => !hash.is_empty() && hex(hash),
-        None => name == "exporter",
-    };
-    let run = (meta.permissions().mode() & 0o111) != 0;
-    named && meta.is_file() && run
-}
-
-/// The newest test binary of `tests/exporter.rs`. The test looks in
-/// each folder of the target folder, because Cargo can change the
-/// place of a test binary.
-fn exporter_tests() -> PathBuf {
-    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    let mut todo = vec![tmp.parent().unwrap().to_path_buf()];
-    let mut best: Option<(SystemTime, PathBuf)> = None;
-    while let Some(dir) = todo.pop() {
-        let Ok(list) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in list.flatten() {
-            let path = entry.path();
-            let Ok(meta) = fs::symlink_metadata(&path) else {
-                continue;
-            };
-            if meta.is_dir() {
-                if entry.file_name() != "incremental" {
-                    todo.push(path);
-                }
-                continue;
-            }
-            if !is_exporter_binary(&path, &meta) {
-                continue;
-            }
-            let when = meta.modified().unwrap();
-            if best.as_ref().is_none_or(|(t, _)| when > *t) {
-                best = Some((when, path));
-            }
-        }
-    }
-    let msg = "no test binary of tests/exporter.rs: run cargo test";
-    best.expect(msg).1
-}
-
-/// Runs one test of `tests/exporter.rs` with no `python3` on the
+/// Runs one test of `tests/scripts/exporter.rs` with no `python3` on the
 /// `PATH`. `ci` is the value `CI`, or `None` for no such value.
 /// Gives the exit state and the output.
 fn no_python(ci: Option<&str>) -> (bool, String) {
     let empty = folder();
-    let mut cmd = Command::new(exporter_tests());
+    let mut cmd = Command::new(env::current_exe().unwrap());
     cmd.args([PROBE_TEST, "--exact", "--nocapture"]);
     cmd.env("PATH", &empty).env_remove("CI");
     if let Some(text) = ci {

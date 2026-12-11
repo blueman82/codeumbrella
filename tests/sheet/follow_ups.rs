@@ -3,7 +3,7 @@
 //! A simulated worker does the work of the AI. The tests use no Claude,
 //! no Codex and no network.
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};

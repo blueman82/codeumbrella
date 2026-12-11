@@ -548,7 +548,10 @@ fn eight_commands_in_one_project_give_one_line() {
 fn each_start_with_its_own_temp_folder_sets_the_config_folders() {
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let mut checked = Vec::new();
-    for entry in fs::read_dir(tests).unwrap() {
+    // The test files are in the area folders of `tests`.
+    let areas = fs::read_dir(tests).unwrap().map(|e| e.unwrap().path());
+    let files = areas.filter_map(|area| fs::read_dir(area).ok()).flatten();
+    for entry in files {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_str().unwrap().to_owned();
         if NO_LIST.contains(&name.as_str()) {

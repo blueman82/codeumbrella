@@ -1,7 +1,7 @@
 //! Tests of the free space check, of `codeumbrella clean`, of the copy of
 //! the learner and of the documents. No Claude, no Codex and no network.
 
-mod common;
+use crate::common;
 
 use codeumbrella::graph::Graph;
 use serde_json::json;

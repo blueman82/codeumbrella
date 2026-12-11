@@ -1,7 +1,7 @@
 //! Tests of the rule for work that is not in the run: the chat page, the
 //! README. The tests read text. No Claude, no Codex.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::PathBuf;

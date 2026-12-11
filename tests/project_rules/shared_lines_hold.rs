@@ -1,7 +1,7 @@
 //! Tests of the shared test module `tests/common/mod.rs`. It holds the
 //! one `lines_hold` of the test files. No worker, no network.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::PathBuf;
@@ -13,19 +13,19 @@ const NAME: &str = "lines_hold";
 const SHARED: &str = "tests/common/mod.rs";
 
 /// The line that brings the shared module into a test file.
-const IMPORT: &str = "mod common;";
+const IMPORT: &str = "use crate::common;";
 
 /// The seven test files that had a copy. Each row has the file, its
 /// count of tests and its count of calls of the function. The two
 /// counts are those of the files now. A file with no call needs no import.
 const FILES: [(&str, usize, usize); 7] = [
-    ("tests/bad_repair.rs", 19, 1),
-    ("tests/disk_space.rs", 35, 2),
-    ("tests/follow_ups.rs", 34, 2),
-    ("tests/locked_copies.rs", 11, 0),
-    ("tests/not_in_run.rs", 11, 1),
-    ("tests/ste_check_plan.rs", 31, 2),
-    ("tests/word_rounds.rs", 8, 0),
+    ("tests/sheet/bad_repair.rs", 19, 1),
+    ("tests/main/disk_space.rs", 35, 2),
+    ("tests/sheet/follow_ups.rs", 34, 2),
+    ("tests/skills/locked_copies.rs", 11, 0),
+    ("tests/skills/not_in_run.rs", 11, 1),
+    ("tests/sheet/ste_check_plan.rs", 31, 2),
+    ("tests/sheet/word_rounds.rs", 8, 0),
 ];
 
 /// Two groups of names. One line of `PART` holds each group.

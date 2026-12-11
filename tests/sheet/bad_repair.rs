@@ -3,7 +3,7 @@
 //! and the attacker, the chat page and the documents. Also the path of a
 //! check with a computer error (`No check:`). No Claude, no Codex.
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};

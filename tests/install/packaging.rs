@@ -840,12 +840,19 @@ fn no_test_file_names_the_version_of_today() {
         .expect("Cargo.toml has a version line");
     let quoted = line.trim_start_matches("version = ");
     let dir = root().join("tests");
-    for entry in std::fs::read_dir(&dir).expect("tests folder") {
-        let path = entry.expect("entry").path();
-        // A folder holds no test file, and a crash input can be binary.
-        if path.is_dir() {
+    let mut files = Vec::new();
+    for area in std::fs::read_dir(&dir).expect("tests folder") {
+        let area = area.expect("entry").path();
+        // A crash input can be binary, so its folder does not count.
+        if area.ends_with("fuzz_crashes") {
             continue;
         }
+        for entry in std::fs::read_dir(&area).expect("area folder") {
+            files.push(entry.expect("entry").path());
+        }
+    }
+    assert!(!files.is_empty(), "no test file in {}", dir.display());
+    for path in files {
         let read = std::fs::read_to_string(&path);
         let msg = format!("read {}", path.display());
         let body = read.expect(&msg);

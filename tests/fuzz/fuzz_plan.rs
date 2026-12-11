@@ -136,12 +136,12 @@ fn the_codex_seed_has_two_turn_lines() {
 
 #[test]
 fn the_crash_folder_and_its_test_are_there() {
-    is_file("tests/fuzz_crashes.rs");
+    is_file("tests/fuzz/fuzz_crashes.rs");
     for target in TARGETS {
         let dir = root().join("tests/fuzz_crashes").join(target);
         assert!(dir.is_dir(), "no folder {}", dir.display());
     }
-    let text = read("tests/fuzz_crashes.rs");
+    let text = read("tests/fuzz/fuzz_crashes.rs");
     for target in TARGETS {
         assert!(text.contains(target), "{target} is not in fuzz_crashes.rs");
     }
@@ -154,8 +154,8 @@ fn the_targets_and_the_crash_test_call_the_readers() {
     for (path, reader) in [
         ("fuzz/fuzz_targets/fuzz_claude_reply.rs", claude),
         ("fuzz/fuzz_targets/fuzz_codex_trace.rs", codex),
-        ("tests/fuzz_crashes.rs", claude),
-        ("tests/fuzz_crashes.rs", codex),
+        ("tests/fuzz/fuzz_crashes.rs", claude),
+        ("tests/fuzz/fuzz_crashes.rs", codex),
     ] {
         let text = read(path);
         assert!(text.contains(reader), "{path} has no {reader}");

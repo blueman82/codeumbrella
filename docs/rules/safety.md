@@ -1,6 +1,6 @@
 # Safety rules
 
-These are the current rules. A mark such as (D12) points to the entry D12 in `docs/decisions.md`. That entry tells why the rule exists. Settings files, the sandbox, the command steps and `tests/walls.rs` enforce the walls. This page only tells them.
+These are the current rules. A mark such as (D12) points to the entry D12 in `docs/decisions.md`. That entry tells why the rule exists. Settings files, the sandbox, the command steps and `tests/sheet/walls.rs` enforce the walls. This page only tells them.
 
 ## The person and the merge
 
@@ -175,7 +175,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
 - The planner writes the examples, with the names `E1`, `E2` and so on. A task with no command for a user gets `No example:` and a cause.
 - A worker runs the test command in parts when one run can use more than 20 minutes. One shell command of a Claude worker stops at that limit. (D76)
-- Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/shell_limits.rs` tests this. (D95)
+- Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
 - No worker runs a test part in the background. One rules page is for Claude and Codex.
@@ -321,7 +321,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - Such a test holds no full sentence of the document. A test of a rules page from before 2 December 2026 stays, and it can hold a full sentence.
 - Such a test stays until a task removes it.
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
-- `tests/document_tests.rs` gives a bad result for a test file that holds a full sentence of a document.
+- `tests/project_rules/document_tests.rs` gives a bad result for a test file that holds a full sentence of a document.
 
 ## Events and metrics
 

@@ -1,0 +1,30 @@
+//! The tests of the area `sheet`. Each file of this folder is one module.
+
+mod approval_goes_to_planner;
+mod attack_reads_pr;
+mod attacker;
+mod bad_repair;
+mod check_no;
+mod clean_up;
+#[path = "../common/mod.rs"]
+mod common;
+mod copy_repairs;
+mod copy_tests;
+mod find_each_point;
+mod follow_ups;
+mod inspector_model;
+mod learner;
+mod lesson_entry_owner;
+mod lesson_test_owner;
+mod lessons_keep;
+mod new_roles;
+mod person_only;
+mod pr_text;
+mod queue_names;
+mod size_check;
+mod ste_check;
+mod ste_check_plan;
+mod user_checker;
+mod walls;
+mod word_rounds;
+mod writer_fix;

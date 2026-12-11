@@ -4,7 +4,7 @@
 //! documents. They use a simulated checker and a simulated worker. No
 //! Claude, no Codex.
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};

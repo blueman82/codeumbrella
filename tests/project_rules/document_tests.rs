@@ -40,9 +40,9 @@ const PERMITTED_FILES: [&str; 5] = [
 /// The test files that the check does not read. Two of them count
 /// the words of sentences. The third is this file.
 const SKIPPED: [&str; 3] = [
-    "tests/plain_words.rs",
-    "tests/language_pages.rs",
-    "tests/document_tests.rs",
+    "tests/roles/plain_words.rs",
+    "tests/roles/language_pages.rs",
+    "tests/project_rules/document_tests.rs",
 ];
 
 /// A text with this count of plain words or more is a sentence.
@@ -60,58 +60,58 @@ const UNREAD: char = '\u{fffd}';
 
 /// The test files of today. Each one stays.
 const TEST_FILES: [&str; 52] = [
-    "approval_goes_to_planner.rs",
-    "attacker.rs",
-    "attacker_words.rs",
-    "bad_repair.rs",
-    "check_no.rs",
-    "clean_up.rs",
-    "copy_repairs.rs",
-    "copy_tests.rs",
-    "disk_space.rs",
-    "engine.rs",
-    "find_each_point.rs",
-    "follow_ups.rs",
-    "for_the_person.rs",
-    "full_check.rs",
-    "fuzz_crashes.rs",
-    "fuzz_plan.rs",
-    "fuzz_repair.rs",
-    "github_check.rs",
-    "init_update.rs",
-    "install_temp.rs",
-    "kill_repair.rs",
-    "known_causes.rs",
-    "language_pages.rs",
-    "learner.rs",
-    "lessons_keep.rs",
-    "locked_copies.rs",
-    "new_roles.rs",
-    "not_in_run.rs",
-    "packaging.rs",
-    "plain_words.rs",
-    "pr_text.rs",
-    "queue.rs",
-    "queue_rules.rs",
-    "reset_tries.rs",
-    "rules_repairs.rs",
-    "run_id.rs",
-    "run_tool.rs",
-    "run_total.rs",
-    "same_time.rs",
-    "scratch_folder.rs",
-    "small_repairs.rs",
-    "ste_check.rs",
-    "ste_check_plan.rs",
-    "step_tools.rs",
-    "stop.rs",
-    "supervisor_lines.rs",
-    "test_parts.rs",
-    "user_checker.rs",
-    "walls.rs",
-    "word_rounds.rs",
-    "work_copy.rs",
-    "writer_fix.rs",
+    "sheet/approval_goes_to_planner.rs",
+    "sheet/attacker.rs",
+    "roles/attacker_words.rs",
+    "sheet/bad_repair.rs",
+    "sheet/check_no.rs",
+    "sheet/clean_up.rs",
+    "sheet/copy_repairs.rs",
+    "sheet/copy_tests.rs",
+    "main/disk_space.rs",
+    "engine/engine.rs",
+    "sheet/find_each_point.rs",
+    "sheet/follow_ups.rs",
+    "roles/for_the_person.rs",
+    "skills/full_check.rs",
+    "fuzz/fuzz_crashes.rs",
+    "fuzz/fuzz_plan.rs",
+    "scripts/fuzz_repair.rs",
+    "skills/github_check.rs",
+    "main/init_update.rs",
+    "install/install_temp.rs",
+    "main/kill_repair.rs",
+    "skills/known_causes.rs",
+    "roles/language_pages.rs",
+    "sheet/learner.rs",
+    "sheet/lessons_keep.rs",
+    "skills/locked_copies.rs",
+    "sheet/new_roles.rs",
+    "skills/not_in_run.rs",
+    "install/packaging.rs",
+    "roles/plain_words.rs",
+    "sheet/pr_text.rs",
+    "main/queue.rs",
+    "main/queue_rules.rs",
+    "engine/reset_tries.rs",
+    "roles/rules_repairs.rs",
+    "main/run_id.rs",
+    "main/run_tool.rs",
+    "engine/run_total.rs",
+    "main/same_time.rs",
+    "roles/scratch_folder.rs",
+    "engine/small_repairs.rs",
+    "sheet/ste_check.rs",
+    "sheet/ste_check_plan.rs",
+    "engine/step_tools.rs",
+    "main/stop.rs",
+    "project_rules/supervisor_lines.rs",
+    "roles/test_parts.rs",
+    "sheet/user_checker.rs",
+    "sheet/walls.rs",
+    "sheet/word_rounds.rs",
+    "engine/work_copy.rs",
+    "sheet/writer_fix.rs",
 ];
 
 fn root() -> PathBuf {
@@ -224,24 +224,18 @@ fn permitted_texts(sheet_rest: &str) -> Vec<String> {
     found
 }
 
-/// Each `.rs` file in the folder `tests`.
+/// Each `.rs` file in the folder `tests`, also in its folders.
 fn test_files() -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let dir = root().join("tests");
-    for entry in fs::read_dir(dir).expect("read tests") {
-        let path = entry.expect("read tests").path();
-        let rust = path.extension().is_some_and(|e| e == "rs");
-        if rust && path.is_file() {
-            found.push(path);
-        }
-    }
+    files_in(&root().join("tests"), &mut found);
+    found.retain(|p| p.extension().is_some_and(|e| e == "rs"));
     found
 }
 
 /// The path of a test file from the project folder.
 fn rel_name(path: &Path) -> String {
-    let name = path.file_name().expect("a file name");
-    format!("tests/{}", name.to_string_lossy())
+    let rel = path.strip_prefix(root()).expect("a path in the project");
+    rel.to_string_lossy().into_owned()
 }
 
 /// The texts in quote marks of Rust code, with their escapes read.

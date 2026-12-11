@@ -75,7 +75,7 @@ fn beat(dir: &Path, phases: &[u32]) -> Output {
     let list: Vec<String> = phases.iter().map(u32::to_string).collect();
     let me = env::current_exe().unwrap();
     let mut command = Command::new(me);
-    command.args(["clock_child", "--exact", "--nocapture"]);
+    command.args(["heartbeat_clock::clock_child", "--exact", "--nocapture"]);
     command.env(DIR, dir).env(PHASES, list.join(","));
     let o = command.output().expect("start the child test");
     let err = String::from_utf8_lossy(&o.stderr);

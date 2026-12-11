@@ -20,7 +20,7 @@ The supervisor knows nothing about software work. All knowledge of the steps is 
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.
 - The chat runs `resume` only after a yes of the person, or for a `known cause`. It runs `stop` only after the person says stop.
 - No PR text and no commit message has a link to an AI chat transcript, or a line `Claude-Session:`. This is for each AI.
-- Settings files, the sandbox and the command steps enforce these walls. `tests/walls.rs` tests them. The full list is in `docs/rules/safety.md`.
+- Settings files, the sandbox and the command steps enforce these walls. `tests/sheet/walls.rs` tests them. The full list is in `docs/rules/safety.md`.
 
 ## Read these pages for your work
 
@@ -98,9 +98,9 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `graph.example.yaml` | The default sheet, with a comment for each option. `init` copies it into a project. |
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
 | `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. |
-| `tests/` | The tests, one file for each area. `tests/common/mod.rs` holds the shared `lines_hold`. `tests/walls.rs` tests each wall. `tests/requeue.rs` tests `requeue` and the events `started` and `closed`. `tests/dashboards.rs` tests the files of `monitoring/` and runs each SQL query of the dashboards. A test that needs `ps` or `pkill` skips itself in a sandbox. |
+| `tests/` | The tests, one folder for each area of the code, as the rule `Test layout` tells. `tests/common/mod.rs` holds the shared `lines_hold`. `tests/sheet/walls.rs` tests each wall. `tests/main/requeue.rs` tests `requeue` and the events `started` and `closed`. `tests/monitoring/dashboards.rs` tests the files of `monitoring/` and runs each SQL query of the dashboards. A test that needs `ps` or `pkill` skips itself in a sandbox. |
 | `monitoring/` | The local monitoring stack: the Docker Compose file of Prometheus and Grafana, the Grafana dashboards, and two launchd files. `monitoring/README.md` tells how to start it. |
-| `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
+| `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
 | `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls. |
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
@@ -122,6 +122,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
 | Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No new test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
+| Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D101) |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
 
