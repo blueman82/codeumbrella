@@ -6,6 +6,7 @@
 //! value `CI`.
 
 use serde_json::{Value, json};
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
 use std::{env, fs};
@@ -86,7 +87,10 @@ fn skip() -> bool {
 fn unit(name: &str, body: &str, arg: &str) -> (Value, String) {
     let id = std::process::id();
     let dir = env::temp_dir().join(format!("cu-exporter-two-{id}-{name}"));
-    let _ = fs::remove_dir_all(&dir);
+    // A folder of an earlier process with this id can be there.
+    if let Err(e) = fs::remove_dir_all(&dir) {
+        assert_eq!(e.kind(), ErrorKind::NotFound, "{dir:?}: {e}");
+    }
     fs::create_dir_all(&dir).unwrap();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut py = Command::new("python3");
@@ -98,7 +102,7 @@ fn unit(name: &str, body: &str, arg: &str) -> (Value, String) {
     py.env("XDG_CONFIG_HOME", dir.join("config"));
     py.env("XDG_DATA_HOME", dir.join("xdg"));
     let out = py.output().unwrap();
-    let _ = fs::remove_dir_all(&dir);
+    fs::remove_dir_all(&dir).unwrap();
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "{:?}: {err}", out.status);
     (serde_json::from_slice(&out.stdout).unwrap(), err)
