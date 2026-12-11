@@ -267,35 +267,39 @@ impl Heartbeat {
     /// Starts the heartbeat for the run folder `dir`, with a write each `every`.
     #[must_use]
     pub fn start(dir: &Path, every: Duration) -> Self {
+        Self::start_with_clock(dir, every, SystemTime::now)
+    }
+
+    /// Starts the heartbeat with the time from `clock`. Tests use this function.
+    #[must_use]
+    pub fn start_with_clock(dir: &Path, every: Duration, clock: fn() -> SystemTime) -> Self {
         let path = dir.join(ALIVE);
         let (stop, ended) = mpsc::channel::<()>();
-        let thread = thread::spawn(move || {
-            let mut told = false;
+        let stop = Some(stop);
+        let thread = Some(thread::spawn(move || {
+            let mut told = [false; 2];
             loop {
-                let since = SystemTime::now().duration_since(UNIX_EPOCH);
+                let since = clock().duration_since(UNIX_EPOCH);
+                let early = since.is_err().then(|| format!("the clock of the computer is before 1970, so the heartbeat writes 0 into {}. Set the clock", path.display()));
                 let seconds = since.unwrap_or_default().as_secs_f64();
                 // A write error does not stop the command: the file is data only.
                 // The heartbeat makes no folder, so a removed run stays removed.
-                // It prints the first error only, so stderr gets one line.
-                if let Err(e) = fs::write(&path, seconds.to_string())
-                    && !told
-                {
-                    log::print_line(
-                        &mut std::io::stderr(),
-                        &format!("cannot write the heartbeat into {}: {e}", path.display()),
-                    )
-                    .ok();
-                    told = true;
+                let failed = fs::write(&path, seconds.to_string()).map_err(|e| {
+                    format!("cannot write the heartbeat into {}: {e}", path.display())
+                });
+                // It prints the first line of each type only.
+                for (line, told) in [early, failed.err()].iter().zip(&mut told) {
+                    if let (Some(line), false) = (line, *told) {
+                        log::print_line(&mut std::io::stderr(), line).ok();
+                        *told = true;
+                    }
                 }
                 if ended.recv_timeout(every) != Err(RecvTimeoutError::Timeout) {
                     return;
                 }
             }
-        });
-        Self {
-            stop: Some(stop),
-            thread: Some(thread),
-        }
+        }));
+        Self { stop, thread }
     }
 }
 
