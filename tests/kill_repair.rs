@@ -611,3 +611,99 @@ fn status_changes_no_file_while_a_live_codeumbrella_has_the_lock() {
     assert!(alive(runner), "the command of the run was ended");
     assert!(alive(worker), "the worker was ended");
 }
+
+// Group 3: a Running run with no `lock`. A live command always has a lock,
+// so only an old notebook and an old or missing heartbeat mean a dead run.
+
+/// A run that says Running, with no `lock` and a notebook that is `old` seconds old.
+fn lockless_run(dir: &Path, old: u64) -> (String, String) {
+    let (id, at) = with_lock(dir, "Running", "");
+    let folder = run_dir(dir, &id);
+    fs::remove_file(folder.join("lock")).unwrap();
+    set_age(&folder.join("state.json"), old);
+    (id, at)
+}
+
+/// Makes the change time of a file `seconds` older than now.
+fn set_age(path: &Path, seconds: u64) {
+    let time = std::time::SystemTime::now() - Duration::from_secs(seconds);
+    let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+    file.set_modified(time).unwrap();
+}
+
+/// The `event` and `why` of each line of `events.jsonl`.
+fn events(dir: &Path, id: &str) -> Vec<(String, String)> {
+    let file = fs::read_to_string(run_dir(dir, id).join("events.jsonl")).unwrap();
+    let lines = file
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap());
+    lines
+        .map(|v| (text(&v, "event"), text(&v, "why")))
+        .collect()
+}
+
+#[test]
+fn a_running_run_with_no_lock_and_no_heartbeat_is_stopped() {
+    let dir = setup();
+    let (id, at) = lockless_run(&dir, 3600);
+    let status = cu(&dir, &["status", &id]);
+    shows_repair(&status, &id);
+    assert_repaired(&dir, &id, &at);
+    let found = events(&dir, &id);
+    assert!(
+        found.contains(&("repaired".into(), String::new())),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&("stopped".into(), "kill".into())),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_running_run_with_no_lock_and_an_old_heartbeat_is_stopped() {
+    let dir = setup();
+    let (id, at) = lockless_run(&dir, 3600);
+    let alive = run_dir(&dir, &id).join("alive");
+    fs::write(&alive, "1").unwrap();
+    set_age(&alive, 3600);
+    let status = cu(&dir, &["status", &id]);
+    shows_repair(&status, &id);
+    assert_repaired(&dir, &id, &at);
+    assert!(!alive.exists(), "the old heartbeat is still there");
+}
+
+#[test]
+fn a_running_run_with_no_lock_and_a_fresh_heartbeat_stays_running() {
+    let dir = setup();
+    let (id, _) = lockless_run(&dir, 3600);
+    fs::write(run_dir(&dir, &id).join("alive"), "1").unwrap();
+    let state = bytes(&dir, &id);
+    let status = cu(&dir, &["status", &id]);
+    assert!(status.status.success(), "{}", out(&status));
+    lacks(&status, REPAIRED);
+    assert_eq!(bytes(&dir, &id), state);
+}
+
+#[test]
+fn a_running_run_with_no_lock_and_a_fresh_notebook_stays_running() {
+    // A command that starts a run writes the notebook, then takes the lock.
+    let dir = setup();
+    let (id, _) = lockless_run(&dir, 0);
+    let state = bytes(&dir, &id);
+    let status = cu(&dir, &["status", &id]);
+    assert!(status.status.success(), "{}", out(&status));
+    lacks(&status, REPAIRED);
+    assert_eq!(bytes(&dir, &id), state);
+}
+
+#[test]
+fn a_waiting_run_with_no_lock_is_not_repaired() {
+    let dir = setup();
+    let id = waiting(&dir);
+    set_age(&run_dir(&dir, &id).join("state.json"), 3600);
+    let state = bytes(&dir, &id);
+    let status = cu(&dir, &["status", &id]);
+    lacks(&status, REPAIRED);
+    assert_eq!(bytes(&dir, &id), state);
+}

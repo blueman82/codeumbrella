@@ -435,14 +435,9 @@ fn the_plan_tries_and_the_reset_of_the_tests_question_stay() {
         assert_eq!(step.max_tries, Some(3), "{name}");
     }
     let tests = graph.step("look_at_tests").unwrap();
-    let resets = [
-        "repair",
-        "correct_follow_ups",
-        "correct_lesson",
-        "check_lessons",
-        "correct_lessons",
-    ];
-    assert_eq!(tests.reset_tries, resets);
+    for name in ["plan", "correct_words", "repair"] {
+        assert!(tests.reset_tries.iter().any(|s| s == name), "{name}");
+    }
 }
 
 #[test]

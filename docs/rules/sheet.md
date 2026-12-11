@@ -15,8 +15,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
 - `next` is the step after a good result. `on_bad` is the step after a bad result.
 - A step that an `on_bad` line goes to must have `max_tries`.
-- A person step can have a `reset_tries` line: a list of steps with `max_tries`. After a yes, the try count of each such step is 0. A no or a skip through `skip_if` keeps the counts.
-- In the default sheet, `look_at_tests` has a `reset_tries` line with `repair`, `correct_follow_ups` and `correct_lesson`. So a yes at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. The plan tries do not change. So a new build gets its own 3 tries of `repair`. (D1)
+- A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D101)
+- In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. So an answer at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. A new build gets its own 3 tries of `repair`. (D1, D101)
 - A line that the supervisor does not know is an error.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
@@ -27,7 +27,6 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line. That is the usual path after a stop, not an error.
 - A bad `look_for_stops` goes to the worker step `check_lessons`, which uses the role `inspector`. It reads the paper `lessons` and writes no paper. A good result goes to `set_version`.
 - A bad `check_lessons` goes to the learner step `correct_lessons`, and then to `check_lessons` again. Each of the two steps has `max_tries: 3`.
-- The `reset_tries` lines of `look_at_tests` and of `approval` also name `check_lessons` and `correct_lessons`.
 - The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. A bad result stops the run. A task text names no version: only the script sets it.
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit, the list stays.
 - `check_review` reads `spec`, `pr` and `lessons`. It reads the paper `lessons` for plain words.
@@ -66,7 +65,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. The run then goes on to the checks.
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
 - `same_master` comes after `approval` and before `merge`. A branch with no newest master goes to `take_master`. The person then gets the PR question again.
-- In the default sheet, `approval` has a `reset_tries` line with `take_master`, `fix_merge` and `correct_follow_ups`. So each has two counts: one before the first PR question, and a new count after each yes. (D45)
+- The `reset_tries` line of `approval` names `take_master` and `fix_merge`. So each has a new count after each answer at the PR question. (D45, D101)
 - `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.
 - The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.

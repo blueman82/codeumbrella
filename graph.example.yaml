@@ -44,12 +44,13 @@
 #              with the no goes to the next worker.
 #   max_tries  The maximum number of times that the run does this step.
 #              At the maximum, the run stops and tells you. The command
-#              `resume` sets the count to 0 for that step. A yes at a step
-#              with `reset_tries` also sets the count to 0. So does a new
+#              `resume` sets the count to 0 for that step. Each answer at a
+#              step with `reset_tries` also sets the count to 0. So does a new
 #              start by the inspector.
 #   reset_tries  Only for a person step. A list of steps with `max_tries`.
-#              After your yes, the try count of each such step is 0 again.
-#              A no or a skip through `skip_if` keeps the counts.
+#              After your answer, yes or no, the try count of each such step
+#              is 0 again. So each new cycle has its own tries.
+#              A skip through `skip_if` keeps the counts.
 
 # The sheet can also have one line `ste: [<word>, <word>, ...]` at the top
 # level. It is the command of a checker for plain English (ASD-STE100). The
@@ -268,7 +269,22 @@ steps:
   # On each doubt or error, the question comes.
   look_at_tests:
     type: person
-    reset_tries: [repair, correct_follow_ups, correct_lesson, check_lessons, correct_lessons]
+    reset_tries:
+      - plan
+      - correct_plan
+      - correct_plan_2
+      - correct_plan_3
+      - correct_words
+      - build
+      - check_no
+      - do_work
+      - take_master
+      - fix_merge
+      - repair
+      - correct_lesson
+      - correct_follow_ups
+      - check_lessons
+      - correct_lessons
     skip_if:
       - - sh
         - -c
@@ -1165,12 +1181,26 @@ steps:
   # You look at the PR on GitHub and answer yes or no.
   # A no with your text sends the work to the planner. The planner corrects
   # the spec and the tests. You then see the tests again.
-  # A yes gives `take_master`, `fix_merge`, `correct_follow_ups`,
-  # `check_lessons` and `correct_lessons` 3 new tries each. A no keeps their
-  # counts.
+  # Each answer, yes or no, gives the steps of its `reset_tries` line
+  # new tries. So a new cycle never stops for the tries of an old cycle.
   approval:
     type: person
-    reset_tries: [take_master, fix_merge, correct_follow_ups, check_lessons, correct_lessons]
+    reset_tries:
+      - plan
+      - correct_plan
+      - correct_plan_2
+      - correct_plan_3
+      - correct_words
+      - build
+      - check_no
+      - do_work
+      - take_master
+      - fix_merge
+      - repair
+      - correct_lesson
+      - correct_follow_ups
+      - check_lessons
+      - correct_lessons
     on_bad: plan
     next: same_master
 
