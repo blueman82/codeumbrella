@@ -2220,3 +2220,10 @@ fn the_stack_launchd_file_runs_compose_in_the_foreground() {
         assert!(path.split(':').any(|p| p == dir), "{path}");
     }
 }
+
+#[test]
+fn the_cost_query_of_each_role_lists_test_before_as_checker() {
+    let text =
+        fs::read_to_string(root().join("monitoring/grafana/dashboards/codeumbrella.json")).unwrap();
+    assert!(text.contains("WHEN 'test_before' THEN 'checker'"));
+}
