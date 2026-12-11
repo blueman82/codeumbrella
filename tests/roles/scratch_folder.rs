@@ -150,25 +150,6 @@ fn the_attacker_page_has_none_of_the_words_that_are_not_permitted() {
     }
 }
 
-#[test]
-fn the_documents_no_longer_say_that_the_attacker_cannot_write() {
-    for rel in ["README.md", "ARCHITECTURE.md", "graph.example.yaml"] {
-        let page = text(rel);
-        for line in page.lines().filter(|l| l.contains("ttacker")) {
-            assert!(!line.contains("cannot write a file"), "{rel}: {line}");
-            assert!(!line.contains("writes no file"), "{rel}: {line}");
-            assert!(
-                !line.contains(
-                    "The settings of the attacker are the same as those of the safety checker."
-                ),
-                "{rel}: {line}"
-            );
-        }
-    }
-    let flat = text("ARCHITECTURE.md").to_lowercase();
-    assert!(flat.contains("scratch"), "ARCHITECTURE.md");
-}
-
 fn first_version(page: &str) -> String {
     let line = page.lines().find(|l| l.contains("\"version\"")).unwrap();
     line.split('"').nth(3).unwrap().to_owned()

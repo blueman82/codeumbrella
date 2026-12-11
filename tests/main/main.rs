@@ -1,8 +1,6 @@
 //! The tests of the area `main`. Each file of this folder is one module.
 
 mod cause_control;
-#[path = "../common/mod.rs"]
-mod common;
 mod disk_space;
 mod init_update;
 mod kill_repair;

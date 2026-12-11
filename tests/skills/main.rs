@@ -1,7 +1,5 @@
 //! The tests of the area `skills`. Each file of this folder is one module.
 
-#[path = "../common/mod.rs"]
-mod common;
 mod full_check;
 mod github_check;
 mod known_causes;

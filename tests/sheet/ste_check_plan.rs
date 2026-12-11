@@ -4,8 +4,6 @@
 //! documents. They use a simulated checker and a simulated worker. No
 //! Claude, no Codex.
 
-use crate::common;
-
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -447,35 +445,6 @@ fn the_fuzz_seed_is_a_copy_of_the_default_sheet() {
     assert!(same, "the seed is not a copy of the default sheet");
 }
 
-/// The comment lines right above the step `name`, as one line.
-fn comment_above(name: &str) -> String {
-    let page = text("graph.example.yaml");
-    let lines: Vec<&str> = page.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let above = lines[..at].iter().rev();
-    let comments = above.take_while(|l| l.trim_start().starts_with('#'));
-    let mut found: Vec<&str> = comments
-        .map(|l| l.trim_start().trim_start_matches('#').trim())
-        .collect();
-    found.reverse();
-    found.join(" ")
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_the_new_steps() {
-    let attack = comment_above("attack_plan");
-    let new = "`next` of `plan` to `ste_check_plan`";
-    assert!(attack.contains(new), "{attack}");
-    let old = "`next` of `plan` to `look_at_tests`";
-    assert!(!attack.contains(old), "{attack}");
-    let check = comment_above(STEP);
-    assert!(check.contains("`spec.md`"), "{check}");
-    assert!(check.contains("`correct_words`"), "{check}");
-    let fix = comment_above(FIX);
-    assert!(fix.contains("planner"), "{fix}");
-}
-
 // The step `ste_check_plan` in a run.
 
 #[test]
@@ -862,12 +831,6 @@ fn the_planner_page_tells_the_correction_of_the_words() {
     assert!(!rule.contains("\n20. "), "rule 19 is not the last");
 }
 
-/// The sentence of before about the end of the attacks.
-const THIRD_OLD: &str = "After the third correction, the person sees the tests.";
-
-/// The names in the line of today about the end of the attacks.
-const THIRD_NEW: [&[&str]; 1] = [&["third correction", "`ste_check_plan`"]];
-
 #[test]
 fn the_chat_page_tells_the_not_checked_lines_at_the_tests_question() {
     let page = text("skills/codeumbrella/SKILL.md");
@@ -877,21 +840,4 @@ fn the_chat_page_tells_the_not_checked_lines_at_the_tests_question() {
     let line = line.unwrap_or_else(|| panic!("no line: {first}"));
     let tell = "Tell the person each line with `not checked:` before the person answers.";
     assert!(line.contains(tell), "{line}");
-}
-
-#[test]
-fn the_guides_name_the_new_steps() {
-    let names = [
-        "`ste_check_plan`",
-        "`spec.md`",
-        "`correct_words`",
-        "`not checked:`",
-    ];
-    common::lines_hold(&text("README.md"), &[&names]);
-    let page = text("ARCHITECTURE.md");
-    for word in [STEP, FIX] {
-        assert!(page.contains(word), "ARCHITECTURE.md: {word}");
-    }
-    common::lines_hold(&page, &THIRD_NEW);
-    assert!(!page.contains(THIRD_OLD), "ARCHITECTURE.md: {THIRD_OLD}");
 }

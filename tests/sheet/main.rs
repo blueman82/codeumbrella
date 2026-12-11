@@ -6,8 +6,6 @@ mod attacker;
 mod bad_repair;
 mod check_no;
 mod clean_up;
-#[path = "../common/mod.rs"]
-mod common;
 mod copy_repairs;
 mod copy_tests;
 mod find_each_point;

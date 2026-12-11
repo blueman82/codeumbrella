@@ -3,8 +3,6 @@
 //! A simulated worker does the work of the AI. The tests use no Claude,
 //! no Codex and no network.
 
-use crate::common;
-
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -127,21 +125,6 @@ const CHAT_RULE: [&str; 3] = [
     "A note of a checker that the run did not repair is not such work.",
     "The step `follow_up` writes it as a task.",
 ];
-
-/// The names in the new lines of `ARCHITECTURE.md`.
-const ARCH_LINES: [&[&str]; 3] = [
-    &["- The step `follow_up`", "push"],
-    &["safety checker", "`check_follow_ups`"],
-    &["`queue_follow_ups`", "`.codeumbrella/queue/`"],
-];
-
-/// The names in the new list item of `README.md`.
-const README_LINES: [&[&str]; 1] = [&[
-    "PR question",
-    "follow-up task",
-    "`Purpose:`",
-    "`queue_follow_ups`",
-]];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -328,62 +311,6 @@ fn the_person_steps_reset_correct_follow_ups() {
         let resets = &graph.step(name).unwrap().reset_tries;
         assert!(resets.iter().any(|s| s == "correct_follow_ups"), "{name}");
     }
-}
-
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-/// The comment above the step `name` has each word.
-fn comment_has(name: &str, words: &[&str]) {
-    let comment = comment_above(name);
-    for word in words {
-        assert!(comment.contains(word), "{name}: {word}: {comment}");
-    }
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_the_new_steps() {
-    let follow = [
-        "follow-up task",
-        "note",
-        "checker",
-        "learner",
-        "`follow_ups`",
-        "push",
-        "commit",
-        "find_pr",
-        "clean_up",
-        "old",
-        "remove",
-    ];
-    comment_has("follow_up", &follow);
-    let look = ["safety", "weaker", "correct_follow_ups"];
-    comment_has("check_follow_ups", &look);
-    let queue = [
-        "no ai",
-        "`.codeumbrella/queue/`",
-        "run --next",
-        "symbolic link",
-        "hard link",
-    ];
-    comment_has("queue_follow_ups", &queue);
-    comment_has("same_master", &["follow_up", "check_follow_ups"]);
-    comment_has("clean_up", &["queue_follow_ups"]);
 }
 
 // ---------------------------------------------------------------------
@@ -1033,46 +960,4 @@ fn the_chat_shows_each_follow_up_task_at_the_approval() {
     assert!(all.iter().any(one), "no item has {CHAT_APPROVAL:?}");
     let part = section(SKILL, "Work that is not in the run");
     has_all(&part, &CHAT_RULE, SKILL);
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_shows_the_new_steps_on_the_path() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let push = line_at(&lines, "push");
-    let follow = line_at(&lines, "follow_up");
-    let look = line_at(&lines, "check_follow_ups");
-    let you = line_at(&lines, "YOU: PR?");
-    assert!(push < follow && follow < look, "{path}");
-    assert!(look < you, "{path}");
-    assert!(path.contains("correct_follow_ups"), "{path}");
-    let find = line_at(&lines, "find_pr");
-    assert!(look < find && find < you, "{path}");
-    let push_line = lines[push];
-    let stale = push_line.contains("find the PR");
-    assert!(!stale, "{push_line}");
-    let tidy = line_at(&lines, "tidy_lessons");
-    let queue = line_at(&lines, "queue_follow_ups");
-    let clean = line_at(&lines, "clean_up");
-    assert!(tidy < queue && queue < clean, "{path}");
-    common::lines_hold(&text("ARCHITECTURE.md"), &ARCH_LINES);
-}
-
-#[test]
-fn the_readme_tells_the_follow_up_tasks() {
-    let readme = text("README.md");
-    common::lines_hold(&readme, &README_LINES);
-    // A table row is one line, so the test reads the lines.
-    let row = readme.lines().find(|l| l.starts_with("| The PR |"));
-    let row = row.expect("the row The PR");
-    let queue = row.find("follow-up tasks");
-    let clean = row.find("`clean_up`");
-    let both = queue.zip(clean);
-    assert!(both.is_some_and(|(q, c)| q < c), "{row}");
 }

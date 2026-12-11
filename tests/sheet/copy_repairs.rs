@@ -15,7 +15,6 @@ static COUNT: AtomicU32 = AtomicU32::new(0);
 const STEP: &str = "copy_tests";
 const BRANCH: &str = "codeumbrella/run-1";
 const BEFORE: &str = "refs/codeumbrella/before";
-const MERGE: &str = "a merge that did not complete";
 const MESSAGE: &str = "refused, a merge that did not complete";
 
 fn root() -> PathBuf {
@@ -363,18 +362,4 @@ fn rule_9_of_the_builder_has_no_two_demands_for_one_file() {
     for line in lines {
         assert!(nine.contains(line), "{line}: {nine}");
     }
-}
-
-#[test]
-fn the_comment_of_the_step_tells_the_merge_rule() {
-    let sheet = text("graph.example.yaml");
-    let (above, _) = sheet.split_once("\n  copy_tests:").unwrap();
-    let lines = above.lines().rev();
-    let comment = lines.take_while(|l| l.trim_start().starts_with('#'));
-    let mut comment: Vec<&str> = comment
-        .map(|l| l.trim_start().trim_start_matches('#').trim())
-        .collect();
-    comment.reverse();
-    let comment = comment.join(" ");
-    assert!(comment.contains(MERGE), "{comment}");
 }

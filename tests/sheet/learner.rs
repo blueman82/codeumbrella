@@ -264,43 +264,6 @@ fn merge_goes_to_save_lessons_and_save_lessons_goes_to_clean_up() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_learn_tells_what_it_does_and_the_three_parts_to_remove() {
-    let comment = comment_above("learn");
-    let words = ["lesson", "faster run", "remove", "check_safety"];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-    assert!(comment.contains("save_lessons"), "{comment}");
-    assert!(comment.contains("merge"), "{comment}");
-}
-
-#[test]
-fn the_comment_of_save_lessons_tells_what_it_does() {
-    let comment = comment_above("save_lessons");
-    assert!(comment.contains("merge"), "{comment}");
-    let file = ".codeumbrella/lessons.md";
-    assert!(comment.contains(file), "{comment}");
-}
-
 // ---------------------------------------------------------------------
 // The settings files of the role `learner`
 // ---------------------------------------------------------------------
@@ -1098,60 +1061,4 @@ fn the_chat_page_has_the_rule_about_numbers_after_the_test_command() {
     let next = &all[at + 1];
     assert!(next.contains("number"), "{next}");
     assert!(next.contains("limit"), "{next}");
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-/// True if the text has the word, with `_` as a part of a word.
-fn has_word(text: &str, word: &str) -> bool {
-    let mut words = text.split(|c: char| !(c.is_alphanumeric() || c == '_'));
-    words.any(|w| w == word)
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_shows_learn_and_save_lessons_on_the_path() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    for step in ["learn", "save_lessons"] {
-        assert!(has_word(&path, step), "ARCHITECTURE.md: {step}");
-    }
-    let lines: Vec<&str> = path.lines().collect();
-    let simplify = line_at(&lines, "simplify");
-    let learn = line_at(&lines, "learn");
-    let check = line_at(&lines, "check");
-    assert!(simplify < learn && learn < check, "{path}");
-    let merge = line_at(&lines, "merge");
-    let save = line_at(&lines, "save_lessons");
-    assert!(merge < save, "{path}");
-    let parts = section("ARCHITECTURE.md", "The parts");
-    let role = parts.lines().any(|l| l.starts_with("│ learner "));
-    assert!(role, "ARCHITECTURE.md: no line for the role learner");
-}
-
-#[test]
-fn the_readme_names_the_learner_and_the_lessons_file() {
-    let readme = text("README.md");
-    assert!(readme.contains("learner"), "README.md: learner");
-    let file = ".codeumbrella/lessons.md";
-    assert!(readme.contains(file), "README.md: {file}");
 }

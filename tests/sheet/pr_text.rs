@@ -270,31 +270,6 @@ fn open_pr_makes_the_pr_of_the_run_branch_with_the_paper() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_step_write_pr_has_a_comment_with_the_writer_and_the_paper() {
-    let comment = comment_above("write_pr");
-    assert!(comment.contains("writer"), "{comment}");
-    assert!(comment.contains("`pr`"), "{comment}");
-}
-
 // ---------------------------------------------------------------------
 // Runs of the quiet default sheet with a simulated worker
 // ---------------------------------------------------------------------
@@ -1020,35 +995,6 @@ fn section(rel: &str, title: &str) -> String {
     }
     assert!(!found.is_empty(), "{rel}: no part {title}");
     found.join("\n")
-}
-
-#[test]
-fn the_readme_names_the_writer_and_the_checklist() {
-    let readme = text("README.md");
-    for word in ["`writer`", "`write_pr`", "checklist"] {
-        assert!(readme.contains(word), "README.md: {word}");
-    }
-}
-
-/// The position of the first line that starts with `start`.
-fn line_at(lines: &[&str], start: &str) -> usize {
-    let at = lines.iter().position(|l| l.starts_with(start));
-    at.unwrap_or_else(|| panic!("no line {start}"))
-}
-
-#[test]
-fn the_architecture_shows_the_writer_and_write_pr_after_learn() {
-    let parts = section("ARCHITECTURE.md", "The parts");
-    let box_line = parts.lines().any(|l| l.starts_with("│ writer"));
-    assert!(box_line, "no line of the writer: {parts}");
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let lines: Vec<&str> = path.lines().collect();
-    let learn = line_at(&lines, "learn");
-    let write = line_at(&lines, "write_pr");
-    let check = line_at(&lines, "check:");
-    assert!(learn < write && write < check, "{path}");
-    let both = |l: &&str| l.contains("repair") && l.contains("write_pr");
-    assert!(lines.iter().any(both), "no repair to write_pr: {path}");
 }
 
 /// The list items and the paragraphs of a page.

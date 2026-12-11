@@ -105,7 +105,8 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
 | `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls. |
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
-| `ARCHITECTURE.md`, `README.md` | Two pictures of the factory, and the guide for a new person. |
+| `ARCHITECTURE.md`, `README.md` | The diagrams of the factory with their notes, and the guide for a new person. |
+| `docs/diagrams/` | The diagrams of `ARCHITECTURE.md`. Each one has an `.html` source and the `.svg` image that the page shows. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | The plugin files for Claude Code and Codex: `plugin.json` and `marketplace.json`. |
 | `.github/workflows/` | `ci.yml` runs the checks. `fuzz.yml` runs `fuzz_pr` on each PR and `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A run cannot change these files. A chat session adds them. |
 | `install.sh`, `deny.toml`, `LICENSE` | The install script, the settings of `cargo deny`, and the MIT licence. Do not change the text of the licence. |
@@ -122,7 +123,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
-| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No new test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
+| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
 | Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D103) |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
