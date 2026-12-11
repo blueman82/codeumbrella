@@ -4,8 +4,10 @@
 name: release
 
 # The build runs after each merge to `master`. A person can also start it by
-# hand on the GitHub page.
+# hand on the GitHub page. On a PR, the build and the pack run as a test, so a
+# change of this file runs before the merge. A PR makes no release.
 on:
+  pull_request:
   push:
     branches: [master]
   workflow_dispatch:
@@ -16,8 +18,11 @@ permissions:
 
 jobs:
   macos:
-    # A build only from `master` of this project, also for a start by hand.
-    if: github.repository == 'blueman82/codeumbrella' && github.ref == 'refs/heads/master'
+    # A build only from `master` of this project or for a PR, also for a
+    # start by hand.
+    if: >-
+      github.repository == 'blueman82/codeumbrella' &&
+      (github.ref == 'refs/heads/master' || github.event_name == 'pull_request')
     # This machine has an Apple chip. The command does not run on an Intel Mac.
     runs-on: macos-26
     timeout-minutes: 30
@@ -51,7 +56,8 @@ jobs:
   # Only this machine can write a release. It runs no code of the project
   # and no code of a package. It gets the built files from the first machine
   # and reads `Cargo.toml` from GitHub.
-  # It runs only after a good build.
+  # It runs only after a good build, and only on `master`. The ref of a PR
+  # is not `master`, so a PR gets no release.
   github-release:
     needs: macos
     if: ${{ github.repository == 'blueman82/codeumbrella' && github.ref == 'refs/heads/master' }}
