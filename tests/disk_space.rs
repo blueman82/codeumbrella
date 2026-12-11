@@ -1,8 +1,6 @@
 //! Tests of the free space check, of `codeumbrella clean`, of the copy of
 //! the learner and of the documents. No Claude, no Codex and no network.
 
-mod common;
-
 use codeumbrella::graph::Graph;
 use serde_json::json;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -823,25 +821,4 @@ fn the_chat_page_has_the_part_clean_up() {
     for sentence in sentences {
         assert!(part.contains(sentence), "{sentence}: {part}");
     }
-}
-
-#[test]
-fn the_readme_tells_the_limit_and_the_command() {
-    let part = section("README.md", "Free disk space");
-    let names: [&[&str]; 4] = [
-        &["`codeumbrella run`", "`run --next`", "10 GB"],
-        &["`--min-free-gb <number>`", "0"],
-        &["`codeumbrella clean`", "`Done`", "`Stopped`"],
-        &["cleaned run", "`resume`"],
-    ];
-    common::lines_hold(&part, &names);
-}
-
-#[test]
-fn the_architecture_tells_how_long_a_stopped_run_keeps_its_copies() {
-    let page = text("ARCHITECTURE.md");
-    let names = ["before the merge", "`codeumbrella clean`", "`resume`"];
-    common::lines_hold(&page, &[&names]);
-    let before = "keeps its copies, because";
-    assert!(!page.contains(before), "{before}");
 }

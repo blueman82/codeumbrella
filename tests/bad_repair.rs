@@ -3,8 +3,6 @@
 //! and the attacker, the chat page and the documents. Also the path of a
 //! check with a computer error (`No check:`). No Claude, no Codex.
 
-mod common;
-
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
@@ -394,28 +392,6 @@ fn the_help_names_step_minutes_and_its_default() {
 // ---------------------------------------------------------------------
 // The documents
 // ---------------------------------------------------------------------
-
-#[test]
-fn the_architecture_shows_that_a_bad_repair_goes_to_the_plan() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let both = |l: &str| {
-        let names_repair = l.contains("repair");
-        names_repair && l.contains("plan")
-    };
-    let shows = path.lines().any(both);
-    assert!(shows, "no line of the path with repair and plan");
-    let today = "A no or a bad build uses one more.";
-    assert!(!text("ARCHITECTURE.md").contains(today), "{today}");
-}
-
-#[test]
-fn the_architecture_has_two_sentences_for_the_server() {
-    let page = text("ARCHITECTURE.md");
-    let names = ["user checker", "same computer", "database"];
-    common::lines_hold(&page, &[&names]);
-    let one = "on the same computer, for example a database.";
-    assert!(!page.contains(one), "{one}");
-}
 
 // ---------------------------------------------------------------------
 // A check with a computer error: the path of the run

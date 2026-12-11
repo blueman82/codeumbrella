@@ -1022,14 +1022,6 @@ fn section(rel: &str, title: &str) -> String {
     found.join("\n")
 }
 
-#[test]
-fn the_readme_names_the_writer_and_the_checklist() {
-    let readme = text("README.md");
-    for word in ["`writer`", "`write_pr`", "checklist"] {
-        assert!(readme.contains(word), "README.md: {word}");
-    }
-}
-
 /// The list items and the paragraphs of a page.
 fn items(page: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();

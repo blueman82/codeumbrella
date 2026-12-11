@@ -1099,11 +1099,3 @@ fn the_chat_page_has_the_rule_about_numbers_after_the_test_command() {
     assert!(next.contains("number"), "{next}");
     assert!(next.contains("limit"), "{next}");
 }
-
-#[test]
-fn the_readme_names_the_learner_and_the_lessons_file() {
-    let readme = text("README.md");
-    assert!(readme.contains("learner"), "README.md: learner");
-    let file = ".codeumbrella/lessons.md";
-    assert!(readme.contains(file), "README.md: {file}");
-}

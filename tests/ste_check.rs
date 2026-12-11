@@ -921,7 +921,6 @@ fn no_page_and_no_document_tells_about_refused_words() {
         "roles/learner.md",
         "roles/reviewer.md",
         "roles/attacker.md",
-        "README.md",
     ] {
         let low = text(rel).to_lowercase();
         let old = ["refused word", "no such list", "word of that list"];
@@ -937,7 +936,6 @@ fn the_pages_keep_the_sentence_limits() {
         let rel = format!("roles/{role}.md");
         has_all(&rel, &["20 words", "6 sentences", "semicolon"]);
     }
-    has_all("README.md", &["20 words"]);
 }
 
 /// The sentence of rule 5 of the writer about the causes of a correction.
@@ -947,15 +945,4 @@ const CAUSES: &str =
 #[test]
 fn the_writer_page_names_the_causes_of_a_correction() {
     has_all("roles/writer.md", &[CAUSES]);
-}
-
-#[test]
-fn the_documents_name_the_step_and_the_setting() {
-    for rel in ["README.md", "ARCHITECTURE.md"] {
-        let page = text(rel);
-        assert!(page.contains("ste_check"), "{rel}: ste_check");
-    }
-    let page = text("README.md");
-    assert!(page.contains("ste:"), "README.md: ste:");
-    assert!(page.contains("--check"), "README.md: --check");
 }

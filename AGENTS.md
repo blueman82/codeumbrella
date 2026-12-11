@@ -122,7 +122,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
-| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No new test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
+| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
 

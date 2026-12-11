@@ -320,8 +320,4 @@ fn the_documents_tell_about_the_work_copy() {
     let skill = text("skills/codeumbrella/SKILL.md");
     assert!(!skill.contains("git switch"));
     assert!(skill.contains("git pull"));
-    let readme = text("README.md");
-    assert!(readme.contains("git pull"));
-    assert!(readme.contains(".venv"));
-    assert!(text("ARCHITECTURE.md").contains("work"));
 }

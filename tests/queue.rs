@@ -823,15 +823,6 @@ fn the_default_sheet_comment_of_set_version_tells_what_it_does() {
 }
 
 #[test]
-fn the_readme_and_the_architecture_name_the_queue() {
-    for rel in ["README.md", "ARCHITECTURE.md"] {
-        let page = text(rel);
-        assert!(page.contains("queue"), "{rel}: queue");
-        assert!(page.contains("set_version"), "{rel}: set_version");
-    }
-}
-
-#[test]
 fn the_chat_page_runs_queue_after_done_and_starts_the_next_task() {
     let page = text(SKILL);
     assert!(page.contains("codeumbrella queue"), "queue");

@@ -134,27 +134,6 @@ fn new_rule(who: &str) -> (usize, String) {
     (at, one)
 }
 
-/// The list items and the paragraphs of a text, each on one line.
-fn items(page: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut open = false;
-    for line in page.lines() {
-        let new = line.starts_with("- ") || line.starts_with('#');
-        if line.trim().is_empty() {
-            open = false;
-        } else if open && !new {
-            if let Some(last) = found.last_mut() {
-                last.push(' ');
-                last.push_str(line.trim());
-            }
-        } else {
-            found.push(line.to_owned());
-            open = true;
-        }
-    }
-    found
-}
-
 fn default_sheet() -> Graph {
     let path = root().join("graph.example.yaml");
     Graph::load(&path, &root().join("roles")).unwrap()
@@ -312,30 +291,4 @@ fn the_comment_of_learn_counts_four_parts() {
     assert!(!three, "three parts: {comment}");
 }
 
-#[test]
-fn architecture_md_counts_four_parts_for_a_faster_run() {
-    let all = items(&text("ARCHITECTURE.md"));
-    let has = |i: &&String| {
-        let low = i.to_lowercase();
-        low.contains("faster run") && low.contains("together")
-    };
-    let found: Vec<&String> = all.iter().filter(has).collect();
-    let msg = "ARCHITECTURE.md: no line for a faster run";
-    assert!(!found.is_empty(), "{msg}");
-    for item in found {
-        let line = flat(item);
-        assert!(line.contains("four parts"), "{line}");
-        assert!(!line.contains("three parts"), "{line}");
-        assert!(line.contains("check_review"), "{line}");
-    }
-}
-
 // The README.
-
-#[test]
-fn the_readme_has_a_short_paragraph_about_the_limits() {
-    let all = items(&text("README.md"));
-    let found = all.iter().find(|i| i.contains("20 words"));
-    let found = found.expect("README.md: no paragraph with 20 words");
-    short("README.md", found);
-}

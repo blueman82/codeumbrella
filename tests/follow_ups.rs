@@ -3,8 +3,6 @@
 //! A simulated worker does the work of the AI. The tests use no Claude,
 //! no Codex and no network.
 
-mod common;
-
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -127,14 +125,6 @@ const CHAT_RULE: [&str; 3] = [
     "A note of a checker that the run did not repair is not such work.",
     "The step `follow_up` writes it as a task.",
 ];
-
-/// The names in the new list item of `README.md`.
-const README_LINES: [&[&str]; 1] = [&[
-    "PR question",
-    "follow-up task",
-    "`Purpose:`",
-    "`queue_follow_ups`",
-]];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1042,17 +1032,4 @@ fn the_chat_shows_each_follow_up_task_at_the_approval() {
     assert!(all.iter().any(one), "no item has {CHAT_APPROVAL:?}");
     let part = section(SKILL, "Work that is not in the run");
     has_all(&part, &CHAT_RULE, SKILL);
-}
-
-#[test]
-fn the_readme_tells_the_follow_up_tasks() {
-    let readme = text("README.md");
-    common::lines_hold(&readme, &README_LINES);
-    // A table row is one line, so the test reads the lines.
-    let row = readme.lines().find(|l| l.starts_with("| The PR |"));
-    let row = row.expect("the row The PR");
-    let queue = row.find("follow-up tasks");
-    let clean = row.find("`clean_up`");
-    let both = queue.zip(clean);
-    assert!(both.is_some_and(|(q, c)| q < c), "{row}");
 }

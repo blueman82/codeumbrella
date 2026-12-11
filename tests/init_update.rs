@@ -597,41 +597,6 @@ fn update_works_in_a_project_with_no_factory_folder() {
     }
 }
 
-#[test]
-fn docs_tell_about_the_update_flag() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    for f in ["README.md", "graph.example.yaml"] {
-        let t = read(&root.join(f));
-        assert!(t.contains("init --update"), "{f} lacks `init --update`");
-        assert!(t.contains(".before"), "{f} lacks `.before`");
-    }
-}
-
-#[test]
-fn docs_tell_the_merge_of_the_update() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let t = read(&root.join("README.md"));
-    for word in ["`Merged`", "`Kept as .before`", "`Updated`", COPIES] {
-        assert!(t.contains(word), "README.md lacks {word}");
-    }
-}
-
-#[test]
-fn docs_lose_the_sentences_of_the_old_update() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let readme = read(&root.join("README.md"));
-    let gone = [
-        "Move your changes back by hand.",
-        "replaces the sheet, so add the line again.",
-    ];
-    for old in gone {
-        assert!(!readme.contains(old), "README.md still has: {old}");
-    }
-    let kept = ["`Kept as .before`", "`.gitignore`"];
-    let all = |l: &str| kept.iter().all(|n| l.contains(n));
-    assert!(readme.lines().any(all), "README.md lost: {kept:?}");
-}
-
 /// The `sh` text that puts a link to `$1` at the name in `$t`.
 const LINK: &str = "ln -s \"$1\" \"$t\"";
 

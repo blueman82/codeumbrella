@@ -1375,18 +1375,6 @@ fn has_word(text: &str, word: &str) -> bool {
 }
 
 #[test]
-fn the_readme_tells_about_two_runs_and_the_tries_of_take_master() {
-    let page = text("README.md");
-    let two = |l: &str| l.contains("Two runs") && l.contains("same time");
-    assert!(page.lines().any(two), "no line about two runs");
-    assert!(page.contains("two times"), "no PR question two times");
-    let tries = |l: &str| l.contains("`take_master`") && l.contains("third try");
-    assert!(page.lines().any(tries), "no line about the tries");
-    let before = "After a good check, the step `work_was_done`";
-    assert!(!page.contains(before), "{before}");
-}
-
-#[test]
 fn the_chat_page_gives_each_command_its_own_output_file() {
     let page = text(SKILL);
     let file = ".codeumbrella/out-<run id>.txt";
@@ -1753,17 +1741,4 @@ fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
     assert_eq!(w.run.state.status, Status::Waiting);
     assert_eq!(w.run.state.at.as_deref(), Some("approval"));
     assert!(has(&w.work, &tip, "HEAD"), "master is not in the branch");
-}
-
-#[test]
-fn the_readme_tells_the_new_tries_after_a_yes() {
-    let page = text("README.md");
-    let old = "has 3 tries. After the third try the run stops.";
-    assert!(!page.contains(old), "README still has: {old}");
-    let line = page
-        .lines()
-        .find(|l| l.contains("`take_master`") && l.contains("third try"))
-        .expect("no line about the tries");
-    assert!(line.contains("yes"), "no yes in: {line}");
-    assert!(line.contains("3 new tries"), "no new tries: {line}");
 }

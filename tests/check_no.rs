@@ -453,14 +453,6 @@ fn section(rel: &str, title: &str) -> String {
     found.join("\n")
 }
 
-#[test]
-fn the_documents_tell_the_new_step() {
-    let route = section("ARCHITECTURE.md", "The path of a task");
-    for word in ["check_no", "look_for_no"] {
-        assert!(route.contains(word), "ARCHITECTURE.md: {word}");
-    }
-}
-
 /// The comment lines right above the step `name` in the default sheet.
 fn comment_above(name: &str) -> String {
     let sheet = text("graph.example.yaml");

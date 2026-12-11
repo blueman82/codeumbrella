@@ -19,12 +19,12 @@ const IMPORT: &str = "mod common;";
 /// count of tests and its count of calls of the function. The two
 /// counts are those of the files now. A file with no call needs no import.
 const FILES: [(&str, usize, usize); 7] = [
-    ("tests/bad_repair.rs", 18, 1),
-    ("tests/disk_space.rs", 35, 2),
-    ("tests/follow_ups.rs", 33, 1),
-    ("tests/locked_copies.rs", 11, 0),
-    ("tests/not_in_run.rs", 11, 1),
-    ("tests/ste_check_plan.rs", 31, 2),
+    ("tests/bad_repair.rs", 16, 0),
+    ("tests/disk_space.rs", 33, 0),
+    ("tests/follow_ups.rs", 32, 0),
+    ("tests/locked_copies.rs", 10, 0),
+    ("tests/not_in_run.rs", 10, 0),
+    ("tests/ste_check_plan.rs", 30, 0),
     ("tests/word_rounds.rs", 8, 0),
 ];
 

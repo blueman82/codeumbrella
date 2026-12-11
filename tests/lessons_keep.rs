@@ -777,14 +777,3 @@ fn the_rules_and_the_sheet_tell_about_the_refused_paper() {
     let save = comment_above("save_lessons");
     assert!(save.contains("link"), "{save}");
 }
-
-#[test]
-fn the_architecture_and_the_readme_show_tidy_lessons() {
-    let page = text("ARCHITECTURE.md");
-    let gone = "`save_lessons` copies that paper";
-    assert!(!page.contains(gone), "{gone}");
-    let readme = text("README.md");
-    assert!(readme.contains("tidy_lessons"), "README.md");
-    let gone = "`save_lessons` copies the entries";
-    assert!(!readme.contains(gone), "{gone}");
-}

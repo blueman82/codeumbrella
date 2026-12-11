@@ -540,19 +540,6 @@ fn plain_and_short(text: &str) {
     }
 }
 
-#[test]
-fn the_readme_names_clean_up_at_the_yes_for_the_pr() {
-    let readme = text("README.md");
-    let row = readme.lines().find(|l| l.starts_with("| The PR |"));
-    let row = row.unwrap_or_else(|| panic!("README.md: no row The PR"));
-    assert!(row.contains("`clean_up`"), "{row}");
-    let lower = plain(row).to_lowercase();
-    let found = words(&lower);
-    for bad in NOT_PERMITTED {
-        assert!(!found.contains(&bad), "{bad}: {row}");
-    }
-}
-
 /// The list items and the paragraphs of a page.
 fn items(page: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();

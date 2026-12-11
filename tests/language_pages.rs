@@ -338,17 +338,4 @@ fn the_builder_page_gets_no_new_numbered_rule() {
 fn the_sheet_and_the_documents_name_the_pages() {
     let sheet = text("graph.example.yaml");
     assert!(sheet.contains("languages"));
-    for doc in ["README.md", "ARCHITECTURE.md"] {
-        assert!(text(doc).contains("language pages"), "{doc}");
-    }
-}
-
-#[test]
-fn the_documents_name_the_builder_and_the_general_page() {
-    for doc in ["README.md", "ARCHITECTURE.md"] {
-        let page = text(doc);
-        let found = page.lines().find(|l| l.contains("language pages"));
-        let line = found.expect("a line with language pages");
-        has_all(line, &["builder", "general.md"]);
-    }
 }
