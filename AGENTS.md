@@ -123,7 +123,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
 | Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No new test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
-| Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D102) |
+| Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D103) |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
 

@@ -10,7 +10,7 @@ Set by: an incident, no date
 
 - The cause came from the project muninn. A run used its 3 tries of `repair`, and a repair went back to the plan. The person said yes to the tests again. The next check found one bad sentence, and the run stopped with no repair.
 
-Rule: docs/rules/sheet.md, part The sheet: "In the default sheet, `look_at_tests` has a `reset_tries`"
+Rule: docs/rules/sheet.md, part The sheet: "In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line"
 
 ## D2. Config check of the version script
 
@@ -375,7 +375,7 @@ Set by: the person, 28 November 2026
 - The cause: a yes sent the run to `take_master` with a count that the first merge used.
 - So a new master after a yes stopped two runs of this project: PR 69 and PR 74. The code and the checks were good.
 
-Rule: docs/rules/safety.md, part Builds and merges: "A yes at `approval` gives `take_master` and `fix_merge`"
+Rule: docs/rules/safety.md, part Builds and merges: "Each answer at `approval` gives `take_master` and `fix_merge`"
 
 ## D46. work_was_done before take_master
 
@@ -903,7 +903,21 @@ Set by: the person, 11 December 2026
 
 Rule: graph.example.yaml, the step test_before
 
-## D102. The folders of `tests/` follow the code
+## D102. New tries after each answer, and a dead run with no lock
+
+Set by: the person, 11 December 2026
+
+- The cause: the tries of a step added up in the cycles of a no. A new cycle stopped for tries that it did not use.
+- The proof: 9 of 13 decisions `Start again:` of the inspector had this cause. Examples are `correct_words`, `plan` and `take_master`.
+- The change: each answer at a person step, yes or no, sets the tries of its `reset_tries` steps to 0. A skip does not.
+- The change: `look_at_tests` and `approval` name each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. The limit in one cycle stays.
+- The second cause: `repair` gave up when the run folder had no `lock`. 7 runs said Running for 14 days with no `lock`, no `alive` and no command.
+- The change: a run is dead if it says Running and has no `lock`. Its `alive` file and notebook must not change in 60 seconds. `repair` stops it as for a dead command. The events are `repaired` and `stopped` with why `kill`.
+- The 60 seconds are 12 beats of the heartbeat. A new command saves the notebook, then gets the lock. The new notebook time keeps that run safe.
+
+Rule: docs/rules/sheet.md, part The sheet: "After each answer, yes or no, the try count of each such step is 0."
+
+## D103. The folders of `tests/` follow the code
 
 Set by: the person, 11 December 2026
 

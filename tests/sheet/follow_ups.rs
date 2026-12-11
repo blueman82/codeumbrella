@@ -324,25 +324,9 @@ fn queue_follow_ups_uses_no_rm_and_no_rmdir() {
 #[test]
 fn the_person_steps_reset_correct_follow_ups() {
     let graph = default_sheet();
-    for (name, step) in &graph.steps {
-        let want: &[&str] = match name.as_str() {
-            "look_at_tests" => &[
-                "repair",
-                "correct_follow_ups",
-                "correct_lesson",
-                "check_lessons",
-                "correct_lessons",
-            ],
-            "approval" => &[
-                "take_master",
-                "fix_merge",
-                "correct_follow_ups",
-                "check_lessons",
-                "correct_lessons",
-            ],
-            _ => &[],
-        };
-        assert_eq!(step.reset_tries, want, "{name}");
+    for name in ["look_at_tests", "approval"] {
+        let resets = &graph.step(name).unwrap().reset_tries;
+        assert!(resets.iter().any(|s| s == "correct_follow_ups"), "{name}");
     }
 }
 

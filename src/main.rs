@@ -36,6 +36,8 @@ const NOTE_CHARS: usize = 300;
 
 /// The interval of the heartbeat of `run`, `answer` and `resume`.
 const BEAT: Duration = Duration::from_secs(5);
+/// A run with no lock and no file newer than this is dead. The heartbeat writes each `BEAT`.
+const STALE: Duration = Duration::from_secs(60);
 
 /// The file at the top of a temp folder of a worker. It holds the run id.
 const MARK: &str = "codeumbrella-run";
@@ -676,29 +678,21 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
 /// The time of the last change of a file, as RFC 3339 in UTC. A file that
 /// is not there gives null. Each other error prints one line and gives null.
 fn changed_at(path: &Path) -> Value {
-    let time = match fs::metadata(path).and_then(|m| m.modified()) {
-        Ok(time) => time,
+    let shown = path.display();
+    let text = match fs::metadata(path).and_then(|m| m.modified()) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Value::Null,
-        Err(e) => {
-            print_line(
-                &mut io::stderr(),
-                &format!("cannot read the change time of {}: {e}", path.display()),
-            )
-            .ok();
-            return Value::Null;
-        }
+        Err(e) => Err(format!("cannot read the change time of {shown}: {e}")),
+        Ok(time) => OffsetDateTime::from(time)
+            .format(&Rfc3339)
+            .map_err(|e| format!("cannot format the change time of {shown}: {e}")),
     };
-    match OffsetDateTime::from(time).format(&Rfc3339) {
-        Ok(text) => Value::from(text),
-        Err(e) => {
-            print_line(
-                &mut io::stderr(),
-                &format!("cannot format the change time of {}: {e}", path.display()),
-            )
-            .ok();
+    text.map_or_else(
+        |line| {
+            print_line(&mut io::stderr(), &line).ok();
             Value::Null
-        }
-    }
+        },
+        Value::from,
+    )
 }
 
 /// Tells if a run with this status can lose its copies.
@@ -911,16 +905,21 @@ fn end_workers(dir: &Path) -> Result<()> {
 /// removes `lock` and writes Stopped. Gives `false` if it did nothing.
 fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     let lock = dir.join("lock");
+    let missing = !lock.exists();
     let first = fs::read_to_string(&lock).unwrap_or_default();
-    let Some(pid) = number(&first) else {
-        return Ok(false);
-    };
-    if owner(pid)? == Some(true) {
+    let pid = number(&first);
+    if pid.map_or(Ok(!missing), |p| owner(p).map(|o| o == Some(true)))? {
         return Ok(false);
     }
     let mut run = Run::open(dir.to_path_buf())?;
     // A different text means that a new command got the lock.
-    if fs::read_to_string(&lock).unwrap_or_default() != first {
+    if fs::read_to_string(&lock).unwrap_or_default() != first || missing && lock.exists() {
+        return Ok(false);
+    }
+    // A live command has a lock. With no lock, only a Running run with no fresh
+    // heartbeat and no fresh notebook is dead. A starting command saves the notebook before its lock.
+    let recent = [ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)));
+    if missing && (run.state.status != Status::Running || recent) {
         return Ok(false);
     }
     let last_alive = changed_at(&dir.join(ALIVE));
@@ -938,6 +937,14 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     }
     out.line("Repaired: the command of this run was dead.")?;
     Ok(true)
+}
+
+/// Tells if a file changed in the last `STALE` seconds. A time in the future counts.
+fn fresh(path: &Path) -> bool {
+    let age = fs::metadata(path)
+        .and_then(|m| m.modified())
+        .map(|t| t.elapsed());
+    age.is_ok_and(|a| a.map_or(true, |a| a < STALE))
 }
 
 /// Looks at the command with this number: `None` if it is dead, else if it is `codeumbrella`.

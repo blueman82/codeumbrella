@@ -226,8 +226,8 @@ fn after_a_no_a_point_not_done_goes_back_to_build_with_the_list() {
     begins(&after_yes(&run), &want);
     let builds = worker.got("build");
     assert_eq!(builds.last().map(String::as_str), Some(LIST));
-    // The first plan and the no. A bad check uses no try of the plan.
-    assert_eq!(run.state.tries.get("plan"), Some(&2));
+    // The yes at the tests question gave the plan new tries. The build ran no plan.
+    assert_eq!(run.state.tries.get("plan"), Some(&0));
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("approval"), "{}", run.state.note);
 }
