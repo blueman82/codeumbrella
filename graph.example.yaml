@@ -125,11 +125,12 @@ steps:
   # of the workers, on the commit before the work. A command step has no
   # sandbox and so has the network, but a worker step has not. A test that
   # fails only in the sandbox stops the run here, before `plan` uses time.
+  #
   # There is no `on_bad` and no `max_tries`: a bad result stops the run, and
-  # the note names the bad tests. The inspector never starts this step again
-  # (see `no_start`). It does not run the `Full check:` command. With no
-  # `Test command:` line, it runs nothing. After a stop, change the test
-  # command and start a new run. `resume` keeps the old task text.
+  # the note names the bad tests. The inspector does not start this step
+  # again (see `no_start`). It does not run the `Full check:` command. With
+  # no `Test command:` line, it runs nothing. After a stop, change the test
+  # command and start a new run. `resume` keeps the first task text.
   test_before:
     role: checker
     next: plan

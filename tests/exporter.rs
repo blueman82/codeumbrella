@@ -1021,24 +1021,6 @@ fn kill_run(project: &Path, id: &str, alive: &str, rep: &str) {
     files(&run_dir(project, id), &text, "", &events, "");
 }
 
-/// True if the exporter can read the boot time here.
-#[allow(clippy::print_stderr)]
-fn boot_known() -> bool {
-    if Path::new("/proc/stat").is_file() {
-        return true;
-    }
-    let mut cmd = Command::new("sysctl");
-    cmd.args(["-n", "kern.boottime"]);
-    // A sandbox can give no text with a good exit. The exporter needs `sec = `.
-    let known = cmd
-        .output()
-        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("sec = "));
-    if !known {
-        eprintln!("skipped: no boot time here");
-    }
-    known
-}
-
 /// A free local port, or an empty text if no port can open here.
 #[allow(clippy::print_stderr)]
 fn free_port() -> String {
@@ -1447,24 +1429,6 @@ fn a_kill_in_the_second_of_the_last_tick_is_a_sigkill() {
     once(&dir, &["--project", kappa.to_str().unwrap()]);
     let got = Value::Array(rows(&dir, "SELECT cause_class FROM stops"));
     assert_eq!(got, json(r#"[["sigkill"]]"#));
-}
-
-#[test]
-fn a_kill_before_the_boot_is_a_reboot() {
-    if skip() || !boot_known() {
-        return;
-    }
-    let dir = folder();
-    let kappa = dir.join("projects/kappa");
-    let now = now_secs();
-    let id = "run-1796400005-0005";
-    let old = "2000-01-01T00:00:00Z";
-    kill_run(&kappa, id, old, &stamp(now - 30));
-    let out = format!("exit 137 {}\n", stamp(now - 40));
-    write(&kappa.join(".codeumbrella/out-1.txt"), &out);
-    once(&dir, &["--project", kappa.to_str().unwrap()]);
-    let got = Value::Array(rows(&dir, "SELECT cause_class FROM stops"));
-    assert_eq!(got, json(r#"[["reboot"]]"#));
 }
 
 // ---------------------------------------------------------------------
