@@ -1,6 +1,8 @@
-//! Tests of the test files. Each test that starts the built command with
-//! `run` gives `--min-free-gb 0` before `run`. So a full disk gives no bad
-//! test result.
+//! Tests of the test files. Each list of words with `run` gives
+//! `--min-free-gb 0` before `run`. So a full disk gives no bad test
+//! result. These tests read the text of the test files.
+
+#![deny(clippy::let_underscore_must_use)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,14 +10,14 @@ use std::path::{Path, PathBuf};
 /// The words that turn the free space check off, with no white space.
 const OFF: &str = r#""--min-free-gb","0""#;
 
-/// A helper line that gives `OFF` to each start of the built command.
-const HELPER: &str = r#".args(["--min-free-gb","0"])"#;
-
-/// The start of the built command in a test file.
-const BUILT: &str = r#"env!("CARGO_BIN_EXE_codeumbrella")"#;
-
 /// The word `run` as a string in a list of words.
 const RUN: &str = r#""run""#;
+
+/// The mark for `RUN` in a sample text of this file.
+const MARK: &str = "@";
+
+/// The one test file that keeps its own limits. It tests the limit.
+const OWN: &str = "disk_space.rs";
 
 /// The test files of the task that start the built command with `run`.
 const STARTS_RUN: [&str; 18] = [
@@ -41,14 +43,6 @@ const STARTS_RUN: [&str; 18] = [
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-/// `true` for a file that keeps its own words. `disk_space.rs` tests the
-/// limit. `fuzz_repair.rs` starts a simulated command. This file holds
-/// the words of the check.
-fn skipped(name: &str) -> bool {
-    let own = ["disk_space.rs", "fuzz_repair.rs"];
-    own.contains(&name) || name == "free_space_option.rs"
 }
 
 /// Each `.rs` file under `dir`, also in its folders.
@@ -83,27 +77,104 @@ fn packed(path: &Path) -> String {
     }
 }
 
+/// The position of the `[` of the list around the position `at`. It gives
+/// `None` if `at` is not directly in a list.
+fn list_start(text: &str, at: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (i, c) in text[..at].char_indices().rev() {
+        match c {
+            ')' | ']' | '}' => depth += 1,
+            '(' | '[' | '{' if depth == 0 => return (c == '[').then_some(i),
+            '(' | '[' | '{' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Each list of words in `text` with the word `run` in it. A list goes
-/// from the last `[` before `run` to the end of `run`.
+/// from its `[` to the end of `run`. The text has no white space.
 fn run_lists(text: &str) -> Vec<String> {
     let mut lists = Vec::new();
     for (at, _) in text.match_indices(RUN) {
         let end = at + RUN.len();
-        let after = text[end..].chars().next();
-        if !matches!(after, Some(',' | ']')) {
+        let first = text[..at].ends_with(['[', ',']);
+        let last = text[end..].starts_with([',', ']']);
+        if !(first && last) {
             continue;
         }
-        let start = text[..at].rfind('[').unwrap_or(0);
-        lists.push(text[start..end].to_owned());
+        if let Some(start) = list_start(text, at) {
+            lists.push(text[start..end].to_owned());
+        }
     }
     lists
 }
 
-/// `true` if each start of the built command in `text` gets `OFF` from a
-/// helper line, as in `tests/size_check.rs`.
-fn helper_gives_off(text: &str) -> bool {
-    let starts = text.matches(BUILT).count();
-    starts > 0 && text.matches(HELPER).count() == starts
+/// The lists of `text` that give `run` with no `OFF` before it.
+fn bad_lists(text: &str) -> Vec<String> {
+    let mut lists = run_lists(text);
+    lists.retain(|list| !list.contains(OFF));
+    lists
+}
+
+/// A sample text with no white space. Each `MARK` becomes the word `run`.
+fn sample(text: &str) -> String {
+    let text = text.replace(MARK, RUN);
+    text.split_whitespace().collect()
+}
+
+#[test]
+fn the_check_finds_run_next_with_the_limit_on() {
+    let text = sample(r#"let out = cu(&dir, &[@, "--next"]);"#);
+    assert_eq!(bad_lists(&text), [r#"["run""#], "{text}");
+}
+
+#[test]
+fn the_check_finds_a_constant_with_the_limit_on() {
+    let text = sample(r#"const RUN: [&str; 2] = [@, "a task"];"#);
+    assert_eq!(bad_lists(&text), [r#"["run""#], "{text}");
+    let next = sample(r#"const NEXT: [&str; 2] = [@, "--next"];"#);
+    assert_eq!(bad_lists(&next), [r#"["run""#], "{next}");
+}
+
+#[test]
+fn the_check_accepts_a_constant_with_the_limit_off() {
+    let line = r#"const NEXT: [&str; 4] = ["--min-free-gb", "0", @, "--next"];"#;
+    let text = sample(line);
+    assert_eq!(bad_lists(&text), Vec::<String>::new(), "{text}");
+    let tool = r#"spawn(&dir, &["--min-free-gb", "0", "--tool", "codex", @]);"#;
+    let text = sample(tool);
+    assert_eq!(bad_lists(&text), Vec::<String>::new(), "{text}");
+}
+
+#[test]
+fn one_helper_line_does_not_hide_a_second_start() {
+    let helper = r#"command.args(["--min-free-gb", "0"]).args(args);"#;
+    let start = r#"let out = cu(&dir, &["--tool", "codex", @, "a task"]);"#;
+    let text = sample(&format!("{helper}\n{start}"));
+    let wanted = [r#"["--tool","codex","run""#];
+    assert_eq!(bad_lists(&text), wanted, "{text}");
+}
+
+#[test]
+fn the_check_finds_a_limit_that_is_not_0() {
+    let text = sample(r#"let args = ["--min-free-gb", "4", @, "a task"];"#);
+    let wanted = [r#"["--min-free-gb","4","run""#];
+    assert_eq!(bad_lists(&text), wanted, "{text}");
+}
+
+#[test]
+fn the_check_finds_the_words_after_run() {
+    let text = sample(r#"let args = [@, "--min-free-gb", "0"];"#);
+    assert_eq!(bad_lists(&text), [r#"["run""#], "{text}");
+}
+
+#[test]
+fn the_check_reads_no_word_that_is_not_in_a_list() {
+    let first = sample(r#"assert_eq!(args[0], @, "{args:?}");"#);
+    assert_eq!(bad_lists(&first), Vec::<String>::new(), "{first}");
+    let second = sample(r#"if item["name"] == @ { names.push(1); }"#);
+    assert_eq!(bad_lists(&second), Vec::<String>::new(), "{second}");
 }
 
 #[test]
@@ -111,21 +182,14 @@ fn each_test_that_starts_run_gives_min_free_gb_0_first() {
     let mut bad = Vec::new();
     for path in rust_files(&root().join("tests")) {
         let name = path.file_name().unwrap().to_string_lossy();
-        if skipped(&name) {
+        if name == OWN {
             continue;
         }
-        let text = packed(&path);
-        if helper_gives_off(&text) {
-            continue;
-        }
-        for list in run_lists(&text) {
-            if !list.contains(OFF) {
-                bad.push(format!("{}: {list}", path.display()));
-            }
+        for list in bad_lists(&packed(&path)) {
+            bad.push(format!("{}: {list}", path.display()));
         }
     }
-    let text = bad.join("\n");
-    assert!(text.is_empty(), "no --min-free-gb 0:\n{text}");
+    assert_eq!(bad, Vec::<String>::new(), "no --min-free-gb 0");
 }
 
 #[test]
@@ -135,9 +199,8 @@ fn each_file_of_the_task_starts_run_with_min_free_gb_0() {
         let text = packed(&dir.join(name));
         let lists = run_lists(&text);
         assert!(!lists.is_empty(), "{name}: no list with run");
-        let helper = helper_gives_off(&text);
-        let all_off = lists.iter().all(|l| l.contains(OFF));
-        assert!(helper || all_off, "{name}: {lists:?}");
+        let bad = bad_lists(&text);
+        assert_eq!(bad, Vec::<String>::new(), "{name}");
     }
 }
 
@@ -145,12 +208,13 @@ fn each_file_of_the_task_starts_run_with_min_free_gb_0() {
 fn the_tests_of_the_free_space_check_keep_their_own_limits() {
     let text = packed(&root().join("tests/disk_space.rs"));
     let kept = [
-        r#"["--min-free-gb","4","run","atask"]"#,
-        r#"["--min-free-gb","2","run","atask"]"#,
-        r#"&free(3_000_000),&["run","atask"]"#,
-        r#"&free(3_000_000),&["run","--next"]"#,
+        r#"["--min-free-gb","4",@,"atask"]"#,
+        r#"["--min-free-gb","2",@,"atask"]"#,
+        r#"&free(3_000_000),&[@,"atask"]"#,
+        r#"&free(3_000_000),&[@,"--next"]"#,
     ];
     for words in kept {
-        assert!(text.contains(words), "disk_space.rs: no {words}");
+        let words = words.replace(MARK, RUN);
+        assert!(text.contains(&words), "disk_space.rs: no {words}");
     }
 }
