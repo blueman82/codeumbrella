@@ -169,7 +169,7 @@ steps:
           fi
           t=$(mktemp -d "${TMPDIR:-/tmp}/recall.XXXXXX") || exit 1
           trap 'rm -rf "$t"' EXIT
-          for f in body notes refs opened texts; do : > "$t/$f" || exit 1; done
+          for f in body notes refs opened; do : > "$t/$f" || exit 1; done
           add() { printf "$@" >> "$t/body" || exit 1; }
           full() { [ "$(wc -c < "$t/body")" -gt 200000 ] && stop=1; }
           # The words of a call go to muninn as words. No text runs as a command.
