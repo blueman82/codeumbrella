@@ -934,3 +934,17 @@ Set by: the person, 11 December 2026
 - The line is at the top of each test file. The `[lints]` table of `Cargo.toml` also checks `src/`.
 
 Rule: AGENTS.md, the row `tests/` of the part "Structure"
+
+## D104. The folders of `tests/` follow the code
+
+Set by: the person, 11 December 2026
+
+- The cause: `tests/` had 82 flat files. Most names came from tasks of before, for example `small_repairs.rs` and `new_roles.rs`. A reader could not find the tests of one part of the code.
+- The words of the person: "tests/ folder should match prod code structure, it should be a written rule in AGENTS.md and there should be a specific structure for tests".
+- The person chose one folder for each area of the code, from three layouts.
+- The source: the Rust book, part 11.3. Each file at the top of `tests/` is one crate. Cargo makes no test target of a file in a folder. Thus `tests/<area>/main.rs` is the one target of a folder, and it names each file with `mod`.
+- The risk: a file in a folder with no line `mod` in `main.rs` builds into nothing, with no warning. `tests/project_rules/test_layout.rs` refuses such a file.
+- The move kept each test. The count of good tests was the same before and after the move.
+- Two runs that each add a test to one area can each change its `main.rs`. The lines `mod` are in the sequence of the alphabet, so most such changes are on different lines.
+
+Rule: AGENTS.md, the row `Test layout` of `## Rust rules`.

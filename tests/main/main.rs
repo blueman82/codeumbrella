@@ -1,0 +1,20 @@
+//! The tests of the area `main`. Each file of this folder is one module.
+
+#![deny(clippy::let_underscore_must_use)]
+
+mod cause_control;
+#[allow(dead_code)]
+#[path = "../common/mod.rs"]
+mod common;
+mod disk_space;
+mod init_update;
+mod kill_repair;
+mod note_control;
+mod queue;
+mod queue_rules;
+mod registry;
+mod requeue;
+mod run_id;
+mod run_tool;
+mod same_time;
+mod stop;

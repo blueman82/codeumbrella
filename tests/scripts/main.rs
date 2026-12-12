@@ -1,0 +1,13 @@
+//! The tests of the area `scripts`. Each file of this folder is one module.
+
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+#[path = "../common/mod.rs"]
+mod common;
+mod exporter;
+mod exporter_boot;
+mod exporter_copy;
+mod exporter_repairs;
+mod exporter_two;
+mod fuzz_repair;
