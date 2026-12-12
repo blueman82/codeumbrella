@@ -3,14 +3,15 @@
 //! in the run branch. A file above its limit gives a bad result only if
 //! the run changed it.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The line limit of `AGENTS.md`.
 const AGENTS_LINES: usize = 230;
@@ -63,13 +64,10 @@ fn default_graph() -> Graph {
 
 /// A new empty project folder with a space in its name. It gives the
 /// full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-size {}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
+fn folder() -> common::TempDir {
+    let dir = common::temp_folder("size folder");
     fs::create_dir_all(dir.join("files")).unwrap();
-    fs::canonicalize(&dir).unwrap()
+    dir
 }
 
 /// Puts a file into the folder `files` of a project.
@@ -108,14 +106,10 @@ fn has(text: &str, line: &str) {
     assert!(found, "no line {line:?} in:\n{text}");
 }
 
-/// Starts the built command. The words `--min-free-gb 0` come first, so a
-/// full disk gives no bad result.
+/// Starts the built command.
 fn cu(dir: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
-    command
-        .args(["--min-free-gb", "0"])
-        .args(args)
-        .current_dir(dir);
+    command.args(args).current_dir(dir);
     command.output().expect("start codeumbrella")
 }
 
@@ -195,7 +189,17 @@ steps:
 "#
     );
     fs::write(dir.join("sheet.yaml"), sheet).unwrap();
-    let out = cu(dir, &["--sheet", "sheet.yaml", "run", "a task"]);
+    let out = cu(
+        dir,
+        &[
+            "--min-free-gb",
+            "0",
+            "--sheet",
+            "sheet.yaml",
+            "run",
+            "a task",
+        ],
+    );
     assert!(out.status.success(), "{}", all(&out));
     let found = log_line(dir, "size_check");
     let ok = found["ok"].as_bool().unwrap();

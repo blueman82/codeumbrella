@@ -1,11 +1,14 @@
 //! Tests of the host `api.anthropic.com` for a Claude role. They start the
 //! real command with a simulated `claude`. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 fn root() -> PathBuf {
@@ -35,8 +38,6 @@ env > "$c/env.txt"
 for a in "$@"; do echo "$a"; done > "$c/args.txt"
 p=""; for a in "$@"; do [ "$p" = "--settings" ] && printf '%s' "$a" > "$c/settings.json"; p="$a"; done
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// Runs git in `dir` with no settings of the person.
 fn git(dir: &Path, args: &[&str]) {
@@ -69,14 +70,10 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
 
 /// A new project with the factory files and the simulated `claude`.
 /// It gives back the full path that the computer gives.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-live-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("live");
     fs::create_dir_all(dir.join("bin")).unwrap();
     fs::create_dir_all(dir.join("home")).unwrap();
-    let dir = fs::canonicalize(&dir).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
     git(&dir, &["init", "--quiet"]);
     git(&dir, &["add", "-A"]);
@@ -193,7 +190,6 @@ fn a_worker_gets_the_settings_text_of_its_role_with_no_change() {
         let got = fs::read_to_string(call_of(&dir, step).join("settings.json"));
         assert_eq!(got.unwrap(), expected(&dir, role, &run_id), "{step}");
     }
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -244,7 +240,6 @@ fn a_role_with_the_host_keeps_its_walls() {
     at("--strict-mcp-config");
     let worker_env = fs::read_to_string(attack.join("env.txt")).unwrap();
     assert!(!worker_env.contains("a-secret"), "a GitHub token");
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -256,7 +251,6 @@ fn a_settings_text_that_is_not_json_goes_to_claude() {
     assert!(all.contains("Status:   Waiting"), "{all}");
     let got = fs::read_to_string(call_of(&dir, "attack_plan").join("settings.json"));
     assert_eq!(got.unwrap(), "not json {");
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -289,6 +283,5 @@ fn a_role_with_a_different_host_does_not_start() {
         let error = format!("{file} lets a worker connect to {value}. {FIX}");
         assert!(all.contains(&error), "{bad}: {all}");
         assert!(calls(&dir).is_empty(), "{bad}: a worker started");
-        let _ = fs::remove_dir_all(&dir);
     }
 }

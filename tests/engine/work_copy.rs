@@ -1,15 +1,16 @@
 //! Tests of the work copy: each worker starts in `<run folder>/work`, and the
 //! project folder stays as it was. They use a simulated `claude` and `codex`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::engine::Run;
 use codeumbrella::graph::{Graph, Kind};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
+use std::{env, fs};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -24,12 +25,8 @@ fn sheet() -> Graph {
 }
 
 /// A new empty folder, with its full real path.
-fn scratch() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("cu-work-{}-{n}", process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir.canonicalize().unwrap()
+fn scratch() -> common::TempDir {
+    common::temp_folder("work")
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -46,7 +43,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 /// A git project with the factory files and one commit, in a folder with the
 /// given name. The simulated tools are in a different folder, outside the project.
-fn project_named(name: &str) -> (PathBuf, PathBuf) {
+fn project_named(name: &str) -> (PathBuf, PathBuf, common::TempDir) {
     let top = scratch();
     let tools = top.join("tools");
     let dir = top.join(name);
@@ -57,10 +54,10 @@ fn project_named(name: &str) -> (PathBuf, PathBuf) {
     assert!(cu(&dir, &tools, &["init"]).status.success());
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "--quiet", "-m", "first"]);
-    (dir, tools)
+    (dir, tools, top)
 }
 
-fn project() -> (PathBuf, PathBuf) {
+fn project() -> (PathBuf, PathBuf, common::TempDir) {
     project_named("project")
 }
 
@@ -126,7 +123,8 @@ echo '{{"ok":true,"summary":"done"}}' > "$2""#
 
 #[test]
 fn a_new_run_has_an_empty_work_folder_next_to_the_papers() {
-    let dir = scratch().join("run-1");
+    let top = scratch();
+    let dir = top.join("run-1");
     let _run = Run::start(dir.clone(), "a task", &sheet()).unwrap();
     assert!(dir.join("papers").is_dir());
     assert!(dir.join("work").is_dir());
@@ -135,7 +133,7 @@ fn a_new_run_has_an_empty_work_folder_next_to_the_papers() {
 
 #[test]
 fn a_claude_worker_starts_in_the_work_folder_and_the_project_stays_as_it_was() {
-    let (dir, tools) = project();
+    let (dir, tools, _dir) = project();
     tool(&tools, "claude", &claude(&tools));
     let branch = git(&dir, &["branch", "--show-current"]);
     let head = git(&dir, &["rev-parse", "HEAD"]);
@@ -158,7 +156,7 @@ fn a_claude_worker_starts_in_the_work_folder_and_the_project_stays_as_it_was() {
 
 #[test]
 fn a_claude_worker_gets_full_paths_for_the_papers_and_the_project() {
-    let (dir, tools) = project();
+    let (dir, tools, _dir) = project();
     tool(&tools, "claude", &claude(&tools));
     let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
@@ -180,7 +178,7 @@ fn a_claude_worker_gets_full_paths_for_the_papers_and_the_project() {
 
 #[test]
 fn a_codex_worker_starts_in_the_work_folder_with_the_full_project_path_in_its_settings() {
-    let (dir, tools) = project();
+    let (dir, tools, _dir) = project();
     tool(&tools, "codex", &codex(&tools));
     let run = cu(
         &dir,
@@ -212,7 +210,7 @@ fn a_codex_worker_starts_in_the_work_folder_with_the_full_project_path_in_its_se
 #[test]
 fn a_codex_worker_does_not_start_in_a_project_path_with_a_bad_character() {
     for bad in ["a\"b", "a\\b", "a{b", "a}b", "a\nb"] {
-        let (dir, tools) = project_named(bad);
+        let (dir, tools, _dir) = project_named(bad);
         tool(
             &tools,
             "codex",

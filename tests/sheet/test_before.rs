@@ -2,13 +2,16 @@
 //! sandbox of the workers, before `plan`. The worker is simulated. No
 //! Claude, no Codex, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
+use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
 
 const TASK: &str = "Fix it.\nTest command: pytest tests/";
 
@@ -21,11 +24,8 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let n = NEXT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("codeumbrella-test-before-{}-{n}", process::id());
-    env::temp_dir().join(name)
+fn folder() -> common::TempDir {
+    common::temp_folder("test-before")
 }
 
 /// The default sheet, with a command that does nothing in each command step.
@@ -90,10 +90,12 @@ impl Worker for Script {
     }
 }
 
-fn start(graph: &Graph) -> Run {
-    let run = Run::start(folder(), TASK, graph).unwrap();
+/// A new run, and the guard of its project folder.
+fn start(graph: &Graph) -> (Run, common::TempDir) {
+    let dir = folder();
+    let run = Run::start(dir.to_path_buf(), TASK, graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
-    run
+    (run, dir)
 }
 
 #[test]
@@ -137,7 +139,7 @@ fn the_test_step_uses_a_role_with_the_sandbox_on() {
 fn a_bad_test_before_stops_the_run_before_the_plan_with_the_cause_in_the_note() {
     let (graph, roles) = sheet();
     let worker = Script::new(true);
-    let mut run = start(&graph);
+    let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(worker.calls(), ["test_before"]);
@@ -164,7 +166,7 @@ fn the_inspector_never_starts_a_bad_test_before_again() {
 fn a_bad_test_before_gives_one_record_line_with_the_wall_no_start() {
     let (graph, roles) = sheet();
     let worker = Script::new(true);
-    let mut run = start(&graph);
+    let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("test_before"));
@@ -183,7 +185,7 @@ fn the_same_summary_gives_the_same_stop_in_each_run() {
     let mut seen = Vec::new();
     for _ in 0..2 {
         let worker = Script::new(true);
-        let mut run = start(&graph);
+        let (mut run, _dir) = start(&graph);
         run.go(&graph, &roles, &worker).unwrap();
         let note = run.state.note.clone();
         let stopped = run.state.status == Status::Stopped;
@@ -197,7 +199,7 @@ fn the_same_summary_gives_the_same_stop_in_each_run() {
 fn a_good_test_before_goes_on_to_the_plan_and_gets_the_task_with_the_test_command() {
     let (graph, roles) = sheet();
     let worker = Script::new(false);
-    let mut run = start(&graph);
+    let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
@@ -210,7 +212,7 @@ fn a_good_test_before_goes_on_to_the_plan_and_gets_the_task_with_the_test_comman
 fn a_bad_test_before_uses_no_try_of_the_plan() {
     let (graph, roles) = sheet();
     let worker = Script::new(true);
-    let mut run = start(&graph);
+    let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
     assert!(!log.contains("\"step\":\"plan\""), "{log}");

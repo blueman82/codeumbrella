@@ -2,6 +2,8 @@
 //!
 //! No test reads a document. The tests are for code only.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 

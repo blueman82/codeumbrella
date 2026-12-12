@@ -1,12 +1,15 @@
 //! Tests of the lines `model` and `effort` of the sheet line
 //! `inspector`. They use a simulated worker. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::{Result, anyhow};
 use codeumbrella::engine::{Job, Numbers, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Tool};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 /// What one job of the worker got: the step, the tool, the model and
@@ -74,16 +77,9 @@ fn roles() -> PathBuf {
     root().join("roles")
 }
 
-static COUNT: AtomicU32 = AtomicU32::new(0);
-
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-inspector-model-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("inspector-model")
 }
 
 /// What a job of the step `step` gets, with no tool.
@@ -111,19 +107,20 @@ fn error(text: &str) -> Option<String> {
 }
 
 /// Does a run of the sheet `text` with the simulated worker.
-fn go(text: &str) -> (Run, Sim) {
+fn go(text: &str) -> (Run, Sim, common::TempDir) {
     let graph: Graph = yaml_serde::from_str(text).unwrap();
     graph.check(&roles()).unwrap();
     let sim = Sim::default();
-    let mut run = Run::start(folder().join(ID), "A task.", &graph).unwrap();
+    let top = folder();
+    let mut run = Run::start(top.join(ID), "A task.", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), &sim).unwrap();
-    (run, sim)
+    (run, sim, top)
 }
 
 #[test]
 fn the_inspect_job_gets_the_model_and_the_effort_of_the_line() {
-    let (run, sim) = go(&sheet("model: sonnet, effort: medium, "));
+    let (run, sim, _dir) = go(&sheet("model: sonnet, effort: medium, "));
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     let want = job("inspect", Some("sonnet"), Some("medium"));
     assert_eq!(sim.of("inspect"), [want]);
@@ -133,17 +130,17 @@ fn the_inspect_job_gets_the_model_and_the_effort_of_the_line() {
 
 #[test]
 fn each_line_goes_to_the_inspect_job_alone() {
-    let (_, sim) = go(&sheet("model: haiku, "));
+    let (_, sim, _dir) = go(&sheet("model: haiku, "));
     let want = job("inspect", Some("haiku"), None);
     assert_eq!(sim.of("inspect"), [want]);
-    let (_, sim) = go(&sheet("effort: low, "));
+    let (_, sim, _dir) = go(&sheet("effort: low, "));
     let want = job("inspect", None, Some("low"));
     assert_eq!(sim.of("inspect"), [want]);
 }
 
 #[test]
 fn with_no_such_lines_the_inspect_job_has_no_model_and_no_effort() {
-    let (run, sim) = go(&sheet(""));
+    let (run, sim, _dir) = go(&sheet(""));
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(sim.of("inspect"), [job("inspect", None, None)]);
 }

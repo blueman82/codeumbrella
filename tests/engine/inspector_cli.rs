@@ -1,29 +1,25 @@
 //! Tests of the inspector with the real command. They use a simulated
 //! `claude` and run folders that a test writes. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
 /// A new empty folder. The path is the full one, as the computer gives it.
-fn folder(name: &str) -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-insp-{name}-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder(name: &str) -> common::TempDir {
+    common::temp_folder(&format!("insp-{name}"))
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -130,7 +126,7 @@ steps:
 ";
 
 /// A new project with the factory files, the sheet and the simulated tool.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder("cli");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());

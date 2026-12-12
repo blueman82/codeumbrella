@@ -4,15 +4,16 @@
 //! The last three tests use `ps` and `pkill`. A sandbox of a worker blocks them.
 //! There, each of these tests prints one line and ends good.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 fn git(dir: &Path, args: &[&str]) {
     let mut command = Command::new("git");
@@ -26,13 +27,9 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// A new project with the factory files and a folder for simulated tools.
 /// The path is the full one: on a Mac, `/private/var/...` and not `/var/...`.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-stop-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("stop");
     fs::create_dir_all(dir.join("bin")).unwrap();
-    let dir = fs::canonicalize(&dir).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
     git(&dir, &["init", "--quiet"]);
     git(&dir, &["add", "-A"]);
@@ -107,7 +104,7 @@ steps:
     type: person
 ";
 
-fn setup() -> PathBuf {
+fn setup() -> common::TempDir {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     let sheet = dir.join(".codeumbrella/graph.yaml");
@@ -245,13 +242,13 @@ struct Cleanup {
 impl Drop for Cleanup {
     fn drop(&mut self) {
         for child in &mut self.children {
-            let _ = child.kill();
-            let _ = child.wait();
+            child.kill().ok();
+            child.wait().ok();
         }
         for pid in &self.pids {
             let mut kill = Command::new("kill");
             kill.args(["-9", &pid.to_string()]).stderr(Stdio::null());
-            let _ = kill.status();
+            kill.status().ok();
         }
     }
 }

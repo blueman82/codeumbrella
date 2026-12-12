@@ -4,6 +4,10 @@
 //! documents. They use a simulated checker and a simulated worker. No
 //! Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -12,7 +16,6 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 /// The new command step.
@@ -28,8 +31,6 @@ const BEFORE: [&str; 4] = [
     "attack_plan_3",
     "correct_plan_3",
 ];
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A simulated checker. It writes its words into `calls.txt` of its
 /// folder. Its result comes from the words of the file.
@@ -76,13 +77,8 @@ fn default_graph() -> Graph {
 }
 
 /// A new empty folder with no space in its name. It gives the full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-planwords-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("planwords")
 }
 
 /// Writes a shell script that the computer can start.
@@ -316,7 +312,7 @@ fn line_end_name(papers: &Path) {
 /// A run of the quiet default sheet that waits or stopped.
 struct Done {
     run: Run,
-    dir: PathBuf,
+    dir: common::TempDir,
     worker: Sim,
 }
 
@@ -357,7 +353,7 @@ impl Done {
 
 /// Runs the quiet default sheet in `dir` with the `ste` words `words`,
 /// until the run waits or stops.
-fn run_in(dir: PathBuf, words: &[String], worker: Sim) -> Done {
+fn run_in(dir: common::TempDir, words: &[String], worker: Sim) -> Done {
     let graph = sheet(&dir, words);
     let place = dir.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(place, "a task", &graph).unwrap();
@@ -629,7 +625,7 @@ fn the_words_of_the_setting_get_to_no_shell() {
     let calls = done.checked();
     let one = "[x y; touch hacked $(touch hacked2)]";
     assert!(calls.contains(one), "{calls}");
-    for top in [root(), done.dir.clone()] {
+    for top in [root(), done.dir.to_path_buf()] {
         for name in ["hacked", "hacked2"] {
             let path = top.join(name);
             assert!(!path.exists(), "a shell ran: {}", path.display());
@@ -731,7 +727,7 @@ fn base_log() -> Vec<String> {
 
 /// A project with a run folder. The planner changed only `tests/a.rs`
 /// after the yes, and `log` is the log of the run.
-fn changed_test(log: &[String]) -> PathBuf {
+fn changed_test(log: &[String]) -> common::TempDir {
     let dir = folder();
     let r = dir.join(".codeumbrella/runs/run-1");
     for top in ["said-yes", "papers"] {

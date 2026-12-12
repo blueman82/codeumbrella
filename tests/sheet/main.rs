@@ -1,11 +1,16 @@
 //! The tests of the area `sheet`. Each file of this folder is one module.
 
+#![deny(clippy::let_underscore_must_use)]
+
 mod approval_goes_to_planner;
 mod attack_reads_pr;
 mod attacker;
 mod bad_repair;
 mod check_no;
 mod clean_up;
+#[allow(dead_code)]
+#[path = "../common/mod.rs"]
+mod common;
 mod copy_repairs;
 mod copy_tests;
 mod find_each_point;

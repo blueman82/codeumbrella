@@ -2,14 +2,15 @@
 //! the commands of the default sheet with a simulated `gh`. No worker and
 //! no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::graph::{Graph, Kind};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The run of the step tests.
 const ID: &str = "run-1795000000-0005";
@@ -66,13 +67,8 @@ fn default_sheet() -> Graph {
 }
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-keep-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("keep")
 }
 
 /// Writes a simulated tool into the folder `bin` of `dir`.
@@ -86,7 +82,7 @@ fn tool(dir: &Path, name: &str, script: &str) {
 }
 
 /// A folder with the run folder, the paper folder and a simulated `gh`.
-fn place() -> PathBuf {
+fn place() -> common::TempDir {
     let dir = folder();
     let paper = dir.join(PAPER);
     fs::create_dir_all(paper.parent().unwrap()).unwrap();
@@ -215,7 +211,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A git project with one commit and the run folder of `ID`.
-fn repo() -> PathBuf {
+fn repo() -> common::TempDir {
     let dir = place();
     put(&dir, "keep.txt", "x");
     git(&dir, &["init", "--quiet"]);
@@ -458,7 +454,7 @@ fn snapshot(dir: &Path) -> Vec<(PathBuf, String)> {
 
 /// A folder with a project file and a file of before. The file
 /// `outside.md` is not a part of the paper.
-fn place_with_outside_file() -> PathBuf {
+fn place_with_outside_file() -> common::TempDir {
     let dir = place();
     let today = file("run-1795000000-0001", &[FIRST_ENTRY]);
     put(&dir, BEFORE, &today);

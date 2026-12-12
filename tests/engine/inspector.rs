@@ -3,6 +3,10 @@
 //! of the default sheet and the settings files. They use a simulated
 //! worker. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::{Result, anyhow};
 use codeumbrella::engine::{Job, Numbers, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -11,7 +15,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 /// What the simulated worker gives in one try.
@@ -159,8 +162,6 @@ fn list(value: &Value) -> Vec<&str> {
     items.iter().map(|v| v.as_str().expect("text")).collect()
 }
 
-static COUNT: AtomicU32 = AtomicU32::new(0);
-
 /// The id of each test run.
 const ID: &str = "run-1796000000-0001";
 
@@ -171,13 +172,8 @@ const TASK: &str = "Add a flag to the tool.\nA second line.";
 const SEED: &str = "fuzz/seeds/fuzz_sheet/graph.example.yaml";
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-inspector-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("inspector")
 }
 
 /// The `inspector` line of the test sheets.
@@ -274,8 +270,10 @@ fn start_in(dir: PathBuf, text: &str, task: &str, sim: &Sim) -> (Graph, Run) {
     (graph, run)
 }
 
-fn start(text: &str, sim: &Sim) -> (Graph, Run) {
-    start_in(folder().join(ID), text, TASK, sim)
+fn start(text: &str, sim: &Sim) -> (Graph, Run, common::TempDir) {
+    let dir = folder();
+    let (graph, run) = start_in(dir.join(ID), text, TASK, sim);
+    (graph, run, dir)
 }
 
 /// The lines of the record of the run. A run with no record has none.
@@ -316,7 +314,7 @@ fn a_start_again_does_the_stopped_step_again() {
     let worker = Sim::default();
     worker.set("w", &[broke(), good()]);
     worker.set("inspect", &[says(AGAIN)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     assert_eq!(worker.calls(), ["w", "inspect", "w"]);
     assert_eq!(run.state.starts, 1);
@@ -339,7 +337,7 @@ fn the_inspector_writes_no_line_in_the_log() {
     let worker = Sim::default();
     worker.set("w", &[broke(), good()]);
     worker.set("inspect", &[says(AGAIN)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
     let parse = |l: &str| serde_json::from_str::<Value>(l).unwrap();
@@ -354,7 +352,7 @@ fn the_inspector_gets_the_stop_note_while_the_run_says_running() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[says(PERSON)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     let seen = worker.seen();
     assert_eq!(seen.len(), 1, "{seen:?}");
@@ -372,7 +370,7 @@ fn a_bad_result_with_no_on_bad_keeps_running_for_the_inspector() {
     let worker = Sim::default();
     worker.set("w", &[bad()]);
     worker.set("inspect", &[says(PERSON)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     assert_eq!(worker.calls(), ["w", "inspect"]);
     let seen = worker.seen();
@@ -386,7 +384,7 @@ fn a_step_at_its_max_tries_keeps_running_for_the_inspector() {
     let worker = Sim::default();
     worker.set("w", &[bad()]);
     worker.set("inspect", &[says(PERSON)]);
-    let (_, run) = start(&with_line(TWICE), &worker);
+    let (_, run, _dir) = start(&with_line(TWICE), &worker);
     stays_stopped(&run, "w");
     assert_eq!(worker.calls(), ["w", "w", "inspect"]);
     let seen = worker.seen();
@@ -400,7 +398,7 @@ fn a_result_for_the_person_keeps_the_run_stopped() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[says(PERSON)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     assert_eq!(worker.calls(), ["w", "inspect"]);
     assert_eq!(run.state.inspector, PERSON_LINE);
@@ -420,7 +418,7 @@ fn a_result_new_task_keeps_the_run_stopped() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[says(NEW_TASK)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("w"));
     assert_eq!(worker.calls(), ["w", "inspect"]);
@@ -442,7 +440,7 @@ fn a_result_that_the_supervisor_does_not_know_goes_to_the_person() {
         let worker = Sim::default();
         worker.set("w", &[broke()]);
         worker.set("inspect", &[one]);
-        let (_, run) = start(&with_line(ONE), &worker);
+        let (_, run, _dir) = start(&with_line(ONE), &worker);
         stays_stopped(&run, "w");
         assert_eq!(worker.calls(), ["w", "inspect"]);
         assert_eq!(run.state.starts, 0);
@@ -456,7 +454,7 @@ fn empty_lines_before_the_result_do_not_count() {
     let worker = Sim::default();
     worker.set("w", &[broke(), good()]);
     worker.set("inspect", &[says("\n  Start again: a new try.")]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     assert_eq!(record(&run)[0]["line"], "Start again: a new try.");
     // A summary with no `Cause:` line and no `Proof:` line.
@@ -469,7 +467,7 @@ fn an_inspector_that_breaks_gives_the_stop_to_the_person() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[broke()]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     assert_eq!(worker.calls(), ["w", "inspect"]);
     let line = &run.state.inspector;
@@ -485,7 +483,7 @@ fn a_start_again_gives_the_step_new_tries() {
     let worker = Sim::default();
     worker.set("w", &[bad(), bad(), good()]);
     worker.set("inspect", &[says(AGAIN)]);
-    let (_, run) = start(&with_line(TWICE), &worker);
+    let (_, run, _dir) = start(&with_line(TWICE), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     assert_eq!(worker.calls(), ["w", "w", "inspect", "w"]);
     assert_eq!(run.state.tries.get("w"), Some(&1));
@@ -503,7 +501,7 @@ fn the_inspector_starts_a_run_3_times_at_the_maximum() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[says(AGAIN)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     assert_eq!(worker.count("w"), 4);
     assert_eq!(worker.count("inspect"), 4);
@@ -525,7 +523,7 @@ fn the_sheet_sets_the_limit_of_starts() {
         let worker = Sim::default();
         worker.set("w", &[broke()]);
         worker.set("inspect", &[says(AGAIN)]);
-        let (_, run) = start(&text, &worker);
+        let (_, run, _dir) = start(&text, &worker);
         stays_stopped(&run, "w");
         assert_eq!(worker.count("w"), calls, "{limit}");
         assert_eq!(worker.count("inspect"), calls, "{limit}");
@@ -543,7 +541,7 @@ fn a_cost_at_the_limit_stops_a_start() {
         let worker = Sim::default();
         worker.set("w", &[broke().cost(step)]);
         worker.set("inspect", &[says(AGAIN).cost(inspect)]);
-        let (_, run) = start(&with_line(ONE), &worker);
+        let (_, run, _dir) = start(&with_line(ONE), &worker);
         stays_stopped(&run, "w");
         assert_eq!(worker.calls(), ["w", "inspect"]);
         assert_eq!(run.state.starts, 0);
@@ -558,7 +556,7 @@ fn a_cost_below_the_limit_lets_the_inspector_start() {
     let worker = Sim::default();
     worker.set("w", &[broke().cost(0.5), good().cost(0.5)]);
     worker.set("inspect", &[says(AGAIN).cost(0.25)]);
-    let (_, run) = start(&with_line(ONE), &worker);
+    let (_, run, _dir) = start(&with_line(ONE), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     assert_eq!(worker.calls(), ["w", "inspect", "w"]);
     near(run.state.total.dollars, 1.25);
@@ -575,7 +573,7 @@ fn a_worker_with_no_cost_keeps_the_limit_of_dollars() {
         let worker = Sim::default();
         worker.set("w", &[step]);
         worker.set("inspect", &[inspect]);
-        let (_, run) = start(&with_line(ONE), &worker);
+        let (_, run, _dir) = start(&with_line(ONE), &worker);
         stays_stopped(&run, "w");
         assert_eq!(worker.calls(), ["w", "inspect"]);
         assert_eq!(run.state.starts, 0);
@@ -609,7 +607,7 @@ fn the_limit_of_starts_changes_no_other_result() {
         let worker = Sim::default();
         worker.set("w", &[broke()]);
         worker.set("inspect", &[says(summary)]);
-        let (_, run) = start(&text, &worker);
+        let (_, run, _dir) = start(&text, &worker);
         keeps_line(&run, "w", line, result);
     }
 }
@@ -620,7 +618,7 @@ fn the_limit_of_dollars_changes_no_other_result() {
         let worker = Sim::default();
         worker.set("w", &[broke().cost(2.5)]);
         worker.set("inspect", &[says(summary)]);
-        let (_, run) = start(&with_line(ONE), &worker);
+        let (_, run, _dir) = start(&with_line(ONE), &worker);
         keeps_line(&run, "w", line, result);
     }
 }
@@ -631,7 +629,7 @@ fn a_step_of_no_start_changes_no_other_result() {
     for (summary, line, result) in NO_START {
         let worker = Sim::default();
         worker.set("inspect", &[says(summary)]);
-        let (_, run) = start(&text, &worker);
+        let (_, run, _dir) = start(&text, &worker);
         keeps_line(&run, "locked", line, result);
     }
 }
@@ -639,7 +637,8 @@ fn a_step_of_no_start_changes_no_other_result() {
 #[test]
 fn a_changed_paper_changes_no_other_result() {
     for (summary, line, result) in NO_START {
-        let dir = folder().join(ID);
+        let top = folder();
+        let dir = top.join(ID);
         let file = dir.join("papers/spec/more.md");
         let text = CHANGED.replace("FILE", &file.display().to_string());
         let worker = Sim::default();
@@ -651,7 +650,8 @@ fn a_changed_paper_changes_no_other_result() {
 
 #[test]
 fn a_stop_for_a_changed_paper_goes_to_the_person() {
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let file = dir.join("papers/spec/more.md");
     let text = CHANGED.replace("FILE", &file.display().to_string());
     let worker = Sim::default();
@@ -671,7 +671,7 @@ fn a_stop_at_a_step_of_no_start_goes_to_the_person() {
     let line = LINE.replace("2}", "2, no_start: [locked]}");
     let worker = Sim::default();
     worker.set("inspect", &[says(AGAIN)]);
-    let (_, run) = start(&(line + LOCKED), &worker);
+    let (_, run, _dir) = start(&(line + LOCKED), &worker);
     stays_stopped(&run, "locked");
     assert_eq!(worker.calls(), ["w", "inspect"]);
     assert_eq!(run.state.starts, 0);
@@ -681,7 +681,7 @@ fn a_stop_at_a_step_of_no_start_goes_to_the_person() {
     // With no `no_start` line, the same stop gets 3 starts.
     let worker = Sim::default();
     worker.set("inspect", &[says(AGAIN)]);
-    let (_, run) = start(&with_line(LOCKED), &worker);
+    let (_, run, _dir) = start(&with_line(LOCKED), &worker);
     stays_stopped(&run, "locked");
     assert_eq!(worker.count("w"), 1);
     assert_eq!(worker.count("inspect"), 4);
@@ -696,7 +696,7 @@ fn a_stop_at_a_step_of_no_start_goes_to_the_person() {
 fn a_sheet_with_no_inspector_line_starts_no_inspector() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
-    let (_, run) = start(ONE, &worker);
+    let (_, run, _dir) = start(ONE, &worker);
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(worker.calls(), ["w"]);
     assert!(run.state.inspector.is_empty(), "{}", run.state.inspector);
@@ -708,7 +708,7 @@ fn a_question_a_no_and_the_end_start_no_inspector() {
     let worker = Sim::default();
     worker.set("w", &[broke(), good()]);
     worker.set("inspect", &[says(AGAIN)]);
-    let (graph, mut run) = start(&with_line(ASKED), &worker);
+    let (graph, mut run, _dir) = start(&with_line(ASKED), &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.starts, 1);
     // A no keeps the count of starts.
@@ -727,7 +727,7 @@ fn a_question_a_no_and_the_end_start_no_inspector() {
 
 #[test]
 fn a_notebook_with_no_inspector_fields_opens() {
-    let (_, run) = start(ASK, &Sim::default());
+    let (_, run, _dir) = start(ASK, &Sim::default());
     let path = run.dir.join("state.json");
     let found = fs::read_to_string(&path).unwrap();
     let mut state: Value = serde_json::from_str(&found).unwrap();
@@ -746,7 +746,8 @@ fn a_notebook_with_no_inspector_fields_opens() {
 
 /// The question note of a run with this task.
 fn note_of(task: &str) -> String {
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let (_, run) = start_in(dir, ASK, task, &Sim::default());
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     run.state.note
@@ -912,21 +913,22 @@ fn quiet_sheet(word: &str) -> Graph {
 }
 
 /// Does a run of the default sheet with a yes at the tests question.
-fn after_the_tests(word: &str, worker: &Sim) -> Run {
+fn after_the_tests(word: &str, worker: &Sim) -> (Run, common::TempDir) {
     let graph = quiet_sheet(word);
-    let mut run = Run::start(folder().join(ID), TASK, &graph).unwrap();
+    let top = folder();
+    let mut run = Run::start(top.join(ID), TASK, &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), worker).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), worker).unwrap();
-    run
+    (run, top)
 }
 
 #[test]
 fn a_run_with_no_record_does_no_lesson_check() {
     let worker = Sim::default();
-    let run = after_the_tests("true", &worker);
+    let (run, _dir) = after_the_tests("true", &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     assert_eq!(worker.count("learn"), 1);
@@ -938,7 +940,7 @@ fn a_run_with_no_record_does_no_lesson_check() {
 fn a_bad_lesson_check_goes_to_the_learner_and_then_checks_again() {
     let worker = Sim::default();
     worker.set("check_lessons", &[bad(), good()]);
-    let run = after_the_tests("false", &worker);
+    let (run, _dir) = after_the_tests("false", &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let calls = worker.calls();
@@ -954,7 +956,7 @@ fn a_bad_lesson_check_goes_to_the_learner_and_then_checks_again() {
 fn a_lesson_check_that_stays_bad_stops_the_run_after_3_tries() {
     let worker = Sim::default();
     worker.set("check_lessons", &[bad()]);
-    let run = after_the_tests("false", &worker);
+    let (run, _dir) = after_the_tests("false", &worker);
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("check_lessons"));
     assert_eq!(worker.count("check_lessons"), 3);

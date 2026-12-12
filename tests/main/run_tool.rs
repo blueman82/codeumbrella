@@ -1,22 +1,21 @@
 //! Tests of the stop message and of the tool that a run remembers. They start
 //! the real command with a simulated `claude` and `codex`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A new project with the factory files, and a folder for simulated tools.
 /// Each test that starts a run uses its own project: two runs in one project
 /// in the same second would get the same run name.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("cu-runtool-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("runtool");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
     for args in [
@@ -128,7 +127,7 @@ fn sheet(dir: &Path, extra: &str) {
 }
 
 /// A project with the two simulated tools and the sheet `THREE`.
-fn setup(codex: &str) -> PathBuf {
+fn setup(codex: &str) -> common::TempDir {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     tool(&dir, "codex", codex);

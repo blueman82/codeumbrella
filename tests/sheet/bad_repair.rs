@@ -3,15 +3,18 @@
 //! and the attacker, the chat page and the documents. Also the path of a
 //! check with a computer error (`No check:`). No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
-use std::process::{self, Command};
+use std::process::Command;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The words of point K of the task. The words `true` and `false` are not
 /// in it, because a rules page gives `ok: true` and `ok: false`.
@@ -430,14 +433,8 @@ fn quiet_sheet() -> Graph {
     graph
 }
 
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let number = NEXT.fetch_add(1, Ordering::SeqCst);
-    let id = process::id();
-    let name = format!("codeumbrella-no-check-{id}-{number}");
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    dir
+fn folder() -> common::TempDir {
+    common::temp_folder("no-check")
 }
 
 /// Says yes to the tests question and does the steps that follow.
@@ -448,19 +445,20 @@ fn yes(run: &mut Run, graph: &Graph, worker: &NoCheck) {
 }
 
 /// Starts a run and says yes to the first tests question.
-fn started(graph: &Graph, worker: &NoCheck) -> Run {
-    let mut run = Run::start(folder(), "a task", graph).unwrap();
+fn started(graph: &Graph, worker: &NoCheck) -> (Run, common::TempDir) {
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(graph, &root().join("roles"), worker).unwrap();
     yes(&mut run, graph, worker);
-    run
+    (run, dir)
 }
 
 #[test]
 fn a_no_check_result_goes_through_the_plan_back_to_the_build() {
     let graph = quiet_sheet();
     let worker = NoCheck::new(1);
-    let mut run = started(&graph, &worker);
+    let (mut run, _dir) = started(&graph, &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(worker.count("plan"), 2);
     // The yes started a new cycle with new tries. The new plan uses one.
@@ -482,7 +480,7 @@ fn a_no_check_result_goes_through_the_plan_back_to_the_build() {
 fn each_yes_gives_new_tries_after_a_no_check_result() {
     let graph = quiet_sheet();
     let worker = NoCheck::new(3);
-    let mut run = started(&graph, &worker);
+    let (mut run, _dir) = started(&graph, &worker);
     yes(&mut run, &graph, &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.tries.get("plan"), Some(&1));

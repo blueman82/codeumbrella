@@ -2,13 +2,14 @@
 //! follow-up tasks in the queue. A long last name of the queue gives a
 //! short new name. The tests use no AI and no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::graph::Graph;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The run of the tests.
 const ID: &str = "run-1795000000-0007";
@@ -46,18 +47,13 @@ fn default_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-qnames-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("qnames")
 }
 
 /// A folder with the tasks that wait in the queue, and with the files of
 /// the paper `follow_ups` of the run `ID`.
-fn place(queue: &[&str], paper: &[(&str, &str)]) -> PathBuf {
+fn place(queue: &[&str], paper: &[(&str, &str)]) -> common::TempDir {
     let dir = folder();
     fs::create_dir_all(dir.join(PAPER)).unwrap();
     fs::create_dir_all(dir.join(QUEUE)).unwrap();

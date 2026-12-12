@@ -8,17 +8,18 @@
 //! A test fails if `python3` cannot run and the value `CI` is set. The
 //! server test also fails if no local port opens and `CI` is set.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use serde_json::{Value, json};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A `Running` run of the sleep tests.
 const RUN_R: &str = "run-1764601200-0006";
@@ -269,13 +270,8 @@ print(json.dumps([bad[:5], [True in seen, False in seen], same, most]))
 // Helpers
 
 /// A new empty folder in the temp folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-repairs-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("repairs")
 }
 
 fn script() -> PathBuf {
@@ -547,7 +543,7 @@ fn no_python(ci: Option<&str>) -> (bool, String) {
     let empty = folder();
     let mut cmd = Command::new(env::current_exe().unwrap());
     cmd.args([PROBE_TEST, "--exact", "--nocapture"]);
-    cmd.env("PATH", &empty).env_remove("CI");
+    cmd.env("PATH", empty.path()).env_remove("CI");
     if let Some(text) = ci {
         cmd.env("CI", text);
     }
@@ -578,8 +574,8 @@ struct Server(Child);
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        self.0.kill().ok();
+        self.0.wait().ok();
     }
 }
 
@@ -593,9 +589,9 @@ fn fetch(port: &str, path: &str, want: &str) -> String {
         reply.clear();
         if let Ok(mut stream) = TcpStream::connect(&addr) {
             let limit = Some(Duration::from_secs(5));
-            let _ = stream.set_read_timeout(limit);
-            let _ = stream.write_all(ask.as_bytes());
-            let _ = stream.read_to_string(&mut reply);
+            stream.set_read_timeout(limit).ok();
+            stream.write_all(ask.as_bytes()).ok();
+            stream.read_to_string(&mut reply).ok();
         }
         if reply.contains(want) {
             break;

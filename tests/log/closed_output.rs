@@ -1,16 +1,17 @@
 //! Tests of a command that prints to a closed reader. The command ends
 //! with no panic, and a run does all its steps. No Claude and no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::engine::{Run, Status};
 use codeumbrella::log::print_line;
 use serde_json::Value;
 use std::io::{self, BufRead, BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const QUEUE: &str = ".codeumbrella/queue";
 const SHEET: &str = ".codeumbrella/graph.yaml";
@@ -78,13 +79,8 @@ fn root() -> PathBuf {
 }
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-closed-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("closed")
 }
 
 /// The built command in `dir`, with a pipe for stdout and for stderr.
@@ -157,7 +153,7 @@ fn all(out: &Output) -> String {
 }
 
 /// A project after `init`, with the sheet `sheet`.
-fn project(sheet: &str) -> PathBuf {
+fn project(sheet: &str) -> common::TempDir {
     let dir = folder();
     let out = open(&dir, &["init"]);
     assert!(out.status.success(), "{}", all(&out));

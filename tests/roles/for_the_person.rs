@@ -1,6 +1,8 @@
 //! Tests of the work that no worker can do: the part `For the person`.
 //! They read three rules pages and the chat page. No worker.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 

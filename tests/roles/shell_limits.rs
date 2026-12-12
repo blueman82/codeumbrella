@@ -2,6 +2,8 @@
 //! They read the Claude and Codex settings files of the roles as data.
 //! No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};

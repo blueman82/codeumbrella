@@ -2,6 +2,10 @@
 //! the notebook, and the lines of `status`. They use a simulated worker, a
 //! simulated `claude` and a simulated `codex`. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::{Result, anyhow};
 use codeumbrella::engine::{Job, Numbers, Outcome, Run, Worker};
 use codeumbrella::graph::Graph;
@@ -11,25 +15,17 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
 /// A new empty folder. The path is the full one, as the computer gives it.
-fn folder(name: &str) -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-total-{name}-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder(name: &str) -> common::TempDir {
+    common::temp_folder(&format!("total-{name}"))
 }
 
 /// What a simulated worker gives in one try: ok, seconds and dollars.
@@ -147,12 +143,12 @@ steps:
 ";
 
 /// Does a run of the sheet `text` with `worker`. Gives the run folder.
-fn go(text: &str, worker: &dyn Worker) -> PathBuf {
+fn go(text: &str, worker: &dyn Worker) -> common::TempDir {
     let roles = root().join("roles");
     let graph: Graph = yaml_serde::from_str(text).unwrap();
     graph.check(&roles).unwrap();
     let dir = folder("lib");
-    let mut run = Run::start(dir.clone(), "a task", &graph).unwrap();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, worker).unwrap();
     dir
@@ -339,7 +335,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A new project with the factory files and a folder for simulated tools.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder("cli");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
@@ -623,7 +619,7 @@ fn ago(seconds: i64) -> String {
 }
 
 /// Writes `value` as the notebook of `run-1` in a new folder.
-fn write_run(value: &Value) -> PathBuf {
+fn write_run(value: &Value) -> common::TempDir {
     let dir = folder("status");
     let run = dir.join(".codeumbrella/runs/run-1");
     fs::create_dir_all(&run).unwrap();

@@ -4,6 +4,10 @@
 //! worker is simulated. A bare git folder in the temp folder is the server
 //! copy. No Claude, no Codex and no `gh`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -95,13 +99,8 @@ fn default_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-same-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("same")
 }
 
 /// Starts the built command in `dir`.
@@ -162,7 +161,7 @@ fn names_in(dir: &Path) -> Vec<String> {
 // ---------------------------------------------------------------------
 
 /// A project after `init`, with the sheet that waits at once.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
     let out = cu(&dir, &["init"]);
     assert!(out.status.success(), "{}", all(&out));
@@ -516,7 +515,7 @@ fn each_git_command_of_take_master_has_the_three_options() {
 /// A server copy, a project folder with that `origin`, and a run with a
 /// work copy on the branch of the run.
 struct World {
-    base: PathBuf,
+    base: common::TempDir,
     server: PathBuf,
     project: PathBuf,
     work: PathBuf,

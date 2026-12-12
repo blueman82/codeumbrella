@@ -2,26 +2,22 @@
 //! heartbeat file `alive` of a run folder. `Lock`, `status` and `stop`
 //! use it. Two tests read the source in `src`. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::engine::{Lock, remove_alive};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The id of a run folder that a test writes by hand.
 const RUN_ID: &str = "run-1796000000-0009";
 
 /// A new empty folder, with the full path that the computer gives back.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-remove-alive-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("remove-alive")
 }
 
 /// Makes `alive` a folder with a file, so no `remove_file` can remove it.
@@ -206,7 +202,8 @@ fn remove_alive_with_no_file_prints_nothing() {
 
 #[test]
 fn remove_alive_with_no_folder_prints_nothing() {
-    let dir = folder().join("gone");
+    let top = folder();
+    let dir = top.join("gone");
     let o = stderr_of_remove_alive(&dir);
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!(error_lines(&o), 0, "{err}");
@@ -256,7 +253,8 @@ fn remove_alive_with_no_file_changes_nothing() {
 
 #[test]
 fn remove_alive_with_no_folder_does_not_panic() {
-    let dir = folder().join("gone");
+    let top = folder();
+    let dir = top.join("gone");
     remove_alive(&dir);
     assert!(!dir.exists());
 }

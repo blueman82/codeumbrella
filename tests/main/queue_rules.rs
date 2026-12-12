@@ -2,6 +2,10 @@
 //! step, of the tests question of the default sheet, of the chat page and of
 //! the documents. The worker is simulated. No Claude, no Codex, no `gh`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
@@ -12,8 +16,6 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
@@ -27,13 +29,8 @@ fn text(rel: &str) -> String {
 }
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-rules-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("rules")
 }
 
 // ---------------------------------------------------------------------
@@ -115,7 +112,8 @@ fn log_of(run: &Run, step: &str) -> Vec<Value> {
 
 #[test]
 fn good_commands_of_skip_if_go_on_with_no_question() {
-    let (run, _) = ask_run(&folder(), r#"[["echo", "skip {run}"]]"#);
+    let dir = folder();
+    let (run, _) = ask_run(&dir, r#"[["echo", "skip {run}"]]"#);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let lines = log_of(&run, "look");
     assert_eq!(lines.len(), 1, "{lines:?}");
@@ -126,7 +124,8 @@ fn good_commands_of_skip_if_go_on_with_no_question() {
 #[test]
 fn one_bad_command_of_skip_if_keeps_the_question_and_the_result() {
     let skip = r#"[["true"], ["false"]]"#;
-    let (run, _) = ask_run(&folder(), skip);
+    let dir = folder();
+    let (run, _) = ask_run(&dir, skip);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look"));
     let note = &run.state.note;
@@ -148,7 +147,8 @@ fn skip_if_does_not_run_when_the_person_answered() {
 
 #[test]
 fn a_skip_if_command_that_cannot_start_stops_the_run() {
-    let (run, _) = ask_run(&folder(), r#"[["cu-no-such-command"]]"#);
+    let dir = folder();
+    let (run, _) = ask_run(&dir, r#"[["cu-no-such-command"]]"#);
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(run.state.at.as_deref(), Some("look"));
 }
@@ -322,7 +322,7 @@ fn quiet_sheet(dir: &Path) -> Graph {
 }
 
 /// A run at the first tests question.
-fn at_first_question(worker: &Planner) -> (Run, Graph) {
+fn at_first_question(worker: &Planner) -> (Run, Graph, common::TempDir) {
     let dir = folder();
     let graph = quiet_sheet(&dir);
     let home = dir.join(".codeumbrella/runs/run-1");
@@ -335,7 +335,7 @@ fn at_first_question(worker: &Planner) -> (Run, Graph) {
     go(&mut run, &graph, worker);
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("look_at_tests"), "{}", run.state.note);
-    (run, graph)
+    (run, graph, dir)
 }
 
 fn say_yes(run: &mut Run, graph: &Graph, worker: &Planner) {
@@ -344,10 +344,10 @@ fn say_yes(run: &mut Run, graph: &Graph, worker: &Planner) {
 }
 
 /// A run after the first yes for the tests, at its next question.
-fn after_first_yes(worker: &Planner) -> (Run, Graph) {
-    let (mut run, graph) = at_first_question(worker);
+fn after_first_yes(worker: &Planner) -> (Run, Graph, common::TempDir) {
+    let (mut run, graph, dir) = at_first_question(worker);
     say_yes(&mut run, &graph, worker);
-    (run, graph)
+    (run, graph, dir)
 }
 
 /// The summaries of the tests questions that stayed away.
@@ -365,7 +365,7 @@ fn assert_goes_on(worker: &Planner) {
 
 /// As `assert_goes_on`, for a change of the test file `file`.
 fn goes_on_for(worker: &Planner, file: &str) {
-    let (run, _) = after_first_yes(worker);
+    let (run, _, _dir) = after_first_yes(worker);
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("approval"), "{}", run.state.note);
     assert_eq!(worker.plans.load(Ordering::SeqCst), 2);
@@ -391,7 +391,7 @@ fn assert_asks_with_all_named(change: Change) {
 
 /// The run waits at the second tests question.
 fn assert_question(worker: &Planner) {
-    let (run, _) = after_first_yes(worker);
+    let (run, _, _dir) = after_first_yes(worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("look_at_tests"), "{}", run.state.note);
@@ -421,7 +421,7 @@ fn a_second_correction_is_compared_with_the_first_one() {
     let second = "tests/b.rs is bad.";
     let bad = [("build", NAMED), ("build", second)];
     let worker = Planner::new(Change::TwoTimes).bad(&bad);
-    let (run, _) = after_first_yes(&worker);
+    let (run, _, _dir) = after_first_yes(&worker);
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("approval"), "{}", run.state.note);
     let lines = skipped(&run);
@@ -486,7 +486,7 @@ fn bad_one_time(flag: &Path) -> Vec<Vec<String>> {
 fn assert_asks_after(command: &str, builder: &'static str) {
     assert_goes_on(&Planner::new(Change::Named));
     let worker = Planner::new(Change::Named).bad(&[(builder, NAMED)]);
-    let (mut run, mut graph) = at_first_question(&worker);
+    let (mut run, mut graph, _dir) = at_first_question(&worker);
     let flag = run.dir.join("flag");
     let step = graph.steps.get_mut(command).unwrap();
     step.run = bad_one_time(&flag);
@@ -506,7 +506,7 @@ fn a_bad_do_work_goes_to_the_person() {
 fn mark_renews_its_copy_with_a_bundle_in_the_run_folder() {
     let bad = [("build", NAMED), ("build", "tests/b.rs is bad.")];
     let worker = Planner::new(Change::TwoTimes).bad(&bad);
-    let (mut run, graph) = at_first_question(&worker);
+    let (mut run, graph, _dir) = at_first_question(&worker);
     // With this file, the first command of `mark` does nothing.
     fs::write(run.dir.join("new-work.bundle"), "x").unwrap();
     say_yes(&mut run, &graph, &worker);
@@ -538,7 +538,7 @@ fn an_attack_that_did_not_complete_goes_to_the_person() {
     assert_goes_on(&Planner::new(Change::Named));
     let mut worker = Planner::new(Change::Named);
     worker.second = (true, "Not complete: one check. looked");
-    let (run, _) = after_first_yes(&worker);
+    let (run, _, _dir) = after_first_yes(&worker);
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("look_at_tests"), "{}", run.state.note);
 }
@@ -551,7 +551,7 @@ fn a_problem_of_the_attacker_goes_to_the_person() {
         let mut worker = Planner::new(Change::Named);
         worker.second = (false, "one problem");
         worker.fix_b = fix_b;
-        let (run, _) = after_first_yes(&worker);
+        let (run, _, _dir) = after_first_yes(&worker);
         let at = run.state.at.as_deref();
         assert_eq!(at, Some("look_at_tests"), "{}", run.state.note);
         assert_eq!(skipped(&run), Vec::<String>::new());
@@ -565,7 +565,7 @@ fn a_problem_of_the_attacker_goes_to_the_person() {
 fn a_no_at_the_pr_question_still_shows_the_tests() {
     assert_goes_on(&Planner::new(Change::Named));
     let worker = Planner::new(Change::Named).bad(&[]);
-    let (mut run, graph) = after_first_yes(&worker);
+    let (mut run, graph, _dir) = after_first_yes(&worker);
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     run.answer(false, "Change tests/a.rs").unwrap();
     go(&mut run, &graph, &worker);

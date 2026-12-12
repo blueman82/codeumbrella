@@ -1,5 +1,7 @@
 //! Tests of the layout of the folder `tests`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

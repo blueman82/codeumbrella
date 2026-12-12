@@ -2,16 +2,17 @@
 //! check: the run path, the two rules pages and the sheet.
 //! No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The report of the simulated reviewer.
 const REPORT: &str = "body.md: the sentence with `still` is a violation of STE.";
@@ -35,13 +36,8 @@ fn text(rel: &str) -> String {
 }
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-writerfix-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("writerfix")
 }
 
 /// The default sheet. Each command step gets a command that does nothing.
@@ -105,7 +101,8 @@ fn a_violation_goes_through_repair_and_write_pr_to_check() {
     let graph = quiet_sheet();
     let sim = Sim::default();
     let roles = root().join("roles");
-    let dir = folder().join(".codeumbrella/runs/run-1");
+    let top = folder();
+    let dir = top.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &sim).unwrap();

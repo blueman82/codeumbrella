@@ -11,16 +11,17 @@
 //! A test that needs `python3` prints one line and ends good if it
 //! cannot run. But with the value `CI` in the environment, it fails.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::graph::Graph;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The first run of alpha. The project beta has a run with this id too.
 const RUN_A: &str = "run-1764583200-0001";
@@ -337,19 +338,10 @@ with open(sys.argv[1], 'rb') as f:
 // ---------------------------------------------------------------------
 // Helpers
 
-/// A temp folder that goes away at the end of the test.
-struct Temp(PathBuf);
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// The fixture and the database that the exporter built from it.
 struct Fixture {
     /// The temp folder of the fixture.
-    _dir: Temp,
+    _dir: common::TempDir,
     /// The database.
     db: PathBuf,
     /// The value of the template `run` for run A of alpha.
@@ -361,13 +353,8 @@ struct Fixture {
 }
 
 /// A new empty folder in the temp folder, with its full path.
-fn folder() -> Temp {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-dashboards-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    Temp(fs::canonicalize(&dir).unwrap())
+fn folder() -> common::TempDir {
+    common::temp_folder("dashboards")
 }
 
 fn root() -> PathBuf {
@@ -578,14 +565,14 @@ fn fixture(dir: &Path) -> (PathBuf, PathBuf) {
 /// exporter built from it. `extra` goes to the exporter.
 fn database(extra: &[&str]) -> Fixture {
     let dir = folder();
-    let (alpha, beta) = fixture(&dir.0);
-    let db = dir.0.join("metrics.db");
+    let (alpha, beta) = fixture(&dir);
+    let db = dir.join("metrics.db");
     let mut cmd = Command::new("python3");
     cmd.arg("-I");
     cmd.arg(root().join("scripts/metrics-exporter"));
-    cmd.env("HOME", dir.0.join("home"));
-    cmd.env("XDG_CONFIG_HOME", dir.0.join("config"));
-    cmd.env("XDG_DATA_HOME", dir.0.join("data"));
+    cmd.env("HOME", dir.join("home"));
+    cmd.env("XDG_CONFIG_HOME", dir.join("config"));
+    cmd.env("XDG_DATA_HOME", dir.join("data"));
     cmd.args(["--once", "--no-notify", "--db"]).arg(&db);
     for project in [&alpha, &beta] {
         cmd.arg("--project").arg(project);

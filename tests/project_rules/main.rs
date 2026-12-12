@@ -1,9 +1,13 @@
 //! The tests of the area `project_rules`. Each file of this folder is one module.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
 mod document_tests;
 mod free_space_option;
 mod shared_lines_hold;
 mod supervisor_lines;
+mod temp_cleanup;
 mod test_layout;

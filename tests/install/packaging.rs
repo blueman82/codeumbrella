@@ -1,6 +1,10 @@
 //! Tests of the plugin files, the README and `install.sh`. They do not
 //! start Claude, Codex or the network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -208,11 +212,10 @@ const PACK: &str = "set -e
 /// and the store, and before the script. That folder has `repo`, `store`,
 /// `home` and `bin`, the folder of the simulated tools.
 /// It gives the output, the result and the home folder.
-fn run_install(label: &str, store: &str, before: &str) -> (String, bool, PathBuf) {
+fn run_install(label: &str, store: &str, before: &str) -> (String, bool, PathBuf, common::TempDir) {
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
-    let dir = std::env::temp_dir().join(format!("cu-install-{label}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = common::temp_folder(&format!("install-{label}"));
     let (repo, home, bin) = (dir.join("repo"), dir.join("home"), dir.join("bin"));
     for d in [
         &repo.join("skills/codeumbrella"),
@@ -274,14 +277,14 @@ fn run_install(label: &str, store: &str, before: &str) -> (String, bool, PathBuf
     let (text, ok) = sh(&dir, before);
     assert!(ok, "before: {text}");
     let (text, ok) = sh(&repo, "./install.sh");
-    (text, ok, home)
+    (text, ok, home, dir)
 }
 
 #[test]
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_downloads_the_built_command_with_no_cargo() {
     let before = fake_tool("curl", LOG_CURL);
-    let (text, ok, home) = run_install("good", "good", &before);
+    let (text, ok, home, _dir) = run_install("good", "good", &before);
     assert!(ok, "{text}");
     assert!(text.contains("Checksum: OK"), "{text}");
     assert!(home.join(".cargo/bin/codeumbrella").is_file(), "{text}");
@@ -307,7 +310,7 @@ const LOG_CURL: &str = r#"echo "$*" >> "$0.log"; /usr/bin/curl "$@""#;
 
 #[test]
 fn install_script_tells_how_to_get_cargo_when_the_store_has_no_file() {
-    let (text, ok, home) = run_install("none", "none", "");
+    let (text, ok, home, _dir) = run_install("none", "none", "");
     assert!(!ok, "{text}");
     for part in ["Not found: cargo", "sh.rustup.rs", "Nothing was installed."] {
         assert!(text.contains(part), "the output lacks `{part}`: {text}");
@@ -353,7 +356,7 @@ fn install_script_downloads_again_after_a_bad_checksum() {
     let curl = fake_tool("curl", &body);
     let cargo = fake_tool("cargo", LOG_CARGO);
     let before = format!("{save} && {curl} && {cargo}");
-    let (text, ok, home) = run_install("again", "good", &before);
+    let (text, ok, home, _dir) = run_install("again", "good", &before);
     assert!(ok, "{text}");
     assert!(text.contains("Checksum: OK"), "{text}");
     assert!(home.join(".cargo/bin/codeumbrella").is_file(), "{text}");
@@ -368,7 +371,7 @@ fn install_script_builds_after_two_bad_checksums() {
     // The checksum stays bad. The install goes on with a build by `cargo`.
     let curl = fake_tool("curl", LOG_CURL);
     let cargo = fake_tool("cargo", LOG_CARGO);
-    let (text, ok, home) = run_install("bad", "bad", &format!("{curl} && {cargo}"));
+    let (text, ok, home, _dir) = run_install("bad", "bad", &format!("{curl} && {cargo}"));
     assert!(ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     assert!(!text.contains("Stop:"), "{text}");
@@ -421,7 +424,7 @@ fn install_script_names_no_cloudsmith() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_does_not_download_for_a_folder_with_changes() {
     let before = "echo more >> repo/skills/codeumbrella/SKILL.md";
-    let (text, ok, home) = run_install("changes", "good", before);
+    let (text, ok, home, _dir) = run_install("changes", "good", before);
     assert!(!ok, "{text}");
     assert!(text.contains("changes of its own"), "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
@@ -432,7 +435,7 @@ fn install_script_does_not_download_for_a_folder_with_changes() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_downloads_with_a_file_that_git_does_not_have() {
     let before = "mkdir repo/notes && echo more > repo/notes/page.txt";
-    let (text, ok, home) = run_install("untracked", "good", before);
+    let (text, ok, home, _dir) = run_install("untracked", "good", before);
     assert!(ok, "{text}");
     assert!(text.contains("Checksum: OK"), "{text}");
     assert!(home.join(".cargo/bin/codeumbrella").is_file(), "{text}");
@@ -440,7 +443,7 @@ fn install_script_downloads_with_a_file_that_git_does_not_have() {
 
 #[test]
 fn install_script_stops_when_a_tool_is_not_there() {
-    let (text, ok, home) = run_install("no-gh", "none", "rm bin/gh");
+    let (text, ok, home, _dir) = run_install("no-gh", "none", "rm bin/gh");
     assert!(!ok, "{text}");
     assert!(text.contains("Not found: gh"), "{text}");
     assert!(text.contains("Nothing was installed."), "{text}");
@@ -492,7 +495,7 @@ fn fake_tool(name: &str, body: &str) -> String {
 fn install_script_names_the_folder_that_it_cannot_write_to() {
     use std::os::unix::fs::PermissionsExt;
     let before = "mkdir -p home/.cargo/bin && chmod 555 home/.cargo/bin";
-    let (text, ok, home) = run_install("locked", "good", before);
+    let (text, ok, home, _dir) = run_install("locked", "good", before);
     let folder = home.join(".cargo/bin");
     let found = installed(&home);
     let mode = std::fs::Permissions::from_mode(0o755);
@@ -511,7 +514,7 @@ fn install_script_moves_a_side_file_to_the_command_name() {
     let first = "mkdir -p home/.cargo/bin && echo before > home/.cargo/bin/codeumbrella";
     let body = r#"printf "%s\n" "$@" >> "$0.log"; /bin/mv "$@""#;
     let before = format!("{first} && {}", fake_tool("mv", body));
-    let (text, ok, home) = run_install("side", "good", &before);
+    let (text, ok, home, _dir) = run_install("side", "good", &before);
     assert!(ok, "{text}");
     let moved = std::fs::read_to_string(home.with_file_name("bin").join("mv.log"));
     let moved = moved.expect("the script uses mv");
@@ -538,7 +541,7 @@ fn install_script_moves_a_side_file_to_the_command_name() {
 fn keeps_the_command_from_before(label: &str, tool: &str, body: &str) {
     let first = "mkdir -p home/.cargo/bin && echo before > home/.cargo/bin/codeumbrella";
     let before = format!("{first} && {}", fake_tool(tool, body));
-    let (text, ok, home) = run_install(label, "good", &before);
+    let (text, ok, home, _dir) = run_install(label, "good", &before);
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let folder = home.join(".cargo/bin").display().to_string();
@@ -566,7 +569,7 @@ fn install_script_keeps_no_side_file_after_a_bad_move() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_names_the_folder_that_it_cannot_make() {
     let body = r#"case "$*" in *.cargo*) exit 1;; esac; /bin/mkdir "$@""#;
-    let (text, ok, home) = run_install("mkdir", "good", &fake_tool("mkdir", body));
+    let (text, ok, home, _dir) = run_install("mkdir", "good", &fake_tool("mkdir", body));
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let folder = home.join(".cargo/bin").display().to_string();
@@ -577,7 +580,7 @@ fn install_script_names_the_folder_that_it_cannot_make() {
 /// A bad `tool` before the download gives a cause of its own.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn gives_a_cause_for_a_bad_tool(label: &str, tool: &str, body: &str) {
-    let (text, ok, home) = run_install(label, "good", &fake_tool(tool, body));
+    let (text, ok, home, _dir) = run_install(label, "good", &fake_tool(tool, body));
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let cause = cause_of(&text);
@@ -607,7 +610,7 @@ fn install_script_gives_a_cause_for_a_bad_mktemp() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_does_not_download_on_an_intel_mac() {
     let before = fake_tool("uname", "echo Darwin x86_64");
-    let (text, ok, home) = run_install("intel", "good", &before);
+    let (text, ok, home, _dir) = run_install("intel", "good", &before);
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     assert!(cause_of(&text).contains("only for a Mac"), "{text}");
@@ -621,7 +624,7 @@ fn install_script_builds_when_the_release_is_from_a_different_commit() {
     let second = format!("git -C repo {WHO} commit -q --allow-empty -m second");
     let curl = fake_tool("curl", LOG_CURL);
     let before = format!("{second} && {curl}");
-    let (text, ok, home) = run_install("other", "good", &before);
+    let (text, ok, home, _dir) = run_install("other", "good", &before);
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let wanted = format!("the release v{FIXTURE_VERSION} is from a different commit");
@@ -642,7 +645,7 @@ fn install_script_reads_only_the_tag_of_the_version() {
     let branch = format!("git -C repo push -q ../store HEAD:refs/heads/v{v}");
     let other = format!("git -C store tag x/v{v} refs/heads/v{v}");
     let before = format!("{second} && {branch} && {other}");
-    let (text, ok, home) = run_install("branch", "good", &before);
+    let (text, ok, home, _dir) = run_install("branch", "good", &before);
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let wanted = format!("the release v{v} is from a different commit");
@@ -656,7 +659,7 @@ fn install_script_downloads_with_an_annotated_tag() {
     let remove = format!("git -C store tag -d v{FIXTURE_VERSION}");
     let annotate = format!("git -C store {WHO} tag -a -m t v{FIXTURE_VERSION} HEAD");
     let before = format!("{remove} && {annotate}");
-    let (text, ok, home) = run_install("annotated", "good", &before);
+    let (text, ok, home, _dir) = run_install("annotated", "good", &before);
     assert!(ok, "{text}");
     assert!(text.contains("Checksum: OK"), "{text}");
     assert!(home.join(".cargo/bin/codeumbrella").is_file(), "{text}");
@@ -666,7 +669,7 @@ fn install_script_downloads_with_an_annotated_tag() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_gives_a_cause_for_a_version_with_no_tag() {
     let before = format!("git -C store tag -d v{FIXTURE_VERSION}");
-    let (text, ok, home) = run_install("no-tag", "good", &before);
+    let (text, ok, home, _dir) = run_install("no-tag", "good", &before);
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let wanted = format!("the GitHub project has no release v{FIXTURE_VERSION}");
@@ -677,7 +680,7 @@ fn install_script_gives_a_cause_for_a_version_with_no_tag() {
 #[test]
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_gives_a_cause_for_a_release_with_no_file() {
-    let (text, ok, home) = run_install("no-file", "tag", "");
+    let (text, ok, home, _dir) = run_install("no-file", "tag", "");
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let wanted = format!("the release v{FIXTURE_VERSION} has no file of the built command");
@@ -688,7 +691,7 @@ fn install_script_gives_a_cause_for_a_release_with_no_file() {
 #[test]
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn install_script_gives_a_cause_when_git_cannot_read_the_tags() {
-    let (text, ok, home) = run_install("no-store", "none", "");
+    let (text, ok, home, _dir) = run_install("no-store", "none", "");
     assert!(!ok, "{text}");
     let store = home.with_file_name("store");
     let wanted = format!("git cannot read the tags of file://{}", store.display());
@@ -706,7 +709,7 @@ fn install_script_asks_ssh_for_no_passphrase() {
     let send = "git -C repo config url.ssh://h/.insteadOf file://";
     let ssh = fake_tool("ssh", r#"printf "%s\n" "$@" >> "$0.log"; exit 1"#);
     let before = format!("{send} && {ssh}");
-    let (text, ok, home) = run_install("ssh", "good", &before);
+    let (text, ok, home, _dir) = run_install("ssh", "good", &before);
     assert!(!ok, "{text}");
     assert!(!text.contains("fatal"), "{text}");
     let store = home.with_file_name("store");
@@ -724,7 +727,7 @@ fn install_script_refuses_a_version_that_is_not_three_numbers() {
     let line = format!(r#"version = "{FIXTURE_VERSION}/x""#);
     let edit = format!("printf '[package]\\n{line}\\n' > repo/Cargo.toml");
     let before = format!("{edit} && git -C repo {WHO} commit -qam bad");
-    let (text, ok, home) = run_install("version", "good", &before);
+    let (text, ok, home, _dir) = run_install("version", "good", &before);
     assert!(!ok, "{text}");
     assert!(!text.contains("Checksum: OK"), "{text}");
     let wanted = "Cargo.toml of this folder has no version of three numbers";
@@ -739,7 +742,7 @@ fn install_script_asks_git_for_the_tags_with_no_login() {
     // each `ls-remote`, and then runs the git of the computer.
     let log = r#"echo "p=$GIT_TERMINAL_PROMPT" >> "$0.log""#;
     let body = format!(r#"case "$*" in *ls-remote*) {log};; esac; /usr/bin/git "$@""#);
-    let (text, ok, home) = run_install("prompt", "good", &fake_tool("git", &body));
+    let (text, ok, home, _dir) = run_install("prompt", "good", &fake_tool("git", &body));
     assert!(ok, "{text}");
     assert!(text.contains("Checksum: OK"), "{text}");
     let read = std::fs::read_to_string(home.with_file_name("bin").join("git.log"));

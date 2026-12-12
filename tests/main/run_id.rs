@@ -2,14 +2,15 @@
 //! form of before and of the chat page. They start the
 //! built command with a simulated `claude`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
@@ -136,13 +137,10 @@ fn text(rel: &str) -> String {
 }
 
 /// A new empty folder with a folder `bin`. It gives the full path.
-fn folder(name: &str) -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let me = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-runid-{name}-{me}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
+fn folder(name: &str) -> common::TempDir {
+    let dir = common::temp_folder(&format!("runid-{name}"));
     fs::create_dir_all(dir.join("bin")).unwrap();
-    fs::canonicalize(&dir).unwrap()
+    dir
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -184,7 +182,7 @@ fn id(o: &Output) -> String {
 }
 
 /// A new project with the factory files, a sheet and one commit.
-fn project(name: &str, sheet: &str) -> PathBuf {
+fn project(name: &str, sheet: &str) -> common::TempDir {
     let dir = folder(name);
     let init = cu(&dir, &["init"]);
     assert!(init.status.success(), "{}", out(&init));

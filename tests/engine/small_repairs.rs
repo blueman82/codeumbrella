@@ -1,6 +1,10 @@
 //! Tests of the small repairs of version 0.1.11. They start the real command
 //! with a simulated `claude` and `codex`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
@@ -9,11 +13,8 @@ use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 fn git(dir: &Path, args: &[&str]) {
     let mut command = Command::new("git");
@@ -26,10 +27,8 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A new project with the factory files and a folder for simulated tools.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("cu-repairs-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("repairs");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
     git(&dir, &["init", "--quiet"]);
@@ -124,7 +123,7 @@ steps:
     role: builder
 "#;
 
-fn setup() -> PathBuf {
+fn setup() -> common::TempDir {
     let dir = project();
     tool(&dir, "claude", CLAUDE);
     tool(&dir, "codex", CODEX);
@@ -672,9 +671,8 @@ fn a_bad_result_of_the_step_simplify_stops_the_run() {
     for step in graph.steps.values_mut().filter(|s| !s.run.is_empty()) {
         step.run = vec![vec!["true".to_owned()]];
     }
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("cu-simplify-{}-{n}", std::process::id()));
-    let mut run = Run::start(dir.clone(), "a task", &graph).unwrap();
+    let dir = common::temp_folder("simplify");
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     // The folder of the workers is not empty.
     fs::write(dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &BadSimplify).unwrap();

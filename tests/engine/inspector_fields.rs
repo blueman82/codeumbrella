@@ -2,6 +2,10 @@
 //! These are the wall, the seconds, the dollars and the starts. They use a
 //! simulated worker. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use anyhow::{Result, anyhow};
 use codeumbrella::engine::{Job, Numbers, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
@@ -9,7 +13,6 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 /// What the simulated worker gives in one try.
@@ -119,8 +122,6 @@ fn roles() -> PathBuf {
     root().join("roles")
 }
 
-static COUNT: AtomicU32 = AtomicU32::new(0);
-
 /// The id of each test run.
 const ID: &str = "run-1796000000-0001";
 
@@ -128,14 +129,8 @@ const ID: &str = "run-1796000000-0001";
 const TASK: &str = "Add a flag to the tool.\nA second line.";
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let name = format!("cu-inspector-fields-{pid}-{n}");
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("inspector-fields")
 }
 
 /// The `inspector` line of the test sheets.
@@ -225,8 +220,9 @@ fn start_in(dir: PathBuf, text: &str, worker: &dyn Worker) -> Run {
     run
 }
 
-fn start(text: &str, worker: &dyn Worker) -> Run {
-    start_in(folder().join(ID), text, worker)
+fn start(text: &str, worker: &dyn Worker) -> (Run, common::TempDir) {
+    let dir = folder();
+    (start_in(dir.join(ID), text, worker), dir)
 }
 
 /// The lines of the record of the run. A run with no record has none.
@@ -304,7 +300,7 @@ fn a_start_again_with_no_wall_has_the_wall_none() {
     let worker = Sim::default();
     worker.set("w", &[broke().cost(0.5), good()]);
     worker.set("inspect", &[says(AGAIN).cost(0.25)]);
-    let run = start(&with_line(ONE), &worker);
+    let (run, _dir) = start(&with_line(ONE), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let found = last(&run);
     has_ten_fields(&found);
@@ -324,7 +320,7 @@ fn a_result_with_no_start_has_the_wall_none() {
         let worker = Sim::default();
         worker.set("w", &[broke()]);
         worker.set("inspect", &[says(summary)]);
-        let run = start(&with_line(ONE), &worker);
+        let (run, _dir) = start(&with_line(ONE), &worker);
         stays_stopped(&run, "w");
         let found = last(&run);
         has_ten_fields(&found);
@@ -341,7 +337,7 @@ fn an_inspector_that_breaks_has_the_wall_none() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[broke()]);
-    let run = start(&with_line(ONE), &worker);
+    let (run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     let found = last(&run);
     has_ten_fields(&found);
@@ -355,7 +351,7 @@ fn each_start_again_writes_the_count_after_it() {
     let worker = Sim::default();
     worker.set("w", &[broke(), broke(), good()]);
     worker.set("inspect", &[says(AGAIN)]);
-    let run = start(&with_line(ONE), &worker);
+    let (run, _dir) = start(&with_line(ONE), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let lines = record(&run);
     let starts: Vec<u64> = lines.iter().map(starts_of).collect();
@@ -370,7 +366,8 @@ fn each_start_again_writes_the_count_after_it() {
 
 #[test]
 fn a_changed_paper_gives_the_wall_changed_paper() {
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let file = dir.join("papers/spec/more.md");
     let steps = CHANGED.replace("FILE", &file.display().to_string());
     let worker = Sim::default();
@@ -385,7 +382,7 @@ fn a_step_of_no_start_gives_the_wall_no_start() {
     let line = LINE.replace("2}", "2, no_start: [locked]}");
     let worker = Sim::default();
     worker.set("inspect", &[says(AGAIN)]);
-    let run = start(&(line + LOCKED), &worker);
+    let (run, _dir) = start(&(line + LOCKED), &worker);
     stays_stopped(&run, "locked");
     refused_by(&run, "no_start", 0, "the step locked");
 }
@@ -395,7 +392,7 @@ fn the_limit_of_starts_gives_the_wall_max_starts() {
     let worker = Sim::default();
     worker.set("w", &[broke().cost(0.1)]);
     worker.set("inspect", &[says(AGAIN).cost(0.31)]);
-    let run = start(&with_line(ONE), &worker);
+    let (run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     refused_by(&run, "max_starts", 3, "limit of 3 starts");
     let lines = record(&run);
@@ -412,7 +409,7 @@ fn the_limit_of_dollars_gives_the_wall_max_dollars() {
     let worker = Sim::default();
     worker.set("w", &[broke().cost(2.5)]);
     worker.set("inspect", &[says(AGAIN).cost(0.31)]);
-    let run = start(&with_line(ONE), &worker);
+    let (run, _dir) = start(&with_line(ONE), &worker);
     stays_stopped(&run, "w");
     refused_by(&run, "max_dollars", 0, "limit of 2 dollars");
     near(number(&last(&run), "dollars"), 0.31);
@@ -421,7 +418,8 @@ fn the_limit_of_dollars_gives_the_wall_max_dollars() {
 #[test]
 fn the_first_wall_that_holds_gives_its_name() {
     // All four walls hold: the changed paper comes first.
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let file = dir.join("papers/spec/more.md");
     let steps = CHANGED.replace("FILE", &file.display().to_string());
     let worker = Sim::default();
@@ -435,7 +433,7 @@ fn the_first_wall_that_holds_gives_its_name() {
     let worker = Sim::default();
     worker.set("w", &[good().cost(2.5)]);
     worker.set("inspect", &[says(AGAIN)]);
-    let run = start(&(strict_line("locked") + LOCKED), &worker);
+    let (run, _dir) = start(&(strict_line("locked") + LOCKED), &worker);
     stays_stopped(&run, "locked");
     refused_by(&run, "no_start", 0, "the step locked");
 
@@ -444,7 +442,7 @@ fn the_first_wall_that_holds_gives_its_name() {
     let worker = Sim::default();
     worker.set("w", &[broke().cost(2.5)]);
     worker.set("inspect", &[says(AGAIN)]);
-    let run = start(&(line + ONE), &worker);
+    let (run, _dir) = start(&(line + ONE), &worker);
     stays_stopped(&run, "w");
     refused_by(&run, "max_starts", 0, "limit of 0 starts");
 }
@@ -455,7 +453,7 @@ fn the_first_wall_that_holds_gives_its_name() {
 
 #[test]
 fn a_worker_with_no_numbers_gives_null() {
-    let run = start(&with_line(ONE), &Bare);
+    let (run, _dir) = start(&with_line(ONE), &Bare);
     stays_stopped(&run, "w");
     let found = last(&run);
     has_ten_fields(&found);
@@ -468,7 +466,8 @@ fn a_worker_with_no_numbers_gives_null() {
 #[test]
 fn a_record_line_from_before_stays_as_it_is() {
     let graph = sheet(&with_line(ONE));
-    let mut run = Run::start(folder().join(ID), TASK, &graph).unwrap();
+    let top = folder();
+    let mut run = Run::start(top.join(ID), TASK, &graph).unwrap();
     let path = run.dir.join("inspector.jsonl");
     fs::write(&path, format!("{OLD_LINE}\n")).unwrap();
     let worker = Sim::default();

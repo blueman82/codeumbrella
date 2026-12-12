@@ -2,12 +2,15 @@
 //! check goes. They read the settings as data, and they start the real command
 //! with a simulated `claude` and `codex`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 fn root() -> PathBuf {
@@ -261,13 +264,9 @@ fn the_push_sends_only_the_checked_commit_to_the_branch_of_the_run() {
     }
 }
 
-static COUNT: AtomicU32 = AtomicU32::new(0);
-
 /// A new project with the factory files, and a folder for simulated tools.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("cu-walls-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("walls");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
     // The first step `copy` clones the project, so it must be a git repo.

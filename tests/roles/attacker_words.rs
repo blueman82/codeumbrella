@@ -1,6 +1,8 @@
 //! Tests of the plain words check of the attacker. They read the rules
 //! page of the attacker. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 
