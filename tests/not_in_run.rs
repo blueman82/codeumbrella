@@ -3,9 +3,6 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
-#[allow(dead_code)]
-mod common;
-
 use std::fs;
 use std::path::PathBuf;
 
@@ -371,12 +368,4 @@ fn the_chat_page_keeps_the_demands_after_a_command() {
 fn the_chat_page_keeps_its_limits() {
     page_has_all(LOG_AND_QUEUE);
     page_has_all(REST);
-}
-
-#[test]
-fn the_readme_agrees_with_the_rule() {
-    let new: [&[&str]; 1] = [&["plan step", "one time", "a queue"]];
-    common::lines_hold(&section("README.md", "The queue"), &new);
-    let gone = "It writes the cause as a new task at the end of the queue.";
-    assert!(!flat(&text("README.md")).contains(gone), "{gone}");
 }

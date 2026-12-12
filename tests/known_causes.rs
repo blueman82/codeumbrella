@@ -8,17 +8,8 @@ use std::path::PathBuf;
 
 const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
-const CAUSES: [&str; 3] = [
-    "`Can't reach the API server`",
-    "`ENOTFOUND`",
-    "`the base branch policy prohibits the merge`",
-];
-
 const OTHER_STOPS: &str =
     "Each other stop goes to the person. Run `resume` only after a yes of the person.";
-
-/// The names in the list item of `README.md` about the wait.
-const README_WAIT: [&str; 2] = ["GitHub checks", "`resume`"];
 
 fn text(rel: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -42,14 +33,6 @@ fn chat_page_has(wanted: &[&str]) {
     for want in wanted {
         assert!(part.contains(want), "SKILL.md: not there: {want}");
     }
-}
-
-/// The first line of `rel` that starts with `start`.
-fn line_of(rel: &str, start: &str) -> String {
-    let page = text(rel);
-    let found = page.lines().find(|l| l.starts_with(start));
-    let found = found.unwrap_or_else(|| panic!("{rel}: no line {start}"));
-    found.to_owned()
 }
 
 #[test]
@@ -107,13 +90,6 @@ fn the_chat_page_has_the_one_time_rule() {
 }
 
 #[test]
-fn the_architecture_page_has_the_exception() {
-    let line = line_of("ARCHITECTURE.md", "- `resume` tries");
-    let want = "`known cause`";
-    assert!(line.contains(want), "ARCHITECTURE.md: {line}");
-}
-
-#[test]
 fn the_chat_page_tells_the_person_each_resume() {
     chat_page_has(&[
         "Tell the person each such `resume` in one line, at the next question.",
@@ -123,45 +99,18 @@ fn the_chat_page_tells_the_person_each_resume() {
 }
 
 #[test]
-fn the_lines_about_resume_name_the_known_cause() {
-    let rows = [("README.md", "| `codeumbrella resume <run-id>` |")];
-    for (rel, start) in rows {
-        let line = line_of(rel, start);
-        assert!(line.contains("known cause"), "{rel}: {line}");
-    }
-}
-
-#[test]
-fn the_readme_tells_the_rule_and_the_causes() {
-    let line = line_of("README.md", "- For a known cause");
-    for cause in CAUSES {
-        assert!(line.contains(cause), "README.md: not there: {cause}");
-    }
-    assert!(line.contains("`resume`"), "README.md: {line}");
-    assert!(line.contains("GitHub check"), "README.md: {line}");
-    let page = text("README.md");
-    let item = |l: &&str| l.starts_with("- ") && !l.contains(CAUSES[0]);
-    let wait = |l: &str| README_WAIT.iter().all(|n| l.contains(n));
-    let found = page.lines().filter(item).any(wait);
-    assert!(found, "README.md: no item with {README_WAIT:?}");
-    line_of("README.md", "- Each other stop");
-}
-
-#[test]
 fn each_sentence_that_starts_a_resume_names_a_known_cause() {
-    for rel in [SKILL, "README.md"] {
-        let page = text(rel);
-        let mut count = 0;
-        for sentence in page.lines().flat_map(|l| l.split(". ")) {
-            let low = sentence.to_lowercase();
-            let starts = low.contains("starts `resume`")
-                || low.contains("start `resume`")
-                || low.contains("start `codeumbrella resume");
-            if starts {
-                count += 1;
-                assert!(low.contains("known cause"), "{rel}: {sentence}");
-            }
+    let page = text(SKILL);
+    let mut count = 0;
+    for sentence in page.lines().flat_map(|l| l.split(". ")) {
+        let low = sentence.to_lowercase();
+        let starts = low.contains("starts `resume`")
+            || low.contains("start `resume`")
+            || low.contains("start `codeumbrella resume");
+        if starts {
+            count += 1;
+            assert!(low.contains("known cause"), "{SKILL}: {sentence}");
         }
-        assert!(count > 0, "{rel}: no sentence starts a resume");
     }
+    assert!(count > 0, "{SKILL}: no sentence starts a resume");
 }

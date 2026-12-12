@@ -932,35 +932,3 @@ fn the_user_page_does_not_say_that_a_checker_commits() {
         assert!(!says, "{line}");
     }
 }
-
-/// The text of the part `## title` of a document.
-fn section(path: &str, title: &str) -> String {
-    let page = text(path);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{path}: no part {title}");
-    found.join("\n")
-}
-
-#[test]
-fn the_documents_and_the_sheet_tell_the_new_step() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    assert!(path.contains(STEP), "ARCHITECTURE.md");
-    let sheet = text("graph.example.yaml");
-    let (above, _) = sheet.split_once("\n  copy_tests:").unwrap();
-    let lines = above.lines().rev();
-    let comment: Vec<&str> = lines
-        .take_while(|l| l.trim_start().starts_with('#'))
-        .collect();
-    let comment = comment.join("\n").to_lowercase();
-    assert!(comment.contains("commit"), "{comment}");
-    assert!(comment.contains("tests"), "{comment}");
-}

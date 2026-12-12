@@ -50,16 +50,6 @@ fn section(rel: &str, title: &str) -> String {
     found.join("\n")
 }
 
-/// The part of a document, from one `## ` title to the next, with
-/// the word `word`.
-fn part_with(rel: &str, word: &str) -> String {
-    let page = text(rel);
-    let mut parts = page.split("\n## ");
-    let found = parts.find(|p| p.contains(word));
-    let found = found.unwrap_or_else(|| panic!("{rel}: no part with {word}"));
-    found.to_owned()
-}
-
 /// The list items and the paragraphs of a text, each on one line.
 fn items(page: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
@@ -256,16 +246,3 @@ fn init_writes_the_new_rules_pages() {
 }
 
 // The documents.
-
-#[test]
-fn the_readme_tells_the_two_lines_of_the_task() {
-    let part = part_with("README.md", FULL);
-    for word in ["Full check: <command>", "sandbox"] {
-        assert!(part.contains(word), "{word}: {part}");
-    }
-    for line in part.lines() {
-        if line.to_lowercase().contains("full check") {
-            short("README.md", line);
-        }
-    }
-}

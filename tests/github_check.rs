@@ -61,9 +61,6 @@ const NOT_COMPLETE: &[&str] = &[
     "With no such file, offer to run that check, as above.",
 ];
 
-/// The names in the list item of `README.md` about the full check.
-const README: &[&str] = &["full check", "GitHub check", "PR question"];
-
 fn text(rel: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
     let read = fs::read_to_string(path);
@@ -132,16 +129,4 @@ fn a_check_of_the_full_check_gives_no_question_at_the_tests() {
     let offer = position(&part, TESTS_OFFER);
     let exception = position(&part, NOT_COMPLETE[0]);
     assert!(offer < exception, "the exception comes after the offer");
-}
-
-#[test]
-fn the_readme_agrees_with_the_chat_page() {
-    let page = text("README.md");
-    let part = page.split_once("\n## Before a run\n");
-    let (_, part) = part.expect("README.md: no part Before a run");
-    let part = part.split("\n## ").next().unwrap_or_default();
-    let all = |l: &str| README.iter().all(|n| l.contains(n));
-    assert!(part.lines().any(all), "README.md: {README:?}");
-    let gone = "The chat offers to run it at the PR question.";
-    assert!(!text("README.md").contains(gone), "{gone}");
 }

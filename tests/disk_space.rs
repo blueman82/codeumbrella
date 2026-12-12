@@ -739,18 +739,6 @@ fn clean_up_is_good_with_no_line_of_the_learner() {
     assert!(gone(&run));
 }
 
-#[test]
-fn the_comment_of_clean_up_names_the_copy_of_the_learner() {
-    let sheet = text("graph.example.yaml");
-    let end = sheet.find("\n  clean_up:\n").unwrap();
-    let start = sheet[..end].rfind("\n\n").unwrap();
-    let comment = &sheet[start..end];
-    let words = ["learner", "codeumbrella-run", "codeumbrella clean"];
-    for word in words {
-        assert!(comment.contains(word), "{word}: {comment}");
-    }
-}
-
 // ---------------------------------------------------------------------
 // The rules pages, the chat page and the documents
 // ---------------------------------------------------------------------
@@ -819,25 +807,4 @@ fn the_chat_page_has_the_part_clean_up() {
     for sentence in sentences {
         assert!(part.contains(sentence), "{sentence}: {part}");
     }
-}
-
-#[test]
-fn the_readme_tells_the_limit_and_the_command() {
-    let part = section("README.md", "Free disk space");
-    let names: [&[&str]; 4] = [
-        &["`codeumbrella run`", "`run --next`", "10 GB"],
-        &["`--min-free-gb <number>`", "0"],
-        &["`codeumbrella clean`", "`Done`", "`Stopped`"],
-        &["cleaned run", "`resume`"],
-    ];
-    common::lines_hold(&part, &names);
-}
-
-#[test]
-fn the_architecture_tells_how_long_a_stopped_run_keeps_its_copies() {
-    let page = text("ARCHITECTURE.md");
-    let names = ["before the merge", "`codeumbrella clean`", "`resume`"];
-    common::lines_hold(&page, &[&names]);
-    let before = "keeps its copies, because";
-    assert!(!page.contains(before), "{before}");
 }

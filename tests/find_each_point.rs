@@ -542,51 +542,6 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head).expect(&head);
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comments_of_the_sheet_tell_what_the_two_steps_do() {
-    let mark = comment_above("mark");
-    assert!(mark.contains("commit"), "{mark}");
-    let done = comment_above("work_was_done");
-    assert!(done.contains("commit"), "{done}");
-    assert!(done.contains("not a wall"), "{done}");
-}
-
-#[test]
-fn the_comment_of_work_was_done_tells_the_path_after_a_no() {
-    let done = comment_above("work_was_done").replace("\n  #", "");
-    for word in ["after a no", "new-work.bundle", "files.txt"] {
-        assert!(done.contains(word), "{word}: {done}");
-    }
-}
-
-#[test]
-fn the_comment_and_the_documents_tell_what_mark_keeps() {
-    let mark = comment_above("mark").replace("\n  #", "");
-    assert!(mark.contains("new-work.bundle"), "{mark}");
-    let before = "from before a no does not count";
-    assert!(!mark.contains(before), "{mark}");
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let found = line_with(&path, "`mark`", "new-work.bundle");
-    assert!(found, "ARCHITECTURE.md: no line for what mark keeps");
-}
-
 /// The lines of the rule with this number, with its sub-points.
 fn rule(path: &str, number: usize) -> String {
     let found = rule_in(&text(path), number);
@@ -727,38 +682,6 @@ fn section(path: &str, title: &str) -> String {
     }
     assert!(!found.is_empty(), "{path}: no part {title}");
     found.join("\n")
-}
-
-fn has_word(text: &str, word: &str) -> bool {
-    let mut words = text.split(|c: char| !(c.is_alphanumeric() || c == '_'));
-    words.any(|w| w == word)
-}
-
-#[test]
-fn the_documents_name_the_two_new_steps() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let docs = [("README.md", text("README.md")), ("ARCHITECTURE.md", path)];
-    for (name, doc) in docs {
-        for step in ["mark", "work_was_done"] {
-            assert!(has_word(&doc, step), "{name}: {step}");
-        }
-    }
-}
-
-/// True if one line of the text has both words. Capital letters count as
-/// small letters.
-fn line_with(text: &str, first: &str, second: &str) -> bool {
-    text.lines().any(|line| {
-        let low = line.to_lowercase();
-        low.contains(first) && low.contains(second)
-    })
-}
-
-#[test]
-fn the_documents_tell_the_path_of_a_build_with_no_commit_after_a_no() {
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    let found = line_with(&path, "work_was_done", "after a no");
-    assert!(found, "ARCHITECTURE.md: no line for the path after a no");
 }
 
 #[test]

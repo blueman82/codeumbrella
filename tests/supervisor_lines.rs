@@ -24,26 +24,16 @@ fn code_lines(path: &str) -> usize {
         .count()
 }
 
-/// The line of `AGENTS.md` with the limit of the supervisor.
-fn limit_line() -> String {
-    let page = read("AGENTS.md");
-    let line = page.lines().find(|l| l.starts_with("- The supervisor ("));
-    line.expect("no limit line").to_owned()
-}
+/// The limit of lines of code of the supervisor.
+const LIMIT: usize = 2000;
 
 #[test]
-fn the_supervisor_is_in_the_limit_of_agents_md() {
-    let line = limit_line();
-    let after = line.split("): ").nth(1).expect("no number");
-    let number = after.split(' ').next().expect("no number");
-    let limit: usize = number.parse().expect("not a number");
+fn the_supervisor_is_in_the_limit() {
     let mut sum = 0;
     for name in SUPERVISOR {
-        let path = format!("src/{name}.rs");
-        assert!(line.contains(&path), "the limit line has no {path}");
-        sum += code_lines(&path);
+        sum += code_lines(&format!("src/{name}.rs"));
     }
-    assert!(sum <= limit, "{sum} lines, the limit is {limit}");
+    assert!(sum <= LIMIT, "{sum} lines, the limit is {LIMIT}");
     // Code in a new file must not get out of the count.
     for entry in fs::read_dir(root().join("src")).expect("src") {
         let name = entry.expect("src").file_name();

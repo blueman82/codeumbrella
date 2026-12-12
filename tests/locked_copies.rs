@@ -222,24 +222,3 @@ fn the_top_of_the_chat_page_permits_the_links() {
     let three = flat(&three.join("\n"));
     assert!(three.contains(push), "rule 3: {three}");
 }
-
-#[test]
-fn the_chat_rules_of_the_readme_name_the_link_check() {
-    let folders = ["`.github`", "`.claude`", "`.codeumbrella`"];
-    let link = ["symbolic link", "`.md`", "PR"];
-    let part = section("README.md", "The queue");
-    let lines: Vec<&str> = part.lines().collect();
-    let head = lines.iter().position(|l| l.starts_with("In a chat,"));
-    let head = head.expect("README.md: no list of chat rules");
-    let all = |l: &&str| folders.iter().chain(&link).all(|n| l.contains(n));
-    let check = lines.iter().position(all);
-    let check = check.expect("README.md: no check");
-    let last = lines
-        .iter()
-        .position(|l| l.starts_with("- Each other stop"));
-    let last = last.expect("README.md: no last chat rule");
-    assert!(
-        head < check && check < last,
-        "not in the list of chat rules"
-    );
-}

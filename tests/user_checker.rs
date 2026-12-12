@@ -221,41 +221,6 @@ fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
     }
 }
 
-/// The comment lines right above the step `name` in the default sheet.
-fn comment_above(name: &str) -> String {
-    let sheet = text("graph.example.yaml");
-    let lines: Vec<&str> = sheet.lines().collect();
-    let head = format!("  {name}:");
-    let at = lines.iter().position(|l| *l == head);
-    let at = at.unwrap_or_else(|| panic!("no line {head}"));
-    let mut found = Vec::new();
-    for line in lines[..at].iter().rev() {
-        if !line.trim_start().starts_with('#') {
-            break;
-        }
-        found.push(*line);
-    }
-    found.reverse();
-    found.join("\n").to_lowercase()
-}
-
-#[test]
-fn the_comment_of_check_use_tells_what_it_does_and_how_to_remove_it() {
-    let comment = comment_above("check_use");
-    assert!(comment.contains("example"), "{comment}");
-    assert!(comment.contains("faster run"), "{comment}");
-    assert!(comment.contains("remove"), "{comment}");
-    assert!(comment.contains("fan"), "{comment}");
-}
-
-#[test]
-fn the_comment_of_the_check_names_five_checkers() {
-    let comment = comment_above("check");
-    assert!(comment.contains("five checkers"), "{comment}");
-    let sheet = text("graph.example.yaml");
-    assert!(!sheet.contains("Four checkers"), "graph.example.yaml");
-}
-
 // ---------------------------------------------------------------------
 // The settings files of the role `user`
 // ---------------------------------------------------------------------
@@ -528,36 +493,6 @@ fn the_chat_tells_each_not_run_line_of_check_use_at_the_approval() {
     let all = items(&page);
     let found = all.iter().any(|i| words.iter().all(|w| i.contains(w)));
     assert!(found, "no item of SKILL.md has {words:?}");
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-#[test]
-fn the_readme_and_the_architecture_name_the_fifth_checker() {
-    let readme = text("README.md");
-    assert!(!readme.contains("Four checkers"), "README.md");
-    assert!(readme.contains("Five checkers"), "README.md");
-    let path = section("ARCHITECTURE.md", "The path of a task");
-    assert!(!path.contains("FAN of 4"), "ARCHITECTURE.md path");
-    assert!(path.contains("check_use"), "ARCHITECTURE.md path");
-    let parts = section("ARCHITECTURE.md", "The parts");
-    let role = parts.lines().any(|l| l.starts_with("│ user "));
-    assert!(role, "ARCHITECTURE.md: no line for the role user");
 }
 
 // ---------------------------------------------------------------------

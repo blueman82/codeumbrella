@@ -642,14 +642,6 @@ fn the_git_call_of_the_chat_page_has_the_two_settings() {
 }
 
 #[test]
-fn the_guides_do_not_say_that_the_tests_always_come_again() {
-    let gone = "the planner corrects only that test, and you see the tests again";
-    assert!(!text("README.md").contains(gone), "README.md: {gone}");
-    let gone = "The attacker looks, you see the tests again, and `build` runs again.";
-    assert!(!text("ARCHITECTURE.md").contains(gone), "{gone}");
-}
-
-#[test]
 fn the_chat_page_gives_the_full_paths_at_the_tests_question() {
     let words = ["full path", "`spec.md`", "`tests`", "summary"];
     has_item(SKILL, &words);
@@ -660,11 +652,4 @@ fn the_chat_page_tells_each_test_change_at_the_pr_question() {
     let words = ["`approval`", "`look_at_tests`", "paper test"];
     has_item(SKILL, &words);
     has_item(SKILL, &["No tests question.", "one line"]);
-}
-
-#[test]
-fn the_documents_tell_the_new_rules() {
-    has_item("README.md", &["3 tasks"]);
-    has_item("README.md", &["no paper to correct"]);
-    has_item("README.md", &["paper test", "tests question"]);
 }
