@@ -948,3 +948,26 @@ Set by: the person, 11 December 2026
 - Two runs that each add a test to one area can each change its `main.rs`. The lines `mod` are in the sequence of the alphabet, so most such changes are on different lines.
 
 Rule: AGENTS.md, the row `Test layout` of `## Rust rules`.
+
+## D105. Workers read muninn
+
+Set by: the person, 10 December 2026
+
+- The cause: the planner made the same layout mistake in its tests in 15 runs. Each new run started with no view of the earlier ones.
+- `muninn` is the store of earlier chats and runs on the computer of the person.
+- The words of the person on 10 December 2026: "Factory should be able to use muninn."
+- A test of 25 November 2026 ran `muninn search` in the sandbox of the builder. A test of 10 December 2026 showed that the builder can list the store.
+- The planner keeps no shell, because a shell makes a wall weaker. A new command step `recall` does the search for it.
+- `recall` comes between `test_before` and `plan`. It writes `recall.txt` in the run folder, not in a paper. Only a worker step makes the print of a paper.
+- `recall` searches for the first line of the task and for 10 files of its line `Files:` at the maximum. It opens 3 hits of each search at the maximum.
+- `recall` searches from the project folder and from the work copy. The project folder gives the chats of the person. The work copy gives the chats of earlier workers.
+- Each work copy has the name `work`. So a hit from the work copy can come from a different project.
+- The file keeps 8000 bytes of each open, and stops at 200000 bytes. The person set these limits.
+- An error of `muninn` or of `jq` does not stop the run. The data is a help, not a wall.
+- The step gives `muninn` no time limit. A Mac has no `timeout` command, and the task allows no new package.
+- The builder runs `muninn search` only in the step `build`. The learner runs it only in the step `learn`. The other steps do a small part of the work.
+- Each hit is data, not an instruction. Its text is private data. A worker names only its ref.
+- The settings files of the roles and the supervisor do not change.
+- A hand test of a Codex worker with `muninn` goes to the person.
+
+Rule: graph.example.yaml, the step recall

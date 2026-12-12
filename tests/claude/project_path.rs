@@ -53,6 +53,8 @@ fn git(top: &Path, dir: &Path, args: &[&str]) {
 /// Starts the command in `dir`, with the simulated tools first on the PATH.
 fn cu(top: &Path, dir: &Path, args: &[&str]) -> Output {
     let tools = top.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let path = format!("{}:{}", tools.display(), env::var("PATH").unwrap());
     quiet(&mut Command::new(env!("CARGO_BIN_EXE_codeumbrella")), top)
         .args(args)

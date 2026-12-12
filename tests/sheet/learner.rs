@@ -300,6 +300,8 @@ fn the_codex_settings_of_learner_are_those_of_the_simplifier_and_one_entry() {
 /// Starts the built command in `dir`, with `dir/bin` first on the PATH.
 fn cu(dir: &Path, args: &[&str]) -> Output {
     let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    common::simulated_muninn(&bin);
     let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir).env("PATH", path);

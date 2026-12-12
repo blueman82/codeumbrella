@@ -105,11 +105,21 @@ fn has(text: &str, line: &str) {
     let found = text.lines().any(|l| l == line);
     assert!(found, "no line {line:?} in:\n{text}");
 }
+/// Puts a simulated `muninn` in `dir/bin`, first on the `PATH` of `command`.
+/// So the step `recall` reads no store of the person.
+fn muninn_first(command: &mut Command, dir: &Path) {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
+    let path = env::var("PATH").unwrap_or_default();
+    command.env("PATH", format!("{}:{path}", tools.display()));
+}
 
 /// Starts the built command.
 fn cu(dir: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
+    muninn_first(&mut command, dir);
     command.output().expect("start codeumbrella")
 }
 

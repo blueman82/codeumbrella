@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::ops::Deref;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -74,4 +75,26 @@ pub fn lines_hold(part: &str, groups: &[&[&str]]) {
         let all = |l: &str| names.iter().all(|n| l.contains(n));
         assert!(part.lines().any(all), "no line with {names:?}");
     }
+}
+
+/// The simulated `muninn` of [`simulated_muninn`]. A search gives a page
+/// with no hit and no knowledge note. Each other command gives exit 2.
+const NO_STORE: &str = r#"#!/bin/sh
+[ "$1" = search ] || exit 2
+echo '{"has_more": false, "hits": [], "knowledge": [], "tool_output_hits": []}'
+"#;
+
+/// Writes a simulated `muninn` into `folder`.
+///
+/// A test puts `folder` first on the `PATH`. Then the step `recall` of
+/// the default sheet reads no store of the person.
+///
+/// # Panics
+///
+/// Panics if the computer cannot write the file.
+pub fn simulated_muninn(folder: &Path) {
+    let file = folder.join("muninn");
+    fs::write(&file, NO_STORE).expect("write muninn");
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&file, mode).expect("chmod");
 }

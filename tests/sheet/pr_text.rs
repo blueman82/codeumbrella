@@ -579,6 +579,8 @@ fn pr_text(word: &str) -> String {
 
 /// Starts the built command in `dir`, with `bin` first on the PATH.
 fn cu(dir: &Path, bin: &Path, args: &[&str]) -> Output {
+    fs::create_dir_all(bin).unwrap();
+    common::simulated_muninn(bin);
     let path = env::var("PATH").unwrap_or_default();
     let path = format!("{}:{path}", bin.display());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));

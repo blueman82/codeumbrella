@@ -48,6 +48,9 @@ fn tool(dir: &Path, name: &str, script: &str) {
 
 /// Starts the real command with the simulated tools first on the PATH.
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let path = format!(
         "{}:{}",
         dir.join("bin").display(),

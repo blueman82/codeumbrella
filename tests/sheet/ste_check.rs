@@ -110,6 +110,9 @@ fn script(path: &Path, body: &str) {
 
 /// Starts the built command with the folder `bin` first on the PATH.
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let bin = dir.join("bin").display().to_string();
     let path = format!("{bin}:{}", env::var("PATH").unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
