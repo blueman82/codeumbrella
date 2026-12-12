@@ -2,15 +2,17 @@
 //! commits, a lesson test has its own file, and a merge that did not
 //! complete gives a clear message. The workers are simulated.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const STEP: &str = "copy_tests";
 const BRANCH: &str = "codeumbrella/run-1";
@@ -32,13 +34,8 @@ fn default_sheet() -> Graph {
 }
 
 /// A new empty folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-repairs-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("repairs")
 }
 
 /// Runs `git` in a folder, with a name and an email.
@@ -89,7 +86,7 @@ fn make_work(work: &Path) {
 }
 
 struct World {
-    dir: PathBuf,
+    dir: common::TempDir,
     work: PathBuf,
     paper: PathBuf,
 }

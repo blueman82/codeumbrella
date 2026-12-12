@@ -5,14 +5,16 @@
 //! A test prints one line and ends good if `python3` cannot run. With
 //! the value `CI` in the environment, such a test fails.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The stopped run of each test.
 const RUN: &str = "run-1796400005-0005";
@@ -61,13 +63,8 @@ for row in con.execute(sys.argv[2]):
 // Helpers
 
 /// A new empty folder in the temp folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-boot-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("boot")
 }
 
 fn script() -> PathBuf {

@@ -2,6 +2,11 @@
 //! and the option `resume --by`. A simulated worker or a simulated
 //! `claude` does the steps. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::{Result, anyhow};
 use codeumbrella::engine::{Heartbeat, Job, Lock, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
@@ -12,12 +17,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The id of each run of the library tests.
 const ID: &str = "run-1796000000-0042";
@@ -136,13 +138,8 @@ fn roles() -> PathBuf {
 }
 
 /// A new empty folder, with the full path that the computer gives.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-events-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("events")
 }
 
 fn sheet(text: &str) -> Graph {
@@ -160,8 +157,10 @@ fn start_in(dir: PathBuf, text: &str, task: &str, sim: &Sim) -> (Graph, Run) {
     (graph, run)
 }
 
-fn start(text: &str, sim: &Sim) -> (Graph, Run) {
-    start_in(folder().join(ID), text, TASK, sim)
+fn start(text: &str, sim: &Sim) -> (Graph, Run, common::TempDir) {
+    let dir = folder();
+    let (graph, run) = start_in(dir.join(ID), text, TASK, sim);
+    (graph, run, dir)
 }
 
 /// The lines of a JSONL file. A file that is not there has none.
@@ -286,7 +285,7 @@ fn an_event_that_cannot_be_written_does_not_stop_the_caller() {
 #[test]
 fn a_question_writes_asked_and_the_answer_writes_answered() {
     let worker = Sim::default();
-    let (graph, mut run) = start(ASK, &worker);
+    let (graph, mut run, _dir) = start(ASK, &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     let lines = events(&run.dir);
     assert_eq!(kinds(&lines), ["asked"]);
@@ -310,7 +309,7 @@ fn a_question_writes_asked_and_the_answer_writes_answered() {
 #[test]
 fn a_no_at_a_question_writes_stopped_with_person_no() {
     let worker = Sim::default();
-    let (graph, mut run) = start(ASK, &worker);
+    let (graph, mut run, _dir) = start(ASK, &worker);
     run.answer(false, "Change it.").unwrap();
     run.go(&graph, &roles(), &worker).unwrap();
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
@@ -325,7 +324,7 @@ fn a_no_at_a_question_writes_stopped_with_person_no() {
 
 #[test]
 fn a_skip_writes_skipped_and_asks_nothing() {
-    let (_, run) = start(SKIP, &Sim::default());
+    let (_, run, _dir) = start(SKIP, &Sim::default());
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let lines = events(&run.dir);
     assert_eq!(kinds(&lines), ["skipped", "done"]);
@@ -350,7 +349,7 @@ fn stopped_for_a_problem(run: &Run, at: &str) {
 fn a_problem_with_no_inspector_writes_stopped_with_problem() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
-    let (_, run) = start(ONE, &worker);
+    let (_, run, _dir) = start(ONE, &worker);
     stopped_for_a_problem(&run, "w");
     assert_eq!(kinds(&events(&run.dir)), ["stopped"]);
 }
@@ -359,7 +358,7 @@ fn a_problem_with_no_inspector_writes_stopped_with_problem() {
 fn a_step_at_its_max_tries_writes_stopped_with_problem() {
     let worker = Sim::default();
     worker.set("w", &[made(Some(false), "bad")]);
-    let (_, run) = start(TWICE, &worker);
+    let (_, run, _dir) = start(TWICE, &worker);
     stopped_for_a_problem(&run, "w");
     assert_eq!(kinds(&events(&run.dir)), ["stopped"]);
 }
@@ -369,7 +368,7 @@ fn a_stop_for_the_person_writes_stopped_with_problem() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[made(Some(true), PERSON)]);
-    let (_, run) = start(&format!("{LINE}{ONE}"), &worker);
+    let (_, run, _dir) = start(&format!("{LINE}{ONE}"), &worker);
     stopped_for_a_problem(&run, "w");
     assert_eq!(kinds(&events(&run.dir)), ["stopped"]);
 }
@@ -379,7 +378,7 @@ fn a_start_again_writes_resumed_by_the_inspector() {
     let worker = Sim::default();
     worker.set("w", &[broke(), good()]);
     worker.set("inspect", &[made(Some(true), AGAIN)]);
-    let (_, run) = start(&format!("{LINE}{ONE}"), &worker);
+    let (_, run, _dir) = start(&format!("{LINE}{ONE}"), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let lines = events(&run.dir);
     assert_eq!(kinds(&lines), ["stopped", "resumed", "done"]);
@@ -397,7 +396,7 @@ fn a_start_again_at_the_limit_of_starts_writes_no_resumed() {
     let worker = Sim::default();
     worker.set("w", &[broke()]);
     worker.set("inspect", &[made(Some(true), AGAIN)]);
-    let (_, run) = start(&format!("{LINE}{ONE}"), &worker);
+    let (_, run, _dir) = start(&format!("{LINE}{ONE}"), &worker);
     stopped_for_a_problem(&run, "w");
     let pair = ["stopped", "resumed"];
     let mut want: Vec<&str> = pair.repeat(3);
@@ -407,7 +406,8 @@ fn a_start_again_at_the_limit_of_starts_writes_no_resumed() {
 
 #[test]
 fn a_start_again_after_a_changed_paper_writes_no_resumed() {
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let file = dir.join("papers/spec/more.md");
     let text = CHANGED.replace("FILE", &file.display().to_string());
     let worker = Sim::default();
@@ -423,7 +423,8 @@ fn no_event_holds_the_task_a_summary_an_answer_or_a_cause() {
     let task = "Qtask one.\nQtask two.";
     let worker = Sim::default();
     worker.set("w", &[made(Some(true), "Qsum one")]);
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let (graph, mut run) = start_in(dir, WORK_ASK, task, &worker);
     run.answer(false, "Qans").unwrap();
     run.go(&graph, &roles(), &worker).unwrap();
@@ -434,7 +435,8 @@ fn no_event_holds_the_task_a_summary_an_answer_or_a_cause() {
     let worker = Sim::default();
     worker.set("w", &[made(Some(false), "Qsum two")]);
     worker.set("inspect", &[made(Some(true), said)]);
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let text = format!("{LINE}{ONE}");
     let (_, run) = start_in(dir, &text, task, &worker);
     assert_eq!(kinds(&events(&run.dir)), ["stopped"]);
@@ -452,7 +454,7 @@ fn the_log_and_the_record_get_no_event() {
     let worker = Sim::default();
     worker.set("w", &[broke(), good()]);
     worker.set("inspect", &[made(Some(true), AGAIN)]);
-    let (_, run) = start(&format!("{LINE}{ONE}"), &worker);
+    let (_, run, _dir) = start(&format!("{LINE}{ONE}"), &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     let steps = jsonl(&run.dir.join("log.jsonl"));
     assert_eq!(steps.len(), 2, "{steps:?}");
@@ -464,7 +466,7 @@ fn the_log_and_the_record_get_no_event() {
     }
     // A run with no stop has no record.
     let worker = Sim::default();
-    let (graph, mut run) = start(ASK, &worker);
+    let (graph, mut run, _dir) = start(ASK, &worker);
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), &worker).unwrap();
     assert!(!run.dir.join("inspector.jsonl").exists());
@@ -474,7 +476,8 @@ fn the_log_and_the_record_get_no_event() {
 #[test]
 fn a_run_goes_on_when_the_event_file_cannot_be_written() {
     let graph = sheet(WORK_ASK);
-    let dir = folder().join(ID);
+    let top = folder();
+    let dir = top.join(ID);
     let mut run = Run::start(dir, TASK, &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     fs::create_dir(run.dir.join("events.jsonl")).unwrap();
@@ -557,14 +560,15 @@ fn the_heartbeat_writes_nothing_after_its_end() {
     let beat = Heartbeat::start(&dir, Duration::from_millis(20));
     assert!(comes(&path), "no alive file");
     drop(beat);
-    let _ = fs::remove_file(&path);
+    fs::remove_file(&path).ok();
     thread::sleep(Duration::from_millis(300));
     assert!(!path.exists(), "a write after the end");
 }
 
 #[test]
 fn a_heartbeat_with_no_folder_does_not_stop_the_command() {
-    let dir = folder().join("gone");
+    let top = folder();
+    let dir = top.join("gone");
     let beat = Heartbeat::start(&dir, Duration::from_millis(20));
     thread::sleep(Duration::from_millis(100));
     drop(beat);
@@ -694,7 +698,7 @@ fn reply(summary: &str) -> String {
 }
 
 /// A new project with the factory files, the sheet and the simulated tool.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
@@ -766,7 +770,7 @@ fn run_answer_and_resume_keep_alive_while_they_work() {
 
 /// A project with a run that stopped at the step `first`. Gives the
 /// project folder and the run id.
-fn stopped_run() -> (PathBuf, String) {
+fn stopped_run() -> (common::TempDir, String) {
     let dir = project();
     put(&dir, "step.1", ERROR);
     put(&dir, "step.last", &reply("done"));
@@ -814,7 +818,7 @@ fn an_answer_goes_on_when_the_event_file_is_a_folder() {
     has(&o, "Status:   Waiting");
     let id = id(&o);
     let file = run_dir(&dir, &id).join("events.jsonl");
-    let _ = fs::remove_file(&file);
+    fs::remove_file(&file).ok();
     fs::create_dir(&file).unwrap();
     let o = cu(&dir, &["answer", &id, "ask", "yes"]);
     assert!(o.status.success(), "{}", out(&o));

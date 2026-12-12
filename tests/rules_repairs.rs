@@ -1,5 +1,7 @@
 //! Tests: the repairs of the chat page, the checker page and the builder page.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 

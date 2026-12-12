@@ -1,6 +1,8 @@
 //! Tests of the copies in locked folders before the first run: the chat page
 //! and the README. The tests read text. No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 

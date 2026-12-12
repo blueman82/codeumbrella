@@ -6,8 +6,12 @@
 //! A test fails if `python3` cannot run and the environment has the
 //! value `CI`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::{Value, json};
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
 use std::{env, fs};
@@ -246,13 +250,7 @@ fn skip() -> bool {
 /// Runs `LOAD` and then `body` in a new temp folder. Gives the JSON
 /// that it prints and its standard error.
 fn unit(name: &str, body: &str, arg: &str) -> (Value, String) {
-    let id = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-exporter-two-{id}-{name}"));
-    // A folder of an earlier process with this id can be there.
-    if let Err(e) = fs::remove_dir_all(&dir) {
-        assert_eq!(e.kind(), ErrorKind::NotFound, "{dir:?}: {e}");
-    }
-    fs::create_dir_all(&dir).unwrap();
+    let dir = common::temp_folder(&format!("exporter-two-{name}"));
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut py = Command::new("python3");
     // With -B, Python writes no cache file next to the script.

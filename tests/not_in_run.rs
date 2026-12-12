@@ -1,6 +1,8 @@
 //! Tests of the rule for work that is not in the run: the chat page, the
 //! README. The tests read text. No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use std::fs;
 use std::path::PathBuf;
 

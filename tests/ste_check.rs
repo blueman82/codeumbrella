@@ -2,15 +2,17 @@
 //! worker, the step `ste_check`, the rules pages and the documents. They use
 //! a simulated checker command. No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A simulated checker. It writes its words into `calls.txt` of its folder.
 const CHECKER: &str = r#"here=$(dirname "$0")
@@ -94,13 +96,10 @@ fn default_graph() -> Graph {
 }
 
 /// A new empty folder with a space in its name. It gives the full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-ste {}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
+fn folder() -> common::TempDir {
+    let dir = common::temp_folder("ste folder");
     fs::create_dir_all(dir.join("bin")).unwrap();
-    fs::canonicalize(&dir).unwrap()
+    dir
 }
 
 /// Writes a shell script that the computer can start.
@@ -160,7 +159,7 @@ fn log_line(dir: &Path, step: &str) -> Value {
 
 /// The result of one run of the step `ste_check`.
 struct Done {
-    dir: PathBuf,
+    dir: common::TempDir,
     ok: bool,
     summary: String,
 }
@@ -189,7 +188,7 @@ impl Done {
 }
 
 /// Runs the step `ste_check` of the default sheet in a new project.
-fn check_with(dir: PathBuf, words: &[String], extra: &str) -> Done {
+fn check_with(dir: common::TempDir, words: &[String], extra: &str) -> Done {
     let setup = dir.join("setup.sh");
     script(&setup, &SETUP.replace("EXTRA", extra));
     let graph = default_graph();

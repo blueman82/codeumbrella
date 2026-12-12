@@ -7,17 +7,19 @@
 //! But with the value `CI` in the environment, such a test fails.
 //! The test of the server also needs a local port.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 // The runs of the project alpha. O is an old run with no events.
 const RUN_A: &str = "run-1764583200-0001";
@@ -492,13 +494,8 @@ const CLOCK_SQL: &str = "INSERT INTO clock_steps (time, seconds)
 // Helpers
 
 /// A new empty folder in the temp folder, with its full path.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-exporter-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("exporter")
 }
 
 fn root() -> PathBuf {
@@ -760,7 +757,7 @@ fn delta(dir: &Path) {
 
 /// The fixture. The list file names alpha, beta and a folder that is
 /// gone. The tests give delta with `--project`.
-fn fixture() -> PathBuf {
+fn fixture() -> common::TempDir {
     let dir = folder();
     let projects = dir.join("projects");
     alpha(&projects.join("alpha"));
@@ -1043,9 +1040,9 @@ fn fetch(port: &str, path: &str, want: &str) -> String {
         reply.clear();
         if let Ok(mut stream) = TcpStream::connect(&addr) {
             let limit = Some(Duration::from_secs(5));
-            let _ = stream.set_read_timeout(limit);
-            let _ = stream.write_all(ask.as_bytes());
-            let _ = stream.read_to_string(&mut reply);
+            stream.set_read_timeout(limit).ok();
+            stream.write_all(ask.as_bytes()).ok();
+            stream.read_to_string(&mut reply).ok();
         }
         if reply.contains(want) {
             break;

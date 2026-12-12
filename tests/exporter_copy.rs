@@ -8,17 +8,19 @@
 //! A test fails if `python3` cannot run and the environment has the
 //! value `CI`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::{Value, json};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use std::{env, thread};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The first run of the project alpha.
 const RUN_A: &str = "run-1764583200-0001";
@@ -234,24 +236,10 @@ print(json.dumps([waits, same, no_work, no_copy, code, moved]))
 // ---------------------------------------------------------------------
 // Helpers
 
-/// A temp folder that goes away at the end of the test.
-struct Temp(PathBuf);
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// A new empty folder in the temp folder, with its full path. It
 /// removes a folder of the same name from before.
-fn folder() -> Temp {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-exporter-copy-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    Temp(fs::canonicalize(&dir).unwrap())
+fn folder() -> common::TempDir {
+    common::temp_folder("exporter-copy")
 }
 
 fn root() -> PathBuf {
@@ -433,12 +421,12 @@ fn a_pass_gives_a_complete_copy_with_the_data_of_that_pass() {
         return;
     }
     let dir = folder();
-    add_run(&dir.0, RUN_A);
-    pass(&dir.0);
-    let db = data(&dir.0, DB);
-    let work = data(&dir.0, WORK);
-    assert_eq!(names(&dir.0), [DB, LOCK, WORK]);
-    assert_eq!(mode(&data(&dir.0, LOCK)), 0o600);
+    add_run(&dir, RUN_A);
+    pass(&dir);
+    let db = data(&dir, DB);
+    let work = data(&dir, WORK);
+    assert_eq!(names(&dir), [DB, LOCK, WORK]);
+    assert_eq!(mode(&data(&dir, LOCK)), 0o600);
     assert_eq!(check(&db), json!([["ok"]]));
     let sql = "SELECT run_id FROM runs ORDER BY 1";
     assert_eq!(rows(&db, sql), json!([[RUN_A]]));
@@ -446,10 +434,10 @@ fn a_pass_gives_a_complete_copy_with_the_data_of_that_pass() {
     assert_eq!(mode(&db), 0o600);
     assert_eq!(mode(&work), 0o600);
     // A second pass with a new run and a new sample.
-    add_run(&dir.0, RUN_B);
+    add_run(&dir, RUN_B);
     next_second();
-    pass(&dir.0);
-    assert_eq!(names(&dir.0), [DB, LOCK, PREV, WORK]);
+    pass(&dir);
+    assert_eq!(names(&dir), [DB, LOCK, PREV, WORK]);
     assert_eq!(check(&db), json!([["ok"]]));
     assert_eq!(rows(&db, sql), json!([[RUN_A], [RUN_B]]));
     let count = "SELECT count(*) FROM sleep_samples";
@@ -464,16 +452,16 @@ fn a_pass_changes_the_database_file_only_by_a_rename() {
         return;
     }
     let dir = folder();
-    add_run(&dir.0, RUN_A);
-    pass(&dir.0);
-    let db = data(&dir.0, DB);
-    let prev = data(&dir.0, PREV);
+    add_run(&dir, RUN_A);
+    pass(&dir);
+    let db = data(&dir, DB);
+    let prev = data(&dir, PREV);
     // A reader keeps the file of the first pass open.
     let mut first = File::open(&db).unwrap();
     let first_bytes = bytes_of(&mut first);
     let first_node = first.metadata().unwrap().ino();
     next_second();
-    pass(&dir.0);
+    pass(&dir);
     // The second name holds the file of the first pass, with no change.
     assert_eq!(inode(&prev), first_node);
     assert_eq!(first.metadata().unwrap().nlink(), 1);
@@ -484,7 +472,7 @@ fn a_pass_changes_the_database_file_only_by_a_rename() {
     assert_ne!(second_bytes, first_bytes);
     let second_node = second.metadata().unwrap().ino();
     next_second();
-    pass(&dir.0);
+    pass(&dir);
     // The second name of the first pass is gone.
     assert_eq!(first.metadata().unwrap().nlink(), 0);
     assert_eq!(inode(&prev), second_node);
@@ -498,16 +486,16 @@ fn a_copy_file_from_before_goes_away_and_its_link_target_stays() {
         return;
     }
     let dir = folder();
-    add_run(&dir.0, RUN_A);
-    let outside = dir.0.join("outside.txt");
+    add_run(&dir, RUN_A);
+    let outside = dir.join("outside.txt");
     write(&outside, "keep\n");
-    let copy = data(&dir.0, COPY);
+    let copy = data(&dir, COPY);
     fs::create_dir_all(copy.parent().unwrap()).unwrap();
     symlink(&outside, &copy).unwrap();
-    pass(&dir.0);
-    assert_eq!(names(&dir.0), [DB, LOCK, WORK]);
+    pass(&dir);
+    assert_eq!(names(&dir), [DB, LOCK, WORK]);
     assert_eq!(fs::read_to_string(&outside).unwrap(), "keep\n");
-    let db = data(&dir.0, DB);
+    let db = data(&dir, DB);
     assert_eq!(mode(&db), 0o600);
     assert_eq!(check(&db), json!([["ok"]]));
     // A plain file with the mode 644 from before.
@@ -515,8 +503,8 @@ fn a_copy_file_from_before_goes_away_and_its_link_target_stays() {
     let open = fs::Permissions::from_mode(0o644);
     fs::set_permissions(&copy, open).unwrap();
     next_second();
-    pass(&dir.0);
-    assert_eq!(names(&dir.0), [DB, LOCK, PREV, WORK]);
+    pass(&dir);
+    assert_eq!(names(&dir), [DB, LOCK, PREV, WORK]);
     assert_eq!(mode(&db), 0o600);
     assert_eq!(check(&db), json!([["ok"]]));
 }
@@ -527,13 +515,13 @@ fn a_second_exporter_waits_for_the_lock() {
         return;
     }
     let dir = folder();
-    add_run(&dir.0, RUN_A);
-    pass(&dir.0);
+    add_run(&dir, RUN_A);
+    pass(&dir);
     next_second();
-    let mut held = exporter(&dir.0);
-    held.arg("--project").arg(dir.0.join("projects/alpha"));
+    let mut held = exporter(&dir);
+    held.arg("--project").arg(dir.join("projects/alpha"));
     let mut py = Command::new("python3");
-    py.args(["-I", "-c", HOLD]).arg(data(&dir.0, DB));
+    py.args(["-I", "-c", HOLD]).arg(data(&dir, DB));
     py.arg(held.get_program()).args(held.get_args());
     let envs = held.get_envs().filter_map(|(k, v)| Some((k, v?)));
     py.envs(envs);
@@ -543,11 +531,11 @@ fn a_second_exporter_waits_for_the_lock() {
     let found: Value = serde_json::from_str(stdout(&out).trim()).unwrap();
     let want = json!([true, true, true, true, 0, true]);
     assert_eq!(found, want, "{err}");
-    let db = data(&dir.0, DB);
+    let db = data(&dir, DB);
     assert_eq!(check(&db), json!([["ok"]]));
     let sql = "SELECT run_id FROM runs";
     assert_eq!(rows(&db, sql), json!([[RUN_A]]));
-    assert_eq!(names(&dir.0), [DB, LOCK, PREV, WORK]);
+    assert_eq!(names(&dir), [DB, LOCK, PREV, WORK]);
 }
 
 #[test]
@@ -557,11 +545,11 @@ fn the_loop_makes_a_copy_after_each_pass() {
     }
     let dir = folder();
     let body = format!("{FREE}{LOOP_UNIT}");
-    let (found, err) = unit(&dir.0, &body);
+    let (found, err) = unit(&dir, &body);
     let served = json!([[true, [["ok"]]]]);
     let want = json!([2, true, [true, true], served]);
     assert_eq!(found, want, "{err}");
-    assert_eq!(check(&data(&dir.0, DB)), json!([["ok"]]));
+    assert_eq!(check(&data(&dir, DB)), json!([["ok"]]));
 }
 
 #[test]
@@ -570,10 +558,10 @@ fn the_rename_puts_a_complete_copy_on_the_unchanged_file() {
         return;
     }
     let dir = folder();
-    let (found, err) = unit(&dir.0, REPLACE_UNIT);
+    let (found, err) = unit(&dir, REPLACE_UNIT);
     let call = json!([true, [["ok"]], true, true]);
     assert_eq!(found, json!([0, 0, [call]]), "{err}");
-    assert_eq!(check(&data(&dir.0, DB)), json!([["ok"]]));
+    assert_eq!(check(&data(&dir, DB)), json!([["ok"]]));
 }
 
 #[test]
@@ -582,10 +570,10 @@ fn a_pass_with_an_error_also_makes_the_copy() {
         return;
     }
     let dir = folder();
-    let (found, err) = unit(&dir.0, ERROR_UNIT);
+    let (found, err) = unit(&dir, ERROR_UNIT);
     assert_eq!(found, json!([1, true, true]), "{err}");
     let sql = "SELECT count(*) FROM sqlite_master WHERE name = 'runs'";
-    assert_eq!(rows(&data(&dir.0, DB), sql), json!([[1]]));
+    assert_eq!(rows(&data(&dir, DB), sql), json!([[1]]));
 }
 
 // ---------------------------------------------------------------------
@@ -597,17 +585,17 @@ fn a_copy_error_keeps_the_database_file_and_ends_with_code_1() {
         return;
     }
     let dir = folder();
-    add_run(&dir.0, RUN_A);
-    pass(&dir.0);
-    let db = data(&dir.0, DB);
+    add_run(&dir, RUN_A);
+    pass(&dir);
+    let db = data(&dir, DB);
     let node = inode(&db);
     let before = fs::read(&db).unwrap();
     // A folder with a file in it cannot go away as a file.
-    let keep = data(&dir.0, PREV).join("keep");
+    let keep = data(&dir, PREV).join("keep");
     fs::create_dir_all(&keep).unwrap();
     next_second();
-    let mut cmd = exporter(&dir.0);
-    cmd.arg("--project").arg(dir.0.join("projects/alpha"));
+    let mut cmd = exporter(&dir);
+    cmd.arg("--project").arg(dir.join("projects/alpha"));
     let out = cmd.output().unwrap();
     let err = stderr(&out);
     assert_eq!(out.status.code(), Some(1), "{err}");
@@ -626,10 +614,10 @@ fn a_copy_error_in_the_loop_does_not_stop_the_exporter() {
     }
     let dir = folder();
     let body = format!("{FREE}{BAD_LOOP_UNIT}");
-    let (found, err) = unit(&dir.0, &body);
+    let (found, err) = unit(&dir, &body);
     let want = json!([0, 2, [true, true]]);
     assert_eq!(found, want, "{err}");
-    let named = lines_with(&err, &data(&dir.0, DB));
+    let named = lines_with(&err, &data(&dir, DB));
     assert_eq!(named.len(), 2, "{err}");
     for line in &named {
         assert!(line.starts_with(HEAD), "{err}");
@@ -646,15 +634,15 @@ fn a_start_takes_its_work_file_from_the_database_file() {
         return;
     }
     let dir = folder();
-    add_run(&dir.0, RUN_A);
-    pass(&dir.0);
-    let db = data(&dir.0, DB);
-    let work = data(&dir.0, WORK);
+    add_run(&dir, RUN_A);
+    pass(&dir);
+    let db = data(&dir, DB);
+    let work = data(&dir, WORK);
     let add = |key: &str| format!("INSERT INTO notices VALUES ('{key}', 't');");
     exec(&db, &add("kept"));
     exec(&work, &add("dropped"));
     next_second();
-    pass(&dir.0);
+    pass(&dir);
     let sql = "SELECT key FROM notices ORDER BY key";
     assert_eq!(rows(&db, sql), json!([["kept"]]));
     assert_eq!(rows(&work, sql), json!([["kept"]]));
@@ -666,11 +654,11 @@ fn a_start_with_no_database_file_drops_the_work_file_from_before() {
         return;
     }
     let dir = folder();
-    add_run(&dir.0, RUN_A);
-    let work = data(&dir.0, WORK);
+    add_run(&dir, RUN_A);
+    let work = data(&dir, WORK);
     write(&work, &bad_db());
-    pass(&dir.0);
-    let db = data(&dir.0, DB);
+    pass(&dir);
+    let db = data(&dir, DB);
     let sql = "SELECT run_id FROM runs";
     assert_eq!(rows(&db, sql), json!([[RUN_A]]));
     assert_eq!(dump(&db), dump(&work));
@@ -682,9 +670,9 @@ fn a_database_file_that_is_no_database_stops_the_start() {
         return;
     }
     let dir = folder();
-    let db = data(&dir.0, DB);
+    let db = data(&dir, DB);
     write(&db, &bad_db());
-    let out = exporter(&dir.0).output().unwrap();
+    let out = exporter(&dir).output().unwrap();
     let err = stderr(&out);
     assert_eq!(out.status.code(), Some(1), "{err}");
     let named = lines_with(&err, &db);

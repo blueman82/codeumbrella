@@ -3,6 +3,11 @@
 //! do not test the move of a point to the person. They use a simulated
 //! worker, and each command step does nothing.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Worker};
 use codeumbrella::graph::Graph;
@@ -10,10 +15,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The five parts of the fan of `check`.
 const PARTS: [&str; 5] = [
@@ -39,13 +41,8 @@ fn root() -> PathBuf {
 }
 
 /// A new empty project folder, with its full path.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-person-only-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn project() -> common::TempDir {
+    common::temp_folder("person-only")
 }
 
 /// The default sheet. Each command step does nothing, and the tests

@@ -1,14 +1,18 @@
 //! Tests of the sheet line `reset_tries` of a person step. A yes at
 //! `look_at_tests` gives a new build its own tries of `repair`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
+use std::{env, fs};
 
 /// A worker with a list of results for each step. A step with an
 /// empty list gives a good result.
@@ -57,14 +61,8 @@ fn sheet() -> Graph {
 }
 
 /// A new empty folder for one test run.
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let name = format!(
-        "codeumbrella-tries-{}-{}",
-        process::id(),
-        NEXT.fetch_add(1, Ordering::SeqCst)
-    );
-    env::temp_dir().join(name)
+fn folder() -> common::TempDir {
+    common::temp_folder("tries")
 }
 
 /// How many times the worker did the step.
@@ -88,9 +86,10 @@ fn muninn() -> Scripted {
 
 /// Does the muninn run up to the second tests question. The run
 /// used the 3 tries of `repair`, and the third repair went to the plan.
-fn second_question(worker: &Scripted) -> (Graph, Run) {
+fn second_question(worker: &Scripted) -> (Graph, Run, common::TempDir) {
     let graph = sheet();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), worker).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
@@ -102,13 +101,13 @@ fn second_question(worker: &Scripted) -> (Graph, Run) {
     assert_eq!(run.state.tries.get("repair"), Some(&3));
     // The first yes gave the plan new tries. The new plan used one.
     assert_eq!(run.state.tries.get("plan"), Some(&1));
-    (graph, run)
+    (graph, run, dir)
 }
 
 #[test]
 fn a_yes_at_the_tests_question_gives_repair_new_tries() {
     let worker = muninn();
-    let (graph, mut run) = second_question(&worker);
+    let (graph, mut run, _dir) = second_question(&worker);
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), &worker).unwrap();
     // Before the change, the run stopped here at the maximum of 3.
@@ -129,7 +128,7 @@ fn a_yes_at_the_tests_question_gives_repair_new_tries() {
 #[test]
 fn a_no_at_the_tests_question_gives_repair_new_tries() {
     let worker = muninn();
-    let (graph, mut run) = second_question(&worker);
+    let (graph, mut run, _dir) = second_question(&worker);
     run.answer(false, "Add a test.").unwrap();
     run.go(&graph, &roles(), &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
@@ -164,19 +163,20 @@ const SKIPPED: &str = concat!(
 );
 
 /// Starts a run of the sheet `text` and does its steps.
-fn small_run(text: &str, worker: &Scripted) -> (Graph, Run) {
+fn small_run(text: &str, worker: &Scripted) -> (Graph, Run, common::TempDir) {
     let graph: Graph = yaml_serde::from_str(text).unwrap();
     graph.check(&roles()).unwrap();
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles(), worker).unwrap();
-    (graph, run)
+    (graph, run, dir)
 }
 
 #[test]
 fn a_yes_resets_the_named_tries_and_a_skip_does_not() {
     let worker = Scripted::default();
-    let (graph, mut run) = small_run(ASKED, &worker);
+    let (graph, mut run, _dir) = small_run(ASKED, &worker);
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
     assert_eq!(run.state.tries.get("w"), Some(&1));
     run.answer(true, "").unwrap();
@@ -185,7 +185,7 @@ fn a_yes_resets_the_named_tries_and_a_skip_does_not() {
     let left = run.state.tries.get("w").copied().unwrap_or(0);
     assert_eq!(left, 0);
 
-    let (_, run) = small_run(SKIPPED, &worker);
+    let (_, run, _dir) = small_run(SKIPPED, &worker);
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     assert_eq!(run.state.tries.get("w"), Some(&1));
 }
@@ -193,7 +193,7 @@ fn a_yes_resets_the_named_tries_and_a_skip_does_not() {
 #[test]
 fn a_no_resets_the_named_tries_for_the_new_cycle() {
     let worker = Scripted::default();
-    let (graph, mut run) = small_run(CYCLE, &worker);
+    let (graph, mut run, _dir) = small_run(CYCLE, &worker);
     // Each cycle of a no runs `w` once. With a maximum of 2, the third cycle
     // stopped the run before the change, although each cycle used one try.
     for cycle in 1..=3 {
@@ -224,7 +224,7 @@ fn the_limit_inside_one_cycle_stays() {
         "  w: {role: planner, max_tries: 2, on_bad: w, next: end}\n",
         "  end: {type: command, run: [[true]]}\n",
     );
-    let (_, run) = small_run(text, &worker);
+    let (_, run, _dir) = small_run(text, &worker);
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
     assert_eq!(count(&worker, "w"), 2);
 }

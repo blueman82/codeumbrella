@@ -2,6 +2,11 @@
 //! They read the chat page, the rules pages and the documents, and
 //! they start the built command `init`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use std::path::PathBuf;
 use std::process::Command;
 use std::{env, fs};
@@ -24,13 +29,8 @@ fn text(rel: &str) -> String {
 }
 
 /// A new empty folder in the temp folder. It gives the full path.
-fn folder() -> PathBuf {
-    let me = std::process::id();
-    let name = format!("cu-fullcheck-{me}");
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("make the folder");
-    fs::canonicalize(&dir).expect("full path of the folder")
+fn folder() -> common::TempDir {
+    common::temp_folder("fullcheck")
 }
 
 /// The text of the part `## title` of a document.
@@ -243,7 +243,6 @@ fn init_writes_the_new_rules_pages() {
     let msg = format!("cannot read {}", builder.display());
     let page = fs::read_to_string(&builder).expect(&msg);
     assert!(page.contains(NOT_RUN), "{page}");
-    let _ = fs::remove_dir_all(&dir);
 }
 
 // The documents.

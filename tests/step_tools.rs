@@ -1,20 +1,20 @@
 //! Tests of the lines `tool`, `model` and `effort` of a step. They start the
 //! real command with a simulated `claude` and `codex`. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
-static COUNT: AtomicU32 = AtomicU32::new(0);
-
 /// A new project with the factory files, and a folder for simulated tools.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("cu-steptools-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("steptools");
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());
     for args in [
@@ -348,7 +348,7 @@ const NOT_A_RESULT: &str = concat!(
 
 /// Runs the two steps with a `claude` that prints `lines` and ends with `code`.
 /// Gives the project folder and the output of the command.
-fn reply(lines: &[&str], code: i32) -> (PathBuf, String) {
+fn reply(lines: &[&str], code: i32) -> (common::TempDir, String) {
     let dir = project();
     let words = lines.join("' '");
     let script = format!("printf '%s\\n' '{words}'\nexit {code}");

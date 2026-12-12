@@ -2,6 +2,11 @@
 //! settings and its rules page. Also the commit from before the build, that
 //! the attacker uses. The worker is simulated. No Claude, no Codex.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -9,8 +14,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
+use std::{env, fs};
 
 const FILES: [&str; 3] = [
     "roles/attacker.md",
@@ -30,10 +34,8 @@ fn json(rel: &str) -> Value {
     serde_json::from_str(&text(rel)).unwrap_or_else(|e| panic!("{rel} is not JSON: {e}"))
 }
 
-fn folder() -> PathBuf {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let n = NEXT.fetch_add(1, Ordering::SeqCst);
-    env::temp_dir().join(format!("codeumbrella-attacker-{}-{n}", process::id()))
+fn folder() -> common::TempDir {
+    common::temp_folder("attacker")
 }
 
 fn cu(dir: &Path, args: &[&str]) -> bool {
@@ -253,7 +255,8 @@ fn sheet() -> (Graph, PathBuf) {
 fn a_good_attack_result_goes_to_the_person() {
     let (graph, roles) = sheet();
     let worker = Script::new("attack_plan", 0);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
@@ -265,7 +268,8 @@ fn a_good_attack_result_goes_to_the_person() {
 fn one_bad_attack_gets_one_correction_and_a_second_attack() {
     let (graph, roles) = sheet();
     let worker = Script::new("attack_plan", 1);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
@@ -285,7 +289,8 @@ fn one_bad_attack_gets_one_correction_and_a_second_attack() {
 fn an_attacker_that_is_always_bad_gets_three_rounds_and_then_the_person_sees_the_tests() {
     let (graph, roles) = sheet();
     let worker = Script::new("attack_plan", 99);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting);
@@ -310,7 +315,8 @@ fn an_attacker_that_is_always_bad_gets_three_rounds_and_then_the_person_sees_the
 fn a_no_from_the_person_still_goes_to_the_planner_and_the_attacker() {
     let (graph, roles) = sheet();
     let worker = Script::new("attack_plan", 0);
-    let mut run = Run::start(folder(), "a task", &graph).unwrap();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     std::fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     run.answer(false, "The tests are too easy.").unwrap();
@@ -390,11 +396,8 @@ fn commit(dir: &Path, name: &str) {
 }
 
 /// A new project with one commit. The path is the full one.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let dir = fs::canonicalize(&dir).unwrap();
     git(&dir, &["init", "--quiet"]);
     commit(&dir, "file");
     dir
@@ -585,7 +588,7 @@ fn the_command_of_the_page_gives_the_commit_of_the_start_of_the_run() {
     let dir = project();
     let first = git(&dir, &["rev-parse", "HEAD"]);
     let copy = folder();
-    let _ = fs::remove_dir_all(&copy);
+    fs::remove_dir_all(&copy).ok();
     let target = copy.display().to_string();
     git(&dir, &["clone", "--quiet", ".", &target]);
     commit(&copy, "build");

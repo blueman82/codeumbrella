@@ -1,12 +1,14 @@
 //! Tests of `codeumbrella init` and `codeumbrella init --update`.
 //! They start the real command in a new temp folder. No Claude, no Codex, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The files that `init` writes into `.codeumbrella/`, as paths from that folder.
 const FILES: &[&str] = &[
@@ -48,12 +50,8 @@ const MID: usize = 8;
 const COPIES: &str = ".codeumbrella/defaults";
 
 /// A new empty project folder.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let dir = env::temp_dir().join(format!("cu-init-{}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("make temp folder");
-    dir
+fn project() -> common::TempDir {
+    common::temp_folder("init")
 }
 
 fn cu(dir: &Path, args: &[&str]) -> Output {
@@ -95,7 +93,7 @@ fn line_for(output: &str, rel: &str) -> String {
     found[0].to_owned()
 }
 
-fn after_init() -> PathBuf {
+fn after_init() -> common::TempDir {
     let dir = project();
     assert!(cu(&dir, &["init"]).status.success());
     dir

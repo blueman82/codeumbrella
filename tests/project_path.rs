@@ -1,6 +1,11 @@
 //! Tests of the project path in the settings of a Claude worker. A path with
 //! a bad character stops the step before the worker starts.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use codeumbrella::claude::settings_path;
 use serde_json::Value;
 use std::ffi::OsStr;
@@ -8,10 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::{env, fs, process};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
+use std::{env, fs};
 
 /// The start of each error text for a bad project path.
 const START: &str = "the project path";
@@ -25,23 +27,9 @@ const WORKER_CHARS: &str = "\"\\*?[]{}()\n";
 /// More control characters for the tests of the function.
 const CONTROL: &str = "\0\t\r\u{1f}\u{7f}\u{1b}\u{80}\u{85}\u{9f}";
 
-/// A test folder. Its drop removes it.
-struct Folder(PathBuf);
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// A new empty folder, with its full real path.
-fn scratch() -> Folder {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-path-{}-{n}", process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    Folder(dir.canonicalize().unwrap())
+fn scratch() -> common::TempDir {
+    common::temp_folder("path")
 }
 
 /// Gives a command no git settings of the person, and a home in `top`.
@@ -191,11 +179,11 @@ fn a_usual_path_comes_back_as_the_same_text() {
 fn a_claude_worker_does_not_start_in_a_project_path_with_a_bad_character() {
     for c in WORKER_CHARS.chars() {
         let top = scratch();
-        let dir = project(&top.0, &format!("a{c}b"));
-        let started = top.0.join("tools/started");
-        tool(&top.0, &format!("touch \"{}\"", started.display()));
+        let dir = project(&top, &format!("a{c}b"));
+        let started = top.join("tools/started");
+        tool(&top, &format!("touch \"{}\"", started.display()));
         let args = ["--min-free-gb", "0", "run", "a task"];
-        let run = cu(&top.0, &dir, &args);
+        let run = cu(&top, &dir, &args);
         let all = out(&run);
         assert!(all.contains("Status:   Stopped"), "{c:?}: {all}");
         assert!(!started.exists(), "{c:?}: a claude command started");
@@ -209,14 +197,14 @@ fn a_claude_worker_does_not_start_in_a_project_path_with_a_bad_character() {
 #[test]
 fn a_usual_project_path_gives_settings_that_are_correct_json() {
     let top = scratch();
-    let dir = project(&top.0, "my project's");
-    tool(&top.0, &claude(&top.0));
+    let dir = project(&top, "my project's");
+    tool(&top, &claude(&top));
     let args = ["--min-free-gb", "0", "run", "a task"];
-    let run = cu(&top.0, &dir, &args);
+    let run = cu(&top, &dir, &args);
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
     let id = id(&run);
     // The file holds the settings of the first worker step, `plan`.
-    let file = top.0.join("tools/settings.json");
+    let file = top.join("tools/settings.json");
     let text = fs::read_to_string(&file).unwrap();
     let settings: Value = serde_json::from_str(&text).unwrap();
     let allow = settings["permissions"]["allow"].as_array().unwrap();

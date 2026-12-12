@@ -1,6 +1,9 @@
 //! Tests of the shared test module `tests/common/mod.rs`. It holds the
 //! one `lines_hold` of the test files. No worker, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
 mod common;
 
 use std::fs;

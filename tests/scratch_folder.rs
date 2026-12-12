@@ -1,6 +1,8 @@
 //! Tests of the scratch folder: the attacker writes only in a scratch folder in
 //! the temp folder. No AI runs here.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;

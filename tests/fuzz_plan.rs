@@ -1,15 +1,17 @@
 //! Tests of the fuzzer: its files, its seeds, the documents, the repairs of
 //! a sum that is too large and the version script. No nightly Rust, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use codeumbrella::engine::{Numbers, Total};
 use serde_json::Value;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -215,13 +217,10 @@ fn the_limits_for_lines_of_code_hold() {
 
 // A simulated `claude` and `codex` for a run of the built command.
 
-fn folder(name: &str) -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-fuzz-{name}-{pid}-{n}"));
-    let _ = fs::remove_dir_all(&dir);
+fn folder(name: &str) -> common::TempDir {
+    let dir = common::temp_folder(&format!("fuzz-{name}"));
     fs::create_dir_all(dir.join("bin")).unwrap();
-    fs::canonicalize(&dir).unwrap()
+    dir
 }
 
 fn cu(dir: &Path, args: &[&str]) -> Output {
@@ -246,7 +245,7 @@ fn commit(dir: &Path) {
     git(dir, &[who.as_slice(), commit.as_slice()].concat());
 }
 
-fn project(tool: &str, script: &str) -> PathBuf {
+fn project(tool: &str, script: &str) -> common::TempDir {
     let dir = folder("run");
     assert!(cu(&dir, &["init"]).status.success());
     git(&dir, &["init", "--quiet"]);
@@ -311,7 +310,7 @@ const OWN: &str = "[[package]]\nname = \"codeumbrella\"\nversion = \"0.7.3\"\n";
 const FUZZ: &str = "[[package]]\nname = \"codeumbrella-fuzz\"\nversion = \"0.0.0\"\n";
 
 /// A folder with a bare `origin`, and a work copy with `fuzz/Cargo.lock`.
-fn versioned() -> (PathBuf, PathBuf) {
+fn versioned() -> (common::TempDir, PathBuf) {
     let base = folder("version");
     let origin = base.join("origin.git");
     let work = base.join("work");

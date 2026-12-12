@@ -3,6 +3,11 @@
 //! build with no commit after a no. The worker is simulated. The two new
 //! steps run `git` in a test project.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -11,10 +16,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The fan parts. They run at the same time, so their order is not fixed.
 const PARTS: [&str; 5] = [
@@ -45,13 +47,8 @@ fn default_sheet() -> Graph {
 
 /// A new empty project folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-point-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn project() -> common::TempDir {
+    common::temp_folder("point")
 }
 
 /// Runs `git` in a folder, with a name and an email. Gives the output text.
@@ -765,8 +762,8 @@ fn status_with_a_ps_that_fails_removes_no_worker_file() {
 
     let out = status(&dir, &bin, "run-1");
     let lives = alive(sleep.id());
-    let _ = sleep.kill();
-    let _ = sleep.wait();
+    sleep.kill().ok();
+    sleep.wait().ok();
 
     let stdout = String::from_utf8_lossy(&out.stdout);
     let all = format!("{stdout}{}", String::from_utf8_lossy(&out.stderr));

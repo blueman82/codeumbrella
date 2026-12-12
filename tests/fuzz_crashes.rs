@@ -1,6 +1,8 @@
 //! Gives each stored crash input to the same function as its fuzz target.
 //! A crash input is a file in `tests/fuzz_crashes/<target>/`.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use codeumbrella::engine::Numbers;
 use codeumbrella::graph::Graph;
 use std::fs;
@@ -27,7 +29,7 @@ fn fuzz_sheet() {
     let roles = Path::new(env!("CARGO_MANIFEST_DIR")).join("roles");
     each_input("fuzz_sheet", |text| {
         if let Ok(graph) = yaml_serde::from_str::<Graph>(text) {
-            let _ = graph.check(&roles);
+            graph.check(&roles).ok();
         }
     });
 }
@@ -35,7 +37,7 @@ fn fuzz_sheet() {
 #[test]
 fn fuzz_claude_reply() {
     each_input("fuzz_claude_reply", |text| {
-        let _ = codeumbrella::claude::read_reply(text, &mut Numbers::default());
+        codeumbrella::claude::read_reply(text, &mut Numbers::default()).ok();
     });
 }
 

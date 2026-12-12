@@ -1,16 +1,18 @@
 //! Tests: after a no, the step `check_no` comes right after the build. The
 //! worker is simulated. Only the step `look_for_no` keeps its commands.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The summary of a bad result of `check_no`.
 const LIST: &str = "1. not found";
@@ -29,13 +31,8 @@ fn default_sheet() -> Graph {
 }
 
 /// A new empty project folder, with its full path.
-fn project() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-check-no-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn project() -> common::TempDir {
+    common::temp_folder("check-no")
 }
 
 /// The default sheet for a run in `dir`. The step `look_for_no` reads the

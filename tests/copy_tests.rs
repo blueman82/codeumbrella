@@ -2,6 +2,11 @@
 //! page and the documents. The workers are simulated. No Claude, no Codex,
 //! no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
@@ -11,10 +16,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const STEP: &str = "copy_tests";
 const BRANCH: &str = "codeumbrella/run-1";
@@ -36,13 +38,8 @@ fn default_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-copy-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("copy")
 }
 
 /// Runs `git` in a folder, with a name and an email. Gives the output text.
@@ -93,7 +90,7 @@ fn make_work(work: &Path) {
 /// A project folder with the run `run-1`: its work copy and its paper
 /// `tests`, which has only `README.md`.
 struct World {
-    dir: PathBuf,
+    dir: common::TempDir,
     work: PathBuf,
     paper: PathBuf,
 }
@@ -784,7 +781,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
 }
 
 /// A run of `SHEET` through a no at `ok`, to the second check.
-fn two_builds() -> PathBuf {
+fn two_builds() -> (PathBuf, common::TempDir) {
     let dir = folder();
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -806,7 +803,7 @@ fn two_builds() -> PathBuf {
     cu(&dir, &["answer", &id, "look", "yes"]);
     cu(&dir, &["answer", &id, "ok", "no", "again"]);
     cu(&dir, &["answer", &id, "look", "yes"]);
-    bin
+    (bin, dir)
 }
 
 /// The line of a prompt about the changes of the paper `tests`.
@@ -818,7 +815,7 @@ fn changed_line(prompt: &str) -> &str {
 
 #[test]
 fn a_worker_of_a_second_run_gets_the_changed_files_of_each_paper() {
-    let bin = two_builds();
+    let (bin, _dir) = two_builds();
     for name in ["build.2", "check_a.2"] {
         let prompt = read(&bin, name);
         let line = changed_line(&prompt);
@@ -834,7 +831,7 @@ fn a_worker_of_a_second_run_gets_the_changed_files_of_each_paper() {
 
 #[test]
 fn a_first_run_and_a_run_with_no_change_get_no_list() {
-    let bin = two_builds();
+    let (bin, _dir) = two_builds();
     // The list is there for the second build, so the code is there.
     changed_line(&read(&bin, "build.2"));
     // `plan` wrote the papers itself, and no one changed them after it.

@@ -2,6 +2,11 @@
 //! file as data, and they start the real command with a simulated `claude`.
 //! No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -57,12 +62,8 @@ fn the_claude_inspector_reads_only_in_the_project() {
 // ---------------------------------------------------------------------
 
 /// A new empty folder. The path is the full one, as the computer gives it.
-fn folder() -> PathBuf {
-    let pid = std::process::id();
-    let dir = env::temp_dir().join(format!("cu-insp-read-{pid}"));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("insp-read")
 }
 
 fn git(dir: &Path, args: &[&str]) {
@@ -119,7 +120,7 @@ steps:
 ";
 
 /// A new project with the factory files, the sheet and the simulated tool.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
     fs::create_dir_all(dir.join("bin")).unwrap();
     assert!(cu(&dir, &["init"]).status.success());

@@ -2,16 +2,18 @@
 //! command in a temp project, and the documents. No Claude, no Codex and
 //! no `gh`.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The first command of the step `clean_up`.
 const CLEAN: [&str; 4] = [
@@ -107,13 +109,8 @@ fn quiet_sheet() -> Graph {
 
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
-fn folder() -> PathBuf {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-clean-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(&dir).unwrap()
+fn folder() -> common::TempDir {
+    common::temp_folder("clean")
 }
 
 // ---------------------------------------------------------------------
@@ -200,7 +197,8 @@ impl Worker for Good {
 #[test]
 fn a_run_of_the_quiet_default_sheet_ends_after_clean_up() {
     let graph = quiet_sheet();
-    let dir = folder().join(".codeumbrella/runs/run-1");
+    let top = folder();
+    let dir = top.join(".codeumbrella/runs/run-1");
     let mut run = Run::start(dir, "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     for at in ["look_at_tests", "approval"] {
@@ -256,7 +254,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A new project: a git repo with the factory files and one file.
-fn project() -> PathBuf {
+fn project() -> common::TempDir {
     let dir = folder();
     let out = cu(&dir, &["init"]);
     assert!(out.status.success(), "{}", all(&out));
@@ -334,7 +332,7 @@ fn run_dir(dir: &Path, id: &str) -> PathBuf {
 
 /// A project with the test sheet and the two copies of a different run.
 /// It starts a run, and gives the project folder and the id of the run.
-fn start(make: &str, merge: &str) -> (PathBuf, String) {
+fn start(make: &str, merge: &str) -> (common::TempDir, String) {
     let dir = project();
     for copy in ["work", "clean"] {
         let other = dir.join(OTHER).join(copy);

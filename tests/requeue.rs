@@ -1,6 +1,11 @@
 //! Tests of `codeumbrella requeue`, and of the events `started` and
 //! `closed` of the built command. No Claude, no Codex and no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
+#[allow(dead_code)]
+mod common;
+
 use codeumbrella::log;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,10 +14,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// The folder of the factory in a project.
 const HOME: &str = ".codeumbrella";
@@ -43,15 +45,6 @@ const TEXT: [&str; 4] = ["--min-free-gb", "0", "run", "a task"];
 
 /// The events of a queue run after a no at its question.
 const STOPPED: [&str; 4] = ["started", "asked", "answered", "stopped"];
-
-/// A project folder. A drop removes it.
-struct Project(PathBuf);
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 /// What a refusal must keep.
 struct Kept {
@@ -102,18 +95,13 @@ fn id(o: &Output) -> String {
 }
 
 /// A new project after `init`, with the sheet of one question.
-fn project() -> Project {
-    let n = COUNT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("cu-requeue-{}-{n}", std::process::id());
-    let dir = env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let dir = fs::canonicalize(&dir).unwrap();
+fn project() -> common::TempDir {
+    let dir = common::temp_folder("requeue");
     let o = cu(&dir, &["init"]);
     assert!(o.status.success(), "{}", all(&o));
     let sheet = dir.join(".codeumbrella/graph.yaml");
     fs::write(sheet, SHEET).unwrap();
-    Project(dir)
+    dir
 }
 
 fn run_dir(dir: &Path, id: &str) -> PathBuf {
@@ -307,7 +295,7 @@ fn queue_file(dir: &Path, name: &str) -> Vec<u8> {
 #[test]
 fn run_next_writes_started_with_the_tool_and_the_queue_file() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = waiting_run(dir);
     let run = run_dir(dir, &id);
     let lines = events(&run);
@@ -325,7 +313,7 @@ fn run_next_writes_started_with_the_tool_and_the_queue_file() {
 #[test]
 fn run_of_a_text_writes_started_with_a_null_queue_file() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let o = cu(dir, &TEXT);
     assert!(o.status.success(), "{}", all(&o));
     let run = run_dir(dir, &id(&o));
@@ -342,7 +330,7 @@ fn run_of_a_text_writes_started_with_a_null_queue_file() {
 #[test]
 fn started_has_the_tool_of_the_run() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let args = ["--tool", "codex", "--min-free-gb", "0", "run", "a task"];
     let o = cu(dir, &args);
     assert!(o.status.success(), "{}", all(&o));
@@ -356,7 +344,7 @@ fn started_has_the_tool_of_the_run() {
 #[test]
 fn an_answer_writes_no_second_started() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = waiting_run(dir);
     let run = run_dir(dir, &id);
     let o = cu(dir, &["answer", &id, "ask", "yes"]);
@@ -369,7 +357,7 @@ fn an_answer_writes_no_second_started() {
 #[test]
 fn status_and_resume_write_no_second_started() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let o = cu(dir, &["status", &id]);
@@ -385,7 +373,7 @@ fn status_and_resume_write_no_second_started() {
 #[test]
 fn clean_writes_no_second_started() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let o = clean(dir, &id);
@@ -411,7 +399,7 @@ fn queue_name_gives_a_utf8_name_as_a_string() {
 #[test]
 fn a_queue_name_that_is_not_utf8_gives_no_queue_file_name() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let queue = dir.join(QUEUE);
     fs::create_dir_all(&queue).unwrap();
     let name = OsStr::from_bytes(b"03-bad\xff.txt");
@@ -440,7 +428,7 @@ fn a_queue_name_that_is_not_utf8_gives_no_queue_file_name() {
 #[test]
 fn requeue_puts_the_task_back_under_its_name_and_writes_requeued() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     put(dir, "05-other.txt", "other");
@@ -473,7 +461,7 @@ fn requeue_puts_the_task_back_under_its_name_and_writes_requeued() {
 #[test]
 fn requeue_removes_a_temp_file_from_before() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let kept = names(&dir.join(HOME));
@@ -499,7 +487,7 @@ fn requeue_removes_a_temp_file_from_before() {
 #[test]
 fn requeue_makes_the_queue_folder_if_it_is_not_there() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     fs::remove_dir_all(dir.join(QUEUE)).unwrap();
     let o = cu(dir, &["requeue", &id]);
@@ -512,7 +500,7 @@ fn requeue_makes_the_queue_folder_if_it_is_not_there() {
 #[test]
 fn requeue_works_after_clean() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let o = clean(dir, &id);
@@ -528,7 +516,7 @@ fn requeue_works_after_clean() {
 #[test]
 fn requeue_works_with_a_bad_sheet() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let sheet = dir.join(".codeumbrella/graph.yaml");
     fs::write(sheet, "start: [\nsteps: 5\n").unwrap();
@@ -541,7 +529,7 @@ fn requeue_works_with_a_bad_sheet() {
 #[test]
 fn requeue_skips_a_line_that_is_not_json_before_started() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let path = run.join("events.jsonl");
@@ -561,7 +549,7 @@ fn requeue_skips_a_line_that_is_not_json_before_started() {
 #[test]
 fn requeue_works_with_no_stopped_and_no_requeued_event() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     only_events(&run, &["started", "asked", "answered"]);
@@ -577,7 +565,7 @@ fn requeue_works_with_no_stopped_and_no_requeued_event() {
 #[test]
 fn requeue_refuses_a_run_that_is_not_stopped() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = waiting_run(dir);
     let run = run_dir(dir, &id);
     requeue_refused(dir, &id, &run);
@@ -590,7 +578,7 @@ fn requeue_refuses_a_run_that_is_not_stopped() {
 #[test]
 fn requeue_refuses_a_run_of_a_text_and_says_so() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_text_run(dir);
     let run = run_dir(dir, &id);
     // With a task file, only the queue file name is not there.
@@ -602,10 +590,10 @@ fn requeue_refuses_a_run_of_a_text_and_says_so() {
 #[test]
 fn requeue_refuses_a_run_of_a_text_with_no_task_file_and_says_so() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_text_run(dir);
     let run = run_dir(dir, &id);
-    let _ = fs::remove_file(run.join("task.txt"));
+    fs::remove_file(run.join("task.txt")).ok();
     let o = requeue_refused(dir, &id, &run);
     says_no_name(&o);
 }
@@ -613,7 +601,7 @@ fn requeue_refuses_a_run_of_a_text_with_no_task_file_and_says_so() {
 #[test]
 fn requeue_refuses_a_run_with_no_event_file() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     fs::remove_file(run.join("events.jsonl")).unwrap();
@@ -625,7 +613,7 @@ fn requeue_refuses_a_run_with_no_event_file() {
 #[test]
 fn requeue_refuses_a_queue_file_that_is_not_a_string() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     for value in [Value::Null, json!(5), json!(["q.txt"])] {
@@ -638,7 +626,7 @@ fn requeue_refuses_a_queue_file_that_is_not_a_string() {
 #[test]
 fn requeue_refuses_a_queue_file_that_is_not_one_plain_name() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let outside = dir.join("outside.txt");
@@ -657,7 +645,7 @@ fn requeue_refuses_a_queue_file_that_is_not_one_plain_name() {
 #[test]
 fn requeue_refuses_a_task_file_that_is_a_link() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let task = run.join("task.txt");
@@ -677,7 +665,7 @@ fn requeue_refuses_a_task_file_that_is_a_link() {
 #[test]
 fn requeue_refuses_a_task_file_with_a_second_hard_link() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let second = dir.join("second.txt");
@@ -689,7 +677,7 @@ fn requeue_refuses_a_task_file_with_a_second_hard_link() {
 #[test]
 fn requeue_refuses_a_task_file_that_is_a_folder_or_not_there() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let task = run.join("task.txt");
@@ -704,7 +692,7 @@ fn requeue_refuses_a_task_file_that_is_a_folder_or_not_there() {
 #[test]
 fn requeue_refuses_a_name_that_the_queue_has() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     put(dir, NAME, "other");
@@ -724,7 +712,7 @@ fn requeue_refuses_a_name_that_the_queue_has() {
 #[test]
 fn requeue_refuses_a_queue_that_is_a_link_or_a_file() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let queue = dir.join(QUEUE);
@@ -743,7 +731,7 @@ fn requeue_refuses_a_queue_that_is_a_link_or_a_file() {
 #[test]
 fn requeue_refuses_a_run_id_that_is_not_one_name() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let full = run.display().to_string();
@@ -760,7 +748,7 @@ fn requeue_refuses_a_run_id_that_is_not_one_name() {
 #[test]
 fn requeue_refuses_a_run_with_a_lock_and_names_status() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     fs::write(run.join("lock"), "1").unwrap();
@@ -779,7 +767,7 @@ fn requeue_refuses_a_run_with_a_lock_and_names_status() {
 #[test]
 fn requeue_refuses_a_second_requeue_of_the_same_stop() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let o = cu(dir, &["requeue", &id]);
@@ -804,7 +792,7 @@ fn requeue_refuses_a_second_requeue_of_the_same_stop() {
 #[test]
 fn requeue_refuses_a_requeued_run_with_no_stopped_event() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     only_events(&run, &["started", "asked", "answered"]);
@@ -815,7 +803,7 @@ fn requeue_refuses_a_requeued_run_with_no_stopped_event() {
 #[test]
 fn requeue_removes_the_queue_file_after_an_event_write_error() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let path = run.join("events.jsonl");
@@ -841,7 +829,7 @@ fn requeue_removes_the_queue_file_after_an_event_write_error() {
 #[test]
 fn clean_writes_closed_one_time_for_a_stopped_queue_run() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let o = clean(dir, &id);
@@ -861,7 +849,7 @@ fn clean_writes_closed_one_time_for_a_stopped_queue_run() {
 #[test]
 fn clean_requeue_and_clean_give_one_closed() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let o = clean(dir, &id);
@@ -878,7 +866,7 @@ fn clean_requeue_and_clean_give_one_closed() {
 #[test]
 fn clean_closes_a_new_stop_after_a_closed_stop() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = stopped_run(dir);
     let run = run_dir(dir, &id);
     let o = clean(dir, &id);
@@ -895,7 +883,7 @@ fn clean_closes_a_new_stop_after_a_closed_stop() {
 #[test]
 fn clean_writes_no_closed_for_a_done_run() {
     let p = project();
-    let dir = &p.0;
+    let dir = &p;
     let id = waiting_run(dir);
     let run = run_dir(dir, &id);
     let o = cu(dir, &["answer", &id, "ask", "yes"]);
