@@ -55,6 +55,8 @@ fn git(dir: &Path, args: &[&str]) {
 /// `HOME` and `XDG_CONFIG_HOME` are folders of the test.
 fn cu(dir: &Path, args: &[&str]) -> Output {
     let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    common::simulated_muninn(&bin);
     let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
     Command::new(env!("CARGO_BIN_EXE_codeumbrella"))
         .args(args)

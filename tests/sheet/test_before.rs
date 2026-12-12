@@ -106,7 +106,7 @@ fn the_default_sheet_runs_the_test_step_after_the_copy_and_before_the_plan() {
     assert_eq!(copy.next.as_deref(), Some("test_before"));
     let step = graph.step("test_before").unwrap();
     assert_eq!(step.kind, Kind::Worker);
-    assert_eq!(step.next.as_deref(), Some("plan"));
+    assert_eq!(step.next.as_deref(), Some("recall"));
     assert!(step.reads.is_empty() && step.writes.is_empty());
 }
 

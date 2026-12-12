@@ -51,6 +51,15 @@ const KNOWN: [&str; 4] = [
 fn test() -> common::TempDir {
     common::temp_folder("registry")
 }
+/// Puts a simulated `muninn` in `dir/bin`, first on the `PATH` of `command`.
+/// So the step `recall` reads no store of the person.
+fn muninn_first(command: &mut Command, dir: &Path) {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
+    let path = env::var("PATH").unwrap_or_default();
+    command.env("PATH", format!("{}:{path}", tools.display()));
+}
 
 /// The built command in `cwd`. Its temp folder is `temp`.
 /// Its config folder is `dir/config`, and its home is `dir/home`.
@@ -58,6 +67,7 @@ fn command(dir: &Path, cwd: &Path, temp: &Path, args: &[&str]) -> Command {
     fs::create_dir_all(temp).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(cwd);
+    muninn_first(&mut command, dir);
     command.env("TMPDIR", temp);
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env("HOME", dir.join("home"));
