@@ -25,6 +25,10 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The step `test_before` runs the `Test command:` in the work copy before `plan`. A project test can change files there. The work copy is a clone, and the role `checker` writes no file by rule. (D101)
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
 - The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
+- The step `recall` runs with no sandbox, as each command step does. It gives each text of the task to `muninn` as one word. It runs no text as a command. (D105)
+- `recall` uses only a ref with ASCII letters, digits, `_`, `.`, `:` and `-`. It uses no ref that starts with `-`.
+- The text of a hit of `muninn` is private data of the person. It stays out of the PR text, the commit messages, the code, the comments and the tests.
+- The builder and the learner can read the store of `muninn`. The person decided it. (D105)
 - The step `no_locked_files` stops the run if the work changes `.github`, `.claude` or `.codeumbrella`. A worker cannot write to these folders, but git can put such a file into a commit.
 - That step reads a capital letter and a small letter as the same letter. (D3)
 - The push does not send tags.

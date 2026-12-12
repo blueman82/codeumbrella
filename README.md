@@ -10,6 +10,8 @@ The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a ta
 
 Before the plan, the step `test_before` runs your test command one time in the sandbox of the workers. A test that fails only there stops the run before the plan. The note names the bad tests.
 
+`muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
+
 An attacker looks for weak points in the plan before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Five checkers look at each piece of work at the same time. One runs the tests that you gave approval for. One reads the change for safety problems. A reviewer reads it for errors.
 
 A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does.
