@@ -625,6 +625,9 @@ fn commands(name: &str) -> String {
 }
 
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
     command.env("PATH", path_with_bin(dir));

@@ -752,27 +752,40 @@ fn install_script_asks_git_for_the_tags_with_no_login() {
     assert!(off, "GIT_TERMINAL_PROMPT is not 0: {lines}");
 }
 
-/// Lesson of run-1795113806: a test with the version of today in quote
-/// marks breaks at the next version. So no test file names it.
-#[test]
-fn no_test_file_names_the_version_of_today() {
-    let toml = text("Cargo.toml");
+/// The paths in `dir`, with no name that starts with a dot. A name with a
+/// dot first is a file or a folder of a tool, such as `.claude`. Git does
+/// not track it.
+fn paths_with_no_dot(dir: &Path) -> Vec<PathBuf> {
+    let list = std::fs::read_dir(dir).expect("read a folder");
+    let mut found = Vec::new();
+    for entry in list {
+        let path = entry.expect("entry").path();
+        let name = path.file_name().expect("a name").to_string_lossy();
+        if !name.starts_with('.') {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// The check of the test below, for the project folder `top`. It skips
+/// each name in `tests` and in its area folders with a dot first.
+fn no_file_names_the_version(top: &Path) {
+    let toml = std::fs::read_to_string(top.join("Cargo.toml"));
+    let toml = toml.expect("read Cargo.toml");
     let line = toml
         .lines()
         .find(|l| l.starts_with("version = "))
         .expect("Cargo.toml has a version line");
     let quoted = line.trim_start_matches("version = ");
-    let dir = root().join("tests");
+    let dir = top.join("tests");
     let mut files = Vec::new();
-    for area in std::fs::read_dir(&dir).expect("tests folder") {
-        let area = area.expect("entry").path();
+    for area in paths_with_no_dot(&dir) {
         // A crash input can be binary, so its folder does not count.
         if area.ends_with("fuzz_crashes") {
             continue;
         }
-        for entry in std::fs::read_dir(&area).expect("area folder") {
-            files.push(entry.expect("entry").path());
-        }
+        files.extend(paths_with_no_dot(&area));
     }
     assert!(!files.is_empty(), "no test file in {}", dir.display());
     for path in files {
@@ -785,4 +798,36 @@ fn no_test_file_names_the_version_of_today() {
             path.display()
         );
     }
+}
+
+/// Lesson of run-1795113806: a test with the version of today in quote
+/// marks breaks at the next version. So no test file names it.
+#[test]
+fn no_test_file_names_the_version_of_today() {
+    no_file_names_the_version(&root());
+}
+
+/// A Claude worker can make an empty folder `tests/.claude/.cc-writes`.
+/// The copy has `Cargo.toml`, each test file and that folder.
+#[test]
+fn the_version_check_skips_a_tool_folder_with_a_dot_in_a_copy() {
+    let copy = common::temp_folder("version-dot");
+    let cargo_toml = root().join("Cargo.toml");
+    std::fs::copy(&cargo_toml, copy.join("Cargo.toml")).expect("copy Cargo.toml");
+    for area in paths_with_no_dot(&root().join("tests")) {
+        let name = area.file_name().expect("a name");
+        let made = copy.join("tests").join(name);
+        std::fs::create_dir_all(&made).expect("make a folder");
+        if area.ends_with("fuzz_crashes") {
+            continue;
+        }
+        for file in paths_with_no_dot(&area) {
+            let name = file.file_name().expect("a name");
+            std::fs::copy(&file, made.join(name)).expect("copy a test file");
+        }
+    }
+    let tool = copy.join("tests/.claude/.cc-writes");
+    std::fs::create_dir_all(&tool).expect("make a folder");
+    assert!(tool.is_dir(), "{}", tool.display());
+    no_file_names_the_version(copy.path());
 }

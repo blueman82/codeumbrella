@@ -301,6 +301,9 @@ fn tool(dir: &Path, name: &str, script: &str) {
 
 /// Starts the real command with the simulated tools first on the PATH.
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let path = format!(
         "{}:{}",
         dir.join("bin").display(),
@@ -519,6 +522,9 @@ fn a_codex_worker_does_not_start_with_no_home_folder() {
     let dir = project();
     tool(&dir, "codex", "touch \"$PWD/bin/started\"");
     // With no home folder, the read locks for the keys point at no folder.
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let path = format!(
         "{}:{}",
         dir.join("bin").display(),

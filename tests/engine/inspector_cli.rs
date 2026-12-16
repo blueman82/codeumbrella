@@ -34,6 +34,9 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// The real command, with the simulated tools first on the PATH.
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let bin = dir.join("bin").display().to_string();
     let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -134,6 +137,9 @@ fn project() -> common::TempDir {
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "--quiet", "-m", "x"]);
     fs::write(dir.join(".codeumbrella/graph.yaml"), SHEET).unwrap();
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let bin = dir.join("bin").display().to_string();
     let script = CLAUDE.replace("BIN", &bin);
     let path = dir.join("bin/claude");

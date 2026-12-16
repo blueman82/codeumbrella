@@ -357,8 +357,11 @@ fn the_chat_names_step_minutes_with_the_default_of_the_help() {
 
 #[test]
 fn the_help_names_step_minutes_and_its_default() {
+    let tools = common::temp_folder("help");
+    common::simulated_muninn(&tools);
+    let path = format!("{}:{}", tools.display(), env::var("PATH").unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
-    let out = command.arg("--help").output().unwrap();
+    let out = command.arg("--help").env("PATH", path).output().unwrap();
     let help = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{help}");
     assert!(help.contains("--step-minutes"), "{help}");

@@ -1092,8 +1092,11 @@ rm ../papers/tests/tests/gone.rs
 
 /// Starts the built command, with the simulated tool first on the PATH.
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     let old = env::var("PATH").unwrap();
-    let path = format!("{}:{old}", dir.join("bin").display());
+    let path = format!("{}:{old}", tools.display());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir).env("PATH", path);
     let out = command.output().unwrap();

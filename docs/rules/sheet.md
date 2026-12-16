@@ -27,6 +27,11 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
 - `test_before` has no `on_bad` and no `max_tries`. A bad result stops the run, and the note holds its summary after `Step test_before gave a bad result:`. The summary starts with `Sandbox baseline:`.
 - `test_before` is in the `no_start` list. So the inspector looks at its stop, but starts no new run. (D101)
+- The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
+- `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.
+- `recall` searches 10 files of the task at the maximum. It opens 3 hits of each search at the maximum.
+- An error of `muninn` or of `jq` gives one line in the file, and the result stays good. Only a write error of the file gives a bad result.
+- A command step has no time limit. So a `muninn` with no end stops the run with no message.
 - The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line. That is the usual path after a stop, not an error.
 - A bad `look_for_stops` goes to the worker step `check_lessons`, which uses the role `inspector`. It reads the paper `lessons` and writes no paper. A good result goes to `set_version`.
 - A bad `check_lessons` goes to the learner step `correct_lessons`, and then to `check_lessons` again. Each of the two steps has `max_tries: 3`.
@@ -64,7 +69,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The worker step `check_no` uses the role `reviewer`. It checks each point of the no against the change. One `not found` goes back to `build`. A good result goes to `simplify`.
 - `check_no` has `max_tries: 3`, and `build` has `max_tries: 6`. After the third bad result, `build` works one more time. Then the run stops at `check_no`.
 - `work_was_done` comes right after `simplify`. It makes `new-work.bundle` in the run folder from the commits after `copy_tests`. With a new commit, only the commits of `build` and `simplify` count.
-- With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D105)
+- With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D106)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. With no bundle, a changed file against the base also gives a good result. The run then goes on to the checks.
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.

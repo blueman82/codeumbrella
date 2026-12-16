@@ -70,6 +70,8 @@ fn tool(tools: &Path, name: &str, script: &str) {
 
 /// Starts the real command in the project, with the simulated tools first on the PATH.
 fn cu(dir: &Path, tools: &Path, args: &[&str]) -> Output {
+    fs::create_dir_all(tools).unwrap();
+    common::simulated_muninn(tools);
     let path = format!("{}:{}", tools.display(), env::var("PATH").unwrap());
     Command::new(env!("CARGO_BIN_EXE_codeumbrella"))
         .args(args)
