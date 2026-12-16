@@ -203,11 +203,11 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The checker writes no file. The builder in `repair` then copies the paper file again.
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. (D35)
 - A build after a bad `check_no` does not go through `copy_tests`.
-- The paper test always wins, also when master changed or removed that test. (D36)
+- The paper test always wins, also when master changed or removed it. (D36)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D106)
-- `work_was_done` accepts the commit of `copy_tests` as work. Next checkers find missing code. (D106)
+- `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D106)
 - The check cannot see why the run came back. A bad repair that goes to the plan gets the same path.
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
