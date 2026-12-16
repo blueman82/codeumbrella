@@ -1,5 +1,5 @@
-//! Tests of the three new roles, the new steps of the default sheet, the words
-//! of the documents and the sentences about `resume`. No worker is started.
+//! Tests of the three new roles, and the new steps of the default
+//! sheet. No worker is started.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -12,7 +12,6 @@ use std::process::Command;
 use std::{env, fs};
 
 const NEW_ROLES: [&str; 3] = ["reviewer", "security", "simplifier"];
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -84,169 +83,6 @@ fn the_settings_files_are_the_same_text_as_the_files_of_their_model_role() {
     }
 }
 
-/// The paragraphs of a page, before its part about a live Claude session.
-fn paragraphs(role: &str) -> Vec<String> {
-    let page = page(role);
-    let rules = page.split("\n## A live Claude session").next().unwrap();
-    rules.trim().split("\n\n").map(str::to_owned).collect()
-}
-
-#[test]
-fn each_new_page_has_numbered_rules_and_the_two_last_paragraphs_of_the_other_pages() {
-    let safety = paragraphs("safety");
-    for role in NEW_ROLES {
-        let page = page(role);
-        let numbers: Vec<usize> = page
-            .lines()
-            .filter_map(|l| l.split_once(". ")?.0.parse().ok())
-            .collect();
-        assert!(numbers.len() >= 3, "{role}: {numbers:?}");
-        assert_eq!(numbers, (1..=numbers.len()).collect::<Vec<_>>(), "{role}");
-        let parts = paragraphs(role);
-        assert_eq!(parts.last(), safety.last(), "{role}: summary");
-        let ok = &parts[parts.len() - 2];
-        let both = ok.contains("`ok: true`") && ok.contains("`ok: false`");
-        assert!(both, "{role}: {ok}");
-        assert!(page.contains("100 words or fewer"), "{role}");
-    }
-}
-
-#[test]
-fn the_sentences_of_the_new_pages_have_20_words_or_fewer() {
-    for role in NEW_ROLES {
-        let t = page(role).replace('`', "");
-        for line in t.lines().filter(|l| !l.starts_with('#')) {
-            // A list mark is not a word.
-            let line = line.trim_start();
-            let line = line.strip_prefix("- ").unwrap_or(line);
-            let line = line
-                .split_once(". ")
-                .filter(|(n, _)| n.parse::<u32>().is_ok())
-                .map_or(line, |(_, rest)| rest);
-            for sentence in line.split(['.', '?']) {
-                let n = sentence.split_whitespace().count();
-                assert!(n <= 20, "{role}: {n} words: {sentence}");
-            }
-        }
-    }
-}
-
-#[test]
-fn no_new_page_has_knowledge_of_one_programming_language() {
-    let languages = [
-        "rust",
-        "python",
-        "javascript",
-        "typescript",
-        "java",
-        "ruby",
-        "php",
-        "kotlin",
-        "cargo",
-        "npm",
-        "pytest",
-        "gradle",
-        "maven",
-    ];
-    for role in NEW_ROLES {
-        let page = page(role).to_lowercase();
-        let words = page.split(|c: char| !c.is_alphanumeric());
-        for word in words {
-            assert!(!languages.contains(&word), "{role} has the word {word}");
-        }
-    }
-}
-
-/// Checks that a page has each phrase, with no difference for capital letters.
-fn has_all(role: &str, phrases: &[&str]) {
-    let page = page(role).to_lowercase();
-    for phrase in phrases {
-        assert!(page.contains(&phrase.to_lowercase()), "{role}: {phrase}");
-    }
-}
-
-#[test]
-fn the_reviewer_page_names_its_five_problems() {
-    has_all(
-        "reviewer",
-        &[
-            "AGENTS.md",
-            "CLAUDE.md",
-            "spec",
-            "incorrect result",
-            "default value",
-            "shows nothing",
-            "does not agree",
-            "breaks a rule",
-            "ok: false",
-            "file",
-            "line",
-            "summary",
-            "no file",
-        ],
-    );
-}
-
-#[test]
-fn the_security_page_names_its_five_problems() {
-    has_all(
-        "security",
-        &[
-            "AGENTS.md",
-            "CLAUDE.md",
-            "no check",
-            "command",
-            "query",
-            "file path",
-            "page",
-            "who a person is",
-            "what a person can do",
-            "fixed value",
-            "weak method",
-            "value in a log",
-            "new package",
-            "safety setting",
-            "do not run",
-            "ok: false",
-            "file",
-            "line",
-            "summary",
-            "no file",
-        ],
-    );
-}
-
-#[test]
-fn the_simplifier_page_names_its_six_rules_and_its_limits() {
-    has_all(
-        "simplifier",
-        &[
-            "KISS",
-            "DRY",
-            "YAGNI",
-            "one source of truth",
-            "plain direct code",
-            "no boilerplate",
-            "codeumbrella/<run id>",
-            "changes nothing",
-            "ok: true",
-            "ok: false",
-        ],
-    );
-    let page = page("simplifier").replace('`', "");
-    let sentences: Vec<&str> = page.split(". ").collect();
-    let tests = sentences
-        .iter()
-        .find(|s| s.to_lowercase().contains("no test file"))
-        .expect("a sentence with the words no test file");
-    assert!(!tests.to_lowercase().contains("paper"), "{tests}");
-    let commit = sentences.iter().any(|s| {
-        let s = s.to_lowercase();
-        s.contains("test command") && s.contains("before") && s.contains("commit")
-    });
-    assert!(commit, "no commit sentence");
-}
-
 #[test]
 fn the_default_sheet_has_the_step_simplify_between_build_and_learn() {
     let graph = graph();
@@ -297,61 +133,6 @@ fn the_fan_of_the_check_has_five_parts() {
         };
         assert_eq!(part.reads, reads, "{name}");
         assert_eq!(part.writes, [] as [String; 0], "{name}");
-    }
-}
-
-#[test]
-fn no_file_has_the_words_the_tool_of_the_command() {
-    let mut files = vec![SKILL.to_owned(), "graph.example.yaml".to_owned()];
-    for entry in fs::read_dir(root().join("src")).unwrap() {
-        let name = entry.unwrap().file_name();
-        files.push(format!("src/{}", name.to_string_lossy()));
-    }
-    for rel in files {
-        let low = text(&rel).to_lowercase();
-        assert!(!low.contains("the tool of the command"), "{rel}");
-    }
-}
-
-#[test]
-fn a_codex_chat_adds_tool_codex_only_to_run() {
-    let t = text(SKILL);
-    let line = t
-        .lines()
-        .find(|l| l.contains("--tool codex") && l.contains("only"))
-        .unwrap_or_else(|| panic!("{SKILL}: no line with --tool codex and only"));
-    assert!(line.contains("`run`"), "{SKILL}: {line}");
-    assert!(!line.contains("each command"), "{SKILL}: {line}");
-}
-
-/// The sentences of a document that tell the chat to run `resume`.
-fn resume_sentences(rel: &str) -> Vec<String> {
-    let t = text(rel);
-    let mut found = Vec::new();
-    for line in t.lines().filter(|l| !l.starts_with('|')) {
-        for sentence in line.split(". ") {
-            let tells = sentence.contains("run `codeumbrella resume")
-                || sentence.contains("runs `resume`")
-                || sentence.contains("run `resume`");
-            if tells {
-                found.push(sentence.to_owned());
-            }
-        }
-    }
-    found
-}
-
-#[test]
-fn each_sentence_that_tells_the_chat_to_run_resume_waits_for_a_yes() {
-    for (rel, least) in [(SKILL, 3)] {
-        let sentences = resume_sentences(rel);
-        assert!(sentences.len() >= least, "{rel}: {sentences:?}");
-        for sentence in sentences {
-            let waits = sentence
-                .to_lowercase()
-                .contains("only after the person says yes");
-            assert!(waits, "{rel}: {sentence}");
-        }
     }
 }
 

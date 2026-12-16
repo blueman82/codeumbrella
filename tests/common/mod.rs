@@ -69,14 +69,6 @@ pub fn guard(path: PathBuf) -> TempDir {
     TempDir(path)
 }
 
-/// One line of `part` holds each name of a group, for each group.
-pub fn lines_hold(part: &str, groups: &[&[&str]]) {
-    for names in groups {
-        let all = |l: &str| names.iter().all(|n| l.contains(n));
-        assert!(part.lines().any(all), "no line with {names:?}");
-    }
-}
-
 /// The simulated `muninn` of [`simulated_muninn`]. A search gives a page
 /// with no hit and no knowledge note. Each other command gives exit 2.
 const NO_STORE: &str = r#"#!/bin/sh

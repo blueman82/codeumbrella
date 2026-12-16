@@ -824,17 +824,3 @@ fn status_changes_no_file() {
     assert_eq!(fs::read(run.join("state.json")).unwrap(), before);
     assert_eq!(names(&run), count);
 }
-
-// The documents.
-
-fn read(name: &str) -> String {
-    fs::read_to_string(root().join(name)).unwrap()
-}
-
-#[test]
-fn the_documents_name_the_new_lines_and_fields() {
-    let skill = read("skills/codeumbrella/SKILL.md");
-    for word in ["Workers:", "Time:", "Cost:"] {
-        assert!(skill.contains(word), "SKILL.md: {word}");
-    }
-}

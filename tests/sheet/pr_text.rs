@@ -1,6 +1,6 @@
 //! Tests of the PR text of version 0.1.26: the paper `pr`, the role
 //! `writer`, the step `write_pr`, the steps `find_pr` and `open_pr` with a
-//! simulated `gh`, the rules pages and the documents. No Claude, no Codex.
+//! simulated `gh`. No Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -69,31 +69,6 @@ const ALL_DENY: &str = "Edit(/{project}/**)";
 
 /// The write entry of the paper `pr` in the Codex settings.
 const CODEX_ENTRY: &str = r#""{project}/.codeumbrella/runs/{run}/papers/pr"="write""#;
-
-/// The 10 items of part B of the task, with no list mark.
-const CHECKLIST: [&str; 10] = [
-    "Purpose: what the change is for, in general words.",
-    "Cause: the general problem, with no run id and no date.",
-    "Example: one example, with its facts, with no run id and no date.",
-    "How this PR prevents it: one line for each part of the fix.",
-    "Other corrections in the PR: one line each.",
-    "Version line.",
-    "One part for each area of the change, with the file names.",
-    "Only the work of this PR. No plans, no other PRs.",
-    "\"The person\", not \"you\".",
-    "Each sentence compared with the diff.",
-];
-
-/// The first sentence of the first reading rule of each page.
-const FIRST: &str = "If the project has `AGENTS.md` or `CLAUDE.md`, read them first.";
-
-/// The second sentence of that rule.
-const D1: &str = "Read `../../../lessons.md` from the work copy if it is there.";
-
-/// The third sentence of that rule.
-const D2: &str = "The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson.";
-
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -930,155 +905,10 @@ fn init_puts_the_three_files_of_the_writer_into_a_project() {
 // The rules pages
 // ---------------------------------------------------------------------
 
-#[test]
-fn the_writer_page_has_the_checklist_word_for_word_and_the_marks() {
-    let page = text("roles/writer.md");
-    assert!(page.contains("## PR text checklist"), "{page}");
-    for item in CHECKLIST {
-        assert!(page.contains(item), "{item}");
-    }
-    for word in ["[x]", "[ ]", "body.md", "`pr`", "git"] {
-        assert!(page.contains(word), "{word}");
-    }
-}
-
-#[test]
-fn the_writer_page_reads_the_project_rules_and_the_lessons() {
-    let page = text("roles/writer.md");
-    let line = page.lines().find(|l| l.contains(FIRST));
-    let line = line.unwrap_or_else(|| panic!("no line: {page}"));
-    assert!(line.contains(D1), "{line}");
-    assert!(line.contains(D2), "{line}");
-}
-
-#[test]
-fn the_planner_page_has_the_title_and_parts_1_to_5() {
-    let page = text("roles/planner.md");
-    let words = [
-        "`pr`",
-        "title.txt",
-        "body.md",
-        "72",
-        "## Purpose",
-        "## Cause",
-        "Example:",
-        "## How this PR prevents it",
-    ];
-    for word in words {
-        assert!(page.contains(word), "{word}");
-    }
-}
-
-#[test]
-fn the_reviewer_page_compares_the_paper_pr_with_the_change() {
-    let page = text("roles/reviewer.md");
-    assert!(page.contains("`pr`"), "{page}");
-    let line = page.lines().find(|l| l.contains("[x]"));
-    let line = line.unwrap_or_else(|| panic!("no [x]: {page}"));
-    assert!(line.contains("ok: false"), "{line}");
-}
-
 // ---------------------------------------------------------------------
 // The documents and the version
 // ---------------------------------------------------------------------
 
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-/// The list items and the paragraphs of a page.
-fn items(page: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut open = false;
-    for line in page.lines() {
-        let new = line.starts_with("- ") || line.starts_with('#');
-        if line.trim().is_empty() {
-            open = false;
-        } else if open && !new {
-            if let Some(last) = found.last_mut() {
-                last.push(' ');
-                last.push_str(line.trim());
-            }
-        } else {
-            found.push(line.to_owned());
-            open = true;
-        }
-    }
-    found
-}
-
-#[test]
-fn the_chat_shows_the_title_and_each_open_item_at_approval() {
-    let part = section(SKILL, "After each command");
-    let all = items(&part);
-    let item = all.iter().find(|i| i.contains("title.txt"));
-    let item = item.unwrap_or_else(|| panic!("no item: {part}"));
-    assert!(item.contains("approval"), "{item}");
-    assert!(item.contains("[ ]"), "{item}");
-}
-
 // ---------------------------------------------------------------------
 // No link to a chat transcript
 // ---------------------------------------------------------------------
-
-/// The new line of the rules pages for the PR text, whole.
-const PR_LINE: &str = concat!(
-    "   - The PR text has no link to a chat transcript of an AI tool. ",
-    "A Claude link of this type starts with ",
-    "`https://claude.ai/code/session_`.",
-);
-
-/// The new line of the rules pages for a commit message, whole.
-const COMMIT_LINE: &str = concat!(
-    "   - A commit message has no link to a chat transcript ",
-    "and no line `Claude-Session:`.",
-);
-
-/// Checks that rule `number` of a page has the line `want`, whole.
-fn rule_has(rel: &str, number: usize, want: &str) {
-    let page = text(rel);
-    let head = format!("{number}. ");
-    let next = format!("{}. ", number + 1);
-    let from = page.lines().skip_while(|l| !l.starts_with(&head));
-    let mut rule = from.skip(1).take_while(|l| !l.starts_with(&next));
-    let found = rule.any(|l| l == want);
-    assert!(found, "{rel} rule {number}: {want}");
-}
-
-#[test]
-fn rule_8_of_the_writer_refuses_a_chat_link_in_the_pr_text() {
-    rule_has("roles/writer.md", 8, PR_LINE);
-}
-
-#[test]
-fn rule_17_of_the_planner_has_the_same_line_as_the_writer() {
-    rule_has("roles/planner.md", 17, PR_LINE);
-}
-
-#[test]
-fn rule_4_of_the_builder_refuses_a_chat_link_in_a_commit_message() {
-    rule_has("roles/builder.md", 4, COMMIT_LINE);
-}
-
-#[test]
-fn rule_7_of_the_simplifier_refuses_a_chat_link_in_a_commit_message() {
-    rule_has("roles/simplifier.md", 7, COMMIT_LINE);
-}
-
-#[test]
-fn rule_4_of_the_checker_refuses_a_chat_link_in_a_commit_message() {
-    rule_has("roles/checker.md", 4, COMMIT_LINE);
-}

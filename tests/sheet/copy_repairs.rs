@@ -22,11 +22,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn text(rel: &str) -> String {
-    let read = fs::read_to_string(root().join(rel));
-    read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
-}
-
 fn default_sheet() -> Graph {
     let roles = root().join("roles");
     Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
@@ -324,38 +319,3 @@ fn the_first_300_characters_of_the_note_have_the_cause() {
 // ---------------------------------------------------------------------
 // The rules pages and the documents
 // ---------------------------------------------------------------------
-
-/// The text of rule `n` of a rules page.
-fn rule(rel: &str, n: u32) -> String {
-    let page = text(rel);
-    let start = format!("\n{n}. ");
-    let end = format!("\n{}. ", n + 1);
-    let (_, from) = page.split_once(&start).expect("no rule");
-    let (found, _) = from.split_once(&end).expect("no next rule");
-    found.to_owned()
-}
-
-#[test]
-fn the_learner_puts_a_lesson_test_into_a_new_file() {
-    let six = rule("roles/learner.md", 6);
-    let lines = [
-        "Put each lesson test into a new file of its own.",
-        "Do not add a lesson test to a file of the paper `tests`.",
-    ];
-    for line in lines {
-        assert!(six.contains(line), "{line}: {six}");
-    }
-}
-
-#[test]
-fn rule_9_of_the_builder_has_no_two_demands_for_one_file() {
-    let nine = rule("roles/builder.md", 9);
-    let lines = [
-        "A file of the paper `tests` is not a lesson test, \
-         also if `tests.txt` names it.",
-        "For such a file, the paper file wins.",
-    ];
-    for line in lines {
-        assert!(nine.contains(line), "{line}: {nine}");
-    }
-}

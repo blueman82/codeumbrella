@@ -314,10 +314,3 @@ fn the_builder_and_the_checker_can_edit_only_the_work_copy_of_their_run() {
         }
     }
 }
-
-#[test]
-fn the_documents_tell_about_the_work_copy() {
-    let skill = text("skills/codeumbrella/SKILL.md");
-    assert!(!skill.contains("git switch"));
-    assert!(skill.contains("git pull"));
-}

@@ -206,8 +206,8 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The paper test always wins, also when master changed or removed it. (D36)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
-- The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D106)
-- `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D106)
+- The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D107)
+- `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D107)
 - The check cannot see why the run came back. A bad repair that goes to the plan gets the same path.
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
@@ -217,7 +217,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - `same_master` gives a good result only if the pushed branch has the newest master. Only `same_master` goes to `merge`. (D44)
 - Each answer at `approval` gives `take_master` and `fix_merge` 3 new tries each. (D45, D102)
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
-- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D106 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
+- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D107 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. (D80)
@@ -322,14 +322,11 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 
 ## Documents and tests
 
-- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes. (D84)
-- A rules page is a document. A settings file is not a document, because a tool reads it.
+- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84)
+- A rules page and a standards page are documents. A settings file is not a document, because a tool reads it.
 - A test can check text that the code makes, such as output and messages.
-- A test of a document from before 2 December 2026 looks for names. A name is a step name, a file name, a command, a number or a date. (D85)
-- Such a test holds no full sentence of the document. A test of a rules page from before 2 December 2026 stays, and it can hold a full sentence.
-- Such a test stays until a task removes it.
+- A test can compare the copy of a page that `init` makes with its source. A test can count the lines of a page. These tests read no words. (D106)
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
-- `tests/project_rules/document_tests.rs` gives a bad result for a test file that holds a full sentence of a document.
 
 ## Events and metrics
 
