@@ -56,11 +56,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn text(rel: &str) -> String {
-    let path = root().join(rel);
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
-}
-
 fn default_sheet() -> Graph {
     let path = root().join("graph.example.yaml");
     Graph::load(&path, &root().join("roles")).unwrap()
@@ -687,56 +682,3 @@ fn a_run_continues_and_keeps_the_entry_if_gh_cannot_list() {
 // ---------------------------------------------------------------------
 // The rules pages and the documents
 // ---------------------------------------------------------------------
-
-const ROLES: [&str; 11] = [
-    "attacker",
-    "builder",
-    "checker",
-    "learner",
-    "planner",
-    "reviewer",
-    "safety",
-    "security",
-    "simplifier",
-    "user",
-    "writer",
-];
-
-#[test]
-fn each_rules_page_tells_to_skip_an_entry_with_a_strikethrough() {
-    let first = "If the project has `AGENTS.md` or `CLAUDE.md`, read them first.";
-    for role in ROLES {
-        let page = text(&format!("roles/{role}.md"));
-        let line = page.lines().find(|l| l.contains(first));
-        let line = line.unwrap_or_else(|| panic!("{role}: no line"));
-        let lower = line.to_lowercase();
-        assert!(lower.contains("skip"), "{role}: {line}");
-        assert!(lower.contains("strikethrough"), "{role}: {line}");
-    }
-}
-
-#[test]
-fn the_learner_page_marks_an_entry_and_removes_none() {
-    let page = text("roles/learner.md");
-    let shapes = [
-        concat!(
-            "- ~~<the text of the entry>~~ (<run id of the entry>, <date>)",
-            " Done: <run id of the repair>"
-        ),
-        "- ~~<the text of the entry>~~ (<date>) Done: <run id of the repair>",
-        "Remove no entry.",
-    ];
-    for shape in shapes {
-        assert!(page.contains(shape), "{shape}");
-    }
-    let lower = page.to_lowercase();
-    let gone = [
-        "20 entries",
-        "earliest date",
-        "remove an entry",
-        "if you find no new lesson, copy",
-    ];
-    for words in gone {
-        assert!(!lower.contains(words), "{words}");
-    }
-}

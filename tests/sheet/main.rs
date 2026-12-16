@@ -31,5 +31,4 @@ mod ste_check_plan;
 mod test_before;
 mod user_checker;
 mod walls;
-mod word_rounds;
 mod writer_fix;

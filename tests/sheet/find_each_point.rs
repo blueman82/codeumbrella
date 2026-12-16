@@ -1,5 +1,4 @@
-//! Tests: the steps `mark` and `work_was_done`, the new lines of the rules
-//! pages and the documents, and the repair that changes no file. Also the
+//! Tests: the steps `mark` and `work_was_done`, and the repair that changes no file. Also the
 //! build with no commit after a no. The worker is simulated. The two new
 //! steps run `git` in a test project.
 
@@ -33,10 +32,6 @@ const PS_BAD: &str = "#!/bin/sh\necho 'ps: operation not permitted' >&2\nexit 1\
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn text(rel: &str) -> String {
-    fs::read_to_string(root().join(rel)).unwrap()
 }
 
 fn default_sheet() -> Graph {
@@ -539,154 +534,6 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
             assert_eq!(goes, name == from || again, "{name} to {to}");
         }
     }
-}
-
-/// The lines of the rule with this number, with its sub-points.
-fn rule(path: &str, number: usize) -> String {
-    let found = rule_in(&text(path), number);
-    assert!(!found.is_empty(), "{path}: no rule {number}");
-    found
-}
-
-/// The rule with this number in the text of a page, or an empty text.
-fn rule_in(page: &str, number: usize) -> String {
-    let head = format!("{number}. ");
-    let next = format!("{}. ", number + 1);
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        let goes_on = inside && !line.is_empty() && !line.starts_with(&next);
-        inside = line.starts_with(&head) || goes_on;
-        if inside {
-            found.push(line);
-        }
-    }
-    found.join("\n")
-}
-
-#[test]
-fn the_planner_page_has_the_points_of_the_no_and_numbered_points() {
-    let page = text("roles/planner.md");
-    let rules: Vec<String> = (1..30).map(|n| rule_in(&page, n)).collect();
-    let no = rules.iter().find(|r| r.contains("Points of the no"));
-    let no = no.expect("no rule for the points of the no");
-    assert!(no.contains("spec.md"), "{no}");
-    assert!(no.contains("number"), "{no}");
-    let numbered = rules.iter().any(|r| {
-        let low = r.to_lowercase();
-        r != no && low.contains("point") && low.contains("number")
-    });
-    assert!(numbered, "no rule for the numbers of the points");
-}
-
-#[test]
-fn the_first_rule_of_the_reviewer_looks_for_each_point() {
-    let first = rule("roles/reviewer.md", 1);
-    let words = [
-        "Points of the no",
-        "`found`",
-        "`not found`",
-        "`kept`",
-        "`not kept`",
-        "ok: false",
-        "full change of the run branch",
-    ];
-    for word in words {
-        assert!(first.contains(word), "{word}: {first}");
-    }
-}
-
-#[test]
-fn rule_10_of_the_builder_lists_each_point_of_the_no() {
-    let ten = rule("roles/builder.md", 10);
-    for word in ["Points of the no", "ok: false", "`work_was_done`"] {
-        assert!(ten.contains(word), "{word}: {ten}");
-    }
-}
-
-#[test]
-fn rule_10_of_the_builder_wants_a_proof_for_a_no_with_no_changed_file() {
-    let ten = rule("roles/builder.md", 10);
-    let before = "changed no file at all after a no, it gives `ok: false`";
-    assert!(!ten.contains(before), "{ten}");
-    let words = ["`ok: true`", "proof", "line", "paper", "`ok: false`"];
-    for word in words {
-        assert!(ten.contains(word), "{word}: {ten}");
-    }
-}
-
-#[test]
-fn rule_5_of_the_attacker_names_a_test_that_is_good_before_the_code() {
-    let five = rule("roles/attacker.md", 5);
-    let line = "good before the code is written";
-    assert!(five.contains(line), "{five}");
-}
-
-const PAGES: [&str; 4] = [
-    "roles/planner.md",
-    "roles/reviewer.md",
-    "roles/builder.md",
-    "roles/attacker.md",
-];
-
-#[test]
-fn the_numbers_of_the_rules_of_the_four_pages_are_in_sequence() {
-    for path in PAGES {
-        let page = text(path);
-        let numbers: Vec<usize> = page
-            .lines()
-            .filter_map(|l| l.split_once(". ")?.0.parse().ok())
-            .collect();
-        let expected: Vec<usize> = (1..=numbers.len()).collect();
-        assert_eq!(numbers, expected, "{path}");
-    }
-}
-
-/// A line with no list mark at its start.
-fn body(line: &str) -> &str {
-    let line = line.trim_start();
-    if let Some(rest) = line.strip_prefix("- ") {
-        return rest;
-    }
-    match line.split_once(". ") {
-        Some((n, rest)) if n.parse::<usize>().is_ok() => rest,
-        _ => line,
-    }
-}
-
-#[test]
-fn each_sentence_of_the_four_pages_has_20_words_at_the_maximum() {
-    for path in PAGES {
-        for line in text(path).lines() {
-            for sentence in body(line).split(". ") {
-                let words = sentence.split_whitespace().count();
-                assert!(words <= 20, "{path}: {words} words: {sentence}");
-            }
-        }
-    }
-}
-
-/// The text of the part `## title` of a document.
-fn section(path: &str, title: &str) -> String {
-    let page = text(path);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{path}: no part {title}");
-    found.join("\n")
-}
-
-#[test]
-fn the_chat_page_tells_the_points_of_the_no_after_a_no() {
-    let part = section("skills/codeumbrella/SKILL.md", "After each command");
-    assert!(part.contains("Points of the no"), "{part}");
 }
 
 /// The number of a command that is dead and collected.

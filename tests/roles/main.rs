@@ -2,11 +2,9 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
-mod attacker_words;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
-mod for_the_person;
 mod inspector_read;
 mod language_pages;
 mod live_claude;

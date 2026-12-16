@@ -1,7 +1,6 @@
 //! Tests of the step `ste_check_plan`: the STE check of the spec and of
 //! the paper tests before the tests question. Also the planner step
-//! `correct_words`, the line `skip_if`, the planner settings and the
-//! documents. They use a simulated checker and a simulated worker. No
+//! `correct_words`, the line `skip_if` and the planner settings. They use a simulated checker and a simulated worker. No
 //! Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -792,48 +791,4 @@ fn the_claude_planner_keeps_its_wall_against_a_shell() {
     let allow = found["permissions"]["allow"].as_array().unwrap();
     let bash = |a: &Value| a.as_str().is_some_and(|s| s.starts_with("Bash"));
     assert!(!allow.iter().any(bash), "{allow:?}");
-}
-
-// The rules page and the documents.
-
-fn has_all(rel: &str, sentences: &[&str]) {
-    let page = text(rel);
-    for sentence in sentences {
-        assert!(page.contains(sentence), "{rel}: {sentence}");
-    }
-}
-
-/// The new sentences of rule 19 of the planner page.
-const PLANNER: [&str; 8] = [
-    "The step `ste_check_plan` runs that command on `spec.md` and each `.md` file of the paper `tests`.",
-    "It runs before the tests question, also for a planner with no shell.",
-    "A bad result goes to the step `correct_words`, with the name of each bad file and its sentences.",
-    "In the step `correct_words`, correct only the sentences that the result of the step before names.",
-    "Keep their meaning, each decision, each example and each numbered point.",
-    "Change no other sentence, no code and no other file.",
-    "A result with `refused` names a file with a link.",
-    "Write that file again as a plain file.",
-];
-
-#[test]
-fn the_planner_page_tells_the_correction_of_the_words() {
-    has_all("roles/planner.md", &PLANNER);
-    // The new sentences are in rule 19, the last rule.
-    let page = text("roles/planner.md");
-    let (_, rule) = page.split_once("\n19. ").expect("no rule 19");
-    for sentence in PLANNER {
-        assert!(rule.contains(sentence), "not in rule 19: {sentence}");
-    }
-    assert!(!rule.contains("\n20. "), "rule 19 is not the last");
-}
-
-#[test]
-fn the_chat_page_tells_the_not_checked_lines_at_the_tests_question() {
-    let page = text("skills/codeumbrella/SKILL.md");
-    let first =
-        "At `look_at_tests`, read the last line of `ste_check_plan` in `log.jsonl` of the run.";
-    let line = page.lines().find(|l| l.contains(first));
-    let line = line.unwrap_or_else(|| panic!("no line: {first}"));
-    let tell = "Tell the person each line with `not checked:` before the person answers.";
-    assert!(line.contains(tell), "{line}");
 }

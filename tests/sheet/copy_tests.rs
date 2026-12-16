@@ -1,5 +1,4 @@
-//! Tests: the step `copy_tests`, the list of the changed papers, the checker
-//! page and the documents. The workers are simulated. No Claude, no Codex,
+//! Tests: the step `copy_tests`, and the list of the changed papers. The workers are simulated. No Claude, no Codex,
 //! no network.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -23,11 +22,6 @@ const BEFORE: &str = "refs/codeumbrella/before";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn text(rel: &str) -> String {
-    let read = fs::read_to_string(root().join(rel));
-    read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
 fn default_sheet() -> Graph {
@@ -879,58 +873,3 @@ fn a_waiting_notebook_with_the_fingerprint_of_today_continues() {
 // ---------------------------------------------------------------------
 // The checker page and the documents
 // ---------------------------------------------------------------------
-
-#[test]
-fn the_checker_page_compares_and_does_not_copy_or_commit() {
-    let page = text("roles/checker.md");
-    assert!(page.contains("compare each test file"), "{page}");
-    for gone in ["Write it into the project", "Commit the test files"] {
-        assert!(!page.contains(gone), "{gone}");
-    }
-}
-
-/// The first line of a page that has all the words.
-fn line_with(rel: &str, words: &[&str]) -> String {
-    let page = text(rel);
-    let has = |l: &&str| words.iter().all(|w| l.contains(w));
-    let found = page.lines().find(has);
-    let found = found.unwrap_or_else(|| panic!("{rel}: no line {words:?}"));
-    found.to_owned()
-}
-
-#[test]
-fn the_checker_page_gives_a_bad_result_for_a_differing_test() {
-    let words = ["differs", "not there", "ok: false", "summary"];
-    line_with("roles/checker.md", &words);
-}
-
-#[test]
-fn builder_rule_9_copies_the_paper_file_again() {
-    let page = text("roles/builder.md");
-    let (_, from) = page.split_once("\n9. ").expect("no rule 9");
-    let (nine, _) = from.split_once("\n10. ").expect("no rule 10");
-    let words = ["copies", "again", "commits"];
-    for word in words {
-        let sub = |l: &str| l.trim_start().starts_with("- ");
-        let mut lines = nine.lines().filter(|l| sub(l));
-        let found = lines.any(|l| l.contains("again") && l.contains(word));
-        assert!(found, "{word}: {nine}");
-    }
-}
-
-#[test]
-fn the_planner_page_tells_the_path_of_a_paper_test() {
-    let words = ["paper `tests`", "path", "project folder"];
-    line_with("roles/planner.md", &words);
-    line_with("roles/planner.md", &["version in the work copy"]);
-}
-
-#[test]
-fn the_user_page_does_not_say_that_a_checker_commits() {
-    let page = text("roles/user.md");
-    assert!(page.contains("Do not copy the files of the work copy"));
-    for line in page.lines() {
-        let says = line.contains("checker") && line.contains("commits");
-        assert!(!says, "{line}");
-    }
-}

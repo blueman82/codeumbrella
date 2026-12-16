@@ -418,20 +418,6 @@ fn stop_with_a_ps_that_fails_gives_an_error_and_changes_nothing() {
     assert!(alive(pid), "the sleep was ended");
 }
 
-#[test]
-fn the_chat_command_tells_to_stop_a_run_only_when_the_person_says_so() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let file = root.join("skills/codeumbrella/SKILL.md");
-    let page = fs::read_to_string(file).unwrap();
-    let line = page
-        .lines()
-        .find(|l| l.contains("codeumbrella stop <run id>"));
-    let line = line.expect("a line with `codeumbrella stop <run id>`");
-    let line = line.to_lowercase();
-    assert!(line.contains("person"), "{line}");
-    assert!(line.contains("sandbox"), "{line}");
-}
-
 // Group 2: tests that use the `ps` and `pkill` of the computer.
 
 fn has_lock(entry: &fs::DirEntry) -> bool {

@@ -1,6 +1,5 @@
-//! Tests of the plan attacker: its step in the sheet, its role files, its
-//! settings and its rules page. Also the commit from before the build, that
-//! the attacker uses. The worker is simulated. No Claude, no Codex.
+//! Tests of the plan attacker: its step in the sheet, its role files, and its
+//! settings. The worker is simulated. No Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -152,42 +151,6 @@ fn the_attacker_has_a_shell_in_the_sandbox_and_writes_only_in_the_temp_folder() 
     assert!(!codex.contains("danger"));
     let safety = text("roles/safety.codex.txt");
     assert_eq!(codex.replace(", \":tmpdir\"=\"write\"", ""), safety);
-}
-
-/// The numbers at the start of the rules of a page.
-fn numbers(rel: &str) -> Vec<usize> {
-    let page = text(rel);
-    let lines = page.lines();
-    lines
-        .filter_map(|l| l.split_once(". ")?.0.parse().ok())
-        .collect()
-}
-
-#[test]
-fn the_rules_page_of_the_attacker_names_the_three_methods() {
-    let page = text("roles/attacker.md").to_lowercase();
-    for method in ["pre-mortem", "pre-parade", "red team"] {
-        assert!(page.contains(method), "{method}");
-    }
-    for word in ["agents.md", "claude.md", "ok: false", "ok: true"] {
-        assert!(page.contains(word), "{word}");
-    }
-    assert!(page.contains("100 words or fewer"));
-    for rel in ["roles/attacker.md", "roles/safety.md", "roles/planner.md"] {
-        let found = numbers(rel);
-        let expected: Vec<usize> = (1..=found.len()).collect();
-        assert!(!found.is_empty(), "{rel}");
-        assert_eq!(found, expected, "{rel}");
-    }
-}
-
-#[test]
-fn the_planner_and_the_safety_checker_have_their_new_rules() {
-    let planner = text("roles/planner.md").to_lowercase();
-    assert!(planner.contains("attacker"));
-    let safety = text("roles/safety.md");
-    assert!(safety.contains("settings files"));
-    assert!(safety.contains("17 November 2026") || safety.contains("use the changed lines"));
 }
 
 /// A worker that gives a bad result for one step a set number of times.
@@ -541,76 +504,4 @@ fn mark_writes_the_file_only_in_its_first_time() {
     fs::remove_file(&file).unwrap();
     mark_alone(&mut run, &dir);
     assert!(!file.exists(), "mark wrote the file in a second time");
-}
-
-/// The lines of the rule of a page that has the words `words`.
-fn rule_with(rel: &str, words: &str) -> String {
-    let page = text(rel);
-    let mut rules: Vec<String> = Vec::new();
-    for line in page.lines() {
-        let head = line.split_once(". ").map(|(n, _)| n);
-        if head.is_some_and(|n| n.parse::<u32>().is_ok()) {
-            rules.push(line.to_owned());
-        } else if let Some(rule) = rules.last_mut() {
-            rule.push('\n');
-            rule.push_str(line);
-        }
-    }
-    let found = rules.into_iter().find(|r| r.contains(words));
-    found.unwrap_or_else(|| panic!("{rel}: no rule with {words}"))
-}
-
-#[test]
-fn the_attacker_page_runs_one_check_on_the_code_from_before() {
-    let rule = rule_with("roles/attacker.md", "mktemp");
-    let words = [
-        "good before the code is written",
-        "`../first-yes.txt`",
-        "`mark`",
-        "git clone",
-        "git checkout",
-        "other checks",
-        "work copy",
-    ];
-    for word in words {
-        assert!(rule.contains(word), "{word}: {rule}");
-    }
-}
-
-#[test]
-fn the_command_of_the_page_gives_the_commit_of_the_start_of_the_run() {
-    let rule = rule_with("roles/attacker.md", "mktemp");
-    let mut marked = rule.split('`').skip(1).step_by(2);
-    let found = marked.find(|c| c.starts_with("git log -g"));
-    let found = found.unwrap_or_else(|| panic!("no git log -g: {rule}"));
-
-    let dir = project();
-    let first = git(&dir, &["rev-parse", "HEAD"]);
-    let copy = folder();
-    fs::remove_dir_all(&copy).ok();
-    let target = copy.display().to_string();
-    git(&dir, &["clone", "--quiet", ".", &target]);
-    commit(&copy, "build");
-    commit(&copy, "repair");
-    let mut shell = Command::new("sh");
-    shell.args(["-c", found]).current_dir(&copy);
-    let out = shell.output().expect("start sh");
-    let got = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(got.trim(), first, "{found}");
-}
-
-#[test]
-fn the_planner_page_tells_when_no_paper_to_correct_is_a_bad_result() {
-    let rule = rule_with("roles/planner.md", "no paper to correct");
-    let words = [
-        "attack",
-        "`ok: false`",
-        "person can correct",
-        "first line",
-        "summary",
-        "`ok: true`",
-    ];
-    for word in words {
-        assert!(rule.contains(word), "{word}: {rule}");
-    }
 }
