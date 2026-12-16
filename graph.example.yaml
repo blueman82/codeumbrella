@@ -706,7 +706,7 @@ steps:
   #
   # The second command writes the names of the changed files into `files.txt`
   # in the run folder. A task after this one can read it. With a new commit,
-  # it lists only the files of the new commits of the builder and the
+  # the list has the files of the new commits of the builder and the
   # simplifier. With no new commit and no bundle, the first command lists the
   # changed files against the base. The merge of master comes after this
   # step. Each git call has `-c core.fsmonitor=false` and
