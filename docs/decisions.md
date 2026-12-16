@@ -948,3 +948,18 @@ Set by: the person, 11 December 2026
 - Two runs that each add a test to one area can each change its `main.rs`. The lines `mod` are in the sequence of the alphabet, so most such changes are on different lines.
 
 Rule: AGENTS.md, the row `Test layout` of `## Rust rules`.
+
+## D105. A change only in the paper tests is good for `work_was_done`
+
+Set by: the person, 16 December 2026
+
+- The cause: a task changed only one test, and the paper test held the full change. The builder had nothing to commit.
+- The mark was after the commit of `copy_tests`, so git refused an empty bundle. The run stopped at `plan` with "There is no paper to correct".
+- The base of a run is the commit in `first-yes.txt`. The step `mark` writes it at the first yes for the tests. A worker cannot write that file.
+- With no new commit and no `new-work.bundle`, `work_was_done` compares the base with `HEAD`. A changed file gives a good result.
+- The step then writes `files.txt` first and `new-work.bundle` last. Its log line is `The change is only in the paper tests.`
+- The step accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code.
+- The guard stays: with no changed file against the base or no `first-yes.txt`, the result is bad. A bad base gives a bad result too.
+- A bad result writes no new `files.txt` and no bundle. The builder makes no empty commit for a good check.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`work_was_done` accepts the commit of `copy_tests` as work"

@@ -1210,12 +1210,12 @@ fn after_a_bad_build_with_a_commit_a_build_with_no_commit_goes_on() {
 }
 
 #[test]
-fn after_a_bad_build_with_no_commit_the_run_still_goes_to_do_work() {
+fn after_a_bad_build_with_no_commit_the_corrected_test_is_the_work() {
     let mut w = world();
     let graph = with_copy_tests(&w.project);
     let worker = Sim::new(&[]);
     bad_build_then_corrected_test(&mut w, &graph, &worker);
-    // The commits of `copy_tests` are not work of a builder.
+    // With no commit of a builder, the commit of `copy_tests` is the work.
     let ran = after(&w.run, "look_at_tests");
     let names: Vec<&str> = ran.iter().map(|(s, _)| s.as_str()).collect();
     let head = [
@@ -1225,13 +1225,12 @@ fn after_a_bad_build_with_no_commit_the_run_still_goes_to_do_work() {
         "look_for_no",
         "simplify",
         "work_was_done",
+        "take_master",
     ];
-    assert_eq!(names.get(..6), Some(&head[..]), "{ran:?}");
-    assert!(!ran[5].1, "{ran:?}");
-    assert!(names.contains(&"do_work"), "{names:?}");
-    assert!(!names.contains(&"take_master"), "{names:?}");
-    assert_eq!(w.run.state.status, Status::Stopped);
-    assert!(!w.run.dir.join("new-work.bundle").exists());
+    assert_eq!(names.get(..7), Some(&head[..]), "{ran:?}");
+    assert!(ran[5].1, "{ran:?}");
+    assert!(!names.contains(&"do_work"), "{names:?}");
+    assert!(w.run.dir.join("new-work.bundle").exists());
 }
 
 #[test]

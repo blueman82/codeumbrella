@@ -362,8 +362,9 @@ steps:
   # No AI. This step writes the commit of this moment into the git name
   # `refs/codeumbrella/before` of the work copy. The step `copy_tests` moves
   # that name to its own commit. The step `work_was_done` looks for a new
-  # commit after it. After each yes for the tests, the two steps run
-  # again.
+  # commit after it. With no new commit and no `new-work.bundle`, it looks for
+  # a changed file after the commit in `first-yes.txt`. After each yes for the
+  # tests, the two steps run again.
   #
   # In its first time, the step also writes the commit of `HEAD` into
   # `first-yes.txt` in the run folder. It does this only if that file and the
@@ -418,8 +419,9 @@ steps:
   # The paper test always wins, also over a change from master.
   # It commits the copied files, and no other change, on the branch
   # `codeumbrella/<run id>`. With no change, it commits nothing. Then it moves
-  # `refs/codeumbrella/before` to `HEAD`, so `work_was_done` does not count
-  # this commit. It removes no file.
+  # `refs/codeumbrella/before` to `HEAD`. So `work_was_done` counts this
+  # commit only when the builder made no commit and the run folder has no
+  # `new-work.bundle`. It removes no file.
   #
   # The step runs with no sandbox in a copy that a worker can write. So each
   # git call has the three `-c` options of `take_master`, the commit has
@@ -550,13 +552,26 @@ steps:
     next: work_was_done
 
   # No AI. This step looks for a commit after the step `copy_tests`. It comes
-  # right after `simplify`, so only the commits of `build` and `simplify` count.
-  # The commits of `set_version` and `take_master` come after it and do not
-  # count.
+  # right after `simplify`. With a new commit, only the commits of `build` and
+  # `simplify` count. The commits of `set_version` and `take_master` come
+  # after it and do not count.
   #
   # It writes the new commits into `new-work.bundle` in the run folder.
-  # With no new commit and no such file, git gives an error, so the result
-  # is bad. A bad result goes to `do_work`, then back to this step.
+  # With no new commit and no such file, the step looks at the base. The base
+  # is the commit in `first-yes.txt` in the run folder. The step `mark` wrote
+  # it at the first yes for the tests. A changed file between the base and
+  # `HEAD` gives a good result. Then the first command writes the changed
+  # files into `files.txt`. The third command writes the commits from the base
+  # into `new-work.bundle`. It prints `The change is only in the paper tests.`
+  #
+  # So the step accepts the commit of `copy_tests` as work. The checkers after
+  # it are the guard for missing code. The step continues to refuse each run
+  # branch with no changed file.
+  #
+  # With no changed file or no `first-yes.txt`, git gives an error, so the
+  # result is bad. A base that is not a commit gives a bad result. So does a
+  # base that is not an ancestor of `HEAD`. A bad result writes no new
+  # `files.txt` and no bundle. It goes to `do_work`, then back to this step.
   #
   # After a no, a build can have no new commit. The file `new-work.bundle`
   # shows that a builder of this run committed work before, also with a bad
@@ -567,10 +582,13 @@ steps:
   # master and a new version before `write_pr`.
   #
   # The second command writes the names of the changed files into `files.txt`
-  # in the run folder. A task after this one can read it. It lists only the
-  # files of the new commits of the builder and the simplifier. The merge of
-  # master comes after this step. The two options `--no-ext-diff` and
-  # `--no-textconv` keep a command of the work copy from running.
+  # in the run folder. A task after this one can read it. With a new commit,
+  # it lists only the files of the new commits of the builder and the
+  # simplifier. With no new commit and no bundle, the first command lists the
+  # changed files against the base. The merge of master comes after this
+  # step. Each git call has `-c core.fsmonitor=false` and
+  # `-c core.hooksPath=/dev/null`. Each diff has `--no-ext-diff` and
+  # `--no-textconv`. So no command of the work copy runs.
   #
   # A worker can write in `.git` of its work copy. So this step is not a wall
   # against a worker that cheats. It is a check for a worker that did nothing
@@ -578,6 +596,8 @@ steps:
   work_was_done:
     type: command
     run:
+      # The base is the commit in `first-yes.txt`. With no new commit and no
+      # bundle, a changed file against the base is the work of the task.
       - - sh
         - -c
         - |
@@ -585,6 +605,13 @@ steps:
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
           n=$(g rev-list --count refs/codeumbrella/before..HEAD) || exit 1
           [ "$n" = 0 ] && [ -f "$r/new-work.bundle" ] && exit 0
+          if [ "$n" = 0 ] && [ -f "$r/first-yes.txt" ]; then
+            b=$(g rev-parse --verify --end-of-options "$(cat "$r/first-yes.txt")^{commit}") || exit 1
+            g merge-base --is-ancestor "$b" HEAD || { echo "The base $b is not an ancestor of HEAD." >&2; exit 1; }
+            d=$(g diff --name-only --no-ext-diff --no-textconv "$b" HEAD) || exit 1
+            # The bundle comes last, in the third command.
+            if [ -n "$d" ]; then printf '%s\n' "$d" > "$r/files.txt"; exit; fi
+          fi
           g bundle create ../new-work.bundle refs/codeumbrella/before..HEAD
       # With no new commit, `files.txt` keeps its list.
       - - sh
@@ -592,6 +619,10 @@ steps:
         - 'n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C .codeumbrella/runs/{run}/work rev-list --count refs/codeumbrella/before..HEAD) || exit 1; [ "$n" = 0 ] || exec "$@"'
         - sh
         - git
+        - -c
+        - core.fsmonitor=false
+        - -c
+        - core.hooksPath=/dev/null
         - -C
         - ".codeumbrella/runs/{run}/work"
         - diff
@@ -602,6 +633,17 @@ steps:
         - ../files.txt
         - "refs/codeumbrella/before"
         - HEAD
+      # Only for a change in the paper tests: the bundle from the base.
+      - - sh
+        - -c
+        - |
+          r=.codeumbrella/runs/{run}
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
+          n=$(g rev-list --count refs/codeumbrella/before..HEAD) || exit 1
+          [ "$n" = 0 ] && [ ! -f "$r/new-work.bundle" ] || exit 0
+          b=$(g rev-parse --verify --end-of-options "$(cat "$r/first-yes.txt")^{commit}") || exit 1
+          g bundle create ../new-work.bundle "$b..HEAD" || exit 1
+          echo "The change is only in the paper tests."
     on_bad: do_work
     next: take_master
 

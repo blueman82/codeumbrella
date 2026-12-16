@@ -30,7 +30,7 @@ Each item of the checklist has `[x]`, or `[ ]` with a cause. The reviewer compar
 
 Steps with no AI look for work. After your yes for the tests, the step `mark` keeps the commit of that moment. It also records builder work that no check saw, in `new-work.bundle`. It does this only while the run folder has no such file. The step `copy_tests` then commits the paper tests and moves that mark.
 
-After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
+After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the step compares the branch with the commit of your first yes. A change only in the paper tests is good, and the checkers look at it. With no changed file, the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
 
 Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. If master changes while you look at the PR, you get the PR question again. Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `take_master` and `fix_merge` 3 new tries. A bad merge goes to the builder step `fix_merge`.
 

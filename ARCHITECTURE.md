@@ -76,8 +76,8 @@ The path has six parts. Each part has its own diagram below.
 - The step `copy_tests` copies the paper tests into the work copy and commits them. Then it moves that git name to its commit. It has no AI.
 - The step `look_for_no` comes after `build`. After a no of the person, its result is bad, and the run goes to `check_no`. The log shows this as bad, but it is not an error.
 - The step `check_no` is a reviewer that checks only the points of the no. One point `not found` sends the run back to `build`. After the third bad result, `build` works one more time, then the run stops.
-- The step `work_was_done` comes right after `simplify`. With no commit of `build` or `simplify` after `copy_tests` and no `new-work.bundle`, git gives an error. The run then goes to `do_work` and back to this check. After the third try of `do_work` the run stops.
-- After a no, `work_was_done` is good with no new commit if a builder of the run committed work before. The checks come next.
+- The step `work_was_done` comes right after `simplify`. With no commit of `build` or `simplify` after `copy_tests` and no `new-work.bundle`, it reads the base in `first-yes.txt`. A changed file against the base is good, also if the change is only in the paper tests. With no such file, git gives an error. The run then goes to `do_work` and back to this check. After the third try of `do_work` the run stops.
+- After a no, `work_was_done` is good with no new commit if a builder of the run committed work before. With no such work, a changed file against the base is also good. The checks come next.
 - A worker can write in `.git`, so `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - The step `simplify` and the three new checkers are for new runs. You can remove them for a faster run.
 
