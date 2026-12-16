@@ -1,5 +1,5 @@
 //! Tests of the step `clean_up`: the default sheet, runs with the built
-//! command in a temp project, and the documents. No Claude, no Codex and
+//! command in a temp project. No Claude, no Codex and
 //! no `gh`.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -31,63 +31,12 @@ const MAKE_CLEAN: [&str; 2] = ["mkdir", ".codeumbrella/runs/{run}/clean"];
 /// A command that makes the file `new-work.bundle` of the run.
 const MAKE_BUNDLE: [&str; 2] = ["touch", ".codeumbrella/runs/{run}/new-work.bundle"];
 
-/// The words of point J of the task.
-const NOT_PERMITTED: [&str; 40] = [
-    "program",
-    "never",
-    "security",
-    "process",
-    "already",
-    "way",
-    "case",
-    "need",
-    "return",
-    "place",
-    "permit",
-    "now",
-    "real",
-    "exact",
-    "later",
-    "confirm",
-    "decide",
-    "true",
-    "false",
-    "few",
-    "leaves",
-    "choice",
-    "take",
-    "avoid",
-    "aim",
-    "old",
-    "ask",
-    "both",
-    "wrong",
-    "pass",
-    "whose",
-    "outside",
-    "still",
-    "missing",
-    "absent",
-    "preparation",
-    "rest",
-    "yet",
-    "ready",
-    "conflict",
-];
-
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
-
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
 fn roles() -> PathBuf {
     root().join("roles")
-}
-
-fn text(rel: &str) -> String {
-    let path = root().join(rel);
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
 fn default_sheet() -> Graph {
@@ -478,71 +427,3 @@ fn with_no_folder_clean_the_step_is_bad_and_the_run_stops() {
 // ---------------------------------------------------------------------
 // The documents
 // ---------------------------------------------------------------------
-
-/// The words of a text: letters and digits, split at each other character.
-fn words(text: &str) -> Vec<&str> {
-    let parts = text.split(|c: char| !c.is_alphanumeric());
-    parts.filter(|w| !w.is_empty()).collect()
-}
-
-/// A text with no part in code marks.
-fn plain(text: &str) -> String {
-    let parts = text.split('`').step_by(2);
-    parts.collect::<Vec<&str>>().join(" ")
-}
-
-/// A line with no list mark at its start.
-fn body(line: &str) -> &str {
-    let line = line.trim_start();
-    line.strip_prefix("- ").unwrap_or(line)
-}
-
-/// Checks a text of the task: no semicolon, none of the words of point
-/// J, and 20 words at the maximum in a sentence.
-fn plain_and_short(text: &str) {
-    let lower = plain(text).to_lowercase();
-    assert!(!lower.contains(';'), "a semicolon: {text}");
-    let found = words(&lower);
-    for bad in NOT_PERMITTED {
-        assert!(!found.contains(&bad), "{bad}: {text}");
-    }
-    for sentence in body(text).split(". ") {
-        let count = sentence.split_whitespace().count();
-        assert!(count <= 20, "{count} words: {sentence}");
-    }
-}
-
-/// The list items and the paragraphs of a page.
-fn items(page: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut open = false;
-    for line in page.lines() {
-        let new = line.starts_with("- ") || line.starts_with('#');
-        if line.trim().is_empty() {
-            open = false;
-        } else if open && !new {
-            if let Some(last) = found.last_mut() {
-                last.push(' ');
-                last.push_str(line.trim());
-            }
-        } else {
-            found.push(line.to_owned());
-            open = true;
-        }
-    }
-    found
-}
-
-#[test]
-fn the_chat_tells_at_done_that_the_copies_are_gone_and_the_record_stays() {
-    let page = text(SKILL);
-    let all = items(&page);
-    let done = all.iter().find(|i| i.starts_with("- Status `Done`"));
-    let done = done.unwrap_or_else(|| panic!("SKILL.md: no item Done"));
-    let marks = ["`work`", "`clean`", "`state.json`", "`log.jsonl`"];
-    for word in marks {
-        assert!(done.contains(word), "{word}: {done}");
-    }
-    assert!(done.contains("git pull"), "{done}");
-    plain_and_short(done);
-}

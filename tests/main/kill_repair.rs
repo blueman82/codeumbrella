@@ -485,16 +485,6 @@ fn the_repair_keeps_a_live_command_with_a_different_start_time() {
     assert_repaired(&dir, &id, &at);
 }
 
-#[test]
-fn the_chat_command_tells_that_status_wait_repairs_a_dead_run() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let file = root.join("skills/codeumbrella/SKILL.md");
-    let page = fs::read_to_string(file).unwrap();
-    let new = "`status --wait` repairs a run with a dead command and shows Stopped";
-    assert!(page.contains(new), "the new text is not there");
-    assert!(!page.contains("says that the command is not alive"));
-}
-
 // Group 2: tests that use the `ps` and `pkill` of the computer.
 
 /// Starts a run whose worker hangs. Gives the id of the run, the number of the

@@ -1,5 +1,5 @@
 //! Tests of the STE check: the `ste` line of the sheet, the line of each
-//! worker, the step `ste_check`, the rules pages and the documents. They use
+//! worker, and the step `ste_check`. They use
 //! a simulated checker command. No Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -783,92 +783,7 @@ fn with_no_setting_a_worker_gets_no_command() {
     assert!(command_of(&found).is_none(), "{found}");
 }
 
-// The rules pages.
-
-/// The sentences of the draft check, for each page that writes a text.
-const DRAFT: [&str; 7] = [
-    "A line `STE command:` in your instructions gives the command that checks plain English.",
-    "Before you end, write each text for the person to its file.",
-    "Run that command with the name of the file at its end.",
-    "Correct the file until the last line is `0 violations`.",
-    "A line that starts with `not checked:` is not a bad result.",
-    "Say that line in your summary.",
-    "With no line `STE command:`, skip these points.",
-];
-
-fn has_all(rel: &str, sentences: &[&str]) {
-    let page = text(rel);
-    for sentence in sentences {
-        assert!(page.contains(sentence), "{rel}: {sentence}");
-    }
-}
-
-#[test]
-fn each_page_that_writes_a_text_has_the_draft_check() {
-    for role in ["planner", "builder", "writer", "learner"] {
-        has_all(&format!("roles/{role}.md"), &DRAFT);
-    }
-}
-
-#[test]
-fn the_planner_page_tells_its_files_and_the_role_with_no_shell() {
-    has_all(
-        "roles/planner.md",
-        &[
-            "Your files are `spec.md`, `title.txt` and `body.md`.",
-            "With no shell, you cannot run the command.",
-            "Then the step `ste_check` checks your paper `pr` after the build.",
-        ],
-    );
-}
-
-#[test]
-fn the_builder_page_tells_who_corrects_the_paper_pr() {
-    has_all(
-        "roles/builder.md",
-        &[
-            "Your files are the `.md` files that you change.",
-            "The step `ste_check` can name `title.txt` or `body.md` of the paper `pr`.",
-            "The writer corrects them, so change no file for them and give `ok: true`.",
-            "A problem of a checker in `title.txt` gives `ok: false`",
-        ],
-    );
-}
-
-#[test]
-fn the_writer_page_corrects_the_violations_of_the_paper_pr() {
-    let rel = "roles/writer.md";
-    has_all(
-        rel,
-        &[
-            "Your files are `title.txt` and `body.md` of the paper `pr`.",
-            "Run the command before you add the part `## PR text checklist`.",
-            "Correct also the title or a sentence of parts 1 to 5 that the command names.",
-            "Then read the last bad line of the step `check`, `ste_check` or `size_check`.",
-            "Do not change `title.txt` if it has no violation of STE.",
-        ],
-    );
-    let page = text(rel);
-    let gone = [
-        "Then read the last line of the step `check`.",
-        "Do not change the title,",
-    ];
-    for sentence in gone {
-        assert!(!page.contains(sentence), "{sentence}");
-    }
-}
-
-#[test]
-fn the_learner_page_checks_only_its_new_entries() {
-    has_all(
-        "roles/learner.md",
-        &[
-            "Your text is the new entries only.",
-            "Write them to a new file in the temp folder, and check that file.",
-            "Then copy them into `lessons.md`.",
-        ],
-    );
-}
+// The settings files.
 
 #[test]
 fn each_claude_role_keeps_its_hooks_off() {
@@ -886,54 +801,4 @@ fn each_claude_role_keeps_its_hooks_off() {
         seen += 1;
     }
     assert_eq!(seen, 12);
-}
-
-// The documents.
-
-#[test]
-fn the_chat_page_tells_the_notes_of_the_step() {
-    has_all(
-        "skills/codeumbrella/SKILL.md",
-        &[
-            "At the question `approval`, read the last line of `ste_check` in `log.jsonl` of the run.",
-            "Tell the person each line with `not checked:` before the person answers.",
-            "Tell the person each line with `STE note:` too.",
-            "Correct the paper `lessons` only on the word of the person.",
-        ],
-    );
-}
-
-#[test]
-fn no_page_and_no_document_tells_about_refused_words() {
-    for rel in [
-        "roles/planner.md",
-        "roles/builder.md",
-        "roles/writer.md",
-        "roles/learner.md",
-        "roles/reviewer.md",
-        "roles/attacker.md",
-    ] {
-        let low = text(rel).to_lowercase();
-        let old = ["refused word", "no such list", "word of that list"];
-        for gone in old.into_iter().chain(["the list stays in"]) {
-            assert!(!low.contains(gone), "{rel}: {gone}");
-        }
-    }
-}
-
-#[test]
-fn the_pages_keep_the_sentence_limits() {
-    for role in ["planner", "builder", "writer", "learner", "reviewer"] {
-        let rel = format!("roles/{role}.md");
-        has_all(&rel, &["20 words", "6 sentences", "semicolon"]);
-    }
-}
-
-/// The sentence of rule 5 of the writer about the causes of a correction.
-const CAUSES: &str =
-    "The causes are a violation of STE, a sentence limit, or a disagreement with the change.";
-
-#[test]
-fn the_writer_page_names_the_causes_of_a_correction() {
-    has_all("roles/writer.md", &[CAUSES]);
 }

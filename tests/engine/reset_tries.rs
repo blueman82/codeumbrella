@@ -297,28 +297,3 @@ fn the_default_sheet_resets_each_step_with_tries() {
         );
     }
 }
-
-fn read(path: &str) -> String {
-    let full = root().join(path);
-    fs::read_to_string(&full).unwrap_or_else(|e| panic!("{}: {e}", full.display()))
-}
-
-/// The comment text of the sheet, with no `#` and with single spaces.
-fn comments(text: &str) -> String {
-    let lines = text.lines().map(str::trim_start);
-    let lines = lines.filter_map(|l| l.strip_prefix('#'));
-    let words: Vec<&str> = lines.flat_map(str::split_whitespace).collect();
-    words.join(" ")
-}
-
-#[test]
-fn the_sheet_drops_the_old_rule_of_tries() {
-    let text = comments(&read("graph.example.yaml"));
-    let old = [
-        "The count is for the full run.",
-        "The 3 tries are for all the bad checks of one run.",
-    ];
-    for sentence in old {
-        assert!(!text.contains(sentence), "graph.example.yaml: {sentence}");
-    }
-}

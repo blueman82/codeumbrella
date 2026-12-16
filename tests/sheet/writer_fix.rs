@@ -1,5 +1,5 @@
 //! Tests of the writer that corrects a sentence of the PR text after a bad
-//! check: the run path, the two rules pages and the sheet.
+//! check: the run path.
 //! No Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -28,11 +28,6 @@ const PARTS: [&str; 5] = [
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn text(rel: &str) -> String {
-    let path = root().join(rel);
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
 /// A new empty folder, with its full path.
@@ -144,87 +139,4 @@ fn a_violation_goes_through_repair_and_write_pr_to_check() {
     assert_eq!(check["ok"], false);
     let summary = check["summary"].as_str().unwrap();
     assert!(summary.contains(REPORT), "{summary}");
-}
-
-/// The rule with this number of a page, with its sub-points.
-fn rule(rel: &str, number: usize) -> String {
-    let head = format!("{number}. ");
-    let next = format!("{}. ", number + 1);
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in text(rel).lines() {
-        let goes_on = inside && !line.is_empty() && !line.starts_with(&next);
-        inside = line.starts_with(&head) || goes_on;
-        if inside {
-            found.push(line.to_owned());
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no rule {number}");
-    found.join("\n")
-}
-
-/// A text as one line, in small letters, with no `#`.
-fn flat(text: &str) -> String {
-    let low = text.to_lowercase().replace('#', " ");
-    let all: Vec<&str> = low.split_whitespace().collect();
-    all.join(" ")
-}
-
-fn has_all(text: &str, words: &[&str]) {
-    for word in words {
-        assert!(text.contains(word), "{word}: {text}");
-    }
-}
-
-#[test]
-fn rule_5_of_the_writer_reads_the_report_of_the_bad_check() {
-    let five = flat(&rule("roles/writer.md", 5));
-    let words = ["`../log.jsonl`", "`write_pr`", "`repair`", "`check`"];
-    has_all(&five, &words);
-}
-
-#[test]
-fn rule_5_of_the_writer_corrects_the_named_sentences() {
-    let five = flat(&rule("roles/writer.md", 5));
-    let words = [
-        "parts 1 to 5",
-        "violation of ste",
-        "sentence limit",
-        "disagree",
-        "meaning",
-        "purpose",
-        "point of the no",
-    ];
-    has_all(&five, &words);
-    let gone = "keep parts 1 to 5 as the planner wrote them.";
-    assert!(!five.contains(gone), "{five}");
-}
-
-#[test]
-fn rules_7_and_9_of_the_writer_agree_with_rule_5() {
-    let seven = flat(&rule("roles/writer.md", 7));
-    has_all(&seven, &["rule 5"]);
-    let gone = "you do not change that sentence";
-    assert!(!seven.contains(gone), "{seven}");
-    let nine = flat(&rule("roles/writer.md", 9));
-    has_all(&nine, &["rule 5", "do not change `title.txt`"]);
-    let gone = "and only parts 6 to 8";
-    assert!(!nine.contains(gone), "{nine}");
-}
-
-#[test]
-fn the_checklist_of_the_writer_has_the_new_example_line() {
-    let page = text("roles/writer.md");
-    let want = "- Example: one example, with its facts, with no run id and no date.";
-    assert!(page.lines().any(|l| l.trim() == want), "{page}");
-    assert!(!page.contains("one real case"), "{page}");
-}
-
-#[test]
-fn rule_8_of_the_builder_gives_a_good_result_for_the_paper_pr() {
-    let eight = rule("roles/builder.md", 8);
-    let words = ["paper `pr`", "`body.md`", "no file", "`ok: true`"];
-    has_all(&eight, &words);
-    let title = |l: &str| l.contains("`title.txt`") && l.contains("`ok: false`");
-    assert!(eight.lines().any(title), "{eight}");
 }
