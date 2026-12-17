@@ -971,3 +971,38 @@ Set by: the person, 10 December 2026
 - A hand test of a Codex worker with `muninn` goes to the person.
 
 Rule: graph.example.yaml, the step recall
+
+## D109. The exit code of the test command sets the result of the test steps
+
+Set by: the person, 17 December 2026
+
+- The cause: rule 15 of `roles/checker.md` tells the checker to give the same result for the same test. No test can show that a live worker obeys that rule. In a different project, `check_tests` gave good 2 times and bad 3 times for the same 2 bad tests.
+- The design: the checker runs the test command in its own sandbox, as before. The `trace` of the worker records each shell command and its exit code.
+- After the worker ends, the tool part reads these commands from the `trace`. The supervisor then compares the result of the worker with the exit codes.
+- A command step has no sandbox, so the design uses no command step.
+- The step line `exit_codes: true` turns the check on. The default sheet sets it on `test_before` and `check_tests` only. A builder or a user checker can run a bad test on purpose.
+- Only a command with the mark `: test_command; ` counts. The shell command `:` does nothing, so the exit code comes from the text after the mark.
+- The check only changes a good result into a bad result. A bad result of the worker stays as the worker gave it.
+- Claude Code writes the field `hiddenRunFailure` when it finds a failed command behind a pipe. The `trace` files of earlier runs have two values. `"tests"` came 401 times, and `"other"` came 44 times.
+- So `hidden` has two values. `Hidden::Tests` gives the line `Failed tests:`, and the fault is in the tests. `Hidden::Other` gives the line `Hidden exit code:`, and the fault is in the command.
+- A Claude command in the background ends before the tests end. So it has no exit code. Claude Code also moves a command at its time limit to the background.
+- The factory has not seen the result of a time limit with the background off. So the rule for `interrupted` is a guess from the field names of Claude Code.
+- The exit codes 126 and 127 tell that the shell could not start the command. The exit code 137 tells that a signal killed it. The person decided that these are a fault of the command.
+- `AGENTS.md` said that the supervisor knows nothing about software work. At this time, it knows one thing: the exit code of a marked test command.
+- The first limit: the sign list is a check of the text, not a proof. A command with no sign can hide an exit code too.
+- The second limit: the wall does not check that the marked commands run the full test command. A worker can run fewer tests with the mark.
+- The third limit: a sign that the `Test command:` line has does not count. A task can give a pipe, such as `cargo test 2>&1 | tail -n 5`. Then the exit code comes from the command of the task.
+- No file on this computer shows a Codex `trace` of `codex exec --json`. So the Codex tests use lines that the planner wrote.
+- An actual Codex `trace` can have a different format. Then the Codex part reads no command, and the step gets the incorrect bad result `No test run:`.
+- Earlier runs left 226 `trace` files of `test_before` and `check_tests`. In each, the test command had a sign or ran in the background. So a run can get `No test run:` until the checker obeys rule 16.
+- So `test_before` gets `on_bad: test_before` and `max_tries: 2`. It gets a second try after each bad result, also after `Exit code 1:`. That costs one more checker run.
+- After the second bad try, the stop note of `max_tries` gives the first 300 characters of the last result. That note had no cause before.
+- The note adds no own sentence about `resume`. A fault of the command has that sentence in its line. A bad test result gives no such sentence. The person decided this.
+- A part of a fan cannot have `on_bad` or `max_tries`. So a bad `check_tests` goes to `repair` with the fan `check`.
+- That second try of `check_tests` only repeats the first. The checker does not see the bad line of the first try. The person said: do not add more than 5 lines for this.
+- Each second try of `check_tests` costs one try of `repair`, one builder run and all checkers again. `repair` has `max_tries: 3`, so a fault of the command can use up its tries.
+- The person decided the new limits of lines in this task. They are 2100 for the supervisor and 280 for each tool part. Before, the limits were 2000 and 200.
+- The command of `AGENTS.md` gives these counts before and after the work. The supervisor has 2000 and 2067 lines. `src/claude.rs` has 200 and 261 lines. `src/codex.rs` has 105 and 130 lines.
+- A refactor of `main`, `show` and `requeue` of `src/main.rs` and of `prompt` of `src/claude.rs` made room. It cut 19 lines and does the same work.
+
+Rule: graph.example.yaml, the step line exit_codes, and src/engine.rs, the function exit_check

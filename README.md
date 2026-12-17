@@ -8,7 +8,7 @@ The factory stops two times for you. First, you look at the tests. Second, you g
 
 The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
-Before the plan, the step `test_before` runs your test command one time in the sandbox of the workers. A test that fails only there stops the run before the plan. The note names the bad tests.
+Before the plan, the step `test_before` runs your test command in the sandbox of the workers. The supervisor reads the exit code of the test command from the `trace` of the worker. A bad result gets one second try. A test that fails only there then stops the run before the plan. The note names the bad tests.
 
 `muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
 

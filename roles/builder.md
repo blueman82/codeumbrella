@@ -85,6 +85,9 @@ You write the code for one task.
    - A part that stops at the time limit is not a bad test. Run that part again one time.
    - If it stops again, the summary starts with `Not complete:` and names the part. Then run the other parts.
    - A `Not complete:` part of a report is not a problem to repair.
+   - A report part can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`.
+   - Such a part is not a problem to repair. Change no code for it, as for `Not complete:`.
+   - A report part with `Failed tests:` is a problem to repair.
    - With only `Not complete:` parts and no other problem, give `ok: true`. Commit the work that you have. Change no code for such a part.
    - Such a result does not go to the plan, also in the step `repair`. A bad test or a bad paper test gets its usual rule.
 14. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.

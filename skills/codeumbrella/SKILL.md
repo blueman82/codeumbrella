@@ -57,8 +57,8 @@ Before you start a run, you must put all that the task uses into the project fol
 - Before the first run of a project, tell the person this. The workers run the test command in a sandbox, in a clone of the project. A tool of the project folder, a git hook and a second sandbox do not work there.
 - The full check of a project can be bad in that sandbox. Then the task text gets two lines at its end. `Test command: <command>` is a command that works in the sandbox. `Full check: <command>` is the check that does not work there.
 - Do not add a `Full check:` line if the full check works as the test command.
-- The run starts with the step `test_before`. It runs the `Test command:` one time in the sandbox of the workers, on the project as it is. Only this step shows a test that is bad in that sandbox.
-- If `test_before` stops the run, the note starts with `Step test_before gave a bad result:` and a line `Sandbox baseline:`. Give the person the bad tests and these three options. Do not start the run again.
+- The run starts with the step `test_before`. It runs the `Test command:` in the sandbox of the workers, on the project as it is. A bad result gets one second try. Only this step shows a test that is bad in that sandbox.
+- If `test_before` stops the run, the note starts with `Step test_before reached its maximum of 2 tries. Its last result:`. A bad test result then gives `Sandbox baseline:` and no sentence about `resume`. Give the person the bad tests and these three options. Do not start the run again. A fault of the command gives one of five lines. They are `No test run:`, `Hidden exit code:` and `Exit code 126:`. The others are `Exit code 127:` and `Exit code 137:`. Then the note names `codeumbrella resume`, only after the yes of the person.
   - Change the test command so it works in the sandbox.
   - Add a `Full check:` line for the check that does not work there.
   - Change the tests to use a fake for the network.

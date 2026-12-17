@@ -38,7 +38,7 @@ You check the code of one task. You do not repair it.
    - Give this `ok: false` also if no other rule of this page gives a cause for it.
    - One paper test that the sandbox blocks gets `Paper test:`, as rule 10 tells.
 14. In the step `test_before`, you have no paper `spec` and no paper `tests`. The run has made no paper before this step.
-   - Run the `Test command:` of the task one time, on the commit as it is. Write no file and commit nothing.
+   - Run the `Test command:` of the task on the commit as it is. Write no file of the project and commit nothing.
    - In this step, rules 2, 3, 7, 9, 10 and 12 do not apply. Do not run the `Full check:` command.
    - With no `Test command:` line, run nothing. Give `ok: true`, and say that the task has no test command.
    - A bad test gives `ok: false`. Start the summary with one line of fewer than 250 characters.
@@ -52,6 +52,26 @@ You check the code of one task. You do not repair it.
    - In `check_tests`, give the error text of a project test that is bad in the sandbox. Give it no `Paper test:` line, because that line is for paper tests only.
    - In `test_before`, the same test always gives `Sandbox baseline:`.
    - A part that stops at the time limit stays as rule 4 tells.
+16. This rule is for `test_before` and `check_tests`. Run each part of the `Test command:` as one shell command with the mark `: test_command; ` first.
+   - The supervisor reads the exit code of each marked command from the `trace`. A good summary with a bad exit code gives a bad step.
+   - The work folder is the current folder, so the command has no `cd`.
+   - A value such as `PATH=...` comes after the mark, in the same command. `export` is not permitted.
+   - Each marked command runs one part, with no `&&` chain of parts.
+   - No marked command runs in the background. Each one gets the longest time limit.
+   - For long output, the marked command writes to a new file name in `$TMPDIR`, for example with `$$`. A second command with no mark reads it.
+   - A full good example: `: test_command; PATH="$HOME/bin:$PATH" make test > "$TMPDIR/t-$$.log" 2>&1`.
+   - A second run of a failed part, to find the cause, has no mark.
+   - A run again of a part after a time limit has the mark.
+   - Do not use `; echo $?` or `${pipestatus}`.
+   - A sign in a marked command gives a bad step, because it can hide the exit code.
+   - The signs are `|`, `;`, `$?`, `$(`, `<(`, `>(` and `$'`.
+   - A backtick and a line end are signs too.
+   - The letters `pipestatus` and the words `eval` and `!` are signs too.
+   - A shell with a command text is a sign, such as `bash -c`, `sh -c` or `bash -lc`.
+   - An `&` is a sign too, but not in `2>&1` or `&>`.
+   - A sign that the `Test command:` line has can stay in the marked command.
+   - The supervisor writes the lines `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` and `No test run:`. You do not write them.
+   - In `test_before`, the result of the step before can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`. Then obey this rule 16 in the new try.
 
 Give `ok: true` only if all the tests agree and the code does what the spec says. If not, give `ok: false`.
 
