@@ -963,20 +963,21 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     );
     // A Waiting run has no command and no worker. Its lock keeps an answer out.
     let again = format!("Wait until it ends, then run codeumbrella stop {id} again.");
-    let refused = || anyhow!("another command works on the run {id}. {again}");
-    let held = waiting
-        .then(|| Lock::take(dir).map_err(|_| refused()))
-        .transpose()?;
+    let busy = format!("another command works on the run {id}. {again}");
+    // Only a lock file that is there is a refusal. Give each other error as it is.
+    let held = waiting.then(|| Lock::take(dir)).transpose();
+    let held = held.map_err(|e| match e.downcast::<io::Error>() {
+        Ok(e) if e.kind() == ErrorKind::AlreadyExists => anyhow!(busy),
+        e => e.map_or_else(|e| e, Into::into),
+    })?;
     let lock = dir.join("lock");
     let pid = number(&fs::read_to_string(&lock).unwrap_or_default()).filter(|_| !waiting);
     if let Some(pid) = pid.filter(|p| owner(*p).is_ok_and(|o| o == Some(true))) {
         end_command(pid);
         let end = Instant::now() + Duration::from_secs(10);
+        let late = format!("the command {pid} did not end in 10 seconds");
         while owner(pid)?.is_some() {
-            ensure!(
-                Instant::now() < end,
-                "the command {pid} did not end in 10 seconds"
-            );
+            ensure!(Instant::now() < end, "{late}");
             std::thread::sleep(Duration::from_millis(50));
         }
     } else if let Some(pid) = pid {
