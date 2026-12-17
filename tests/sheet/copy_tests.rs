@@ -1,4 +1,5 @@
-//! Tests: the step `copy_tests`, and the list of the changed papers. The workers are simulated. No Claude, no Codex,
+//! Tests: the step `copy_tests`, the list of the changed papers and the step
+//! `work_was_done`. The tests simulate the workers. No Claude, no Codex,
 //! no network.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -98,21 +99,27 @@ fn world() -> World {
     World { dir, work, paper }
 }
 
-/// Runs the commands of the step as the supervisor does: in the project
-/// folder, with the run id in each word. Gives `true` for a good result.
-fn copy(w: &World) -> bool {
+/// Runs the commands of the step `name` as the supervisor does: in the
+/// project folder `dir`, with the run id in each word. Gives `true` for a
+/// good result.
+fn run_step(dir: &Path, name: &str) -> bool {
     let graph = default_sheet();
-    let step = graph.step(STEP).unwrap();
+    let step = graph.step(name).unwrap();
     for words in &step.run {
         let with_id = words.iter().map(|x| x.replace("{run}", "run-1"));
         let words: Vec<String> = with_id.collect();
         let mut command = Command::new(&words[0]);
-        command.args(&words[1..]).current_dir(&w.dir);
+        command.args(&words[1..]).current_dir(dir);
         if !command.output().unwrap().status.success() {
             return false;
         }
     }
     true
+}
+
+/// Runs the commands of the step `copy_tests`.
+fn copy(w: &World) -> bool {
+    run_step(&w.dir, STEP)
 }
 
 #[test]
@@ -644,10 +651,29 @@ fn steps(run: &Run) -> Vec<(String, bool)> {
     found
 }
 
+/// The summaries of the good lines of the step `name` in the log.
+fn good_summaries(run: &Run, name: &str) -> Vec<String> {
+    let log = read(&run.dir, "log.jsonl");
+    let mut found = Vec::new();
+    for line in log.lines() {
+        let value: Value = serde_json::from_str(line).unwrap();
+        let good = value["ok"].as_bool() == Some(true);
+        if good && value["step"].as_str() == Some(name) {
+            let summary = value["summary"].as_str().unwrap_or_default();
+            found.push(summary.to_owned());
+        }
+    }
+    found
+}
+
+/// Starts a run. As in a new clone, the work copy has no mark. So the first
+/// `mark` writes `first-yes.txt`.
 fn start(dir: &Path, graph: &Graph) -> Run {
     let place = dir.join(".codeumbrella/runs/run-1");
     let run = Run::start(place, "a task", graph).unwrap();
-    make_work(&run.dir.join("work"));
+    let work = run.dir.join("work");
+    make_work(&work);
+    git(&work, &["update-ref", "-d", BEFORE]);
     run
 }
 
@@ -680,24 +706,322 @@ fn after_a_corrected_paper_test_the_build_finds_the_new_version() {
     assert_eq!(at, Some("approval"), "{}", run.state.note);
 }
 
+/// A run whose paper tests hold the whole change. The builder commits
+/// nothing. Gives the run and the commit of the work copy before the run.
+fn tests_only_run(dir: &Path) -> (Run, String) {
+    let graph = sheet(dir);
+    let mut run = start(dir, &graph);
+    let first = head(&run.dir.join("work"));
+    yes(&mut run, &graph, &Sim::new(false));
+    (run, first)
+}
+
 #[test]
-fn work_was_done_counts_no_commit_of_copy_tests() {
+fn a_change_only_in_the_paper_tests_passes_work_was_done() {
     let dir = folder();
-    let graph = sheet(&dir);
-    let mut run = start(&dir, &graph);
-    let work = run.dir.join("work");
-    let first = head(&work);
-    let worker = Sim::new(false);
-    yes(&mut run, &graph, &worker);
-    assert_ne!(head(&work), first, "{}", run.state.note);
+    let (run, _) = tests_only_run(&dir);
+    let at = run.state.at.as_deref();
+    assert_eq!(at, Some("approval"), "{}", run.state.note);
+    assert_eq!(run.state.status, Status::Waiting);
     let all = steps(&run);
     let copied = (STEP.to_owned(), true);
     assert!(all.contains(&copied), "{all:?}");
+    let good = ("work_was_done".to_owned(), true);
+    let bad = ("work_was_done".to_owned(), false);
+    assert!(all.contains(&good), "{all:?}");
+    assert!(!all.contains(&bad), "{all:?}");
+    let worked = all.iter().any(|(s, _)| s == "do_work");
+    assert!(!worked, "{all:?}");
+}
+
+#[test]
+fn work_was_done_makes_no_commit_for_a_change_in_the_paper_tests() {
+    let dir = folder();
+    let (run, first) = tests_only_run(&dir);
+    let at = run.state.at.as_deref();
+    assert_eq!(at, Some("approval"), "{}", run.state.note);
+    let work = run.dir.join("work");
+    let range = format!("{first}..HEAD");
+    let count = git(&work, &["rev-list", "--count", &range]);
+    assert_eq!(count, "1", "{}", run.state.note);
+    let subject = git(&work, &["log", "-1", "--format=%s"]);
+    assert_eq!(subject, "Copy the approved tests");
+    let args = ["show", "--name-only", "--format=", "HEAD"];
+    let names = git(&work, &args);
+    assert!(names.lines().any(|l| l == "tests/x.rs"), "{names}");
+    assert_eq!(git(&work, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn work_was_done_keeps_the_tests_commit_in_the_bundle_and_the_list() {
+    let dir = folder();
+    let (run, first) = tests_only_run(&dir);
+    let base = read(&run.dir, "first-yes.txt");
+    assert_eq!(base.trim(), first);
+    let work = run.dir.join("work");
+    let bundle = run.dir.join("new-work.bundle");
+    assert!(bundle.is_file(), "{}", run.state.note);
+    let path = bundle.display().to_string();
+    git(&work, &["bundle", "verify", &path]);
+    let heads = git(&work, &["bundle", "list-heads", &path]);
+    assert!(heads.contains(&head(&work)), "{heads}");
+    // The bundle needs the base: it is not a bundle of the full history.
+    let needs = format!("-{first}");
+    let has = needs_of(&bundle).iter().any(|l| l.starts_with(&needs));
+    assert!(has, "{:?}", needs_of(&bundle));
+    let files = read(&run.dir, "files.txt");
+    assert!(files.lines().any(|l| l == "tests/x.rs"), "{files}");
+}
+
+/// The lines of a bundle header that name a commit from before.
+fn needs_of(bundle: &Path) -> Vec<String> {
+    let bytes = fs::read(bundle).unwrap();
+    let end = bytes.windows(2).position(|w| w == b"\n\n");
+    let header = &bytes[..end.expect("no end of the header")];
+    let header = String::from_utf8_lossy(header);
+    let needs = header.lines().filter(|l| l.starts_with('-'));
+    needs.map(str::to_owned).collect()
+}
+
+/// The line of the log for a good result on the path of the paper tests.
+const ONLY_TESTS: &str = "The change is only in the paper tests.";
+
+#[test]
+fn the_log_shows_the_path_of_the_paper_tests() {
+    let dir = folder();
+    let (run, _) = tests_only_run(&dir);
+    let found = good_summaries(&run, "work_was_done");
+    assert_eq!(found, [ONLY_TESTS], "{}", run.state.note);
+}
+
+#[test]
+fn a_second_work_was_done_keeps_the_bundle_and_the_list() {
+    let dir = folder();
+    let (run, _) = tests_only_run(&dir);
+    let bundle = run.dir.join("new-work.bundle");
+    assert!(bundle.is_file(), "{}", run.state.note);
+    let first = fs::read(&bundle).unwrap();
+    let files = read(&run.dir, "files.txt");
+    let work = run.dir.join("work");
+    let at = head(&work);
+    // No new commit, and the bundle is there: point 2.
+    assert!(run_step(&dir, "work_was_done"));
+    assert_eq!(fs::read(&bundle).unwrap(), first);
+    assert_eq!(read(&run.dir, "files.txt"), files);
+    assert_eq!(head(&work), at);
+}
+
+/// The parts of the commands of the step `name` of the default sheet. A
+/// part of a shell text ends at a new line, `;`, `|`, `&`, `)` or a back
+/// quote. A list of words with no shell text is one part.
+fn parts(name: &str) -> Vec<Vec<String>> {
+    let graph = default_sheet();
+    let step = graph.step(name).unwrap();
+    let mut found = Vec::new();
+    for words in &step.run {
+        let is_text = |w: &&String| w.contains(char::is_whitespace);
+        let plain = words.iter().filter(|w| !is_text(w));
+        found.push(plain.cloned().collect());
+        for text in words.iter().filter(is_text) {
+            let cut = text.replace("$(", " ");
+            let ends = ['\n', ';', '|', '&', ')', '`'];
+            for part in cut.split(ends) {
+                let tokens = part.split_whitespace();
+                found.push(tokens.map(str::to_owned).collect());
+            }
+        }
+    }
+    found
+}
+
+/// Gives `true` if the words have the option `-c` with the value.
+fn has_c(words: &[String], value: &str) -> bool {
+    words.windows(2).any(|w| w[0] == "-c" && w[1] == value)
+}
+
+#[test]
+fn each_git_call_of_work_was_done_runs_no_command_of_the_work_copy() {
+    let mut calls = 0;
+    let mut diffs = 0;
+    for part in parts("work_was_done") {
+        if let Some(at) = part.iter().position(|w| w == "git") {
+            calls += 1;
+            let call = &part[at + 1..];
+            let monitor = "core.fsmonitor=false";
+            assert!(has_c(call, monitor), "{monitor}: {part:?}");
+            let hooks = "core.hooksPath=/dev/null";
+            assert!(has_c(call, hooks), "{hooks}: {part:?}");
+        }
+        if part.iter().any(|w| w == "diff") {
+            diffs += 1;
+            for option in ["--no-ext-diff", "--no-textconv"] {
+                let has = part.iter().any(|w| w == option);
+                assert!(has, "{option}: {part:?}");
+            }
+        }
+    }
+    assert!(calls > 0, "no git call");
+    assert!(diffs > 0, "no diff");
+}
+
+/// A worker that commits nothing. In `build`, it sets `core.fsmonitor`
+/// and each hook of the work copy to `script`.
+struct Trap {
+    sim: Sim,
+    script: PathBuf,
+}
+
+impl Worker for Trap {
+    fn run(&self, job: &Job) -> Result<Outcome> {
+        if job.step == "build" {
+            let work = job.dir.join("work");
+            let path = self.script.display().to_string();
+            git(&work, &["config", "core.fsmonitor", &path]);
+            let hooks = work.join(".git/hooks");
+            fs::create_dir_all(&hooks).unwrap();
+            let names = ["reference-transaction", "post-index-change"];
+            for name in names {
+                fs::copy(&self.script, hooks.join(name)).unwrap();
+            }
+        }
+        self.sim.run(job)
+    }
+}
+
+#[test]
+fn work_was_done_runs_no_command_of_the_work_copy_config() {
+    let dir = folder();
+    let (script, ran) = marker(&dir);
+    let graph = sheet(&dir);
+    let mut run = start(&dir, &graph);
+    let roles = root().join("roles");
+    let worker = Trap {
+        sim: Sim::new(false),
+        script,
+    };
+    run.go(&graph, &roles, &worker).unwrap();
+    let at = run.state.at.as_deref();
+    assert_eq!(at, Some("look_at_tests"), "{}", run.state.note);
+    run.answer(true, "").unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    let all = steps(&run);
+    let good = ("work_was_done".to_owned(), true);
+    assert!(all.contains(&good), "{all:?}");
+    assert!(!ran.exists(), "a command of the work copy ran");
+}
+
+/// The run has three bad results of `work_was_done` and stops at
+/// `do_work`. The run folder has no bundle.
+fn stopped_at_do_work(run: &Run) {
+    let all = steps(run);
     let bad = ("work_was_done".to_owned(), false);
     let good = ("work_was_done".to_owned(), true);
     assert!(all.contains(&bad), "{all:?}");
     assert!(!all.contains(&good), "{all:?}");
+    let worked = all.iter().filter(|(s, _)| s == "do_work").count();
+    assert_eq!(worked, 3, "{all:?}");
     assert_eq!(run.state.status, Status::Stopped);
+    let at = run.state.at.as_deref();
+    assert_eq!(at, Some("do_work"), "{}", run.state.note);
+    assert!(!run.dir.join("new-work.bundle").exists());
+}
+
+/// Commits the paper tests of `Sim` into the work copy, so the copy
+/// commits nothing. This commit comes before the first `mark`.
+fn same_tests(work: &Path) {
+    put(work, "file.md", "plan");
+    put(work, "tests/x.rs", "version 1");
+    git(work, &["add", "-A"]);
+    git(work, &["commit", "--quiet", "-m", "same"]);
+}
+
+/// This test is good before the work too. It is a guard of today.
+#[test]
+fn a_branch_with_no_change_still_stops_at_work_was_done() {
+    let dir = folder();
+    let graph = sheet(&dir);
+    let mut run = start(&dir, &graph);
+    let work = run.dir.join("work");
+    same_tests(&work);
+    let first = head(&work);
+    yes(&mut run, &graph, &Sim::new(false));
+    assert_eq!(head(&work), first, "{}", run.state.note);
+    let all = steps(&run);
+    let copied = (STEP.to_owned(), true);
+    assert!(all.contains(&copied), "{all:?}");
+    stopped_at_do_work(&run);
+}
+
+/// This test is good before the work too. It is a guard of today.
+#[test]
+fn with_no_first_yes_file_work_was_done_stays_bad() {
+    let dir = folder();
+    let graph = sheet(&dir);
+    let mut run = start(&dir, &graph);
+    let work = run.dir.join("work");
+    // A mark from before, so `mark` writes no `first-yes.txt`.
+    git(&work, &["update-ref", BEFORE, "HEAD"]);
+    let first = head(&work);
+    yes(&mut run, &graph, &Sim::new(false));
+    assert!(!run.dir.join("first-yes.txt").exists());
+    assert_ne!(head(&work), first, "{}", run.state.note);
+    stopped_at_do_work(&run);
+}
+
+/// This test is good before the work too. It is a guard of today.
+#[test]
+fn a_bad_result_writes_no_bundle_and_no_new_list() {
+    for kind in ["no change", "no first yes"] {
+        let dir = folder();
+        let graph = sheet(&dir);
+        let mut run = start(&dir, &graph);
+        let work = run.dir.join("work");
+        if kind == "no change" {
+            same_tests(&work);
+        } else {
+            git(&work, &["update-ref", BEFORE, "HEAD"]);
+        }
+        // A list from before. The step must not write a new one.
+        put(&run.dir, "files.txt", "old\n");
+        yes(&mut run, &graph, &Sim::new(false));
+        stopped_at_do_work(&run);
+        let list = read(&run.dir, "files.txt");
+        assert_eq!(list, "old\n", "{kind}");
+    }
+}
+
+/// Makes a commit on the branch `side` of the work copy. That commit is
+/// not an ancestor of the run branch. Gives the commit.
+fn side_commit(work: &Path) -> String {
+    git(work, &["checkout", "--quiet", "-b", "side"]);
+    put(work, "side.txt", "s");
+    git(work, &["add", "side.txt"]);
+    git(work, &["commit", "--quiet", "-m", "side"]);
+    let side = head(work);
+    git(work, &["checkout", "--quiet", "master"]);
+    side
+}
+
+/// This test is good before the work too. It is a guard of today.
+#[test]
+fn a_bad_base_gives_a_bad_result_and_no_bundle() {
+    for kind in ["not a commit", "not an ancestor"] {
+        let dir = folder();
+        let graph = sheet(&dir);
+        let mut run = start(&dir, &graph);
+        let work = run.dir.join("work");
+        let base = if kind == "not a commit" {
+            kind.to_owned()
+        } else {
+            side_commit(&work)
+        };
+        // `mark` keeps a `first-yes.txt` that is there.
+        put(&run.dir, "first-yes.txt", &format!("{base}\n"));
+        yes(&mut run, &graph, &Sim::new(false));
+        stopped_at_do_work(&run);
+        let list = run.dir.join("files.txt");
+        assert!(!list.exists(), "{kind}");
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -767,7 +1091,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
     let old = env::var("PATH").unwrap();
-    let path = format!("{}:{old}", tools.display());
+    let path = format!("{}:{old}", dir.join("bin").display());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir).env("PATH", path);
     let out = command.output().unwrap();
@@ -869,7 +1193,3 @@ fn a_waiting_notebook_with_the_fingerprint_of_today_continues() {
     run.go(&graph, &roles, &Sim::new(false)).unwrap();
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
 }
-
-// ---------------------------------------------------------------------
-// The checker page and the documents
-// ---------------------------------------------------------------------

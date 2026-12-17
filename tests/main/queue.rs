@@ -356,7 +356,7 @@ fn set_version_does_not_push() {
 fn work_was_done_has_a_second_command_that_writes_files_txt() {
     let graph = default_sheet();
     let done = graph.step("work_was_done").unwrap();
-    assert_eq!(done.run.len(), 2, "{:?}", done.run);
+    assert_eq!(done.run.len(), 3, "{:?}", done.run);
     let second = &done.run[1];
     let words = ["git", "diff", "--name-only", "--no-ext-diff"];
     for word in words {
