@@ -2,20 +2,15 @@
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
-use codeumbrella::claude::Claude;
-use codeumbrella::codex::Codex;
 use codeumbrella::engine::{
     ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker, remove_alive,
 };
-use codeumbrella::graph::{Graph, Tool};
-use codeumbrella::log;
-use codeumbrella::log::print_line;
+use codeumbrella::log::{self, print_line};
+use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Tool};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
-use std::fs::DirEntry;
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{collections::BTreeMap, fs::DirEntry, os::unix::fs::MetadataExt};
 use std::{env, fs, path::Path, path::PathBuf, process::Command};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -237,7 +232,7 @@ fn main() -> Result<()> {
     let mut out = Out { keep, error: None };
     match &cli.command {
         Cmd::Queue => return queue(&mut out),
-        Cmd::Stop { run } => return stop(&runs.join(run), &mut out),
+        Cmd::Stop { run } => return stop(&run_folder(&runs, run)?, run, &mut out),
         Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),
         Cmd::Requeue { run } => return requeue(&runs, run, &mut out),
         _ => {}
@@ -389,11 +384,8 @@ fn list_project() -> Result<()> {
         (None, Some(home)) => ("HOME", home.join(".config")),
         (None, None) => bail!("HOME and XDG_CONFIG_HOME are not set"),
     };
-    ensure!(
-        config.is_absolute(),
-        "{name} is not a full path: {}",
-        config.display()
-    );
+    let shown = config.display();
+    ensure!(config.is_absolute(), "{name} is not a full path: {shown}");
     let folder = config.join("codeumbrella");
     let file = folder.join("projects");
     let at = |e: io::Error| anyhow!("{}: {e}", file.display());
@@ -459,10 +451,8 @@ fn check_space(limit: u64) -> Result<()> {
     });
     let blocks = blocks.filter(|_| df.status.success()).with_context(|| {
         let error = String::from_utf8_lossy(&df.stderr);
-        format!(
-            "`df` gave no free space, so no run started. {}",
-            error.trim()
-        )
+        let error = error.trim();
+        format!("`df` gave no free space, so no run started. {error}")
     })?;
     let free = blocks.saturating_mul(DF_BLOCK);
     ensure!(
@@ -629,9 +619,8 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
     );
     let text =
         fs::read(&task).with_context(|| format!("cannot read the task.txt of the run {id}"))?;
-    let home = runs
-        .parent()
-        .context("the runs folder has no parent folder")?;
+    let home = runs.parent();
+    let home = home.context("the runs folder has no parent folder")?;
     let queue = home.join("queue");
     let shown = queue.display();
     match fs::symlink_metadata(&queue) {
@@ -648,12 +637,9 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
         .and_then(|mut f| f.write_all(&text))
         .and_then(|()| fs::hard_link(&temp, &entry));
     remove(&temp)?;
-    copied.with_context(|| {
-        format!(
-            "cannot put the task of the run {id} into {}",
-            entry.display()
-        )
-    })?;
+    let shown = entry.display();
+    let why = || format!("cannot put the task of the run {id} into {shown}");
+    copied.with_context(why)?;
     let path = dir.join(log::EVENTS);
     let file = path.display();
     if let Err(e) = log::add_event(&path, "requeued", json!({"queue_file": name})) {
@@ -956,35 +942,52 @@ fn owner(pid: u32) -> Result<Option<bool>> {
 }
 
 /// Ends the command of an active run and its workers, removes the lock and writes Stopped.
-fn stop(dir: &Path, out: &mut Out) -> Result<()> {
-    let run = Run::open(dir.to_path_buf())?;
+fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
+    let status = Run::open(dir.to_path_buf())?.state.status;
+    let waiting = status == Status::Waiting;
     ensure!(
-        run.state.status == Status::Running,
-        "the run has the status {:?}, not Running, so there is nothing to stop",
-        run.state.status
+        waiting || status == Status::Running,
+        "the run has the status {status:?}, not Running, so there is nothing to stop"
     );
+    // A Waiting run has no command and no worker. Its lock keeps an answer out.
+    let again = format!("Wait until it ends, then run codeumbrella stop {id} again.");
+    let busy = format!("another command works on the run {id}. {again}");
+    // Only a lock file that is there is a refusal. Give each other error as it is.
+    let held = waiting.then(|| Lock::take(dir)).transpose();
+    let held = held.map_err(|e| match e.downcast::<io::Error>() {
+        Ok(e) if e.kind() == ErrorKind::AlreadyExists => anyhow!(busy),
+        e => e.map_or_else(|e| e, Into::into),
+    })?;
     let lock = dir.join("lock");
-    let pid = number(&fs::read_to_string(&lock).unwrap_or_default());
+    let pid = number(&fs::read_to_string(&lock).unwrap_or_default()).filter(|_| !waiting);
     if let Some(pid) = pid.filter(|p| owner(*p).is_ok_and(|o| o == Some(true))) {
         end_command(pid);
         let end = Instant::now() + Duration::from_secs(10);
+        let late = format!("the command {pid} did not end in 10 seconds");
         while owner(pid)?.is_some() {
-            ensure!(
-                Instant::now() < end,
-                "the command {pid} did not end in 10 seconds"
-            );
+            ensure!(Instant::now() < end, "{late}");
             std::thread::sleep(Duration::from_millis(50));
         }
     } else if let Some(pid) = pid {
         owner(pid)?;
     }
-    end_workers(dir)?;
-    // The ended command can write the notebook, so read it again.
+    if !waiting {
+        end_workers(dir)?;
+    }
+    // The ended command or an answer can write the notebook, so read it again.
     let mut run = Run::open(dir.to_path_buf())?;
-    remove_alive(dir);
-    remove(&lock)?;
+    let now = run.state.status;
+    ensure!(
+        !waiting || now == Status::Waiting,
+        "the run {id} has the status {now:?} now, not Waiting, so stop changed nothing"
+    );
+    if held.is_none() {
+        remove_alive(dir);
+        remove(&lock)?;
+    }
     let at = run.state.at.clone().unwrap_or_default();
-    let note = format!("A person stopped the run at the step {at}.");
+    let place = if waiting { "question" } else { "step" };
+    let note = format!("A person stopped the run at the {place} {at}.");
     run.halt(Status::Stopped, note)?;
     log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
     show(&run, 0, out)

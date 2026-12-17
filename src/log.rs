@@ -3,9 +3,8 @@
 use crate::engine::Numbers;
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
-use std::ffi::OsStr;
 use std::io::{self, ErrorKind, Write};
-use std::{fs, fs::OpenOptions, path::Path, time::Instant};
+use std::{ffi::OsStr, fs, fs::OpenOptions, path::Path, time::Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// Adds one line to `log.jsonl` in the run folder `dir`, and prints one short

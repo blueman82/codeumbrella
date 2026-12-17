@@ -1,5 +1,5 @@
-//! Tests of the follow-up tasks of a run. They test four new steps,
-//! the settings of the learner, the rules pages and the documents.
+//! Tests of the follow-up tasks of a run. They test four new steps
+//! and the settings of the learner.
 //! A simulated worker does the work of the AI. The tests use no Claude,
 //! no Codex and no network.
 
@@ -67,65 +67,6 @@ const CODEX_ENTRY: &str = r#""{project}/.codeumbrella/runs/{run}/papers/follow_u
 
 /// The write entry of the paper `lessons` in the Codex settings.
 const CODEX_LESSONS: &str = r#""{project}/.codeumbrella/runs/{run}/papers/lessons"="write", "#;
-
-/// The sentences of rule 21 of the learner page.
-const LEARNER_RULE: [&str; 26] = [
-    "The steps `follow_up` and `correct_follow_ups` come after the checks and the push.",
-    "In these steps, do only rules 1, 21 and 22.",
-    "In the step `learn`, write no follow-up task.",
-    "In the step `follow_up`, first remove each file of the paper `follow_ups`.",
-    "Such a file comes from an earlier cycle, and the run can have repaired its note.",
-    "Read the last line of each checker in `../log.jsonl`: `check_tests`, `check_safety`, `check_review`, `check_security` and `check_use`.",
-    "A follow-up task comes only from a note of a checker that the run did not repair.",
-    "Write no task from your own idea.",
-    "Write each task as one text file in the paper `follow_ups`.",
-    "Name each file with a number, a short name and `.txt`, for example `1-temp-file.txt`.",
-    "Use only letters, digits, `.`, `_` and `-` in a name.",
-    "Write 3 tasks at the maximum, and name each other note in your summary.",
-    "A task file starts with one sentence that tells the work.",
-    "Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`.",
-    "The line `Cause:` names the checker and its note.",
-    "Put each path and each command of a task file in code marks.",
-    "Copy the line `Test command:` from the task of this run.",
-    "Write no task that a file of `../../../queue/` has.",
-    "A task must not make a rule, a check, a test or a wall weaker.",
-    "Work in `.github`, `.claude` or `.codeumbrella` is no task.",
-    "Name it in your summary.",
-    "Change no file of the work copy, and commit nothing.",
-    "With no such note, write no file and give `ok: true`.",
-    "In the step `correct_follow_ups`, the result before is the report of `check_follow_ups`.",
-    "Correct or remove each task file that the report names.",
-    "Each task file is a text for the person. Check it with the command of rule 22.",
-];
-
-/// The sentences of rule 9 of the safety page.
-const SAFETY_RULE: [&str; 9] = [
-    "The step `check_follow_ups` checks the paper `follow_ups`.",
-    "In that step, do only rules 1, 8 and 9.",
-    "Read each file of the paper, and read `../log.jsonl` from the work copy.",
-    "Give `ok: false` for a task that makes a rule, a check, a test or a wall weaker.",
-    "Give `ok: false` for a task with no note in the last line of its checker in the log.",
-    "Give `ok: false` for a task with work in `.github`, `.claude` or `.codeumbrella`.",
-    "Give `ok: false` for more than 3 task files.",
-    "Name each such file and its cause in your summary.",
-    "A paper with no file gives `ok: true`.",
-];
-
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
-
-/// The sentences of the new item of the chat page for `approval`.
-const CHAT_APPROVAL: [&str; 3] = [
-    "At the question `approval`, read each file of the paper `follow_ups` of the run.",
-    "Show the person its first sentence and its line `Purpose:`.",
-    "After the merge, the step `queue_follow_ups` puts these tasks into the queue.",
-];
-
-/// The sentences of the part about work that is not in the run.
-const CHAT_RULE: [&str; 3] = [
-    "If a worker can do it, write it as a task at the end of the queue.",
-    "A note of a checker that the run did not repair is not such work.",
-    "The step `follow_up` writes it as a task.",
-];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -866,96 +807,6 @@ fn no_other_role_gets_the_paper_follow_ups() {
 // The rules pages
 // ---------------------------------------------------------------------
 
-/// The rule with this number in the text of a page, with its sub-points.
-/// An empty text if the page has no such rule.
-fn rule_in(page: &str, number: usize) -> String {
-    let head = format!("{number}. ");
-    let next = format!("{}. ", number + 1);
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        let goes_on = inside && !line.is_empty() && !line.starts_with(&next);
-        inside = line.starts_with(&head) || goes_on;
-        if inside {
-            found.push(line);
-        }
-    }
-    found.join("\n")
-}
-
-/// The text has each sentence.
-fn has_all(found: &str, sentences: &[&str], name: &str) {
-    for sentence in sentences {
-        assert!(found.contains(sentence), "{name}: {sentence}");
-    }
-}
-
-#[test]
-fn rule_21_of_the_learner_tells_the_steps_of_the_follow_up_tasks() {
-    let page = text("roles/learner.md");
-    let rule = rule_in(&page, 21);
-    has_all(&rule, &LEARNER_RULE, "learner, rule 21");
-    let words = rule_in(&page, 22);
-    let plain = "22. Plain words for a person.";
-    assert!(words.starts_with(plain), "rule 22: {words}");
-}
-
-#[test]
-fn rule_9_of_the_safety_page_checks_the_paper_follow_ups() {
-    let page = text("roles/safety.md");
-    let rule = rule_in(&page, 9);
-    assert!(rule.starts_with("9. "), "no rule 9: {page}");
-    has_all(&rule, &SAFETY_RULE, "safety, rule 9");
-}
-
 // ---------------------------------------------------------------------
 // The chat page and the documents
 // ---------------------------------------------------------------------
-
-/// The list items and the paragraphs of a page.
-fn items(page: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut open = false;
-    for line in page.lines() {
-        let new = line.starts_with("- ") || line.starts_with('#');
-        if line.trim().is_empty() {
-            open = false;
-        } else if open && !new {
-            if let Some(last) = found.last_mut() {
-                last.push(' ');
-                last.push_str(line.trim());
-            }
-        } else {
-            found.push(line.to_owned());
-            open = true;
-        }
-    }
-    found
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-#[test]
-fn the_chat_shows_each_follow_up_task_at_the_approval() {
-    let page = text(SKILL);
-    let all = items(&page);
-    let one = |i: &String| CHAT_APPROVAL.iter().all(|s| i.contains(s));
-    assert!(all.iter().any(one), "no item has {CHAT_APPROVAL:?}");
-    let part = section(SKILL, "Work that is not in the run");
-    has_all(&part, &CHAT_RULE, SKILL);
-}

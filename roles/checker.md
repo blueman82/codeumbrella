@@ -16,7 +16,7 @@ You check the code of one task. You do not repair it.
    - A part that stops at the time limit is not a bad test. Run that part again one time.
    - If it stops again, the summary starts with `Not complete:` and names the part. Then run the other parts.
    - A `Not complete:` part gives `ok: false`, because its tests did not run to their end.
-   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
    - A spec point for a document that has no test does not give `ok: false`.
 5. Change no code of the task. Change no paper.
 6. You have no internet. For a live Claude session, read the part `## A live Claude session`. Look for the tools of the project in the project folder first. If a package or a tool is not on the computer, give `ok: false` and its name.

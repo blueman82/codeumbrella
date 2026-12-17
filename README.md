@@ -32,7 +32,7 @@ Each item of the checklist has `[x]`, or `[ ]` with a cause. The reviewer compar
 
 Steps with no AI look for work. After your yes for the tests, the step `mark` keeps the commit of that moment. It also records builder work that no check saw, in `new-work.bundle`. It does this only while the run folder has no such file. The step `copy_tests` then commits the paper tests and moves that mark.
 
-After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
+After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the step compares the branch with the commit of your first yes. A change only in the paper tests is good, and the checkers look at it. With no changed file, the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
 
 Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. If master changes while you look at the PR, you get the PR question again. Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `take_master` and `fix_merge` 3 new tries. A bad merge goes to the builder step `fix_merge`.
 
@@ -152,7 +152,7 @@ The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
 |---|---|
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
-| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. The status becomes Stopped. Run it with no sandbox, and only when you say stop. |
+| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. The status becomes Stopped. Run it with no sandbox, and only when you say stop. |
 | `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. |
 | The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
 | `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector. Each decision has one line with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |

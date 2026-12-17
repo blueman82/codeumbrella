@@ -1,6 +1,5 @@
 //! Tests of the queue: `queue`, `run --next`, the steps `set_version` and
-//! `work_was_done`, `init`, the script `scripts/set-version` and the
-//! documents. No Claude, no Codex and no `gh`.
+//! `work_was_done`, `init` and the script `scripts/set-version`. No Claude, no Codex and no `gh`.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -16,7 +15,6 @@ use std::{env, fs};
 
 const QUEUE: &str = ".codeumbrella/queue";
 const SCRIPT: &str = ".codeumbrella/set-version";
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
 const WORK: &str = ".codeumbrella/runs/{run}/work";
 
 /// A sheet with a person step first. A run of it waits at once.
@@ -358,7 +356,7 @@ fn set_version_does_not_push() {
 fn work_was_done_has_a_second_command_that_writes_files_txt() {
     let graph = default_sheet();
     let done = graph.step("work_was_done").unwrap();
-    assert_eq!(done.run.len(), 2, "{:?}", done.run);
+    assert_eq!(done.run.len(), 3, "{:?}", done.run);
     let second = &done.run[1];
     let words = ["git", "diff", "--name-only", "--no-ext-diff"];
     for word in words {
@@ -807,22 +805,3 @@ fn the_script_gives_an_error_if_the_work_copy_is_not_there() {
 // ---------------------------------------------------------------------
 // The documents
 // ---------------------------------------------------------------------
-
-#[test]
-fn the_chat_page_runs_queue_after_done_and_starts_the_next_task() {
-    let page = text(SKILL);
-    assert!(page.contains("codeumbrella queue"), "queue");
-    assert!(page.contains("run --next"), "run --next");
-    assert!(page.contains("look_at_tests"), "look_at_tests");
-}
-
-#[test]
-fn the_planner_and_builder_pages_tell_that_a_task_names_no_version() {
-    for role in ["planner", "builder"] {
-        let page = text(&format!("roles/{role}.md"));
-        let lines = page.lines();
-        let mut found = lines.filter(|l| l.contains("version"));
-        let found = found.any(|l| l.contains("set_version"));
-        assert!(found, "{role}: no line with version and set_version");
-    }
-}

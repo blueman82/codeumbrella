@@ -20,10 +20,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn text(rel: &str) -> String {
-    fs::read_to_string(root().join(rel)).unwrap()
-}
-
 fn default_sheet() -> Graph {
     let roles = root().join("roles");
     Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
@@ -364,97 +360,4 @@ fn the_default_sheet_has_check_no_between_build_and_simplify() {
         let to_check = targets.contains(&&Some("check_no".to_owned()));
         assert_eq!(to_check, name == "look_for_no", "{name} to check_no");
     }
-}
-
-#[test]
-fn rule_1_of_the_reviewer_tells_the_step_check_no() {
-    let page = text("roles/reviewer.md");
-    let (_, from_one) = page.split_once("\n1. ").expect("no rule 1");
-    let (one, _) = from_one.split_once("\n2. ").expect("no rule 2");
-    let words = [
-        "`check_no`",
-        "Points of the no",
-        "`found`",
-        "`not found`",
-        "`removed`",
-        "grep",
-    ];
-    for word in words {
-        assert!(one.contains(word), "{word}: {one}");
-    }
-}
-
-/// The sub-points of rule `number` of a rules page: one line for each.
-fn sub_points(rel: &str, number: u32) -> Vec<String> {
-    let page = text(rel);
-    let head = format!("{number}. ");
-    let mut lines = page.lines().skip_while(|l| !l.starts_with(&head));
-    assert!(lines.next().is_some(), "{rel}: no rule {number}");
-    let inside = lines.take_while(|l| l.starts_with(' '));
-    let subs = inside.map(str::trim_start);
-    let subs = subs.filter(|l| l.starts_with("- "));
-    subs.map(str::to_owned).collect()
-}
-
-/// One sub-point has all of `words`.
-fn one_has(subs: &[String], words: &[&str]) {
-    let found = subs.iter().any(|s| words.iter().all(|w| s.contains(w)));
-    assert!(found, "no sub-point with {words:?}: {subs:?}");
-}
-
-#[test]
-fn the_sub_points_of_rule_1_give_each_result_of_check_no() {
-    let subs = sub_points("roles/reviewer.md", 1);
-    one_has(&subs, &["`check_no`"]);
-    one_has(&subs, &["other points of the spec"]);
-    let words = [
-        "`found`",
-        "`not found`",
-        "`removed`",
-        "`kept`",
-        "`not kept`",
-        "`paper`",
-        "`later step`",
-    ];
-    for word in words {
-        one_has(&subs, &[word]);
-    }
-    let result = ["`not found`", "`not kept`", "`ok: false`", "`ok: true`"];
-    one_has(&subs, &result);
-    // A spec with no part `Points of the no` is a good result.
-    one_has(&subs, &["`Points of the no`", "`ok: true`"]);
-    one_has(&subs, &["100 words"]);
-}
-
-#[test]
-fn the_learner_page_makes_no_lesson_from_look_for_no() {
-    let subs = sub_points("roles/learner.md", 4);
-    one_has(&subs, &["`look_for_no`"]);
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-#[test]
-fn the_chat_page_tells_each_point_after_a_stop_at_check_no() {
-    let part = section("skills/codeumbrella/SKILL.md", "After each command");
-    let found = part
-        .lines()
-        .any(|l| l.contains("`check_no`") && l.contains("Stopped"));
-    assert!(found, "no line for a stop at check_no");
-    assert!(part.contains("`not found`"), "{part}");
 }

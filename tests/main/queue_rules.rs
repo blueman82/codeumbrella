@@ -1,6 +1,5 @@
 //! Tests of the line `Purpose:` of `queue`, of the line `skip_if` of a person
-//! step, of the tests question of the default sheet, of the chat page and of
-//! the documents. The worker is simulated. No Claude, no Codex, no `gh`.
+//! step, and of the tests question of the default sheet. The worker is simulated. No Claude, no Codex, no `gh`.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -16,8 +15,6 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
-
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -577,78 +574,3 @@ fn a_no_at_the_pr_question_still_shows_the_tests() {
 // ---------------------------------------------------------------------
 // The rules page, the chat page and the documents
 // ---------------------------------------------------------------------
-
-/// The list items and the paragraphs of a text, each on one line.
-fn items(page: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut open = false;
-    for line in page.lines() {
-        let new = line.starts_with("- ") || line.starts_with('#');
-        let new = new || line.starts_with('|');
-        if line.trim().is_empty() {
-            open = false;
-        } else if open && !new {
-            if let Some(last) = found.last_mut() {
-                last.push(' ');
-                last.push_str(line.trim());
-            }
-        } else {
-            found.push(line.to_owned());
-            open = true;
-        }
-    }
-    found
-}
-
-/// One item of the page has each of these words.
-fn has_item(rel: &str, words: &[&str]) {
-    let all = items(&text(rel));
-    let has = |i: &String| words.iter().all(|w| i.contains(w));
-    assert!(all.iter().any(has), "{rel}: no item with {words:?}");
-}
-
-#[test]
-fn the_planner_page_has_the_two_new_rules() {
-    has_item("roles/planner.md", &["named as bad"]);
-    has_item("roles/planner.md", &["`no paper to correct`"]);
-}
-
-#[test]
-fn the_chat_page_has_the_rule_of_the_queue() {
-    has_item(SKILL, &["`Done`", "`run --next`", "3 tasks"]);
-    has_item(SKILL, &["file name", "first line", "`Purpose:`"]);
-}
-
-#[test]
-fn the_chat_page_has_the_rule_of_a_stop() {
-    let start = ["no paper to correct", "`task.txt`", "`run --next`"];
-    has_item(SKILL, &start);
-    let cause = ["`Purpose:`", "`Cause:`", "`Example:`"];
-    has_item(SKILL, &cause);
-    has_item(SKILL, &["`Files:`", "`Test command:`", "`Cause:`"]);
-    has_item(SKILL, &["no paper to correct", "one time"]);
-    has_item(SKILL, &["rule", "one line", "next question"]);
-}
-
-#[test]
-fn the_git_call_of_the_chat_page_has_the_two_settings() {
-    let words = [
-        "refs/codeumbrella/before..HEAD",
-        "-c core.fsmonitor=false",
-        "-c core.hooksPath=/dev/null",
-    ];
-    has_item(SKILL, &words);
-}
-
-#[test]
-fn the_chat_page_gives_the_full_paths_at_the_tests_question() {
-    let words = ["full path", "`spec.md`", "`tests`", "summary"];
-    has_item(SKILL, &words);
-}
-
-#[test]
-fn the_chat_page_tells_each_test_change_at_the_pr_question() {
-    let words = ["`approval`", "`look_at_tests`", "paper test"];
-    has_item(SKILL, &words);
-    has_item(SKILL, &["No tests question.", "one line"]);
-}

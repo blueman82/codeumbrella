@@ -50,7 +50,7 @@ codeumbrella --tool codex run "<task>"         # start a run with Codex workers.
 codeumbrella status [run-id]                   # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. With no run id and two or more questions, it shows the oldest question
 codeumbrella status --wait <run-id>            # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
-codeumbrella stop <run-id>                     # end an active run: its command and its workers. Only after the person says stop
+codeumbrella stop <run-id>                     # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
 codeumbrella resume <run-id> [--by person|chat]  # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
 codeumbrella requeue <run-id>                  # put the `task.txt` of a stopped queue run back into the queue, with its first file name
 ```
@@ -124,7 +124,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
-| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md` and the comments of `graph.example.yaml`. |
+| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, the comments of `graph.example.yaml`, the `.md` pages of `roles/` and `SKILL.md`. |
 | Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D104) |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |

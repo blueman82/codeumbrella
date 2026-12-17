@@ -318,19 +318,6 @@ fn refuses_status(status: &str) {
 }
 
 #[test]
-fn stop_on_a_run_with_status_waiting_gives_an_error() {
-    let dir = setup();
-    let id = waiting(&dir);
-    let folder = run_dir(&dir, &id);
-    let (state, files) = (bytes(&dir, &id), listing(&folder));
-    let stop = cu(&dir, &["stop", &id]);
-    assert!(!stop.status.success(), "{}", out(&stop));
-    says(&stop, "Waiting");
-    assert_eq!(bytes(&dir, &id), state);
-    assert_eq!(listing(&folder), files);
-}
-
-#[test]
 fn stop_on_a_run_with_status_done_gives_an_error() {
     refuses_status("Done");
 }
@@ -416,20 +403,6 @@ fn stop_with_a_ps_that_fails_gives_an_error_and_changes_nothing() {
     assert_eq!(fs::read_to_string(&lock).unwrap(), number);
     assert_eq!(bytes(&dir, &id), state);
     assert!(alive(pid), "the sleep was ended");
-}
-
-#[test]
-fn the_chat_command_tells_to_stop_a_run_only_when_the_person_says_so() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let file = root.join("skills/codeumbrella/SKILL.md");
-    let page = fs::read_to_string(file).unwrap();
-    let line = page
-        .lines()
-        .find(|l| l.contains("codeumbrella stop <run id>"));
-    let line = line.expect("a line with `codeumbrella stop <run id>`");
-    let line = line.to_lowercase();
-    assert!(line.contains("person"), "{line}");
-    assert!(line.contains("sandbox"), "{line}");
 }
 
 // Group 2: tests that use the `ps` and `pkill` of the computer.

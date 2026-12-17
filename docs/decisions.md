@@ -972,6 +972,48 @@ Set by: the person, 10 December 2026
 
 Rule: graph.example.yaml, the step recall
 
+## D106. No test reads the words of a page of `roles/` or of `SKILL.md`
+
+Set by: the person, 16 December 2026
+
+- The cause: after D84, 229 tests looked for words in the pages of `roles/` and in `skills/codeumbrella/SKILL.md`. They locked the text of the pages, as the tests of `AGENTS.md` did before. They did not show that a worker obeys a page.
+- `docs/rules/safety.md` called a rules page and a skill file a document. The list of documents in `AGENTS.md` did not name them.
+- The person selected the removal of these tests from three options. The words of the person: "ok you do it".
+- The tests of the settings files of the roles and of the version numbers stay.
+- The tests of the count of lines of a page and of the list of page files stay.
+- The tests of the copy that `init` makes of a page stay.
+- The front of `SKILL.md` with `name: codeumbrella` stays in a test, because the tool reads that name as a setting.
+
+Rule: AGENTS.md, the row `Tests` of `## Rust rules`.
+
+## D107. `stop` also ends a run that waits at a question
+
+Set by: the person, 16 December 2026
+
+- The cause: a run waited at `look_at_tests` for 3 weeks. A different run did its task. Nobody would answer the question.
+- `stop` gave an error on a Waiting run, and `clean` and `requeue` work only on a Done or Stopped run. So the run stayed Waiting with no end.
+- A Waiting run has no command and no worker. So `stop` gets `lock`, writes Stopped and ends nothing.
+- The note is `A person stopped the run at the question <step>.` The event is `stopped` with `why` `person_stop`, as for each stop of a person.
+- A stop is not an answer. The run goes on only with `resume`, after a yes of the person.
+- `stop` also checks its run id with `run_folder`, as the other commands do. The person decided this.
+
+Rule: docs/rules/safety.md, the line `stop works only on a run with status Running or Waiting`
+
+## D108. A change only in the paper tests is good for `work_was_done`
+
+Set by: the person, 16 December 2026
+
+- The cause: a task changed only one test, and the paper test held the full change. The builder had nothing to commit.
+- The mark was after the commit of `copy_tests`, so git refused an empty bundle. The run stopped at `plan` with "There is no paper to correct".
+- The base of a run is the commit in `first-yes.txt`. The step `mark` writes it at the first yes for the tests. A worker cannot write that file.
+- With no new commit and no `new-work.bundle`, `work_was_done` compares the base with `HEAD`. A changed file gives a good result.
+- The step then writes `files.txt` first and `new-work.bundle` last. Its log line is `The change is only in the paper tests.`
+- The step accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code.
+- The guard stays: with no changed file against the base or no `first-yes.txt`, the result is bad. A bad base gives a bad result too.
+- A bad result writes no new `files.txt` and no bundle. The builder makes no empty commit for a good check.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`work_was_done` accepts the commit of `copy_tests` as work"
+
 ## D109. The exit code of the test command sets the result of the test steps
 
 Set by: the person, 17 December 2026

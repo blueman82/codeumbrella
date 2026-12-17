@@ -1,5 +1,5 @@
-//! Tests of the free space check, of `codeumbrella clean`, of the copy of
-//! the learner and of the documents. No Claude, no Codex and no network.
+//! Tests of the free space check, of `codeumbrella clean`, and of the copy
+//! of the learner. No Claude, no Codex and no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -33,11 +33,6 @@ const RECORD: [&str; 6] = [
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn text(rel: &str) -> String {
-    let path = root().join(rel);
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
 /// A new empty folder, with its full path.
@@ -751,69 +746,3 @@ fn clean_up_is_good_with_no_line_of_the_learner() {
 // ---------------------------------------------------------------------
 // The rules pages, the chat page and the documents
 // ---------------------------------------------------------------------
-
-fn has_each(rel: &str, sentences: &[&str]) {
-    let page = text(rel);
-    for sentence in sentences {
-        assert!(page.contains(sentence), "{rel}: {sentence}");
-    }
-}
-
-/// The lines of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for row in page.lines() {
-        if row.starts_with("## ") {
-            inside = row == head;
-        } else if inside {
-            found.push(row);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-const FOLDER_MARK: [&str; 2] = [
-    "Then write the run id into the file `codeumbrella-run` at the top of that folder.",
-    "With that file, `codeumbrella clean` finds the folder after the time limit ends you.",
-];
-
-#[test]
-fn the_attacker_and_the_user_checker_mark_their_scratch_folder() {
-    has_each("roles/attacker.md", &FOLDER_MARK);
-    has_each("roles/user.md", &FOLDER_MARK);
-    let clone = "Clone into a new folder in the scratch folder.";
-    has_each("roles/user.md", &[clone]);
-}
-
-#[test]
-fn the_learner_marks_its_copy_and_names_it_in_its_summary() {
-    let sentences = [
-        "Then write the run id into the file `codeumbrella-run` at the top of that copy.",
-        "Give one line `Copy: <full path>` in your summary for each copy.",
-        "After your step, `clean_up` or `codeumbrella clean` cleans up that copy for the person.",
-        "Remove no file and no folder.",
-    ];
-    has_each("roles/learner.md", &sentences);
-}
-
-#[test]
-fn the_chat_page_has_the_part_clean_up() {
-    let part = section("skills/codeumbrella/SKILL.md", "Clean up");
-    let sentences = [
-        "After status `Done`, run `codeumbrella clean <run id>`.",
-        "After status `Stopped`, run it only when the person says that the run ends.",
-        "Tell the person the freed space in one line, from the line `Freed:`.",
-        "A cleaned run cannot continue with `resume`.",
-        "Run `codeumbrella clean` with no run id only when the person tells you to.",
-        "If `run` gives the error for free space, tell the person that error.",
-        "Then offer to run `codeumbrella clean`.",
-        "Run `clean` with no sandbox if your sandbox stops it.",
-    ];
-    for sentence in sentences {
-        assert!(part.contains(sentence), "{sentence}: {part}");
-    }
-}

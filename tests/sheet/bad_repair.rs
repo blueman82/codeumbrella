@@ -1,6 +1,5 @@
 //! Tests: the step `repair` of the default sheet goes to the plan after a
-//! bad result. Also the new rules of the checker, the builder, the planner
-//! and the attacker, the chat page and the documents. Also the path of a
+//! bad result. Also the path of a
 //! check with a computer error (`No check:`). No Claude, no Codex.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -15,58 +14,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
-
-/// The words of point K of the task. The words `true` and `false` are not
-/// in it, because a rules page gives `ok: true` and `ok: false`.
-const NOT_PERMITTED: [&str; 47] = [
-    "program",
-    "never",
-    "security",
-    "process",
-    "already",
-    "way",
-    "case",
-    "need",
-    "return",
-    "place",
-    "permit",
-    "now",
-    "real",
-    "exact",
-    "later",
-    "confirm",
-    "decide",
-    "few",
-    "leaves",
-    "choice",
-    "take",
-    "avoid",
-    "aim",
-    "old",
-    "ask",
-    "both",
-    "wrong",
-    "pass",
-    "whose",
-    "outside",
-    "still",
-    "missing",
-    "absent",
-    "preparation",
-    "rest",
-    "yet",
-    "ready",
-    "conflict",
-    "once",
-    "just",
-    "size",
-    "state",
-    "round",
-    "early",
-    "findings",
-    "carry",
-    "order",
-];
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
 const ON_BAD: [(&str, &str); 24] = [
@@ -117,134 +64,13 @@ const MAX_TRIES: [(&str, u32); 17] = [
     ("correct_lessons", 3),
 ];
 
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
-
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn text(rel: &str) -> String {
-    let path = root().join(rel);
-    let read = fs::read_to_string(path);
-    read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
 fn default_sheet() -> Graph {
     let path = root().join("graph.example.yaml");
     Graph::load(&path, &root().join("roles")).unwrap()
-}
-
-/// The rule with this number in the text of a page, with its sub-points.
-/// An empty text if the page has no such rule.
-fn rule_in(page: &str, number: usize) -> String {
-    let head = format!("{number}. ");
-    let next = format!("{}. ", number + 1);
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        let goes_on = inside && !line.is_empty() && !line.starts_with(&next);
-        inside = line.starts_with(&head) || goes_on;
-        if inside {
-            found.push(line);
-        }
-    }
-    found.join("\n")
-}
-
-/// The rule with this number of a page. The rule must be there.
-fn rule(rel: &str, number: usize) -> String {
-    let found = rule_in(&text(rel), number);
-    assert!(!found.is_empty(), "{rel}: no rule {number}");
-    found
-}
-
-/// The first rule of a page that has the word `word`.
-fn rule_with(rel: &str, word: &str) -> String {
-    let page = text(rel);
-    let mut rules = (1..40).map(|n| rule_in(&page, n));
-    let found = rules.find(|r| r.contains(word));
-    found.unwrap_or_else(|| panic!("{rel}: no rule with {word}"))
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-/// The list items and the paragraphs of a text, each on one line.
-fn items(page: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut open = false;
-    for line in page.lines() {
-        let new = line.starts_with("- ") || line.starts_with('#');
-        if line.trim().is_empty() {
-            open = false;
-        } else if open && !new {
-            if let Some(last) = found.last_mut() {
-                last.push(' ');
-                last.push_str(line.trim());
-            }
-        } else {
-            found.push(line.to_owned());
-            open = true;
-        }
-    }
-    found
-}
-
-/// The first item of the part `title` of a page with the word `word`.
-fn item_with(rel: &str, title: &str, word: &str) -> String {
-    let part = section(rel, title);
-    let found = items(&part).into_iter().find(|i| i.contains(word));
-    found.unwrap_or_else(|| panic!("{rel}: no item with {word} in {title}"))
-}
-
-/// A text with no part in code marks.
-fn plain(text: &str) -> String {
-    let parts = text.split('`').step_by(2);
-    parts.collect::<Vec<&str>>().join(" ")
-}
-
-/// A line with no list mark at its start.
-fn body(line: &str) -> &str {
-    let line = line.trim_start();
-    if let Some(rest) = line.strip_prefix("- ") {
-        return rest;
-    }
-    match line.split_once(". ") {
-        Some((n, rest)) if n.parse::<usize>().is_ok() => rest,
-        _ => line,
-    }
-}
-
-/// Checks a new text against point K: no word of the list out of code
-/// marks, no semicolon, and 20 words at the maximum for a sentence.
-fn plain_and_short(name: &str, new: &str) {
-    let low = plain(new).to_lowercase();
-    let split = low.split(|c: char| !(c.is_alphanumeric() || c == '_'));
-    let found: Vec<&str> = split.filter(|w| !w.is_empty()).collect();
-    for bad in NOT_PERMITTED {
-        assert!(!found.contains(&bad), "{name}: {bad}: {new}");
-    }
-    assert!(!plain(new).contains(';'), "{name}: a semicolon: {new}");
-    for line in new.lines() {
-        for sentence in body(line).split(". ") {
-            let count = sentence.split_whitespace().count();
-            assert!(count <= 20, "{name}: {count} words: {sentence}");
-        }
-    }
 }
 
 // ---------------------------------------------------------------------
@@ -274,88 +100,9 @@ fn only_the_step_repair_gets_a_new_line_in_the_sheet() {
 // The rules pages
 // ---------------------------------------------------------------------
 
-#[test]
-fn the_checker_names_a_paper_test_that_no_code_can_repair() {
-    let rule = rule_with("roles/checker.md", "Paper test:");
-    for word in ["summary", "cause", "test file"] {
-        assert!(rule.contains(word), "{word}: {rule}");
-    }
-    let page = text("roles/checker.md");
-    assert!(page.contains("Change no paper."), "rule 5 of today");
-    plain_and_short("checker", &rule);
-}
-
-#[test]
-fn rule_9_of_the_builder_is_also_for_the_repair() {
-    let nine = rule("roles/builder.md", 9);
-    let words = [
-        "`repair`",
-        "Paper test:",
-        "ok: false",
-        "planner",
-        "each other point",
-        "commit",
-    ];
-    for word in words {
-        assert!(nine.contains(word), "{word}: {nine}");
-    }
-    plain_and_short("builder", &nine);
-}
-
-#[test]
-fn the_planner_rule_of_a_bad_build_is_also_for_a_bad_repair() {
-    let rule = rule_with("roles/planner.md", "bad repair");
-    let words = [
-        "bad build",
-        "only that test",
-        "character for character",
-        "summary",
-    ];
-    for word in words {
-        assert!(rule.contains(word), "{word}: {rule}");
-    }
-    plain_and_short("planner", &rule);
-}
-
-#[test]
-fn rule_5_of_the_attacker_has_the_three_new_lines() {
-    let five = rule("roles/attacker.md", 5);
-    let wait = [
-        "Do not remove the scratch folder while a command of yours runs in it.",
-        "First wait until each command ends, or end it.",
-    ];
-    for sentence in wait {
-        assert!(five.contains(sentence), "{sentence}: {five}");
-    }
-    let low = five.to_lowercase();
-    assert!(low.contains("paper test file"), "{five}");
-    assert!(low.contains("time limit"), "{five}");
-    let line = five.lines().find(|l| l.contains("Not complete:"));
-    let line = line.unwrap_or_else(|| panic!("no Not complete: {five}"));
-    assert!(line.contains("not a problem"), "{line}");
-    plain_and_short("attacker", &five);
-}
-
 // ---------------------------------------------------------------------
 // The chat page and the help
 // ---------------------------------------------------------------------
-
-#[test]
-fn the_chat_tells_a_check_that_did_not_complete_at_look_at_tests() {
-    let item = item_with(SKILL, "After each command", "Not complete:");
-    assert!(item.contains("look_at_tests"), "{item}");
-    assert!(item.to_lowercase().contains("offer"), "{item}");
-    plain_and_short("SKILL.md", &item);
-}
-
-#[test]
-fn the_chat_names_step_minutes_with_the_default_of_the_help() {
-    let item = item_with(SKILL, "The command to run", "--step-minutes");
-    assert!(item.contains("30"), "{item}");
-    assert!(item.contains("answer"), "{item}");
-    assert!(item.contains("resume"), "{item}");
-    plain_and_short("SKILL.md", &item);
-}
 
 #[test]
 fn the_help_names_step_minutes_and_its_default() {
@@ -504,79 +251,3 @@ fn each_yes_gives_new_tries_after_a_no_check_result() {
 // ---------------------------------------------------------------------
 // A check with a computer error: the rules pages and the documents
 // ---------------------------------------------------------------------
-
-/// The pages of the five parts of the fan of `check`.
-const CHECK_PAGES: [&str; 5] = [
-    "roles/checker.md",
-    "roles/safety.md",
-    "roles/reviewer.md",
-    "roles/security.md",
-    "roles/user.md",
-];
-
-#[test]
-fn each_page_of_the_fan_tells_the_rule_of_no_check() {
-    let sentences = [
-        "If a sandbox or disk error stops your commands, start your summary with `No check:` and name the error.",
-        "Examples are a full disk and a shell that does not start.",
-        "A sandbox that blocks only one test or one example is no such error.",
-        "A package or a tool that is not on the computer is no such error.",
-        "Then give `ok: false`, and do not say that the code is bad.",
-        "Do not use `No check:` if you found a problem in the change.",
-        "Give this `ok: false` also if no other rule of this page gives a cause for it.",
-    ];
-    for page in CHECK_PAGES {
-        let rule = rule_with(page, "`No check:`");
-        for sentence in sentences {
-            assert!(rule.contains(sentence), "{page}: {sentence}");
-        }
-        plain_and_short(page, &rule);
-    }
-}
-
-#[test]
-fn the_checker_keeps_paper_test_for_one_blocked_test() {
-    let new = rule_with("roles/checker.md", "`No check:`");
-    let sentence = "One paper test that the sandbox blocks gets `Paper test:`, as rule 10 tells.";
-    assert!(new.contains(sentence), "{new}");
-    let ten = rule("roles/checker.md", 10);
-    assert!(ten.contains("`Paper test:`"), "{ten}");
-}
-
-#[test]
-fn the_user_checker_keeps_not_run_for_one_blocked_example() {
-    let rule = rule_with("roles/user.md", "`No check:`");
-    let sentence = "One example that the sandbox blocks gets `Not run:`, as rule 11 tells.";
-    assert!(rule.contains(sentence), "{rule}");
-}
-
-#[test]
-fn the_planner_changes_no_paper_after_reports_with_no_check() {
-    let rule = rule_with("roles/planner.md", "`No check:`");
-    let sentences = [
-        "After a bad repair, read the last line of the step `check` in `../log.jsonl`.",
-        "It has one report for each checker, marked `(good)` or `(bad)`.",
-        "If each bad report starts with `No check:`, change no paper and give `ok: true`.",
-        "Name the error in the first line of your summary.",
-        "The run then goes to the build and the checks again, with one more try of the plan.",
-        "This comes before rule 4 and before the other lines of this rule.",
-        "With a bad report of a different type, correct the plan as before.",
-    ];
-    for sentence in sentences {
-        assert!(rule.contains(sentence), "{sentence}: {rule}");
-    }
-    plain_and_short("planner", &rule);
-}
-
-#[test]
-fn the_chat_tells_the_error_of_a_no_check_line() {
-    let item = item_with(SKILL, "After each command", "No check:");
-    let sentences = [
-        "A line of `log.jsonl` can have `No check:`.",
-        "At the next question or stop, tell the person its error.",
-    ];
-    for sentence in sentences {
-        assert!(item.contains(sentence), "{sentence}: {item}");
-    }
-    plain_and_short("SKILL.md", &item);
-}

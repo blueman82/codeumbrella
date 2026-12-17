@@ -44,7 +44,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## Locks, stop and repair
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number that the computer gives to that command. After a kill, the next command for the run repairs it.
-- `stop` works only on a run with status Running. It ends the workers and the command, removes `lock`, and writes Stopped. `resume` then tries the same step.
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is not an answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if `lock` holds a dead number or a live command that is not `codeumbrella`.
 - For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
@@ -210,13 +210,13 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The checker writes no file. The builder in `repair` then copies the paper file again.
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. (D35)
 - A build after a bad `check_no` does not go through `copy_tests`.
-- The paper test always wins, also when master changed or removed that test. (D36)
+- The paper test always wins, also when master changed or removed it. (D36)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
-- The step `mark` keeps the commit of the yes for the tests. The step `work_was_done` gives a bad result with no commit after it and no `new-work.bundle`. (D40)
-- `work_was_done` is good with no new commit if `new-work.bundle` is in the run folder. A worker cannot write that file. (D40)
+- The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
+- `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
 - The check cannot see why the run came back. A bad repair that goes to the plan gets the same path.
-- `mark` and `work_was_done` run git in the work copy with no sandbox. The git calls in their shell text have `-c core.fsmonitor=false`. The diff of `work_was_done` does not have it.
+- `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a different run is active. The move of the queue file to the run folder gives the task to one command only. A command that gets no task ends with an error and removes its run folder. (D41)
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. A worker can write that config. (D42)
@@ -224,7 +224,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - `same_master` gives a good result only if the pushed branch has the newest master. Only `same_master` goes to `merge`. (D44)
 - Each answer at `approval` gives `take_master` and `fix_merge` 3 new tries each. (D45, D102)
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
-- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
+- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. (D80)
@@ -328,14 +328,11 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Documents and tests
 
-- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes. (D84)
-- A rules page is a document. A settings file is not a document, because a tool reads it.
+- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84)
+- A rules page and a standards page are documents. A settings file is not a document, because a tool reads it.
 - A test can check text that the code makes, such as output and messages.
-- A test of a document from before 2 December 2026 looks for names. A name is a step name, a file name, a command, a number or a date. (D85)
-- Such a test holds no full sentence of the document. A test of a rules page from before 2 December 2026 stays, and it can hold a full sentence.
-- Such a test stays until a task removes it.
+- A test can compare the copy of a page that `init` makes with its source. A test can count the lines of a page. These tests read no words. (D106)
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
-- `tests/project_rules/document_tests.rs` gives a bad result for a test file that holds a full sentence of a document.
 
 ## Events and metrics
 

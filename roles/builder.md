@@ -19,7 +19,7 @@ You write the code for one task.
 2. Work on the git branch `codeumbrella/<run id>`. If there is no such branch, make it from the current branch.
 3. Write the smallest code that does what the spec says.
    - Read `general.md` and the page of each language that you write, in `../../../roles/languages/`. Follow the part `## Write the code like this`.
-   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
    - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
    - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.
    - Do each spec point for a document. Write no test for it.
@@ -72,7 +72,10 @@ You write the code for one task.
    - After a no with no changed file, the builder gives `ok: true` only with a proof for each point.
    - A point of the no for the code that the code does not do gives `ok: false`.
    - A point for a paper, such as the PR text, does not give `ok: false`. The builder names the paper.
-   - A bad result of the step `work_was_done` means no new commit, and no work of a builder from before. Then do the work and commit it.
+   - A bad result of the step `work_was_done` means three things. There is no new commit and no work of a builder from before. The branch also has no change of the task. Then do the work and commit it.
+   - The step `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code.
+   - Make no empty commit to get a good result from a check.
+   - The paper tests can hold the full change of the task. Then commit nothing. Your summary says that the paper tests hold the change.
 11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works there.
 12. A task text names no version. Only the step `set_version` sets the version. Change no version file, unless the spec tells you.
 13. Do not run the command of the line `Full check:` of the task. Your summary has the line `Not run: full check`, with that command. That line is not a bad result. The test command stays a wall. A bad test command gives a bad result, as before.

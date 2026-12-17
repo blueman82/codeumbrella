@@ -1,5 +1,5 @@
 //! Tests of the run id with four digits, of `status` on an id of the
-//! form of before and of the chat page. They start the
+//! form of before. They start the
 //! built command with a simulated `claude`. No worker, no network.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -7,87 +7,10 @@
 use crate::common;
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
-
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
-
-const BEFORE: &str = "Before the first command";
-
-/// The words of point K of the task.
-const NOT_PERMITTED: [&str; 69] = [
-    "program",
-    "never",
-    "security",
-    "process",
-    "already",
-    "way",
-    "case",
-    "need",
-    "return",
-    "place",
-    "permit",
-    "now",
-    "real",
-    "exact",
-    "later",
-    "confirm",
-    "decide",
-    "true",
-    "false",
-    "few",
-    "leaves",
-    "choice",
-    "take",
-    "avoid",
-    "aim",
-    "old",
-    "ask",
-    "both",
-    "wrong",
-    "pass",
-    "whose",
-    "outside",
-    "still",
-    "missing",
-    "absent",
-    "preparation",
-    "rest",
-    "yet",
-    "ready",
-    "conflict",
-    "once",
-    "just",
-    "size",
-    "state",
-    "round",
-    "early",
-    "findings",
-    "carry",
-    "order",
-    "split",
-    "save",
-    "guard",
-    "among",
-    "under",
-    "separate",
-    "another",
-    "yourself",
-    "past",
-    "little",
-    "exist",
-    "lost",
-    "approve",
-    "search",
-    "form",
-    "whole",
-    "otherwise",
-    "any",
-    "trace",
-    "gap",
-];
 
 /// A simulated `claude` that gives a good result.
 const CLAUDE: &str = r#"true
@@ -126,15 +49,6 @@ const NOTEBOOK: &str = r#"{
   "prints": {},
   "last": null
 }"#;
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn text(rel: &str) -> String {
-    let read = fs::read_to_string(root().join(rel));
-    read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
-}
 
 /// A new empty folder with a folder `bin`. It gives the full path.
 fn folder(name: &str) -> common::TempDir {
@@ -302,98 +216,4 @@ fn status_works_on_a_run_folder_with_an_id_with_four_digits() {
     let o = status_of("run-1795095322-0417");
     says(&o, "Run:      run-1795095322-0417\n");
     says(&o, "Status:   Done\n");
-}
-
-// The documents.
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
-/// The first line of a text with the word `word`.
-fn line_with(part: &str, word: &str) -> String {
-    let line = part.lines().find(|l| l.contains(word));
-    let line = line.unwrap_or_else(|| panic!("no line with {word}"));
-    line.to_owned()
-}
-
-/// A text with no part in code marks.
-fn plain(text: &str) -> String {
-    let parts = text.split('`').step_by(2);
-    parts.collect::<Vec<&str>>().join(" ")
-}
-
-/// A line with no list mark at its start.
-fn body(line: &str) -> &str {
-    let line = line.trim_start();
-    if let Some(rest) = line.strip_prefix("- ") {
-        return rest;
-    }
-    match line.split_once(". ") {
-        Some((n, rest)) if n.parse::<usize>().is_ok() => rest,
-        _ => line,
-    }
-}
-
-/// Checks a new line against point K: no word of the list out of code
-/// marks, no semicolon, and 20 words at the maximum for a sentence.
-fn plain_and_short(line: &str) {
-    let low = plain(line).to_lowercase();
-    let split = low.split(|c: char| !(c.is_alphanumeric() || c == '_'));
-    let found: Vec<&str> = split.filter(|w| !w.is_empty()).collect();
-    for bad in NOT_PERMITTED {
-        assert!(!found.contains(&bad), "{bad}: {line}");
-    }
-    assert!(!low.contains(';'), "a semicolon: {line}");
-    for sentence in body(line).split(". ") {
-        let count = sentence.split_whitespace().count();
-        assert!(count <= 20, "{count} words: {sentence}");
-    }
-}
-
-#[test]
-fn the_chat_page_stops_in_a_linked_git_worktree() {
-    let part = section(SKILL, BEFORE);
-    let line = line_with(&part, "test -d .git");
-    for word in ["git clone", "linked git worktree", "stop"] {
-        assert!(line.contains(word), "{word}: {line}");
-    }
-    plain_and_short(&line);
-    // The step comes before the first `codeumbrella` command.
-    let at = |w: &str| part.find(w).unwrap();
-    let first = at("test -d .git") < at("codeumbrella init");
-    assert!(first, "{part}");
-}
-
-#[test]
-fn the_chat_page_tells_about_a_run_that_is_not_complete() {
-    let part = section(SKILL, BEFORE);
-    let line = line_with(&part, "Waiting");
-    for word in ["codeumbrella status", "Running", "person"] {
-        assert!(line.contains(word), "{word}: {line}");
-    }
-    plain_and_short(&line);
-}
-
-#[test]
-fn the_chat_page_names_the_open_prs_before_the_start() {
-    let part = section(SKILL, BEFORE);
-    let line = line_with(&part, "gh pr list");
-    for word in ["number", "title", "person"] {
-        assert!(line.contains(word), "{word}: {line}");
-    }
-    plain_and_short(&line);
 }

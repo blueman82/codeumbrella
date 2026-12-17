@@ -1,6 +1,6 @@
 //! Tests of two runs at the same time: `run --next` with an active run, the
 //! line `Run:` at the start, the steps `take_master`, `fix_merge`,
-//! `same_master`, `work_was_done` and `do_work`, and the documents. The
+//! `same_master`, `work_was_done` and `do_work`. The
 //! worker is simulated. A bare git folder in the temp folder is the server
 //! copy. No Claude, no Codex and no `gh`.
 
@@ -23,7 +23,6 @@ static COUNT: AtomicU32 = AtomicU32::new(0);
 
 const QUEUE: &str = ".codeumbrella/queue";
 const RUNS: &str = ".codeumbrella/runs";
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
 const BRANCH: &str = "codeumbrella/run-1";
 const MASTER: &str = "refs/remotes/origin/master";
 const NEW_FILE: &str = "from-master.txt";
@@ -85,11 +84,6 @@ steps:
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn text(rel: &str) -> String {
-    let read = fs::read_to_string(root().join(rel));
-    read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
 fn default_sheet() -> Graph {
@@ -1222,12 +1216,12 @@ fn after_a_bad_build_with_a_commit_a_build_with_no_commit_goes_on() {
 }
 
 #[test]
-fn after_a_bad_build_with_no_commit_the_run_still_goes_to_do_work() {
+fn after_a_bad_build_with_no_commit_the_corrected_test_is_the_work() {
     let mut w = world();
     let graph = with_copy_tests(&w.project);
     let worker = Sim::new(&[]);
     bad_build_then_corrected_test(&mut w, &graph, &worker);
-    // The commits of `copy_tests` are not work of a builder.
+    // With no commit of a builder, the commit of `copy_tests` is the work.
     let ran = after(&w.run, "look_at_tests");
     let names: Vec<&str> = ran.iter().map(|(s, _)| s.as_str()).collect();
     let head = [
@@ -1237,13 +1231,12 @@ fn after_a_bad_build_with_no_commit_the_run_still_goes_to_do_work() {
         "look_for_no",
         "simplify",
         "work_was_done",
+        "take_master",
     ];
-    assert_eq!(names.get(..6), Some(&head[..]), "{ran:?}");
-    assert!(!ran[5].1, "{ran:?}");
-    assert!(names.contains(&"do_work"), "{names:?}");
-    assert!(!names.contains(&"take_master"), "{names:?}");
-    assert_eq!(w.run.state.status, Status::Stopped);
-    assert!(!w.run.dir.join("new-work.bundle").exists());
+    assert_eq!(names.get(..7), Some(&head[..]), "{ran:?}");
+    assert!(ran[5].1, "{ran:?}");
+    assert!(!names.contains(&"do_work"), "{names:?}");
+    assert!(w.run.dir.join("new-work.bundle").exists());
 }
 
 #[test]
@@ -1292,106 +1285,9 @@ fn a_new_commit_of_master_at_the_approval_sends_the_run_to_take_master() {
 // The limit, the rules page and the documents
 // ---------------------------------------------------------------------
 
-/// The rule with this number in the text of a page, or an empty text.
-fn rule_in(page: &str, number: usize) -> String {
-    let head = format!("{number}. ");
-    let next = format!("{}. ", number + 1);
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        let goes_on = inside && !line.is_empty() && !line.starts_with(&next);
-        inside = line.starts_with(&head) || goes_on;
-        if inside {
-            found.push(line);
-        }
-    }
-    found.join("\n")
-}
-
-#[test]
-fn the_builder_page_has_one_rule_for_fix_merge() {
-    let page = text("roles/builder.md");
-    let rules: Vec<String> = (1..30).map(|n| rule_in(&page, n)).collect();
-    let mut mine = rules.iter().filter(|r| r.contains("`fix_merge`"));
-    let rule = mine.next().expect("no rule for fix_merge");
-    assert!(mine.next().is_none(), "two rules for fix_merge");
-    for word in ["`take_master`", "paper test", "lesson test"] {
-        assert!(rule.contains(word), "{word}: {rule}");
-    }
-    assert!(rule.to_lowercase().contains("commit"), "{rule}");
-}
-
-/// The text of the part `## title` of a document.
-fn section(rel: &str, title: &str) -> String {
-    let page = text(rel);
-    let head = format!("## {title}");
-    let mut found = Vec::new();
-    let mut inside = false;
-    for line in page.lines() {
-        if line.starts_with("## ") {
-            inside = line == head;
-        } else if inside {
-            found.push(line);
-        }
-    }
-    assert!(!found.is_empty(), "{rel}: no part {title}");
-    found.join("\n")
-}
-
 fn has_word(text: &str, word: &str) -> bool {
     let mut words = text.split(|c: char| !(c.is_alphanumeric() || c == '_'));
     words.any(|w| w == word)
-}
-
-#[test]
-fn the_chat_page_gives_each_command_its_own_output_file() {
-    let page = text(SKILL);
-    let file = ".codeumbrella/out-<run id>.txt";
-    assert!(page.contains(file), "{file}");
-    // One file for each command: the shared name is not there.
-    assert!(!page.contains(".codeumbrella/out.txt"), "out.txt");
-}
-
-#[test]
-fn the_chat_page_picks_a_new_output_file_for_each_run_command() {
-    let part = section(SKILL, "The command to run");
-    let mut lines = part.lines();
-    let line = lines.find(|l| l.starts_with("nohup sh -c") && l.contains(" sh run "));
-    let line = line.expect("no nohup line for run");
-    assert!(line.contains("> .codeumbrella/out-"), "{line}");
-    // The chat does not know the id of the run before the start.
-    assert!(!line.contains("<run id>"), "{line}");
-    // The chat reads the id of the run from the line `Run:`.
-    let reads = |l: &str| l.contains("`Run:`") && l.contains("run id");
-    assert!(part.lines().any(reads), "no line about `Run:`");
-}
-
-#[test]
-fn the_chat_page_tells_that_the_pr_question_can_come_a_second_time() {
-    let part = section(SKILL, "After each command");
-    let again = |l: &str| l.contains("`approval`") && l.contains("second time");
-    assert!(part.lines().any(again), "no line about a second question");
-}
-
-#[test]
-fn the_chat_page_starts_a_queue_task_while_a_run_is_active() {
-    let page = text(SKILL);
-    let mut lines = page.lines();
-    let row = lines.find(|l| l.contains("while a run of the project is"));
-    let row = row.expect("no row for a task while a run is active");
-    assert!(row.contains("run --next"), "{row}");
-    assert!(row.contains(".codeumbrella/queue/"), "{row}");
-    assert!(!row.contains("Do not start a run"), "{row}");
-    // The chat tells the ids of the active runs before the start.
-    let tells = row.find("active runs").expect("no active runs");
-    let starts = row.find("run --next").unwrap();
-    assert!(tells < starts, "{row}");
-    // Step 6 stays for a task that is not in the queue.
-    let first = section(SKILL, "Before the first command");
-    let six = first.lines().find(|l| l.starts_with("6. "));
-    let six = six.expect("no step 6");
-    assert!(six.contains("codeumbrella status"), "{six}");
-    assert!(six.contains("`Running` or `Waiting`"), "{six}");
 }
 
 // ---------------------------------------------------------------------
@@ -1500,28 +1396,6 @@ fn after_the_third_bad_fix_merge_the_run_stops_at_fix_merge() {
     assert!(note.contains("fix_merge"), "{note}");
     assert!(note.contains("3 tries"), "{note}");
     assert_eq!(worker.got("plan").len(), 1, "the plan ran again");
-}
-
-#[test]
-fn rule_15_of_the_builder_tells_to_commit_the_merge() {
-    let rule = rule_in(&text("roles/builder.md"), 15);
-    let sentences = [
-        "For the step `fix_merge`, the result before is the error of `take_master`.",
-        "Merge the default branch of the work copy into the branch.",
-        "Repair each line with two changes.",
-        "Change no paper test and no lesson test.",
-        "Commit the merge when no line has two changes. Then run the test command.",
-        "A test command that did not complete is not a cause to keep the merge open.",
-        "The checks run the tests after the merge.",
-        "With a committed merge, such a test command gives `ok: true` and a line `Not run:` in the summary.",
-        "After a bad try, the result before is the report of that try.",
-        "If a merge is open, complete it.",
-    ];
-    for sentence in sentences {
-        assert!(rule.contains(sentence), "{sentence}: {rule}");
-    }
-    let gone = "Run the test command and commit.";
-    assert!(!rule.contains(gone), "{rule}");
 }
 
 // ---------------------------------------------------------------------
