@@ -57,7 +57,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - A paper test that reads the open changes of the folder is a problem. Examples: `git status`, `git diff` with no commit, a list of files that are not committed.
    - Such a test is good in the run and bad after the merge. Name each such test.
    - A test that guards behaviour of today is not a problem, if the spec says so for that test.
-   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes.
+   - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
    - A paper test that reads the text of a document is a problem. Name each such test. A test from before the run that the paper does not change is not a problem.
    - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
    - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.

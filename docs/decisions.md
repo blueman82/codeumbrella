@@ -972,6 +972,20 @@ Set by: the person, 10 December 2026
 
 Rule: graph.example.yaml, the step recall
 
+## D106. No test reads the words of a page of `roles/` or of `SKILL.md`
+
+Set by: the person, 16 December 2026
+
+- The cause: after D84, 229 tests looked for words in the pages of `roles/` and in `skills/codeumbrella/SKILL.md`. They locked the text of the pages, as the tests of `AGENTS.md` did before. They did not show that a worker obeys a page.
+- `docs/rules/safety.md` called a rules page and a skill file a document. The list of documents in `AGENTS.md` did not name them.
+- The person selected the removal of these tests from three options. The words of the person: "ok you do it".
+- The tests of the settings files of the roles and of the version numbers stay.
+- The tests of the count of lines of a page and of the list of page files stay.
+- The tests of the copy that `init` makes of a page stay.
+- The front of `SKILL.md` with `name: codeumbrella` stays in a test, because the tool reads that name as a setting.
+
+Rule: AGENTS.md, the row `Tests` of `## Rust rules`.
+
 ## D107. `stop` also ends a run that waits at a question
 
 Set by: the person, 16 December 2026

@@ -322,14 +322,11 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 
 ## Documents and tests
 
-- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files). The reviewer reads document changes. (D84)
-- A rules page is a document. A settings file is not a document, because a tool reads it.
+- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84)
+- A rules page and a standards page are documents. A settings file is not a document, because a tool reads it.
 - A test can check text that the code makes, such as output and messages.
-- A test of a document from before 2 December 2026 looks for names. A name is a step name, a file name, a command, a number or a date. (D85)
-- Such a test holds no full sentence of the document. A test of a rules page from before 2 December 2026 stays, and it can hold a full sentence.
-- Such a test stays until a task removes it.
+- A test can compare the copy of a page that `init` makes with its source. A test can count the lines of a page. These tests read no words. (D106)
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
-- `tests/project_rules/document_tests.rs` gives a bad result for a test file that holds a full sentence of a document.
 
 ## Events and metrics
 

@@ -1,4 +1,4 @@
-//! Tests: the repairs of the chat page, the checker page and the builder page.
+//! Tests: the version files have the same version.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -9,8 +9,6 @@ fn text(rel: &str) -> String {
     fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel)).unwrap()
 }
 
-const SKILL: &str = "skills/codeumbrella/SKILL.md";
-
 /// The version text of a file: the first `version = "x"` or `"version": "x"`.
 fn version(rel: &str) -> String {
     let t = text(rel);
@@ -19,140 +17,6 @@ fn version(rel: &str) -> String {
     let rest = parts.next().unwrap();
     let rest = rest.trim_start_matches(['"', ' ', '=', ':']);
     rest.split('"').next().unwrap().to_owned()
-}
-
-#[test]
-fn the_chat_starts_commands_so_that_they_outlive_the_shell() {
-    let s = text(SKILL);
-    assert!(s.contains("nohup"), "no example with nohup");
-    let line = s.lines().find(|l| l.contains("nohup")).unwrap();
-    assert!(line.contains("codeumbrella"), "{line}");
-    assert!(line.contains('>'), "the output must go to a file: {line}");
-    assert!(
-        line.trim_end().trim_end_matches('`').ends_with('&'),
-        "{line}"
-    );
-    let low = s.to_lowercase();
-    assert!(low.contains("`answer`") || low.contains("answer"));
-    assert!(low.contains("`resume`"));
-    assert!(low.contains("time limit"));
-}
-
-#[test]
-fn the_chat_polls_status_until_it_is_not_running() {
-    let s = text(SKILL);
-    assert!(s.contains("Running"));
-    assert!(s.to_lowercase().contains("each 3 minutes"));
-    assert!(s.to_lowercase().contains("output file"));
-}
-
-#[test]
-fn the_time_limit_of_10_minutes_is_gone() {
-    let s = text(SKILL);
-    assert!(!s.contains("10 minutes"));
-    assert!(!s.contains("Give it a time limit"));
-}
-
-#[test]
-fn a_running_status_with_no_live_command_gets_a_resume() {
-    let s = text(SKILL);
-    let line = s
-        .lines()
-        .find(|l| l.contains("repairs a run with a dead command"))
-        .expect("no line about the repair of a dead command");
-    assert!(line.contains("resume"), "{line}");
-    assert!(line.to_lowercase().contains("tell the person"), "{line}");
-}
-
-#[test]
-fn the_checker_compares_the_paper_tests_in_each_try() {
-    let c = text("roles/checker.md");
-    let low = c.to_lowercase();
-    assert!(low.contains("compare"));
-    assert!(low.contains("each test file"));
-    assert!(low.contains("each try"));
-    assert!(low.contains("differs or is not there"));
-    assert!(low.contains("ok: false"));
-}
-
-#[test]
-fn the_checker_gives_no_ok_while_a_test_file_differs() {
-    let c = text("roles/checker.md");
-    let line = c
-        .lines()
-        .find(|l| l.contains("ok: true") && l.contains("different") && l.contains("paper"))
-        .expect("no rule that stops ok: true for a different test file");
-    assert!(line.to_lowercase().contains("not give"), "{line}");
-}
-
-#[test]
-fn the_builder_does_not_change_a_paper_test_file() {
-    let b = text("roles/builder.md");
-    let line = b
-        .lines()
-        .find(|l| l.contains("test file") && l.contains("paper `tests`"))
-        .expect("no rule about test files of the paper");
-    assert!(
-        line.contains("does not change") || line.contains("not change"),
-        "{line}"
-    );
-    assert!(line.contains("changes no code"), "{line}");
-    assert!(line.contains("ok: false"), "{line}");
-}
-
-#[test]
-fn the_builder_rule_8_still_exists_and_is_numbered_8() {
-    let b = text("roles/builder.md");
-    let rule8 = b.lines().find(|l| l.starts_with("8. ")).unwrap();
-    assert!(rule8.contains("change no code"), "{rule8}");
-}
-
-#[test]
-fn the_builder_reads_the_spec_again_after_a_correction() {
-    let b = text("roles/builder.md");
-    let low = b.to_lowercase();
-    assert!(low.contains("reads the spec again") || low.contains("read the spec again"));
-    assert!(low.contains("compare"));
-    assert!(low.contains("only because a commit"));
-}
-
-#[test]
-fn each_rules_page_keeps_the_summary_rule() {
-    for path in ["roles/builder.md", "roles/checker.md", "roles/planner.md"] {
-        assert!(
-            text(path).contains("Your summary must have 100 words or fewer."),
-            "{path}"
-        );
-    }
-}
-
-#[test]
-fn the_sentences_of_the_pages_have_20_words_or_fewer() {
-    for path in ["roles/builder.md", "roles/checker.md", "roles/planner.md"] {
-        let t = text(path).replace('`', "");
-        for line in t.lines().filter(|l| !l.starts_with('#')) {
-            let line = line
-                .split_once(". ")
-                .filter(|(n, _)| n.parse::<u32>().is_ok())
-                .map_or(line, |(_, rest)| rest);
-            for sentence in line.split(['.', '?']) {
-                let n = sentence.split_whitespace().count();
-                assert!(n <= 20, "{path}: {n} words: {sentence}");
-            }
-        }
-    }
-}
-
-#[test]
-fn the_numbers_of_the_rules_stay_in_sequence() {
-    for path in ["roles/builder.md", "roles/checker.md"] {
-        let t = text(path);
-        let numbers: Vec<usize> = t
-            .lines()
-            .filter_map(|l| l.split_once(". ")?.0.parse().ok())
-            .collect();
-        assert_eq!(numbers, (1..=numbers.len()).collect::<Vec<_>>(), "{path}");
-    }
 }
 
 #[test]

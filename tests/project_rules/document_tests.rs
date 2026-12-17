@@ -8,10 +8,9 @@ use std::fs;
 use std::path::PathBuf;
 
 /// The test files of today. Each one stays.
-const TEST_FILES: [&str; 52] = [
+const TEST_FILES: [&str; 45] = [
     "sheet/approval_goes_to_planner.rs",
     "sheet/attacker.rs",
-    "roles/attacker_words.rs",
     "sheet/bad_repair.rs",
     "sheet/check_no.rs",
     "sheet/clean_up.rs",
@@ -21,22 +20,17 @@ const TEST_FILES: [&str; 52] = [
     "engine/engine.rs",
     "sheet/find_each_point.rs",
     "sheet/follow_ups.rs",
-    "roles/for_the_person.rs",
     "skills/full_check.rs",
     "fuzz/fuzz_crashes.rs",
     "fuzz/fuzz_plan.rs",
     "scripts/fuzz_repair.rs",
-    "skills/github_check.rs",
     "main/init_update.rs",
     "install/install_temp.rs",
     "main/kill_repair.rs",
-    "skills/known_causes.rs",
     "roles/language_pages.rs",
     "sheet/learner.rs",
     "sheet/lessons_keep.rs",
-    "skills/locked_copies.rs",
     "sheet/new_roles.rs",
-    "skills/not_in_run.rs",
     "install/packaging.rs",
     "roles/plain_words.rs",
     "sheet/pr_text.rs",
@@ -58,7 +52,6 @@ const TEST_FILES: [&str; 52] = [
     "roles/test_parts.rs",
     "sheet/user_checker.rs",
     "sheet/walls.rs",
-    "sheet/word_rounds.rs",
     "engine/work_copy.rs",
     "sheet/writer_fix.rs",
 ];
