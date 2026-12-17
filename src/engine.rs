@@ -33,6 +33,15 @@ pub const ALIVE: &str = "alive";
 /// The first line of a task has this many characters in a question note.
 const TASK_CHARS: usize = 80;
 
+/// The stop note keeps this many characters of the last summary of a step.
+const LAST_CHARS: usize = 300;
+
+/// A note shows this many characters of a marked command.
+const COMMAND_CHARS: usize = 100;
+
+/// Exit codes of a shell that could not start a command, or of a kill signal.
+const SHELL_CODES: [i64; 3] = [126, 127, 137];
+
 /// The mark at the start of each test command of the checker.
 const MARK: &str = ": test_command; ";
 
@@ -684,7 +693,7 @@ impl Run {
             if *tries >= max {
                 let note = format!("Step {name} reached its maximum of {max} tries.");
                 let last = self.state.results.get(name).map(|r| {
-                    let last: String = r.summary.chars().take(300).collect();
+                    let last: String = r.summary.chars().take(LAST_CHARS).collect();
                     format!(" Its last result: {last}")
                 });
                 return Ok(Did::Stop(note + &last.unwrap_or_default()));
@@ -883,7 +892,7 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
     let own = |t: &str| !t.trim().is_empty() && given.contains(t.trim());
     let hides = |t: &str, s: &Shell| s.hidden == Some(Hidden::Other) || (has_sign(t) && !own(t));
     let shown = |t: &str| -> String {
-        let cut = t.chars().take(100);
+        let cut = t.chars().take(COMMAND_CHARS);
         cut.map(|c| if c.is_control() { ' ' } else { c }).collect()
     };
     let line = if let Some((t, _)) = find(&|_, s| s.hidden == Some(Hidden::Tests)) {
@@ -898,7 +907,7 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
         )
     } else if let Some((t, s)) = find(&|_, s| s.exit.is_some_and(|e| e != 0)) {
         let (t, n) = (shown(t), s.exit.unwrap_or_default());
-        if [126, 127, 137].contains(&n) {
+        if SHELL_CODES.contains(&n) {
             format!(
                 "Exit code {n}: the shell could not start the marked test command, or a signal killed it, so the step is bad. {FAULT} The command: `{t}`"
             )

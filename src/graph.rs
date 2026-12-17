@@ -127,8 +127,10 @@ impl Graph {
     /// A fan part that is not a plain worker step gives an error. So do a bad
     /// `model` or `effort`, and a bad `skip_if` line. `tool`, `model`,
     /// `effort` and `exit_codes: true` give an error on a step that is not a
-    /// worker step. An empty word in the `ste` line and `next` lines with no
-    /// end give an error.
+    /// worker step.
+    ///
+    /// An empty word in the `ste` line and `next` lines with no end also give
+    /// an error.
     ///
     /// A `reset_tries` line gives an error on a step that is not a person
     /// step. It also gives one for a step that does not exist or has no
