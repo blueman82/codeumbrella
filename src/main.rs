@@ -235,17 +235,12 @@ fn main() -> Result<()> {
         Cmd::Run { .. } | Cmd::Answer { .. } | Cmd::Resume { .. }
     );
     let mut out = Out { keep, error: None };
-    if let Cmd::Queue = &cli.command {
-        return queue(&mut out);
-    }
-    if let Cmd::Stop { run } = &cli.command {
-        return stop(&runs.join(run), &mut out);
-    }
-    if let Cmd::Clean { run } = &cli.command {
-        return clean(&runs, run.as_deref(), &mut out);
-    }
-    if let Cmd::Requeue { run } = &cli.command {
-        return requeue(&runs, run, &mut out);
+    match &cli.command {
+        Cmd::Queue => return queue(&mut out),
+        Cmd::Stop { run } => return stop(&runs.join(run), &mut out),
+        Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),
+        Cmd::Requeue { run } => return requeue(&runs, run, &mut out),
+        _ => {}
     }
     let mut others = 0;
     let target = match &cli.command {
@@ -288,9 +283,7 @@ fn main() -> Result<()> {
         Cmd::Status { .. } | Cmd::Answer { .. } | Cmd::Resume { .. } => {
             Run::open(target.context("no run")?)?
         }
-        Cmd::Stop { .. } | Cmd::Queue | Cmd::Clean { .. } | Cmd::Requeue { .. } => {
-            bail!("this command must return before this point")
-        }
+        _ => bail!("this command must return before this point"),
     };
     let lock = match lock {
         None if matches!(cli.command, Cmd::Run { .. }) => Some(Lock::take(&run.dir)?),
@@ -640,15 +633,12 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
         .parent()
         .context("the runs folder has no parent folder")?;
     let queue = home.join("queue");
+    let shown = queue.display();
     match fs::symlink_metadata(&queue) {
-        Ok(m) => ensure!(
-            m.is_dir(),
-            "{} is not a folder, so the run {id} stays",
-            queue.display()
-        ),
+        Ok(m) => ensure!(m.is_dir(), "{shown} is not a folder, so the run {id} stays"),
         Err(e) if e.kind() == ErrorKind::NotFound => fs::create_dir(&queue)
-            .with_context(|| format!("cannot make {} for the run {id}", queue.display()))?,
-        Err(e) => bail!("cannot read {} for the run {id}: {e}", queue.display()),
+            .with_context(|| format!("cannot make {shown} for the run {id}"))?,
+        Err(e) => bail!("cannot read {shown} for the run {id}: {e}"),
     }
     let temp = home.join(format!("requeue-{id}.tmp"));
     let entry = queue.join(name);
@@ -665,12 +655,10 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
         )
     })?;
     let path = dir.join(log::EVENTS);
+    let file = path.display();
     if let Err(e) = log::add_event(&path, "requeued", json!({"queue_file": name})) {
         remove(&entry)?;
-        bail!(
-            "cannot write the event requeued of the run {id} into {}: {e:#}",
-            path.display()
-        );
+        bail!("cannot write the event requeued of the run {id} into {file}: {e:#}");
     }
     out.line(&format!("Requeued: {name}"))
 }
@@ -1077,11 +1065,8 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     }
     if total.workers > 0 {
         line(out, "Workers", &total.workers.to_string())?;
-        line(
-            out,
-            "Time",
-            &format!("{:.1} worker minutes", total.seconds / 60.0),
-        )?;
+        let minutes = format!("{:.1} worker minutes", total.seconds / 60.0);
+        line(out, "Time", &minutes)?;
     }
     if total.workers > total.no_cost {
         line(out, "Cost", &format!("{:.2} dollars", total.dollars))?;
@@ -1103,11 +1088,8 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     if record.exists() {
         line(out, "Record", &record.display().to_string())?;
     }
-    line(
-        out,
-        "More",
-        &run.dir.join("log.jsonl").display().to_string(),
-    )
+    let more = run.dir.join("log.jsonl").display().to_string();
+    line(out, "More", &more)
 }
 
 /// Gives `n` and the word, with an "s" if `n` is not 1.

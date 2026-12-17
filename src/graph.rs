@@ -63,6 +63,9 @@ pub struct Step {
     pub model: Option<String>,
     /// How much the AI thinks. The tool knows the values.
     pub effort: Option<String>,
+    /// `true`: the supervisor compares a good result of the worker with the
+    /// exit codes of its marked test commands. Only for a worker step.
+    pub exit_codes: bool,
 }
 
 /// The sheet line `inspector`: the worker that looks at each stop of a run.
@@ -121,8 +124,8 @@ impl Graph {
     /// Gives an error for a step that does not exist, a worker step with no
     /// rules page, a command step with no commands, a way back with no maximum,
     /// a maximum of 0, a name that is a path, a fan part that is not a plain
-    /// worker step, a bad `model` or `effort`, `tool`, `model` or `effort`
-    /// on a step that is not a worker step, a bad `skip_if` line, an empty
+    /// worker step, a bad `model` or `effort`, `tool`, `model`, `effort` or
+    /// `exit_codes: true` on a step that is not a worker step, a bad `skip_if` line, an empty
     /// word in the `ste` line, or `next` lines with no end. It also gives an
     /// error for a `reset_tries` line on a step that is not a person step, or
     /// with a name of a step that does not exist or has no `max_tries`.
@@ -168,10 +171,10 @@ impl Graph {
                 _ => {}
             }
             let own = [&step.model, &step.effort];
-            let set = step.tool.is_some() || own.iter().any(|o| o.is_some());
+            let set = step.tool.is_some() || step.exit_codes || own.iter().any(|o| o.is_some());
             ensure!(
                 good_words(own) && !(set && step.kind != Kind::Worker),
-                "step {name}: a bad tool, model or effort line"
+                "step {name}: a bad tool, model, effort or exit_codes line"
             );
             if (step.kind == Kind::Command) == step.run.is_empty() {
                 bail!("step {name}: a command step, and only a command step, has run lines");

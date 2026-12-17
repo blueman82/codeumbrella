@@ -13,6 +13,7 @@ mod clean_up;
 mod common;
 mod copy_repairs;
 mod copy_tests;
+mod exit_codes;
 mod find_each_point;
 mod follow_ups;
 mod inspector_model;

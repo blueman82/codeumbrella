@@ -24,7 +24,7 @@
 #   fan        Only for a fan step. A list of worker steps. They run at the
 #              same time. The fan step waits for all of them. Its result is
 #              good only if all of them are good. A step in this list has
-#              only `role`, `reads`, `tool`, `model` and `effort`.
+#              only `role`, `reads`, `tool`, `model`, `effort` and `exit_codes`.
 #   tool       Only for a worker step. `claude` or `codex`. With no line, the
 #              step uses the tool of the run (`--tool` of `run`, default claude).
 #   model      Only for a worker step. A model name of that tool. With no line,
@@ -32,6 +32,11 @@
 #   effort     Only for a worker step. How much the AI thinks, for example
 #              `low`, `medium`, `high` or `xhigh`. With no line, the tool uses
 #              its default. Same characters as `model`.
+#   exit_codes Only for a worker step. `true` or `false` (the default). With
+#              `true`, the supervisor reads the exit code of each test command
+#              of the worker from its `trace`. A good summary with a bad exit
+#              code gives a bad result. The task must have a line
+#              `Test command:`.
 #   reads      The papers that the step reads. A paper is a folder of files
 #              that one step writes for other steps.
 #   writes     The papers that the step writes. No other worker can change them.
@@ -122,18 +127,33 @@ steps:
       - [sh, -c, 'f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null; cp "$f" .codeumbrella/runs/{run}/lessons.before.md']
     next: test_before
 
-  # A checker runs the `Test command:` of the task one time, in the sandbox
-  # of the workers. It runs on the commit before the work. A command step has
-  # no sandbox and so has the network, but a worker step has not. A test that
+  # A checker runs the `Test command:` of the task in the sandbox of the
+  # workers. It runs on the commit before the work. A command step has no
+  # sandbox and so has the network, but a worker step has not. A test that
   # fails only in the sandbox stops the run here, before `plan` uses time.
   #
-  # There is no `on_bad` and no `max_tries`: a bad result stops the run, and
-  # the note names the bad tests. The inspector does not start this step
-  # again (see `no_start`). It does not run the `Full check:` command. With
-  # no `Test command:` line, it runs nothing. After a stop, change the test
-  # command and start a new run. `resume` keeps the first task text.
+  # The checker starts each test command with the mark `: test_command; `.
+  # With `exit_codes`, the supervisor reads the exit code of each marked
+  # command from the `trace`. A good summary with a bad exit code is a bad
+  # result. The first line of such a result is one of these lines:
+  # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
+  # `No test run:`.
+  #
+  # A bad result gets one second try (`on_bad` to itself, `max_tries: 2`).
+  # After the second bad try, the run stops, and the note gives the last
+  # result. For a fault of the command of the checker, the note names
+  # `codeumbrella resume`, after the yes of the person. These faults are
+  # `No test run:`, `Hidden exit code:` and `Exit code` 126, 127 or 137.
+  # A bad test result gives no such sentence. The inspector does not start
+  # this step again (see `no_start`). It does not run the `Full check:`
+  # command. With no `Test command:` line, it runs nothing. After a bad test
+  # result, change the test command and start a new run. `resume` keeps the
+  # first task text.
   test_before:
     role: checker
+    exit_codes: true
+    on_bad: test_before
+    max_tries: 2
     next: recall
 
   # No AI. This step reads `muninn`, the store of earlier chats and runs, if
@@ -422,6 +442,7 @@ steps:
       - correct_follow_ups
       - check_lessons
       - correct_lessons
+      - test_before
     skip_if:
       - - sh
         - -c
@@ -1081,9 +1102,15 @@ steps:
     on_bad: repair
     next: no_locked_files
 
-  # This checker runs the tests that you gave approval for.
+  # This checker runs the tests that you gave approval for. It starts each
+  # test command with the mark `: test_command; `. With `exit_codes`, the
+  # supervisor reads the exit code of each marked command from the `trace`.
+  # A good summary with a bad exit code is a bad result. Its first line is
+  # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
+  # `No test run:`. A bad result goes to `repair` with the fan `check`.
   check_tests:
     role: checker
+    exit_codes: true
     reads: [spec, tests]
 
   # This checker reads the change. It looks for keys, weaker tests and
@@ -1338,6 +1365,7 @@ steps:
       - correct_follow_ups
       - check_lessons
       - correct_lessons
+      - test_before
     on_bad: plan
     next: same_master
 
