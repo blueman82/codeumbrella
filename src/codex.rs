@@ -1,11 +1,11 @@
 //! The tool part for Codex: it starts one `codex exec` worker for one step.
 
 use crate::claude::{INIT, SCHEMA, files, prompt, wait};
-use crate::engine::{Job, Numbers, Outcome, Worker};
+use crate::engine::{Job, Numbers, Outcome, Shell, Worker, is_shell};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::process::{Command, Stdio};
-use std::{env, fs, fs::File, path::Path, time::Duration};
+use std::{env, fs, fs::File, time::Duration};
 
 /// Starts Codex workers.
 #[derive(Debug)]
@@ -88,7 +88,9 @@ impl Codex {
             .context("cannot start the codex command")?;
         let (status, seconds) = wait(child, self.time_limit, job.dir)?;
         numbers.seconds = Some(seconds);
-        tokens(&trace, numbers);
+        let text = fs::read_to_string(&trace).unwrap_or_default();
+        count_tokens(&text, numbers);
+        numbers.shells = Some(read_shells(&text));
         ensure!(status.success(), "codex ended with an error: {status}");
         let text = fs::read_to_string(&out).with_context(|| {
             format!(
@@ -100,9 +102,38 @@ impl Codex {
     }
 }
 
-/// Reads the `trace` file and counts its tokens.
-fn tokens(trace: &Path, numbers: &mut Numbers) {
-    count_tokens(&fs::read_to_string(trace).unwrap_or_default(), numbers);
+/// Reads the shell commands of a Codex `trace`, in their sequence. Each
+/// `item.completed` line of a `command_execution` gives one command, with
+/// its exit code. Codex finds no failure behind a pipe, so `hidden` is
+/// always `None`. A line that is not JSON does not count.
+#[must_use]
+pub fn read_shells(text: &str) -> Vec<Shell> {
+    let events = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    let done = |e: &Value| e["type"] == "item.completed";
+    let items = events.filter(|e| done(e) && e["item"]["type"] == "command_execution");
+    let shell = |e: Value| Shell {
+        command: inner(e["item"]["command"].as_str().unwrap_or_default()).to_owned(),
+        exit: e["item"]["exit_code"].as_i64(),
+        hidden: None,
+    };
+    items.map(shell).collect()
+}
+
+/// Removes the outer shell command that Codex puts around a command, such
+/// as `bash -lc '<inner>'`. An inner text with a `'` stays in the full text.
+fn inner(text: &str) -> &str {
+    let Some((shell, rest)) = text.split_once(' ') else {
+        return text;
+    };
+    let body = rest
+        .strip_prefix("-lc '")
+        .or_else(|| rest.strip_prefix("-c '"));
+    match body.and_then(|b| b.strip_suffix('\'')) {
+        Some(body) if is_shell(shell) && !body.contains('\'') => body,
+        _ => text,
+    }
 }
 
 /// Adds the tokens of each `turn.completed` line of the `trace` into `numbers`.

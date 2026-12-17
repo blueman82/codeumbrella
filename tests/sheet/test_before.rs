@@ -1,13 +1,13 @@
-//! Tests of the step `test_before`: the test command runs one time in the
-//! sandbox of the workers, before `plan`. The worker is simulated. No
-//! Claude, no Codex, no network.
+//! Tests of the step `test_before`: the test command runs in the sandbox
+//! of the workers, before `plan`. A bad result gets one second try. A
+//! simulated worker runs the steps. No Claude, no Codex, no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
 
 use anyhow::Result;
-use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
+use codeumbrella::engine::{Job, Numbers, Outcome, Run, Shell, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use std::fs;
 use std::path::PathBuf;
@@ -19,6 +19,15 @@ const CAUSE: &str = "tests/test_net.py::test_install needs pypi.org";
 
 /// The start of the summary of a bad `test_before`.
 const PREFIX: &str = "Sandbox baseline:";
+
+/// The test command of `TASK` with the mark of the checker first.
+const MARKED: &str = ": test_command; pytest tests/";
+
+/// The count of characters of a note that `codeumbrella status` shows.
+const NOTE_CHARS: usize = 300;
+
+/// The number of tries of `test_before` in the default sheet.
+const TRIES: u32 = 2;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -39,16 +48,16 @@ fn sheet() -> (Graph, PathBuf) {
     (graph, roles)
 }
 
-/// A simulated worker. The step `test_before` gives a bad result with a
-/// cause, if `bad` is true. Each other step gives a good result.
+/// A simulated worker. The first `bad` runs of `test_before` give a bad
+/// result with a cause. Each other run gives a good result.
 struct Script {
-    bad: bool,
+    bad: u32,
     calls: Mutex<Vec<String>>,
     tasks: Mutex<Vec<String>>,
 }
 
 impl Script {
-    fn new(bad: bool) -> Self {
+    fn new(bad: u32) -> Self {
         Self {
             bad,
             calls: Mutex::default(),
@@ -64,10 +73,31 @@ impl Script {
 }
 
 impl Worker for Script {
+    /// The `trace` of `test_before` has the marked test command.
+    /// Its exit code is 1 for a bad try and 0 for a good try.
+    fn run_counted(&self, job: &Job) -> (Result<Outcome>, Numbers) {
+        let result = self.run(job);
+        let mut numbers = Numbers::default();
+        if job.step == "test_before" {
+            let bad = result.as_ref().is_ok_and(|o| !o.ok);
+            let shell = Shell {
+                command: MARKED.to_owned(),
+                exit: Some(i64::from(bad)),
+                hidden: None,
+            };
+            numbers.shells = Some(vec![shell]);
+        }
+        (result, numbers)
+    }
+
     fn run(&self, job: &Job) -> Result<Outcome> {
         self.calls.lock().unwrap().push(job.step.to_owned());
+        let mut bad = false;
         if job.step == "test_before" {
-            self.tasks.lock().unwrap().push(job.task.to_owned());
+            let mut tasks = self.tasks.lock().unwrap();
+            tasks.push(job.task.to_owned());
+            let count = u32::try_from(tasks.len()).unwrap();
+            bad = count <= self.bad;
             assert!(job.reads.is_empty(), "{:?}", job.reads);
             assert!(job.writes.is_empty(), "{:?}", job.writes);
         }
@@ -75,7 +105,6 @@ impl Worker for Script {
             let path = job.dir.join("papers").join(paper);
             fs::write(path.join("file.md"), job.step)?;
         }
-        let bad = self.bad && job.step == "test_before";
         let summary = if bad {
             format!("{PREFIX} 1 bad test: {CAUSE}")
         } else if job.step == "inspect" {
@@ -98,6 +127,11 @@ fn start(graph: &Graph) -> (Run, common::TempDir) {
     (run, dir)
 }
 
+/// The calls of a run with a bad result at each try of `test_before`.
+fn two_bad() -> Vec<&'static str> {
+    vec!["test_before"; 2]
+}
+
 #[test]
 fn the_default_sheet_runs_the_test_step_after_the_copy_and_before_the_plan() {
     let (graph, _) = sheet();
@@ -111,14 +145,15 @@ fn the_default_sheet_runs_the_test_step_after_the_copy_and_before_the_plan() {
 }
 
 #[test]
-fn a_bad_test_step_has_no_way_back_so_the_run_stops_for_the_person() {
+fn a_bad_test_step_goes_back_only_to_itself() {
     let (graph, _) = sheet();
     let step = graph.step("test_before").unwrap();
-    assert_eq!(step.on_bad, None);
+    assert_eq!(step.on_bad.as_deref(), Some("test_before"));
     for (name, other) in &graph.steps {
         let to = other.next.as_deref() == Some("test_before");
         let back = other.on_bad.as_deref() == Some("test_before");
-        assert!(!back, "{name} sends a bad result to test_before");
+        let own = name == "test_before";
+        assert!(!back || own, "{name} sends a bad result to test_before");
         assert!(!to || name == "copy", "{name} goes to test_before");
     }
 }
@@ -136,23 +171,56 @@ fn the_test_step_uses_a_role_with_the_sandbox_on() {
 }
 
 #[test]
-fn a_bad_test_before_stops_the_run_before_the_plan_with_the_cause_in_the_note() {
+fn two_bad_tries_stop_the_run_before_the_plan_with_the_cause_in_the_note() {
     let (graph, roles) = sheet();
-    let worker = Script::new(true);
+    let worker = Script::new(TRIES);
     let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
-    assert_eq!(worker.calls(), ["test_before"]);
-    assert!(run.state.note.contains(CAUSE), "{}", run.state.note);
-    assert!(run.state.note.contains(PREFIX), "{}", run.state.note);
+    assert_eq!(worker.calls(), two_bad());
+    let note = &run.state.note;
+    assert!(note.contains("maximum of 2 tries"), "{note}");
+    assert!(note.contains(CAUSE), "{note}");
+    assert!(note.contains(PREFIX), "{note}");
+}
+
+/// Exit code 1 at each of the two tries is a bad test result, not a
+/// fault of the command. So the note names no `resume`.
+#[test]
+fn exit_code_1_two_times_shows_the_baseline_and_no_resume() {
+    let (graph, roles) = sheet();
+    let worker = Script::new(TRIES);
+    let (mut run, _dir) = start(&graph);
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
+    assert_eq!(worker.calls(), two_bad());
+    let note = &run.state.note;
+    let shown: String = note.chars().take(NOTE_CHARS).collect();
+    assert!(shown.contains(PREFIX), "{note}");
+    assert!(!note.contains("codeumbrella resume"), "{note}");
 }
 
 #[test]
-fn the_test_step_has_the_role_checker_and_no_max_tries() {
+fn a_good_second_try_goes_on_to_the_plan() {
+    let (graph, roles) = sheet();
+    let worker = Script::new(1);
+    let (mut run, _dir) = start(&graph);
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
+    assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
+    let calls = worker.calls();
+    let want = ["test_before", "test_before", "plan", "attack_plan"];
+    assert_eq!(calls, want);
+    let tasks = worker.tasks.lock().unwrap().clone();
+    assert_eq!(tasks, [TASK, TASK]);
+}
+
+#[test]
+fn the_test_step_has_the_role_checker_and_two_tries() {
     let (graph, _) = sheet();
     let step = graph.step("test_before").unwrap();
     assert_eq!(step.role.as_deref(), Some("checker"));
-    assert_eq!(step.max_tries, None);
+    assert_eq!(step.max_tries, Some(TRIES));
 }
 
 #[test]
@@ -165,7 +233,7 @@ fn the_inspector_never_starts_a_bad_test_before_again() {
 #[test]
 fn a_bad_test_before_gives_one_record_line_with_the_wall_no_start() {
     let (graph, roles) = sheet();
-    let worker = Script::new(true);
+    let worker = Script::new(TRIES);
     let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
@@ -176,7 +244,7 @@ fn a_bad_test_before_gives_one_record_line_with_the_wall_no_start() {
     let line: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
     assert_eq!(line["wall"], "no_start", "{line}");
     let calls = worker.calls.lock().unwrap().clone();
-    assert_eq!(calls, ["test_before", "inspect"]);
+    assert_eq!(calls, ["test_before", "test_before", "inspect"]);
 }
 
 #[test]
@@ -184,7 +252,7 @@ fn the_same_summary_gives_the_same_stop_in_each_run() {
     let (graph, roles) = sheet();
     let mut seen = Vec::new();
     for _ in 0..2 {
-        let worker = Script::new(true);
+        let worker = Script::new(TRIES);
         let (mut run, _dir) = start(&graph);
         run.go(&graph, &roles, &worker).unwrap();
         let note = run.state.note.clone();
@@ -198,7 +266,7 @@ fn the_same_summary_gives_the_same_stop_in_each_run() {
 #[test]
 fn a_good_test_before_goes_on_to_the_plan_and_gets_the_task_with_the_test_command() {
     let (graph, roles) = sheet();
-    let worker = Script::new(false);
+    let worker = Script::new(0);
     let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.status, Status::Waiting, "{}", run.state.note);
@@ -211,7 +279,7 @@ fn a_good_test_before_goes_on_to_the_plan_and_gets_the_task_with_the_test_comman
 #[test]
 fn a_bad_test_before_uses_no_try_of_the_plan() {
     let (graph, roles) = sheet();
-    let worker = Script::new(true);
+    let worker = Script::new(TRIES);
     let (mut run, _dir) = start(&graph);
     run.go(&graph, &roles, &worker).unwrap();
     let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
