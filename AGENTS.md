@@ -50,7 +50,7 @@ codeumbrella --tool codex run "<task>"         # start a run with Codex workers.
 codeumbrella status [run-id]                   # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. With no run id and two or more questions, it shows the oldest question
 codeumbrella status --wait <run-id>            # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
-codeumbrella stop <run-id>                     # end an active run: its command and its workers. Only after the person says stop
+codeumbrella stop <run-id>                     # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
 codeumbrella resume <run-id> [--by person|chat]  # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
 codeumbrella requeue <run-id>                  # put the `task.txt` of a stopped queue run back into the queue, with its first file name
 ```

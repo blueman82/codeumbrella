@@ -971,3 +971,16 @@ Set by: the person, 10 December 2026
 - A hand test of a Codex worker with `muninn` goes to the person.
 
 Rule: graph.example.yaml, the step recall
+
+## D107. `stop` also ends a run that waits at a question
+
+Set by: the person, 16 December 2026
+
+- The cause: a run waited at `look_at_tests` for 3 weeks. A different run did its task. Nobody would answer the question.
+- `stop` gave an error on a Waiting run, and `clean` and `requeue` work only on a Done or Stopped run. So the run stayed Waiting with no end.
+- A Waiting run has no command and no worker. So `stop` gets `lock`, writes Stopped and ends nothing.
+- The note is `A person stopped the run at the question <step>.` The event is `stopped` with `why` `person_stop`, as for each stop of a person.
+- A stop is not an answer. The run goes on only with `resume`, after a yes of the person.
+- `stop` also checks its run id with `run_folder`, as the other commands do. The person decided this.
+
+Rule: docs/rules/safety.md, the line `stop works only on a run with status Running or Waiting`
