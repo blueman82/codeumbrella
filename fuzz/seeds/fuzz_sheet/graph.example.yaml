@@ -719,8 +719,6 @@ steps:
   work_was_done:
     type: command
     run:
-      # The base is the commit in `first-yes.txt`. With no new commit and no
-      # bundle, a changed file against the base is the work of the task.
       - - sh
         - -c
         - |
