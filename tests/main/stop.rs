@@ -318,19 +318,6 @@ fn refuses_status(status: &str) {
 }
 
 #[test]
-fn stop_on_a_run_with_status_waiting_gives_an_error() {
-    let dir = setup();
-    let id = waiting(&dir);
-    let folder = run_dir(&dir, &id);
-    let (state, files) = (bytes(&dir, &id), listing(&folder));
-    let stop = cu(&dir, &["stop", &id]);
-    assert!(!stop.status.success(), "{}", out(&stop));
-    says(&stop, "Waiting");
-    assert_eq!(bytes(&dir, &id), state);
-    assert_eq!(listing(&folder), files);
-}
-
-#[test]
 fn stop_on_a_run_with_status_done_gives_an_error() {
     refuses_status("Done");
 }

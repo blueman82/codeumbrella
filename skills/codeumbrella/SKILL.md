@@ -17,7 +17,7 @@ You are the window between the person and that command. You do not do the task. 
 4. If you are Codex, put `--tool codex` immediately after the word `codeumbrella` in the command `run` only. If you are Claude, add nothing.
 5. The command starts workers and uses the network. If your sandbox stops the command, get the permission of the person to run it with no sandbox.
 
-6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox.
+6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person.
 
 ## Before the first command
 

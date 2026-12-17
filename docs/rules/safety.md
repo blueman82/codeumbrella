@@ -44,7 +44,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 ## Locks, stop and repair
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number that the computer gives to that command. After a kill, the next command for the run repairs it.
-- `stop` works only on a run with status Running. It ends the workers and the command, removes `lock`, and writes Stopped. `resume` then tries the same step.
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is not an answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if `lock` holds a dead number or a live command that is not `codeumbrella`.
 - For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
@@ -206,8 +206,8 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The paper test always wins, also when master changed or removed it. (D36)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
-- The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D107)
-- `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D107)
+- The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
+- `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
 - The check cannot see why the run came back. A bad repair that goes to the plan gets the same path.
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
@@ -217,7 +217,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - `same_master` gives a good result only if the pushed branch has the newest master. Only `same_master` goes to `merge`. (D44)
 - Each answer at `approval` gives `take_master` and `fix_merge` 3 new tries each. (D45, D102)
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
-- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D107 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
+- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. (D80)
