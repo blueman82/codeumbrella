@@ -124,9 +124,10 @@ impl Graph {
     /// Gives an error for a step that does not exist, a worker step with no
     /// rules page, a command step with no commands, a way back with no maximum,
     /// a maximum of 0, a name that is a path, a fan part that is not a plain
-    /// worker step, a bad `model` or `effort`, `tool`, `model`, `effort` or
-    /// `exit_codes: true` on a step that is not a worker step, a bad `skip_if` line, an empty
-    /// word in the `ste` line, or `next` lines with no end. It also gives an
+    /// worker step, or a bad `model` or `effort`. It gives an error for `tool`,
+    /// `model`, `effort` or `exit_codes: true` on a step that is not a worker
+    /// step. It also gives an error for a bad `skip_if` line, an empty word in
+    /// the `ste` line, or `next` lines with no end. It also gives an
     /// error for a `reset_tries` line on a step that is not a person step, or
     /// with a name of a step that does not exist or has no `max_tries`.
     /// An `inspector` line gives an error for a role that is a path. It

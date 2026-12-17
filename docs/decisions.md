@@ -98,7 +98,7 @@ Set by: a test, 15 November 2026
 
 - A deny rule such as `Edit(.codeumbrella/**)` is what makes the sandbox lock a path. The tests of 15 November 2026 showed this. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing in those tests.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "A deny rule such as `Edit(.codeumbrella/**)` is what"
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox"
 
 ## D13. Merge in init --update
 
@@ -123,7 +123,7 @@ Set by: the person, 30 November 2026
 - The inspector does three things. It finds the cause of a stopped run. It checks each new lesson before the factory keeps it. Each question note names its task. The person decided this on 30 November 2026.
 - The cause: on 29 November 2026 new tools did not start on the Mac, and runs of this project stopped. No one looked for the cause until the person came back.
 
-Rule: docs/rules/safety.md, part The inspector: "The inspector does three things. It finds the"
+Rule: docs/rules/safety.md, part The inspector: "The inspector finds the cause of a stopped run"
 
 ## D16. Start again by the supervisor
 

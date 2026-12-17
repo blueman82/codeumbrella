@@ -682,12 +682,12 @@ impl Run {
         if let Some(max) = step.max_tries {
             let tries = self.state.tries.entry(name.to_owned()).or_default();
             if *tries >= max {
-                let mut note = format!("Step {name} reached its maximum of {max} tries.");
-                if let Some(last) = self.state.results.get(name) {
-                    let last: String = last.summary.chars().take(300).collect();
-                    let _ = write!(note, " Its last result: {last}");
-                }
-                return Ok(Did::Stop(note));
+                let note = format!("Step {name} reached its maximum of {max} tries.");
+                let last = self.state.results.get(name).map(|r| {
+                    let last: String = r.summary.chars().take(300).collect();
+                    format!(" Its last result: {last}")
+                });
+                return Ok(Did::Stop(note + &last.unwrap_or_default()));
             }
             *tries += 1;
         }
@@ -923,7 +923,10 @@ fn has_sign(text: &str) -> bool {
     let shell = |p: &[&str]| is_shell(p[0]) && p[1].starts_with('-') && p[1].contains('c');
     // An `&` with no `>` right before it or right after it. `&` has one byte.
     let mut amps = text.match_indices('&');
-    let amp = amps.any(|(i, _)| !text[..i].ends_with('>') && !text[i + 1..].starts_with('>'));
+    let near = |r: Option<&str>, f: fn(&str, char) -> bool| r.is_some_and(|t| f(t, '>'));
+    let amp = amps.any(|(i, _)| {
+        !near(text.get(..i), str::ends_with) && !near(text.get(i + 1..), str::starts_with)
+    });
     SIGNS.iter().any(|s| text.contains(s))
         || text.to_lowercase().contains("pipestatus")
         || words.iter().any(|w| ["eval", "!"].contains(w))
