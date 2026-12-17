@@ -1,4 +1,5 @@
-//! The limit of lines of code of the supervisor. No worker, no network.
+//! The limits of lines of code of the supervisor and of each tool part.
+//! No worker, no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -6,6 +7,9 @@ use std::fs;
 use std::path::PathBuf;
 
 const SUPERVISOR: [&str; 5] = ["graph", "engine", "main", "log", "lib"];
+
+/// The tool parts.
+const TOOLS: [&str; 2] = ["claude", "codex"];
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -24,8 +28,11 @@ fn code_lines(path: &str) -> usize {
         .count()
 }
 
-/// The limit of lines of code of the supervisor.
-const LIMIT: usize = 2000;
+/// The limit of lines of code of the supervisor. The person set it.
+const LIMIT: usize = 2100;
+
+/// The limit of lines of code of each tool part. The person set it.
+const TOOL_LIMIT: usize = 280;
 
 #[test]
 fn the_supervisor_is_in_the_limit() {
@@ -39,7 +46,19 @@ fn the_supervisor_is_in_the_limit() {
         let name = entry.expect("src").file_name();
         let name = name.to_string_lossy();
         let stem = name.trim_end_matches(".rs");
-        let tool = stem == "claude" || stem == "codex";
+        let tool = TOOLS.contains(&stem);
         assert!(tool || SUPERVISOR.contains(&stem), "{name} is not counted");
+    }
+}
+
+#[test]
+fn each_tool_part_is_in_the_limit() {
+    for name in TOOLS {
+        let lines = code_lines(&format!("src/{name}.rs"));
+        let limit = TOOL_LIMIT;
+        assert!(
+            lines <= limit,
+            "{name}: {lines} lines, the limit is {limit}"
+        );
     }
 }
