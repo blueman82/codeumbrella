@@ -106,7 +106,7 @@ fn check_use_has_the_role_user_reads_only_spec_and_writes_no_paper() {
 }
 
 #[test]
-fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
+fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
     let graph = default_sheet();
     let mut names: Vec<&str> = graph.steps.keys().map(String::as_str).collect();
     names.sort_unstable();
@@ -142,6 +142,7 @@ fn the_sheet_has_one_new_step_and_no_other_step_goes_or_comes() {
         "write_pr",
         "size_check",
         "ste_check",
+        "supervisor_check",
         "check",
         "work_was_done",
         "check_tests",

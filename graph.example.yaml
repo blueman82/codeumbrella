@@ -1112,6 +1112,29 @@ steps:
     next: check
     on_bad: repair
 
+  # To enable this check, set next of ste_check to supervisor_check before a run.
+  # The person writes the command in the project folder. Its first argument is
+  # the run id. Its second argument is the work copy path from the project folder.
+  # The checkers get its output. The repair worker gets its error text.
+  supervisor_check:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          check=.codeumbrella/supervisor-check
+          if [ ! -f "$check" ] || [ -L "$check" ] || [ ! -x "$check" ] ||
+             [ -z "$(find "$check" -prune -links 1)" ]; then
+            printf '%s\n' 'Use an executable plain file for .codeumbrella/supervisor-check.' >&2
+            exit 1
+          fi
+          exec "$check" "$@"
+        - sh
+        - "{run}"
+        - ".codeumbrella/runs/{run}/work"
+    on_bad: repair
+    next: check
+
   # Five checkers look at the work at the same time. This step is a fan.
   # The result is good only if all the steps in the `fan` line are good.
   # A bad result goes to the repair step, with the report of each checker.

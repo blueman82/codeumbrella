@@ -16,7 +16,7 @@ use std::process::Command;
 use std::sync::Mutex;
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 23] = [
+const ON_BAD: [(&str, &str); 24] = [
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
     ("attack_plan_3", "correct_plan_3"),
@@ -27,6 +27,7 @@ const ON_BAD: [(&str, &str); 23] = [
     ("check_no", "build"),
     ("size_check", "repair"),
     ("ste_check", "repair"),
+    ("supervisor_check", "repair"),
     ("check", "repair"),
     ("work_was_done", "do_work"),
     ("take_master", "fix_merge"),
@@ -76,7 +77,7 @@ fn default_sheet() -> Graph {
 // ---------------------------------------------------------------------
 
 #[test]
-fn only_the_step_repair_gets_a_new_line_in_the_sheet() {
+fn the_sheet_has_the_expected_repair_paths_and_try_limits() {
     let graph = default_sheet();
     for (name, step) in &graph.steps {
         let to = ON_BAD.iter().find(|(s, _)| *s == name.as_str());
