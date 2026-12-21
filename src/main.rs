@@ -822,7 +822,7 @@ fn signal(name: &str, pids: &[u32]) -> Result<()> {
 fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool> {
     loop {
         let (state, start) = process(pid, "lstart", true)?;
-        let same = start == stamp;
+        let same = !start.is_empty() && start.split_whitespace().eq(stamp.split_whitespace());
         if !same || pause && state.starts_with('T') {
             return Ok(same);
         }
@@ -853,15 +853,16 @@ fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
 
 /// Pauses each parent before finding its children, so it cannot fork past the scan.
 fn end_command(dir: &Path, pid: u32) -> Result<()> {
-    let (mut pending, mut targets) = (vec![(pid, String::new())], Vec::new());
+    let (mut pending, mut recorded) = (vec![(pid, String::new())], BTreeMap::new());
     let end = Instant::now() + Duration::from_secs(10);
     let temp = dir.join(format!("stopping-{}", std::process::id()));
-    let record = |id, stamp: &str| {
-        fs::write(&temp, stamp)?;
-        fs::rename(&temp, dir.join(format!("stop.{id}")))
-    };
     let mut paused = Vec::new();
     let sent = (|| {
+        let mut record = |id, stamp: &str| {
+            recorded.insert(id, stamp.to_owned());
+            fs::write(&temp, stamp)?;
+            fs::rename(&temp, dir.join(format!("stop.{id}")))
+        };
         while let Some((id, expected)) = pending.pop() {
             let (_, stamp) = process(id, "lstart", true)?;
             let same = stamp.split_whitespace().eq(expected.split_whitespace());
@@ -875,23 +876,23 @@ fn end_command(dir: &Path, pid: u32) -> Result<()> {
             if wait_process(id, &stamp, end, true)? {
                 let found = descendants(id)?;
                 // A later scan can fail after these children lose their parents.
-                let store = |(pid, stamp): &(u32, String)| record(*pid, stamp);
+                let store = |(id, stamp): &(u32, String)| record(*id, stamp);
                 found.iter().try_for_each(store)?;
                 pending.extend(found);
             }
-            targets.push((id, stamp));
         }
-        let live = |(id, stamp): &(u32, String)| {
+        let live = |id: &u32| {
             let (_, now) = process(*id, "lstart", true)?;
-            Ok((now == *stamp).then_some(*id))
+            let same = now.split_whitespace().eq(recorded[id].split_whitespace());
+            Ok(same.then_some(*id))
         };
-        let pids = targets.iter().map(live).collect::<Result<Vec<_>>>()?;
+        let pids = paused.iter().map(live).collect::<Result<Vec<_>>>()?;
         paused = pids.into_iter().flatten().collect();
         signal("-TERM", &paused)
     })();
     // Release the paused processes even if collection or TERM failed.
     sent.and(signal("-CONT", &paused))?;
-    for (id, stamp) in targets {
+    for (id, stamp) in recorded {
         wait_process(id, &stamp, end, false)?;
         remove(&dir.join(format!("stop.{id}")))?;
     }
@@ -904,8 +905,7 @@ fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
     let files = fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))?;
     let mut found = Vec::new();
     for entry in files.flatten() {
-        let file = entry.file_name();
-        let name = file.to_string_lossy();
+        let name = entry.file_name().into_string().unwrap_or_default();
         let (kind, n) = name.split_once('.').unwrap_or_default();
         let Some(pid) = number(n).filter(|_| matches!(kind, "worker" | "stop")) else {
             continue;
