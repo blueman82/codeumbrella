@@ -616,6 +616,56 @@ exec /bin/ps "$@""#,
 }
 
 #[test]
+fn stop_ends_a_recorded_child_after_its_parent_exits() {
+    if skip() {
+        return;
+    }
+    let dir = check_project(
+        r"sleep 30 &
+echo $! > bin/child.pid
+echo $$ > bin/worker.pid
+while test ! -f bin/leave; do sleep .02; done",
+    );
+    tool(
+        &dir,
+        "ps",
+        r#"case " $* " in
+    *" -A "*)
+        if test ! -f bin/first-list; then
+            /bin/ps "$@" > bin/first-list || exit $?
+            : > bin/leave
+            parent=$(cat bin/worker.pid)
+            for i in $(seq 200); do
+                state=$(/bin/ps -o stat= -p "$parent")
+                case $state in Z*|"") cat bin/first-list; exit ;; esac
+                sleep .01
+            done
+            exit 1
+        fi ;;
+esac
+exec /bin/ps "$@""#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, parent) = active_with_pid(&dir, &mut cleanup);
+    let child: u32 = fs::read_to_string(dir.join("bin/child.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    cleanup.pids.push(child);
+    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let list = fs::read_to_string(dir.join("bin/first-list")).unwrap();
+    let pids: Vec<_> = list
+        .lines()
+        .filter_map(|row| row.split_whitespace().next()?.parse::<u32>().ok())
+        .collect();
+    assert!(pids.contains(&parent) && pids.contains(&child));
+    assert!(stop.status.success(), "{}", out(&stop));
+    assert!(dies(child), "the reparented check command is alive");
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
+#[test]
 fn a_timed_out_stop_keeps_the_lock_until_its_child_ends() {
     if skip() {
         return;

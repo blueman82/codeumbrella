@@ -609,10 +609,8 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
     let path = dir.join(log::EVENTS);
     if let Err(e) = log::add_event(&path, "requeued", json!({"queue_file": name})) {
         remove(&entry)?;
-        bail!(
-            "cannot write the event requeued of the run {id} into {}: {e:#}",
-            path.display()
-        );
+        let shown = path.display();
+        bail!("cannot write the event requeued of the run {id} into {shown}: {e:#}");
     }
     out.line(&format!("Requeued: {name}"))
 }
@@ -834,51 +832,66 @@ fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool
     }
 }
 
+/// Saves the identities of all descendants visible in this snapshot.
+fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
+    let tree = ps("pid=,ppid=,lstart=", None, true)?;
+    let mut children = BTreeMap::<u32, Vec<_>>::new();
+    for line in tree.lines() {
+        let mut fields = line.split_whitespace();
+        let pid = fields.next().and_then(number);
+        let parent = fields.next().and_then(number);
+        if let (Some(pid), Some(parent)) = (pid, parent) {
+            let stamp = fields.collect::<Vec<_>>().join(" ");
+            children.entry(parent).or_default().push((pid, stamp));
+        }
+    }
+    let mut found = vec![(root, String::new())];
+    for i in 0.. {
+        let Some((parent, _)) = found.get(i) else {
+            break;
+        };
+        found.extend(children.remove(parent).unwrap_or_default());
+    }
+    Ok(found.into_iter().skip(1).collect())
+}
+
 /// Pauses each parent before finding its children, so it cannot fork past the scan.
 fn end_command(dir: &Path, pid: u32) -> Result<()> {
-    let mut pending = vec![(pid, None)];
+    let mut pending = vec![(pid, String::new())];
     let mut targets = Vec::new();
     let end = Instant::now() + Duration::from_secs(10);
     let temp = dir.join(format!("stopping-{}", std::process::id()));
     let mut paused = Vec::new();
     let sent = (|| {
         while let Some((id, expected)) = pending.pop() {
-            let (_, identity) = process(id, "ppid=,lstart", true)?;
-            let (parent, stamp) = identity.split_once(char::is_whitespace).unwrap_or_default();
-            let stamp = stamp.trim();
-            if stamp.is_empty() || expected.is_some_and(|p| number(parent) != Some(p)) {
+            let (_, stamp) = process(id, "lstart", true)?;
+            let same = stamp.split_whitespace().eq(expected.split_whitespace());
+            if stamp.is_empty() || !expected.is_empty() && !same || paused.contains(&id) {
                 continue;
             }
             // Keep the identity before pausing, so a failed stop can be retried.
-            let receipt = dir.join(format!("stop.{id}"));
-            fs::write(&temp, stamp)?;
-            fs::rename(&temp, &receipt)?;
+            fs::write(&temp, &stamp)?;
+            fs::rename(&temp, dir.join(format!("stop.{id}")))?;
             signal("-STOP", &[id])?;
             paused.push(id);
-            if wait_process(id, stamp, end, true)? {
-                let tree = ps("pid=,ppid=", None, true)?;
-                let child = |line: &str| {
-                    let (pid, parent) = line.trim().split_once(char::is_whitespace)?;
-                    (number(parent) == Some(id)).then_some((number(pid)?, Some(id)))
-                };
-                pending.extend(tree.lines().filter_map(child));
+            if wait_process(id, &stamp, end, true)? {
+                pending.extend(descendants(id)?);
             }
-            targets.push((id, stamp.to_owned(), receipt));
+            targets.push((id, stamp));
         }
-        let mut pids = Vec::new();
-        for (id, stamp, _) in &targets {
-            if process(*id, "lstart", true)?.1 == *stamp {
-                pids.push(*id);
-            }
-        }
-        paused = pids;
+        let live = |(id, stamp): &(u32, String)| {
+            let (_, now) = process(*id, "lstart", true)?;
+            Ok((now == *stamp).then_some(*id))
+        };
+        let pids = targets.iter().map(live).collect::<Result<Vec<_>>>()?;
+        paused = pids.into_iter().flatten().collect();
         signal("-TERM", &paused)
     })();
     // Release the paused processes even if collection or TERM failed.
     sent.and(signal("-CONT", &paused))?;
-    for (id, stamp, receipt) in targets {
+    for (id, stamp) in targets {
         wait_process(id, &stamp, end, false)?;
-        remove(&receipt)?;
+        remove(&dir.join(format!("stop.{id}")))?;
     }
     Ok(())
 }
@@ -956,8 +969,8 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     }
     remove_alive(dir);
     remove(&lock)?;
-    out.line("Repaired: the command of this run was dead.")?;
-    Ok(true)
+    out.line("Repaired: the command of this run was dead.")
+        .map(|()| true)
 }
 
 /// Tells if a file changed in the last `STALE` seconds. A time in the future counts.

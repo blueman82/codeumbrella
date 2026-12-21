@@ -111,12 +111,9 @@ pub const EVENTS: &str = "events.jsonl";
 pub fn event(dir: &Path, event: &str, fields: Value) {
     let path = dir.join(EVENTS);
     if let Err(e) = add_event(&path, event, fields) {
-        let path = path.display();
-        print_line(
-            &mut io::stderr(),
-            &format!("cannot write the event {event} into {path}: {e:#}"),
-        )
-        .ok();
+        let shown = path.display();
+        let note = format!("cannot write the event {event} into {shown}: {e:#}");
+        print_line(&mut io::stderr(), &note).ok();
     }
 }
 
