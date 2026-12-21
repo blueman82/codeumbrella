@@ -138,6 +138,57 @@ fn setup(codex: &str) -> common::TempDir {
     dir
 }
 
+#[test]
+fn each_repair_worker_gets_the_full_error_from_the_supervisor_check() {
+    let graph = r"start: copy
+steps:
+  copy:
+    type: command
+    run: [[git, clone, --quiet, --no-hardlinks, ., '.codeumbrella/runs/{run}/work']]
+    next: supervisor_check
+  supervisor_check:
+    type: command
+    run: [[bin/supervisor-check]]
+    on_bad_exit: 1
+    on_bad: repair
+    next: ask
+  repair:
+    role: builder
+    max_tries: 3
+    next: ask
+  ask:
+    type: person
+";
+    let error = "build error\n".repeat(200_000);
+    for provider in ["claude", "codex"] {
+        let dir = project();
+        fs::write(dir.join(".codeumbrella/graph.yaml"), graph).unwrap();
+        fs::write(dir.join("bin/check.log"), &error).unwrap();
+        tool(&dir, "supervisor-check", "cat bin/check.log >&2\nexit 1");
+        let reply = if provider == "claude" { CLAUDE } else { CODEX };
+        let script = format!("cat > \"$PWD/bin/repair-prompt\"\n{reply}");
+        tool(&dir, provider, &script);
+        let run = cu(
+            &dir,
+            &[
+                "--min-free-gb",
+                "0",
+                "--tool",
+                provider,
+                "run",
+                "repair a build",
+            ],
+        );
+        assert!(run.status.success(), "{}", out(&run));
+        says(&run, "Status:   Waiting");
+        let prompt = fs::read_to_string(dir.join("bin/repair-prompt")).unwrap();
+        assert!(
+            prompt.contains(error.trim_end()),
+            "{provider} lost part of the error"
+        );
+    }
+}
+
 /// How many times a simulated tool started.
 fn count(dir: &Path, name: &str) -> usize {
     let prefix = format!("{name}.");

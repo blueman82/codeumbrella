@@ -105,7 +105,7 @@ fn claude(tools: &Path) -> String {
     let t = tools.display();
     format!(
         r#"pwd -P > "{t}/cwd.txt"
-for a in "$@"; do echo "$a"; done > "{t}/args.txt"
+cat > "{t}/prompt.txt"
 p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "{t}/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "{t}/settings.json"; p="$a"; done
 touch evil.txt
 echo '{{"type":"result","is_error":false,"result":"","structured_output":{{"ok":true,"summary":"done"}}}}'"#
@@ -162,11 +162,11 @@ fn a_claude_worker_gets_full_paths_for_the_papers_and_the_project() {
     tool(&tools, "claude", &claude(&tools));
     let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
-    let args = fs::read_to_string(tools.join("args.txt")).unwrap();
+    let prompt = fs::read_to_string(tools.join("prompt.txt")).unwrap();
     let papers = format!("{}/.codeumbrella/runs/{id}/papers", dir.display());
     assert!(
-        args.contains(&format!("Each paper is a folder in {papers}.")),
-        "{args}"
+        prompt.contains(&format!("Each paper is a folder in {papers}.")),
+        "{prompt}"
     );
     // In the settings, `{project}` is the project folder, not the work folder.
     let settings = fs::read_to_string(tools.join("settings.json")).unwrap();

@@ -4,7 +4,9 @@ use crate::claude::{INIT, SCHEMA, files, prompt, wait};
 use crate::engine::{Job, Numbers, Outcome, Worker};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use std::process::{Command, Stdio};
+use std::io::{Seek, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::process::Command;
 use std::{env, fs, fs::File, path::Path, time::Duration};
 
 /// Starts Codex workers.
@@ -76,14 +78,17 @@ impl Codex {
             .arg(&schema)
             .arg("--output-last-message")
             .arg(&out)
-            .arg(format!("{rules}\n\n{}", prompt(job)))
+            .arg("-")
             // The worker does not get the GitHub token of the person.
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
             .current_dir(job.dir.join("work"))
-            .stdin(Stdio::null())
             .stdout(File::create(&trace)?)
             .stderr(File::create(err)?)
+            .stdin(prompt_input(
+                &trace,
+                &format!("{rules}\n\n{}", prompt(job)),
+            )?)
             .spawn()
             .context("cannot start the codex command")?;
         let (status, seconds) = wait(child, self.time_limit, job.dir)?;
@@ -98,6 +103,25 @@ impl Codex {
         })?;
         serde_json::from_str(&text).context("codex gave no result in the correct format")
     }
+}
+
+/// Opens the worker's standard input without using a command argument.
+pub(crate) fn prompt_input(trace: &Path, text: &str) -> Result<File> {
+    let path = trace.with_extension("prompt.tmp");
+    let mut input = File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .context("cannot open the worker prompt")?;
+    // Unlink the file before writing so a stop leaves no prompt file.
+    fs::remove_file(&path).context("cannot unlink the worker prompt")?;
+    input
+        .write_all(text.as_bytes())
+        .context("cannot write the worker prompt")?;
+    input.rewind().context("cannot rewind the worker prompt")?;
+    Ok(input)
 }
 
 /// Reads the `trace` file and counts its tokens.

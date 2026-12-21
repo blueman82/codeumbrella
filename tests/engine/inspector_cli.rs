@@ -98,7 +98,7 @@ fn record(run: &Path) -> Vec<Value> {
 /// The simulated `claude`. `BIN` is its folder. It counts the calls of the
 /// inspector and the calls of each other step. The call with the number
 /// `c` prints the file `<name>.<c>`, or the file `<name>.last`.
-const CLAUDE: &str = r#"case "$*" in
+const CLAUDE: &str = r#"case "$(cat)" in
 *'the step "inspect"'*) n=inspect ;;
 *) n=step ;;
 esac

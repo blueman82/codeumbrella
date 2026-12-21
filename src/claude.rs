@@ -3,7 +3,7 @@
 use crate::engine::{Job, Numbers, Outcome, Worker};
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 use std::{env, fmt::Write as _, fs, fs::File, path::Path, path::PathBuf, thread};
 
@@ -85,7 +85,7 @@ impl Claude {
         check_hosts(&settings, &path)?;
         let (out, err) = files(job);
         let child = Command::new("claude")
-            .args(["-p", &prompt(job), "--append-system-prompt", &rules])
+            .args(["-p", "--append-system-prompt", &rules])
             .args(["--output-format", "stream-json", "--verbose"])
             .args(["--json-schema", SCHEMA])
             .args(job.model.iter().flat_map(|m| ["--model", m]))
@@ -99,9 +99,9 @@ impl Claude {
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
             .current_dir(job.dir.join("work"))
-            .stdin(Stdio::null())
             .stdout(File::create(&out)?)
             .stderr(File::create(&err)?)
+            .stdin(crate::codex::prompt_input(&out, &prompt(job))?)
             .spawn()
             .context("cannot start the claude command")?;
         let (status, seconds) = wait(child, self.time_limit, job.dir)?;
