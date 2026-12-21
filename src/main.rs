@@ -792,14 +792,11 @@ fn stop_pending(dir: &Path) -> Result<bool> {
 
 /// The output of `ps` for one process or for the whole computer.
 fn ps(columns: &str, pid: Option<u32>, canonical: bool) -> Result<String> {
+    let selector = pid.map_or_else(|| "-A".to_owned(), |p| format!("-p{p}"));
     let mut command = Command::new("ps");
-    command.args(["-o", columns]);
+    command.args(["-o", columns, &selector]);
     let env = [("TZ", "UTC"), ("LC_ALL", "C")];
     command.envs(env.into_iter().filter(|_| canonical));
-    match pid {
-        Some(pid) => command.args(["-p", &pid.to_string()]),
-        None => command.arg("-A"),
-    };
     let refused = "cannot inspect processes with ps. Run the command with no sandbox.";
     let out = command.output().context(refused)?;
     let absent = pid.is_some() && out.status.code() == Some(1) && out.stderr.is_empty();
@@ -807,62 +804,78 @@ fn ps(columns: &str, pid: Option<u32>, canonical: bool) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Reads one field for a live process. A missing process or zombie gives no value.
-fn process_field(pid: u32, field: &str, canonical: bool) -> Result<String> {
+/// Reads the state and a field of a live process. A zombie yields no field.
+fn process(pid: u32, field: &str, canonical: bool) -> Result<(String, String)> {
     let text = ps(&format!("stat=,{field}="), Some(pid), canonical)?;
-    let trimmed = text.trim();
-    let (state, value) = trimmed.split_once(char::is_whitespace).unwrap_or_default();
-    let value = if state.starts_with('Z') {
-        ""
-    } else {
-        value.trim()
-    };
-    Ok(value.to_owned())
+    let text = text.trim();
+    let (state, value) = text.split_once(char::is_whitespace).unwrap_or_default();
+    let gone = state.starts_with('Z');
+    let value = if gone { "" } else { value.trim() };
+    Ok((state.into(), value.into()))
 }
 
-/// Ends a command and the descendants in its process tree.
+fn signal(name: &str, pids: &[u32]) -> Result<()> {
+    let ids = pids.iter().map(u32::to_string);
+    Command::new("kill").arg(name).args(ids).output()?;
+    Ok(())
+}
+
+/// Waits for the same process to go away, or to pause if requested.
+fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool> {
+    loop {
+        let (state, start) = process(pid, "lstart", true)?;
+        let same = start == stamp;
+        if !same || pause && state.starts_with('T') {
+            return Ok(same);
+        }
+        let time_left = Instant::now() < end;
+        ensure!(time_left, "command tree {pid} did not end in 10 seconds");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Pauses each parent before finding its children, so it cannot fork past the scan.
 fn end_command(dir: &Path, pid: u32) -> Result<()> {
-    let tree = ps("pid=,ppid=,lstart=", None, true)?;
-    let mut children = BTreeMap::<u32, Vec<u32>>::new();
-    let mut starts = BTreeMap::new();
-    for line in tree.lines() {
-        let mut fields = line.split_whitespace();
-        if let (Some(child), Some(parent)) = (
-            fields.next().and_then(number),
-            fields.next().and_then(number),
-        ) {
-            children.entry(parent).or_default().push(child);
-            starts.insert(child, fields.collect::<Vec<_>>().join(" "));
-        }
-    }
-    let mut pids = vec![pid];
-    for i in 0.. {
-        let Some(parent) = pids.get(i) else { break };
-        pids.extend(children.remove(parent).unwrap_or_default());
-    }
-    let targets = pids
-        .into_iter()
-        .filter_map(|id| Some((id, starts.remove(&id)?)));
-    let targets: Vec<_> = targets.filter(|(_, start)| !start.is_empty()).collect();
-    // Keep the identities before the signal can orphan any child.
+    let mut pending = vec![(pid, None)];
+    let mut targets = Vec::new();
+    let end = Instant::now() + Duration::from_secs(10);
     let temp = dir.join(format!("stopping-{}", std::process::id()));
-    for (id, start) in &targets {
-        fs::write(&temp, start)?;
-        fs::rename(&temp, dir.join(format!("stop.{id}")))?;
-    }
-    let pids = targets.iter().map(|(id, _)| id.to_string());
-    Command::new("kill").args(pids).output()?;
-    let start = Instant::now();
-    for (id, stamp) in targets {
-        let matching = |value: &str| value.split_whitespace().eq(stamp.split_whitespace());
-        while matching(&process_field(id, "lstart", true)?) {
-            ensure!(
-                start.elapsed().as_secs() < 10,
-                "command tree {pid} did not end in 10 seconds"
-            );
-            std::thread::sleep(Duration::from_millis(50));
+    while let Some((id, expected)) = pending.pop() {
+        let (_, identity) = process(id, "ppid=,lstart", true)?;
+        let (parent, stamp) = identity.split_once(char::is_whitespace).unwrap_or_default();
+        let stamp = stamp.trim();
+        if stamp.is_empty() || expected.is_some_and(|p| number(parent) != Some(p)) {
+            continue;
         }
-        remove(&dir.join(format!("stop.{id}")))?;
+        // Keep the identity before pausing, so a failed stop can be retried.
+        let receipt = dir.join(format!("stop.{id}"));
+        fs::write(&temp, stamp)?;
+        fs::rename(&temp, &receipt)?;
+        signal("-STOP", &[id])?;
+        if wait_process(id, stamp, end, true)? {
+            let tree = ps("pid=,ppid=", None, true)?;
+            let child = |line: &str| {
+                let (pid, parent) = line.trim().split_once(char::is_whitespace)?;
+                (number(parent) == Some(id)).then_some((number(pid)?, Some(id)))
+            };
+            pending.extend(tree.lines().filter_map(child));
+        }
+        targets.push((id, stamp.to_owned(), receipt));
+    }
+    // TERM is pending on the paused processes until CONT lets it take effect.
+    let mut pids = Vec::new();
+    for (id, stamp, _) in &targets {
+        if process(*id, "lstart", true)?.1 == *stamp {
+            pids.push(*id);
+        }
+    }
+    if !pids.is_empty() {
+        signal("-TERM", &pids)?;
+        signal("-CONT", &pids)?;
+    }
+    for (id, stamp, receipt) in targets {
+        wait_process(id, &stamp, end, false)?;
+        remove(&receipt)?;
     }
     Ok(())
 }
@@ -880,7 +893,7 @@ fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
             continue;
         };
         let path = entry.path();
-        let start = process_field(pid, "lstart", kind == "stop")?;
+        let (_, start) = process(pid, "lstart", kind == "stop")?;
         let saved = String::from_utf8(bytes(&path)?.unwrap_or_default())?;
         let ours = !start.is_empty() && start.split_whitespace().eq(saved.split_whitespace());
         if ours && kind == "stop" && !stop {
@@ -954,21 +967,17 @@ fn fresh(path: &Path) -> bool {
 
 /// Tells if this number is a live `codeumbrella` command. An error means `ps` cannot tell.
 fn is_runner(pid: u32) -> Result<bool> {
-    let comm = process_field(pid, "comm", false)?;
+    let (_, comm) = process(pid, "comm", false)?;
     Ok(Path::new(&comm).file_name() == Some("codeumbrella".as_ref()))
 }
 
 /// Ends the command of an active run and its workers, removes the lock and writes Stopped.
 fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
-    let busy = || {
-        format!(
-            "another command works on the run {id}. Wait until it ends, then run codeumbrella stop {id} again."
-        )
-    };
+    let hint = format!("Wait until it ends, then run codeumbrella stop {id} again.");
+    let busy = || format!("another command works on the run {id}. {hint}");
     let guard = fs::File::open(dir).with_context(|| format!("cannot open run {id}"))?;
     guard.try_lock().with_context(busy)?;
-    let mut run = Run::open(dir.to_path_buf())?;
-    let status = run.state.status;
+    let status = Run::open(dir.to_path_buf())?.state.status;
     ensure!(
         !ended(status) || stop_pending(dir)?,
         "the run has the status {status:?}, not Running, so there is nothing to stop"
@@ -990,7 +999,7 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     }
     end_workers(dir, true)?;
     // The ended command or an answer can write the notebook, so read it again.
-    run = Run::open(dir.to_path_buf())?;
+    let mut run = Run::open(dir.to_path_buf())?;
     let now = run.state.status;
     ensure!(
         !waiting || now == Status::Waiting,

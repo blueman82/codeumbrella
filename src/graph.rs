@@ -146,10 +146,8 @@ impl Graph {
             let fine = good_words([&line.model, &line.effort]);
             ensure!(fine, "the inspector line: a bad model or effort line");
         }
-        ensure!(
-            !self.ste.iter().any(String::is_empty),
-            "the ste line has an empty word"
-        );
+        let ste_words = !self.ste.iter().any(String::is_empty);
+        ensure!(ste_words, "the ste line has an empty word");
         for (name, step) in &self.steps {
             for target in [&step.next, &step.on_bad].into_iter().flatten() {
                 self.step(target).with_context(|| format!("step {name}"))?;
@@ -176,10 +174,8 @@ impl Graph {
             }
             let own = [&step.model, &step.effort];
             let set = step.tool.is_some() || own.iter().any(|o| o.is_some());
-            ensure!(
-                good_words(own) && !(set && step.kind != Kind::Worker),
-                "step {name}: a bad tool, model or effort line"
-            );
+            let tool_ok = good_words(own) && (!set || step.kind == Kind::Worker);
+            ensure!(tool_ok, "step {name}: a bad tool, model or effort line");
             if (step.kind == Kind::Command) == step.run.is_empty() {
                 bail!("step {name}: a command step, and only a command step, has run lines");
             }
@@ -192,10 +188,8 @@ impl Graph {
                     && !step.skip_if.iter().any(Vec::is_empty),
                 "step {name}: only a person step has skip_if, and each command must have words"
             );
-            ensure!(
-                step.kind == Kind::Person || step.reset_tries.is_empty(),
-                "step {name}: only a person step has reset_tries"
-            );
+            let can_reset = step.kind == Kind::Person || step.reset_tries.is_empty();
+            ensure!(can_reset, "step {name}: only a person step has reset_tries");
             for reset in &step.reset_tries {
                 let target = self
                     .step(reset)

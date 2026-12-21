@@ -503,6 +503,68 @@ wait",
 }
 
 #[test]
+fn stop_ends_a_child_started_after_the_first_process_listing() {
+    if skip() {
+        return;
+    }
+    let dir = setup();
+    let sheet = r"start: supervisor_check
+steps:
+  supervisor_check:
+    type: command
+    run: [[bin/check]]
+";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    tool(
+        &dir,
+        "check",
+        r"echo $$ > bin/worker.pid
+while test ! -f bin/proceed; do sleep .02; done
+sleep 30 &
+echo $! > bin/child.pid
+wait",
+    );
+    tool(
+        &dir,
+        "ps",
+        r#"case " $* " in
+    *" -A "*)
+        if test ! -f bin/first-list; then
+            /bin/ps "$@" > bin/first-list || exit $?
+            : > bin/proceed
+            for i in $(seq 200); do
+                if test -s bin/child.pid; then cat bin/first-list; exit; fi
+                sleep .01
+            done
+            exit 1
+        fi ;;
+esac
+exec /bin/ps "$@""#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, _) = active_with_pid(&dir, &mut cleanup);
+    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let child: u32 = fs::read_to_string(dir.join("bin/child.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    cleanup.pids.push(child);
+    let first = fs::read_to_string(dir.join("bin/first-list")).unwrap();
+    assert!(
+        !first
+            .lines()
+            .any(|row| row.split_whitespace().next() == Some(&child.to_string()))
+    );
+    assert!(stop.status.success(), "{}", out(&stop));
+    assert!(
+        dies(child),
+        "a child that started after the first process listing is alive"
+    );
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
+#[test]
 fn a_timed_out_stop_keeps_the_lock_until_its_child_ends() {
     if skip() {
         return;
