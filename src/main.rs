@@ -142,11 +142,6 @@ impl Out {
             printed => printed,
         }
     }
-
-    /// Gives back the kept print error.
-    fn end(self) -> Result<()> {
-        self.error.map_or(Ok(()), Err)
-    }
 }
 
 #[derive(Subcommand)]
@@ -230,72 +225,52 @@ fn main() -> Result<()> {
         Cmd::Run { .. } | Cmd::Answer { .. } | Cmd::Resume { .. }
     );
     let mut out = Out { keep, error: None };
-    if let Cmd::Queue = &cli.command {
-        return queue(&mut out);
-    }
-    if let Cmd::Stop { run } = &cli.command {
-        return stop(&run_folder(&runs, run)?, run, &mut out);
-    }
-    if let Cmd::Clean { run } = &cli.command {
-        return clean(&runs, run.as_deref(), &mut out);
-    }
-    if let Cmd::Requeue { run } = &cli.command {
-        return requeue(&runs, run, &mut out);
-    }
-    let mut others = 0;
     let target = match &cli.command {
-        Cmd::Status { run: None, .. } => {
-            let (dir, count) = oldest_question(&runs)?;
-            others = count;
-            Some(dir)
-        }
-        Cmd::Status { run: Some(id), .. }
-        | Cmd::Answer { run: id, .. }
-        | Cmd::Resume { run: id, .. } => Some(runs.join(id)),
-        _ => None,
-    };
-    // A kill leaves a lock and workers. The next command for the run repairs them.
-    if let Some(dir) = &target {
-        repair(dir, &mut out)?;
-    }
-    // An answer and a resume take the lock before they read the notebook.
-    let lock = match (&cli.command, &target) {
-        (Cmd::Answer { .. } | Cmd::Resume { .. }, Some(dir)) => Some(Lock::take(dir)?),
-        _ => None,
-    };
-    let graph = match &cli.command {
-        Cmd::Init { .. } | Cmd::Status { .. } => None,
-        _ => Some(Graph::load(&cli.sheet, &cli.roles)?),
-    };
-    let mut run = match &cli.command {
+        Cmd::Queue => return queue(&mut out),
+        Cmd::Stop { run } => return stop(&run_folder(&runs, run)?, run, &mut out),
+        Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),
+        Cmd::Requeue { run } => return requeue(&runs, run, &mut out),
         Cmd::Init { update } => {
             init(*update, &mut out)?;
             add_project();
             return Ok(());
         }
-        Cmd::Run { task, .. } => start_run(
-            &cli,
-            &runs,
-            task.as_deref(),
-            graph.as_ref().context("no sheet")?,
-        )?,
-        Cmd::Status { wait: true, .. } => wait_for(target.as_deref().context("no run")?, &mut out)?,
-        Cmd::Status { .. } | Cmd::Answer { .. } | Cmd::Resume { .. } => {
-            Run::open(target.context("no run")?)?
+        Cmd::Status { run, wait } => {
+            let (dir, others) = match run {
+                Some(id) => (runs.join(id), 0),
+                None => oldest_question(&runs)?,
+            };
+            repair(&dir, &mut out)?;
+            let run = if *wait {
+                wait_for(&dir, &mut out)?
+            } else {
+                Run::open(dir)?
+            };
+            return show(&run, others, &mut out);
         }
-        Cmd::Stop { .. } | Cmd::Queue | Cmd::Clean { .. } | Cmd::Requeue { .. } => {
-            bail!("this command must return before this point")
-        }
+        Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(runs.join(run)),
+        Cmd::Run { .. } => None,
     };
-    let lock = match lock {
-        None if matches!(cli.command, Cmd::Run { .. }) => Some(Lock::take(&run.dir)?),
-        lock => lock,
+    // An answer and a resume take the lock before they read the notebook.
+    let lock = target
+        .as_deref()
+        .map(|dir| {
+            repair(dir, &mut out)?;
+            Lock::take(dir)
+        })
+        .transpose()?;
+    let graph = Graph::load(&cli.sheet, &cli.roles)?;
+    let mut run = match &cli.command {
+        Cmd::Run { task, .. } => start_run(&cli, &runs, task.as_deref(), &graph)?,
+        _ => Run::open(target.context("no run")?)?,
     };
-    // The heartbeat drops before the lock, so `Lock` removes the last `alive`.
-    let _beat = lock.as_ref().map(|_| Heartbeat::start(&run.dir, BEAT));
+    let _lock = match lock {
+        Some(lock) => lock,
+        None => Lock::take(&run.dir)?,
+    };
+    let _beat = Heartbeat::start(&run.dir, BEAT);
     // An old notebook has no tool: `--tool` then sets it.
-    // `status` ignores `--tool`: it has no sheet.
-    match (cli.tool.filter(|_| graph.is_some()), run.state.tool) {
+    match (cli.tool, run.state.tool) {
         (Some(new), Some(old)) if new != old => {
             let old = format!("{old:?}").to_lowercase();
             bail!("this run uses the tool {old}. Send the command again with no --tool.");
@@ -303,33 +278,31 @@ fn main() -> Result<()> {
         (Some(new), None) => run.state.tool = Some(new),
         _ => {}
     }
-    if let Cmd::Answer {
-        step, answer, text, ..
-    } = &cli.command
-    {
-        // An answer is for one question only. A second send does not answer the next one.
-        let at = run.state.at.as_deref().unwrap_or("no step");
-        ensure!(at == step, "the run is at {at}, not at {step}");
-        run.answer(*answer == YesNo::Yes, text)?;
-    }
-    if let Cmd::Resume { by, .. } = &cli.command {
-        resume(&mut run, *by);
-    }
-    if let Some(graph) = graph {
-        if run.state.tool.is_none() {
-            out.line("This run has no tool, so the command uses Claude.")?;
+    match &cli.command {
+        Cmd::Answer {
+            step, answer, text, ..
+        } => {
+            // A second answer for this question cannot answer the next one.
+            let at = run.state.at.as_deref().unwrap_or("no step");
+            ensure!(at == step, "the run is at {at}, not at {step}");
+            run.answer(*answer == YesNo::Yes, text)?;
         }
-        if matches!(cli.command, Cmd::Run { .. }) {
-            let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
-            out.line(&format!("{:<10}{id}", "Run:"))?;
-        }
-        let time_limit = Duration::from_secs(cli.step_minutes * 60);
-        let tool = run.state.tool.unwrap_or(Tool::Claude);
-        run.go(&graph, &cli.roles, &Mixed { tool, time_limit })?;
+        Cmd::Resume { by, .. } => resume(&mut run, *by),
+        _ => {}
     }
+    if run.state.tool.is_none() {
+        out.line("This run has no tool, so the command uses Claude.")?;
+    }
+    if matches!(cli.command, Cmd::Run { .. }) {
+        let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
+        out.line(&format!("{:<10}{id}", "Run:"))?;
+    }
+    let time_limit = Duration::from_secs(cli.step_minutes * 60);
+    let tool = run.state.tool.unwrap_or(Tool::Claude);
+    run.go(&graph, &cli.roles, &Mixed { tool, time_limit })?;
     // A step error comes first. Then the kept print error comes.
-    show(&run, others, &mut out)?;
-    out.end()
+    show(&run, 0, &mut out)?;
+    out.error.map_or(Ok(()), Err)
 }
 
 /// Makes the folder and the notebook of a new run for `task`, or for the
@@ -838,23 +811,49 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
-/// The text of `ps -o <columns> -p <pid>`. `None` if `ps` did not end well.
-fn ps(columns: &str, pid: u32) -> Option<String> {
-    let out = Command::new("ps")
-        .args(["-o", columns, "-p", &pid.to_string()])
-        .output();
-    let good = out.ok().filter(|o| o.status.success());
-    good.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+/// The output of `ps` for one process or for the whole computer.
+fn ps(columns: &str, pid: Option<u32>) -> Option<String> {
+    let mut command = Command::new("ps");
+    command.args(["-o", columns]);
+    match pid {
+        Some(pid) => command.args(["-p", &pid.to_string()]),
+        None => command.arg("-A"),
+    };
+    let out = command.output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Ends the children of a command, then the command.
-fn end_command(pid: u32) {
-    // An error is no problem: the command can be gone.
-    Command::new("pkill")
-        .args(["-TERM", "-P", &pid.to_string()])
-        .output()
-        .ok();
-    Command::new("kill").arg(pid.to_string()).output().ok();
+/// Ends a command and the descendants in its process tree.
+fn end_command(pid: u32) -> Result<()> {
+    let tree = ps("pid=,ppid=", None)
+        .with_context(|| format!("`ps` could not read the process tree of {pid}"))?;
+    let mut children = BTreeMap::<u32, Vec<u32>>::new();
+    for line in tree.lines() {
+        let mut fields = line.split_whitespace().filter_map(number);
+        if let (Some(child), Some(parent)) = (fields.next(), fields.next()) {
+            children.entry(parent).or_default().push(child);
+        }
+    }
+    let mut pids = vec![pid];
+    for i in 0.. {
+        let Some(parent) = pids.get(i) else { break };
+        pids.extend(children.remove(parent).unwrap_or_default());
+    }
+    Command::new("kill")
+        .args(pids.iter().map(u32::to_string))
+        .output()?;
+    let start = Instant::now();
+    let running = |&p| ps("stat=", Some(p)).is_some_and(|s| !s.trim().starts_with('Z'));
+    while pids.iter().any(running) {
+        ensure!(
+            start.elapsed().as_secs() < 10,
+            "command tree {pid} did not end in 10 seconds"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 /// Ends the workers of the files `worker.<number>`, then removes the files.
@@ -870,7 +869,7 @@ fn end_workers(dir: &Path) -> Result<()> {
         };
         let mut ours = false;
         if alive(pid) {
-            let start = ps("lstart=", pid).with_context(|| {
+            let start = ps("lstart=", Some(pid)).with_context(|| {
                 format!("cannot see the worker {pid} with `ps`. Run the command with no sandbox.")
             })?;
             let held = fs::read_to_string(&path).unwrap_or_default();
@@ -880,7 +879,7 @@ fn end_workers(dir: &Path) -> Result<()> {
     }
     for (path, pid, ours) in found {
         if ours {
-            end_command(pid);
+            end_command(pid)?;
         }
         remove(&path)?;
     }
@@ -894,7 +893,7 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     let missing = !lock.exists();
     let first = fs::read_to_string(&lock).unwrap_or_default();
     let pid = number(&first);
-    if pid.map_or(Ok(!missing), |p| owner(p).map(|o| o == Some(true)))? {
+    if pid.map_or(Ok(!missing), is_runner)? {
         return Ok(false);
     }
     let mut run = Run::open(dir.to_path_buf())?;
@@ -933,24 +932,23 @@ fn fresh(path: &Path) -> bool {
     age.is_ok_and(|a| a.map_or(true, |a| a < STALE))
 }
 
-/// Looks at the command with this number: `None` if it is dead, else if it is `codeumbrella`.
-/// It gives an error if `ps` cannot tell.
-fn owner(pid: u32) -> Result<Option<bool>> {
+/// Tells if this number is a live `codeumbrella` command. An error means `ps` cannot tell.
+fn is_runner(pid: u32) -> Result<bool> {
     if !alive(pid) {
-        return Ok(None);
+        return Ok(false);
     }
-    let text = ps("stat=,comm=", pid).filter(|t| !t.trim().is_empty());
-    let text = text.with_context(|| {
+    let no_ps = || {
         format!("cannot see the command {pid} with `ps`. Run `codeumbrella stop` with no sandbox.")
-    })?;
-    let (stat, name) = text
+    };
+    let text = ps("stat=,comm=", Some(pid))
+        .filter(|t| !t.trim().is_empty())
+        .with_context(no_ps)?;
+    let (state, name) = text
         .trim()
         .split_once(char::is_whitespace)
-        .unwrap_or((&text, ""));
-    let ours = Path::new(name.trim())
-        .file_name()
-        .is_some_and(|n| n == "codeumbrella");
-    Ok((!stat.starts_with('Z')).then_some(ours))
+        .unwrap_or_default();
+    Ok(!state.starts_with('Z')
+        && Path::new(name.trim()).file_name() == Some("codeumbrella".as_ref()))
 }
 
 /// Ends the command of an active run and its workers, removes the lock and writes Stopped.
@@ -965,25 +963,19 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     let again = format!("Wait until it ends, then run codeumbrella stop {id} again.");
     let busy = format!("another command works on the run {id}. {again}");
     // Only a lock file that is there is a refusal. Give each other error as it is.
-    let held = waiting.then(|| Lock::take(dir)).transpose();
-    let held = held.map_err(|e| match e.downcast::<io::Error>() {
-        Ok(e) if e.kind() == ErrorKind::AlreadyExists => anyhow!(busy),
-        e => e.map_or_else(|e| e, Into::into),
+    let held = waiting.then(|| Lock::take(dir)).transpose().map_err(|e| {
+        match e.downcast_ref::<io::Error>().map(io::Error::kind) {
+            Some(ErrorKind::AlreadyExists) => anyhow!(busy),
+            _ => e,
+        }
     })?;
     let lock = dir.join("lock");
-    let pid = number(&fs::read_to_string(&lock).unwrap_or_default()).filter(|_| !waiting);
-    if let Some(pid) = pid.filter(|p| owner(*p).is_ok_and(|o| o == Some(true))) {
-        end_command(pid);
-        let end = Instant::now() + Duration::from_secs(10);
-        let late = format!("the command {pid} did not end in 10 seconds");
-        while owner(pid)?.is_some() {
-            ensure!(Instant::now() < end, "{late}");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    } else if let Some(pid) = pid {
-        owner(pid)?;
-    }
     if !waiting {
+        if let Some(pid) = number(&fs::read_to_string(&lock).unwrap_or_default())
+            && is_runner(pid)?
+        {
+            end_command(pid)?;
+        }
         end_workers(dir)?;
     }
     // The ended command or an answer can write the notebook, so read it again.
@@ -1058,59 +1050,51 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
         None => cut(&run.state.note),
     };
     // One fact on each line. Each value starts at character 11.
-    let line = |out: &mut Out, name: &str, value: &str| {
-        out.line(&format!("{:<10}{value}", format!("{name}:")))
-    };
+    let line = |out: &mut Out, name: &str, value: &str| out.line(&format!("{name:<10}{value}"));
     let (state, total) = (&run.state, &run.state.total);
-    line(out, "Run", &id)?;
-    line(out, "Status", &format!("{:?}", state.status))?;
-    for (name, value) in [("Note", &note), ("Cause", &cut(&run.state.inspector))] {
+    line(out, "Run:", &id)?;
+    line(out, "Status:", &format!("{:?}", state.status))?;
+    for (name, value) in [("Note:", &note), ("Cause:", &cut(&run.state.inspector))] {
         if !value.is_empty() {
             line(out, name, value)?;
         }
     }
     if state.status == Status::Running {
-        line(out, "Step", state.at.as_deref().unwrap_or_default())?;
+        line(out, "Step:", state.at.as_deref().unwrap_or_default())?;
         let since = state.since.as_deref();
         if let Some(Ok(since)) = since.map(|t| OffsetDateTime::parse(t, &Rfc3339)) {
             let minutes = (OffsetDateTime::now_utc() - since).whole_minutes();
             let minutes = u64::try_from(minutes).unwrap_or(0);
-            line(out, "Since", &count(minutes, "minute"))?;
+            line(out, "Since:", &count(minutes, "minute"))?;
         }
     }
     if total.workers > 0 {
-        line(out, "Workers", &total.workers.to_string())?;
-        line(
-            out,
-            "Time",
-            &format!("{:.1} worker minutes", total.seconds / 60.0),
-        )?;
+        line(out, "Workers:", &total.workers.to_string())?;
+        let time = format!("{:.1} worker minutes", total.seconds / 60.0);
+        line(out, "Time:", &time)?;
     }
     if total.workers > total.no_cost {
-        line(out, "Cost", &format!("{:.2} dollars", total.dollars))?;
+        line(out, "Cost:", &format!("{:.2} dollars", total.dollars))?;
     }
     if total.no_cost > 0 && total.no_cost < total.workers {
-        line(out, "No cost", &count(total.no_cost, "worker"))?;
+        line(out, "No cost:", &count(total.no_cost, "worker"))?;
     }
-    if run.state.status == Status::Stopped && note.contains(CHANGED) {
+    if state.status == Status::Stopped && note.contains(CHANGED) {
         out.line("A person must put the paper back first.")?;
-    } else if run.state.status == Status::Stopped {
+    } else if state.status == Status::Stopped {
         out.line(&format!("To continue: codeumbrella resume {id}"))?;
         out.line("Resume only after the person says yes. An AI must not give this approval.")?;
     }
     if others > 0 {
         let others = u64::try_from(others).unwrap_or(u64::MAX);
-        line(out, "Waiting", &count(others, "other question"))?;
+        line(out, "Waiting:", &count(others, "other question"))?;
     }
     let record = run.dir.join(log::RECORD);
     if record.exists() {
-        line(out, "Record", &record.display().to_string())?;
+        line(out, "Record:", &record.display().to_string())?;
     }
-    line(
-        out,
-        "More",
-        &run.dir.join("log.jsonl").display().to_string(),
-    )
+    let log = run.dir.join("log.jsonl");
+    line(out, "More:", &log.display().to_string())
 }
 
 /// Gives `n` and the word, with an "s" if `n` is not 1.

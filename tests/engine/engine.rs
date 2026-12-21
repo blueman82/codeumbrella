@@ -140,27 +140,11 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
 }
 
 #[test]
-fn an_opted_in_supervisor_check_reports_errors_to_repair_and_success_to_checkers() {
+fn an_opted_in_supervisor_check_routes_setup_errors_and_test_results() {
     let (mut graph, roles) = sheet();
     let defaults = Graph::load(&root().join("graph.example.yaml"), &roles).unwrap();
     let project = folder();
     fs::create_dir(project.join(".codeumbrella")).unwrap();
-    let check = project.join(".codeumbrella/supervisor-check");
-    fs::write(
-        &check,
-        r#"#!/bin/sh
-set -eu
-test "$2" = ".codeumbrella/runs/$1/work"
-if [ ! -f checked ]; then
-    touch checked
-    printf '%s\n' 'image test failed' >&2
-    exit 1
-fi
-printf '%s\n' 'image test passed'
-"#,
-    )
-    .unwrap();
-    fs::set_permissions(check, fs::Permissions::from_mode(0o700)).unwrap();
     let mut command = vec![
         "sh".to_owned(),
         "-c".to_owned(),
@@ -180,6 +164,40 @@ printf '%s\n' 'image test passed'
     run.go(&graph, &roles, &worker).unwrap();
     assert!(!project.join("checked").exists());
     run.answer(true, "").unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Stopped);
+    assert_eq!(run.state.at.as_deref(), Some("supervisor_check"));
+    assert!(run.state.note.contains("Use an executable plain file"));
+    assert!(!worker.before.lock().unwrap().contains_key("repair"));
+
+    let check = project.join(".codeumbrella/supervisor-check");
+    fs::write(
+        &check,
+        "#!/bin/sh\nprintf '%s\\n' 'Docker unavailable' >&2\nexit 2\n",
+    )
+    .unwrap();
+    fs::set_permissions(&check, fs::Permissions::from_mode(0o700)).unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Stopped);
+    assert_eq!(run.state.at.as_deref(), Some("supervisor_check"));
+    assert!(run.state.note.contains("Docker unavailable"));
+    assert!(!worker.before.lock().unwrap().contains_key("repair"));
+
+    fs::write(
+        &check,
+        r#"#!/bin/sh
+set -eu
+test "$2" = ".codeumbrella/runs/$1/work"
+if [ ! -f checked ]; then
+    touch checked
+    printf '%s\n' 'image test failed' >&2
+    exit 1
+fi
+printf '%s\n' 'image test passed'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(check, fs::Permissions::from_mode(0o700)).unwrap();
     run.go(&graph, &roles, &worker).unwrap();
     assert_eq!(run.state.at.as_deref(), Some("approval"));
 

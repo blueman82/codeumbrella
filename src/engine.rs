@@ -620,7 +620,7 @@ impl Run {
             if answer.is_none() {
                 // All commands of `skip_if` are good: no question.
                 if !step.skip_if.is_empty() {
-                    let skip = self.commands(&step.skip_if, &graph.ste)?;
+                    let skip = self.commands(step, &graph.ste)?;
                     if skip.ok {
                         log::event(&self.dir, "skipped", json!({"step": name}));
                         return Ok(Did::Result(skip));
@@ -654,7 +654,7 @@ impl Run {
             *tries += 1;
         }
         if step.kind == Kind::Command {
-            return self.commands(&step.run, &graph.ste).map(Did::Result);
+            return self.commands(step, &graph.ste).map(Did::Result);
         }
         if step.kind == Kind::Fan {
             return self
@@ -780,10 +780,10 @@ impl Run {
     /// first command that gives an error. `{run}` in a word is the run id.
     /// The word `{ste}` becomes the words `ste`, one argument for each.
     // ponytail: a command has no time limit. Add one if a command hangs.
-    fn commands(&self, run: &[Vec<String>], ste: &[String]) -> Result<Outcome> {
+    fn commands(&self, step: &Step, ste: &[String]) -> Result<Outcome> {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
         let mut summary = String::new();
-        for words in run {
+        for words in step.run.iter().chain(&step.skip_if) {
             let fill = |w: &String| match w.as_str() {
                 "{ste}" => ste.to_vec(),
                 _ => vec![w.replace("{run}", &id)],
@@ -799,11 +799,14 @@ impl Run {
                 // The error comes first: `status` shows only the start of a note.
                 let (error, words) = (error.trim(), words.join(" "));
                 let summary = format!("Error: {error}\nThe command `{words}` gave it.");
+                let exit = step.on_bad_exit.map(i32::from);
+                if exit.is_some() && out.status.code() != exit {
+                    bail!("{summary}");
+                }
                 return Ok(Outcome { ok: false, summary });
             }
-            String::from_utf8_lossy(&out.stdout)
-                .trim()
-                .clone_into(&mut summary);
+            let output = String::from_utf8_lossy(&out.stdout);
+            output.trim().clone_into(&mut summary);
         }
         Ok(Outcome { ok: true, summary })
     }

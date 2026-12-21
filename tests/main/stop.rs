@@ -415,6 +415,10 @@ fn has_lock(entry: &fs::DirEntry) -> bool {
 /// command of the run and the number of the worker.
 fn active(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
     tool(dir, "claude", CLAUDE_HANG);
+    active_with_pid(dir, cleanup)
+}
+
+fn active_with_pid(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
     let runner = spawn(dir, &["--min-free-gb", "0", "run", "a task"]);
     let runner_pid = runner.id();
     cleanup.children.push(runner);
@@ -469,6 +473,33 @@ fn stop_on_an_active_run_ends_the_command_and_its_worker() {
     assert!(dies(worker), "the worker is alive");
     assert_stopped(&dir, &id, &at);
     shows(&stop, &dir, &id, &at);
+}
+
+#[test]
+fn stop_ends_the_child_of_a_supervisor_check() {
+    if skip() {
+        return;
+    }
+    let dir = setup();
+    let sheet = r"start: supervisor_check
+steps:
+  supervisor_check:
+    type: command
+    run: [[bin/supervisor-check]]
+";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    tool(
+        &dir,
+        "supervisor-check",
+        r"sh -c 'echo $$ > bin/worker.pid; exec sleep 30' &
+wait",
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, child) = active_with_pid(&dir, &mut cleanup);
+    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    assert!(stop.status.success(), "{}", out(&stop));
+    assert!(dies(child), "the check child is alive");
+    assert_stopped(&dir, &id, "supervisor_check");
 }
 
 #[test]

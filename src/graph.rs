@@ -55,6 +55,8 @@ pub struct Step {
     pub next: Option<String>,
     /// The step after a bad result. Without it, a bad result stops the run.
     pub on_bad: Option<String>,
+    /// Only this command exit status goes to `on_bad`.
+    pub on_bad_exit: Option<u8>,
     /// The maximum number of times that the run can do this step.
     pub max_tries: Option<u32>,
     /// The tool of a worker step. Without it, the tool of the run.
@@ -157,6 +159,11 @@ impl Graph {
             {
                 bail!("step {name}: on_bad goes to {bad}, which has no max_tries");
             }
+            let routes_exit = step.kind == Kind::Command && step.on_bad.is_some();
+            ensure!(
+                step.on_bad_exit.is_none_or(|code| routes_exit && code != 0),
+                "step {name}: on_bad_exit needs a nonzero status and a command with on_bad"
+            );
             match (step.kind, &step.role) {
                 (Kind::Worker, Some(role)) if !roles.join(format!("{role}.md")).is_file() => {
                     bail!("step {name}: there is no rules page for the role {role}. {INIT}")
