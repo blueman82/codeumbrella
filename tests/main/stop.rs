@@ -616,16 +616,30 @@ exec /bin/ps "$@""#,
 }
 
 #[test]
-fn stop_ends_a_recorded_child_after_its_parent_exits() {
+fn stop_ends_recorded_children_after_their_parent_exits() {
+    reparented_stop(false);
+}
+
+#[test]
+fn retry_ends_recorded_children_after_a_later_listing_fails() {
+    reparented_stop(true);
+}
+
+fn reparented_stop(fail_scan: bool) {
     if skip() {
         return;
     }
     let dir = check_project(
         r"sleep 30 &
-echo $! > bin/child.pid
+echo $! > bin/child-one.pid
+sleep 30 &
+echo $! > bin/child-two.pid
 echo $$ > bin/worker.pid
 while test ! -f bin/leave; do sleep .02; done",
     );
+    if fail_scan {
+        fs::write(dir.join("bin/fail-once"), "").unwrap();
+    }
     tool(
         &dir,
         "ps",
@@ -641,27 +655,47 @@ while test ! -f bin/leave; do sleep .02; done",
                 sleep .01
             done
             exit 1
+        fi
+        if test -f bin/fail-once; then
+            rm bin/fail-once
+            exit 2
         fi ;;
 esac
 exec /bin/ps "$@""#,
     );
     let mut cleanup = Cleanup::default();
     let (id, _, parent) = active_with_pid(&dir, &mut cleanup);
-    let child: u32 = fs::read_to_string(dir.join("bin/child.pid"))
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
-    cleanup.pids.push(child);
-    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let children = ["bin/child-one.pid", "bin/child-two.pid"].map(|file| {
+        fs::read_to_string(dir.join(file))
+            .unwrap()
+            .trim()
+            .parse::<u32>()
+            .unwrap()
+    });
+    cleanup.pids.extend(children);
+    let first = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = if fail_scan {
+        assert!(!first.status.success(), "{}", out(&first));
+        says(&first, "cannot inspect processes with ps");
+        for child in children {
+            let receipt = run_dir(&dir, &id).join(format!("stop.{child}"));
+            assert!(receipt.is_file() && alive(child));
+        }
+        finish(spawn(&dir, &["stop", &id]), 30)
+    } else {
+        first
+    };
     let list = fs::read_to_string(dir.join("bin/first-list")).unwrap();
     let pids: Vec<_> = list
         .lines()
         .filter_map(|row| row.split_whitespace().next()?.parse::<u32>().ok())
         .collect();
-    assert!(pids.contains(&parent) && pids.contains(&child));
+    assert!(pids.contains(&parent) && children.iter().all(|child| pids.contains(child)));
     assert!(stop.status.success(), "{}", out(&stop));
-    assert!(dies(child), "the reparented check command is alive");
+    assert!(
+        children.into_iter().all(dies),
+        "a reparented check command is alive"
+    );
     assert_stopped(&dir, &id, "supervisor_check");
 }
 

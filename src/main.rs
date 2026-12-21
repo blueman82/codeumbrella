@@ -834,33 +834,32 @@ fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool
 
 /// Saves the identities of all descendants visible in this snapshot.
 fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
-    let tree = ps("pid=,ppid=,lstart=", None, true)?;
     let mut children = BTreeMap::<u32, Vec<_>>::new();
-    for line in tree.lines() {
+    for line in ps("pid=,ppid=,lstart=", None, true)?.lines() {
         let mut fields = line.split_whitespace();
-        let pid = fields.next().and_then(number);
-        let parent = fields.next().and_then(number);
-        if let (Some(pid), Some(parent)) = (pid, parent) {
+        let mut next_number = || fields.next().and_then(number);
+        if let (Some(pid), Some(parent)) = (next_number(), next_number()) {
             let stamp = fields.collect::<Vec<_>>().join(" ");
             children.entry(parent).or_default().push((pid, stamp));
         }
     }
     let mut found = vec![(root, String::new())];
     for i in 0.. {
-        let Some((parent, _)) = found.get(i) else {
-            break;
-        };
-        found.extend(children.remove(parent).unwrap_or_default());
+        let Some(entry) = found.get(i) else { break };
+        found.extend(children.remove(&entry.0).unwrap_or_default());
     }
     Ok(found.into_iter().skip(1).collect())
 }
 
 /// Pauses each parent before finding its children, so it cannot fork past the scan.
 fn end_command(dir: &Path, pid: u32) -> Result<()> {
-    let mut pending = vec![(pid, String::new())];
-    let mut targets = Vec::new();
+    let (mut pending, mut targets) = (vec![(pid, String::new())], Vec::new());
     let end = Instant::now() + Duration::from_secs(10);
     let temp = dir.join(format!("stopping-{}", std::process::id()));
+    let record = |id, stamp: &str| {
+        fs::write(&temp, stamp)?;
+        fs::rename(&temp, dir.join(format!("stop.{id}")))
+    };
     let mut paused = Vec::new();
     let sent = (|| {
         while let Some((id, expected)) = pending.pop() {
@@ -870,12 +869,15 @@ fn end_command(dir: &Path, pid: u32) -> Result<()> {
                 continue;
             }
             // Keep the identity before pausing, so a failed stop can be retried.
-            fs::write(&temp, &stamp)?;
-            fs::rename(&temp, dir.join(format!("stop.{id}")))?;
+            record(id, &stamp)?;
             signal("-STOP", &[id])?;
             paused.push(id);
             if wait_process(id, &stamp, end, true)? {
-                pending.extend(descendants(id)?);
+                let found = descendants(id)?;
+                // A later scan can fail after these children lose their parents.
+                let store = |(pid, stamp): &(u32, String)| record(*pid, stamp);
+                found.iter().try_for_each(store)?;
+                pending.extend(found);
             }
             targets.push((id, stamp));
         }
