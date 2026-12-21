@@ -503,6 +503,72 @@ wait",
 }
 
 #[test]
+fn a_timed_out_stop_keeps_the_lock_until_its_child_ends() {
+    if skip() {
+        return;
+    }
+    let dir = setup();
+    let sheet = r"start: supervisor_check
+steps:
+  supervisor_check:
+    type: command
+    run: [[bin/check]]
+";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    tool(
+        &dir,
+        "check",
+        r#"sh -c '
+trap "" TERM
+trap "trap - TERM; : > bin/allow-stop" USR1
+echo $$ > bin/worker.pid
+while :; do sleep 1; done
+' &
+wait"#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, child) = active_with_pid(&dir, &mut cleanup);
+    let stop = spawn(&dir, &["stop", &id]);
+    let receipt = run_dir(&dir, &id).join(format!("stop.{child}"));
+    let end = Instant::now() + Duration::from_secs(4);
+    while !receipt.exists() {
+        assert!(Instant::now() < end, "stop did not record the child");
+        thread::sleep(Duration::from_millis(20));
+    }
+    says(&cu(&dir, &["status", &id]), "Status:   Running");
+    let stop = finish(stop, 20);
+    assert!(!stop.status.success(), "{}", out(&stop));
+    says(&stop, "did not end in 10 seconds");
+    assert!(alive(child));
+
+    let status = cu(&dir, &["status", &id]);
+    assert!(status.status.success(), "{}", out(&status));
+    says(&status, "Status:   Running");
+    assert!(run_dir(&dir, &id).join("lock").exists());
+    let resume = cu(&dir, &["resume", &id]);
+    assert!(!resume.status.success(), "{}", out(&resume));
+    says(&resume, "a different command works on this run");
+
+    let restore = Command::new("kill")
+        .args(["-USR1", &child.to_string()])
+        .status()
+        .unwrap();
+    assert!(restore.success());
+    let end = Instant::now() + Duration::from_secs(4);
+    while !dir.join("bin/allow-stop").exists() {
+        assert!(
+            Instant::now() < end,
+            "the child did not restore its signal handler"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let retry = finish(spawn(&dir, &["stop", &id]), 20);
+    assert!(retry.status.success(), "{}", out(&retry));
+    assert!(dies(child));
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
+#[test]
 fn resume_after_stop_starts_the_same_step_again() {
     if skip() {
         return;

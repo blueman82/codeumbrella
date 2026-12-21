@@ -117,7 +117,7 @@ Use a supervisor check when the supervisor has Docker access. The workers use th
 4. On success, print a short result with the commit, image ID and tests. The checkers see that output.
 5. On error, write the cause to standard error. Exit with status 1 if the project tests or build fail and the worker can fix the code. Check Docker access with `docker info`. Exit with status 2 for setup errors. The run stops for the owner on any error status other than 1.
 
-This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. Clean up test images and containers in the check file. After a stop, check for Docker resources that the daemon started. For a check that needs private images, give the supervisor registry access before the run.
+This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. If `codeumbrella stop` times out, the run keeps its lock while a recorded command is active. Run `codeumbrella stop` again to send the stop signal again. Clean up test images and containers in the check file. After a stop, check for Docker resources that the daemon started. For a check that needs private images, give the supervisor registry access before the run.
 
 ## First run
 

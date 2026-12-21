@@ -264,10 +264,7 @@ fn main() -> Result<()> {
         Cmd::Run { task, .. } => start_run(&cli, &runs, task.as_deref(), &graph)?,
         _ => Run::open(target.context("no run")?)?,
     };
-    let _lock = match lock {
-        Some(lock) => lock,
-        None => Lock::take(&run.dir)?,
-    };
+    let _lock = lock.map_or_else(|| Lock::take(&run.dir), Ok)?;
     let _beat = Heartbeat::start(&run.dir, BEAT);
     // An old notebook has no tool: `--tool` then sets it.
     match (cli.tool, run.state.tool) {
@@ -354,14 +351,10 @@ fn list_project() -> Result<()> {
     if fs::canonicalize(env::temp_dir()).is_ok_and(|temp| project.starts_with(temp)) {
         return Ok(());
     }
-    let set = |name| {
-        env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
+    let set = |name| env::var_os(name).filter(|v| !v.is_empty());
     let (name, config) = match (set("XDG_CONFIG_HOME"), set("HOME")) {
-        (Some(xdg), _) => ("XDG_CONFIG_HOME", xdg),
-        (None, Some(home)) => ("HOME", home.join(".config")),
+        (Some(xdg), _) => ("XDG_CONFIG_HOME", PathBuf::from(xdg)),
+        (None, Some(home)) => ("HOME", PathBuf::from(home).join(".config")),
         (None, None) => bail!("HOME and XDG_CONFIG_HOME are not set"),
     };
     let shown = config.display();
@@ -392,11 +385,8 @@ fn list_project() -> Result<()> {
     if text.split(|b| *b == b'\n').any(|l| l == line.as_bytes()) {
         return Ok(());
     }
-    let start = if text.is_empty() || text.ends_with(b"\n") {
-        ""
-    } else {
-        "\n"
-    };
+    let need_end = !text.is_empty() && !text.ends_with(b"\n");
+    let start = if need_end { "\n" } else { "" };
     // One append, so a kill cannot put half a line between two others.
     list.write_all(format!("{start}{line}\n").as_bytes())
         .map_err(at)?;
@@ -407,8 +397,7 @@ fn list_project() -> Result<()> {
 fn resume(run: &mut Run, by: By) {
     if let Some(at) = &run.state.at {
         run.state.tries.remove(at);
-        let by = json!({"step": at, "by": by.name()});
-        log::event(&run.dir, "resumed", by);
+        log::event(&run.dir, "resumed", json!({"step": at, "by": by.name()}));
     }
 }
 
@@ -522,11 +511,8 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
             freed = freed.saturating_add(before.saturating_sub(size(path)));
         }
     }
-    let freed = if freed < GB {
-        format!("{} MB", freed / MB)
-    } else {
-        gigabytes(freed)
-    };
+    let mb = format!("{} MB", freed / MB);
+    let freed = if freed < GB { mb } else { gigabytes(freed) };
     out.line(&format!("{:<10}{freed}", "Freed:"))?;
     ensure!(complete, "some folders stay. See the lines `Not cleaned:`.");
     Ok(())
@@ -535,10 +521,8 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
 /// The folder of the run `id`. One folder name only, so no path gets to a
 /// different folder.
 fn run_folder(runs: &Path, id: &str) -> Result<PathBuf> {
-    ensure!(
-        !matches!(id, "" | "." | "..") && !id.contains('/'),
-        "{id} is not a run id"
-    );
+    let plain = !matches!(id, "" | "." | "..") && !id.contains('/');
+    ensure!(plain, "{id} is not a run id");
     let dir = runs.join(id);
     fs::symlink_metadata(&dir).with_context(|| format!("there is no run {id}"))?;
     Ok(dir)
@@ -551,13 +535,12 @@ fn run_folder(runs: &Path, id: &str) -> Result<PathBuf> {
 /// Gives an error if the command cannot read the file.
 fn events(dir: &Path) -> Result<Vec<Value>> {
     let path = dir.join(log::EVENTS);
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
-    };
-    let parse = |l: &str| serde_json::from_str(l).ok();
-    Ok(text.lines().filter_map(parse).collect())
+    let text = String::from_utf8(bytes(&path)?.unwrap_or_default())
+        .with_context(|| format!("cannot read {}", path.display()))?;
+    Ok(text
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect())
 }
 
 /// Tells if an event `name` comes after the last `stopped` event. With no
@@ -746,10 +729,9 @@ fn wait_for(dir: &Path, out: &mut Out) -> Result<Run> {
             return Ok(run);
         }
         // No lock for 2 seconds in a row: no command works on the run.
-        let since = *no_lock.get_or_insert_with(Instant::now);
         if dir.join("lock").exists() {
             no_lock = None;
-        } else if since.elapsed() >= Duration::from_secs(2) {
+        } else if no_lock.get_or_insert_with(Instant::now).elapsed().as_secs() >= 2 {
             let id = dir.file_name().unwrap_or_default().to_string_lossy();
             bail!(
                 "the run says Running and no command works on it. Run `codeumbrella resume {id}` only after the person says yes."
@@ -759,19 +741,14 @@ fn wait_for(dir: &Path, out: &mut Out) -> Result<Run> {
     }
 }
 
-/// The newest run folder.
-fn newest(runs: &Path) -> Result<PathBuf> {
-    let found = fs::read_dir(runs).context("there are no runs in this folder")?;
-    let found = found.filter_map(|e| e.ok().map(|e| e.path())).max();
-    found.context("there are no runs in this folder")
-}
-
 /// The run folder that `status` with no run id shows, and the count of the
 /// other questions. With two or more runs in Waiting, it is the one with the
 /// earliest `since`. If not, it is the newest run.
 fn oldest_question(runs: &Path) -> Result<(PathBuf, usize)> {
-    let mut waiting = Vec::new();
-    for dir in entries(runs).map(|e| e.path()) {
+    let dirs = fs::read_dir(runs).context("there are no runs in this folder")?;
+    let (mut newest, mut waiting) = (None, Vec::new());
+    for dir in dirs.flatten().map(|e| e.path()) {
+        newest = newest.max(Some(dir.clone()));
         // A notebook that is not readable does not count.
         let Ok(run) = Run::open(dir.clone()) else {
             continue;
@@ -786,19 +763,13 @@ fn oldest_question(runs: &Path) -> Result<(PathBuf, usize)> {
     let others = waiting.len().saturating_sub(1);
     match waiting.into_iter().min() {
         Some((_, _, dir)) if others > 0 => Ok((dir, others)),
-        _ => Ok((newest(runs)?, 0)),
+        _ => Ok((newest.context("there are no runs in this folder")?, 0)),
     }
 }
 
 /// Reads a text as a number larger than 0.
 fn number(text: &str) -> Option<u32> {
     text.trim().parse().ok().filter(|n| *n > 0)
-}
-
-/// Tells if a command with this number is alive.
-fn alive(pid: u32) -> bool {
-    let kill = Command::new("kill").args(["-0", &pid.to_string()]).output();
-    kill.is_ok_and(|o| o.status.success())
 }
 
 /// Removes a file. It is no error if the file is not there.
@@ -812,28 +783,48 @@ fn remove(path: &Path) -> Result<()> {
 }
 
 /// The output of `ps` for one process or for the whole computer.
-fn ps(columns: &str, pid: Option<u32>) -> Option<String> {
+fn ps(columns: &str, pid: Option<u32>) -> Result<String> {
     let mut command = Command::new("ps");
     command.args(["-o", columns]);
     match pid {
         Some(pid) => command.args(["-p", &pid.to_string()]),
         None => command.arg("-A"),
     };
-    let out = command.output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    let refused = "cannot inspect processes with ps. Run the command with no sandbox.";
+    let out = command.output().context(refused)?;
+    let absent = pid.is_some() && out.status.code() == Some(1) && out.stderr.is_empty();
+    ensure!(out.status.success() || absent, "{refused}");
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Reads one field for a live process. A missing process or zombie gives no value.
+fn process_field(pid: u32, field: &str) -> Result<String> {
+    let text = ps(&format!("stat=,{field}="), Some(pid))?;
+    let (state, value) = text
+        .trim()
+        .split_once(char::is_whitespace)
+        .unwrap_or_default();
+    let value = if state.starts_with('Z') {
+        ""
+    } else {
+        value.trim()
+    };
+    Ok(value.to_owned())
 }
 
 /// Ends a command and the descendants in its process tree.
-fn end_command(pid: u32) -> Result<()> {
-    let tree = ps("pid=,ppid=", None)
-        .with_context(|| format!("`ps` could not read the process tree of {pid}"))?;
+fn end_command(dir: &Path, pid: u32) -> Result<()> {
+    let tree = ps("pid=,ppid=,lstart=", None)?;
     let mut children = BTreeMap::<u32, Vec<u32>>::new();
+    let mut starts = BTreeMap::new();
     for line in tree.lines() {
-        let mut fields = line.split_whitespace().filter_map(number);
-        if let (Some(child), Some(parent)) = (fields.next(), fields.next()) {
+        let mut fields = line.split_whitespace();
+        if let (Some(child), Some(parent)) = (
+            fields.next().and_then(number),
+            fields.next().and_then(number),
+        ) {
             children.entry(parent).or_default().push(child);
+            starts.insert(child, fields.collect::<Vec<_>>().join(" "));
         }
     }
     let mut pids = vec![pid];
@@ -841,49 +832,63 @@ fn end_command(pid: u32) -> Result<()> {
         let Some(parent) = pids.get(i) else { break };
         pids.extend(children.remove(parent).unwrap_or_default());
     }
-    Command::new("kill")
-        .args(pids.iter().map(u32::to_string))
-        .output()?;
+    let targets = pids
+        .into_iter()
+        .filter_map(|id| Some((id, starts.remove(&id)?)));
+    let targets: Vec<_> = targets.filter(|(_, start)| !start.is_empty()).collect();
+    // Keep the identities before the signal can orphan any child.
+    let temp = dir.join(format!("stopping-{}", std::process::id()));
+    for (id, start) in &targets {
+        fs::write(&temp, start)?;
+        fs::rename(&temp, dir.join(format!("stop.{id}")))?;
+    }
+    let pids = targets.iter().map(|(id, _)| id.to_string());
+    Command::new("kill").args(pids).output()?;
     let start = Instant::now();
-    let running = |&p| ps("stat=", Some(p)).is_some_and(|s| !s.trim().starts_with('Z'));
-    while pids.iter().any(running) {
-        ensure!(
-            start.elapsed().as_secs() < 10,
-            "command tree {pid} did not end in 10 seconds"
-        );
-        std::thread::sleep(Duration::from_millis(50));
+    for (id, stamp) in targets {
+        while process_field(id, "lstart")?
+            .split_whitespace()
+            .eq(stamp.split_whitespace())
+        {
+            ensure!(
+                start.elapsed().as_secs() < 10,
+                "command tree {pid} did not end in 10 seconds"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        remove(&dir.join(format!("stop.{id}")))?;
     }
     Ok(())
 }
 
-/// Ends the workers of the files `worker.<number>`, then removes the files.
-/// A number is a worker only if its start time is the one in the file.
-/// It first looks at each file and changes nothing. An error changes no file.
-fn end_workers(dir: &Path) -> Result<()> {
+/// Cleans up the recorded workers and stops still in flight. Only an explicit
+/// stop retries signalling a timed-out command. A matching start time owns a PID.
+fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
     let files = fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))?;
     let mut found = Vec::new();
-    for path in files.filter_map(|e| e.ok().map(|e| e.path())) {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let Some(pid) = name.strip_prefix("worker.").and_then(number) else {
+    for entry in files.flatten() {
+        let file = entry.file_name();
+        let name = file.to_string_lossy();
+        let (kind, n) = name.split_once('.').unwrap_or_default();
+        let Some(pid) = number(n).filter(|_| matches!(kind, "worker" | "stop")) else {
             continue;
         };
-        let mut ours = false;
-        if alive(pid) {
-            let start = ps("lstart=", Some(pid)).with_context(|| {
-                format!("cannot see the worker {pid} with `ps`. Run the command with no sandbox.")
-            })?;
-            let held = fs::read_to_string(&path).unwrap_or_default();
-            ours = start.trim() == held.trim();
+        let path = entry.path();
+        let start = process_field(pid, "lstart")?;
+        let saved = String::from_utf8(bytes(&path)?.unwrap_or_default())?;
+        let ours = !start.is_empty() && start.split_whitespace().eq(saved.split_whitespace());
+        if ours && kind == "stop" && !stop {
+            return Ok(false);
         }
         found.push((path, pid, ours));
     }
     for (path, pid, ours) in found {
         if ours {
-            end_command(pid)?;
+            end_command(dir, pid)?;
         }
         remove(&path)?;
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Repairs a run after a kill of its command: ends the workers that stay,
@@ -897,6 +902,13 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
         return Ok(false);
     }
     let mut run = Run::open(dir.to_path_buf())?;
+    // A repair must not clear the run lock while an explicit stop is in flight.
+    let guard = fs::File::open(dir)?;
+    match guard.try_lock() {
+        Ok(()) => {}
+        Err(fs::TryLockError::WouldBlock) => return Ok(false),
+        Err(e) => return Err(e.into()),
+    }
     // A different text means that a new command got the lock.
     if fs::read_to_string(&lock).unwrap_or_default() != first || missing && lock.exists() {
         return Ok(false);
@@ -904,22 +916,20 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     // A live command has a lock. With no lock, only a Running run with no fresh
     // heartbeat and no fresh notebook is dead. A starting command saves the notebook before its lock.
     let recent = [ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)));
-    if missing && (run.state.status != Status::Running || recent) {
+    let starting = missing && (run.state.status != Status::Running || recent);
+    if starting || !end_workers(dir, false)? {
         return Ok(false);
     }
-    let last_alive = changed_at(&dir.join(ALIVE));
-    let last_save = changed_at(&dir.join("state.json"));
-    end_workers(dir)?;
-    remove_alive(dir);
-    remove(&lock)?;
     if run.state.status == Status::Running {
         let at = run.state.at.clone().unwrap_or_default();
-        let times = json!({"step": at, "last_save": last_save, "last_alive": last_alive});
+        let times = json!({"step": at, "last_save": changed_at(&dir.join("state.json")), "last_alive": changed_at(&dir.join(ALIVE))});
         log::event(dir, "repaired", times);
         let note = format!("The command of the run ended at the step {at} with no result.");
         run.halt(Status::Stopped, note)?;
         log::event(dir, "stopped", json!({"step": at, "why": "kill"}));
     }
+    remove_alive(dir);
+    remove(&lock)?;
     out.line("Repaired: the command of this run was dead.")?;
     Ok(true)
 }
@@ -934,38 +944,30 @@ fn fresh(path: &Path) -> bool {
 
 /// Tells if this number is a live `codeumbrella` command. An error means `ps` cannot tell.
 fn is_runner(pid: u32) -> Result<bool> {
-    if !alive(pid) {
-        return Ok(false);
-    }
-    let no_ps = || {
-        format!("cannot see the command {pid} with `ps`. Run `codeumbrella stop` with no sandbox.")
-    };
-    let text = ps("stat=,comm=", Some(pid))
-        .filter(|t| !t.trim().is_empty())
-        .with_context(no_ps)?;
-    let (state, name) = text
-        .trim()
-        .split_once(char::is_whitespace)
-        .unwrap_or_default();
-    Ok(!state.starts_with('Z')
-        && Path::new(name.trim()).file_name() == Some("codeumbrella".as_ref()))
+    let comm = process_field(pid, "comm")?;
+    Ok(Path::new(&comm).file_name() == Some("codeumbrella".as_ref()))
 }
 
 /// Ends the command of an active run and its workers, removes the lock and writes Stopped.
 fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
-    let status = Run::open(dir.to_path_buf())?.state.status;
-    let waiting = status == Status::Waiting;
+    let busy = || {
+        format!(
+            "another command works on the run {id}. Wait until it ends, then run codeumbrella stop {id} again."
+        )
+    };
+    let guard = fs::File::open(dir).with_context(|| format!("cannot open run {id}"))?;
+    guard.try_lock().with_context(busy)?;
+    let mut run = Run::open(dir.to_path_buf())?;
+    let status = run.state.status;
     ensure!(
-        waiting || status == Status::Running,
+        !ended(status),
         "the run has the status {status:?}, not Running, so there is nothing to stop"
     );
+    let waiting = status == Status::Waiting;
     // A Waiting run has no command and no worker. Its lock keeps an answer out.
-    let again = format!("Wait until it ends, then run codeumbrella stop {id} again.");
-    let busy = format!("another command works on the run {id}. {again}");
-    // Only a lock file that is there is a refusal. Give each other error as it is.
     let held = waiting.then(|| Lock::take(dir)).transpose().map_err(|e| {
         match e.downcast_ref::<io::Error>().map(io::Error::kind) {
-            Some(ErrorKind::AlreadyExists) => anyhow!(busy),
+            Some(ErrorKind::AlreadyExists) => anyhow!(busy()),
             _ => e,
         }
     })?;
@@ -974,26 +976,26 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         if let Some(pid) = number(&fs::read_to_string(&lock).unwrap_or_default())
             && is_runner(pid)?
         {
-            end_command(pid)?;
+            end_command(dir, pid)?;
         }
-        end_workers(dir)?;
+        end_workers(dir, true)?;
     }
     // The ended command or an answer can write the notebook, so read it again.
-    let mut run = Run::open(dir.to_path_buf())?;
+    run = Run::open(dir.to_path_buf())?;
     let now = run.state.status;
     ensure!(
         !waiting || now == Status::Waiting,
         "the run {id} has the status {now:?} now, not Waiting, so stop changed nothing"
     );
-    if held.is_none() {
-        remove_alive(dir);
-        remove(&lock)?;
-    }
     let at = run.state.at.clone().unwrap_or_default();
     let place = if waiting { "question" } else { "step" };
     let note = format!("A person stopped the run at the {place} {at}.");
     run.halt(Status::Stopped, note)?;
     log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
+    if held.is_none() {
+        remove_alive(dir);
+        remove(&lock)?;
+    }
     show(&run, 0, out)
 }
 
@@ -1040,15 +1042,12 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     let head = run.head();
     let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
     let cut = |text: &str| hide(text).chars().take(NOTE_CHARS).collect::<String>();
-    let note = match run.state.note.strip_prefix(&head) {
-        Some(rest) => {
-            // The run id comes from the folder name, so it stays as it is.
-            let task = head.strip_suffix(&format!(" ({id}): ")).unwrap_or_default();
-            let id_part = head.get(task.len()..).unwrap_or_default();
-            format!("{}{id_part}{}", hide(task), cut(rest))
-        }
-        None => cut(&run.state.note),
-    };
+    let id_part = format!(" ({id}): ");
+    let task = head.strip_suffix(&id_part).unwrap_or_default();
+    let note = run.state.note.strip_prefix(&head).map_or_else(
+        || cut(&run.state.note),
+        |rest| format!("{}{id_part}{}", hide(task), cut(rest)),
+    );
     // One fact on each line. Each value starts at character 11.
     let line = |out: &mut Out, name: &str, value: &str| out.line(&format!("{name:<10}{value}"));
     let (state, total) = (&run.state, &run.state.total);
@@ -1099,8 +1098,7 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
 
 /// Gives `n` and the word, with an "s" if `n` is not 1.
 fn count(n: u64, word: &str) -> String {
-    let s = if n == 1 { "" } else { "s" };
-    format!("{n} {word}{s}")
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 /// The files of the queue, in the sequence of their names.
@@ -1110,7 +1108,7 @@ fn queued() -> Result<Vec<PathBuf>> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => bail!("cannot read the queue: {e}"),
     };
-    let mut files: Vec<PathBuf> = found.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    let mut files: Vec<_> = found.flatten().map(|entry| entry.path()).collect();
     files.sort();
     Ok(files)
 }
@@ -1132,11 +1130,9 @@ fn queue(out: &mut Out) -> Result<()> {
     for path in files {
         let text = task_text(&path)?;
         let given = text.lines().find(|l| l.starts_with("Files:"));
+        let files = given.unwrap_or("Files: not given").trim();
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        out.line(&format!(
-            "{name}  {}",
-            given.unwrap_or("Files: not given").trim()
-        ))?;
+        out.line(&format!("{name}  {files}"))?;
         if let Some(purpose) = text.lines().find(|l| l.starts_with("Purpose:")) {
             out.line(&format!("  {}", purpose.trim()))?;
         }
@@ -1201,8 +1197,7 @@ fn init(update: bool, out: &mut Out) -> Result<()> {
     fs::create_dir_all(Path::new(HOME).join("queue"))?;
     out.line(&format!(
         "The factory files are in {HOME}/. Change them for this project."
-    ))?;
-    Ok(())
+    ))
 }
 
 /// Puts the new default into a changed file. It keeps the changes of the
