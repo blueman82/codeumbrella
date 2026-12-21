@@ -528,7 +528,12 @@ wait"#,
     );
     let mut cleanup = Cleanup::default();
     let (id, _, child) = active_with_pid(&dir, &mut cleanup);
-    let stop = spawn(&dir, &["stop", &id]);
+    let stop = command(&dir, &["stop", &id])
+        .env("TZ", "UTC")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
     let receipt = run_dir(&dir, &id).join(format!("stop.{child}"));
     let end = Instant::now() + Duration::from_secs(4);
     while !receipt.exists() {
@@ -541,13 +546,26 @@ wait"#,
     says(&stop, "did not end in 10 seconds");
     assert!(alive(child));
 
-    let status = cu(&dir, &["status", &id]);
+    let status = command(&dir, &["status", &id])
+        .env("TZ", "America/Los_Angeles")
+        .output()
+        .unwrap();
     assert!(status.status.success(), "{}", out(&status));
     says(&status, "Status:   Running");
     assert!(run_dir(&dir, &id).join("lock").exists());
     let resume = cu(&dir, &["resume", &id]);
     assert!(!resume.status.success(), "{}", out(&resume));
     says(&resume, "a different command works on this run");
+
+    // A runner that ends on its own may have already written Stopped and released its lock.
+    set_status(&dir, &id, "Stopped");
+    fs::remove_file(run_dir(&dir, &id).join("lock")).unwrap();
+    let status = cu(&dir, &["status", &id]);
+    assert!(!status.status.success(), "{}", out(&status));
+    says(&status, "the run still has commands to stop");
+    let resume = cu(&dir, &["resume", &id]);
+    assert!(!resume.status.success(), "{}", out(&resume));
+    says(&resume, "the run still has commands to stop");
 
     let restore = Command::new("kill")
         .args(["-USR1", &child.to_string()])

@@ -55,10 +55,7 @@ macro_rules! defaults {
 /// One default file: its path in the folder of the factory, and its text.
 macro_rules! shipped {
     ($($part:literal),+) => {
-        (
-            concat!($($part),+),
-            include_str!(concat!("../", $($part),+)),
-        )
+        (concat!($($part),+), include_str!(concat!("../", $($part),+)))
     };
 }
 
@@ -256,7 +253,13 @@ fn main() -> Result<()> {
         .as_deref()
         .map(|dir| {
             repair(dir, &mut out)?;
-            Lock::take(dir)
+            let guard = fs::File::open(dir)?;
+            guard
+                .try_lock()
+                .context("another command works on this run")?;
+            let lock = Lock::take(dir)?;
+            ensure!(!stop_pending(dir)?, "the run still has commands to stop");
+            Ok(lock)
         })
         .transpose()?;
     let graph = Graph::load(&cli.sheet, &cli.roles)?;
@@ -537,10 +540,8 @@ fn events(dir: &Path) -> Result<Vec<Value>> {
     let path = dir.join(log::EVENTS);
     let text = String::from_utf8(bytes(&path)?.unwrap_or_default())
         .with_context(|| format!("cannot read {}", path.display()))?;
-    Ok(text
-        .lines()
-        .filter_map(|line| serde_json::from_str(line).ok())
-        .collect())
+    let parse = |line: &str| serde_json::from_str(line).ok();
+    Ok(text.lines().filter_map(parse).collect())
 }
 
 /// Tells if an event `name` comes after the last `stopped` event. With no
@@ -782,10 +783,19 @@ fn remove(path: &Path) -> Result<()> {
     }
 }
 
+/// Returns true while this run has any stop receipts to check.
+fn stop_pending(dir: &Path) -> Result<bool> {
+    fs::read_dir(dir)?.try_fold(false, |pending, entry| {
+        Ok(pending || entry?.file_name().to_string_lossy().starts_with("stop."))
+    })
+}
+
 /// The output of `ps` for one process or for the whole computer.
-fn ps(columns: &str, pid: Option<u32>) -> Result<String> {
+fn ps(columns: &str, pid: Option<u32>, canonical: bool) -> Result<String> {
     let mut command = Command::new("ps");
     command.args(["-o", columns]);
+    let env = [("TZ", "UTC"), ("LC_ALL", "C")];
+    command.envs(env.into_iter().filter(|_| canonical));
     match pid {
         Some(pid) => command.args(["-p", &pid.to_string()]),
         None => command.arg("-A"),
@@ -798,12 +808,10 @@ fn ps(columns: &str, pid: Option<u32>) -> Result<String> {
 }
 
 /// Reads one field for a live process. A missing process or zombie gives no value.
-fn process_field(pid: u32, field: &str) -> Result<String> {
-    let text = ps(&format!("stat=,{field}="), Some(pid))?;
-    let (state, value) = text
-        .trim()
-        .split_once(char::is_whitespace)
-        .unwrap_or_default();
+fn process_field(pid: u32, field: &str, canonical: bool) -> Result<String> {
+    let text = ps(&format!("stat=,{field}="), Some(pid), canonical)?;
+    let trimmed = text.trim();
+    let (state, value) = trimmed.split_once(char::is_whitespace).unwrap_or_default();
     let value = if state.starts_with('Z') {
         ""
     } else {
@@ -814,7 +822,7 @@ fn process_field(pid: u32, field: &str) -> Result<String> {
 
 /// Ends a command and the descendants in its process tree.
 fn end_command(dir: &Path, pid: u32) -> Result<()> {
-    let tree = ps("pid=,ppid=,lstart=", None)?;
+    let tree = ps("pid=,ppid=,lstart=", None, true)?;
     let mut children = BTreeMap::<u32, Vec<u32>>::new();
     let mut starts = BTreeMap::new();
     for line in tree.lines() {
@@ -846,10 +854,8 @@ fn end_command(dir: &Path, pid: u32) -> Result<()> {
     Command::new("kill").args(pids).output()?;
     let start = Instant::now();
     for (id, stamp) in targets {
-        while process_field(id, "lstart")?
-            .split_whitespace()
-            .eq(stamp.split_whitespace())
-        {
+        let matching = |value: &str| value.split_whitespace().eq(stamp.split_whitespace());
+        while matching(&process_field(id, "lstart", true)?) {
             ensure!(
                 start.elapsed().as_secs() < 10,
                 "command tree {pid} did not end in 10 seconds"
@@ -874,7 +880,7 @@ fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
             continue;
         };
         let path = entry.path();
-        let start = process_field(pid, "lstart")?;
+        let start = process_field(pid, "lstart", kind == "stop")?;
         let saved = String::from_utf8(bytes(&path)?.unwrap_or_default())?;
         let ours = !start.is_empty() && start.split_whitespace().eq(saved.split_whitespace());
         if ours && kind == "stop" && !stop {
@@ -917,7 +923,11 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     // heartbeat and no fresh notebook is dead. A starting command saves the notebook before its lock.
     let recent = [ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)));
     let starting = missing && (run.state.status != Status::Running || recent);
-    if starting || !end_workers(dir, false)? {
+    if starting && !stop_pending(dir)? || !end_workers(dir, false)? {
+        ensure!(
+            !missing && run.state.status == Status::Running || !stop_pending(dir)?,
+            "the run still has commands to stop"
+        );
         return Ok(false);
     }
     if run.state.status == Status::Running {
@@ -944,7 +954,7 @@ fn fresh(path: &Path) -> bool {
 
 /// Tells if this number is a live `codeumbrella` command. An error means `ps` cannot tell.
 fn is_runner(pid: u32) -> Result<bool> {
-    let comm = process_field(pid, "comm")?;
+    let comm = process_field(pid, "comm", false)?;
     Ok(Path::new(&comm).file_name() == Some("codeumbrella".as_ref()))
 }
 
@@ -960,7 +970,7 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     let mut run = Run::open(dir.to_path_buf())?;
     let status = run.state.status;
     ensure!(
-        !ended(status),
+        !ended(status) || stop_pending(dir)?,
         "the run has the status {status:?}, not Running, so there is nothing to stop"
     );
     let waiting = status == Status::Waiting;
@@ -972,14 +982,13 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         }
     })?;
     let lock = dir.join("lock");
-    if !waiting {
-        if let Some(pid) = number(&fs::read_to_string(&lock).unwrap_or_default())
-            && is_runner(pid)?
-        {
-            end_command(dir, pid)?;
-        }
-        end_workers(dir, true)?;
+    if !waiting
+        && let Some(pid) = number(&fs::read_to_string(&lock).unwrap_or_default())
+        && is_runner(pid)?
+    {
+        end_command(dir, pid)?;
     }
+    end_workers(dir, true)?;
     // The ended command or an answer can write the notebook, so read it again.
     run = Run::open(dir.to_path_buf())?;
     let now = run.state.status;

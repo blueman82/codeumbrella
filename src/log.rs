@@ -7,6 +7,11 @@ use std::io::{self, ErrorKind, Write};
 use std::{ffi::OsStr, fs, fs::OpenOptions, path::Path, time::Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+fn append(path: &Path, text: &str) -> Result<()> {
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    Ok(file.write_all(text.as_bytes())?)
+}
+
 /// Adds one line to `log.jsonl` in the run folder `dir`, and prints one short
 /// line for the person to stderr. The time is in UTC. `start` is when the step started.
 /// `numbers` are the numbers of the worker of the step, if it has one.
@@ -36,9 +41,7 @@ pub fn record(
         let given = fields.into_iter();
         map.extend(given.filter_map(|(key, value)| Some((key.to_owned(), value?))));
     }
-    let path = dir.join("log.jsonl");
-    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-    writeln!(file, "{line}")?;
+    append(&dir.join("log.jsonl"), &format!("{line}\n"))?;
     let shown = format!("{step}  {}  {took} s", if ok { "good" } else { "BAD" });
     // `log.jsonl` keeps each step, so an error of this print does not stop the run.
     print_line(&mut io::stderr(), &shown).ok();
@@ -94,9 +97,7 @@ pub fn decision(
 ) -> Result<()> {
     let text = json!({"time": now()?, "step": step, "result": result, "cause": cause, "proof": proof, "line": line,
         "wall": extra.wall, "seconds": extra.seconds, "dollars": extra.dollars, "starts": extra.starts});
-    let path = dir.join(RECORD);
-    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-    Ok(writeln!(file, "{text}")?)
+    append(&dir.join(RECORD), &format!("{text}\n"))
 }
 
 /// The name of the event file in the run folder.
@@ -135,14 +136,9 @@ pub fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
         map.extend(more);
     }
     // A last line with no line end gets one, so two events do not share a line.
-    let start = if text.is_empty() || text.ends_with('\n') {
-        ""
-    } else {
-        "\n"
-    };
-    let full = format!("{start}{line}\n");
-    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
-    Ok(file.write_all(full.as_bytes())?)
+    let need_end = !text.is_empty() && !text.ends_with('\n');
+    let start = if need_end { "\n" } else { "" };
+    append(path, &format!("{start}{line}\n"))
 }
 
 /// The JSON value of the name of a queue file. This is the name as a
