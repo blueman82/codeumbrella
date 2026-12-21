@@ -701,17 +701,12 @@ fn an_empty_word_in_the_ste_line_is_an_error() {
     assert!(Graph::load(&path, &roles).is_err());
 }
 
-/// A simulated `claude` that keeps the text after `-p`.
-const CLAUDE: &str = r#"p=""
-for a in "$@"; do
-  [ "$p" = "-p" ] && printf '%s' "$a" > "BIN/prompt.txt"
-  p="$a"
-done
+/// A simulated `claude` that keeps the prompt from standard input.
+const CLAUDE: &str = r#"cat > "BIN/prompt.txt"
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"d"}}'"#;
 
-/// A simulated `codex` that keeps its last word, the prompt.
-const CODEX: &str = r#"for a; do :; done
-printf '%s' "$a" > "BIN/prompt.txt"
+/// A simulated `codex` that keeps the prompt from standard input.
+const CODEX: &str = r#"cat > "BIN/prompt.txt"
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"d"}' > "$2""#;
 

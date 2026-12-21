@@ -415,6 +415,10 @@ fn has_lock(entry: &fs::DirEntry) -> bool {
 /// command of the run and the number of the worker.
 fn active(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
     tool(dir, "claude", CLAUDE_HANG);
+    active_with_pid(dir, cleanup)
+}
+
+fn active_with_pid(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
     let runner = spawn(dir, &["--min-free-gb", "0", "run", "a task"]);
     let runner_pid = runner.id();
     cleanup.children.push(runner);
@@ -469,6 +473,314 @@ fn stop_on_an_active_run_ends_the_command_and_its_worker() {
     assert!(dies(worker), "the worker is alive");
     assert_stopped(&dir, &id, &at);
     shows(&stop, &dir, &id, &at);
+}
+
+fn check_project(script: &str) -> common::TempDir {
+    let dir = setup();
+    let sheet = r"start: supervisor_check
+steps:
+  supervisor_check:
+    type: command
+    run: [[bin/check]]
+";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    tool(&dir, "check", script);
+    dir
+}
+
+#[test]
+fn a_failed_process_listing_releases_the_paused_runner() {
+    if skip() {
+        return;
+    }
+    let dir = check_project(CLAUDE_HANG);
+    tool(
+        &dir,
+        "ps",
+        r#"case " $* " in
+    *" -A "*) exit 2 ;;
+esac
+exec /bin/ps "$@""#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, runner, child) = active_with_pid(&dir, &mut cleanup);
+    let failed = finish(spawn(&dir, &["stop", &id]), 20);
+    assert!(!failed.status.success(), "{}", out(&failed));
+    says(&failed, "cannot inspect processes with ps");
+    let end = Instant::now() + Duration::from_secs(3);
+    loop {
+        let state = Command::new("/bin/ps")
+            .args(["-o", "stat=", "-p", &runner.to_string()])
+            .output()
+            .unwrap();
+        assert!(state.status.success());
+        if !String::from_utf8_lossy(&state.stdout)
+            .trim()
+            .starts_with('T')
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < end,
+            "the runner stayed paused after the stop error"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(alive(child));
+    assert!(run_dir(&dir, &id).join("lock").exists());
+
+    fs::remove_file(dir.join("bin/ps")).unwrap();
+    let retry = finish(spawn(&dir, &["stop", &id]), 20);
+    assert!(retry.status.success(), "{}", out(&retry));
+    assert!(dies(child));
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
+#[test]
+fn stop_ends_the_child_of_a_supervisor_check() {
+    if skip() {
+        return;
+    }
+    let dir = setup();
+    let sheet = r"start: supervisor_check
+steps:
+  supervisor_check:
+    type: command
+    run: [[bin/supervisor-check]]
+";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    tool(
+        &dir,
+        "supervisor-check",
+        r"sh -c 'echo $$ > bin/worker.pid; exec sleep 30' &
+wait",
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, child) = active_with_pid(&dir, &mut cleanup);
+    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    assert!(stop.status.success(), "{}", out(&stop));
+    assert!(dies(child), "the check child is alive");
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
+#[test]
+fn stop_ends_a_child_started_after_the_first_process_listing() {
+    if skip() {
+        return;
+    }
+    let dir = check_project(
+        r"echo $$ > bin/worker.pid
+while test ! -f bin/proceed; do sleep .02; done
+sleep 30 &
+echo $! > bin/child.pid
+wait",
+    );
+    tool(
+        &dir,
+        "ps",
+        r#"case " $* " in
+    *" -A "*)
+        if test ! -f bin/first-list; then
+            /bin/ps "$@" > bin/first-list || exit $?
+            : > bin/proceed
+            for i in $(seq 200); do
+                if test -s bin/child.pid; then cat bin/first-list; exit; fi
+                sleep .01
+            done
+            exit 1
+        fi ;;
+esac
+exec /bin/ps "$@""#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, _) = active_with_pid(&dir, &mut cleanup);
+    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let child: u32 = fs::read_to_string(dir.join("bin/child.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    cleanup.pids.push(child);
+    let first = fs::read_to_string(dir.join("bin/first-list")).unwrap();
+    assert!(
+        !first
+            .lines()
+            .any(|row| row.split_whitespace().next() == Some(&child.to_string()))
+    );
+    assert!(stop.status.success(), "{}", out(&stop));
+    assert!(
+        dies(child),
+        "a child that started after the first process listing is alive"
+    );
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
+#[test]
+fn stop_ends_recorded_children_after_their_parent_exits() {
+    reparented_stop(false);
+}
+
+#[test]
+fn retry_ends_recorded_children_after_a_later_listing_fails() {
+    reparented_stop(true);
+}
+
+fn reparented_stop(fail_scan: bool) {
+    if skip() {
+        return;
+    }
+    let dir = check_project(
+        r"sleep 30 &
+echo $! > bin/child-one.pid
+sleep 30 &
+echo $! > bin/child-two.pid
+echo $$ > bin/worker.pid
+while test ! -f bin/leave; do sleep .02; done",
+    );
+    if fail_scan {
+        fs::write(dir.join("bin/fail-once"), "").unwrap();
+    }
+    tool(
+        &dir,
+        "ps",
+        r#"case " $* " in
+    *" -A "*)
+        if test ! -f bin/first-list; then
+            /bin/ps "$@" > bin/first-list || exit $?
+            : > bin/leave
+            parent=$(cat bin/worker.pid)
+            for i in $(seq 200); do
+                state=$(/bin/ps -o stat= -p "$parent")
+                case $state in Z*|"") cat bin/first-list; exit ;; esac
+                sleep .01
+            done
+            exit 1
+        fi
+        if test -f bin/fail-once; then
+            rm bin/fail-once
+            exit 2
+        fi ;;
+esac
+exec /bin/ps "$@""#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, parent) = active_with_pid(&dir, &mut cleanup);
+    let children = ["bin/child-one.pid", "bin/child-two.pid"].map(|file| {
+        fs::read_to_string(dir.join(file))
+            .unwrap()
+            .trim()
+            .parse::<u32>()
+            .unwrap()
+    });
+    cleanup.pids.extend(children);
+    let first = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = if fail_scan {
+        assert!(!first.status.success(), "{}", out(&first));
+        says(&first, "cannot inspect processes with ps");
+        for child in children {
+            let receipt = run_dir(&dir, &id).join(format!("stop.{child}"));
+            assert!(receipt.is_file() && alive(child));
+        }
+        finish(spawn(&dir, &["stop", &id]), 30)
+    } else {
+        first
+    };
+    let list = fs::read_to_string(dir.join("bin/first-list")).unwrap();
+    let pids: Vec<_> = list
+        .lines()
+        .filter_map(|row| row.split_whitespace().next()?.parse::<u32>().ok())
+        .collect();
+    assert!(pids.contains(&parent) && children.iter().all(|child| pids.contains(child)));
+    assert!(stop.status.success(), "{}", out(&stop));
+    assert!(
+        children.into_iter().all(dies),
+        "a reparented check command is alive"
+    );
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
+#[test]
+fn a_timed_out_stop_keeps_the_lock_until_its_child_ends() {
+    if skip() {
+        return;
+    }
+    let dir = setup();
+    let sheet = r"start: supervisor_check
+steps:
+  supervisor_check:
+    type: command
+    run: [[bin/check]]
+";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    tool(
+        &dir,
+        "check",
+        r#"sh -c '
+trap "" TERM
+trap "trap - TERM; : > bin/allow-stop" USR1
+echo $$ > bin/worker.pid
+while :; do sleep 1; done
+' &
+wait"#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, _, child) = active_with_pid(&dir, &mut cleanup);
+    let stop = command(&dir, &["stop", &id])
+        .env("TZ", "UTC")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let receipt = run_dir(&dir, &id).join(format!("stop.{child}"));
+    let end = Instant::now() + Duration::from_secs(4);
+    while !receipt.exists() {
+        assert!(Instant::now() < end, "stop did not record the child");
+        thread::sleep(Duration::from_millis(20));
+    }
+    says(&cu(&dir, &["status", &id]), "Status:   Running");
+    let stop = finish(stop, 20);
+    assert!(!stop.status.success(), "{}", out(&stop));
+    says(&stop, "did not end in 10 seconds");
+    assert!(alive(child));
+
+    let status = command(&dir, &["status", &id])
+        .env("TZ", "America/Los_Angeles")
+        .output()
+        .unwrap();
+    assert!(status.status.success(), "{}", out(&status));
+    says(&status, "Status:   Running");
+    assert!(run_dir(&dir, &id).join("lock").exists());
+    let resume = cu(&dir, &["resume", &id]);
+    assert!(!resume.status.success(), "{}", out(&resume));
+    says(&resume, "a different command works on this run");
+
+    // A runner that ends on its own may have already written Stopped and released its lock.
+    set_status(&dir, &id, "Stopped");
+    fs::remove_file(run_dir(&dir, &id).join("lock")).unwrap();
+    let status = cu(&dir, &["status", &id]);
+    assert!(!status.status.success(), "{}", out(&status));
+    says(&status, "the run still has commands to stop");
+    let resume = cu(&dir, &["resume", &id]);
+    assert!(!resume.status.success(), "{}", out(&resume));
+    says(&resume, "the run still has commands to stop");
+
+    let restore = Command::new("kill")
+        .args(["-USR1", &child.to_string()])
+        .status()
+        .unwrap();
+    assert!(restore.success());
+    let end = Instant::now() + Duration::from_secs(4);
+    while !dir.join("bin/allow-stop").exists() {
+        assert!(
+            Instant::now() < end,
+            "the child did not restore its signal handler"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let retry = finish(spawn(&dir, &["stop", &id]), 20);
+    assert!(retry.status.success(), "{}", out(&retry));
+    assert!(dies(child));
+    assert_stopped(&dir, &id, "supervisor_check");
 }
 
 #[test]

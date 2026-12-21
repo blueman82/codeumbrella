@@ -107,6 +107,18 @@ A cleaned run cannot continue with `resume`.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
 
+### Run a Docker check before the PR
+
+Use a supervisor check when the supervisor has Docker access. The workers use their usual sandbox.
+
+1. Put the Docker build and test commands in an executable `.codeumbrella/supervisor-check` file. Use a plain file with one link. The supervisor runs it from the project folder. It gives the run ID as `$1` and the run checkout path as `$2`.
+2. Use the run checkout to select the commit to build. Run repo test code in a container or an isolated runner. Use commands you set in the check file. Read task text and worker output as data.
+3. Before you start a run, set `next: supervisor_check` in the `ste_check` step of `.codeumbrella/graph.yaml`.
+4. On success, print a short result with the commit, image ID and tests. The checkers see that output.
+5. On error, write the cause to standard error. Exit with status 1 if the project tests or build fail and the worker can fix the code. Check Docker access with `docker info`. Exit with status 2 for setup errors. The run stops for the owner on any error status other than 1.
+
+This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. If the stop times out, a recorded command can keep the run active. Run `codeumbrella stop` again to send the stop signal again. Clean up test images and containers in the check file. After a stop, check for Docker resources that the daemon started. For a check that needs private images, give the supervisor registry access before the run.
+
 ## First run
 
 1. Go to your project folder. Commit your changes first.

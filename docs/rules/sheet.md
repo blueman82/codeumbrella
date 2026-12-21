@@ -2,7 +2,7 @@
 
 These are the current rules of the sheet. A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort`, `skip_if` and `reset_tries`. The sheet also has one `start` line.
+The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort`, `skip_if`, `reset_tries` and `on_bad_exit`. The sheet also has one `start` line.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
@@ -13,7 +13,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - Only a worker step can have `tool`, `model` and `effort`. `tool` is `claude` or `codex`. With no line, the step uses the tool of the run.
 - The step gives `model` and `effort` to its tool. The role needs the settings file of that tool.
 - A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
-- `next` is the step after a good result. `on_bad` is the step after a bad result.
+- `next` is the step after a good result. `on_bad` is the step after a bad result. A command step with `on_bad` can use `on_bad_exit` to set the nonzero exit status that goes there. Other errors stop the run.
 - A step that an `on_bad` line goes to must have `max_tries`.
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. So an answer at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. A new build gets its own 3 tries of `repair`. (D1, D102)
@@ -23,7 +23,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
 - `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before]}`.
+- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check]}`.
 - The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
 - `test_before` has no `on_bad` and no `max_tries`. A bad result stops the run, and the note holds its summary after `Step test_before gave a bad result:`. The summary starts with `Sandbox baseline:`.
 - `test_before` is in the `no_start` list. So the inspector looks at its stop, but starts no new run. (D101)
@@ -75,6 +75,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
 - `same_master` comes after `approval` and before `merge`. A branch with no newest master goes to `take_master`. The person then gets the PR question again.
 - The `reset_tries` line of `approval` names `take_master` and `fix_merge`. So each has a new count after each answer at the PR question. (D45, D102)
+- The person can set `ste_check` to go to `supervisor_check` before a run. The supervisor runs the check file described in the README. A good result goes to `check`. Exit status 1 goes to `repair`. Other errors stop the run for the owner. (D109)
 - `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.
 - The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.

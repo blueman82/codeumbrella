@@ -125,7 +125,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - At a limit, the inspector finds the cause and the supervisor starts nothing. Thus the person gets the cause with each stop.
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
-- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files` and `test_before`. It also does not start a run again after a stop for a changed paper. (D22)
+- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before` and `supervisor_check`. It also does not start a run again after a stop for a changed paper. (D22)
 - `stop`, a no of the person and the repair after a kill start no inspector. Only a problem that stopped the run in `run`, `answer` or `resume` does.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder, with its cause and its proof. The line also has `wall`, `seconds`, `dollars` and `starts`. `status` gives its path. (D23)
 - The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. (D24)
