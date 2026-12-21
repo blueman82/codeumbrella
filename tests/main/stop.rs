@@ -475,6 +475,67 @@ fn stop_on_an_active_run_ends_the_command_and_its_worker() {
     shows(&stop, &dir, &id, &at);
 }
 
+fn check_project(script: &str) -> common::TempDir {
+    let dir = setup();
+    let sheet = r"start: supervisor_check
+steps:
+  supervisor_check:
+    type: command
+    run: [[bin/check]]
+";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    tool(&dir, "check", script);
+    dir
+}
+
+#[test]
+fn a_failed_process_listing_releases_the_paused_runner() {
+    if skip() {
+        return;
+    }
+    let dir = check_project(CLAUDE_HANG);
+    tool(
+        &dir,
+        "ps",
+        r#"case " $* " in
+    *" -A "*) exit 2 ;;
+esac
+exec /bin/ps "$@""#,
+    );
+    let mut cleanup = Cleanup::default();
+    let (id, runner, child) = active_with_pid(&dir, &mut cleanup);
+    let failed = finish(spawn(&dir, &["stop", &id]), 20);
+    assert!(!failed.status.success(), "{}", out(&failed));
+    says(&failed, "cannot inspect processes with ps");
+    let end = Instant::now() + Duration::from_secs(3);
+    loop {
+        let state = Command::new("/bin/ps")
+            .args(["-o", "stat=", "-p", &runner.to_string()])
+            .output()
+            .unwrap();
+        assert!(state.status.success());
+        if !String::from_utf8_lossy(&state.stdout)
+            .trim()
+            .starts_with('T')
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < end,
+            "the runner stayed paused after the stop error"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(alive(child));
+    assert!(run_dir(&dir, &id).join("lock").exists());
+
+    fs::remove_file(dir.join("bin/ps")).unwrap();
+    let retry = finish(spawn(&dir, &["stop", &id]), 20);
+    assert!(retry.status.success(), "{}", out(&retry));
+    assert!(dies(child));
+    assert_stopped(&dir, &id, "supervisor_check");
+}
+
 #[test]
 fn stop_ends_the_child_of_a_supervisor_check() {
     if skip() {
@@ -507,17 +568,7 @@ fn stop_ends_a_child_started_after_the_first_process_listing() {
     if skip() {
         return;
     }
-    let dir = setup();
-    let sheet = r"start: supervisor_check
-steps:
-  supervisor_check:
-    type: command
-    run: [[bin/check]]
-";
-    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
-    tool(
-        &dir,
-        "check",
+    let dir = check_project(
         r"echo $$ > bin/worker.pid
 while test ! -f bin/proceed; do sleep .02; done
 sleep 30 &

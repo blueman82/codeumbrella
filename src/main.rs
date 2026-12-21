@@ -254,9 +254,8 @@ fn main() -> Result<()> {
         .map(|dir| {
             repair(dir, &mut out)?;
             let guard = fs::File::open(dir)?;
-            guard
-                .try_lock()
-                .context("another command works on this run")?;
+            let busy = "another command works on this run";
+            guard.try_lock().context(busy)?;
             let lock = Lock::take(dir)?;
             ensure!(!stop_pending(dir)?, "the run still has commands to stop");
             Ok(lock)
@@ -775,10 +774,9 @@ fn number(text: &str) -> Option<u32> {
 
 /// Removes a file. It is no error if the file is not there.
 fn remove(path: &Path) -> Result<()> {
+    let shown = path.display();
     match fs::remove_file(path) {
-        Err(e) if e.kind() != ErrorKind::NotFound => {
-            bail!("cannot remove {}: {e}", path.display())
-        }
+        Err(e) if e.kind() != ErrorKind::NotFound => bail!("cannot remove {shown}: {e}"),
         _ => Ok(()),
     }
 }
@@ -815,8 +813,10 @@ fn process(pid: u32, field: &str, canonical: bool) -> Result<(String, String)> {
 }
 
 fn signal(name: &str, pids: &[u32]) -> Result<()> {
-    let ids = pids.iter().map(u32::to_string);
-    Command::new("kill").arg(name).args(ids).output()?;
+    if !pids.is_empty() {
+        let ids = pids.iter().map(u32::to_string);
+        Command::new("kill").arg(name).args(ids).output()?;
+    }
     Ok(())
 }
 
@@ -840,39 +840,42 @@ fn end_command(dir: &Path, pid: u32) -> Result<()> {
     let mut targets = Vec::new();
     let end = Instant::now() + Duration::from_secs(10);
     let temp = dir.join(format!("stopping-{}", std::process::id()));
-    while let Some((id, expected)) = pending.pop() {
-        let (_, identity) = process(id, "ppid=,lstart", true)?;
-        let (parent, stamp) = identity.split_once(char::is_whitespace).unwrap_or_default();
-        let stamp = stamp.trim();
-        if stamp.is_empty() || expected.is_some_and(|p| number(parent) != Some(p)) {
-            continue;
+    let mut paused = Vec::new();
+    let sent = (|| {
+        while let Some((id, expected)) = pending.pop() {
+            let (_, identity) = process(id, "ppid=,lstart", true)?;
+            let (parent, stamp) = identity.split_once(char::is_whitespace).unwrap_or_default();
+            let stamp = stamp.trim();
+            if stamp.is_empty() || expected.is_some_and(|p| number(parent) != Some(p)) {
+                continue;
+            }
+            // Keep the identity before pausing, so a failed stop can be retried.
+            let receipt = dir.join(format!("stop.{id}"));
+            fs::write(&temp, stamp)?;
+            fs::rename(&temp, &receipt)?;
+            signal("-STOP", &[id])?;
+            paused.push(id);
+            if wait_process(id, stamp, end, true)? {
+                let tree = ps("pid=,ppid=", None, true)?;
+                let child = |line: &str| {
+                    let (pid, parent) = line.trim().split_once(char::is_whitespace)?;
+                    (number(parent) == Some(id)).then_some((number(pid)?, Some(id)))
+                };
+                pending.extend(tree.lines().filter_map(child));
+            }
+            targets.push((id, stamp.to_owned(), receipt));
         }
-        // Keep the identity before pausing, so a failed stop can be retried.
-        let receipt = dir.join(format!("stop.{id}"));
-        fs::write(&temp, stamp)?;
-        fs::rename(&temp, &receipt)?;
-        signal("-STOP", &[id])?;
-        if wait_process(id, stamp, end, true)? {
-            let tree = ps("pid=,ppid=", None, true)?;
-            let child = |line: &str| {
-                let (pid, parent) = line.trim().split_once(char::is_whitespace)?;
-                (number(parent) == Some(id)).then_some((number(pid)?, Some(id)))
-            };
-            pending.extend(tree.lines().filter_map(child));
+        let mut pids = Vec::new();
+        for (id, stamp, _) in &targets {
+            if process(*id, "lstart", true)?.1 == *stamp {
+                pids.push(*id);
+            }
         }
-        targets.push((id, stamp.to_owned(), receipt));
-    }
-    // TERM is pending on the paused processes until CONT lets it take effect.
-    let mut pids = Vec::new();
-    for (id, stamp, _) in &targets {
-        if process(*id, "lstart", true)?.1 == *stamp {
-            pids.push(*id);
-        }
-    }
-    if !pids.is_empty() {
-        signal("-TERM", &pids)?;
-        signal("-CONT", &pids)?;
-    }
+        paused = pids;
+        signal("-TERM", &paused)
+    })();
+    // Release the paused processes even if collection or TERM failed.
+    sent.and(signal("-CONT", &paused))?;
     for (id, stamp, receipt) in targets {
         wait_process(id, &stamp, end, false)?;
         remove(&receipt)?;
@@ -959,10 +962,8 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
 
 /// Tells if a file changed in the last `STALE` seconds. A time in the future counts.
 fn fresh(path: &Path) -> bool {
-    let age = fs::metadata(path)
-        .and_then(|m| m.modified())
-        .map(|t| t.elapsed());
-    age.is_ok_and(|a| a.map_or(true, |a| a < STALE))
+    let modified = fs::metadata(path).and_then(|m| m.modified());
+    modified.is_ok_and(|t| t.elapsed().map_or(true, |a| a < STALE))
 }
 
 /// Tells if this number is a live `codeumbrella` command. An error means `ps` cannot tell.
