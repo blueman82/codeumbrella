@@ -115,9 +115,9 @@ Use a supervisor check when the supervisor has Docker access. The workers use th
 2. Use the run checkout to select the commit to build. Run repo test code in a container or an isolated runner. Use commands you set in the check file. Read task text and worker output as data.
 3. Before you start a run, set `next: supervisor_check` in the `ste_check` step of `.codeumbrella/graph.yaml`.
 4. On success, print a short result with the commit, image ID and tests. The checkers see that output.
-5. On error, write the cause to standard error. Exit with status 1 if the project tests or build fail and the worker can repair the code. Check Docker access with `docker info`. Exit with status 2 for setup errors. The run stops for the owner when the error status is not 1.
+5. On error, write the cause to standard error. Exit with status 1 if the project tests or build fail and the worker can fix the code. Check Docker access with `docker info`. Exit with status 2 for setup errors. The run stops for the owner on any error status other than 1.
 
-This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. If the stop times out, a recorded command can keep the run active, so run `codeumbrella stop` again. Clean up test images and containers in the check file, and check Docker resources the daemon started after a stop. For a check that needs private images, give the supervisor registry access before the run.
+This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. If the stop times out, a recorded command can keep the run active. Run `codeumbrella stop` again to send the stop signal again. Clean up test images and containers in the check file. After a stop, check for Docker resources that the daemon started. For a check that needs private images, give the supervisor registry access before the run.
 
 ## First run
 

@@ -35,7 +35,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check]}`.
 - The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
 - `test_before` has `on_bad: test_before` and `max_tries: 2`. So a bad result gets one second try. After the second bad try, the run stops with the note of `max_tries`. A bad test gives a summary that starts with `Sandbox baseline:`. (D110)
-- The stop note names `codeumbrella resume` only for a fault of the command of the checker. A bad test result gives no such sentence.
+- The stop note names `codeumbrella resume` only for a fault of the command of the checker. A bad test result gives no such sentence. (D110)
 - `test_before` is in the `no_start` list. So the inspector looks at its stop, but starts no new run. (D101)
 - The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
 - `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.
