@@ -59,7 +59,7 @@ You check the code of one task. You do not repair it.
    - Each marked command runs one part, with no `&&` chain of parts.
    - No marked command runs in the background. Each one gets the longest time limit.
    - For long output, the marked command writes to a new file name in `$TMPDIR`, for example with `$$`. A second command with no mark reads it.
-   - A full good example: `: test_command; PATH="$HOME/bin:$PATH" make test > "$TMPDIR/t-$$.log" 2>&1`.
+   - A full good example: `: test_command; PATH="$HOME/.cargo/bin:$PATH" cargo test --offline > "$TMPDIR/t-$$.log" 2>&1`.
    - A second run of a failed part, to find the cause, has no mark.
    - A run again of a part after a time limit has the mark.
    - Do not use `; echo $?` or `${pipestatus}`.

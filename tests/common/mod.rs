@@ -90,3 +90,29 @@ pub fn simulated_muninn(folder: &Path) {
     let mode = fs::Permissions::from_mode(0o755);
     fs::set_permissions(&file, mode).expect("chmod");
 }
+
+/// True if this computer refuses `ps` for a process that has ended, as a
+/// sandbox does. The supervisor reads such a process with `ps`, so a test
+/// that gives it a dead number skips there. It prints one line.
+#[allow(clippy::print_stderr)]
+pub fn ps_refused() -> bool {
+    let mut gone = std::process::Command::new("true")
+        .spawn()
+        .expect("start true");
+    gone.wait().expect("wait for true");
+    let pid = gone.id().to_string();
+    let ps = std::process::Command::new("ps")
+        .args(["-o", "stat=,lstart=", "-p", &pid])
+        .output();
+    // The supervisor reads exit 1 with no text as a process that ended.
+    let refused = match ps {
+        Ok(out) => {
+            !(out.status.success() || (out.status.code() == Some(1) && out.stderr.is_empty()))
+        }
+        Err(_) => true,
+    };
+    if refused {
+        eprintln!("skipped: ps cannot read a process that ended here");
+    }
+    refused
+}

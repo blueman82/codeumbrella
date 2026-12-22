@@ -1055,7 +1055,7 @@ Set by: the person, 17 December 2026
 - That second try of `check_tests` only repeats the first. The checker does not see the bad line of the first try. The person said: do not add more than 5 lines for this.
 - Each second try of `check_tests` costs one try of `repair`, one builder run and all checkers again. `repair` has `max_tries: 3`, so a fault of the command can use up its tries.
 - The person decided the new limits of lines in this task. They are 2100 for the supervisor and 280 for each tool part. Before, the limits were 2000 and 200.
-- The command of `AGENTS.md` gives these counts before and after the work. The supervisor has 2000 and 2070 lines. `src/claude.rs` has 200 and 261 lines. `src/codex.rs` has 105 and 130 lines.
-- A refactor of `main`, `show` and `requeue` of `src/main.rs` and of `prompt` of `src/claude.rs` made room. It cut 19 lines and does the same work.
+- The command of `AGENTS.md` gives these counts before and after the work. The supervisor has 2000 and 2090 lines. `src/claude.rs` has 200 and 261 lines. `src/codex.rs` has 126 and 151 lines.
+- A refactor of `requeue` of `src/main.rs` and of `prompt` of `src/claude.rs` made room. `requeue` went from 61 to 58 lines, and `prompt` from 27 to 26. It does the same work. Master had the shapes of `main` and `show` before this change. So this change does not cut them.
 
 Rule: graph.example.yaml, the step line exit_codes, and src/engine.rs, the function exit_check

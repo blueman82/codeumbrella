@@ -302,7 +302,8 @@ fn skip() -> bool {
     skipped
 }
 
-// Group 1: tests that work in a sandbox and outside it.
+// Group 1: tests that work in a sandbox and outside it. A test that gives
+// the supervisor a dead number skips there, as `ps` refuses that number.
 
 fn refuses_status(status: &str) {
     let dir = setup();
@@ -343,6 +344,9 @@ fn stop_on_a_run_id_with_no_notebook_names_the_id() {
 
 #[test]
 fn stop_with_a_dead_number_in_the_lock_removes_the_lock_and_stops_the_run() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = running(&dir, Some(&dead_number()));
     let stop = cu(&dir, &["stop", &id]);

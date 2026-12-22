@@ -278,6 +278,9 @@ fn status_wait_waits_for_a_live_run_and_then_prints_the_status_text() {
 
 #[test]
 fn status_wait_stops_with_a_message_when_the_command_of_the_run_is_dead() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);

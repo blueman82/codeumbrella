@@ -199,7 +199,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## The exit code wall
 
-- With `exit_codes: true`, the supervisor reads the exit code of each command with the mark `: test_command; ` from the `trace`. A good summary with a bad exit code gives a bad step. So the wall finds an incorrect summary. (D109)
+- With `exit_codes: true`, the supervisor reads the exit code of each command with the mark `: test_command; ` from the `trace`. A good summary with a bad exit code gives a bad step. So the wall finds an incorrect summary. (D110)
 - The wall does not stop a worker that selects a command that tests nothing. It does not check that the marked commands run the full test command.
 - Some signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. A sign of the `Test command:` line does not count.
 - The Codex tests use lines that the planner wrote. A Codex `trace` of a different format gives the incorrect bad result `No test run:`.

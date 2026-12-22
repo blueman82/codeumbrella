@@ -511,6 +511,9 @@ fn run_with_a_full_stderr_does_its_steps() {
 
 #[test]
 fn answer_with_a_full_stdout_repairs_and_does_its_steps() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = project(WAITS);
     let first = open(&dir, &RUN);
     assert!(first.status.success(), "{}", all(&first));

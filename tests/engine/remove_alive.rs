@@ -304,6 +304,9 @@ fn stop_tells_once_that_alive_cannot_be_removed() {
 
 #[test]
 fn a_repair_tells_once_that_alive_cannot_be_removed() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = folder();
     let run = write_run(&dir, "Running");
     fs::write(run.join("lock"), dead_number()).unwrap();

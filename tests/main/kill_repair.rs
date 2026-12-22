@@ -317,10 +317,14 @@ fn shows_repair(o: &Output, id: &str) {
     says(o, &format!("To continue: codeumbrella resume {id}"));
 }
 
-// Group 1: tests that work in a sandbox and outside it.
+// Group 1: tests that work in a sandbox and outside it. A test that gives
+// the supervisor a dead number skips there, as `ps` refuses that number.
 
 #[test]
 fn status_with_an_id_repairs_a_run_with_a_dead_command() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = dead_run(&dir);
     let status = cu(&dir, &["status", &id]);
@@ -330,6 +334,9 @@ fn status_with_an_id_repairs_a_run_with_a_dead_command() {
 
 #[test]
 fn status_with_no_id_repairs_the_newest_run() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = dead_run(&dir);
     let status = cu(&dir, &["status"]);
@@ -339,6 +346,9 @@ fn status_with_no_id_repairs_the_newest_run() {
 
 #[test]
 fn status_wait_repairs_a_run_with_a_dead_command_and_shows_it() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = dead_run(&dir);
     let wait = finish(spawn(&dir, &["status", "--wait", &id]), 20);
@@ -349,6 +359,9 @@ fn status_wait_repairs_a_run_with_a_dead_command_and_shows_it() {
 
 #[test]
 fn a_second_status_after_the_repair_prints_no_repair_line() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = dead_run(&dir);
     assert!(cu(&dir, &["status", &id]).status.success());
@@ -363,6 +376,9 @@ fn a_second_status_after_the_repair_prints_no_repair_line() {
 
 #[test]
 fn resume_repairs_first_and_then_starts_the_same_step_again() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, _) = dead_run(&dir);
     let mut value = load(&dir, &id);
@@ -381,6 +397,9 @@ fn resume_repairs_first_and_then_starts_the_same_step_again() {
 
 #[test]
 fn answer_on_a_waiting_run_with_a_dead_command_removes_the_lock_and_goes_on() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = with_lock(&dir, "Waiting", &dead_number());
     let answer = cu(&dir, &["answer", &id, &at, "yes"]);
@@ -396,6 +415,9 @@ fn answer_on_a_waiting_run_with_a_dead_command_removes_the_lock_and_goes_on() {
 
 #[test]
 fn answer_on_a_running_run_repairs_it_and_then_has_no_open_question() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = dead_run(&dir);
     let answer = cu(&dir, &["answer", &id, &at, "yes"]);
@@ -406,6 +428,9 @@ fn answer_on_a_running_run_repairs_it_and_then_has_no_open_question() {
 
 #[test]
 fn a_dead_lock_on_a_done_run_is_removed_and_the_notebook_stays() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, _) = with_lock(&dir, "Done", &dead_number());
     let state = bytes(&dir, &id);
@@ -459,6 +484,9 @@ fn resume_with_a_live_number_and_a_ps_that_fails_changes_no_file() {
 
 #[test]
 fn the_repair_removes_a_worker_file_with_a_dead_number() {
+    if common::ps_refused() {
+        return;
+    }
     let dir = setup();
     let (id, at) = dead_run(&dir);
     let file = format!("worker.{}", dead_number());
