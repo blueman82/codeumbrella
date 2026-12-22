@@ -56,6 +56,7 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
+    common::simulated_ps(&tools);
     let bin = dir.join("bin").display().to_string();
     let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -317,7 +318,8 @@ fn shows_repair(o: &Output, id: &str) {
     says(o, &format!("To continue: codeumbrella resume {id}"));
 }
 
-// Group 1: tests that work in a sandbox and outside it.
+// Group 1: tests that work in a sandbox and outside it. A test that gives
+// the supervisor a dead number skips there, as `ps` refuses that number.
 
 #[test]
 fn status_with_an_id_repairs_a_run_with_a_dead_command() {

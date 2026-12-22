@@ -55,7 +55,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The repair ends a worker only if its start time is the one in the file. `stop` ends a command only if `ps` shows that its name is `codeumbrella`.
 - The computer can give a dead number to a different command.
 - A live command can have a name that `ps` cannot give. Then `stop` and the repair give an error and change no file. A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
-- The chat runs `stop` only after the person says stop, with no sandbox. An AI does not stop a run by its own decision.
+- The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
 - An answer and a resume get the lock before they read the notebook. Thus a second command cannot write an answer into a run that is active.
 - The id of a new run is `run-<Unix seconds>-<four digits>`. The four digits come from the clock and the command number. (D6)
 - The same id in two folders is possible, but the chance is small. `run` makes no call to GitHub. (D6)
@@ -75,7 +75,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A role with no settings file is an error. A worker does not start with no settings.
 - All factory files of a project are in the folder `.codeumbrella`: the sheet, the rules pages and the runs. The folder has its own `.gitignore`, so git does not see it.
 - The Claude planner has no shell. The builder, the checker, the simplifier and the learner can run all commands, but only in the sandbox.
-- The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer, such as a test database. So a worker can connect to each server on the computer of the person. (D10)
+- The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer, such as a test database. (D10)
 - The Codex part always turns on the Codex network proxy. Without the proxy, a Codex role that has network settings gets the full internet.
 - Workers have no internet. The packages of a project must be on the computer before a run. With internet, a worker can use the GitHub key of the person. (D11)
 - One opening: a project can give a Claude role the host `api.anthropic.com`. (D99)
@@ -91,7 +91,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing. (D12)
 - A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
 - Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`. The Codex sandbox has no internet, so a Codex worker cannot push.
-- The sandbox is the only wall for the commands of a worker, for Claude and for Codex.
+- The sandbox is the only wall for a worker's commands, for Claude and Codex.
 - Each role has one rules page.
 
 ## Init and update
@@ -115,7 +115,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The inspector finds the cause of a stopped run, and it checks each new lesson before the factory keeps it. Each question note names its task. (D15)
 - After `Start again:` of the inspector, the supervisor does the stopped step again by itself. The inspector makes that decision for each cause, not only for a small list. (D16)
 - The safety checker accepts this change of the rule for `resume`. It is not a weaker wall. (D16)
-- The inspector has a rules page and two settings files, as each other role has. It reads only: the Claude inspector has no shell and no write tool. (D17)
+- The inspector has a rules page and two settings files. It reads only: the Claude inspector has no shell and no write tool. (D17)
 - The Claude inspector reads only in the project folder. Its allow list has one entry, `Read(/{project}/**)`, and the run folder is in the project folder. (D17)
 - Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
 - The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count. (D18)
@@ -132,7 +132,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. (D26)
 - The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
-- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. So these lines cannot change what the terminal of the person shows. The notebook and `inspector.jsonl` keep the text as the worker gave it. (D94)
+- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. So these lines cannot change what the terminal of the person shows. The notebook and `inspector.jsonl` keep the worker's text. (D94)
 
 ## Planning and the attacker
 
@@ -201,6 +201,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step, so the wall finds an incorrect summary. (D110)
 - The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
+- A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
 - Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
 - Codex tests use lines the planner wrote. The Codex `trace` can change format. Then it gives the incorrect bad result `No test run:`. (D110)
 
