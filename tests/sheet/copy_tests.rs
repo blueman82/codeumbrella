@@ -1064,10 +1064,11 @@ steps:
 /// planner runs `bin/plan<number>.sh`, which writes the papers.
 const CLAUDE: &str = r#"#!/bin/sh
 bin='BIN'
-step=$(printf '%s\n' "$2" | sed -n 's/^You do the step "\([^"]*\)".*/\1/p')
+prompt=$(cat)
+step=$(printf '%s\n' "$prompt" | sed -n 's/^You do the step "\([^"]*\)".*/\1/p')
 n=1
 while [ -f "$bin/$step.$n" ]; do n=$((n+1)); done
-printf '%s\n' "$2" > "$bin/$step.$n"
+printf '%s\n' "$prompt" > "$bin/$step.$n"
 if [ "$step" = plan ]; then sh "$bin/plan$n.sh"; fi
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'
 "#;

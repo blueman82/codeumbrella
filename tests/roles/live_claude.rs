@@ -30,11 +30,12 @@ const DENY_READ: [&str; 7] = [
 const FIX: &str = "Keep only \"api.anthropic.com\" in allowedDomains.";
 
 /// A simulated `claude`. Each start gets a folder `call<n>` in `bin`.
-/// The folder holds the words, the settings and the environment.
+/// The folder holds the prompt, the words, the settings and the environment.
 const CLAUDE: &str = r#"n=$(ls "$PWD/bin" | grep -c '^call')
 c="$PWD/bin/call$n"
 mkdir "$c"
 env > "$c/env.txt"
+cat > "$c/prompt.txt"
 for a in "$@"; do echo "$a"; done > "$c/args.txt"
 p=""; for a in "$@"; do [ "$p" = "--settings" ] && printf '%s' "$a" > "$c/settings.json"; p="$a"; done
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
@@ -146,8 +147,8 @@ fn calls(dir: &Path) -> Vec<PathBuf> {
 fn call_of(dir: &Path, step: &str) -> PathBuf {
     let words = format!("the step \"{step}\" of the run");
     let has = |p: &PathBuf| {
-        let args = fs::read_to_string(p.join("args.txt")).unwrap();
-        args.contains(&words)
+        let prompt = fs::read_to_string(p.join("prompt.txt")).unwrap();
+        prompt.contains(&words)
     };
     let found = calls(dir).into_iter().find(has);
     found.unwrap_or_else(|| panic!("no start for the step {step}"))

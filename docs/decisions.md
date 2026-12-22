@@ -1014,7 +1014,18 @@ Set by: the person, 16 December 2026
 
 Rule: docs/rules/safety.md, part Builds and merges: "`work_was_done` accepts the commit of `copy_tests` as work"
 
-## D109. The exit code of the test command sets the result of the test steps
+## D109. The person can add a supervisor check before the PR
+
+Set by: the person, 21 December 2026
+
+- Docker builds and some other project checks need access that the worker sandbox does not give.
+- The person can give the supervisor a check file in the project folder. The default sheet skips the step. The person can select it for a project that needs it.
+- Exit status 0 sends the output to the checkers. Exit status 1 sends the error text to `repair`. Other error statuses stop the run for the person.
+- The repair worker reads its prompt from standard input. This avoids the operating system limit on a command argument. [Claude Code limits this input to 10 MB.](https://code.claude.com/docs/en/headless#pipe-data-through-claude)
+
+Rule: [The sheet](rules/sheet.md), the step `supervisor_check`.
+
+## D110. The exit code of the test command sets the result of the test steps
 
 Set by: the person, 17 December 2026
 

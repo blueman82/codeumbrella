@@ -8,6 +8,7 @@ use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::{env, fs};
@@ -21,10 +22,18 @@ struct Script {
     cheat: Option<String>,
     /// The steps that ran, in sequence.
     calls: Mutex<Vec<String>>,
+    /// The result sent to each worker.
+    before: Mutex<BTreeMap<String, Outcome>>,
 }
 
 impl Worker for Script {
     fn run(&self, job: &Job) -> Result<Outcome> {
+        if let Some(before) = job.before {
+            self.before
+                .lock()
+                .unwrap()
+                .insert(job.step.to_owned(), before.clone());
+        }
         // The parts of the fan run at the same time, so their order is not fixed.
         if ![
             "check_safety",
@@ -124,9 +133,81 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
     );
     // The PR opens before the approval. The merge comes after it.
     assert!(run.state.results.contains_key("find_pr"));
+    assert!(!run.state.results.contains_key("supervisor_check"));
     assert!(run.state.results.contains_key("merge"));
     // The lessons go into the project after the merge.
     assert!(run.state.results.contains_key("save_lessons"));
+}
+
+#[test]
+fn an_opted_in_supervisor_check_routes_setup_errors_and_test_results() {
+    let (mut graph, roles) = sheet();
+    let defaults = Graph::load(&root().join("graph.example.yaml"), &roles).unwrap();
+    let project = folder();
+    fs::create_dir(project.join(".codeumbrella")).unwrap();
+    let mut command = vec![
+        "sh".to_owned(),
+        "-c".to_owned(),
+        "cd \"$1\" && shift && exec \"$@\"".to_owned(),
+        "sh".to_owned(),
+        project.display().to_string(),
+    ];
+    command.extend(defaults.steps["supervisor_check"].run[0].clone());
+    graph.steps.get_mut("supervisor_check").unwrap().run = vec![command];
+    graph.steps.get_mut("ste_check").unwrap().next = Some("supervisor_check".into());
+    graph.check(&roles).unwrap();
+
+    let worker = Script::default();
+    let dir = folder();
+    let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
+    fs::write(run.dir.join("work/file"), "x").unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert!(!project.join("checked").exists());
+    run.answer(true, "").unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Stopped);
+    assert_eq!(run.state.at.as_deref(), Some("supervisor_check"));
+    assert!(run.state.note.contains("Use an executable plain file"));
+    assert!(!worker.before.lock().unwrap().contains_key("repair"));
+
+    let check = project.join(".codeumbrella/supervisor-check");
+    fs::write(
+        &check,
+        "#!/bin/sh\nprintf '%s\\n' 'Docker unavailable' >&2\nexit 2\n",
+    )
+    .unwrap();
+    fs::set_permissions(&check, fs::Permissions::from_mode(0o700)).unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.status, Status::Stopped);
+    assert_eq!(run.state.at.as_deref(), Some("supervisor_check"));
+    assert!(run.state.note.contains("Docker unavailable"));
+    assert!(!worker.before.lock().unwrap().contains_key("repair"));
+
+    fs::write(
+        &check,
+        r#"#!/bin/sh
+set -eu
+test "$2" = ".codeumbrella/runs/$1/work"
+if [ ! -f checked ]; then
+    touch checked
+    printf '%s\n' 'image test failed' >&2
+    exit 1
+fi
+printf '%s\n' 'image test passed'
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(check, fs::Permissions::from_mode(0o700)).unwrap();
+    run.go(&graph, &roles, &worker).unwrap();
+    assert_eq!(run.state.at.as_deref(), Some("approval"));
+
+    let before = worker.before.lock().unwrap();
+    assert!(!before["repair"].ok);
+    assert!(before["repair"].summary.contains("image test failed"));
+    for step in &graph.steps["check"].fan {
+        assert!(before[step].ok, "{step}");
+        assert_eq!(before[step].summary, "image test passed", "{step}");
+    }
 }
 
 #[test]

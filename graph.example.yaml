@@ -19,6 +19,7 @@
 #   run        Only for a command step. A list of commands. Each command is a
 #              list of words. In a word, {run} is the id of the run.
 #              If a command gives an error, the result of the step is bad.
+#   on_bad_exit  Only this exit status goes to on_bad. Other errors stop.
 #   skip_if    Only for a person step. A list of commands, as `run`. If all
 #              are good, the run goes to `next` with no question.
 #   fan        Only for a fan step. A list of worker steps. They run at the
@@ -107,7 +108,7 @@
 #     next: check
 
 # The inspector of the stops. Remove this line, and a stopped run waits for you.
-inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before]}
+inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check]}
 
 # The name of the first step.
 start: copy
@@ -1132,6 +1133,30 @@ steps:
         - "{ste}"
     next: check
     on_bad: repair
+
+  # To enable this check, set next of ste_check to supervisor_check before a run.
+  # The person writes the command in the project folder. Its first argument is
+  # the run id. Its second argument is the work copy path from the project folder.
+  # The checkers get its output. The repair worker gets its error text.
+  supervisor_check:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          check=.codeumbrella/supervisor-check
+          if [ ! -f "$check" ] || [ -L "$check" ] || [ ! -x "$check" ] ||
+             [ -z "$(find "$check" -prune -links 1)" ]; then
+            printf '%s\n' 'Use an executable plain file for .codeumbrella/supervisor-check.' >&2
+            exit 2
+          fi
+          exec "$check" "$@"
+        - sh
+        - "{run}"
+        - ".codeumbrella/runs/{run}/work"
+    on_bad_exit: 1
+    on_bad: repair
+    next: check
 
   # Five checkers look at the work at the same time. This step is a fan.
   # The result is good only if all the steps in the `fan` line are good.

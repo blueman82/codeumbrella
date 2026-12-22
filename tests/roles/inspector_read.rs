@@ -97,7 +97,7 @@ fn out(o: &Output) -> String {
 /// The simulated `claude`. `BIN` is its folder. It keeps the settings of
 /// the inspector in `inspect.settings`, and those of each other step in
 /// `step.settings`. Then it prints the file `<name>.reply`.
-const CLAUDE: &str = r#"case "$*" in
+const CLAUDE: &str = r#"case "$(cat)" in
 *'the step "inspect"'*) n=inspect ;;
 *) n=step ;;
 esac

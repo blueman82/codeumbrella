@@ -10,6 +10,7 @@
 use crate::common;
 
 use serde_json::Value;
+use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -546,6 +547,66 @@ fn status_ends_the_worker_that_stays_after_a_hard_kill_of_the_run_command() {
     assert!(dies(worker), "the worker is alive");
     assert!(worker_files(&folder).is_empty(), "a worker file is there");
     assert_repaired(&dir, &id, &at);
+}
+
+#[test]
+fn resume_repairs_a_worker_whose_child_exits_after_the_process_listing() {
+    if skip() {
+        return;
+    }
+    let dir = setup();
+    let (id, _) = dead_run(&dir);
+    let mut state = load(&dir, &id);
+    state["at"] = Value::String("one".to_owned());
+    save(&dir, &id, &state);
+
+    let mut cleanup = Cleanup::default();
+    let mut worker = Command::new("sh")
+        .args(["-c", "sleep 30 & echo $!; wait"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let parent = worker.id().to_string();
+    let mut child = String::new();
+    let output = worker.stdout.take().unwrap();
+    cleanup.children.push(worker);
+    BufReader::new(output).read_line(&mut child).unwrap();
+    let child = child.trim().parse::<u32>().unwrap();
+    cleanup.pids.push(child);
+    let stamp = Command::new("/bin/ps")
+        .args(["-o", "lstart=", "-p", &parent])
+        .output()
+        .unwrap();
+    assert!(stamp.status.success());
+    let folder = run_dir(&dir, &id);
+    fs::write(folder.join(format!("worker.{parent}")), stamp.stdout).unwrap();
+
+    tool(
+        &dir,
+        "ps",
+        &format!(
+            r#"if test "$3" = "-A"; then
+    /bin/ps "$@" > bin/listing || exit $?
+    kill -TERM {child} || exit $?
+    for i in $(seq 200); do
+        state=$(/bin/ps -o stat= -p {child})
+        case $state in Z*|"") cat bin/listing; exit ;; esac
+        sleep .01
+    done
+    exit 1
+fi
+exec /bin/ps "$@""#
+        ),
+    );
+    let resumed = finish(spawn(&dir, &["resume", &id]), 30);
+    let listing = fs::read_to_string(dir.join("bin/listing")).unwrap();
+    assert!(listing.lines().any(|row| {
+        row.split_whitespace().next().and_then(|id| id.parse().ok()) == Some(child)
+    }));
+    assert!(resumed.status.success(), "{}", out(&resumed));
+    says(&resumed, REPAIRED);
+    says(&resumed, "Status:   Waiting");
+    assert!(!folder.join(format!("stop.{child}")).exists());
 }
 
 #[test]
