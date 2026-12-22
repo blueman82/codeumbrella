@@ -20,13 +20,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. So an answer at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. A new build gets its own 3 tries of `repair`. (D1, D102)
 - A line that the supervisor does not know is an error.
 - Only a worker step can have `exit_codes: true`. A part of a fan can have it. On a different step, the sheet gives an error. (D110)
-- With `exit_codes: true`, the supervisor checks a good result of the worker. The task must have a line that starts with `Test command:`. The tool part must give the shell commands of the `trace`.
-- Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence:
-  - `Failed tests:`: a marked command for which the tool found failing tests behind a pipe.
-  - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count.
-  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker.
-  - `No test run:`: no marked command with the exit code 0.
-- A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before` and `check_tests` only.
+- With `exit_codes: true`, the supervisor checks a good result of the worker. The task must have a line that starts with `Test command:`. The tool part must give the shell commands of the `trace`. (D110)
+- Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence: (D110)
+  - `Failed tests:`: a marked command for which the tool found failing tests behind a pipe. (D110)
+  - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. (D110)
+  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
+  - `No test run:`: no marked command with the exit code 0. (D110)
+- A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before` and `check_tests` only. (D110)
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)

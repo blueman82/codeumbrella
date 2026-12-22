@@ -52,7 +52,6 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
-    common::simulated_ps(&tools);
     let bin = dir.join("bin").display().to_string();
     let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -303,8 +302,7 @@ fn skip() -> bool {
     skipped
 }
 
-// Group 1: tests that work in a sandbox and outside it. A test that gives
-// the supervisor a dead number skips there, as `ps` refuses that number.
+// Group 1: tests that work in a sandbox and outside it.
 
 fn refuses_status(status: &str) {
     let dir = setup();

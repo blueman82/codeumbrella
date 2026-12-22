@@ -88,7 +88,6 @@ fn muninn_first(command: &mut Command, dir: &Path) {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
-    common::simulated_ps(&tools);
     let path = env::var("PATH").unwrap_or_default();
     command.env("PATH", format!("{}:{path}", tools.display()));
 }

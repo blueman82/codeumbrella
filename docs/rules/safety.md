@@ -88,7 +88,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
   - A Codex worker keeps no internet.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
-- A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. (D12)
+- A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing. (D12)
 - A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
 - Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`. The Codex sandbox has no internet, so a Codex worker cannot push.
 - The sandbox is the only wall for the commands of a worker, for Claude and for Codex.
@@ -199,10 +199,10 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## The exit code wall
 
-- With `exit_codes: true`, the supervisor reads the exit code of each command with the mark `: test_command; ` from the `trace`. A good summary with a bad exit code gives a bad step. So the wall finds an incorrect summary. (D110)
-- The wall does not stop a worker that selects a command that tests nothing. It does not check that the marked commands run the full test command.
-- Some signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. A sign of the `Test command:` line does not count.
-- The Codex tests use lines that the planner wrote. A Codex `trace` of a different format gives the incorrect bad result `No test run:`.
+- With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step, so the wall finds an incorrect summary. (D110)
+- The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
+- Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
+- Codex tests use lines the planner wrote. The Codex `trace` can change format. Then it gives the incorrect bad result `No test run:`. (D110)
 
 ## Builds and merges
 
