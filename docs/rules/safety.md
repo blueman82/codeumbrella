@@ -79,7 +79,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The Codex part always turns on the Codex network proxy. Without the proxy, a Codex role that has network settings gets the full internet.
 - Workers have no internet. The packages of a project must be on the computer before a run. With internet, a worker can use the GitHub key of the person. (D11)
 - One opening: a project can give a Claude role the host `api.anthropic.com`. (D99)
-  - The cause: a task can tell a worker to measure with a live Claude session. With no internet, that measure goes to the person.
   - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write that file.
   - The tool part for Claude refuses each other value of `allowedDomains`, and no worker starts.
   - The risks: a live session costs money of the person. The sandbox checks only the host, not the account.
