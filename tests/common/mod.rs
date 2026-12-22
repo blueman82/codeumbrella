@@ -91,28 +91,29 @@ pub fn simulated_muninn(folder: &Path) {
     fs::set_permissions(&file, mode).expect("chmod");
 }
 
-/// True if this computer refuses `ps` for a process that has ended, as a
-/// sandbox does. The supervisor reads such a process with `ps`, so a test
-/// that gives it a dead number skips there. It prints one line.
-#[allow(clippy::print_stderr)]
-pub fn ps_refused() -> bool {
-    let mut gone = std::process::Command::new("true")
-        .spawn()
-        .expect("start true");
-    gone.wait().expect("wait for true");
-    let pid = gone.id().to_string();
-    let ps = std::process::Command::new("ps")
-        .args(["-o", "stat=,lstart=", "-p", &pid])
-        .output();
-    // The supervisor reads exit 1 with no text as a process that ended.
-    let refused = match ps {
-        Ok(out) => {
-            !(out.status.success() || (out.status.code() == Some(1) && out.stderr.is_empty()))
-        }
-        Err(_) => true,
-    };
-    if refused {
-        eprintln!("skipped: ps cannot read a process that ended here");
+/// The simulated `ps` of [`simulated_ps`]. A live process gets the real
+/// `ps`. A process that ended gets no text and exit 1, which the supervisor
+/// reads as a process that ended. A sandbox refuses that read, so the
+/// simulation keeps the tests the same in and out of a sandbox.
+const NO_PROCESS: &str = r#"#!/bin/sh
+for last in "$@"; do :; done
+if kill -0 "$last" 2>/dev/null; then exec /bin/ps "$@"; fi
+exit 1
+"#;
+
+/// Writes a simulated `ps` into `folder`. A test puts `folder` first on the
+/// `PATH` of the built command, as it does for [`simulated_muninn`]. A test
+/// that wrote its own `ps` there keeps it, so a failing `ps` stays failing.
+///
+/// # Panics
+///
+/// Panics if the computer cannot write the file.
+pub fn simulated_ps(folder: &Path) {
+    let file = folder.join("ps");
+    if file.exists() {
+        return;
     }
-    refused
+    fs::write(&file, NO_PROCESS).expect("write ps");
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&file, mode).expect("chmod");
 }

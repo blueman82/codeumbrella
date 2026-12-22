@@ -603,6 +603,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
+    common::simulated_ps(&tools);
     let bin = dir.join("bin").display().to_string();
     let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -711,6 +712,7 @@ fn project() -> common::TempDir {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
+    common::simulated_ps(&tools);
     let bin = dir.join("bin").display().to_string();
     let script = CLAUDE.replace("BIN", &bin);
     let path = dir.join("bin/claude");
@@ -880,9 +882,6 @@ fn past(seconds: u64) -> SystemTime {
 
 #[test]
 fn the_repair_writes_repaired_and_stopped_with_the_two_times() {
-    if common::ps_refused() {
-        return;
-    }
     let dir = folder();
     let run = write_run(&dir, RUN_ID, &notebook("Running"));
     fs::write(run.join("lock"), dead_number()).unwrap();
@@ -911,9 +910,6 @@ fn the_repair_writes_repaired_and_stopped_with_the_two_times() {
 
 #[test]
 fn a_repair_with_no_alive_file_gives_null() {
-    if common::ps_refused() {
-        return;
-    }
     let dir = folder();
     let run = write_run(&dir, RUN_ID, &notebook("Running"));
     fs::write(run.join("lock"), dead_number()).unwrap();
@@ -929,9 +925,6 @@ fn a_repair_with_no_alive_file_gives_null() {
 
 #[test]
 fn a_repair_of_a_waiting_run_writes_no_event_and_removes_alive() {
-    if common::ps_refused() {
-        return;
-    }
     let dir = folder();
     let run = write_run(&dir, RUN_ID, &notebook("Waiting"));
     fs::write(run.join("lock"), dead_number()).unwrap();
@@ -960,9 +953,6 @@ fn status_of(run: &Path) -> String {
 
 #[test]
 fn a_repair_goes_on_when_alive_cannot_be_removed() {
-    if common::ps_refused() {
-        return;
-    }
     let dir = folder();
     let run = write_run(&dir, RUN_ID, &notebook("Running"));
     fs::write(run.join("lock"), dead_number()).unwrap();

@@ -52,6 +52,7 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
+    common::simulated_ps(&tools);
     let bin = dir.join("bin").display().to_string();
     let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -344,9 +345,6 @@ fn stop_on_a_run_id_with_no_notebook_names_the_id() {
 
 #[test]
 fn stop_with_a_dead_number_in_the_lock_removes_the_lock_and_stops_the_run() {
-    if common::ps_refused() {
-        return;
-    }
     let dir = setup();
     let (id, at) = running(&dir, Some(&dead_number()));
     let stop = cu(&dir, &["stop", &id]);

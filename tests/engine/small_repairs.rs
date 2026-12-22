@@ -50,6 +50,7 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
     common::simulated_muninn(&tools);
+    common::simulated_ps(&tools);
     let bin = dir.join("bin").display().to_string();
     let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -278,9 +279,6 @@ fn status_wait_waits_for_a_live_run_and_then_prints_the_status_text() {
 
 #[test]
 fn status_wait_stops_with_a_message_when_the_command_of_the_run_is_dead() {
-    if common::ps_refused() {
-        return;
-    }
     let dir = setup();
     let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);

@@ -84,7 +84,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
   - The risks: a live session costs money of the person. The sandbox checks only the host, not the account.
   - So a worker with the key of a stranger can send text of the project to that account. It can also send the Claude login of the person there.
   - The inner session uses the Claude login of the person. Its reply is data from a worker. Only the person can stop these risks, with the decision to turn the right on.
-  - The walls stay: the worker reads no file of D9 and gets no GitHub token.
+  - The walls stay: a worker cannot read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. It gets no GitHub token. (D99)
   - A Codex worker keeps no internet.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
