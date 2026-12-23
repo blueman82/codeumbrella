@@ -98,7 +98,7 @@ Set by: a test, 15 November 2026
 
 - A deny rule such as `Edit(.codeumbrella/**)` is what makes the sandbox lock a path. The tests of 15 November 2026 showed this. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing in those tests.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "A deny rule such as `Edit(.codeumbrella/**)` is what"
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox"
 
 ## D13. Merge in init --update
 
@@ -123,7 +123,7 @@ Set by: the person, 30 November 2026
 - The inspector does three things. It finds the cause of a stopped run. It checks each new lesson before the factory keeps it. Each question note names its task. The person decided this on 30 November 2026.
 - The cause: on 29 November 2026 new tools did not start on the Mac, and runs of this project stopped. No one looked for the cause until the person came back.
 
-Rule: docs/rules/safety.md, part The inspector: "The inspector does three things. It finds the"
+Rule: docs/rules/safety.md, part The inspector: "The inspector finds the cause of a stopped run"
 
 ## D16. Start again by the supervisor
 
@@ -1055,7 +1055,7 @@ Set by: the person, 17 December 2026
 - That second try of `check_tests` only repeats the first. The checker does not see the bad line of the first try. The person said: do not add more than 5 lines for this.
 - Each second try of `check_tests` costs one try of `repair`, one builder run and all checkers again. `repair` has `max_tries: 3`, so a fault of the command can use up its tries.
 - The person decided the new limits of lines in this task. They are 2100 for the supervisor and 280 for each tool part. Before, the limits were 2000 and 200.
-- The command of `AGENTS.md` gives these counts on master and after the work. The supervisor has 2000 and 2090 lines. `src/claude.rs` has 200 and 261 lines. `src/codex.rs` has 105 and 151 lines.
+- The command of `AGENTS.md` gives these counts on master and after the work. The supervisor has 2000 and 2090 lines. `src/claude.rs` has 200 and 261 lines. `src/codex.rs` has 126 and 151 lines.
 - A refactor made room. It cuts `requeue` of `src/main.rs` and `prompt` of `src/claude.rs`, and it does the same work. Master has the shorter `main` and `show`, so this change does not cut them.
 
 Rule: graph.example.yaml, the step line exit_codes, and src/engine.rs, the function exit_check
