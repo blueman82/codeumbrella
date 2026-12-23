@@ -145,11 +145,12 @@ steps:
   # result. For a fault of the command of the checker, the note names
   # `codeumbrella resume`, after the yes of the person. These faults are
   # `No test run:`, `Hidden exit code:` and `Exit code` 126, 127 or 137.
-  # A bad test result gives no such sentence. The inspector does not start
-  # this step again (see `no_start`). It does not run the `Full check:`
-  # command. With no `Test command:` line, it runs nothing. After a bad test
-  # result, change the test command and start a new run. `resume` keeps the
-  # first task text.
+  # A bad test result gives no such sentence.
+  #
+  # The inspector does not start this step again (see `no_start`). This step
+  # does not run the `Full check:` command. With no `Test command:` line, it
+  # runs nothing. After a bad test result, change the test command and start a
+  # new run. `resume` keeps the first task text.
   test_before:
     role: checker
     exit_codes: true
