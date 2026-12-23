@@ -690,6 +690,15 @@ fn a_part_of_the_text_of_the_test_command_line_is_not_a_sign() {
 }
 
 #[test]
+fn a_semicolon_that_the_test_command_line_has_does_not_count() {
+    let task = "Fix the parser.\nTest command: cargo test; echo ok";
+    let sim = good(vec![marked("cargo test; echo ok", Some(0))]);
+    let (run, _dir) = go_with(ONE, task, &sim);
+    assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
+    assert_eq!(summary(&run, "check"), SAID);
+}
+
+#[test]
 fn a_pipe_in_a_task_line_before_the_test_command_line_does_not_count() {
     let task = "Run a | b first.\nTest command: cargo test";
     let sim = good(vec![marked("a | b", Some(0))]);

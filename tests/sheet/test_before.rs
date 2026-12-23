@@ -127,7 +127,7 @@ fn start(graph: &Graph) -> (Run, common::TempDir) {
     (run, dir)
 }
 
-/// The calls of a run with a bad result at each try of `test_before`.
+/// The runs with a bad result at each try of `test_before`.
 fn two_bad() -> Vec<&'static str> {
     vec!["test_before"; 2]
 }
