@@ -6,6 +6,8 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod engine;
+mod exit_code_run;
+mod exit_codes;
 mod heartbeat_clock;
 mod inspector;
 mod inspector_cli;

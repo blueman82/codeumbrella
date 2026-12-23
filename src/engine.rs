@@ -33,6 +33,27 @@ pub const ALIVE: &str = "alive";
 /// The first line of a task has this many characters in a question note.
 const TASK_CHARS: usize = 80;
 
+/// The stop note keeps this many characters of the last summary of a step.
+const LAST_CHARS: usize = 300;
+
+/// A note shows this many characters of a marked command.
+const COMMAND_CHARS: usize = 100;
+
+/// Exit codes of a shell that could not start a command, or of a kill signal.
+const SHELL_CODES: [i64; 3] = [126, 127, 137];
+
+/// The mark at the start of each test command of the checker.
+const MARK: &str = ": test_command; ";
+
+/// Texts of a marked command that can hide the exit code of the tests.
+const SIGNS: [&str; 10] = ["|", ";", "$?", "$(", "<(", ">(", "`", "$'", "\n", "\r"];
+
+/// The sentences of a line with a fault in the command of the checker.
+const FAULT: &str = "Next: run the step again. At a stop, run `codeumbrella resume` only after the person says yes. The fault is in the command of the checker, not in the tests. No change of the code repairs it. In the new try, the checker follows its rules page `roles/checker.md`.";
+
+/// The sentence of a line with a fault in the tests.
+const ERRORS: &str = "The `trace` of the step has the errors.";
+
 /// What one call of `Run::step` gives back.
 enum Did {
     /// The step ended with this result.
@@ -115,6 +136,28 @@ pub struct Numbers {
     pub tokens_in: Option<u64>,
     /// The tokens that came out of the model.
     pub tokens_out: Option<u64>,
+    /// The shell commands of the `trace`. `None`: the worker gave no `trace` data.
+    pub shells: Option<Vec<Shell>>,
+}
+
+/// One shell command of a worker, from its `trace`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Shell {
+    /// The text of the command.
+    pub command: String,
+    /// The exit code. `None`: the `trace` has no exit code for it.
+    pub exit: Option<i64>,
+    /// The failure that the tool found behind a pipe, if any.
+    pub hidden: Option<Hidden>,
+}
+
+/// A failure behind a pipe that the tool found in a shell command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hidden {
+    /// Tests failed.
+    Tests,
+    /// A different command failed.
+    Other,
 }
 
 /// The total of the numbers of the workers of a run.
@@ -639,7 +682,11 @@ impl Run {
             let tries = self.state.tries.entry(name.to_owned()).or_default();
             if *tries >= max {
                 let note = format!("Step {name} reached its maximum of {max} tries.");
-                return Ok(Did::Stop(note));
+                let last = self.state.results.get(name).map(|r| {
+                    let last: String = r.summary.chars().take(LAST_CHARS).collect();
+                    format!(" Its last result: {last}")
+                });
+                return Ok(Did::Stop(note + &last.unwrap_or_default()));
             }
             *tries += 1;
         }
@@ -681,7 +728,7 @@ impl Run {
         if !filled {
             return (Err(anyhow!(EMPTY)), Numbers::default());
         }
-        worker.run_counted(&Job {
+        let (result, numbers) = worker.run_counted(&Job {
             task: &self.state.task,
             step: name,
             ste: &graph.ste,
@@ -694,7 +741,10 @@ impl Run {
             effort: step.effort.as_deref(),
             before,
             changed: &self.changed(name),
-        })
+        });
+        let shells = numbers.shells.as_deref().filter(|_| step.exit_codes);
+        let result = result.map(|o| exit_check(&self.state.task, o, shells));
+        (result, numbers)
     }
 
     /// The files of each paper that has a fingerprint, as they are at this moment.
@@ -815,6 +865,82 @@ impl Run {
         self.state.note = note;
         self.save()
     }
+}
+
+/// Compares a good result of a worker with the exit codes of its marked test
+/// commands. A bad result, no list `shells` or a task with no line
+/// `Test command:` gives the result as it is. A bad check puts its line
+/// before the summary of the worker.
+fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome {
+    let given = task.lines().find_map(|l| l.strip_prefix("Test command:"));
+    let (Some(given), Some(shells), true) = (given, shells, outcome.ok) else {
+        return outcome;
+    };
+    let marked = shells
+        .iter()
+        .filter_map(|s| Some((s.command.strip_prefix(MARK)?, s)));
+    let marked: Vec<(&str, &Shell)> = marked.collect();
+    let find = |test: &dyn Fn(&str, &Shell) -> bool| marked.iter().find(|(t, s)| test(t, s));
+    // A sign that the `Test command:` line has does not count.
+    let own = |t: &str| !t.trim().is_empty() && given.contains(t.trim());
+    let hides = |t: &str, s: &Shell| s.hidden == Some(Hidden::Other) || (has_sign(t) && !own(t));
+    let shown = |t: &str| -> String {
+        let cut = t.chars().take(COMMAND_CHARS);
+        cut.map(|c| if c.is_control() { ' ' } else { c }).collect()
+    };
+    let line = if let Some((t, _)) = find(&|_, s| s.hidden == Some(Hidden::Tests)) {
+        let t = shown(t);
+        format!(
+            "Failed tests: the tool found failing tests behind a pipe in a marked command, so the step is bad. {ERRORS} The command: `{t}`"
+        )
+    } else if let Some((t, _)) = find(&hides) {
+        let t = shown(t);
+        format!(
+            "Hidden exit code: a marked command can hide the exit code of the tests. {FAULT} The command: `{t}`"
+        )
+    } else if let Some((t, s)) = find(&|_, s| s.exit.is_some_and(|e| e != 0)) {
+        let (t, n) = (shown(t), s.exit.unwrap_or_default());
+        if SHELL_CODES.contains(&n) {
+            format!(
+                "Exit code {n}: the shell could not start the marked test command, or a signal killed it, so the step is bad. {FAULT} The command: `{t}`"
+            )
+        } else {
+            format!(
+                "Exit code {n}: the marked test command ended with exit code {n}, so the step is bad. {ERRORS} The command: `{t}`"
+            )
+        }
+    } else if find(&|_, s| s.exit == Some(0)).is_none() {
+        format!("No test run: the checker ran no command with the mark `{MARK}`. {FAULT}")
+    } else {
+        return outcome;
+    };
+    let summary = format!("{line}\n{}", outcome.summary);
+    Outcome { ok: false, summary }
+}
+
+/// Tells if a marked command can hide the exit code of the tests.
+fn has_sign(text: &str) -> bool {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    // A shell with a command text, such as `bash -c` or `/bin/sh -ec`.
+    let shell = |p: &[&str]| is_shell(p[0]) && p[1].starts_with('-') && p[1].contains('c');
+    // An `&` with no `>` right before it or right after it. `&` has one byte.
+    let mut amps = text.match_indices('&');
+    let near = |r: Option<&str>, f: fn(&str, char) -> bool| r.is_some_and(|t| f(t, '>'));
+    let amp = amps.any(|(i, _)| {
+        !near(text.get(..i), str::ends_with) && !near(text.get(i + 1..), str::starts_with)
+    });
+    SIGNS.iter().any(|s| text.contains(s))
+        || text.to_lowercase().contains("pipestatus")
+        || words.iter().any(|w| ["eval", "!"].contains(w))
+        || words.windows(2).any(shell)
+        || amp
+}
+
+/// Tells if a word is the shell `bash`, `sh` or `zsh`, or a path to one.
+#[must_use]
+pub(crate) fn is_shell(word: &str) -> bool {
+    let name = word.rsplit('/').next().unwrap_or(word);
+    ["bash", "sh", "zsh"].contains(&name)
 }
 
 /// Makes one number from all the files in a paper folder.

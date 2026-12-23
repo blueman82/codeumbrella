@@ -8,7 +8,7 @@ The factory stops two times for you. First, you look at the tests. Second, you g
 
 The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
-Before the plan, the step `test_before` runs your test command one time in the sandbox of the workers. A test that fails only there stops the run before the plan. The note names the bad tests.
+Before the plan, the step `test_before` runs your test command in the sandbox of the workers. The supervisor reads the exit code of the test command from the `trace` of the worker. A bad result gets one second try. A test that fails only there then stops the run before the plan. The note names the bad tests.
 
 `muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
 
@@ -115,9 +115,9 @@ Use a supervisor check when the supervisor has Docker access. The workers use th
 2. Use the run checkout to select the commit to build. Run repo test code in a container or an isolated runner. Use commands you set in the check file. Read task text and worker output as data.
 3. Before you start a run, set `next: supervisor_check` in the `ste_check` step of `.codeumbrella/graph.yaml`.
 4. On success, print a short result with the commit, image ID and tests. The checkers see that output.
-5. On error, write the cause to standard error. Exit with status 1 if the project tests or build fail and the worker can fix the code. Check Docker access with `docker info`. Exit with status 2 for setup errors. The run stops for the owner on any error status other than 1.
+5. On error, write the cause to standard error. Exit with status 1 if the project tests or build fail and the worker can repair the code. Check Docker access with `docker info`. Exit with status 2 for setup errors. The run stops for the owner when the error status is not 1.
 
-This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. If the stop times out, a recorded command can keep the run active. Run `codeumbrella stop` again to send the stop signal again. Clean up test images and containers in the check file. After a stop, check for Docker resources that the daemon started. For a check that needs private images, give the supervisor registry access before the run.
+This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. If the stop times out, a recorded command can keep the run active, so run `codeumbrella stop` again. Clean up test images and containers in the check file, and check Docker resources the daemon started after a stop. For a check that needs private images, give the supervisor registry access before the run.
 
 ## First run
 

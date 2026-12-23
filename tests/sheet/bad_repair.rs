@@ -16,7 +16,8 @@ use std::process::Command;
 use std::sync::Mutex;
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 24] = [
+const ON_BAD: [(&str, &str); 25] = [
+    ("test_before", "test_before"),
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
     ("attack_plan_3", "correct_plan_3"),
@@ -44,7 +45,8 @@ const ON_BAD: [(&str, &str); 24] = [
 ];
 
 /// Each step of the default sheet with a `max_tries` line, and its number.
-const MAX_TRIES: [(&str, u32); 16] = [
+const MAX_TRIES: [(&str, u32); 17] = [
+    ("test_before", 2),
     ("plan", 3),
     ("build", 6),
     ("check_no", 3),

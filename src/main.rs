@@ -585,15 +585,12 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
     let home = runs.parent();
     let home = home.context("the runs folder has no parent folder")?;
     let queue = home.join("queue");
+    let shown = queue.display();
     match fs::symlink_metadata(&queue) {
-        Ok(m) => ensure!(
-            m.is_dir(),
-            "{} is not a folder, so the run {id} stays",
-            queue.display()
-        ),
+        Ok(m) => ensure!(m.is_dir(), "{shown} is not a folder, so the run {id} stays"),
         Err(e) if e.kind() == ErrorKind::NotFound => fs::create_dir(&queue)
-            .with_context(|| format!("cannot make {} for the run {id}", queue.display()))?,
-        Err(e) => bail!("cannot read {} for the run {id}: {e}", queue.display()),
+            .with_context(|| format!("cannot make {shown} for the run {id}"))?,
+        Err(e) => bail!("cannot read {shown} for the run {id}: {e}"),
     }
     let temp = home.join(format!("requeue-{id}.tmp"));
     let entry = queue.join(name);
@@ -607,10 +604,10 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
     let why = || format!("cannot put the task of the run {id} into {shown}");
     copied.with_context(why)?;
     let path = dir.join(log::EVENTS);
+    let file = path.display();
     if let Err(e) = log::add_event(&path, "requeued", json!({"queue_file": name})) {
         remove(&entry)?;
-        let shown = path.display();
-        bail!("cannot write the event requeued of the run {id} into {shown}: {e:#}");
+        bail!("cannot write the event requeued of the run {id} into {file}: {e:#}");
     }
     out.line(&format!("Requeued: {name}"))
 }

@@ -55,10 +55,16 @@ fn dead_number() -> String {
     gone.id().to_string()
 }
 
-/// Runs the built command with `args` in `dir`.
+/// Runs the built command with `args` in `dir`, with a simulated `ps` first
+/// on the `PATH`.
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let tools = dir.join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    common::simulated_ps(&tools);
+    let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
+    command.env("PATH", format!("{}:{old}", tools.display()));
     command.output().expect("start codeumbrella")
 }
 

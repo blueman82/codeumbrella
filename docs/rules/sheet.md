@@ -2,22 +2,31 @@
 
 These are the current rules of the sheet. A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort`, `skip_if`, `reset_tries` and `on_bad_exit`. The sheet also has one `start` line.
+The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes` and `on_bad_exit`. The sheet also has one `start` line.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A `skip_if` line on a different type of step is an error. So is a command with no words.
 - The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat. Examples are the queue, a stop with a rule, and work that is not in the run.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
-- A step in a `fan` line has only `role`, `reads`, `tool`, `model` and `effort`. It writes no paper.
+- A step in a `fan` line has only `role`, `reads`, `tool`, `model`, `effort` and `exit_codes`. It writes no paper.
 - Only a worker step can have `tool`, `model` and `effort`. `tool` is `claude` or `codex`. With no line, the step uses the tool of the run.
 - The step gives `model` and `effort` to its tool. The role needs the settings file of that tool.
 - A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
 - `next` is the step after a good result. `on_bad` is the step after a bad result. A command step with `on_bad` can use `on_bad_exit` to set the nonzero exit status that goes there. Other errors stop the run.
 - A step that an `on_bad` line goes to must have `max_tries`.
+- A stop at `max_tries` gives the note `Step <name> reached its maximum of <max> tries.` The notebook can have a last result of the step. Then `Its last result:` and the first 300 characters of its summary follow. (D110)
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. So an answer at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. A new build gets its own 3 tries of `repair`. (D1, D102)
 - A line that the supervisor does not know is an error.
+- Only a worker step can have `exit_codes: true`. A part of a fan can have it. On a different step, the sheet gives an error. (D110)
+- With `exit_codes: true`, the supervisor checks a good result of the worker. The task must have a line that starts with `Test command:`. The tool part must give the shell commands of the `trace`. (D110)
+- Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence: (D110)
+  - `Failed tests:`: a marked command for which the tool found failing tests behind a pipe. (D110)
+  - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. (D110)
+  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
+  - `No test run:`: no marked command with the exit code 0. (D110)
+- A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before` and `check_tests` only. (D110)
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
@@ -25,7 +34,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check]}`.
 - The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
-- `test_before` has no `on_bad` and no `max_tries`. A bad result stops the run, and the note holds its summary after `Step test_before gave a bad result:`. The summary starts with `Sandbox baseline:`.
+- `test_before` has `on_bad: test_before` and `max_tries: 2`. So a bad result gets one second try. After the second bad try, the run stops with the note of `max_tries`. A bad test gives a summary that starts with `Sandbox baseline:`. (D110)
+- The stop note names `codeumbrella resume` only for a fault of the command of the checker. A bad test result gives no such sentence. (D110)
 - `test_before` is in the `no_start` list. So the inspector looks at its stop, but starts no new run. (D101)
 - The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
 - `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.

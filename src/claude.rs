@@ -1,8 +1,9 @@
 //! The tool part for Claude: it starts one `claude -p` worker for one step.
 
-use crate::engine::{Job, Numbers, Outcome, Worker};
+use crate::engine::{Hidden, Job, Numbers, Outcome, Shell, Worker};
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
+use serde_json::Value;
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 use std::{env, fmt::Write as _, fs, fs::File, path::Path, path::PathBuf, thread};
@@ -163,13 +164,15 @@ fn check_hosts(settings: &str, path: &Path) -> Result<()> {
 /// Reads the reply text of a Claude worker. The result is the last line with
 /// `"type":"result"`. `claude` can write more lines after it, for example when
 /// the disk is full. This function writes the cost, the turns, the model and
-/// the tokens into `numbers`.
+/// the tokens into `numbers`. It also writes the shell commands of the
+/// `trace` into `numbers`, also for a text with no result line.
 ///
 /// # Errors
 /// Gives an error for a text with no result line. A result line that it cannot
 /// read also gives an error. So does an error that claude reported. The same
 /// applies to a reply with no result in the correct format.
 pub fn read_reply(text: &str, numbers: &mut Numbers) -> Result<Outcome> {
+    numbers.shells = Some(read_shells(text));
     let line = text.lines().rev().find(|line| {
         serde_json::from_str::<serde_json::Value>(line).is_ok_and(|v| v["type"] == "result")
     });
@@ -189,6 +192,76 @@ pub fn read_reply(text: &str, numbers: &mut Numbers) -> Result<Outcome> {
         bail!("claude reported an error: {}", reply.result);
     }
     reply.structured_output.context(NO_FORMAT)
+}
+
+/// The Bash commands of a Claude `trace`, in their sequence, with the exit
+/// code and the hidden failure of each result. A line that is not JSON does
+/// not count.
+fn read_shells(text: &str) -> Vec<Shell> {
+    let lines: Vec<Value> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    // Each item of the type `item` in a line of the type `kind`, with its line.
+    let items = |kind: &'static str, item: &'static str| {
+        let lines = lines.iter().filter(move |l| l["type"] == kind);
+        lines.flat_map(move |l| {
+            let content = l["message"]["content"].as_array().into_iter().flatten();
+            content
+                .filter(move |i| i["type"] == item)
+                .map(move |i| (l, i))
+        })
+    };
+    let calls = items("assistant", "tool_use").filter(|(_, i)| i["name"] == "Bash");
+    let shell = |(_, call): (&Value, &Value)| {
+        let id = &call["id"];
+        let mut results = items("user", "tool_result");
+        let found = results.find(|(_, r)| !id.is_null() && r["tool_use_id"] == *id);
+        let (exit, hidden) = found.map_or((None, None), |(line, r)| ended(call, line, r));
+        let command = call["input"]["command"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        Shell {
+            command,
+            exit,
+            hidden,
+        }
+    };
+    calls.map(shell).collect()
+}
+
+/// The exit code and the hidden failure of the Bash command `call`, from its
+/// result item `result` in the `trace` line `line`. A command in the
+/// background, or one that Claude stopped, has no exit code.
+fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hidden>) {
+    // A `tool_use_result` that is a text gives null for each field.
+    let tool = &line["tool_use_result"];
+    let hidden = match &tool["hiddenRunFailure"] {
+        Value::Null | Value::Bool(false) => None,
+        Value::String(s) if s == "tests" => Some(Hidden::Tests),
+        _ => Some(Hidden::Other),
+    };
+    let content = &result["content"];
+    let text = content.as_str().or_else(|| content[0]["text"].as_str());
+    let text = text.unwrap_or_default();
+    let error = result["is_error"] == true;
+    let moved = !error && text.contains("was moved to the background");
+    if call["input"]["run_in_background"] == true || !tool["backgroundTaskId"].is_null() || moved {
+        return (None, None);
+    }
+    if tool["interrupted"] == true {
+        return (None, hidden);
+    }
+    if !error {
+        return (Some(0), hidden);
+    }
+    let first = text.lines().next().unwrap_or_default();
+    let first = first.strip_prefix("Error: ").unwrap_or(first);
+    let exit = first
+        .strip_prefix("Exit code ")
+        .and_then(|n| n.parse().ok());
+    (exit, hidden)
 }
 
 /// The trace file and the error file of this try. A new try gets a new number.
@@ -240,13 +313,12 @@ fn wait_until(mut child: Child, limit: Duration) -> Result<ExitStatus> {
 /// Writes the instructions for one worker.
 pub(crate) fn prompt(job: &Job) -> String {
     let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
+    let (task, step) = (job.task, job.step);
     let papers = job.dir.join("papers");
+    let papers = papers.display();
     let mut text = format!(
-        "Task: {}\n\nYou do the step \"{}\" of the run with the id {run}.\n\
-         Each paper is a folder in {}.\n",
-        job.task,
-        job.step,
-        papers.display()
+        "Task: {task}\n\nYou do the step \"{step}\" of the run with the id {run}.\n\
+         Each paper is a folder in {papers}.\n"
     );
     let _ = writeln!(text, "Papers that you read: {}", job.reads.join(", "));
     let _ = writeln!(text, "Papers that you write: {}", job.writes.join(", "));

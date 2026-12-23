@@ -65,6 +65,9 @@ pub struct Step {
     pub model: Option<String>,
     /// How much the AI thinks. The tool knows the values.
     pub effort: Option<String>,
+    /// `true`: the supervisor compares a good result of the worker with the
+    /// exit codes of its marked test commands. Only for a worker step.
+    pub exit_codes: bool,
 }
 
 /// The sheet line `inspector`: the worker that looks at each stop of a run.
@@ -120,17 +123,22 @@ impl Graph {
     /// Finds errors in the sheet before the work starts.
     ///
     /// # Errors
-    /// Gives an error for a step that does not exist, a worker step with no
-    /// rules page, a command step with no commands, a way back with no maximum,
-    /// a maximum of 0, a name that is a path, a fan part that is not a plain
-    /// worker step, a bad `model` or `effort`, `tool`, `model` or `effort`
-    /// on a step that is not a worker step, a bad `skip_if` line, an empty
-    /// word in the `ste` line, or `next` lines with no end. It also gives an
-    /// error for a `reset_tries` line on a step that is not a person step, or
-    /// with a name of a step that does not exist or has no `max_tries`.
-    /// An `inspector` line gives an error for a role that is a path. It
-    /// gives one for a role with no rules page. It also gives one for a
-    /// name in `no_start` that is not a step, and for a bad `model` or
+    /// Gives an error for a step that does not exist, or a worker step with
+    /// no rules page. A command step with no commands gives an error. So do a
+    /// way back with no maximum, a maximum of 0 and a name that is a path.
+    /// A fan part that is not a plain worker step gives an error. So do a bad
+    /// `model` or `effort`, and a bad `skip_if` line. `tool`, `model`,
+    /// `effort` and `exit_codes: true` give an error on a step that is not a
+    /// worker step.
+    ///
+    /// An empty word in the `ste` line and `next` lines with no end also give
+    /// an error.
+    ///
+    /// A `reset_tries` line gives an error on a step that is not a person
+    /// step. It also gives one for a step that does not exist or has no
+    /// `max_tries`. An `inspector` line gives an error for a role that is a
+    /// path. It gives one for a role with no rules page. It also gives one
+    /// for a name in `no_start` that is not a step, and for a bad `model` or
     /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
@@ -173,9 +181,11 @@ impl Graph {
                 _ => {}
             }
             let own = [&step.model, &step.effort];
-            let set = step.tool.is_some() || own.iter().any(|o| o.is_some());
-            let tool_ok = good_words(own) && (!set || step.kind == Kind::Worker);
-            ensure!(tool_ok, "step {name}: a bad tool, model or effort line");
+            let set = step.tool.is_some() || step.exit_codes || own.iter().any(|o| o.is_some());
+            ensure!(
+                good_words(own) && !(set && step.kind != Kind::Worker),
+                "step {name}: a bad tool, model, effort or exit_codes line"
+            );
             if (step.kind == Kind::Command) == step.run.is_empty() {
                 bail!("step {name}: a command step, and only a command step, has run lines");
             }

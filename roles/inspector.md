@@ -12,6 +12,10 @@ You find the cause of a stopped run, and you check the new lessons of a run. You
    - `../inspector.jsonl` is the record: one line for each earlier decision of an inspector in this run.
    - Read also the files `<step>.<number>.err.txt` of the stopped step in the run folder.
    - A file `<step>.<number>.trace.jsonl` is large. Use Grep on it, and do not read all of it.
+   - The supervisor writes four lines after its check of the exit codes: `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` and `No test run:`.
+   - Five lines have a cause in the command of the checker, not in the tests.
+   - They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`.
+   - For each other `Exit code <number>:` and for `Failed tests:`, the cause is in the tests.
 5. In the step `inspect`, your summary has this layout.
    - The first line starts with `Start again:`, `For the person:` or `New task:`.
    - That line tells the cause, the proof and the next step. It has 300 characters or fewer.

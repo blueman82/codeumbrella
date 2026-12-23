@@ -1,10 +1,10 @@
 # Safety rules
 
-These are the current rules. A mark such as (D12) points to the entry D12 in `docs/decisions.md`. That entry tells why the rule exists. Settings files, the sandbox, the command steps and `tests/sheet/walls.rs` enforce the walls. This page only tells them.
+These are the current rules. A mark such as (D12) points to the entry in `docs/decisions.md` that tells why the rule exists. Settings files, the sandbox, the command steps and `tests/sheet/walls.rs` enforce the walls. This page only tells them.
 
 ## The person and the merge
 
-- The supervisor opens the PR. Then the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
+- After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
 - After a bad build or a bad repair, the tests question stays away only with these three facts. The planner changed only paper tests that the bad result names. The spec did not change, and the first attack was good and complete. The person sees that change at the PR question.
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error. Thus a yes for the tests cannot become a yes for the merge.
@@ -14,7 +14,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The chat runs `resume` only after the person says yes. This rule is not for a `known cause`. The chat does not get the right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
-- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. This rule is not for a `known cause`. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. The supervisor itself does a stopped step again after `Start again:` of the inspector.
+- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. This rule is not for a `known cause`. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
 - `answer` and `resume` with a `--tool` that is different from the tool of the run give an error. They give it before a step starts and before the answer is written. A notebook with no tool uses Claude, and `--tool` writes it. `status` changes the notebook only in the repair.
 
 ## Pushes and the clean copy
@@ -52,10 +52,10 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - An empty `lock` is not repaired, because a new command writes its number after it makes the file.
 - The repair reads `lock` again after it opens the notebook. A new text means a new command: the repair does nothing.
 - A tool part writes `worker.<number>` with the start time of the worker, and removes it at the end. It writes none if `ps` cannot run.
-- The repair ends a worker only if its start time is the one in the file. The computer can give a dead number to a different command.
-- `stop` ends a command only if `ps` shows that its name is `codeumbrella`. The computer can give a dead number to a different command.
+- The repair ends a worker only if its start time is the one in the file. `stop` ends a command only if `ps` shows that its name is `codeumbrella`.
+- The computer can give a dead number to a different command.
 - A live command can have a name that `ps` cannot give. Then `stop` and the repair give an error and change no file. A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
-- The chat runs `stop` only after the person says stop, with no sandbox. An AI does not stop a run by its own decision.
+- The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
 - An answer and a resume get the lock before they read the notebook. Thus a second command cannot write an answer into a run that is active.
 - The id of a new run is `run-<Unix seconds>-<four digits>`. The four digits come from the clock and the command number. (D6)
 - The same id in two folders is possible, but the chance is small. `run` makes no call to GitHub. (D6)
@@ -75,24 +75,23 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - A role with no settings file is an error. A worker does not start with no settings.
 - All factory files of a project are in the folder `.codeumbrella`: the sheet, the rules pages and the runs. The folder has its own `.gitignore`, so git does not see it.
 - The Claude planner has no shell. The builder, the checker, the simplifier and the learner can run all commands, but only in the sandbox.
-- The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer. An example is a test database. A worker can thus talk to each server that runs on the computer of the person. (D10)
+- The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer, such as a test database. (D10)
 - The Codex part always turns on the Codex network proxy. Without the proxy, a Codex role that has network settings gets the full internet.
 - Workers have no internet. The packages of a project must be on the computer before a run. With internet, a worker can use the GitHub key of the person. (D11)
 - One opening: a project can give a Claude role the host `api.anthropic.com`. (D99)
-  - The cause: a task can tell a worker to measure with a live Claude session. An example is recall on the data of a project. With no internet, that measure goes to the person. (D99)
-  - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write that file. (D99)
-  - The tool part for Claude refuses each other value of `allowedDomains`, and no worker starts. (D99)
-  - The risks: a live session costs money of the person. The sandbox checks only the host, not the account. (D99)
-  - So a worker with the key of a stranger can send text of the project to that account. It can also send the Claude login of the person there. (D99)
-  - The inner session uses the Claude login of the person. Its reply is data from a worker. Only the person can stop these risks, with the decision to turn the right on. (D99)
+  - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write that file.
+  - The tool part for Claude refuses each other value of `allowedDomains`, and no worker starts.
+  - The risks: a live session costs money of the person. The sandbox checks only the host, not the account.
+  - So a worker with the key of a stranger can send text of the project to that account. It can also send the Claude login of the person there.
+  - The inner session uses the Claude login of the person. Its reply is data from a worker. Only the person can stop these risks, with the decision to turn the right on.
   - The walls stay: a worker cannot read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. It gets no GitHub token. (D99)
-  - A Codex worker keeps no internet. (D99)
+  - A Codex worker keeps no internet.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
-- A deny rule such as `Edit(.codeumbrella/**)` is what makes the sandbox lock a path. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing. (D12)
+- A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing. (D12)
 - A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
 - Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`. The Codex sandbox has no internet, so a Codex worker cannot push.
-- The sandbox is the only wall for the commands of a worker, for Claude and for Codex.
+- The sandbox is the only wall for a worker's commands, for Claude and Codex.
 - Each role has one rules page.
 
 ## Init and update
@@ -107,16 +106,16 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 
 ## Papers
 
-- A paper can change only in a step that lists it in `writes`. The supervisor keeps a fingerprint of each paper. Before each step, the supervisor compares all the papers with their fingerprints. If a paper is different, the run stops. The person can change a paper while the run waits for an answer. The answer makes the fingerprints again.
+- A paper can change only in a step that lists it in `writes`. Before each step, the supervisor compares each paper with its fingerprint. A different paper stops the run. The person can change a paper while the run waits for an answer. The answer makes the fingerprints again.
 - A paper that a step writes is not compared before that step. Thus a writer can run again after a try that broke its paper.
 - After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first.
 
 ## The inspector
 
-- The inspector does three things. It finds the cause of a stopped run. It checks each new lesson before the factory keeps it. Each question note names its task. (D15)
+- The inspector finds the cause of a stopped run, and it checks each new lesson before the factory keeps it. Each question note names its task. (D15)
 - After `Start again:` of the inspector, the supervisor does the stopped step again by itself. The inspector makes that decision for each cause, not only for a small list. (D16)
 - The safety checker accepts this change of the rule for `resume`. It is not a weaker wall. (D16)
-- The inspector has a rules page and two settings files, as each other role has. It reads only: the Claude inspector has no shell and no write tool. (D17)
+- The inspector has a rules page and two settings files. It reads only: the Claude inspector has no shell and no write tool. (D17)
 - The Claude inspector reads only in the project folder. Its allow list has one entry, `Read(/{project}/**)`, and the run folder is in the project folder. (D17)
 - Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
 - The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count. (D18)
@@ -133,7 +132,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. (D26)
 - The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
-- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. Thus these lines cannot change the text that the terminal of the person shows. The notebook and `inspector.jsonl` keep the text as the worker gave it. (D94)
+- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. So these lines cannot change what the terminal of the person shows. The notebook and `inspector.jsonl` keep the worker's text. (D94)
 
 ## Planning and the attacker
 
@@ -146,7 +145,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The attacker runs the test file checks of the project on the paper tests. (D30)
 - A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. A check of the `Full check:` line gets no offer if GitHub runs it at the PR. (D31)
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. (D32)
-- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder of the computer. There it builds the paper tests and runs the checks. Then it removes that folder.
+- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder. There it builds the paper tests and runs the checks. Then it removes that folder.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
 - The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` is a problem. (D89)
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line. (D89)
@@ -154,7 +153,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - A spec point out of the worker limits goes to the person. It goes into the parts `## For the person` of `spec.md` and `body.md`. (D88)
 - A builder with such a point gives `ok: false` and a line `Person only:`. The run then goes to the plan. (D88)
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
-- The sheet has these six steps in one line, with no path back. Thus a circle is not possible.
+- The sheet has these six steps in one line, with no path back, so a circle is not possible.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Each point of that part is one file, one behaviour or one sentence. A point with two demands becomes two points.
@@ -175,7 +174,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47)
 - For Claude, the settings of `user` are those of the attacker, character for character.
 - For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`. Thus the software can start a server on the same computer. The network proxy keeps the internet closed.
-- The user checker makes a scratch folder with `mktemp`. It clones the run branch there with `git clone`, and builds it.
+- The user checker makes a scratch folder with `mktemp`. It clones the run branch there and builds it.
 - It runs each example of the part `Examples for a user` of `spec.md`. It sets `HOME` to a folder in the scratch folder for each command of the software.
 - It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot, because the sandbox of a Claude worker refuses `kill` and `kill -0` there. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
@@ -189,14 +188,22 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - No worker runs a test part in the background. One rules page is for Claude and Codex.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
 - It does not say that the code is bad.
-- If each bad report of the checks starts with `No check:`, the planner changes no paper.
-- The planner then gives `ok: true`, and the run goes to the build and the checks again.
+- If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
+- The run then goes to the build and the checks again.
 - This uses a try of the plan, so an error that stays stops the run after the third try.
 - Each such result also uses a try of `repair`.
 - The attacker checks the comments and texts of the paper tests for the sentence limits. (D78)
 - Such a problem gives a bad result of the attacker. The step `correct_plan` corrects it before the tests question.
 - The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into the part `## For the person`. The chat shows it at the question `approval`. (D79)
 - The reviewer and the writer do not compare the part `## For the person` with the change.
+
+## The exit code wall
+
+- With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step, so the wall finds an incorrect summary. (D110)
+- The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
+- A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
+- Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
+- Codex tests use lines the planner wrote. The Codex `trace` can change format. Then it gives the incorrect bad result `No test run:`. (D110)
 
 ## Builds and merges
 
@@ -213,7 +220,7 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a different run is active. The move of the queue file to the run folder gives the task to one command only. A command that gets no task ends with an error and removes its run folder. (D41)
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. A worker can write that config. (D42)
-- `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. Four other entries ran a command of the work copy with no sandbox, for example `core.sshCommand`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
+- `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
 - `same_master` gives a good result only if the pushed branch has the newest master. Only `same_master` goes to `merge`. (D44)
 - Each answer at `approval` gives `take_master` and `fix_merge` 3 new tries each. (D45, D102)
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
@@ -315,9 +322,8 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 - A file that runs or sets permissions gets no link, and goes to the person.
 - The chat makes a link only after a yes, on a branch with a PR.
 - Each link is for one file, because a folder link lets a worker add new locked files.
-- With such a link, a worker writes text that a chat with no sandbox reads from a locked folder.
-- A worker can add a command or a permission there, and `no_locked_files` does not see it.
-- So a link makes the lock weaker for that one file.
+- With such a link, a worker can add a command or a permission to a locked folder. A chat with no sandbox reads it.
+- `no_locked_files` does not see it, so the link makes the lock weaker for that one file.
 - The factory makes no link itself, and no wall setting changes.
 
 ## Documents and tests
@@ -330,9 +336,9 @@ These are the current rules. A mark such as (D12) points to the entry D12 in `do
 
 ## Events and metrics
 
-- Each run folder has the event file `events.jsonl` and the heartbeat file `alive`. Only the supervisor writes the two files. No worker can write them, because no worker can write `.codeumbrella`. The line format of `log.jsonl` does not change. `inspector.jsonl` only gets new fields. (D90)
+- Each run folder has the event file `events.jsonl` and the heartbeat file `alive`. Only the supervisor writes the two files, because no worker can write `.codeumbrella`. The line format of `log.jsonl` does not change. `inspector.jsonl` only gets new fields. (D90)
 - The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. (D87)
 - The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. (D87)
 - `run`, `run --next`, `init` and `init --update` add the full path of the project to the list of projects. An error gives one line on stderr, and the command goes on. (D93)
-- A project in the temp folder of the computer does not go into the list of projects. (D93)
-- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person. (D93)
+- A project in the temp folder of the computer does not go into the list of projects.
+- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person.

@@ -90,3 +90,31 @@ pub fn simulated_muninn(folder: &Path) {
     let mode = fs::Permissions::from_mode(0o755);
     fs::set_permissions(&file, mode).expect("chmod");
 }
+
+/// The simulated `ps` of [`simulated_ps`]. A live process and `-A` get the
+/// real `ps`. A process that ended gets no text and exit 1, which the supervisor
+/// reads as a process that ended. A sandbox refuses that read, so the
+/// simulation keeps the tests the same in and out of a sandbox.
+const NO_PROCESS: &str = r#"#!/bin/sh
+for last in "$@"; do :; done
+if test "$last" = "-A"; then exec /bin/ps "$@"; fi
+if kill -0 "${last#-p}" 2>/dev/null; then exec /bin/ps "$@"; fi
+exit 1
+"#;
+
+/// Writes a simulated `ps` into `folder`. A test puts `folder` first on the
+/// `PATH` of the built command, as it does for [`simulated_muninn`]. A test
+/// that wrote its own `ps` there keeps it, so a failing `ps` stays failing.
+///
+/// # Panics
+///
+/// Panics if the computer cannot write the file.
+pub fn simulated_ps(folder: &Path) {
+    let file = folder.join("ps");
+    if file.exists() {
+        return;
+    }
+    fs::write(&file, NO_PROCESS).expect("write ps");
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&file, mode).expect("chmod");
+}

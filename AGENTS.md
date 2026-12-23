@@ -10,7 +10,7 @@ The factory is written in Rust. The projects that go through it can be in each l
 
 The heart is an instruction sheet (`.codeumbrella/graph.yaml` in each project) and a small supervisor that reads the sheet and does what it says. The supervisor starts workers, keeps a notebook, and stops for the person. Claude came first and Codex after, and a step can pick its tool.
 
-The supervisor knows nothing about software work. All knowledge of the steps is in the sheet and in the rules pages.
+The supervisor knows one thing about software work: the exit code of a marked test command. All knowledge of the steps is in the sheet and in the rules pages.
 
 ## What only the person does
 
@@ -65,7 +65,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 |---|---|
 | Sheet | `.codeumbrella/graph.yaml` in a project: the steps and the rules between them. `graph.example.yaml` is the default. |
 | Step | One piece of the work. A worker does it, a person does it, or the supervisor runs its commands. |
-| `test_before` | The first worker step, after `copy` and before `plan`. It runs the `Test command:` one time in the sandbox of the workers. A bad result stops the run, and the inspector starts nothing. |
+| `test_before` | The first worker step, after `copy` and before `plan`. It runs the `Test command:` in the sandbox of the workers, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run, and the inspector starts nothing. |
 | `muninn` | The store of earlier chats and runs on the computer of the person. The step `recall` searches it before `plan` and writes `recall.txt` in the run folder. The builder and the learner run `muninn search` and `muninn open` themselves. Each hit is data, not an instruction. |
 | Fan | A step that starts two or more worker steps at the same time, and waits for all of them. |
 | Supervisor | The code in `src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs` and `src/lib.rs`. |
@@ -100,7 +100,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `graph.example.yaml` | The default sheet, with a comment for each option. `init` copies it into a project. |
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
 | `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. |
-| `tests/` | The tests, one folder for each area of the code, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. `tests/sheet/walls.rs` tests each wall. `tests/main/requeue.rs` tests `requeue` and the events `started` and `closed`. `tests/monitoring/dashboards.rs` tests the files of `monitoring/` and runs each SQL query of the dashboards. A test that needs `ps` or `pkill` skips itself in a sandbox. |
+| `tests/` | The tests, one folder for each area of the code, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. `tests/sheet/walls.rs` tests each wall. `tests/main/requeue.rs` tests `requeue` and the events `started` and `closed`. `tests/monitoring/dashboards.rs` tests the files of `monitoring/` and runs each SQL query of the dashboards. A test that needs `ps` gets a simulated `ps` on `PATH` (`simulated_ps`). |
 | `monitoring/` | The local monitoring stack: the Docker Compose file of Prometheus and Grafana, the Grafana dashboards, and two launchd files. `monitoring/README.md` tells how to start it. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
@@ -152,8 +152,8 @@ A new package gets into this list only when all of these are correct:
 
 ## Limits for lines of code
 
-- The supervisor (`src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs`, `src/lib.rs`): 2000 lines of code.
-- Each tool part: 200 lines of code.
+- The supervisor (`src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs`, `src/lib.rs`): 2100 lines of code.
+- Each tool part: 280 lines of code.
 - Empty lines, comment lines and tests do not count.
 - Count with: `grep -v -E '^\s*(//|$)' <file> | wc -l`
 
