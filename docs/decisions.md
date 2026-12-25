@@ -1068,3 +1068,18 @@ Set by: the person, 25 December 2026
 - The limit of each tool part stays at 280 lines.
 
 Rule: `AGENTS.md`, the part `Limits for lines of code`, and `tests/project_rules/supervisor_lines.rs`
+
+## D112. A yes at the PR question is for one checked commit
+
+Set by: the person, 25 December 2026, in issue 155
+
+- The cause: `merge` used only the name of the run branch. That branch can change on GitHub after the checks or after the yes. Then a commit with no check could merge.
+- `same_master` looked only at master. With a merge queue, `gh pr merge` gives a good result before the merge. So the factory could write lessons for a PR that did not merge.
+- `push` writes the full SHA of the pushed commit into the file `pushed` in the run folder. No worker can write there. The PR question shows that SHA.
+- `same_master` compares the run branch on GitHub with that SHA. `take_master` merges a new commit of that branch, so it gets all checks. The push stays plain.
+- `merge` gives the SHA to GitHub with `--match-head-commit`. A changed PR goes to `same_master`. Each other error stops the run.
+- `wait_for_merge` reads the PR until GitHub reports `MERGED`. A command step has no time limit in the supervisor, so the step has its own limit of 60 minutes.
+- A run from before this change has no file `pushed`. Then `merge` stops and nothing merges.
+- `docs/rules/safety.md` was at its size limit. So six lines with no wall went out. `ARCHITECTURE.md` and `docs/rules/sheet.md` have these facts.
+
+Rule: docs/rules/safety.md, part The person and the merge: "A yes at `approval` is for the commit in the file `pushed`"
