@@ -27,6 +27,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
   - `No test run:`: no marked command with the exit code 0. (D110)
 - A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit` and `check_tests` only. (D110, D115)
+- A fan part gets one second check if its worker said good and its exit codes make the result bad. (D118)
+  - Each bad part of the fan must have this cause. If the worker of a bad part said bad, no part gets a second check.
+  - Only the bad parts start again, after all parts ended. The second check uses no try of `repair` and no try of the fan step.
+  - The second check gets the first result of its part as the result before. Its own result replaces the first result in the report of the fan.
+  - If the second check is also bad, the fan is bad. There is no third check.
+  - The notebook keeps the results of the first tries in `kept` before the second check starts. After a kill or an error, `resume` starts only the second check.
+  - The supervisor removes `kept` when the fan has its result, and when a step of a different type starts. So a new check after a repair has its own second check.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
