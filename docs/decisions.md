@@ -1206,3 +1206,28 @@ Set by: the person, 25 December 2026, in issue 159
   - "A worker with no cost adds nothing to that sum. So a run where no worker gives a cost has only the limit of starts."
 
 Rule: docs/rules/safety.md, part Builds and merges: "After a removal from the merge queue, only the word of the person starts a new merge."
+
+## D118. An incorrect test command gets a second check
+
+Set by: the person, 25 December 2026, in issue 171
+
+- The cause: the checker used the name of a folder with no test target. Cargo gave the exit code 101, as for a bad test. The run went to `repair`, and the builder found nothing to repair. In one run, this used all three tries of `repair`.
+- The second check is in the fan code of `src/engine.rs`. The method of `test_before` is not possible, because a fan part has no `on_bad` and no `max_tries`.
+- The default sheet gets no new step. A new step must go into many step lists, and each reader of the log must know its name. Each try has the step name `check_tests`, and the last line in the log has the correct result.
+- The rule is for each fan part with `exit_codes: true`. So the supervisor knows no step name.
+- Each of the four lines of the supervisor gives a second check. In each of them, the checker and the exit code do not agree.
+- The second check is a full check with the same rules. The word of the checker alone is not sufficient, so the wall stays.
+- With the same code, a test can be bad first and good in the second check. The run then goes on. Before, the check after an empty repair gave the same result.
+- The notebook keeps the results of the first tries before the second check starts. After a kill or an error, `resume` starts only the second check.
+- The first limit: a person can change the work copy between a kill and `resume`. The kept results do not see that change.
+- The second limit: one dashboard panel has the title `First checker in the list that gives a bad result`. It reads the first bad line of each run. So it also counts an incorrect command after a good second check. If a different checker is bad after that, the panel does not count that checker. The panel did not change.
+- The command `cargo test --test`, with no name after it, shows the names of the test targets. It gives a bad exit code, so the checker runs it with no mark. No second tool is necessary.
+- This entry replaces three facts of D110 about the second try of `check_tests`:
+  - A bad `check_tests` always goes to `repair` with the fan.
+  - The checker does not see the bad line of the first try.
+  - Each second try costs one try of `repair`, one builder run and all checkers again.
+- `docs/rules/safety.md` was near its size limit. So two lines with no wall went out. `roles/planner.md` and `roles/builder.md` have these facts:
+  - "A rules page and a standards page are documents. A settings file is not a document, because a tool reads it."
+  - "A test can check text that the code makes, such as output and messages."
+
+Rule: docs/rules/sheet.md: "A fan part gets one second check if its worker said good and its exit codes make the result bad"

@@ -160,6 +160,28 @@ pub enum Hidden {
     Other,
 }
 
+/// What one worker gave back for its step.
+struct Worked {
+    /// The result, after the check of the exit codes.
+    result: Result<Outcome>,
+    /// The numbers of the worker.
+    numbers: Numbers,
+    /// `true` if the worker said good. The check of the exit codes can then
+    /// make the result bad.
+    said_good: bool,
+}
+
+impl Worked {
+    /// A step that gave no result and has no numbers.
+    fn broke(error: anyhow::Error) -> Self {
+        Self {
+            result: Err(error),
+            numbers: Numbers::default(),
+            said_good: false,
+        }
+    }
+}
+
 /// The total of the numbers of the workers of a run.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -232,6 +254,10 @@ pub struct State {
     /// result. An older notebook has none.
     #[serde(default)]
     pub seen: BTreeMap<String, Seen>,
+    /// The results of the first tries of the fan parts, while a second check
+    /// runs. An older notebook has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kept: BTreeMap<String, Outcome>,
     /// The result of the last step that ended.
     pub last: Option<Outcome>,
     /// The start time of the step of this moment. An older notebook has none.
@@ -640,6 +666,10 @@ impl Run {
         worker: &dyn Worker,
     ) -> Result<Did> {
         let before = self.state.last.clone();
+        if step.kind != Kind::Fan {
+            // This step can change the code, so the kept results do not count.
+            self.state.kept.clear();
+        }
         // Before each step, also a step for the person: no paper changed.
         // A paper that this step writes is not compared: the step writes it again.
         let papers = step.reads.iter().chain(self.state.prints.keys());
@@ -701,10 +731,10 @@ impl Run {
         for paper in &step.writes {
             fs::create_dir_all(self.paper(paper))?;
         }
-        let (outcome, numbers) = self.work(name, step, graph, roles, worker, before.as_ref());
-        self.state.total.add(&numbers);
-        self.numbers = Some(numbers);
-        let outcome = outcome?;
+        let reply = self.work(name, step, graph, roles, worker, before.as_ref());
+        self.state.total.add(&reply.numbers);
+        self.numbers = Some(reply.numbers);
+        let outcome = reply.result?;
         for paper in &step.writes {
             let print = fingerprint(&self.paper(paper))?;
             self.state.prints.insert(paper.clone(), print);
@@ -722,11 +752,11 @@ impl Run {
         roles: &Path,
         worker: &dyn Worker,
         before: Option<&Outcome>,
-    ) -> (Result<Outcome>, Numbers) {
+    ) -> Worked {
         let role = step.role.as_deref().unwrap_or_default();
         let filled = fs::read_dir(self.dir.join("work")).is_ok_and(|mut d| d.next().is_some());
         if !filled {
-            return (Err(anyhow!(EMPTY)), Numbers::default());
+            return Worked::broke(anyhow!(EMPTY));
         }
         let (result, numbers) = worker.run_counted(&Job {
             task: &self.state.task,
@@ -743,8 +773,13 @@ impl Run {
             changed: &self.changed(name),
         });
         let shells = numbers.shells.as_deref().filter(|_| step.exit_codes);
+        let said_good = result.as_ref().is_ok_and(|o| o.ok);
         let result = result.map(|o| exit_check(&self.state.task, o, shells));
-        (result, numbers)
+        Worked {
+            result,
+            numbers,
+            said_good,
+        }
     }
 
     /// The files of each paper that has a fingerprint, as they are at this moment.
@@ -775,10 +810,9 @@ impl Run {
         lines
     }
 
-    /// Does the parts of a fan step at the same time, and waits for all of
-    /// them. The result is good only if all the parts are good. The summary
-    /// has the result of each part.
-    // ponytail: the log gives each part the time of the full fan.
+    /// Does the parts of a fan step. The result is good only if all the parts
+    /// are good. The summary has the result of each part. A part gets one
+    /// second check if its worker said good and its exit codes are bad.
     fn fan(
         &mut self,
         step: &Step,
@@ -787,33 +821,78 @@ impl Run {
         worker: &dyn Worker,
         before: Option<&Outcome>,
     ) -> Result<Outcome> {
-        let start = Instant::now();
-        let results: Vec<(Result<Outcome>, Numbers)> = thread::scope(|scope| {
-            let part = |name| match graph.step(name) {
-                Ok(s) => self.work(name, s, graph, roles, worker, before),
-                Err(e) => (Err(e), Numbers::default()),
-            };
-            let fan = step.fan.iter();
-            let parts: Vec<_> = fan.map(|n| scope.spawn(move || part(n))).collect();
-            let broke = || (Err(anyhow!("it broke")), Numbers::default());
-            let end = |p: thread::ScopedJoinHandle<_>| p.join().unwrap_or_else(|_| broke());
-            parts.into_iter().map(end).collect()
-        });
-        // All the parts ended. Their numbers go into the total in one thread.
-        for (_, numbers) in &results {
-            self.state.total.add(numbers);
+        // A kill or an error in a second check leaves kept results. Then these
+        // parts do that second check, and no more checks come after it.
+        let first = self.state.kept.is_empty();
+        let again = self.parts(step, graph, roles, worker, before)?;
+        if first && again {
+            // After a kill, `resume` starts only the second check.
+            self.save()?;
+            self.parts(step, graph, roles, worker, before)?;
         }
+        let results = std::mem::take(&mut self.state.kept);
         let (mut ok, mut summary) = (true, String::new());
-        for (name, (result, numbers)) in step.fan.iter().zip(results) {
-            let outcome = result.with_context(|| format!("the fan part {name}"))?;
-            let text = &outcome.summary;
-            log::record(&self.dir, name, outcome.ok, text, start, Some(&numbers))?;
-            self.state.seen.insert(name.clone(), self.snapshot());
+        for name in &step.fan {
+            let outcome = results.get(name);
+            let outcome = outcome.with_context(|| format!("the fan part {name} has no result"))?;
             ok &= outcome.ok;
             let word = if outcome.ok { "good" } else { "bad" };
             let _ = writeln!(summary, "{name} ({word}): {}", outcome.summary);
         }
         Ok(Outcome { ok, summary })
+    }
+
+    /// Does the fan parts with no kept good result at the same time, and waits
+    /// for all of them. It keeps their results in the notebook. It gives `true`
+    /// if a part is bad and the worker of each bad part said good.
+    // ponytail: the log gives each part the time of all parts of its try.
+    fn parts(
+        &mut self,
+        step: &Step,
+        graph: &Graph,
+        roles: &Path,
+        worker: &dyn Worker,
+        before: Option<&Outcome>,
+    ) -> Result<bool> {
+        let start = Instant::now();
+        let kept = &self.state.kept;
+        let names = step.fan.iter();
+        let names: Vec<_> = names
+            .filter(|n| !kept.get(*n).is_some_and(|o| o.ok))
+            .collect();
+        let results: Vec<Worked> = thread::scope(|scope| {
+            // A second check gets the first result of its part.
+            let part = |name: &String| match graph.step(name) {
+                Ok(s) => self.work(name, s, graph, roles, worker, kept.get(name).or(before)),
+                Err(e) => Worked::broke(e),
+            };
+            let parts = names.iter().map(|n| scope.spawn(move || part(n)));
+            let parts: Vec<_> = parts.collect();
+            let broke = || Worked::broke(anyhow!("it broke"));
+            let end = |p: thread::ScopedJoinHandle<_>| p.join().unwrap_or_else(|_| broke());
+            parts.into_iter().map(end).collect()
+        });
+        // All the parts ended. Their numbers go into the total in one thread.
+        for reply in &results {
+            self.state.total.add(&reply.numbers);
+        }
+        let mut ended = BTreeMap::new();
+        let (mut bad, mut all_said_good) = (false, true);
+        for (name, reply) in names.into_iter().zip(results) {
+            let outcome = reply.result;
+            let outcome = outcome.with_context(|| format!("the fan part {name}"))?;
+            let (text, numbers) = (&outcome.summary, Some(&reply.numbers));
+            log::record(&self.dir, name, outcome.ok, text, start, numbers)?;
+            self.state.seen.insert(name.clone(), self.snapshot());
+            if !outcome.ok {
+                bad = true;
+                all_said_good &= reply.said_good;
+            }
+            ended.insert(name.clone(), outcome);
+        }
+        // An error above keeps the results of before, for `resume`.
+        self.state.kept.extend(ended);
+        Ok(bad && all_said_good)
     }
 
     /// Runs the commands of a command step, with no shell. It stops at the

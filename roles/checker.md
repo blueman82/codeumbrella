@@ -54,6 +54,7 @@ You check the code of one task. You do not repair it.
    - A part that stops at the time limit stays as rule 4 tells.
 16. This rule is for `test_before`, `check_tests` and `check_limit`. In `check_limit`, the marked command is that of rule 17. Run each part of the `Test command:` as one shell command with the mark `: test_command; ` first.
    - The supervisor reads the exit code of each marked command from the `trace`. A good summary with a bad exit code gives a bad step.
+   - The part `## Run the tests` of a language page can give a command that shows the names of the test targets. Run it before the first marked command, with no mark. Use only the names that it shows.
    - The work folder is the current folder, so the command has no `cd`.
    - A value such as `PATH=...` comes after the mark, in the same command. `export` is not permitted.
    - Each marked command runs one part, with no `&&` chain of parts.
@@ -72,6 +73,9 @@ You check the code of one task. You do not repair it.
    - A sign that the `Test command:` line has can stay in the marked command.
    - The supervisor writes the lines `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` and `No test run:`. You do not write them.
    - In `test_before`, the result of the step before can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`. Then obey this rule 16 in the new try.
+   - In `check_tests`, the result of the step before can start with one of the four lines of the supervisor. Then this try is the second check. There is no third check.
+   - In that second check, correct the command that the line names. Then run each part of the test command again, with the mark. Also run each command of a line `Limit check:` again, as rule 17 tells.
+   - If the named command shows a bad test, give `ok: false` with the error text.
 17. In the step `check_limit`, run each command of a line `Limit check:` of the task in the work copy. You have no paper there, and you run no test.
    - In this step, rules 2, 3, 7, 9, 10 and 12 do not apply.
    - Write the command, with no change, into the file `$TMPDIR/limit-<run id>.sh`. The command can have a sign of rule 16, so it does not go into the marked command.
