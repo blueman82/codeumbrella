@@ -864,13 +864,8 @@ steps:
           if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 1; fi
           default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 1
           branch=refs/remotes/origin/codeumbrella/{run}
-          set -- "+$default:$default"
-          if $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null; then
-            set -- "$@" "+$branch:$branch"
-          else
-            branch=
-          fi
-          $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "$@" || exit 1
+          $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null || branch=
+          $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 1
           # merge <ref> [<option>]
           merge() {
             $g -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
@@ -1456,13 +1451,16 @@ steps:
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
         - -c
-        - |
+        - &sha_and_pr |
           f=.codeumbrella/runs/{run}/pushed
           if [ -s "$f" ]; then
             echo "Commit: $(cat "$f")"
           else
             echo "No SHA: the run has no file pushed, so the step merge stops."
-          fi && gh pr edit "codeumbrella/{run}" --title "$(cat .codeumbrella/runs/{run}/papers/pr/title.txt)" --body-file .codeumbrella/runs/{run}/papers/pr/body.md
+          fi && gh pr "$@" --title "$(cat .codeumbrella/runs/{run}/papers/pr/title.txt)" --body-file .codeumbrella/runs/{run}/papers/pr/body.md
+        - sh
+        - edit
+        - "codeumbrella/{run}"
     on_bad: open_pr
     next: approval
 
@@ -1476,13 +1474,11 @@ steps:
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
         - -c
-        - |
-          f=.codeumbrella/runs/{run}/pushed
-          if [ -s "$f" ]; then
-            echo "Commit: $(cat "$f")"
-          else
-            echo "No SHA: the run has no file pushed, so the step merge stops."
-          fi && gh pr create --head "codeumbrella/{run}" --title "$(cat .codeumbrella/runs/{run}/papers/pr/title.txt)" --body-file .codeumbrella/runs/{run}/papers/pr/body.md
+        - *sha_and_pr
+        - sh
+        - create
+        - --head
+        - "codeumbrella/{run}"
     max_tries: 2
     next: approval
 
