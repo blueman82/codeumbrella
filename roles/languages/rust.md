@@ -10,6 +10,8 @@ The layout tool and the linter of the project check layout and names, so this pa
 
 One run of `cargo test` can use more than 20 minutes. Then run these parts:
 
+- First run `cargo test --test`, with no name after it. It prints the list `Available test targets:`. Its bad exit code is usual.
+- Use only names from that list. A different name gives an error and the exit code 101, as a bad test does.
 - For each test target, one part: `cargo test --test <name>`. For a file in `tests/`, the name has no `.rs`. For a folder in `tests/` with a `main.rs`, the name is the name of the folder.
 - One part for the library and the commands: `cargo test --lib --bins`.
 - One part for the example targets, if the project has them: `cargo test --examples`.

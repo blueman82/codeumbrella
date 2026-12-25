@@ -27,6 +27,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
   - `No test run:`: no marked command with the exit code 0. (D110)
 - A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit` and `check_tests` only. (D110, D115)
+- A fan part gets one second check if its worker said good and its exit codes make the result bad. (D118)
+  - Each bad part of the fan must have this cause. If the worker of a bad part said bad, no part gets a second check.
+  - Only the bad parts start again, after all parts ended. The second check uses no try of `repair` and no try of the fan step.
+  - The second check gets the first result of its part as the result before. Its own result replaces the first result in the report of the fan.
+  - If the second check is also bad, the fan is bad. There is no third check.
+  - The notebook keeps the results of the first tries in `kept` before the second check starts. After a kill or an error, `resume` starts only the second check.
+  - The supervisor removes `kept` when the fan has its result, and when a step of a different type starts. So a new check after a repair has its own second check.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
@@ -63,7 +70,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
-- The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D118)
+- The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D119)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
@@ -73,13 +80,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
 - `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
-- The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D118)
+- The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D119)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
   - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
   - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
   - The note names the heading and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.
   - After such a stop, a person does not correct `body.md` by hand. The run then stops for a changed paper.
-- `codeumbrella init --update` can come while a run waits, and its `body.md` can have the two headings. Then this occurs: (D118)
+- `codeumbrella init --update` can come while a run waits, and its `body.md` can have the two headings. Then this occurs: (D119)
   - At `look_at_tests`, a yes goes on to the new writer. The writer removes the two parts. A line for the person that `spec.md` does not have becomes an open item of `checklist.md`.
   - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the text on GitHub stays as it is.
   - If `same_master` is bad, the run goes to `take_master`. An example is a default branch that changed. The new writer then corrects the text, and the person gets the question again.

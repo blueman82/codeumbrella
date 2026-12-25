@@ -37,7 +37,8 @@
 #              `true`, the supervisor reads the exit code of each test command
 #              of the worker from its `trace`. A good summary with a bad exit
 #              code gives a bad result. The task must have a line
-#              `Test command:`.
+#              `Test command:`. In a fan, such a step gets one second
+#              check, if each bad step of the fan has this cause.
 #   reads      The papers that the step reads. A paper is a folder of files
 #              that one step writes for other steps.
 #   writes     The papers that the step writes. No other worker can change them.
@@ -1515,6 +1516,9 @@ steps:
   # Five checkers look at the work at the same time. This step is a fan.
   # The result is good only if all the steps in the `fan` line are good.
   # A bad result goes to the repair step, with the report of each checker.
+  # Before that, `check_tests` can get one second check (see `check_tests`).
+  # The second check uses no try of `repair`, and the other checkers do not
+  # run again.
   check:
     type: fan
     fan: [check_tests, check_safety, check_review, check_security, check_use]
@@ -1526,7 +1530,14 @@ steps:
   # supervisor reads the exit code of each marked command from the `trace`.
   # A good summary with a bad exit code is a bad result. Its first line is
   # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
-  # `No test run:`. A bad result goes to `repair` with the fan `check`.
+  # `No test run:`.
+  #
+  # The command can be incorrect, and not the code. So this
+  # checker then gets one second check, with the first result as the result
+  # before. A bad second check goes to `repair` with the fan `check`.
+  #
+  # If this checker itself says bad, there is no second check. If a different
+  # checker is bad at the same time, there is also no second check.
   #
   # The checker also runs the command of the line `Limit check:`, if the task
   # has that line. So a repair cannot break the limit of the task.

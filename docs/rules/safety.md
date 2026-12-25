@@ -192,6 +192,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## The exit code wall
 
 - With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step, so the wall finds an incorrect summary. (D110)
+- After such a bad step in a fan, a second check runs one time. Only its own good exit codes make the part good. A bad result of a worker gets no second check. (D118)
 - The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
 - Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
@@ -274,7 +275,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A worker can write the paper `pr`, but `find_pr` and `open_pr` run with no sandbox.
 - So their script refuses the paper `pr` if its folder or one of its two files is a symbolic link.
 - It also refuses a file with two or more hard links. Thus no file of the person goes to GitHub.
-- `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. `checklist.md` does not go to GitHub. (D118)
+- `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. `checklist.md` does not go to GitHub. (D119)
 - A refused paper gives a bad result. `find_pr` goes to `open_pr`, which refuses too, and the run stops.
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
 
@@ -324,8 +325,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## Documents and tests
 
 - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84)
-- A rules page and a standards page are documents. A settings file is not a document, because a tool reads it.
-- A test can check text that the code makes, such as output and messages.
 - A test can compare the copy of a page that `init` makes with its source. A test can count the lines of a page. These tests read no words. (D106)
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
 
