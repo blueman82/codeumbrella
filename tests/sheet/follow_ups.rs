@@ -489,9 +489,10 @@ fn after_a_yes_at_approval_queue_follow_ups_comes_before_clean_up() {
     run.go(&graph, &roles(), &sim).unwrap();
     assert_eq!(run.state.status, Status::Done);
     let steps: Vec<String> = log(&run).into_iter().map(|(s, _)| s).collect();
-    let last = &steps[steps.len() - 5..];
+    let last = &steps[steps.len() - 6..];
     let want = [
         "merge",
+        "wait_for_merge",
         "save_lessons",
         "tidy_lessons",
         "queue_follow_ups",
