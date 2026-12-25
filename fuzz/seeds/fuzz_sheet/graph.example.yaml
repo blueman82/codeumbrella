@@ -1235,17 +1235,20 @@ steps:
     next: write_pr
 
   # A writer reads the change with git and adds parts 6 to 8 to `body.md` of
-  # the paper `pr`: the version line, one part for each area of the change
-  # with the file names, and the checks with their results. It comes after
-  # `learn` and after each `repair`, so the PR text agrees with the change
-  # before each check. A bad result stops the run.
+  # the paper `pr`. Part 6 is the version line. Part 7 has one part for each
+  # area of the change, with the file names. Part 8 has the checks with their
+  # results.
+  #
+  # This step comes after `learn` and after each `repair`. Thus the PR text
+  # agrees with the change before each check. A bad result stops the run.
   #
   # The writer also writes `checklist.md` of that paper. No step sends that
   # file to GitHub. You see its open items at `approval`.
   #
-  # In each try, the writer corrects each sentence of parts 1 to 5 that the
-  # change shows as incorrect, or that a report names. A sentence that the
-  # change only does not show stays, and is an open item of the checklist.
+  # In each try, the writer corrects the incorrect sentences of parts 1 to 5.
+  # The change shows such a sentence as incorrect, or a report names it. A
+  # sentence that the change only does not show stays. It is an open item of
+  # the checklist.
   # After a violation of STE, the writer can correct the title.
   write_pr:
     role: writer
@@ -1257,6 +1260,7 @@ steps:
   # the headings `## For the person` and `## PR text checklist`. These parts
   # are not for GitHub. Such a heading gives a bad result, and the writer
   # corrects the text after `repair`. A text in a code block is no heading.
+  #
   # `find_pr` and `open_pr` run the same command before they send the text.
   # The command is against an error of a worker. It finds no heading in a list
   # item, in a block with `>` or in HTML.
@@ -1769,9 +1773,12 @@ steps:
   # Is there a PR for this run? Yes: put the title and the text of the paper
   # `pr` into it, so the PR has no text of an earlier try. Go to your approval.
   # No: open one.
+  #
   # The command `check_pr` of `find_pr` and `open_pr` refuses the paper `pr`
-  # if its folder or one of its two files is a link. Thus no file outside the paper goes to
-  # GitHub. A refused paper gives a bad result, and the run stops at `open_pr`.
+  # if its folder or one of its two files is a link. Thus no file outside the
+  # paper goes to GitHub. A refused paper gives a bad result, and the run
+  # stops at `open_pr`.
+  #
   # The next command is the first command of `size_check`. It refuses a
   # `body.md` with a heading that is not for GitHub, and the note names it.
   # Then write `write_pr` as the value of `at` in `state.json`, and use

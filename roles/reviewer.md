@@ -44,7 +44,9 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
    - Read each document change of the run. Compare it with its spec point, as rule 1 tells.
    - A document change that has no test is not a problem.
-11. Compare the paper `pr` with the full change of the run branch. The paper is `../papers/pr` from the work copy, with `title.txt`, `body.md` and `checklist.md`. A sheet with no paper `pr` in `reads` skips this rule. One `[x]` in `checklist.md` that the change does not show gives `ok: false`. Part 7 of `body.md` has one part for each area of the change. A file in part 7 that the change does not have gives `ok: false`. A file of the change that no part 7 names gives `ok: false`. Give each such problem with its file and its line.
+11. Compare the paper `pr` with the full change of the run branch. The paper is `../papers/pr` from the work copy, with `title.txt`, `body.md` and `checklist.md`. A sheet with no paper `pr` in `reads` skips this rule. Give each problem of this rule with its file and its line.
+   - One `[x]` in `checklist.md` that the change does not show gives `ok: false`.
+   - Part 7 of `body.md` has one part for each area of the change. A file in part 7 that the change does not have gives `ok: false`. A file of the change that no part 7 names gives `ok: false`.
    - A part `## For the person` or `## PR text checklist` in `body.md` gives `ok: false`. These parts do not go to GitHub.
    - An open item of `checklist.md` with a sentence and its cause is no problem. The change only does not show such a sentence.
    - A sentence of `body.md` that the change shows as incorrect gives `ok: false`.

@@ -26,7 +26,9 @@ The builder can find a bad paper test. Then the planner corrects only that test.
 
 Tests are for code only. Each spec point for code gets a test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
 
-Each PR has a set PR text, so a reviewer on GitHub sees what the change is for. The planner writes the title and the purpose, the cause, an example and the fix. After the build, the role `writer` adds the version line, the files of each area of the change, and the checks with their results. Its step is `write_pr`. It runs again after each repair, so the text agrees with the change. The writer also corrects a sentence that the change shows as incorrect.
+Each PR has a set PR text, so a reviewer on GitHub sees what the change is for. The planner writes the title and the purpose, the cause, an example and the fix.
+
+After the build, the role `writer` adds the version line and the files of each area of the change. It also adds the checks with their results. Its step is `write_pr`. It runs again after each repair, so the text agrees with the change. The writer also corrects a sentence that the change shows as incorrect.
 
 The writer keeps a checklist in the file `checklist.md`, which does not go to GitHub. Each item has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. The manual steps for you are in the part `## For the person` of `spec.md`. At the PR stop, the chat shows you the title, each open item and each manual step.
 
