@@ -1083,3 +1083,25 @@ Set by: the person, 25 December 2026, in issue 155
 - `docs/rules/safety.md` was at its size limit. So six lines with no wall went out. `ARCHITECTURE.md` and `docs/rules/sheet.md` have these facts.
 
 Rule: docs/rules/safety.md, part The person and the merge: "A yes at `approval` is for the commit in the file `pushed`"
+
+## D113. A merge with a conflict stays open
+
+Set by: the person, 25 December 2026, in issue 158
+
+- The cause: `take_master` removed a merge with a `conflict`. The builder of `fix_merge` started it again in its sandbox. Git must write the new `.github` files of master, and the sandbox refused them. After three tries the run stopped.
+- The sheet is sufficient. No file in `src/` changed, because `on_bad_exit` does the work.
+- A merge error with no `conflict` gives the exit status 1. An example is a new file with no commit. A builder can repair that.
+- Each different error gives the exit status 2 and stops the run. Git can give the exit status 1 itself, so the step changes it into 2.
+- A refused config name also gives the exit status 2. No builder can write `.git/config`.
+- An open merge at the start gives the exit status 1. The step changes nothing, and the builder gets the merge again, with the limit of 3 tries.
+- The check of the locked folders is for a merge that the step starts. An open merge at the start has work of the builder in it.
+- The locked folders are those at the top of the project. `no_locked_files` looks at the same folders, with the same rule for capital letters.
+- A good first merge stays in the branch when the second merge stops for a locked file.
+- `take_master` is not in `no_start` of the inspector, because the inspector can start the step again after a network error.
+- The person uses the locked file from the default branch. With a different text, `no_locked_files` stops the run again.
+- `docs/rules/safety.md` was at its size limit. So three texts with no wall went out:
+  - "A tool in the project folder, for example in `.venv`, needs its full path in the test command."
+  - "The check cannot see why the run came back. A bad repair that goes to the plan gets the same path."
+  - "One rules page is for Claude and Codex."
+
+Rule: docs/rules/safety.md, part Builds and merges: "A merge with a `conflict` stays open for `fix_merge`"

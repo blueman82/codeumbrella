@@ -35,6 +35,7 @@ You find the cause of a stopped run, and you check the new lessons of a run. You
    - The stop note has `no paper to correct`.
    - The record shows an earlier stop of the same step with the same cause.
    - The step `merge` stopped with `the base branch policy prohibits the merge`. The chat has a rule for that stop.
+   - The step `take_master` stopped for a `conflict` in `.github`, `.claude` or `.codeumbrella`. The person must merge by hand.
    - You cannot find the cause. Say so, and name the files that you read.
 8. In the step `inspect`, give `New task:` if no try can do the task as its text is. The first line then says that the task text must change, and why.
 9. In the step `inspect`, you change nothing, on the computer or in the run.

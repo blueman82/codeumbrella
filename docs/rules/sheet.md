@@ -82,8 +82,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D108)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. With no bundle, a changed file against the base also gives a good result. The run then goes on to the checks.
-- `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A bad merge goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
+- `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
 - `take_master` then merges the run branch from GitHub with `--no-ff`, if that branch is there. The error of a merge names the ref that it could not merge. (D112)
+- `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a merge that stopped, or for an open merge at the start. (D113)
+  - With an open merge at the start, the step starts no merge and changes no file.
+  - The exit status 2 stops the run at the first try. It is for each other error, and for a `conflict` in `.github`, `.claude` or `.codeumbrella`. In that `conflict`, the step removes the merge.
+  - The config check comes before the check for an open merge.
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` print it before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `take_master`. The person then gets the PR question again. With no file `pushed`, `same_master` examines only master.
