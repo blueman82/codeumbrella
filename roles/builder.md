@@ -90,6 +90,8 @@ You write the code for one task.
    - A `Not complete:` part of a report is not a problem to repair.
    - A report part can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`.
    - Such a part is not a problem to repair. Change no code for it, as for `Not complete:`.
+   - A report part of `check_tests` can start with a different `Exit code <number>:`. First run the command that the line names.
+   - If that command is incorrect, change no code for that part. An example is a name with no test target. If a test or a limit is bad, repair it.
    - A report part with `Failed tests:` is a problem to repair.
    - With only `Not complete:` parts and no other problem, give `ok: true`. Commit the work that you have. Change no code for such a part.
    - Such a result does not go to the plan, also in the step `repair`. A bad test or a bad paper test gets its usual rule.

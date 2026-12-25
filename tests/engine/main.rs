@@ -15,6 +15,7 @@ mod inspector_fields;
 mod remove_alive;
 mod reset_tries;
 mod run_total;
+mod second_check;
 mod small_repairs;
 mod step_tools;
 mod work_copy;
