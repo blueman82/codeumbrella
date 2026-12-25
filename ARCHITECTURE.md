@@ -63,6 +63,7 @@ The path has six parts. Each part has its own diagram below.
 - A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`. After the third try of `repair`, the run stops.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
+- The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The six steps go in one line, with no path back. Thus the two workers cannot go in a circle.
 - The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI.
 - A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries.
@@ -98,13 +99,15 @@ The path has six parts. Each part has its own diagram below.
 - After a stop in the run, the step `check_lessons` comes next. The inspector compares each new lesson with the causes in its record. A lesson that names a cause in the computer gives a bad result.
 - A bad result goes to the learner step `correct_lessons`, which removes that lesson from the paper. Then the check runs again. Each of the two steps has 3 tries.
 - The step `set_version` comes after `learn` and before `write_pr`. It runs the script `.codeumbrella/set-version` on the work copy. The script sets the version and commits it. No task text names a version. `work_was_done` also writes `files.txt`, the names of the files of the new commits.
+- A task can have a line `Limit check:` with a command for its own limit. `set_version` then goes to the step `check_limit`. A checker runs the command in the sandbox there. The pictures do not show `check_limit`.
+- A good `check_limit` goes to `write_pr`, and a bad one goes to `repair`. If a builder cannot keep the limit, the run stops at `look_for_outdated_test`, and the note gives the cause.
 
 ### Part 4: the checks
 
 ![Part 4: the checks](docs/diagrams/path-4-check.svg)
 
 - A fan is a step that starts two or more worker steps at the same time. It waits for all of them.
-- The step `write_pr` comes after `set_version` and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
+- The step `write_pr` comes after `set_version` or `check_limit`, and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
 - The step `size_check` comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
 - The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of the checklist that the change does not show is a bad result.
@@ -112,7 +115,7 @@ The path has six parts. Each part has its own diagram below.
 
 | Checker step | Its work |
 |---|---|
-| `check_tests` | runs the approved tests |
+| `check_tests` | runs the approved tests and the command of the line `Limit check:` |
 | `check_safety` | reads the change for problems |
 | `check_review` | reads the change for errors |
 | `check_security` | reads the change for `security` problems |

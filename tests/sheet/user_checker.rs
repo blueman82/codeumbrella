@@ -140,6 +140,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "check_lessons",
         "correct_lessons",
         "set_version",
+        "check_limit",
         "write_pr",
         "size_check",
         "ste_check",

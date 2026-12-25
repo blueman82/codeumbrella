@@ -109,6 +109,7 @@ You write the code for one task.
    - Write no file in `.github`, `.claude` or `.codeumbrella`. Git put the files of the default branch there.
    - With no open merge, repair the cause that the error names. An example is a new file with no commit. Start no merge, because `take_master` does that.
    - Commit the merge when no line has two changes. Then run the test command.
+   - After that commit, also run the command of the line `Limit check:`, as rule 16 tells.
    - A test command that did not complete is not a cause to keep the merge open. The checks run the tests after the merge.
    - With a committed merge, such a test command gives `ok: true` and a line `Not run:` in the summary.
    - After a bad try, the result before is the report of that try. If a merge is open, complete it.
@@ -121,6 +122,13 @@ You write the code for one task.
    - These lines are also for the steps `build` and `repair`, after a merge of the default branch.
    - A test that is bad again after a new yes gets its line again.
    - The lines `Outdated test:` do not count in the 100 words of your summary.
+16. The task can have a line `Limit check:` with one command. The command gives a bad exit code if the code does not keep the limit of the task. This rule is for the steps `build`, `repair` and `fix_merge`.
+   - Make the code agree with the limit. Do not change the limit or the command. A new limit of the project does not change the limit of the task.
+   - Run the command in the work copy after your commit. Your summary has its output.
+   - If you cannot keep the limit, give `ok: false`. The summary has a line that starts with `Limit check:`, with the output and the cause.
+   - The run then stops for the person. A step with no AI reads that line.
+   - In a good result, start no line with `Limit check:`.
+   - The output does not count in the 100 words of your summary.
 
 Give `ok: true` when the code is complete and committed.
 

@@ -304,6 +304,11 @@ steps:
   # attacker uses the commit in the file `first-yes.txt` of the run folder.
   # With no file, it uses the commit of the start of the run.
   #
+  # After a merge of a new default branch, the attacker uses the commit in
+  # `default-commit.txt`. The step `take_master` writes that file. The commit
+  # has the new default branch and no code of the run. The summary of the
+  # attacker names the commit in a line `Base commit:`.
+  #
   # After an attack, the planner can find no paper to correct. Then it gives a
   # bad result only with a cause that a person can act on.
   attack_plan:
@@ -459,6 +464,7 @@ steps:
       - same_master
       - fix_merge
       - look_for_outdated_test
+      - check_limit
       - repair
       - correct_lesson
       - correct_follow_ups
@@ -969,9 +975,11 @@ steps:
   # names a different cause, and the builder repairs that cause.
   #
   # After the commit, the builder runs the test command. Then the run goes to
-  # `take_master` again. A bad result goes to `look_for_outdated_test`. With
-  # an accepted proof, the run goes to `plan`. Each other bad result goes to
-  # `fix_merge` again. After the third try the run stops.
+  # `take_master` again.
+  #
+  # A bad result goes to `look_for_outdated_test`. With an accepted proof, the
+  # run goes to `plan`. A line `Limit check:` stops the run there. Each other
+  # bad result goes to `fix_merge` again. After the third try the run stops.
   fix_merge:
     role: builder
     reads: [spec]
@@ -1005,6 +1013,15 @@ steps:
   # file and test can come again with the same commit. Then the run stops for
   # you. An answer does not change the log, so `reset_tries` does not change
   # this. After that stop, `resume` sends the test to the planner again.
+  #
+  # A builder can also find that it cannot keep the limit of the task. Its
+  # summary then has a line that starts with `Limit check:`. The step gives the
+  # exit status 2, and the run stops for you. The error has that summary and
+  # the last result of `check_limit`, if that result is bad.
+  #
+  # After that stop, `resume` does not stop for the same summary again. A bad
+  # `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to
+  # `fix_merge`. The start of the last line of the log shows that stop.
   #
   # Each error of `jq` or git gives the exit status 2, and the run stops. The
   # summary is data from a worker, so no part of it runs as a command. The
@@ -1047,6 +1064,16 @@ steps:
             printf '%s\n' "$summary"
             exit 0
           }
+          case $nl$summary in
+            *"${nl}Limit check:"*)
+              told=$(ask 'last | select(.step == step and (.ok | not) and (.summary
+                | startswith("Step \(step): Error: A builder cannot keep the limit"))) | .step') || exit 2
+              if [ -z "$told" ]; then
+                report=$(ask 'map(select(.step == "check_limit")) | last
+                  | select(.ok | not) | .summary // empty') || exit 2
+                stop "A builder cannot keep the limit of the task.$nl$summary$nl$report"
+              fi ;;
+          esac
           case $nl$summary in *"${nl}Outdated test:"*) ;; *) refuse ;; esac
           lines=$(ask 'bad | .summary | marked | (parts | "file " + .[0]) // "line " + .') || exit 2
           # With no option -L, find follows no link.
@@ -1152,8 +1179,17 @@ steps:
   # project on the work copy. The script sets the version of the project and
   # commits it, only if a file changed. It does not push. `init` writes a
   # default script that does nothing, and `init --update` keeps your script.
-  # Without a script, the run stops here. A bad result stops the run. The
-  # writer then reads the version for the PR text from the branch.
+  #
+  # Without a script, the run stops here. Each error of the script gives the
+  # exit status 1 and stops the run. The writer reads the version for the PR
+  # text from the branch.
+  #
+  # After the script, the step looks in the notebook for a line of the task
+  # that starts with `Limit check:`. With such a line, the exit status is 77,
+  # and the run goes to `check_limit`. That is the usual path, not an error.
+  # With no such line, the run goes to `write_pr`. A notebook that `jq` cannot
+  # read gives the exit status 2. The step runs no part of the line.
+  #
   # The script runs with no sandbox, as each command step does. Only you
   # write it: a worker cannot write in `.codeumbrella`. A worker can write the
   # git config of the work copy. So each git call in it should have
@@ -1162,7 +1198,39 @@ steps:
   set_version:
     type: command
     run:
-      - [sh, .codeumbrella/set-version, ".codeumbrella/runs/{run}/work"]
+      - - sh
+        - -c
+        - |
+          sh .codeumbrella/set-version ".codeumbrella/runs/{run}/work" || exit 1
+          t=$(jq -er .task .codeumbrella/runs/{run}/state.json) || exit 2
+          nl=$(printf '\nx'); nl=${nl%x}
+          case $nl$t in *"${nl}Limit check:"*) ;; *) exit 0 ;; esac
+          echo "not an error: the task has a limit, check_limit comes next" >&2
+          exit 77
+    on_bad: check_limit
+    on_bad_exit: 77
+    next: write_pr
+
+  # A checker runs the command of the line `Limit check:` of the task. The
+  # command gives a bad exit code if the code does not keep the limit of the
+  # task. A task with no such line does not come here. A change of the project
+  # limit does not change the limit of the task.
+  #
+  # The step comes after each merge of `take_master`. No build and no repair
+  # comes between the merge and this step. So a broken limit shows before a
+  # builder uses a try. The command is text from the task, and a command step
+  # has no sandbox. So a worker runs it, as in `test_before`.
+  #
+  # With `exit_codes`, the supervisor reads the exit code of the command. The
+  # task must also have a line `Test command:`. The summary has the output of
+  # the command. A bad result goes to `repair`. After a repair, `check_tests`
+  # runs the command again. The limits of `take_master` and `repair` stop a run
+  # before the 20 tries here.
+  check_limit:
+    role: checker
+    exit_codes: true
+    max_tries: 20
+    on_bad: repair
     next: write_pr
 
   # A writer reads the change with git and adds parts 6 to 8 to the PR text
@@ -1406,6 +1474,9 @@ steps:
   # A good summary with a bad exit code is a bad result. Its first line is
   # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
   # `No test run:`. A bad result goes to `repair` with the fan `check`.
+  #
+  # The checker also runs the command of the line `Limit check:`, if the task
+  # has that line. So a repair cannot break the limit of the task.
   check_tests:
     role: checker
     exit_codes: true
@@ -1481,6 +1552,10 @@ steps:
   # builder cannot write that paper. Its summary gets a line that starts with
   # `Lesson entry:`, and its result is good. The step `correct_lesson` then
   # corrects or removes the entry. It uses no try of `plan`.
+  #
+  # A bad `check_limit` also comes here. A builder that cannot keep the limit
+  # gives a bad result with a line `Limit check:`. Then the run stops at
+  # `look_for_outdated_test`, and the note gives the cause.
   #
   # A line `Person only:` is a note for the planner.
   # Each bad result uses a try of `plan`. Only a stop of
@@ -1701,6 +1776,7 @@ steps:
       - same_master
       - fix_merge
       - look_for_outdated_test
+      - check_limit
       - repair
       - correct_lesson
       - correct_follow_ups
@@ -1723,7 +1799,8 @@ steps:
   # `look_for_stops`, `set_version`, `write_pr`, `size_check`, `ste_check`,
   # `check`, `no_locked_files`, `push`, `follow_up`, `check_follow_ups` and
   # `find_pr` again. After a stop in the run, the lesson check comes after
-  # `look_for_stops`. Then you get the PR question again.
+  # `look_for_stops`. For a task with a line `Limit check:`, `check_limit`
+  # comes after `set_version`. Then you get the PR question again.
   #
   # The push stays a plain push, because the merges only add commits to the
   # branch. This step runs no `gh` command and no push. The step `merge` also

@@ -52,7 +52,7 @@ You check the code of one task. You do not repair it.
    - In `check_tests`, give the error text of a project test that is bad in the sandbox. Give it no `Paper test:` line, because that line is for paper tests only.
    - In `test_before`, the same test always gives `Sandbox baseline:`.
    - A part that stops at the time limit stays as rule 4 tells.
-16. This rule is for `test_before` and `check_tests`. Run each part of the `Test command:` as one shell command with the mark `: test_command; ` first.
+16. This rule is for `test_before`, `check_tests` and `check_limit`. In `check_limit`, the marked command is that of rule 17. Run each part of the `Test command:` as one shell command with the mark `: test_command; ` first.
    - The supervisor reads the exit code of each marked command from the `trace`. A good summary with a bad exit code gives a bad step.
    - The work folder is the current folder, so the command has no `cd`.
    - A value such as `PATH=...` comes after the mark, in the same command. `export` is not permitted.
@@ -72,6 +72,16 @@ You check the code of one task. You do not repair it.
    - A sign that the `Test command:` line has can stay in the marked command.
    - The supervisor writes the lines `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` and `No test run:`. You do not write them.
    - In `test_before`, the result of the step before can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`. Then obey this rule 16 in the new try.
+17. In the step `check_limit`, run each command of a line `Limit check:` of the task in the work copy. You have no paper there, and you run no test.
+   - In this step, rules 2, 3, 7, 9, 10 and 12 do not apply.
+   - Write the command, with no change, into the file `$TMPDIR/limit-<run id>.sh`. The command can have a sign of rule 16, so it does not go into the marked command.
+   - Then run `: test_command; sh "$TMPDIR/limit-<run id>.sh"`.
+   - With two such lines, do this for each command, one after the other.
+   - Your summary gives the full output of each command. This output does not count in the 100 words.
+   - A bad exit code gives `ok: false`.
+   - A line with no command gives `ok: false`, with that cause.
+   - Give `ok: true` if each command has the exit code 0.
+   - The step `check_tests` also runs each limit command, with the same method. A bad exit code gives `ok: false` there too.
 
 Give `ok: true` only if all the tests agree and the code does what the spec says. If not, give `ok: false`.
 
