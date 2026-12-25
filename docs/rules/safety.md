@@ -37,7 +37,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - `push` writes the SHA of its commit into `pushed` in the run folder. No worker can write there. `merge` gives GitHub that SHA. With no file `pushed` or a different base branch, nothing merges. (D112)
 - The push does not send tags.
 - The first step `copy` clones the project into `work` in the run folder. Each worker starts in that copy.
-- A run does not change the project folder or its branch. After status Done, the person gets the code with `git pull`.
+- A run does not change the project folder or its branch.
 - A worker can write to the `.git` folder of its copy. Thus that step and the push do not use it. They use a clean copy in the run folder, which no worker can write to.
 - The clean copy gets the code of GitHub from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
 - The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`. (D4)
@@ -121,7 +121,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count. (D18)
 - At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. (D19)
 - A worker with no cost adds nothing to that sum. So a run where no worker gives a cost has only the limit of starts.
-- At a limit, the inspector finds the cause and the supervisor starts nothing. Thus the person gets the cause with each stop.
+- At a limit, the inspector finds the cause and the supervisor starts nothing.
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
 - The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before`, `supervisor_check` and `look_for_outdated_test`. It also does not start a run again after a stop for a changed paper. (D22)
@@ -222,7 +222,8 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries. (D45, D102)
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
-- Lessons and follow-up tasks come only after `wait_for_merge` reads `MERGED` for the commit in `pushed`. (D112)
+- `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
+- `save_lessons`, `tidy_lessons` and `queue_follow_ups` do their work only with a good `merged`. No worker can write it. (D116)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. Only an accepted proof goes to `plan`. (D80, D114)
@@ -289,7 +290,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - The planner, the writer, the learner and the builder write 20 words at the maximum in a sentence. (D67)
 - A paragraph of these four workers has 6 sentences at the maximum.
-- These four rules pages also tell the workers to use the active voice and no semicolon.
 - The reviewer checks the limits of plain words. (D68)
 - With a `ste` line, the step `ste_check` checks the words. (D69)
 - The hook walls stay: no role gets a hook. The step runs the checker as a command. The builder, the writer, the learner and a Codex planner run it in their sandbox for a draft check.

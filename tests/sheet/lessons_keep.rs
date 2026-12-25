@@ -5,6 +5,7 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+use crate::learner::merge_commands;
 
 use codeumbrella::graph::{Graph, Kind};
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -83,6 +84,7 @@ fn place() -> common::TempDir {
     fs::create_dir_all(paper.parent().unwrap()).unwrap();
     fs::create_dir_all(dir.join("bin")).unwrap();
     tool(&dir, "gh", GH);
+    common::merge_record(&dir.join(".codeumbrella/runs").join(ID));
     dir
 }
 
@@ -581,10 +583,6 @@ fn tidy_lessons_with_no_lessons_file_is_good_and_makes_none() {
 // Runs with the built command
 // ---------------------------------------------------------------------
 
-/// The command of the step `merge` in the sheet below. The tests of the
-/// commands of the default sheet are in `merge_head.rs`.
-const MERGE: &str = r#"[["gh", "pr", "merge"]]"#;
-
 /// A sheet with the steps from `copy` to `tidy_lessons`.
 const SHEET: &str = r"start: copy
 steps:
@@ -654,7 +652,7 @@ fn full_run(gh: &str) -> String {
     let paper = file("run-1795000000-0004", &[MERGED, SECOND_ENTRY]);
     put(&dir, "bin/lessons.md", &paper);
     let sheet = SHEET.replace("COPY", &commands("copy"));
-    let sheet = sheet.replace("MERGE", MERGE);
+    let sheet = sheet.replace("MERGE", &merge_commands());
     let sheet = sheet.replace("SAVE", &commands("save_lessons"));
     let sheet = sheet.replace("TIDY", &commands("tidy_lessons"));
     put(&dir, ".codeumbrella/graph.yaml", &sheet);

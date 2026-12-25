@@ -18,7 +18,7 @@ A `security` checker reads it for weak points that a person can use to do damage
 
 The learner turns each problem of a run into a lesson. A lesson that a test can show becomes a lesson test on the branch. Each other lesson becomes a short entry. A checker can find a problem in a lesson test. Then the learner corrects that test. The learner also corrects a new entry after a bad result of a checker.
 
-After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run.
+After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run. The steps that keep lessons and follow-up tasks work only with the record of the merge.
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 

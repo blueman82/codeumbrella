@@ -69,6 +69,28 @@ pub fn guard(path: PathBuf) -> TempDir {
     TempDir(path)
 }
 
+/// The record of a good merge of the commit in [`PUSHED`].
+pub const RECORD: &str = "PR: https://github.com/o/r/pull/7
+Commit: 1111111111111111111111111111111111111111
+Branch: master
+Merge commit: 2222222222222222222222222222222222222222
+";
+
+/// The text of the file `pushed` for [`RECORD`].
+pub const PUSHED: &str = "1111111111111111111111111111111111111111\n";
+
+/// Writes the files `pushed` and `merged` of a good merge into the run
+/// folder `run`. It makes that folder if it is not there.
+///
+/// # Panics
+///
+/// Panics if the computer cannot write the files.
+pub fn merge_record(run: &Path) {
+    fs::create_dir_all(run).expect("make the run folder");
+    fs::write(run.join("pushed"), PUSHED).expect("write pushed");
+    fs::write(run.join("merged"), RECORD).expect("write merged");
+}
+
 /// The simulated `muninn` of [`simulated_muninn`]. A search gives a page
 /// with no hit and no knowledge note. Each other command gives exit 2.
 const NO_STORE: &str = r#"#!/bin/sh

@@ -509,6 +509,7 @@ fn after_a_yes_at_approval_queue_follow_ups_comes_before_clean_up() {
 fn place() -> common::TempDir {
     let dir = folder();
     fs::create_dir_all(dir.join(PAPER)).unwrap();
+    common::merge_record(&dir.join(".codeumbrella/runs").join(ID));
     dir
 }
 
@@ -651,7 +652,7 @@ fn a_run_with_no_paper_folder_changes_nothing() {
     let dir = folder();
     put(&dir, &format!("{QUEUE}/01-a.txt"), "a task");
     let run = dir.join(".codeumbrella/runs").join(ID);
-    fs::create_dir_all(run).unwrap();
+    common::merge_record(&run);
     let before = snapshot(&dir);
     assert!(queue_step(&dir), "the step must be good");
     assert_eq!(snapshot(&dir), before);

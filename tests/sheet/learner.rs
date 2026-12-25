@@ -336,13 +336,19 @@ const GH: &str = r#"echo "$@" >> "$PWD/bin/gh.txt""#;
 const GH_BAD: &str = r#"echo "$@" >> "$PWD/bin/gh.txt"
 exit 1"#;
 
-/// The command of the step `merge` in the small sheet. The tests of the
-/// commands of the default sheet are in `merge_head.rs`.
-const MERGE: &str = r#"[["gh", "pr", "merge"]]"#;
+/// The commands of the simulated step `merge`, as a list for a small sheet.
+/// They run `gh`, and then write the files `pushed` and `merged` of the run.
+/// The tests of the commands of the default sheet are in `merge_head.rs`.
+pub fn merge_commands() -> String {
+    let write = r#"cd .codeumbrella/runs/{run} &&
+printf %s "$1" > pushed && printf %s "$2" > merged"#;
+    let record = ["sh", "-c", write, "sh", common::PUSHED, common::RECORD];
+    serde_json::json!([["gh", "pr", "merge"], record]).to_string()
+}
 
 /// A sheet with five steps. `COPY` and `SAVE` get the commands of the steps
-/// `copy` and `save_lessons` of the default sheet. `MERGE` gets a command
-/// that only runs `gh`.
+/// `copy` and `save_lessons` of the default sheet. `MERGE` gets the commands
+/// of `merge_commands`.
 const SHEET: &str = r"start: copy
 steps:
   copy:
@@ -375,7 +381,7 @@ fn commands(name: &str) -> String {
 /// The small sheet, with two steps of the default sheet.
 fn lessons_sheet() -> String {
     let sheet = SHEET.replace("COPY", &commands("copy"));
-    let sheet = sheet.replace("MERGE", MERGE);
+    let sheet = sheet.replace("MERGE", &merge_commands());
     sheet.replace("SAVE", &commands("save_lessons"))
 }
 
