@@ -63,6 +63,7 @@ fn place(queue: &[&str], paper: &[(&str, &str)]) -> common::TempDir {
     for (name, text) in paper {
         fs::write(dir.join(PAPER).join(name), text).unwrap();
     }
+    common::merge_record(&dir.join(".codeumbrella/runs").join(ID));
     dir
 }
 

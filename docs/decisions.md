@@ -1158,3 +1158,25 @@ Set by: the person, 25 December 2026, in issue 158
   - "The planner writes the examples, with the names `E1`, `E2` and so on." The sentence about `No example:` after it went out too.
 
 Rule: docs/rules/safety.md, part Pushes and the clean copy: "The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox"
+
+## D116. The run keeps a record of the merge
+
+Set by: the person, 25 December 2026, in issue 159
+
+- The first cause: `wait_for_merge` kept no record of the merge. After an update of the sheet, a run could continue at a step after it. That step then did its work with no proof of a merge.
+- The second cause: `gh pr merge` can give an error although GitHub merged the PR. The run then stopped, and `resume` tried to merge again.
+- The sheet is sufficient, so no file in `src/` changed.
+- Each of the three steps after the merge examines the record. `resume` can start a run at each of them.
+- The record is the file `merged` in the run folder, with four lines. No worker can write there.
+- `wait_for_merge` can make the record again, because it reads GitHub itself. The person writes its name as `at` in `state.json`, and then uses `resume`.
+- With no file `pushed`, no step can make the record. The note says so.
+- A merged PR with no merge commit in the answer of GitHub is not complete. The step reads again, up to its limit.
+- An open PR with a different target does not stop `wait_for_merge`. The step stops when that PR is `MERGED`.
+- A merged PR with a different commit stops `merge`. A new check cannot change that merge, so the run does not go to `same_master`.
+- The three steps do not examine the target again. `wait_for_merge` writes a record only for the default branch.
+- `docs/rules/safety.md` was at its size limit. So three texts with no wall went out:
+  - "After status Done, the person gets the code with `git pull`." `README.md` and `ARCHITECTURE.md` have it.
+  - "These four rules pages also tell the workers to use the active voice and no semicolon." The four pages have that rule.
+  - "Thus the person gets the cause with each stop."
+
+Rule: docs/rules/safety.md, part Builds and merges: "`wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch"

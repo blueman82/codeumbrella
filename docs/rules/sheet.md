@@ -109,10 +109,16 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `take_master`. The person then gets the PR question again. With no file `pushed`, `same_master` examines only master.
 - `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. Only a changed PR head gives the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
+  - `merge` reads the PR first, and again after an error of the merge. If the pushed commit merged into the default branch, the step is good and starts no second merge. (D116)
+  - A merged PR with a different commit or a different target stops the run. (D116)
 - The command step `wait_for_merge` comes after `merge` and before `save_lessons`. It reads the PR each 30 seconds and changes nothing on GitHub. (D112)
-  - `MERGED` with the commit in `pushed` is good. `MERGED` with a different commit, `CLOSED`, or an open PR with a different commit stops the run.
-  - With `OPEN`, an error of `gh` or unknown output, the step waits and reads again.
+  - `MERGED` with the commit in `pushed` and the default branch is good. `MERGED` with a different commit or target stops the run. `CLOSED`, or an open PR with a different commit, also stops it.
+  - With `OPEN`, an error of `gh` or unknown output, the step waits and reads again. It does the same for `MERGED` with no merge commit.
   - After 60 minutes, the run stops. `resume` waits 60 minutes more and starts no second merge.
+  - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit. (D116)
+- `save_lessons`, `tidy_lessons` and `queue_follow_ups` each examine `merged` first. With no good record for the commit in `pushed`, the run stops there. (D116)
+  - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
+  - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.
 - The `reset_tries` line of `approval` names `take_master`, `same_master` and `fix_merge`. So each has a new count after each answer at the PR question. (D45, D102)
 - The person can set `ste_check` to go to `supervisor_check` before a run. The supervisor runs the check file described in the README. A good result goes to `check`. Exit status 1 goes to `repair`. Other errors stop the run for the owner. (D109)
 - `check` goes to `no_locked_files`. Only `same_master` goes to `merge`.

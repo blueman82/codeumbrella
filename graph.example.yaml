@@ -1841,7 +1841,11 @@ steps:
   # PR does not go into the default branch.
   #
   # The step reads the PR before the merge, and again after an error of the
-  # merge. If the PR is at a different commit, the exit code is 3 and the run
+  # merge. If GitHub merged the pushed commit into the default branch, the
+  # step is good and starts no second merge. If GitHub merged a different
+  # commit, the run stops, because a new check cannot change that merge.
+  #
+  # If the open PR is at a different commit, the exit code is 3 and the run
   # goes to `same_master`. Each other error has the exit code 1 and stops the
   # run. Then the stop note starts with `Step merge: Error:`.
   #
@@ -1866,10 +1870,16 @@ steps:
           default=$(git symbolic-ref refs/remotes/origin/HEAD) || exit 1
           default=${default#refs/remotes/origin/}
           check_pr() {
-            pr=$(gh pr view codeumbrella/{run} --json baseRefName,headRefOid --jq '.baseRefName + " " + .headRefOid') || exit 1
-            base=${pr% *}
+            pr=$(gh pr view codeumbrella/{run} --json state,baseRefName,headRefOid --jq '.state + " " + .baseRefName + " " + .headRefOid') || exit 1
+            state=${pr%% *}
             head=${pr##* }
+            base=${pr#* }
+            base=${base% *}
             [ "$base" = "$default" ] || no "the PR goes into the branch $base, not into the default branch $default. Look at the PR."
+            if [ "$state" = MERGED ]; then
+              [ "$head" = "$sha" ] || no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR."
+              exit 0
+            fi
             [ "$head" = "$sha" ] || {
               echo "the PR is at the commit $head, not at the pushed commit $sha" >&2
               exit 3
@@ -1886,14 +1896,22 @@ steps:
   # No AI. With a merge queue, `gh pr merge` gives a good result before the
   # merge. So this step reads the PR until GitHub reports the merge. It reads
   # each 30 seconds and changes nothing on GitHub.
-  #   - `MERGED` with the commit in `pushed`: good.
-  #   - `MERGED` with a different commit, or `CLOSED`: the run stops.
+  #   - `MERGED` with the commit in `pushed`, into the default branch: good.
+  #   - `MERGED` with a different commit or a different target: the run stops.
+  #   - `MERGED` with no merge commit: the step waits and reads again.
+  #   - `CLOSED`: the run stops.
   #   - `OPEN`: the step waits. A different commit stops the run.
   #   - An error of `gh` or unknown output: the step waits and reads again.
   #
   # A command step has no time limit in the supervisor. So this step has its
   # own limit of 60 minutes. At the limit, the run stops. Then `resume` waits
   # 60 minutes more, and it starts no second merge.
+  #
+  # A good result writes the record of the merge: the file `merged` in the run
+  # folder. Its four lines are the PR, the approved commit, the target branch
+  # and the merge commit. No worker can write there. The step writes
+  # `merged.new` first and then changes its name. So a write that stops in the
+  # middle leaves no record.
   wait_for_merge:
     type: command
     run:
@@ -1907,30 +1925,50 @@ steps:
           no() { echo "$1" >&2; exit 1; }
           [ -s "$r/pushed" ] || no "no commit in the file $r/pushed. Look at the PR."
           sha=$(cat "$r/pushed") || exit 1
+          default=$(git symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          default=${default#refs/remotes/origin/}
           start=$(date +%s) || exit 1
           while :; do
-            if pr=$(gh pr view codeumbrella/{run} --json state,headRefOid --jq '.state + " " + .headRefOid' 2> "$r/gh-error"); then
-              case $pr in
-                "MERGED $sha") exit 0 ;;
-                "MERGED "?*) no "GitHub merged the commit ${pr#* }, not the pushed commit $sha. Look at the PR." ;;
-                "CLOSED "*) no "the PR is CLOSED with no merge. Look at the PR." ;;
-                "OPEN $sha") last="the PR is OPEN" ;;
-                "OPEN "?*) no "the open PR is at the commit ${pr#* }, not at the pushed commit $sha. GitHub can merge it. Look at the PR." ;;
+            if pr=$(gh pr view codeumbrella/{run} --json state,headRefOid,mergeCommit,url,baseRefName --jq '[.state, .headRefOid, .mergeCommit.oid // "", .url, .baseRefName] | join("|")' 2> "$r/gh-error"); then
+              # The branch is last, because its name can have the character `|`.
+              IFS='|' read -r state head commit link base <<END
+          $pr
+          END
+              case $state:$head in
+                "MERGED:$sha")
+                  [ "$base" = "$default" ] || no "GitHub merged the PR into the branch $base, not into the default branch $default. Look at the PR."
+                  if [ -n "$commit" ]; then
+                    printf 'PR: %s\nCommit: %s\nBranch: %s\nMerge commit: %s\n' "$link" "$sha" "$base" "$commit" > "$r/merged.new" &&
+                      mv "$r/merged.new" "$r/merged" || no "cannot write the record $r/merged"
+                    exit 0
+                  fi
+                  last="the PR is MERGED, but GitHub gives no merge commit"
+                  ;;
+                MERGED:?*) no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR." ;;
+                CLOSED:*) no "the PR is CLOSED with no merge. Look at the PR." ;;
+                "OPEN:$sha") last="the PR is OPEN" ;;
+                OPEN:?*) no "the open PR is at the commit $head, not at the pushed commit $sha. GitHub can merge it. Look at the PR." ;;
                 *) last="unknown output of gh: $pr" ;;
               esac
             else
               last="error of gh: $(cat "$r/gh-error")"
             fi
             now=$(date +%s) || exit 1
-            [ $((now - start)) -lt $((minutes * 60)) ] || no "no merge in $minutes minutes. Look at the PR. The last read: $last"
+            [ $((now - start)) -lt $((minutes * 60)) ] || no "no complete merge in $minutes minutes. Look at the PR. The last read: $last"
             sleep 30 || exit 1
           done
     next: save_lessons
 
-  # No AI. After GitHub reports `MERGED`, this step adds the changes of the
-  # paper `lessons` to `.codeumbrella/lessons.md` in your project. Git does not
-  # see that file. The learner of the next run reads it. With no merge, the run
-  # stops before this step.
+  # The first command of `save_lessons`, `tidy_lessons` and `queue_follow_ups`
+  # examines the record of the merge. `resume` can start a run at each of the
+  # three, so each one has the check. A good record has the four lines of
+  # `wait_for_merge` and the commit in `pushed`. With no good record, the run
+  # stops, and the note tells you the next step. For a project with no GitHub,
+  # remove this command from the three steps.
+  #
+  # No AI. This step adds the changes of the paper `lessons` to
+  # `.codeumbrella/lessons.md` in your project. Git does not see that file. The
+  # learner of the next run reads it.
   #
   # Two runs can work at the same time. So `git merge-file --union` merges the
   # file of today, `lessons.before.md` of the run and the paper. It keeps the
@@ -1945,6 +1983,30 @@ steps:
   save_lessons:
     type: command
     run:
+      - &merge_record
+        - sh
+        - -c
+        - |
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          look="Look at the PR on GitHub."
+          new="If it did not merge, start a new run."
+          no() { echo "$1" >&2; exit 1; }
+          [ -s "$r/pushed" ] || no "no commit in the file pushed of the run folder, so no step can make the file merged. $look $new"
+          bad() { no "no good file merged in the run folder. $look If it merged, write wait_for_merge as the value of at in state.json, then use resume. $new"; }
+          [ -f "$r/merged" ] || bad
+          sha=$(cat "$r/pushed") || exit 1
+          link=$(sed -n 's/^PR: //p' "$r/merged")
+          branch=$(sed -n 's/^Branch: //p' "$r/merged")
+          commit=$(sed -n 's/^Merge commit: //p' "$r/merged")
+          [ -n "$link" ] && [ -n "$branch" ] || bad
+          for id in "$sha" "$commit"; do
+            # A full SHA has 40 characters, or 64 in a repository with SHA-256.
+            case $id in *[!0-9a-f]*) size=0 ;; *) size=${#id} ;; esac
+            [ "$size" = 40 ] || [ "$size" = 64 ] || bad
+          done
+          # The file must be the same as a record with these values.
+          printf 'PR: %s\nCommit: %s\nBranch: %s\nMerge commit: %s\n' "$link" "$sha" "$branch" "$commit" | cmp -s - "$r/merged" || bad
       - - sh
         - -c
         - |
@@ -1981,7 +2043,10 @@ steps:
           if awk 1 "$n" | cmp -s - "$r/lessons.new"; then cp "$n" "$f"; else cp "$r/lessons.new" "$f"; fi
     next: tidy_lessons
 
-  # No AI. This step removes an entry of `.codeumbrella/lessons.md` only if
+  # No AI. The first command examines the record of the merge, as in
+  # `save_lessons`.
+  #
+  # This step removes an entry of `.codeumbrella/lessons.md` only if
   # two conditions are correct. The entry has a strikethrough and
   # `Done: <run id>`, and the PR of the branch of that run is merged. `gh`
   # tells this. Only a run id goes to `gh`. If `gh` gives an error, the step
@@ -1989,6 +2054,7 @@ steps:
   tidy_lessons:
     type: command
     run:
+      - *merge_record
       - - env
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
@@ -2010,7 +2076,10 @@ steps:
           [ $? -le 1 ] && cp "$t" "$f"
     next: queue_follow_ups
 
-  # No AI. After GitHub reports `MERGED`, this step copies each file of the
+  # No AI. The first command examines the record of the merge, as in
+  # `save_lessons`.
+  #
+  # After GitHub reports `MERGED`, this step copies each file of the
   # paper `follow_ups` into `.codeumbrella/queue/`. It makes that folder if it
   # is not there. Each new name has the run id and ends in `.txt`. It sorts
   # after each task that waits, so `run --next` starts the new tasks last. The
@@ -2036,6 +2105,7 @@ steps:
   queue_follow_ups:
     type: command
     run:
+      - *merge_record
       - - sh
         - -c
         - |
@@ -2093,8 +2163,8 @@ steps:
   # the run: `work` and `clean`. The code is in `master` at that time. The
   # step comes after `queue_follow_ups`.
   #
-  # The record of the run stays: the notebook, the log, the papers and the
-  # bundle. To keep the copies, remove this step. Also remove
+  # The record of the run stays: the notebook, the log, the papers, the
+  # bundle and the file `merged`. To keep the copies, remove this step. Also remove
   # `next: clean_up` of `queue_follow_ups`.
   # `rm` gives an error if a folder is not there. Then the run stops with
   # status Stopped, after a good merge. You can remove the folder by hand.
