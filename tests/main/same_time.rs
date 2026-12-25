@@ -37,12 +37,13 @@ const PARTS: [&str; 5] = [
 ];
 
 /// The steps of the default sheet that run their commands in a test.
-const REAL: [&str; 5] = [
+const REAL: [&str; 6] = [
     "mark",
     "work_was_done",
     "take_master",
     "same_master",
     "no_locked_files",
+    "look_for_outdated_test",
 ];
 
 /// The three options of each git call of `take_master`.
@@ -432,8 +433,9 @@ fn fix_merge_and_do_work_are_builder_steps_with_a_next_step() {
     // `do_work` goes back to the check, so a builder with no commit
     // does not get to the PR question.
     assert_eq!(next(&graph, "do_work"), "work_was_done");
-    // A bad `fix_merge` tries again: the plan cannot complete a merge.
-    for (name, bad) in [("fix_merge", "fix_merge"), ("do_work", "plan")] {
+    // A bad `fix_merge` tries again, or goes to the plan with a proof.
+    let look = "look_for_outdated_test";
+    for (name, bad) in [("fix_merge", look), ("do_work", "plan")] {
         let step = graph.step(name).unwrap();
         assert_eq!(step.kind, Kind::Worker, "{name}");
         assert_eq!(step.role.as_deref(), Some("builder"), "{name}");
@@ -443,7 +445,7 @@ fn fix_merge_and_do_work_are_builder_steps_with_a_next_step() {
         assert_eq!(step.on_bad.as_deref(), Some(bad), "{name}");
     }
     assert_eq!(next(&graph, "fix_merge"), "take_master");
-    let from = ["fix_merge", "take_master"];
+    let from = [look, "take_master"];
     assert_eq!(ways_to(&graph, "fix_merge"), from);
     assert_eq!(ways_to(&graph, "do_work"), ["work_was_done"]);
     let into = ["do_work", "simplify"];
@@ -1343,6 +1345,7 @@ fn a_bad_fix_merge_goes_to_fix_merge_again_and_not_to_the_plan() {
         ("work_was_done", true),
         ("take_master", false),
         ("fix_merge", false),
+        ("look_for_outdated_test", false),
         ("fix_merge", true),
         ("take_master", true),
         ("learn", true),
@@ -1364,7 +1367,8 @@ fn a_bad_fix_merge_goes_to_fix_merge_again_and_not_to_the_plan() {
     assert_eq!(worker.sim.got("plan").len(), 1, "the plan ran again");
     // The second try gets the report of the first try.
     let got = worker.sim.got("fix_merge");
-    assert_eq!(got[1], "the merge has no commit", "{got:?}");
+    let report = "the merge has no commit";
+    assert!(got[1].contains(report), "{got:?}");
     assert!(has(&w.work, &tip, "HEAD"), "master is not in the branch");
 }
 
@@ -1385,8 +1389,11 @@ fn after_the_third_bad_fix_merge_the_run_stops_at_fix_merge() {
         ("work_was_done", true),
         ("take_master", false),
         ("fix_merge", false),
+        ("look_for_outdated_test", false),
         ("fix_merge", false),
+        ("look_for_outdated_test", false),
         ("fix_merge", false),
+        ("look_for_outdated_test", false),
     ]);
     let ran = after(&w.run, "look_at_tests");
     assert_eq!(ran, path, "{}", w.run.state.note);

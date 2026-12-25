@@ -112,6 +112,15 @@ You write the code for one task.
    - A test command that did not complete is not a cause to keep the merge open. The checks run the tests after the merge.
    - With a committed merge, such a test command gives `ok: true` and a line `Not run:` in the summary.
    - After a bad try, the result before is the report of that try. If a merge is open, complete it.
+   - An approved test can have the behaviour from before the merge. Then the code is correct, and only the planner can correct that test.
+   - First commit the merge and repair each code error. Then give `ok: false` with one line for each such test:
+     `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`
+   - The separator is ` | `. Write all four parts on that one line, also the error.
+   - The first part is the path of the test file from the project folder. The third part is the line that changed the behaviour.
+   - Start no other line with `Outdated test:`. A step with no AI reads these lines.
+   - These lines are also for the steps `build` and `repair`, after a merge of the default branch.
+   - A test that is bad again after a new yes gets its line again.
+   - The lines `Outdated test:` do not count in the 100 words of your summary.
 
 Give `ok: true` when the code is complete and committed.
 

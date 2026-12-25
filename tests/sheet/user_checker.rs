@@ -132,6 +132,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "test_before",
         "recall",
         "fix_merge",
+        "look_for_outdated_test",
         "do_work",
         "same_master",
         "learn",

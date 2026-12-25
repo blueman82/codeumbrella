@@ -385,10 +385,11 @@ fn after_a_no_a_bad_result_of_the_builder_goes_to_the_plan() {
         ("mark", true),
         ("copy_tests", true),
         ("build", false),
+        ("look_for_outdated_test", true),
         ("plan", true),
     ]);
     let after = after_yes(&run);
-    assert_eq!(after.get(..4), Some(&head[..]), "{after:?}");
+    assert_eq!(after.get(..5), Some(&head[..]), "{after:?}");
     // The yes gave the plan new tries. The new plan used one.
     assert_eq!(run.state.tries.get("plan"), Some(&1));
 }
@@ -512,7 +513,7 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
     assert_eq!(done.on_bad.as_deref(), Some("do_work"));
     assert_eq!(done.next.as_deref(), Some("take_master"));
     let build = graph.step("build").unwrap();
-    assert_eq!(build.on_bad.as_deref(), Some("plan"));
+    assert_eq!(build.on_bad.as_deref(), Some("look_for_outdated_test"));
     let check = graph.step("check").unwrap();
     assert_eq!(check.next.as_deref(), Some("no_locked_files"));
     assert_eq!(check.on_bad.as_deref(), Some("repair"));

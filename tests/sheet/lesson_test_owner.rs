@@ -226,7 +226,7 @@ fn the_default_sheet_has_the_two_steps_after_repair() {
     let graph = default_sheet();
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
-    assert_eq!(repair.on_bad.as_deref(), Some("plan"));
+    assert_eq!(repair.on_bad.as_deref(), Some("look_for_outdated_test"));
     assert_eq!(repair.max_tries, Some(3));
 
     let look = graph.step("look_for_lesson").unwrap();

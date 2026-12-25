@@ -724,6 +724,19 @@ fn base_log() -> Vec<String> {
     ]
 }
 
+/// Runs `git` in a folder with no settings of the computer. Gives its text.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let mut command = Command::new("git");
+    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
+    command.arg("-C").arg(dir);
+    command.args(["-c", "user.name=t", "-c", "user.email=t@t"]);
+    let out = command.args(args).output().unwrap();
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "git {args:?}: {error}");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
 /// A project with a run folder. The planner changed only `tests/a.rs`
 /// after the yes, and `log` is the log of the run.
 fn changed_test(log: &[String]) -> common::TempDir {
@@ -737,6 +750,16 @@ fn changed_test(log: &[String]) -> common::TempDir {
     put(&r.join("papers"), "tests/tests/a.rs", "a2");
     let all = log.join("\n") + "\n";
     fs::write(r.join("log.jsonl"), all).unwrap();
+    // The yes was at the commit of this moment, so no merge came after it.
+    let work = r.join("work");
+    fs::create_dir_all(&work).unwrap();
+    git(&work, &["init", "--quiet"]);
+    git(
+        &work,
+        &["commit", "--quiet", "--allow-empty", "-m", "first"],
+    );
+    let yes = git(&work, &["rev-parse", "HEAD"]);
+    fs::write(r.join("said-yes/commit"), yes).unwrap();
     dir
 }
 
