@@ -913,9 +913,11 @@ impl Run {
         // One write for the results and the list. A kill cannot keep only one.
         self.save()?;
         if broken.len() > 1 {
-            let names: Vec<&str> = broken.iter().map(|(n, _)| n.as_str()).collect();
-            let errors = broken.iter().map(|(n, e)| format!("{n}: {e:#}"));
-            let (names, errors) = (names.join(", "), errors.collect::<Vec<_>>().join("\n"));
+            let (names, errors): (Vec<&str>, Vec<String>) = broken
+                .iter()
+                .map(|(name, error)| (name.as_str(), format!("{name}: {error:#}")))
+                .unzip();
+            let (names, errors) = (names.join(", "), errors.join("\n"));
             bail!("the fan parts {names} gave no result.\n{errors}");
         }
         match broken.pop() {
