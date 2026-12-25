@@ -182,6 +182,7 @@ The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
 - A stop for the limit means that the code does not keep the limit of the line `Limit check:`. Show the person the cause and the output of the command. The person has two options. A yes to `resume` sends a bad `build` or `repair` to the planner, and a bad `fix_merge` to `fix_merge` again. Or the person starts a new run with a new task text.
 - A run can stop at `save_lessons`, `tidy_lessons` or `queue_follow_ups` with no good record of the merge. The note then has `Look at the PR on GitHub`. Show the person the note, and look at the PR on GitHub.
   - If the PR merged and the note names `wait_for_merge`, ask the person. Only after a yes, change the value of `at` in `state.json` to `wait_for_merge`, and run `resume`.
+  - Before that change, make sure that the run folder has the copy `clean`. After `codeumbrella clean`, `wait_for_merge` cannot make the record. Then change nothing, and tell the person that this run cannot continue.
   - If the PR did not merge, tell the person to start a new run.
 - If the step `no_locked_files` stopped the run, the work changes `.github`, `.claude` or `.codeumbrella`. Show this to the person. Do not go around it.
 - Status `Done`: tell the person that the merge of the PR is complete. Tell the person to run `git pull`. The step `clean_up` removed `work` and `clean`, and kept `state.json`, `log.jsonl` and the papers.

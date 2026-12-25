@@ -142,7 +142,7 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 6: your yes and the merge](docs/diagrams/path-6-merge.svg)
 
-- The step `merge` merges only the commit in `pushed`. If the PR changed, the run goes to `same_master`, and you get the PR question again. Each other error stops the run.
+- The step `merge` merges only the commit in `pushed`. If the open PR has a different commit, the run goes to `same_master`. You then get the PR question again. A merged PR with a different commit stops the run. Each other error also stops it.
 - If GitHub merged that commit before, `merge` starts no second merge. An example is a network error after the merge.
 - The step `wait_for_merge` comes after `merge`. It reads the PR until GitHub reports `MERGED` for that commit. A PR in a merge queue can stay open for some time.
 - The step waits 60 minutes at the maximum. Then the run stops, and `resume` waits again with no second merge.

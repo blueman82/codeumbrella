@@ -118,6 +118,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit. (D116)
 - `save_lessons`, `tidy_lessons` and `queue_follow_ups` each examine `merged` first. With no good record for the commit in `pushed`, the run stops there. (D116)
   - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
+  - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
   - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.
 - The `reset_tries` line of `approval` names `take_master`, `same_master` and `fix_merge`. So each has a new count after each answer at the PR question. (D45, D102)
 - The person can set `ste_check` to go to `supervisor_check` before a run. The supervisor runs the check file described in the README. A good result goes to `check`. Exit status 1 goes to `repair`. Other errors stop the run for the owner. (D109)

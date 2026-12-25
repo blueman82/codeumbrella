@@ -1170,6 +1170,7 @@ Set by: the person, 25 December 2026, in issue 159
 - The record is the file `merged` in the run folder, with four lines. No worker can write there.
 - `wait_for_merge` can make the record again, because it reads GitHub itself. The person writes its name as `at` in `state.json`, and then uses `resume`.
 - With no file `pushed`, no step can make the record. The note says so.
+- `wait_for_merge` finds the default branch in the copy `clean`. After `codeumbrella clean`, it cannot make the record.
 - A merged PR with no merge commit in the answer of GitHub is not complete. The step reads again, up to its limit.
 - An open PR with a different target does not stop `wait_for_merge`. The step stops when that PR is `MERGED`.
 - A merged PR with a different commit stops `merge`. A new check cannot change that merge, so the run does not go to `same_master`.
