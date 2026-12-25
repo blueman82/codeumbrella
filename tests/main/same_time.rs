@@ -419,6 +419,8 @@ fn the_default_sheet_has_take_master_between_simplify_and_learn() {
     let step = graph.step("take_master").unwrap();
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.max_tries, Some(3));
+    // Each other exit status stops the run and starts no builder.
+    assert_eq!(step.on_bad_exit, Some(1));
     assert_eq!(ways_to(&graph, "learn"), ["take_master"]);
     let into = ["fix_merge", "same_master", "work_was_done"];
     assert_eq!(ways_to(&graph, "take_master"), into);
@@ -683,22 +685,19 @@ fn take_master_with_the_newest_master_changes_nothing_and_is_good() {
 }
 
 #[test]
-fn take_master_with_two_changes_to_one_line_is_bad_and_ends_the_merge() {
+fn take_master_with_two_changes_to_one_line_is_bad_and_keeps_the_merge_open() {
     let mut w = world();
     let work = w.work.clone();
     let mine = commit(&work, "file", "one\nmine\nthree\n");
     let theirs = "one\ntheirs\nthree\n";
     let tip = push_to(&w.base, &w.server, "file", theirs);
     assert!(!alone(&mut w, "take_master"), "a good result");
-    assert!(!work.join(".git/MERGE_HEAD").exists(), "a merge stays");
+    assert_eq!(git(&work, &["rev-parse", "MERGE_HEAD"]), tip);
     assert_eq!(head(&work), mine);
-    assert_eq!(git(&work, &["status", "--porcelain"]), "");
-    let kept = fs::read_to_string(work.join("file")).unwrap();
-    assert_eq!(kept, "one\nmine\nthree\n");
+    assert_eq!(git(&work, &["status", "--porcelain"]), "UU file");
     // The ref of the default branch is there for the builder.
     assert_eq!(git(&work, &["rev-parse", MASTER]), tip);
-    // The builder of `fix_merge` merges, repairs the line and commits.
-    assert!(!git_ok(&work, &["merge", "--no-edit", MASTER]));
+    // The builder of `fix_merge` repairs the line and commits.
     commit(&work, "file", "one\nmine and theirs\nthree\n");
     assert!(alone(&mut w, "take_master"), "{}", w.run.state.note);
     assert!(has(&work, &tip, "HEAD"), "master is not in the branch");
@@ -1310,14 +1309,14 @@ impl Worker for Merger {
             return Ok(outcome);
         }
         let work = job.dir.join("work");
+        // The merge is open in each try. The builder starts none.
+        assert!(work.join(".git/MERGE_HEAD").exists(), "no open merge");
         if self.tries.fetch_add(1, Ordering::SeqCst) == 0 {
-            assert!(!git_ok(&work, &["merge", "--no-edit", MASTER]));
             fs::write(work.join("build"), "mine and theirs")?;
             git(&work, &["add", "build"]);
             outcome.ok = false;
             "the merge has no commit".clone_into(&mut outcome.summary);
         } else {
-            assert!(work.join(".git/MERGE_HEAD").exists(), "no open merge");
             git(&work, &["commit", "--quiet", "--no-edit"]);
         }
         Ok(outcome)
@@ -1502,8 +1501,8 @@ fn the_first_master_merge_keeps_its_three_tries() {
 }
 
 /// A simulated builder of `fix_merge`. It gives a bad result with no change
-/// for each `fix_merge` in `sim.bad`. Else it merges, repairs the file
-/// `build` and commits. Each other step is the step of `sim`.
+/// for each `fix_merge` in `sim.bad`. Else it repairs the file `build` of the
+/// open merge and commits. Each other step is the step of `sim`.
 struct Fixer {
     sim: Sim,
 }
@@ -1515,8 +1514,8 @@ impl Worker for Fixer {
             return Ok(outcome);
         }
         let work = job.dir.join("work");
-        // The merge stops at the line with two changes.
-        assert!(!git_ok(&work, &["merge", "--no-edit", MASTER]));
+        // The merge is open at the line with two changes.
+        assert!(work.join(".git/MERGE_HEAD").exists(), "no open merge");
         fs::write(work.join("build"), "mine and theirs\n")?;
         git(&work, &["add", "build"]);
         git(&work, &["commit", "--quiet", "--no-edit"]);

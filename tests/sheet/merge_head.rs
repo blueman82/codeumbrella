@@ -934,8 +934,8 @@ fn an_error_of_gh_pr_create_gives_no_pr_question() {
     assert!(error.contains(text), "{error}");
 }
 
-/// The builder of `fix_merge` gets the name of the branch, and that branch
-/// is in the work copy.
+/// The builder of `fix_merge` gets the open merge, and the error names the
+/// branch and the file. That branch is in the work copy.
 #[test]
 fn two_changes_to_one_line_of_the_run_branch_go_to_fix_merge() {
     let mut flow = Flow::at_approval();
@@ -946,9 +946,11 @@ fn two_changes_to_one_line_of_the_run_branch_go_to_fix_merge() {
     assert!(!flow.alone("take_master"), "a good result");
     let error = flow.error();
     assert!(error.contains(TRACK), "{error}");
-    assert!(!work.join(".git/MERGE_HEAD").exists(), "a merge stays");
+    assert!(error.contains("built.txt"), "{error}");
+    assert_eq!(git(&work, &["rev-parse", "MERGE_HEAD"]), other);
     assert_eq!(git(&work, &["rev-parse", "HEAD"]), mine);
-    assert_eq!(git(&work, &["status", "--porcelain"]), "");
+    let status = git(&work, &["status", "--porcelain"]);
+    assert_eq!(status, "UU built.txt");
     assert_eq!(git(&work, &["rev-parse", TRACK]), other);
 }
 
