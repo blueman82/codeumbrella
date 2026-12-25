@@ -111,6 +111,23 @@ rm "$2/swap"; }"#;
 ///
 /// A read gives only the fields that the command names. It makes
 /// `too-soon` if a lesson or a task is there before the end.
+///
+/// With the file `queue`, the target branch has a merge queue. Then these
+/// files count too. Each time is on the simulated clock.
+///
+/// - `enters` is the time when the PR goes into the queue after a merge.
+/// - `leaves` is the time when it goes out. `fate` is `merge` or `remove`.
+/// - `in-queue` is there while the PR is in the queue. It has the entry time.
+/// - `reason` is the reason of the next removal. With no file, it is null.
+/// - `events` has the number and the time of each removal.
+/// - `reason-1` is the reason of the removal with the number 1.
+/// - `no-event` stops the event of a removal.
+/// - `lag` is the count of reads that give `OPEN` after a merge.
+/// - `api-errors` and `api-empty` are counts for `gh api graphql`.
+/// - `api-odd` is the count of its answers that have no PR.
+/// - `second-errors`, `second-empty` and `second-odd` become `errors`,
+///   `empty` and `odd` when a queue read shows that the PR is out.
+/// - `api-head` is the head that only `gh api graphql` gives.
 const GH: &str = r#"#!/bin/sh
 d="DATA"
 s="SERVER"
@@ -140,10 +157,29 @@ fail() {
   cat "$d/$1" >&2
   exit 1
 }
+tick() {
+  now=$(get clock 0)
+  if [ -f "$d/waiting" ] && [ "$now" -ge "$(get enters 0)" ]; then
+    rm "$d/waiting"
+    echo "$now" > "$d/in-queue"
+  fi
+  [ -f "$d/in-queue" ] || return 0
+  [ "$now" -ge "$(get leaves 60)" ] || return 0
+  rm "$d/in-queue"
+  if [ "$(get fate merge)" = merge ]; then echo MERGED > "$d/state"; fi
+  [ ! -f "$d/no-event" ] || return 0
+  touch "$d/events"
+  count=$(wc -l < "$d/events")
+  count=$((count + 1))
+  echo "$count $now" >> "$d/events"
+  if [ -f "$d/reason" ]; then cp "$d/reason" "$d/reason-$count"; fi
+}
 verb="$1 $2"
 expr=.
 fields=
 match=
+query=
+given=
 while [ $# -gt 0 ]; do
   case $1 in
     --jq | -q) expr=$2; shift ;;
@@ -152,9 +188,18 @@ while [ $# -gt 0 ]; do
     --json=*) fields=${1#--json=} ;;
     --match-head-commit) match=$2; shift ;;
     --match-head-commit=*) match=${1#--match-head-commit=} ;;
+    -f | -F | --raw-field | --field)
+      case $2 in
+        query=*) query=${2#query=} ;;
+        *) given="$given$2
+" ;;
+      esac
+      shift
+      ;;
   esac
   shift
 done
+tick
 case $verb in
   "pr create") deny create; touch "$d/pr"; echo "$link" ;;
   "pr edit") deny edit; echo "$link" ;;
@@ -171,12 +216,14 @@ case $verb in
     fi
     echo "$match" >> "$d/merges"
     echo "$match" > "$d/asked"
+    if [ -f "$d/queue" ]; then touch "$d/waiting"; fi
     if [ -f "$d/late-error" ]; then fail late-error; fi
     ;;
   "pr view")
     if [ ! -f "$d/pr" ]; then echo "no pull requests found" >&2; exit 1; fi
     if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
     state=$(get state OPEN)
+    if [ "$state" = MERGED ] && used lag; then state=OPEN; fi
     if [ -f "$d/asked" ] && [ "$state" = OPEN ]; then
       echo view >> "$d/views"
       if [ -e "$p/lessons.md" ] || [ -e "$p/queue" ]; then touch "$d/too-soon"; fi
@@ -187,6 +234,8 @@ case $verb in
         state=CLOSED
       elif used odd; then
         state=UNKNOWN
+      elif [ -f "$d/queue" ]; then
+        state=OPEN
       elif ! used left && [ "$(get clock 0)" -ge "$(get at 0)" ]; then
         state=$(get end MERGED)
       fi
@@ -210,8 +259,184 @@ case $verb in
       | with_entries(select(.key as $k | $f | split(",") | index($k)))
     ' | jq -r "$expr"
     ;;
+  "api graphql")
+    if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
+    if used api-errors; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+    if used api-empty; then exit 0; fi
+    if used api-odd; then
+      echo '{"data": {"resource": null}}' | jq -r "$expr"
+      exit
+    fi
+    h=$(get head "$(tip)")
+    h=$(get api-head "$h")
+    out=$(python3 -I -B "$d/graphql.py" "$d" "$h" "$query" "$given" 2> "$d/api-problem") || {
+      cat "$d/api-problem" >&2
+      exit 1
+    }
+    if [ -f "$d/asked" ] && [ ! -f "$d/waiting" ] && [ ! -f "$d/in-queue" ]; then
+      for kind in errors empty odd; do
+        [ ! -f "$d/second-$kind" ] || mv "$d/second-$kind" "$d/$kind"
+      done
+    fi
+    printf '%s\n' "$out" | jq -r "$expr"
+    ;;
   *) echo "the simulated gh does not know: $verb" >&2; exit 1 ;;
 esac
+"#;
+
+/// The simulated GraphQL server for `gh api graphql`. It reads the query and
+/// gives only the fields that the query names. An unknown field is an error.
+///
+/// It knows only a read with `resource(url: ...)`. The commit in
+/// `mergeQueueEntry` is a commit of the queue, not of the PR. The events of
+/// `timelineItems` are there only with the item type of a removal.
+const GRAPHQL: &str = r#"import os, re, sys
+from datetime import datetime, timezone
+import json
+
+folder, head, query, words = sys.argv[1:5]
+given = dict(w.split("=", 1) for w in words.splitlines() if w)
+LINK = "https://github.com/o/r/pull/7"
+KIND = "REMOVED_FROM_MERGE_QUEUE_EVENT"
+
+
+def path(name):
+    return os.path.join(folder, name)
+
+
+def read(name, other):
+    if not os.path.exists(path(name)):
+        return other
+    with open(path(name), encoding="utf-8") as file:
+        text = file.read()
+    return text[:-1] if text.endswith("\n") else text
+
+
+def when(clock):
+    moment = datetime.fromtimestamp(1800000000 + int(clock), timezone.utc)
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def removals(args):
+    rows = []
+    for line in read("events", "").splitlines():
+        number, clock = line.split()
+        rows.append({
+            "__typename": "RemovedFromMergeQueueEvent",
+            "id": "RE_" + number,
+            "createdAt": when(clock),
+            "reason": read("reason-" + number, None),
+            "beforeCommit": {"oid": "e" * 40},
+        })
+    if KIND not in args.get("itemTypes", []):
+        rows = []
+    if "last" in args:
+        rows = rows[-int(args["last"]):]
+    else:
+        rows = rows[:int(args["first"])]
+    return {"nodes": rows}
+
+
+entry = None
+if os.path.exists(path("in-queue")):
+    entry = {
+        "id": "MQE_1",
+        "state": "AWAITING_CHECKS",
+        "enqueuedAt": when(read("in-queue", "0")),
+        "headCommit": {"oid": "f" * 40},
+    }
+
+pr = {
+    "__typename": "PullRequest",
+    "id": "PR_7",
+    "number": 7,
+    "url": LINK,
+    "state": read("state", "OPEN"),
+    "headRefOid": head,
+    "baseRefName": read("base", "master"),
+    "isMergeQueueEnabled": os.path.exists(path("queue")),
+    "isInMergeQueue": entry is not None,
+    "mergeQueueEntry": entry,
+    "timelineItems": removals,
+}
+
+root = {"resource": lambda args: pr if args["url"] == LINK else None}
+tokens = re.findall(r'"[^"]*"|\.\.\.|\$?\w+|[^\s,\w]', query)
+
+
+def value(token):
+    if token.startswith("$"):
+        return given[token[1:]]
+    return token.strip('"')
+
+
+def arguments(at):
+    found = {}
+    if tokens[at] != "(":
+        return found, at
+    at += 1
+    while tokens[at] != ")":
+        name = tokens[at]
+        at += 2
+        if tokens[at] == "[":
+            end = tokens.index("]", at)
+            found[name] = tokens[at + 1:end]
+            at = end + 1
+        else:
+            found[name] = value(tokens[at])
+            at += 1
+    return found, at + 1
+
+
+def fragment(at, full):
+    kind = None
+    if tokens[at] == "on":
+        kind = tokens[at + 1]
+        at += 2
+    same = full is not None and kind in (None, full.get("__typename"))
+    return select(at, full if same else None)
+
+
+def select(at, full):
+    out = {}
+    at += 1
+    while tokens[at] != "}":
+        if tokens[at] == "...":
+            part, at = fragment(at + 1, full)
+            out.update(part)
+            continue
+        key = name = tokens[at]
+        at += 1
+        if tokens[at] == ":":
+            name = tokens[at + 1]
+            at += 2
+        args, at = arguments(at)
+        got = None
+        if full is not None:
+            if name not in full:
+                sys.exit("gh: Field '" + name + "' does not exist")
+            got = full[name]
+            if callable(got):
+                got = got(args)
+        if tokens[at] == "{":
+            if isinstance(got, list):
+                rows = [select(at, one)[0] for one in got]
+                at = select(at, None)[1]
+                got = rows
+            else:
+                part, at = select(at, got)
+                got = None if got is None else part
+        elif isinstance(got, (dict, list)):
+            sys.exit("gh: Field '" + name + "' must have selections")
+        if full is not None:
+            out[key] = got
+    return out, at + 1
+
+
+if tokens[0] not in ("query", "{"):
+    sys.exit("the simulated GraphQL server only reads")
+data = select(tokens.index("{"), root)[0]
+print(json.dumps({"data": data}))
 "#;
 
 /// The simulated `sleep`. It only moves the simulated clock.
@@ -328,6 +553,7 @@ impl Flow {
             let text = text.replace("SQUASHED", MERGE_COMMIT);
             write_tool(&bin, name, &text);
         }
+        fs::write(data.join("graphql.py"), GRAPHQL).unwrap();
         let branch = "--initial-branch=master";
         git(&server, &["init", "--quiet", "--bare", branch]);
         git(&project, &["init", "--quiet", branch]);

@@ -23,6 +23,7 @@ mod lesson_entry_owner;
 mod lesson_test_owner;
 mod lessons_keep;
 mod merge_head;
+mod merge_queue;
 mod merge_record;
 mod new_roles;
 mod open_merge;
