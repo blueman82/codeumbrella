@@ -29,7 +29,10 @@ const HEADS: &str = "refs/heads/codeumbrella/run-1";
 const TRACK: &str = "refs/remotes/origin/codeumbrella/run-1";
 
 /// The PR link of the simulated `gh`.
-const LINK: &str = "https://github.com/o/r/pull/7";
+pub const LINK: &str = "https://github.com/o/r/pull/7";
+
+/// The commit that the simulated GitHub makes for the merge.
+pub const MERGE_COMMIT: &str = "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0de";
 
 /// The text of the paper `lessons`.
 const LESSONS: &str = "Runs read to: run-1\n\n- A lesson. (25 December 2026)\n";
@@ -44,7 +47,7 @@ const PARTS: [&str; 5] = [
 ];
 
 /// The steps of the default sheet that run their own commands here.
-const REAL: [&str; 10] = [
+const REAL: [&str; 12] = [
     "take_master",
     "no_locked_files",
     "push",
@@ -54,7 +57,9 @@ const REAL: [&str; 10] = [
     "merge",
     "wait_for_merge",
     "save_lessons",
+    "tidy_lessons",
     "queue_follow_ups",
+    "clean_up",
 ];
 
 /// The steps from a bad `same_master` to the next PR question.
@@ -90,11 +95,13 @@ rm "$2/swap"; }"#;
 /// - `calls` has each call, `merges` has the commit of each good merge.
 /// - `base` is the branch that the PR goes into.
 /// - `refuse` is the error text of a merge.
+/// - `late-error` is the error text of a merge that GitHub did.
 /// - `refuse-edit` and `refuse-create` are the same for these two calls.
 /// - `swap-merge` and `swap-open` move the branch in a merge or in a read.
 /// - `left` is the count of reads that give `OPEN` after the merge.
 /// - `at` is the time of the end of the PR, on the simulated clock.
-/// - `end` and `end-head` are the last status and the last head.
+/// - `end`, `end-head` and `end-base` are the last status, head and target.
+/// - `no-commit` is the count of `MERGED` reads with no merge commit.
 /// - `errors` is the count of reads that give an error after the merge.
 /// - `empty` is the count of good reads with no output after the merge.
 /// - `odd` is the count of reads that give a status with no meaning.
@@ -102,7 +109,8 @@ rm "$2/swap"; }"#;
 /// - `break-later` becomes `broken` when a merge gives an error.
 /// - `head` is a head that is not the branch of the server.
 ///
-/// It makes `too-soon` if a lesson or a task is there before the end.
+/// A read gives only the fields that the command names. It makes
+/// `too-soon` if a lesson or a task is there before the end.
 const GH: &str = r#"#!/bin/sh
 d="DATA"
 s="SERVER"
@@ -127,6 +135,11 @@ deny() {
   cat "$d/refuse-$1" >&2
   exit 1
 }
+fail() {
+  [ ! -f "$d/break-later" ] || mv "$d/break-later" "$d/broken"
+  cat "$d/$1" >&2
+  exit 1
+}
 verb="$1 $2"
 expr=.
 fields=
@@ -145,19 +158,20 @@ done
 case $verb in
   "pr create") deny create; touch "$d/pr"; echo "$link" ;;
   "pr edit") deny edit; echo "$link" ;;
+  "pr list")
+    if [ "$fields" != number ]; then echo "unknown fields" >&2; exit 1; fi
+    echo '[{"number": 7}]' | jq -r "$expr"
+    ;;
   "pr merge")
     move swap-merge
-    if [ -f "$d/refuse" ]; then
-      [ ! -f "$d/break-later" ] || mv "$d/break-later" "$d/broken"
-      cat "$d/refuse" >&2
-      exit 1
-    fi
+    if [ -f "$d/refuse" ]; then fail refuse; fi
     if [ "$match" != "$(tip)" ]; then
       echo "GraphQL: Head branch was modified (mergePullRequest)" >&2
       exit 1
     fi
     echo "$match" >> "$d/merges"
     echo "$match" > "$d/asked"
+    if [ -f "$d/late-error" ]; then fail late-error; fi
     ;;
   "pr view")
     if [ ! -f "$d/pr" ]; then echo "no pull requests found" >&2; exit 1; fi
@@ -181,11 +195,18 @@ case $verb in
       esac
     fi
     h=$(get head "$(tip)")
-    if [ "$state" = MERGED ]; then h=$(get end-head "$(cat "$d/asked")"); fi
-    jq -n --arg s "$state" --arg h "$h" --arg b "$(get base master)" \
-      --arg u "$link" --arg f "$fields" '
+    base=$(get base master)
+    m=
+    if [ "$state" = MERGED ]; then
+      h=$(get end-head "$(cat "$d/asked")")
+      base=$(get end-base "$base")
+      if ! used no-commit; then m=SQUASHED; fi
+    fi
+    jq -n --arg s "$state" --arg h "$h" --arg b "$base" \
+      --arg u "$link" --arg m "$m" --arg f "$fields" '
       {state: $s, headRefOid: $h, headRefName: "codeumbrella/run-1",
-       baseRefName: $b, url: $u, number: 7}
+       baseRefName: $b, url: $u, number: 7,
+       mergeCommit: (if $m == "" then null else {oid: $m} end)}
       | with_entries(select(.key as $k | $f | split(",") | index($k)))
     ' | jq -r "$expr"
     ;;
@@ -304,10 +325,8 @@ impl Flow {
             let text = text.replace("DATA", &data.display().to_string());
             let text = text.replace("SERVER", &server.display().to_string());
             let text = text.replace("PROJECT", &project.display().to_string());
-            let path = bin.join(name);
-            fs::write(&path, text).unwrap();
-            let mode = fs::Permissions::from_mode(0o755);
-            fs::set_permissions(&path, mode).unwrap();
+            let text = text.replace("SQUASHED", MERGE_COMMIT);
+            write_tool(&bin, name, &text);
         }
         let branch = "--initial-branch=master";
         git(&server, &["init", "--quiet", "--bare", branch]);
@@ -415,7 +434,7 @@ impl Flow {
     }
 
     /// Does one step and no step after it. Gives `true` for a good result.
-    fn alone(&mut self, name: &str) -> bool {
+    pub fn alone(&mut self, name: &str) -> bool {
         let mut graph = self.graph.clone();
         let step = graph.steps.get_mut(name).unwrap();
         step.next = None;
@@ -439,6 +458,21 @@ impl Flow {
     /// The text of a file of the simulated `gh`. Empty with no such file.
     pub fn data(&self, name: &str) -> String {
         fs::read_to_string(self.data.join(name)).unwrap_or_default()
+    }
+
+    /// Writes one more simulated tool. Gives its path.
+    pub fn tool(&self, name: &str, text: &str) -> PathBuf {
+        write_tool(&self.base.join("bin"), name, text)
+    }
+
+    /// The folder `.codeumbrella` of the project.
+    pub fn home(&self) -> PathBuf {
+        self.project.join(".codeumbrella")
+    }
+
+    /// The text of the record of the merge, if the file is there.
+    pub fn record(&self) -> Option<String> {
+        fs::read_to_string(self.run.dir.join("merged")).ok()
     }
 
     /// The commit in the file `pushed` of the run folder.
@@ -564,6 +598,15 @@ impl Flow {
         let line = lines.next().unwrap_or_default();
         assert!(line.contains(sha), "no {sha} before the link: {note}");
     }
+}
+
+/// Writes a simulated tool into the folder `bin`. Gives its path.
+fn write_tool(bin: &Path, name: &str, text: &str) -> PathBuf {
+    let path = bin.join(name);
+    fs::write(&path, text).unwrap();
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&path, mode).unwrap();
+    path
 }
 
 /// The log lines of a list of steps with a good result.
