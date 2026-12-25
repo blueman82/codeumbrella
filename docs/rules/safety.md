@@ -60,7 +60,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
 - An answer and a resume get the lock before they read the notebook. Thus a second command cannot write an answer into a run that is active.
 - The id of a new run is `run-<Unix seconds>-<four digits>`. The four digits come from the clock and the command number. (D6)
-- The same id in two folders is possible, but the chance is small. `run` makes no call to GitHub. (D6)
 - The end of the workers first looks at each file `worker.<number>`. Thus an error of `ps` changes no file.
 
 ## Workers, settings and the sandbox
@@ -120,7 +119,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
 - The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count. (D18)
 - At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. (D19)
-- A worker with no cost adds nothing to that sum. So a run where no worker gives a cost has only the limit of starts.
 - At a limit, the inspector finds the cause and the supervisor starts nothing.
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
@@ -223,6 +221,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
+- After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
 - `save_lessons`, `tidy_lessons` and `queue_follow_ups` do their work only with a good `merged`. No worker can write it. (D116)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)

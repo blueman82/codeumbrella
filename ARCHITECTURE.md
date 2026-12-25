@@ -146,6 +146,8 @@ The path has six parts. Each part has its own diagram below.
 - If GitHub merged that commit before, `merge` starts no second merge. An example is a network error after the merge.
 - The step `wait_for_merge` comes after `merge`. It reads the PR until GitHub reports `MERGED` for that commit. A PR in a merge queue can stay open for some time.
 - The step waits 60 minutes at the maximum. Then the run stops, and `resume` waits again with no second merge.
+- GitHub can remove the PR from the merge queue with no merge. Then the run stops immediately, and the note gives the reason of GitHub. The file `merge-queue` in the run folder keeps what the run saw.
+- After that stop, a usual `resume` stops again and starts no merge. For a new try, you write `merge` as the value of `at` in `state.json`, and then use `resume`. Your first yes stays.
 - Then `wait_for_merge` writes the record of the merge, the file `merged` in the run folder. The steps `save_lessons`, `tidy_lessons` and `queue_follow_ups` read it. With no good record, each of them stops the run.
 - The picture does not show the step `wait_for_merge`.
 - The learner writes a lesson test on the run branch, or a short entry in the paper `lessons`.

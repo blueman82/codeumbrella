@@ -111,9 +111,21 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. Only a changed PR head gives the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
   - `merge` reads the PR first, and again after an error of the merge. If the pushed commit merged into the default branch, the step is good and starts no second merge. (D116)
   - A merged PR with a different commit or a different target stops the run. (D116)
+  - Then `merge` reads the merge queue with `gh api graphql`. With an error, no output or unknown output, the run stops and nothing merges. (D117)
+  - With no merge queue, `merge` keeps no file `merge-queue`, and the merge has its usual path. (D117)
+  - With a merge queue, `merge` writes `merge-queue` into the run folder before the merge. Its lines are `Commit:`, with the approved commit, and `Before:`, with the last removal. A write error stops the run. (D117)
+  - If the PR is in the queue with the approved commit, `merge` starts no merge and is good. It then writes the file with the line `Entered:`. With a different commit in that answer, it writes no such line, starts no merge and is not good. (D117)
+  - `merge` also starts no merge if the PR went out of the queue after a `merge-queue` with the approved commit. A line `Entered:` or a new removal shows that. Then `wait_for_merge` gives the cause. (D117)
+  - A line `Stopped:` in `merge-queue` means that the person selected a new try. `merge` then writes a new file and starts one merge. (D117)
 - The command step `wait_for_merge` comes after `merge` and before `save_lessons`. It reads the PR each 30 seconds and changes nothing on GitHub. (D112)
   - `MERGED` with the commit in `pushed` and the default branch is good. `MERGED` with a different commit or target stops the run. `CLOSED`, or an open PR with a different commit, also stops it.
-  - With `OPEN`, an error of `gh` or unknown output, the step waits and reads again. It does the same for `MERGED` with no merge commit.
+  - With an error of `gh`, unknown output or `MERGED` with no merge commit, the step waits and reads again. It does the same for `OPEN`, but not after a removal from the queue.
+  - The step reads the queue only for an open PR, and only if `merge-queue` names the commit in `pushed`. An answer with a different PR head is no proof, so the step waits and reads again. (D117)
+  - When the step first sees the PR in the queue, it adds the line `Entered:` with the time of GitHub. (D117)
+  - If the PR is not in the queue, a line `Entered:` or a new removal shows that it went out. The step then reads the PR again. A merged PR gets the usual checks. (D117)
+  - If the PR is open after that read, the step adds the line `Stopped:` and the run stops immediately. The note gives the method of a new try and then the reason of GitHub. With no reason, it has `GitHub gave no reason`. (D117)
+  - The reason is data. Each control character in it becomes a space. (D117)
+  - A usual `resume` stops again with the same cause and starts no merge. For a new try, the person writes `merge` as `at` in `state.json`, and then uses `resume`. That try starts no second PR question. (D117)
   - After 60 minutes, the run stops. `resume` waits 60 minutes more and starts no second merge.
   - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit. (D116)
 - `save_lessons`, `tidy_lessons` and `queue_follow_ups` each examine `merged` first. With no good record for the commit in `pushed`, the run stops there. (D116)

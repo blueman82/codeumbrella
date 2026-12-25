@@ -1851,6 +1851,25 @@ steps:
   #
   # GitHub refuses the merge if a necessary check of the PR is not good.
   # Other merge types are --merge and --rebase.
+  #
+  # The step also reads the merge queue of GitHub. With no answer, the run
+  # stops and nothing merges. With no queue, the step keeps no file
+  # `merge-queue`.
+  #
+  # With a queue, the step writes the file `merge-queue` in the run folder
+  # before the merge. No worker can write there. The file has these lines:
+  #   - `Commit:` is the approved commit.
+  #   - `Before:` is the last removal from the queue before this merge.
+  #   - `Entered:` is the time when the PR went into the queue.
+  #   - `Stopped:` is the removal that stopped the run.
+  #
+  # If the PR is in the queue, the step starts no merge. It also starts none
+  # if the PR went out of the queue after this file. Then `wait_for_merge`
+  # gives the cause. After a line `Stopped:`, the step starts one new merge.
+  # The run comes here again only on the word of the person.
+  #
+  # The text `queue_shell` has the functions for the queue. The two steps get
+  # it as `$1`, so it is here only one time.
   merge:
     type: command
     run:
@@ -1860,8 +1879,10 @@ steps:
         - -c
         - |
           export LC_ALL=C
-          f=.codeumbrella/runs/{run}/pushed
-          no() { echo "$1" >&2; exit 1; }
+          r=.codeumbrella/runs/{run}
+          f=$r/pushed
+          no() { printf '%s\n' "$1" >&2; exit 1; }
+          eval "$1"
           [ -f "$f" ] || no "no file $f with the approved commit. Nothing merged. Look at the PR."
           sha=$(cat "$f") || exit 1
           # A full SHA has 40 characters, or 64 in a repository with SHA-256.
@@ -1870,11 +1891,10 @@ steps:
           default=$(git symbolic-ref refs/remotes/origin/HEAD) || exit 1
           default=${default#refs/remotes/origin/}
           check_pr() {
-            pr=$(gh pr view codeumbrella/{run} --json state,baseRefName,headRefOid --jq '.state + " " + .baseRefName + " " + .headRefOid') || exit 1
-            state=${pr%% *}
-            head=${pr##* }
-            base=${pr#* }
-            base=${base% *}
+            pr=$(gh pr view codeumbrella/{run} --json state,baseRefName,headRefOid,url --jq '.state + " " + .baseRefName + " " + .headRefOid + " " + .url') || exit 1
+            read -r state base head link <<END
+          $pr
+          END
             [ "$base" = "$default" ] || no "the PR goes into the branch $base, not into the default branch $default. Look at the PR."
             if [ "$state" = MERGED ]; then
               [ "$head" = "$sha" ] || no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR."
@@ -1886,9 +1906,70 @@ steps:
             }
           }
           check_pr
+          read_queue "$link" || no "cannot read the merge queue of GitHub. Nothing merged."
+          if [ "$enabled" = false ]; then
+            rm -f "$q" || no "cannot remove the file $q. Nothing merged."
+          elif [ "$inside" = true ]; then
+            [ "$queue_head" = "$sha" ] || {
+              check_pr
+              no "the queue has the PR at the commit $queue_head, not at the pushed commit $sha. This step started no merge."
+            }
+            keep "Commit: $sha" "Before: $removal" "Entered: $entered"
+            exit 0
+          elif [ "$(fact Commit)" = "$sha" ] && [ -z "$(fact Stopped)" ] && went_out; then
+            exit 0
+          else
+            keep "Commit: $sha" "Before: $removal"
+          fi
           if gh pr merge codeumbrella/{run} --squash --match-head-commit "$sha"; then exit 0; fi
           check_pr
           exit 1
+        - sh
+        - &queue_shell |
+          q=$r/merge-queue
+          # Reads the queue for the PR with the link `$1`. The reason is last,
+          # because it can have the character `|`. Each control character
+          # becomes a space, so the answer is one line.
+          # The two steps print it with `printf`, because `echo` of `sh` can
+          # change `\n` or `\c` in the text.
+          read_queue() {
+            answer=$(gh api graphql -f url="$1" -f query='
+              query($url: URI!) {
+                resource(url: $url) {
+                  ... on PullRequest {
+                    isMergeQueueEnabled
+                    isInMergeQueue
+                    headRefOid
+                    mergeQueueEntry { enqueuedAt }
+                    timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+                      nodes { ... on RemovedFromMergeQueueEvent { id reason } }
+                    }
+                  }
+                }
+              }' --jq '
+              .data.resource
+              | .timelineItems.nodes[0] as $last
+              | [.isMergeQueueEnabled, .isInMergeQueue, .headRefOid,
+                 .mergeQueueEntry.enqueuedAt, $last.id // "none", $last.reason]
+              | map(if . == null then "" else tostring end) | join("|")
+              | explode | map(if . < 32 or (. > 126 and . < 160) then 32 else . end) | implode
+              ') || return 1
+            IFS='|' read -r enabled inside queue_head entered removal reason <<END
+          $answer
+          END
+            case $enabled:$inside:$entered in
+              true:true:?* | true:false:* | false:*) ;;
+              *) printf 'unknown output of gh: %s\n' "$answer" >&2; return 1 ;;
+            esac
+          }
+          # Gives the value of one line of the file.
+          fact() { [ ! -f "$q" ] || sed -n "s/^$1: //p" "$q"; }
+          # Writes these lines as the new file.
+          keep() {
+            printf '%s\n' "$@" > "$q.new" && mv "$q.new" "$q" || no "cannot write the file $q"
+          }
+          # For a PR that is not in the queue: it was there after the file.
+          went_out() { [ -n "$(fact Entered)" ] || [ "$removal" != "$(fact Before)" ]; }
     on_bad: same_master
     on_bad_exit: 3
     next: wait_for_merge
@@ -1907,6 +1988,18 @@ steps:
   # own limit of 60 minutes. At the limit, the run stops. Then `resume` waits
   # 60 minutes more, and it starts no second merge.
   #
+  # The step reads the merge queue only if the file `merge-queue` names the
+  # commit in `pushed`. When it first sees the PR in the queue, it adds the
+  # line `Entered:`. An answer for a different commit is no proof.
+  #
+  # If the PR went out of the queue, the step reads the PR again. A merged PR
+  # also goes out of the queue. If the PR is open, the step adds the line
+  # `Stopped:` and the run stops. The note gives the reason of GitHub.
+  #
+  # Then a usual `resume` stops again with the same cause and starts no merge.
+  # For a new try, the person writes `merge` as the value of `at` in
+  # `state.json`. Then the person uses `resume`. The first yes stays.
+  #
   # A good result writes the record of the merge: the file `merged` in the run
   # folder. Its four lines are the PR, the approved commit, the target branch
   # and the merge commit. No worker can write there. The step writes
@@ -1922,12 +2015,16 @@ steps:
         - |
           r=.codeumbrella/runs/{run}
           minutes=60
-          no() { echo "$1" >&2; exit 1; }
+          no() { printf '%s\n' "$1" >&2; exit 1; }
+          eval "$1"
           [ -s "$r/pushed" ] || no "no commit in the file $r/pushed. Look at the PR."
           sha=$(cat "$r/pushed") || exit 1
           default=$(git symbolic-ref refs/remotes/origin/HEAD) || exit 1
           default=${default#refs/remotes/origin/}
           start=$(date +%s) || exit 1
+          # `out` is `yes` only for the read of the PR immediately after the
+          # queue showed that the PR went out.
+          out=
           while :; do
             if pr=$(gh pr view codeumbrella/{run} --json state,headRefOid,mergeCommit,url,baseRefName --jq '[.state, .headRefOid, .mergeCommit.oid // "", .url, .baseRefName] | join("|")' 2> "$r/gh-error"); then
               # The branch is last, because its name can have the character `|`.
@@ -1946,17 +2043,44 @@ steps:
                   ;;
                 MERGED:?*) no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR." ;;
                 CLOSED:*) no "the PR is CLOSED with no merge. Look at the PR." ;;
-                "OPEN:$sha") last="the PR is OPEN" ;;
+                "OPEN:$sha")
+                  last="the PR is OPEN"
+                  if [ "$out" = yes ]; then
+                    [ "$removal" != "$(fact Before)" ] || { removal=none; reason=; }
+                    [ -n "$(fact Stopped)" ] || keep "$(cat "$q")" "Stopped: $removal"
+                    case $reason in
+                      *[!\ ]*) why="The reason of GitHub: $reason" ;;
+                      *) why="GitHub gave no reason." ;;
+                    esac
+                    no "GitHub removed the PR from the merge queue with no merge. For a new try, write merge as the value of at in state.json, then use resume. $why"
+                  fi
+                  if [ "$(fact Commit)" != "$sha" ]; then
+                    :
+                  elif ! read_queue "$link" 2> "$r/gh-error"; then
+                    last="error of gh: $(cat "$r/gh-error")"
+                  elif [ "$queue_head" != "$sha" ]; then
+                    last="the queue gives the commit $queue_head, not the pushed commit $sha"
+                  elif [ "$inside" = true ]; then
+                    [ -n "$(fact Entered)" ] || keep "$(cat "$q")" "Entered: $entered"
+                    last="the PR is in the merge queue"
+                  elif went_out; then
+                    out=yes
+                    continue
+                  fi
+                  ;;
                 OPEN:?*) no "the open PR is at the commit $head, not at the pushed commit $sha. GitHub can merge it. Look at the PR." ;;
                 *) last="unknown output of gh: $pr" ;;
               esac
             else
               last="error of gh: $(cat "$r/gh-error")"
             fi
+            out=
             now=$(date +%s) || exit 1
             [ $((now - start)) -lt $((minutes * 60)) ] || no "no complete merge in $minutes minutes. Look at the PR. The last read: $last"
             sleep 30 || exit 1
           done
+        - sh
+        - *queue_shell
     next: save_lessons
 
   # The first command of `save_lessons`, `tidy_lessons` and `queue_follow_ups`

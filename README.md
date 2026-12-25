@@ -89,6 +89,7 @@ In a chat, these rules apply:
 - At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
 - A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
 - At the PR question, the chat tells you each lesson that the factory did not keep.
+- At the PR question, the chat gives you the commit that each check used. With no proof, it says that the commit is not known.
 - The chat writes a line `Limit check:` only when your task names a number as a limit.
 - At the tests question, the chat shows you the line `Base commit:` of the attacker.
 - A run can stop because the code does not keep the limit of the task. Then you say yes to `resume`. Or you start a new run with a new task text.
@@ -185,13 +186,14 @@ After a problem stops a run, the inspector looks for the cause. If a new try can
 
 Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check` or `look_for_outdated_test`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
-Four stops have their own cause:
+Five stops have their own cause:
 
 | The note says | What you do |
 |---|---|
 | A paper is not as its writer left it | A worker changed a paper. Put the paper back, or start a new run. `resume` does not help. |
 | The step `no_locked_files` gave a bad result | The work changes `.github`, `.claude` or `.codeumbrella`. If the task must do that, remove the folder from that step in `graph.yaml`. |
 | The line `Cause:` starts with `New task:` | No try of the run can do the task as its text is. Change the task text and start a new run. |
+| GitHub removed the PR from the merge queue with no merge | The note gives the reason of GitHub. A usual `resume` stops again. For a new try, write `merge` as the value of `at` in `state.json`, and then use `resume`. |
 | A different command works on this run | Wait until that command ends. After a kill, run `codeumbrella status <run-id>`. It repairs the run and shows Stopped. |
 
 The factory does not work in a linked git worktree.

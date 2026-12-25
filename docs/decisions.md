@@ -1181,3 +1181,28 @@ Set by: the person, 25 December 2026, in issue 159
   - "Thus the person gets the cause with each stop."
 
 Rule: docs/rules/safety.md, part Builds and merges: "`wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch"
+
+## D117. A removal from the merge queue stops the run
+
+Set by: the person, 25 December 2026, in issue 159
+
+- The first cause: with a merge queue, `gh pr merge` ends before the merge. GitHub can then remove the PR from the queue. The PR stays open, so `wait_for_merge` waited up to its limit. The note did not give the cause.
+- The second cause: after such a stop, `resume` could start one more merge. The person gave no new yes for it.
+- The third cause: the PR question did not tell which commit each check used. A GitHub check can test a temporary merge commit. So the chat gives the commit of each check, with no new step.
+- The sheet is sufficient, so no file in `src/` changed.
+- The fact is the file `merge-queue` in the run folder. `merge` writes it before the merge, so a kill cannot hide what the run did.
+- A removal has an `id`. The run keeps the `id` of the last removal from before the merge. Only a removal with a different `id` is of this run. So two events in the same second cause no error.
+- The word of the person uses the method that `wait_for_merge` had before. The person writes `merge` as the value of `at` in `state.json`, and then uses `resume`. The chat does this only after a yes.
+- A usual `resume` starts at `wait_for_merge`, and that step has no merge command. After a kill, a run can start again at `merge`. So `merge` examines the fact first.
+- With no answer of GitHub, `wait_for_merge` reads again. `merge` stops before the merge, as for each other read error.
+- A person can put the PR into the queue again on GitHub after the stop. Then `resume` only waits.
+- A PR can go out of the queue with no removal event. Then the run also stops, if it saw the PR in the queue before.
+- GitHub can wait for checks before it puts the PR into the queue. Then the step waits.
+- With no queue, `merge` does one more read. The path after that read is the path from before.
+- The inspector can start `wait_for_merge` again after the stop. That start only reads and stops again, so `no_start` did not change.
+- A new try has the same PR, commit and target as the yes. So it starts no second PR question.
+- `docs/rules/safety.md` was at its size limit. So two lines with no wall went out:
+  - "The same id in two folders is possible, but the chance is small. `run` makes no call to GitHub. (D6)"
+  - "A worker with no cost adds nothing to that sum. So a run where no worker gives a cost has only the limit of starts."
+
+Rule: docs/rules/safety.md, part Builds and merges: "After a removal from the merge queue, only the word of the person starts a new merge."

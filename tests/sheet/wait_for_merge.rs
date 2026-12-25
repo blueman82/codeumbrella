@@ -177,3 +177,17 @@ fn with_no_file_pushed_the_step_stops_and_reads_no_pr() {
     assert!(error.contains("pushed"), "{error}");
     assert_eq!(views(&flow), before);
 }
+
+/// `echo` of `sh` changes such text into control characters, or cuts it.
+#[test]
+fn a_backslash_in_the_reason_of_the_queue_stays_as_it_is() {
+    let reason = r"bad check \033[31m a\nb \c the end";
+    let mut flow = Flow::at_approval();
+    flow.put("queue", "on");
+    flow.put("fate", "remove");
+    flow.put("leaves", "90");
+    flow.put("reason", reason);
+    flow.yes();
+    let error = stopped(&flow);
+    assert!(error.contains(reason), "{error:?}");
+}
