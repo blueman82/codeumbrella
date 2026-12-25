@@ -109,6 +109,7 @@ The path has six parts. Each part has its own diagram below.
 
 - A fan is a step that starts two or more worker steps at the same time. It waits for all of them.
 - `check_tests` can say good after a bad exit code of its test command. Then it gets one second check. If a different checker is bad too, the fan goes to `repair` immediately.
+- A checker can give no result, for example after a time limit. Then the run stops, and the other checkers keep their results. After the stop, a new start does only the checker with no result.
 - The step `write_pr` comes after `set_version` or `check_limit`, and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
 - The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`. Such a heading goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
 - The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.

@@ -158,8 +158,9 @@ The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
 - For a report of a worker, use this method:
   - Read the SHA in `.codeumbrella/runs/<run id>/pushed`. The step `no_locked_files` got the branch after the checks.
   - Read the commit time with `git -C .codeumbrella/runs/<run id>/clean show -s --format=%cI <SHA>`.
-  - Find the last `check` line in `log.jsonl` of the run. Its start is `time` minus `seconds`.
-  - A commit time before that start shows that the workers read this commit. If not, the commit is not known.
+  - Find the last line of each checker in `log.jsonl` of the run, for example of `check_tests`. Do not use the last `check` line. A checker can have its result from an earlier start.
+  - The start of that checker is `time` minus `seconds` of its own line.
+  - A commit time before that start shows that this checker read this commit. If not, the commit of this checker is not known.
 - For a GitHub check, use this method:
   - Get the GitHub run id and the `job id` from the link of the check in the part `## GitHub checks`.
   - Read the event with `gh run view <GitHub run id> --json event,headSha`. The value `headSha` alone is no proof. For the event `pull_request`, it is the commit of the PR. But the test can use the temporary merge commit.
@@ -215,6 +216,10 @@ The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
   - Tell the person that a usual `resume` stops again with the same cause.
   - Offer a new try to the person. Only after a yes to it, change the value of `at` in `state.json` to `merge`, and run `resume`.
   - Before that change, make sure that the run folder has the copy `clean`. With no such copy, change nothing, and tell the person that this run cannot continue.
+- A run can stop at `check` because one or more checkers gave no result. The note then has `Step check: the fan part` or `Step check: the fan parts`. Show the person the note.
+  - Tell the person that the other checkers keep their results. A `resume` starts only the parts with no result.
+  - The supervisor does not see a change of the code by hand. If the person changed the code by hand after the stop, offer to start all checkers again.
+  - Only after a yes to that, change the value of `at` in `state.json` to `write_pr`, and run `resume`.
 - If the step `no_locked_files` stopped the run, the work changes `.github`, `.claude` or `.codeumbrella`. Show this to the person. Do not go around it.
 - Status `Done`: tell the person that the merge of the PR is complete. Tell the person to run `git pull`. The step `clean_up` removed `work` and `clean`, and kept `state.json`, `log.jsonl` and the papers.
 
@@ -291,6 +296,7 @@ The known causes:
 
 - Network: the note has `claude reported an error:` and also `Can't reach the API server` or `ENOTFOUND`.
   A note with `gave a bad result` is not the network cause.
+  If the note names two or more parts, each of them must have this cause. If not, the stop goes to the person.
 - Merge: the note starts with `Step merge: Error:` and has `the base branch policy prohibits the merge`.
   For the merge cause, a GitHub check also had no result at the stop.
 

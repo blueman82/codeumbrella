@@ -32,8 +32,17 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - Only the bad parts start again, after all parts ended. The second check uses no try of `repair` and no try of the fan step.
   - The second check gets the first result of its part as the result before. Its own result replaces the first result in the report of the fan.
   - If the second check is also bad, the fan is bad. There is no third check.
-  - The notebook keeps the results of the first tries in `kept` before the second check starts. After a kill or an error, `resume` starts only the second check.
-  - The supervisor removes `kept` when the fan has its result, and when a step of a different type starts. So a new check after a repair has its own second check.
+  - The second check starts only if each part of the fan has a result. The results can come from different starts. (D121)
+  - A second check with no result keeps the first result of its part. The next start does only that second check. (D121)
+  - A second check that ended does not start again after a stop, also if its result is bad. (D121)
+- A fan part can give no result, for example after a time limit. The other parts keep their results. (D121)
+  - After all parts ended, the log gets one line for each part with a result. The lines have the sequence of the `fan` line. The position of a part with no result makes no difference.
+  - The supervisor writes each result into `kept` of the notebook, before the run stops and before the inspector starts.
+  - `no_second_check` of the notebook has the names of the bad parts that get no second check. A part comes into it if its worker said bad, or if its second check is bad. After the first tries, one such part brings each bad part into it.
+  - The run stops at the fan step. The note names the part and its error. For two or more parts, it starts with `Step <fan>: the fan parts <name>, <name> gave no result.` Then the error of each part follows.
+  - The next start of the fan starts only the parts with no result. A start by the inspector and each `resume` have the same effect. The report of the fan has the result of each part.
+  - The supervisor removes `kept` and `no_second_check` when the fan has its result. It also removes them when a step of a different type starts. So a new check after a repair has its own second check.
+  - The limit is a change of the code by hand between a stop and a new start. The supervisor does not see it. After such a change, the person writes a step before the fan as the value of `at` in `state.json`. Then the person uses `resume`. In the default sheet, that step is `write_pr`. All parts then work again.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
@@ -135,7 +144,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
   - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
-- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI, no `on_bad` and no `max_tries`. (D121)
+- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI, no `on_bad` and no `max_tries`. (D122)
   - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
   - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
   - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
@@ -144,7 +153,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The output has three lines. The first line starts with `Checks: `. It has the counts and the name of each bad check, or the cause of no result. Then come the commit and the PR link from the step before.
   - After a bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
   - Only a refused paper `pr` stops the run here. The step makes the text from `body.md` each time and does not change that file. So `resume` can start it again.
-- `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs: (D121)
+- `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs: (D122)
   - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the PR text gets no part.
   - If `same_master` is bad, the run goes to `take_master`. It comes to the new step after `find_pr`.
   - At `approval`, a no goes to the planner. The run comes to the new step after the next push.

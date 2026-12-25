@@ -1271,7 +1271,27 @@ Set by: the person, 25 December 2026, in issue 162
 
 Rule: docs/rules/safety.md, part The PR text: "`size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading"
 
-## D121. The results of the GitHub checks in the PR text
+## D121. A checker with no result does not remove the results of the other checkers
+
+Set by: the person, 25 December 2026, in issue 165
+
+- The cause: a fan part can give no result, for example after a crash or a time limit. The first such error ended the work on the results. The parts after it in the list got no log line, and the notebook got no result. After `resume`, all parts worked again. This occurred five times in four runs of this project.
+- After this change, the log and the notebook get each result. A new start does only the parts with no result.
+- The notebook must tell which bad parts get no second check. A result in `kept` does not tell if the worker said bad, or if only the exit code was bad. It also does not tell the first try from the second check. Without that, a bad part can work again, or get two second checks.
+- The smallest solution is one list of names, `no_second_check`. The format of `kept` stays, so an older notebook opens. With no list, each bad part waits for its second check, as in such a notebook.
+- The limit is a change of the code by hand between a stop and a new start. The supervisor does not see it. No small check is possible, for these causes:
+  - The commit of the work copy is knowledge of git. The supervisor has none.
+  - A check of all files also reads the build files, so it is too slow. The checkers also write build files, so the result is different after each fan.
+  - A check of the change times also reads all folders. A command of an ended worker can write a build file after the stop. Then all parts work again, and this change has no effect.
+  - A check of only the top folder does not see a change in a lower folder.
+  - A command in the sheet that gives the commit is a new line for the sheet.
+- In a run, only a step of a different type changes the code, and it removes the kept results. So the limit is only for a change by hand.
+- After such a change, the person starts the run at a step before the fan. In the default sheet, that step is `write_pr`. All checkers then work again, with no new code.
+- The dashboard panel `First checker in the list that gives a bad result` reads the first bad line of a run. After a new start, that line can be of a checker that is not the first in the list. The panel did not change.
+
+Rule: docs/rules/sheet.md: "A fan part can give no result, for example after a time limit. The other parts keep their results."
+
+## D122. The results of the GitHub checks in the PR text
 
 Set by: the person, 25 December 2026, in issue 162
 

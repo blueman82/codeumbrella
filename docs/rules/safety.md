@@ -274,7 +274,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - It also refuses a file with two or more hard links. Thus no file of the person goes to GitHub.
 - `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. `checklist.md` does not go to GitHub. (D120)
 - A refused paper gives a bad result. `find_pr` goes to `open_pr`, which refuses too, and the run stops.
-- `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. (D121)
+- `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. (D122)
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
 
 ## The full check
@@ -283,7 +283,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. (D63)
 - The attacker names a paper test that reads `git status`. It is bad after the merge. (D64)
 - The chat runs the full check with no sandbox only after the person says yes. (D65)
-- Before `approval`, the step `show_github_checks` reads the GitHub checks. The chat tells the result from the note and gives no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D121)
+- Before `approval`, the step `show_github_checks` reads the GitHub checks. The chat tells the result from the note and gives no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)
 
 ## Plain words and STE
 
