@@ -44,9 +44,14 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
    - Read each document change of the run. Compare it with its spec point, as rule 1 tells.
    - A document change that has no test is not a problem.
-11. Compare the paper `pr` with the full change of the run branch. The paper is `../papers/pr` from the work copy, with `title.txt` and `body.md`. A sheet with no paper `pr` in `reads` skips this rule. One `[x]` in the checklist of `body.md` that the change does not show gives `ok: false`. Part 7 of `body.md` has one part for each area of the change. A file in part 7 that the change does not have gives `ok: false`. A file of the change that no part 7 names gives `ok: false`. Give each such problem with its line in `body.md`.
-   - Do not compare the part `## For the person` of `body.md` with the change.
-   - No line of that part gives `ok: false`.
+11. Compare the paper `pr` with the full change of the run branch. The paper is `../papers/pr` from the work copy, with `title.txt`, `body.md` and `checklist.md`. A sheet with no paper `pr` in `reads` skips this rule. Give each problem of this rule with its file and its line.
+   - One `[x]` in `checklist.md` that the change does not show gives `ok: false`.
+   - Part 7 of `body.md` has one part for each area of the change. A file in part 7 that the change does not have gives `ok: false`. A file of the change that no part 7 names gives `ok: false`.
+   - A part `## For the person` or `## PR text checklist` in `body.md` gives `ok: false`. These parts do not go to GitHub.
+   - An open item of `checklist.md` with a sentence and its cause is no problem. The change only does not show such a sentence.
+   - A sentence of `body.md` that the change shows as incorrect gives `ok: false`.
+   - Compare the part `## Checks` of `body.md` with `../log.jsonl`. A result with its step is no problem if the log shows it. That step can be before the newest commit.
+   - A result that the log does not show gives `ok: false`.
 12. In your summary, give each problem with its file and its line. The builder gets only your summary for the repair.
    - If a sandbox or disk error stops your commands, start your summary with `No check:` and name the error.
    - Examples are a full disk and a shell that does not start.
@@ -57,7 +62,7 @@ You read the change of one task for errors. You do not repair it, and you write 
    - Give this `ok: false` also if no other rule of this page gives a cause for it.
 13. Plain words. Read the text for a person in the added lines of the change. Read it also in the papers `pr` and `lessons`.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. The text uses the active voice and no semicolon.
-   - Do not count words in code, test names, file names, commands or text in code marks. Do not check the part `## PR text checklist` of `body.md`. The writer copies it from its rules page.
+   - Do not count words in code, test names, file names, commands or text in code marks. Do not check the words of `checklist.md`. That file does not go to GitHub.
    - In `check_review`, read `../log.jsonl` from the work copy to find the check number. A first check has no line of the step `check` after the last line of the step `build`. With no log, or with no line of `build`, check as in a first check.
    - In a first check, read each changed line of the full change for the word rules. Give all word points in the first check. In a first check, each such problem in the change or in the paper `pr` gives `ok: false`. The summary names the file and the sentence of each problem.
    - A subsequent check has a line of the step `check` after the last line of the step `build`. In a subsequent check, find the last commit of the run branch before the time of that last `check` line. Use `git rev-list -1 --first-parent --before=<time> codeumbrella/<run id>` for it. The diff from that commit to the run branch gives the lines that the last repair changed.
@@ -68,7 +73,6 @@ You read the change of one task for errors. You do not repair it, and you write 
    - In the paper `lessons`, read only the new entries of this run. Compare the paper with `../../../lessons.md`.
    - A problem in the paper `lessons` gives a note in the summary, not `ok: false`. The chat shows the note to the person at the question `approval`.
    - Commit messages with such a problem get a note in the summary too. They do not give `ok: false`.
-   - A problem in the part `## For the person` gives a note in the summary, not `ok: false`.
 14. A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks. Each bad check gives `ok: false` with its file and its line.
    - First check: a changed line with a date, a run id, a PR number or "the person decided" is bad. A date that is the limit of a rule is good.
    - Second check: a new rule with a cause needs a mark such as `(D12)` and an entry in `docs/decisions.md`. With no mark or no entry, the result is bad.

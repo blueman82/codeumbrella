@@ -423,10 +423,22 @@ fn a_body_with_violations_gives_a_bad_result() {
 }
 
 #[test]
-fn the_checklist_of_the_body_is_not_checked() {
-    let extra = r#"printf 'Good.\n\n## PR text checklist\n\n- BADWORD\n' \
+fn the_full_body_is_checked() {
+    let extra = r#"printf 'Good.\n\n## PR text checklist\n\n- BADWORD end\n' \
   > "$r/papers/pr/body.md""#;
-    check(extra).good();
+    let done = check(extra);
+    let error = done.error();
+    assert!(error.contains("body.md"), "{error}");
+    assert!(error.contains("BADWORD end"), "{error}");
+}
+
+#[test]
+fn the_checklist_file_is_not_checked() {
+    let extra = r#"echo '- [ ] BADWORD' > "$r/papers/pr/checklist.md""#;
+    let done = check(extra);
+    let summary = done.good();
+    assert!(!summary.contains("BADWORD"), "{summary}");
+    assert_eq!(done.calls().lines().count(), 4, "{}", done.calls());
 }
 
 #[test]

@@ -143,10 +143,10 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. A check of the `Full check:` line gets no offer if GitHub runs it at the PR. (D31)
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. (D32)
 - The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder. There it builds the paper tests and runs the checks. Then it removes that folder.
-- The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` is a problem. (D89)
+- The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` of `spec.md` is a problem. (D89)
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line. (D89)
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
-- A spec point out of the worker limits goes to the person. It goes into the parts `## For the person` of `spec.md` and `body.md`. (D88)
+- A spec point out of the worker limits goes to the person. It goes into the part `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and a line `Person only:`. The run then goes to the plan. (D88)
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder. (D33)
@@ -186,8 +186,8 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - Each such result also uses a try of `repair`.
 - The attacker checks the comments and texts of the paper tests for the sentence limits. (D78)
 - Such a problem gives a bad result of the attacker. The step `correct_plan` corrects it before the tests question.
-- The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into the part `## For the person`. The chat shows it at the question `approval`. (D79)
-- The reviewer and the writer do not compare the part `## For the person` with the change.
+- The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into that part of `spec.md`. The chat shows it at the question `approval`. (D79)
+- The reviewer does not compare that part with the change.
 
 ## The exit code wall
 
@@ -256,7 +256,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run. (D57)
 - A follow-up task comes only from a note of a checker that the run did not repair. (D57)
-- A run writes 3 follow-up tasks at the maximum. The limit stops a circle with no end. A run of a follow-up task can also write follow-up tasks.
+- A run writes 3 follow-up tasks at the maximum. A run of a follow-up task can also write follow-up tasks.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
 - Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`. It refuses a paper with a symbolic link, a second hard link or a folder in it. Each refusal comes before the first copy.
@@ -265,16 +265,17 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## The PR text
 
 - `open_pr` opens the PR with the title of `title.txt` and the text of `body.md` of the paper `pr`. It does not use `--fill`. (D60)
-- After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR. Thus a PR has no text of an earlier try.
+- After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR.
 - A `repair` with problems only in the paper `pr` changes no file and uses no try of `plan`. A problem of a checker in `title.txt` goes to `plan`.
-- After a bad check, the writer corrects only the named sentences of parts 1 to 5. It keeps their meaning, the purpose and each point of the no. It changes the title only for a violation of STE. (D61)
+- The writer corrects a sentence of parts 1 to 5 that the change shows as incorrect. It also corrects a sentence that a report names. It keeps the purpose, each point of the no, and a sentence that the change only does not show. It changes the title only for a violation of STE. (D61)
 - The writer has the walls of the reviewer and one write entry for the paper `pr`. It writes no file of the work copy and commits nothing.
-- In Claude settings a deny rule comes before an allow rule. So the writer has a deny rule for the work copy, not for the full project folder.
-- The reviewer compares the paper `pr` with the change. One `[x]` that the change does not show gives a bad result.
+- The writer has a deny rule for the work copy, not for the full project folder.
+- The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show gives a bad result.
 - A file in part 7 that the change does not have gives a bad result. So does a file of the change that no part 7 names.
 - A worker can write the paper `pr`, but `find_pr` and `open_pr` run with no sandbox.
 - So their script refuses the paper `pr` if its folder or one of its two files is a symbolic link.
 - It also refuses a file with two or more hard links. Thus no file of the person goes to GitHub.
+- `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. `checklist.md` does not go to GitHub. (D120)
 - A refused paper gives a bad result. `find_pr` goes to `open_pr`, which refuses too, and the run stops.
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
 
