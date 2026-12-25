@@ -275,7 +275,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A worker can write the paper `pr`, but `find_pr` and `open_pr` run with no sandbox.
 - So their script refuses the paper `pr` if its folder or one of its two files is a symbolic link.
 - It also refuses a file with two or more hard links. Thus no file of the person goes to GitHub.
-- `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. `checklist.md` does not go to GitHub. (D119)
+- `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. `checklist.md` does not go to GitHub. (D120)
 - A refused paper gives a bad result. `find_pr` goes to `open_pr`, which refuses too, and the run stops.
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
 

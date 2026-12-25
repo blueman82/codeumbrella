@@ -36,7 +36,9 @@ Steps with no AI look for work. After your yes for the tests, the step `mark` ke
 
 After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the step compares the branch with the commit of your first yes. A change only in the paper tests is good, and the checkers look at it. With no changed file, the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
 
-Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. If master changes while you look at the PR, you get the PR question again. Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `take_master` and `fix_merge` 3 new tries.
+Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. While you look at the PR, master can change. The run branch on GitHub can also change. After each of these two changes, you get the PR question again.
+
+Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `same_master`, `take_master` and `fix_merge` 3 new tries.
 
 A `conflict` means that git cannot merge two changes to one file. The merge then stays open, and the builder step `fix_merge` repairs it. For a `conflict` in `.github`, `.claude` or `.codeumbrella`, the run stops for you.
 
@@ -118,7 +120,7 @@ A cleaned run cannot continue with `resume`.
 - Your full check can be bad in the sandbox. Then end the task with `Test command: <command>` and `Full check: <command>`.
 - A task can have its own limit, for example 2000 lines of code. Then add a line `Limit check: <command>`. The command gives a bad exit code if the code does not keep the limit.
 - The step `check_limit` runs that command in the sandbox after each merge of the default branch. A broken limit goes to `repair`. If the builder cannot keep the limit, the run stops, and the note gives the cause.
-- A new limit of your project does not change the limit of the task. A task with a line `Limit check:` must also have a line `Test command:`.
+- A new limit of your project does not change the limit of the task. A task with a line `Limit check:` must also have a line `Test command:`. Without it, the run stops before the plan, and the note gives the cause.
 - The test command works in the sandbox. No worker runs the full check. At the PR question, the chat reads the GitHub check of the PR. With no GitHub check, the chat offers to run the full check.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.

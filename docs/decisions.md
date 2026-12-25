@@ -1232,7 +1232,26 @@ Set by: the person, 25 December 2026, in issue 171
 
 Rule: docs/rules/sheet.md: "A fan part gets one second check if its worker said good and its exit codes make the result bad"
 
-## D119. The PR text on GitHub is only for the reviewer
+## D119. Facts that no step examined are not a proof
+
+Set by: the person, 25 December 2026, in a task with eight notes of the checkers
+
+- The first cause: a worker can write the git config of the work copy. With such a config, git can start a fetch for an object that is not there. Some steps start git there with no sandbox and did not set `GIT_ALLOW_PROTOCOL=none`.
+- `mark`, `work_was_done`, `size_check` and the `skip_if` line of `look_at_tests` set it from this change on.
+- `copy_tests` and `take_master` did not change. They refuse each config name that a clean clone does not have, before git reads an object. `take_master` also has a local fetch, which the value `none` stops.
+- `no_locked_files` did not change. Its git calls run in the clean copy, which no worker can write. One of them is a local fetch, which the value `none` stops.
+- `set_version` did not change. Its script belongs to the person. The script of this project refuses the same config names as `take_master`.
+- `look_for_outdated_test` and `ste_check` had the value before.
+- The second cause: `look_for_outdated_test` gave a refused summary of `build` or `repair` to the planner with no change. A summary that started with `Merged commit: ` then counted as an accepted proof.
+- Such a summary gets a first line that refuses it. The step looks for the text at each position. The cause is that the supervisor removes white space at the start of an output.
+- The third cause: the supervisor reads the exit code only for a task with a line `Test command:`. With only a line `Limit check:`, the word of the worker made the limit good.
+- So such a run stops before the plan. The other option was to check that exit code with no test command. For that, a change in `src/` is necessary.
+- The check is in the second command of `copy`. So the run stops before the first worker, and the sheet has no new step.
+- `copy` can find no readable notebook, or the computer can have no `jq`. Then `copy` goes on. `set_version` stops such a run with the exit status 2, so it does not come to `check_limit`.
+
+Rule: docs/rules/sheet.md: "So no step counts it as an accepted proof."
+
+## D120. The PR text on GitHub is only for the reviewer
 
 Set by: the person, 25 December 2026, in issue 162
 

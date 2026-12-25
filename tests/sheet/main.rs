@@ -36,6 +36,7 @@ mod size_check;
 mod ste_check;
 mod ste_check_plan;
 mod test_before;
+mod unproved_facts;
 mod user_checker;
 mod wait_for_merge;
 mod walls;

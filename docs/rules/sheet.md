@@ -40,6 +40,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test]}`.
+- The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
+  - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
+  - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
+- Each git call of `mark`, `work_was_done`, `size_check` and the `skip_if` line of `look_at_tests` has `GIT_ALLOW_PROTOCOL=none`. So a config of the work copy cannot start a fetch. (D119)
 - The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
 - `test_before` has `on_bad: test_before` and `max_tries: 2`. So a bad result gets one second try. After the second bad try, the run stops with the note of `max_tries`. A bad test gives a summary that starts with `Sandbox baseline:`. (D110)
 - The stop note names `codeumbrella resume` only for a fault of the command of the checker. A bad test result gives no such sentence. (D110)
@@ -57,7 +61,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The worker step `check_limit` has the role `checker` and `exit_codes: true`. It runs the command of the line `Limit check:` in the work copy, and its summary has the output. It reads and writes no paper. (D115)
   - It has `next: write_pr`, `on_bad: repair` and `max_tries: 20`. `check_tests` runs the command again after a repair.
   - It comes after each merge of `take_master`, and before the next `build` or `repair` uses a try.
-  - The task must also have a line `Test command:`. A new limit of the project does not change the limit of the task.
+  - The task must also have a line `Test command:`. Without it, the run stops at `copy`, before the first worker. (D119)
+  - A new limit of the project does not change the limit of the task.
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit and a `new-work.bundle`, the list stays. With no new commit and no bundle, it lists the changed files against the base.
 - `check_review` reads `spec`, `pr` and `lessons`. It reads the paper `lessons` for plain words.
 - The command step `mark` has no AI. It comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
@@ -70,7 +75,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
-- The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D119)
+- The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
@@ -80,13 +85,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
 - `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
-- The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D119)
+- The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
   - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
   - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
   - The note names the heading and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.
   - After such a stop, a person does not correct `body.md` by hand. The run then stops for a changed paper.
-- `codeumbrella init --update` can come while a run waits, and its `body.md` can have the two headings. Then this occurs: (D119)
+- `codeumbrella init --update` can come while a run waits, and its `body.md` can have the two headings. Then this occurs: (D120)
   - At `look_at_tests`, a yes goes on to the new writer. The writer removes the two parts. A line for the person that `spec.md` does not have becomes an open item of `checklist.md`.
   - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the text on GitHub stays as it is.
   - If `same_master` is bad, the run goes to `take_master`. An example is a default branch that changed. The new writer then corrects the text, and the person gets the question again.
@@ -123,7 +128,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - It reads the summary of the last builder step in `log.jsonl`. A proof is a line `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`.
   - It accepts the proof only if each such line has its four parts. The work copy must have no open merge. The run branch must have the commit in `default-commit.txt`. Each named file must be a plain file in the paper `tests`.
   - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question.
-  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`, and its summary does not change.
+  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `.
+  - With that text, the output starts with the line `No accepted proof. The summary of the builder:`. So no step counts it as an accepted proof. (D119)
   - The same file and test name can come again with the same commit. Then the exit status is 2, and the run stops. The step compares the earlier outputs in the log, so `reset_tries` does not change this.
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
   - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
