@@ -470,7 +470,13 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
     let graph = default_sheet();
     let mark = graph.step("mark").unwrap();
     assert_eq!(mark.kind, Kind::Command);
-    let hooks = ["git", "-c", "core.hooksPath=/dev/null"];
+    let hooks = [
+        "env",
+        "GIT_ALLOW_PROTOCOL=none",
+        "git",
+        "-c",
+        "core.hooksPath=/dev/null",
+    ];
     let words = ["-C", WORK, "update-ref"];
     let ends = ["refs/codeumbrella/before", "HEAD"];
     let all = hooks.iter().chain(&words).chain(&ends);

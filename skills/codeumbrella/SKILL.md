@@ -161,6 +161,7 @@ The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
   - Use only the SHA immediately after `HEAD is now at`. That is the commit that the check used. The log can give a short SHA.
   - The text after that SHA is the commit message. For a temporary merge, it is `Merge <SHA in pushed> into <SHA>`. Do not compare that text.
   - If the SHA in `pushed` starts with the SHA of the log, the check is in the second group.
+  - Before you use the SHA of the log in a command, examine its characters. Use it only if each one is `0` to `9` or `a` to `f`. With a different character, do not run the command. Tell the person that the commit is not known.
   - For a different commit, read its parents with `gh api repos/{owner}/{repo}/commits/<SHA> --jq '.parents[].sha'`. If the SHA in `pushed` is one of two parents, the check is in the third group.
 - For a test run that you did in a new clone, run `git rev-parse HEAD` in that clone. The check is in the second group only if that is the SHA in `pushed`.
 - With a GitHub check of the PR, give no question about the full check, and do not run it.

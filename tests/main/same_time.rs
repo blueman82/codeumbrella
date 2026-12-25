@@ -504,16 +504,37 @@ fn the_push_stays_plain_and_take_master_has_no_rebase() {
     }
 }
 
+/// The one message of `take_master` with the word `git`. It is no command.
+const MESSAGE: &str = "git cannot read the config of the work copy";
+
+/// The text after each word `git` in `text`, also after a path such as
+/// `/usr/bin/git`. The folder `.git` is a different word.
+fn after_git(text: &str) -> Vec<&str> {
+    let part = |c: char| c.is_alphanumeric() || "._-".contains(c);
+    let mut found = Vec::new();
+    for (at, word) in text.match_indices("git") {
+        let rest = &text[at + word.len()..];
+        if !text[..at].ends_with(part) && !rest.starts_with(part) {
+            found.push(rest);
+        }
+    }
+    found
+}
+
+/// The shell text has one `git`, in the value of `g`. Each other command
+/// uses `$g`. So a bare `git` in the text makes this test bad.
 #[test]
 fn each_git_command_of_take_master_has_the_three_options() {
     let graph = default_sheet();
     let step = graph.step("take_master").unwrap();
-    let lines = step.run.iter().map(|c| c.join(" "));
+    let options = format!(" -c {}", OPTIONS.join(" -c "));
     let mut count = 0;
-    for line in lines.filter(|l| l.contains("git")) {
-        count += 1;
-        for option in OPTIONS {
-            assert!(line.contains(option), "{option}: {line}");
+    for command in &step.run {
+        let text = command.join(" ").replace(MESSAGE, "");
+        for rest in after_git(&text) {
+            count += 1;
+            let shown: String = rest.chars().take(80).collect();
+            assert!(rest.starts_with(&options), "no options: git{shown}");
         }
     }
     assert!(count > 0, "take_master has no git command");

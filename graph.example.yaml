@@ -121,11 +121,35 @@ steps:
   # The second command keeps the lessons file of this moment as
   # `lessons.before.md` in the run folder, or an empty file. The step
   # `save_lessons` uses it.
+  #
+  # Before that, the second command looks in the notebook for the lines of the
+  # task. A task with a line `Limit check:` must have a line `Test command:`.
+  # Without it, the supervisor does not check the exit code at `check_limit`.
+  # So the run stops here, before the first worker. The command then empties
+  # the folder `work`, so a second start of this step gives the same note.
+  #
+  # A notebook that `jq` cannot read does not stop the run here. The step
+  # `set_version` stops such a run. The command runs no part of the task.
   copy:
     type: command
     run:
       - [git, clone, --quiet, --no-hardlinks, ., ".codeumbrella/runs/{run}/work"]
-      - [sh, -c, 'f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null; cp "$f" .codeumbrella/runs/{run}/lessons.before.md']
+      - - sh
+        - -c
+        - |
+          r=.codeumbrella/runs/{run}
+          t=$(jq -er .task "$r/state.json" 2>/dev/null) || t=
+          nl=$(printf '\nx'); nl=${nl%x}
+          case $nl$t in
+            *"${nl}Test command:"*) ;;
+            *"${nl}Limit check:"*)
+              echo 'The task has a line `Limit check:` but no line `Test command: <command>`. So the run cannot check the exit code of the limit. Add that line to the task text and start a new run.' >&2
+              # `git clone` accepts an empty folder at the next start.
+              rm -rf "$r/work" && mkdir "$r/work"
+              exit 1 ;;
+          esac
+          f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null
+          cp "$f" "$r/lessons.before.md"
     next: test_before
 
   # A checker runs the `Test command:` of the task in the sandbox of the
@@ -476,7 +500,7 @@ steps:
         - -c
         - |
           set -euf
-          export LC_ALL=C
+          export LC_ALL=C GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
           a=$r/said-yes
           p=$r/papers
@@ -563,13 +587,16 @@ steps:
   # the result is bad.
   #
   # A worker can write the git config of the work copy, and `update-ref` can
-  # start a hook. So each call has `-c core.hooksPath=/dev/null`.
+  # start a hook. So each call has `-c core.hooksPath=/dev/null`. Such a config
+  # can also start a fetch for an object that is not there. So each call has
+  # `GIT_ALLOW_PROTOCOL=none`, which stops each fetch.
   mark:
     type: command
     run:
       - - sh
         - -c
         - |
+          export GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
           rm -rf "$r/said-yes" || exit 1
@@ -590,7 +617,7 @@ steps:
           # The bundle comes last: with it, the list is complete.
           g diff --name-only --no-ext-diff --no-textconv --output ../files.txt refs/codeumbrella/before HEAD &&
           g bundle create ../new-work.bundle refs/codeumbrella/before..HEAD
-      - [git, -c, core.hooksPath=/dev/null, -C, ".codeumbrella/runs/{run}/work", update-ref, refs/codeumbrella/before, HEAD]
+      - [env, GIT_ALLOW_PROTOCOL=none, git, -c, core.hooksPath=/dev/null, -C, ".codeumbrella/runs/{run}/work", update-ref, refs/codeumbrella/before, HEAD]
     next: copy_tests
 
   # No AI. This step copies each file of the paper `tests` to the same path in
@@ -774,6 +801,9 @@ steps:
   # `-c core.hooksPath=/dev/null`. Each diff has `--no-ext-diff` and
   # `--no-textconv`. So no command of the work copy runs.
   #
+  # Each git call also has `GIT_ALLOW_PROTOCOL=none`. So a config of the work
+  # copy cannot start a fetch for an object that is not there.
+  #
   # A worker can write in `.git` of its work copy. So this step is not a wall
   # against a worker that cheats. It is a check for a worker that did nothing
   # by error.
@@ -783,6 +813,7 @@ steps:
       - - sh
         - -c
         - |
+          export GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
           n=$(g rev-list --count refs/codeumbrella/before..HEAD) || exit 1
@@ -798,7 +829,7 @@ steps:
       # With no new commit, `files.txt` keeps its list.
       - - sh
         - -c
-        - 'n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C .codeumbrella/runs/{run}/work rev-list --count refs/codeumbrella/before..HEAD) || exit 1; [ "$n" = 0 ] || exec "$@"'
+        - 'export GIT_ALLOW_PROTOCOL=none; n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C .codeumbrella/runs/{run}/work rev-list --count refs/codeumbrella/before..HEAD) || exit 1; [ "$n" = 0 ] || exec "$@"'
         - sh
         - git
         - -c
@@ -819,6 +850,7 @@ steps:
       - - sh
         - -c
         - |
+          export GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
           n=$(g rev-list --count refs/codeumbrella/before..HEAD) || exit 1
@@ -970,9 +1002,11 @@ steps:
   # builder repairs each file with a `conflict` and commits. It starts no
   # merge and removes none.
   #
-  # Git put the files of `.github` from the default branch into the open
-  # merge. Thus the builder does not write them. An error with no open merge
-  # names a different cause, and the builder repairs that cause.
+  # Git put files of `.github` into the open merge. In the merge of the default
+  # branch, they are the files of the default branch. In the merge of the run
+  # branch, they are the files of the run branch from GitHub. Thus the builder
+  # does not write them. An error with no open merge names a different cause,
+  # and the builder repairs that cause.
   #
   # After the commit, the builder runs the test command. Then the run goes to
   # `take_master` again.
@@ -1006,8 +1040,12 @@ steps:
   # its error. The commit of the merge stays in the run branch.
   #
   # With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with
-  # the cause. A bad `build` or `repair` goes to `plan` with no change of its
-  # summary, because no merge is open there.
+  # the cause. A bad `build` or `repair` goes to `plan`, because no merge is
+  # open there. Its summary does not change, with one exception. A refused
+  # summary with the text `Merged commit: ` gets a first line
+  # `No accepted proof. The summary of the builder:`. So no step reads it as an
+  # accepted proof. The text can be at each position, because the supervisor
+  # removes white space at the start of an output.
   #
   # The step compares each proof with its earlier outputs in the log. The same
   # file and test can come again with the same commit. Then the run stops for
@@ -1061,6 +1099,7 @@ steps:
           # refuse [<cause>]
           refuse() {
             if [ "$name" = fix_merge ]; then printf '%s\n' "$summary" "$@" >&2; exit 1; fi
+            case $summary in *"Merged commit: "*) echo "No accepted proof. The summary of the builder:" ;; esac
             printf '%s\n' "$summary"
             exit 0
           }
@@ -1222,10 +1261,12 @@ steps:
   # has no sandbox. So a worker runs it, as in `test_before`.
   #
   # With `exit_codes`, the supervisor reads the exit code of the command. The
-  # task must also have a line `Test command:`. The summary has the output of
-  # the command. A bad result goes to `repair`. After a repair, `check_tests`
-  # runs the command again. The limits of `take_master` and `repair` stop a run
-  # before the 20 tries here.
+  # task must also have a line `Test command:`. Without it, the run stopped at
+  # `copy`, before the first worker. The summary has the output of the command.
+  #
+  # A bad result goes to `repair`. After a repair, `check_tests` runs the
+  # command again. The limits of `take_master` and `repair` stop a run before
+  # the 20 tries here.
   check_limit:
     role: checker
     exit_codes: true
@@ -1268,7 +1309,7 @@ steps:
         - -c
         - |
           set -euf
-          export LC_ALL=C
+          export LC_ALL=C GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
           w=$r/work
           h=refs/heads/codeumbrella/{run}
@@ -2005,6 +2046,9 @@ steps:
   # and the merge commit. No worker can write there. The step writes
   # `merged.new` first and then changes its name. So a write that stops in the
   # middle leaves no record.
+  #
+  # The check `&merge_record` of `save_lessons` examines the same format. A
+  # change of one must also change the other.
   wait_for_merge:
     type: command
     run:
@@ -2089,6 +2133,9 @@ steps:
   # `wait_for_merge` and the commit in `pushed`. With no good record, the run
   # stops, and the note tells you the next step. For a project with no GitHub,
   # remove this command from the three steps.
+  #
+  # The check `&merge_record` and `wait_for_merge` hold the same format of the
+  # record. A change of one must also change the other.
   #
   # No AI. This step adds the changes of the paper `lessons` to
   # `.codeumbrella/lessons.md` in your project. Git does not see that file. The
