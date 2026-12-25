@@ -191,7 +191,12 @@ fn the_default_sheet_sets_sonnet_and_medium_for_the_inspector() {
         assert_eq!(line.max_dollars, 200, "{rel}");
         assert_eq!(
             line.no_start,
-            ["no_locked_files", "test_before", "supervisor_check"],
+            [
+                "no_locked_files",
+                "test_before",
+                "supervisor_check",
+                "look_for_outdated_test"
+            ],
             "{rel}"
         );
     }

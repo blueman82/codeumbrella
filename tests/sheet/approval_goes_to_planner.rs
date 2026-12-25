@@ -8,7 +8,7 @@ use crate::common;
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::{env, fs};
 
@@ -195,6 +195,20 @@ fn sheet() -> (Graph, PathBuf) {
     (graph, roles)
 }
 
+/// Gives the step `look_for_outdated_test` its command of the default sheet,
+/// for a run in the folder `dir`.
+fn look_in_log(graph: &mut Graph, dir: &Path) {
+    let default = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let mut step = default.step("look_for_outdated_test").unwrap().clone();
+    let full = dir.display().to_string();
+    for word in step.run.iter_mut().flatten() {
+        *word = word.replace(".codeumbrella/runs/{run}", &full);
+    }
+    graph
+        .steps
+        .insert("look_for_outdated_test".to_owned(), step);
+}
+
 #[test]
 fn the_sheet_sends_a_no_at_the_approval_to_the_plan() {
     let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
@@ -216,9 +230,12 @@ fn the_step_check_still_goes_to_repair() {
 #[test]
 fn the_default_sheet_sends_a_bad_build_and_a_bad_repair_to_the_plan() {
     let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
-    assert_eq!(graph.step("build").unwrap().on_bad.as_deref(), Some("plan"));
+    assert_eq!(
+        graph.step("build").unwrap().on_bad.as_deref(),
+        Some("look_for_outdated_test")
+    );
     let repair = graph.step("repair").unwrap();
-    assert_eq!(repair.on_bad.as_deref(), Some("plan"));
+    assert_eq!(repair.on_bad.as_deref(), Some("look_for_outdated_test"));
     assert_eq!(repair.max_tries, Some(3));
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     assert_eq!(graph.step("plan").unwrap().max_tries, Some(3));
@@ -294,9 +311,10 @@ fn a_no_at_the_approval_goes_to_the_planner_and_then_to_the_person_for_the_tests
 
 #[test]
 fn a_bad_build_goes_to_the_planner_and_waits_at_look_at_tests() {
-    let (graph, roles) = sheet();
+    let (mut graph, roles) = sheet();
     let worker = BadBuilds::new(1);
     let dir = folder();
+    look_in_log(&mut graph, &dir);
     let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();
@@ -367,9 +385,10 @@ fn each_yes_at_look_at_tests_gives_the_plan_new_tries_after_a_bad_build() {
 
 #[test]
 fn a_bad_repair_goes_to_the_planner_and_waits_at_look_at_tests() {
-    let (graph, roles) = sheet();
+    let (mut graph, roles) = sheet();
     let worker = BadRepairs::new(1, 1);
     let dir = folder();
+    look_in_log(&mut graph, &dir);
     let mut run = Run::start(dir.to_path_buf(), "a task", &graph).unwrap();
     fs::write(run.dir.join("work/file"), "x").unwrap();
     run.go(&graph, &roles, &worker).unwrap();

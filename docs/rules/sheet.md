@@ -32,7 +32,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
 - `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check]}`.
+- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test]}`.
 - The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
 - `test_before` has `on_bad: test_before` and `max_tries: 2`. So a bad result gets one second try. After the second bad try, the run stops with the note of `max_tries`. A bad test gives a summary that starts with `Sandbox baseline:`. (D110)
 - The stop note names `codeumbrella resume` only for a fault of the command of the checker. A bad test result gives no such sentence. (D110)
@@ -64,7 +64,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
 - A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
-- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log.
+- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
+- `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
 - The command step `ste_check` has no AI. It comes after `size_check` and before `check`. It checks the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
 - The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
@@ -82,12 +83,20 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D108)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. With no bundle, a changed file against the base also gives a good result. The run then goes on to the checks.
-- `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `fix_merge` again. After its third try the run stops.
+- `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
 - `take_master` then merges the run branch from GitHub with `--no-ff`, if that branch is there. The error of a merge names the ref that it could not merge. (D112)
 - `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a merge that stopped, or for an open merge at the start. (D113)
   - With an open merge at the start, the step starts no merge and changes no file.
   - The exit status 2 stops the run at the first try. It is for each other error, and for a `conflict` in `.github`, `.claude` or `.codeumbrella`. In that `conflict`, the step removes the merge.
   - The config check comes before the check for an open merge.
+- Before its first merge, `take_master` writes the commit of the default branch into `default-commit.txt` in the run folder. A write error gives the exit status 2. With an open merge at the start, the file stays as it is. (D114)
+- The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114)
+  - It reads the summary of the last builder step in `log.jsonl`. A proof is a line `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`.
+  - It accepts the proof only if each such line has its four parts. The work copy must have no open merge. The run branch must have the commit in `default-commit.txt`. Each named file must be a plain file in the paper `tests`.
+  - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question.
+  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`, and its summary does not change.
+  - The same file and test name can come again with the same commit. Then the exit status is 2, and the run stops. The step compares the earlier outputs in the log, so `reset_tries` does not change this.
+  - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` print it before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `take_master`. The person then gets the PR question again. With no file `pushed`, `same_master` examines only master.

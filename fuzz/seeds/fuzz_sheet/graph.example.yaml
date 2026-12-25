@@ -108,7 +108,7 @@
 #     next: check
 
 # The inspector of the stops. Remove this line, and a stopped run waits for you.
-inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check]}
+inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test]}
 
 # The name of the first step.
 start: copy
@@ -351,6 +351,10 @@ steps:
   # result. A good result starts with the result of the last attack. Thus you
   # see that result at the tests question.
   #
+  # The step `look_for_outdated_test` can accept a proof of the builder. Then
+  # the good result starts with that output, before the result of the attack.
+  # After your answer at the tests question, that output does not show again.
+  #
   # The step runs with no sandbox. Before the first check, it refuses a link,
   # a file with a second hard link and a name with a line end in the papers.
   ste_check_plan:
@@ -362,8 +366,17 @@ steps:
           set -euf
           r=.codeumbrella/runs/{run}
           p=$r/papers
-          # The result of the last step that is not this check or its correction.
-          before=$(jq -rs 'map(select(.step != "ste_check_plan" and .step != "correct_words")) | last | .summary // empty' "$r/log.jsonl" 2>/dev/null) || before=
+          # First comes the accepted proof since the last tests question. Then
+          # comes the result of the last step. This check and its correction do
+          # not count as that step.
+          before=$(jq -rs '
+            (reduce .[] as $l ("";
+              if $l.step == "look_at_tests" then ""
+              elif $l.step == "look_for_outdated_test" and $l.ok
+                and ($l.summary | startswith("Merged commit: ")) then $l.summary
+              else . end)) as $facts
+            | map(select(.step != "ste_check_plan" and .step != "correct_words")) | last
+            | [$facts, .summary // ""] | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) || before=
           if [ $# -eq 0 ]; then printf '%s\n' "$before"; exit 0; fi
           nl=$(printf '\nx'); nl=${nl%x}
           names=
@@ -426,6 +439,11 @@ steps:
   # The first attack of the correction was good and complete. The spec did not
   # change. The commands compare the papers with the copy that `mark` made.
   # On each doubt or error, the question comes.
+  #
+  # The question also comes if a merge came into the run branch after your
+  # last yes. The commands count the merge commits after the commit in
+  # `said-yes/commit`. It always comes after an accepted proof of
+  # `look_for_outdated_test`.
   look_at_tests:
     type: person
     reset_tries:
@@ -440,6 +458,7 @@ steps:
       - take_master
       - same_master
       - fix_merge
+      - look_for_outdated_test
       - repair
       - correct_lesson
       - correct_follow_ups
@@ -458,8 +477,10 @@ steps:
           [ -d "$a/spec" ]
           [ -d "$a/tests" ]
           # The last three lines: a bad builder, a good plan, a good attack.
-          # The lines of `ste_check_plan` do not count.
-          all=$(jq -c 'select(.step != "ste_check_plan")' "$r/log.jsonl")
+          # The lines of `ste_check_plan` do not count. A line of
+          # `look_for_outdated_test` counts only with an accepted proof.
+          all=$(jq -c 'select(.step != "ste_check_plan" and
+            (.step != "look_for_outdated_test" or (.summary | startswith("Merged commit: "))))' "$r/log.jsonl")
           last=$(printf '%s\n' "$all" | tail -n 3)
           line() { printf '%s\n' "$last" | sed -n "$1p"; }
           step() { line "$1" | jq -r "select(.ok == $2) | .step"; }
@@ -468,6 +489,11 @@ steps:
           [ "$(step 3 true)" = attack_plan ]
           attack=$(line 3 | jq -r .summary)
           case $attack in *"Not complete:"*) exit 1 ;; esac
+          # No merge after the last yes.
+          yes=$(cat "$a/commit")
+          [ -n "$yes" ]
+          merges=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects -C "$r/work" rev-list --count --merges "$yes..HEAD")
+          [ "$merges" = 0 ]
           named=$(line 1 | jq -r .summary)
           links=$(find "$a" "$p/spec" "$p/tests" -type l)
           [ -z "$links" ]
@@ -519,7 +545,8 @@ steps:
   #
   # The first command also copies the papers `spec` and `tests` into
   # `said-yes` in the run folder. The line `skip_if` of `look_at_tests` reads
-  # that copy. With no paper folder, it keeps no copy.
+  # that copy. With no paper folder, it keeps no copy. The file
+  # `said-yes/commit` has the commit of `HEAD` at this moment.
   #
   # After a bad build, for example, no check saw the work. The first
   # command keeps that work before the step moves the name. It writes
@@ -542,6 +569,7 @@ steps:
           rm -rf "$r/said-yes" || exit 1
           if [ -d "$r/papers/spec" ] && [ -d "$r/papers/tests" ]; then
             mkdir "$r/said-yes" && cp -R "$r/papers/spec" "$r/papers/tests" "$r/said-yes/" || exit 1
+            g rev-parse --verify HEAD > "$r/said-yes/commit" || exit 1
           fi
           s=0
           g rev-parse --quiet --verify refs/codeumbrella/before >/dev/null || s=$?
@@ -631,13 +659,16 @@ steps:
     next: build
 
   # A builder writes the code and commits it.
-  # A bad result goes to the planner, as a no of yours does. This is for a
-  # paper test that is bad in its own setup. The planner corrects only that
-  # test. The attacker looks, and the builder works again. You see the tests
-  # again only if the line `skip_if` of `look_at_tests` is bad.
+  # A bad result goes to `look_for_outdated_test`, and then to the planner.
+  # This is for a paper test that is bad in its own setup. The planner
+  # corrects only that test. The attacker looks, and the builder works again.
+  # You see the tests again only if the line `skip_if` of `look_at_tests` is
+  # bad.
   #
   # A bad build uses one of the 3 tries of `plan`. After the third try
-  # the run stops.
+  # the run stops. An approved test can be bad again after its correction,
+  # with the same merge. Then the run stops at `look_for_outdated_test`.
+  #
   # After a no, a builder with no changed file gives a good result only with
   # a proof for each point of the no.
   # A build with only `Not complete:` test parts and no bad test is good.
@@ -648,7 +679,7 @@ steps:
     role: builder
     reads: [spec]
     max_tries: 6
-    on_bad: plan
+    on_bad: look_for_outdated_test
     next: look_for_no
 
   # No AI. This step looks in the log of the run for a no of yours, at
@@ -857,6 +888,11 @@ steps:
   # status 1, and the builder gets the merge again. The config check comes
   # first, because a `filter.` entry can start a command.
   #
+  # Before the first merge, the step writes the commit of the default branch
+  # into `default-commit.txt` in the run folder. The step
+  # `look_for_outdated_test` reads it. A write error gives the exit status 2.
+  # With an open merge at its start, the step does not change that file.
+  #
   # Each other error gives the exit status 2. `on_bad_exit: 1` sends only the
   # exit status 1 to `fix_merge`. Thus the exit status 2 stops the run at the
   # first try. Git can give the exit status 1 itself, so the shell text
@@ -896,6 +932,8 @@ steps:
           branch=refs/remotes/origin/codeumbrella/{run}
           $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null || branch=
           $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
+          tip=$($g -C "$c" rev-parse --verify "$default^{commit}") || exit 2
+          printf "%s\\n" "$tip" > .codeumbrella/runs/{run}/default-commit.txt || exit 2
           # merge <ref> [<option>]
           merge() {
             $g -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
@@ -931,14 +969,122 @@ steps:
   # names a different cause, and the builder repairs that cause.
   #
   # After the commit, the builder runs the test command. Then the run goes to
-  # `take_master` again. A bad result goes to `fix_merge` again. After the
-  # third try the run stops.
+  # `take_master` again. A bad result goes to `look_for_outdated_test`. With
+  # an accepted proof, the run goes to `plan`. Each other bad result goes to
+  # `fix_merge` again. After the third try the run stops.
   fix_merge:
     role: builder
     reads: [spec]
     max_tries: 3
-    on_bad: fix_merge
+    on_bad: look_for_outdated_test
     next: take_master
+
+  # No AI. A merge of the default branch can make an approved test incorrect.
+  # No builder can change that test. The builder then gives one line for each
+  # such test in its summary:
+  #
+  #   Outdated test: <file> | <test> | <file of the default branch>:<line> | <error>
+  #
+  # Each bad result of `build`, `repair` and `fix_merge` comes here. The step
+  # reads the summary of the last such line in `log.jsonl`. It accepts the
+  # proof only if all these things are correct:
+  #   - Each line that starts with `Outdated test:` has its four parts.
+  #   - Each named file is a plain file in the paper `tests`.
+  #   - The work copy has no open merge.
+  #   - The run branch has the commit in `default-commit.txt`.
+  #
+  # With an accepted proof, the run goes to `plan`. The output starts with the
+  # line `Merged commit:`. The planner and you see that commit, the test and
+  # its error. The commit of the merge stays in the run branch.
+  #
+  # With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with
+  # the cause. A bad `build` or `repair` goes to `plan` with no change of its
+  # summary, because no merge is open there.
+  #
+  # The step compares each proof with its earlier outputs in the log. The same
+  # file and test can come again with the same commit. Then the run stops for
+  # you. An answer does not change the log, so `reset_tries` does not change
+  # this. After that stop, `resume` sends the test to the planner again.
+  #
+  # Each error of `jq` or git gives the exit status 2, and the run stops. The
+  # summary is data from a worker, so no part of it runs as a command. The
+  # limits of `fix_merge` and `plan` stop a run before the 20 tries here.
+  look_for_outdated_test:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -uf
+          export LC_ALL=C GIT_ALLOW_PROTOCOL=none
+          r=.codeumbrella/runs/{run}
+          w=$r/work
+          p=$r/papers/tests
+          h=refs/heads/codeumbrella/{run}
+          nl=$(printf '\nx'); nl=${nl%x}
+          stop() { printf '%s\n' "$1" >&2; exit 2; }
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects -C "$w" "$@"; }
+          # `parts` gives nothing for a line that is not a full proof.
+          J='def step: "look_for_outdated_test";
+             def bad: map(select(.step == "build" or .step == "repair" or .step == "fix_merge")) | last;
+             def marked: split("\n")[] | select(startswith("Outdated test:"));
+             def parts: select(startswith("Outdated test: ")) | ltrimstr("Outdated test: ")
+               | split(" | ") | select(length > 3)
+               | [.[0], .[1], .[2], (.[3:] | join(" | "))] | select(all(test("\\S")));
+             def key: parts | [.[0], (.[1] | gsub("^\\s+|\\s+$"; ""))];'
+          # ask <jq text> [<option>...]
+          ask() {
+            text=$1; shift
+            jq -rs "$@" "$J $text" "$r/log.jsonl" || stop "jq cannot read the log of the run."
+          }
+          last=$(ask 'bad | .step, .summary') || exit 2
+          name=${last%%"$nl"*}
+          summary=${last#*"$nl"}
+          case $name in build | repair | fix_merge) ;; *) stop "The log has no builder step." ;; esac
+          # refuse [<cause>]
+          refuse() {
+            if [ "$name" = fix_merge ]; then printf '%s\n' "$summary" "$@" >&2; exit 1; fi
+            printf '%s\n' "$summary"
+            exit 0
+          }
+          case $nl$summary in *"${nl}Outdated test:"*) ;; *) refuse ;; esac
+          lines=$(ask 'bad | .summary | marked | (parts | "file " + .[0]) // "line " + .') || exit 2
+          # With no option -L, find follows no link.
+          files=$(find "$p" -type f) || stop "Cannot read the paper tests."
+          IFS=$nl
+          for l in $lines; do
+            f=${l#file }
+            [ "$f" != "$l" ] || refuse "Not a proof with four parts: ${l#line }"
+            if [ "$f" = README.md ] || ! printf '%s\n' "$files" | grep -Fxq -e "$p/$f"; then
+              refuse "Not a plain file in the paper tests: $f"
+            fi
+          done
+          unset IFS
+          u=$(g ls-files --unmerged) || stop "git cannot read the work copy."
+          if [ -n "$u" ] || [ -e "$w/.git/MERGE_HEAD" ]; then refuse "The merge is open in the work copy, with no commit."; fi
+          [ -f "$r/default-commit.txt" ] || refuse "The run has no merge of the default branch: no default-commit.txt."
+          c=$(cat "$r/default-commit.txt") || stop "Cannot read default-commit.txt."
+          s=0
+          g merge-base --is-ancestor "$c" "$h" || s=$?
+          case $s in
+            0) ;;
+            1) refuse "The run branch does not have the commit $c of the default branch." ;;
+            *) stop "git cannot look for the commit $c in $h." ;;
+          esac
+          # A stop for the same test as the last line: the person said `resume`.
+          again=$(ask '
+            (last | .step == step and .ok == false and (.summary | contains("Merged commit: \($c)\n"))) as $resumed
+            | [.[] | select(.step == step and .ok) | .summary
+                | select(startswith("Merged commit: \($c)\n")) | marked | key] as $old
+            | select($resumed | not) | bad | .summary | marked
+            | select(key as $k | $old | any(. == $k))' --arg c "$c") || exit 2
+          [ -z "$again" ] || stop "The same test is bad again after its correction.${nl}Merged commit: $c$nl$again"
+          ask '"Merged commit: \($c)",
+            (bad | .summary | marked, (split("\n")[] | select(startswith("Outdated test:") | not)))' --arg c "$c"
+    max_tries: 20
+    on_bad: fix_merge
+    on_bad_exit: 1
+    next: plan
 
   # A learner reads the log of this run and of the runs before it. It finds
   # each bad result and each no of yours. A lesson that a test can show
@@ -1312,7 +1458,8 @@ steps:
   # the checkers look again.
   #
   # A yes at `look_at_tests` gives a new build 3 new tries of `repair`.
-  # A bad result of the builder goes to the plan, as a bad build does.
+  # A bad result of the builder goes to `look_for_outdated_test` and then to
+  # the plan, as a bad build does.
   # This is for a paper test that no code can repair. The planner corrects
   # only that test. A bad repair uses one of the 3 tries of `plan`.
   # After the third try of `repair` the run stops here.
@@ -1336,12 +1483,13 @@ steps:
   # corrects or removes the entry. It uses no try of `plan`.
   #
   # A line `Person only:` is a note for the planner.
-  # Each bad result goes to the plan, with a try of `plan`.
+  # Each bad result uses a try of `plan`. Only a stop of
+  # `look_for_outdated_test` does not go to the plan.
   repair:
     role: builder
     reads: [spec]
     max_tries: 3
-    on_bad: plan
+    on_bad: look_for_outdated_test
     next: look_for_lesson
 
   # No AI. This step reads the log of the run. It finds the summary of the
@@ -1552,6 +1700,7 @@ steps:
       - take_master
       - same_master
       - fix_merge
+      - look_for_outdated_test
       - repair
       - correct_lesson
       - correct_follow_ups

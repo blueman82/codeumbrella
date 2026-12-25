@@ -162,7 +162,7 @@ fn write_pr_is_a_worker_step_of_the_writer_after_learn_and_repair() {
     assert_eq!(learn.next.as_deref(), Some("look_for_stops"));
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
-    assert_eq!(repair.on_bad.as_deref(), Some("plan"));
+    assert_eq!(repair.on_bad.as_deref(), Some("look_for_outdated_test"));
     assert_eq!(repair.max_tries, Some(3));
     assert_eq!(repair.role.as_deref(), Some("builder"));
     assert_eq!(repair.reads, ["spec"]);
@@ -437,7 +437,9 @@ fn a_bad_repair_still_goes_to_the_plan() {
     let all = log(&run);
     let at = all.iter().position(|(s, ok)| s == "repair" && !ok);
     let at = at.unwrap_or_else(|| panic!("no bad repair: {all:?}"));
-    assert_eq!(all[at + 1], ("plan".to_owned(), true), "{all:?}");
+    let look = "look_for_outdated_test".to_owned();
+    assert_eq!(all[at + 1], (look, true), "{all:?}");
+    assert_eq!(all[at + 2], ("plan".to_owned(), true), "{all:?}");
     writer_jobs(&sim, 1);
 }
 

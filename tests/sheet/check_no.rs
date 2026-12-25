@@ -336,7 +336,7 @@ fn the_default_sheet_has_check_no_between_build_and_simplify() {
     let graph = default_sheet();
     let build = graph.step("build").unwrap();
     assert_eq!(build.next.as_deref(), Some("look_for_no"));
-    assert_eq!(build.on_bad.as_deref(), Some("plan"));
+    assert_eq!(build.on_bad.as_deref(), Some("look_for_outdated_test"));
     assert_eq!(build.max_tries, Some(6));
 
     let look = graph.step("look_for_no").unwrap();

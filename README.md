@@ -22,7 +22,7 @@ After the merge, the step `save_lessons` adds the entries to `.codeumbrella/less
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 
-The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if the spec stays and the attacker finds no problem. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
+The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, the attacker finds no problem, and no merge came after your last yes. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
 
 Tests are for code only. Each spec point for code gets a test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
 
@@ -38,6 +38,8 @@ Two runs can work at the same time. Before the PR question, the step `take_maste
 
 A `conflict` means that git cannot merge two changes to one file. The merge then stays open, and the builder step `fix_merge` repairs it. For a `conflict` in `.github`, `.claude` or `.codeumbrella`, the run stops for you.
 
+The merge can also make an approved test incorrect. The builder cannot change that test, so it gives a proof. The step `look_for_outdated_test` checks the proof and sends the run to the planner. You then see the merged commit, the test, its error and the new test. If the same test is bad again with the same commit, the run stops for you.
+
 ## Requirements: what the computer must have
 
 - Rust with `cargo`, to build the `codeumbrella` command. Check: `cargo --version`
@@ -46,7 +48,7 @@ A `conflict` means that git cannot merge two changes to one file. The merge then
 - `claude` (Claude Code) or `codex` (Codex). These start the workers. Check: `claude --version` or `codex --version`
 - A GitHub project for your code, with the name `origin`. Check: `git remote get-url origin`
 - `gh` signed in. Check: `gh auth status`
-- `jq`, which the default sheet uses to read the log of a run. Without it, the tests question always comes. The step `look_for_no` is then bad, so `check_no` also runs in a first build. Check: `jq --version`
+- `jq`, which the default sheet uses to read the log of a run. Without it, the tests question always comes. The step `look_for_no` is then bad, so `check_no` also runs in a first build. A bad build or a bad repair stops the run. Check: `jq --version`
 - macOS. There is no test on Linux or Windows.
 
 ## Install
@@ -173,7 +175,7 @@ The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
 
 After a problem stops a run, the inspector looks for the cause. If a new try can be good, the supervisor does the stopped step again. The inspector starts one run again 3 times at the maximum. Your yes to a question gives it 3 new starts. At a cost of 200 dollars or above, it starts nothing. The line `inspector` of `graph.yaml` sets the two limits.
 
-Your `stop`, your no, a changed paper and a stop at `no_locked_files` get no new start. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
+Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check` or `look_for_outdated_test`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
 Four stops have their own cause:
 

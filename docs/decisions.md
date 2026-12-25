@@ -235,7 +235,7 @@ Set by: an incident, 18 and 19 November 2026
 - The step `repair` has `on_bad: plan` too. Two runs on 19 November 2026 stopped at `repair` for one bad paper test.
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. A run on 19 November 2026 showed the cause.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "The step `build` has `on_bad: plan`. A stopped"
+Rule: docs/rules/safety.md, part Planning and the attacker: "A bad `build` or `repair` goes to `plan` through"
 
 ## D29. Removal of the scratch folder
 
@@ -1105,3 +1105,29 @@ Set by: the person, 25 December 2026, in issue 158
   - "One rules page is for Claude and Codex."
 
 Rule: docs/rules/safety.md, part Builds and merges: "A merge with a `conflict` stays open for `fix_merge`"
+
+## D114. An approved test that a merge made incorrect goes to the planner
+
+Set by: the person, 25 December 2026, in issue 158
+
+- The cause: the builder of `fix_merge` cannot change an approved test. `fix_merge` had `on_bad: fix_merge`. A test that the new default branch made incorrect used all three tries, and the run stopped.
+- The fixed line start is `Outdated test:`. The new command step is `look_for_outdated_test`, with no AI. The sheet is sufficient, so no file in `src/` changed.
+- After the yes, the merge is in the run branch. The same bad test then shows in `build` or in `repair`. So the bad results of these three steps go through the new step.
+- The step reads its earlier outputs from `log.jsonl`. An answer does not change that file, so the count works after `reset_tries`.
+- The same test is the same file and the same test name. A stop for it always goes to the person, so the step is in `no_start`.
+- After that stop, the person can say yes to `resume`. Then the run goes to `plan` one more time. With no such path, the run could not continue.
+- A test can also become bad after a merge with no `conflict`. The person did not always see such a test. The line `skip_if` could skip the question after a bad repair.
+- So `skip_if` counts the merges after the last yes. The question then also comes for a merge that did not cause the bad test. A step with no AI cannot know the cause.
+- The limit of the new step is 20 tries. The limits of `fix_merge` and `plan` stop a run first. A low number could stop a run after a `resume`, with no good cause.
+- The step does not check the file and the line of the default branch. The task names only three conditions. The planner and the person read that fact.
+- A bad `do_work` goes to `plan`, as before. No merge comes before that step.
+- A refused proof of `build` or `repair` goes to `plan`, as before. No merge is open there, so `fix_merge` has no work.
+- The default branch can get a new commit while a merge is open. The facts then name the commit of the open merge.
+- `docs/rules/safety.md` was at its size limit. So four lines with no wall went out. The rules pages and the README have the last three facts:
+  - "The computer can give a dead number to a different command."
+  - "`Updated` means that the file was not there or was the same as its copy." The sentence about `Merged` after it went out too.
+  - "The learner reads the log of this run and of each run after the line `Runs read to:`." The sentence about a stopped run after it went out too.
+  - "The reviewer finds the check number of `check_review` in `../log.jsonl`." The sentence about a first check after it went out too.
+- The two lines about `on_bad: plan` of `build` and `repair` became one line.
+
+Rule: docs/rules/safety.md, part Builds and merges: "`look_for_outdated_test` accepts a proof only for a committed merge"

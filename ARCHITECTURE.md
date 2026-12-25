@@ -59,8 +59,8 @@ The path has six parts. Each part has its own diagram below.
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
 - The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
 - The plan step has 3 tries for one run, and the first plan uses one. A no, a bad build or a bad repair uses one more. After the third try the run stops.
-- A bad build goes to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
-- A bad repair also goes to `plan`, on the same path. After the third try of `repair`, the run stops.
+- A bad build goes through `look_for_outdated_test` to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
+- A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`. After the third try of `repair`, the run stops.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The six steps go in one line, with no path back. Thus the two workers cannot go in a circle.
@@ -90,6 +90,9 @@ The path has six parts. Each part has its own diagram below.
 - `take_master` also merges the branch of the run from GitHub, if it is there. Thus a new commit of a different person there gets all checks.
 - The step `same_master` comes before `merge`. It sends the run back to `take_master` if master or the run branch on GitHub changed. It has 3 tries.
 - The step `take_master` has 3 tries. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
+- A merge can make an approved test incorrect. The builder then gives a line `Outdated test:` with a proof. The step `look_for_outdated_test` reads it after a bad `build`, `repair` or `fix_merge`. It has no AI.
+- With an accepted proof, the run goes to `plan`, and the merge stays in the branch. You always see the new test at `look_at_tests`. Each other bad `fix_merge` goes to `fix_merge` again, with 3 tries.
+- The same test can be bad again with the same commit of the default branch. Then the run stops for you.
 - The step `learn` comes after `take_master`, and after each no it runs again. The step `repair` goes to `look_for_lesson` with no `learn`.
 - The step `look_for_stops` comes after `learn` and before `set_version`. It has no AI. With no record of the inspector, the run goes on to `set_version`.
 - After a stop in the run, the step `check_lessons` comes next. The inspector compares each new lesson with the causes in its record. A lesson that names a cause in the computer gives a bad result.
@@ -158,6 +161,6 @@ The path has six parts. Each part has its own diagram below.
 - `resume` tries a stopped step again. The person must say yes first. This rule is not for a `known cause`. After a changed paper, a person must put the paper back first. The supervisor also does a stopped step again after `Start again:` of the inspector.
 - The inspector is a worker that looks at each problem that stops a run. It reads the log and the files of the stopped step. It gives one line with the cause, the proof and the next step.
 - After its line `Start again:`, the supervisor does the stopped step again, as `resume` does. The other lines are `For the person:` and `New task:`. Then the run stays Stopped.
-- The inspector starts one run again 3 times at the maximum. At a cost of 200 dollars or above, it starts nothing. A stop at `no_locked_files` and a stop for a changed paper always go to the person.
+- The inspector starts one run again 3 times at the maximum. At a cost of 200 dollars or above, it starts nothing. A stop for a changed paper always goes to the person. So does a stop at `no_locked_files`, `test_before`, `supervisor_check` or `look_for_outdated_test`.
 - Four things stop a run at each step. They are an error, a bad result with no path, a changed paper, and a maximum.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder. `status` shows the line of the inspector as `Cause:`, and the path of that file as `Record:`.

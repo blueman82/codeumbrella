@@ -5,7 +5,8 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## The person and the merge
 
 - After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
-- After a bad build or a bad repair, the tests question stays away only with these three facts. The planner changed only paper tests that the bad result names. The spec did not change, and the first attack was good and complete. The person sees that change at the PR question.
+- After a bad build or a bad repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
+- After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only that commit can merge. (D112)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error. Thus a yes for the tests cannot become a yes for the merge.
@@ -54,7 +55,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The repair reads `lock` again after it opens the notebook. A new text means a new command: the repair does nothing.
 - A tool part writes `worker.<number>` with the start time of the worker, and removes it at the end. It writes none if `ps` cannot run.
 - The repair ends a worker only if its start time is the one in the file. `stop` ends a command only if `ps` shows that its name is `codeumbrella`.
-- The computer can give a dead number to a different command.
 - A live command can have a name that `ps` cannot give. Then `stop` and the repair give an error and change no file. A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
 - The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
 - An answer and a resume get the lock before they read the notebook. Thus a second command cannot write an answer into a run that is active.
@@ -98,7 +98,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - `init` and `init --update` keep a copy of each default that they write in `.codeumbrella/defaults`. That copy is the default of before for the next update.
 - `init --update` merges three texts with `git merge-file`: the copy, the file of the project and the new default. It prints one line for each changed file. (D13)
-- `Updated` means that the file was not there or was the same as its copy. `Merged` means that the file has the changes of the project and of the new default.
 - `Kept as .before` means that the file has the new default, and the file of before is `<name>.before`. This comes after two changes of the same lines, a failed merge, or a file that is not UTF-8.
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
@@ -124,7 +123,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - At a limit, the inspector finds the cause and the supervisor starts nothing. Thus the person gets the cause with each stop.
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
-- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before` and `supervisor_check`. It also does not start a run again after a stop for a changed paper. (D22)
+- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before`, `supervisor_check` and `look_for_outdated_test`. It also does not start a run again after a stop for a changed paper. (D22)
 - `stop`, a no of the person and the repair after a kill start no inspector. Only a problem that stopped the run in `run`, `answer` or `resume` does.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder, with its cause and its proof. The line also has `wall`, `seconds`, `dollars` and `starts`. `status` gives its path. (D23)
 - The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. (D24)
@@ -137,8 +136,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## Planning and the attacker
 
 - The plan step has 3 tries for one cycle. The first plan uses one. A bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run. Each answer of the person sets the count to 0. (D102)
-- The step `build` has `on_bad: plan`. A stopped run refuses a changed paper. (D28)
-- The step `repair` has `on_bad: plan` too. (D28)
+- A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. A stopped run refuses a changed paper. (D28, D114)
 - The builder cannot change a paper test. After the third try of `repair`, the run stops, as before.
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. (D28)
 - The attacker waits until each command ends before it removes its scratch folder. (D29)
@@ -228,14 +226,15 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - Lessons and follow-up tasks come only after `wait_for_merge` reads `MERGED` for the commit in `pushed`. (D112)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
-- A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. (D80)
+- A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. Only an accepted proof goes to `plan`. (D80, D114)
+- `look_for_outdated_test` accepts a proof only for a committed merge and a plain file of the paper `tests`. It runs no part of a summary as a command. (D114)
+- The same approved test can be bad again with the same commit of the default branch. Then the run stops for the person. (D114)
 - In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge. (D81)
 
 ## Lessons and follow-ups
 
 - The learner has the settings of the simplifier and one write entry for the paper `lessons`. It also has one write entry for the paper `follow_ups`. (D48)
 - The Codex learner has no entry for the temp folder. (D49)
-- The learner reads the log of this run and of each run after the line `Runs read to:`. Thus a stopped run also gives its lessons.
 - A lesson test must be bad on the commit from before the repair, and good on the branch. If not, the lesson becomes an entry. (D50)
 - The learner keeps its copy in the temp folder and removes no file. After its step, `clean_up` or `codeumbrella clean` removes the copy. (D51)
 - A lesson cannot make a rule, a check, a test or a wall weaker. (D52)
@@ -302,7 +301,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
 - A violation in the paper `lessons` gives only a line `STE note:`. A checker that cannot run gives a line `not checked:`.
 - In a first check, a plain words problem in the change or the paper `pr` gives a bad reviewer result.
-- The reviewer finds the check number of `check_review` in `../log.jsonl`. A first check has no `check` line after the last `build` line.
 - In a subsequent check, the reviewer checks the word rules only on the lines that the last repair changed. A line that a merge of the default branch brought is not a line of the last repair. (D72)
 - A word point on a line that did not change is not a new point. In a subsequent check, the paper `pr` gives a word point only for a sentence that the last report named. (D72)
 - A code point or a spec point stays a point in each check.

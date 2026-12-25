@@ -1,7 +1,7 @@
 //! Tests: a bad repair goes to the plan after one try. The summary of the
 //! repair, with its line `Person only:`, gets to the planner. These tests
 //! do not test the move of a point to the person. They use a simulated
-//! worker, and each command step does nothing.
+//! worker. Only the command step `look_for_outdated_test` runs its command.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -44,14 +44,20 @@ fn project() -> common::TempDir {
     common::temp_folder("person-only")
 }
 
-/// The default sheet. Each command step does nothing, and the tests
-/// question always comes.
-fn sheet() -> Graph {
+/// The default sheet for a run in the project `dir`. Only the command step
+/// `look_for_outdated_test` runs its command there. The tests question always
+/// comes.
+fn sheet(dir: &Path) -> Graph {
     let roles = root().join("roles");
     let path = root().join("graph.example.yaml");
     let mut graph = Graph::load(&path, &roles).unwrap();
-    for step in graph.steps.values_mut() {
-        if !step.run.is_empty() {
+    let full = format!("{}/.codeumbrella/runs/{{run}}", dir.display());
+    for (name, step) in &mut graph.steps {
+        if name == "look_for_outdated_test" {
+            for word in step.run.iter_mut().flatten() {
+                *word = word.replace(".codeumbrella/runs/{run}", &full);
+            }
+        } else if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
         }
         if !step.skip_if.is_empty() {
@@ -165,13 +171,14 @@ fn from_first(all: &[String], first: &str, count: usize) -> Vec<String> {
 #[test]
 fn a_person_only_repair_goes_to_the_plan_after_one_try() {
     let dir = project();
-    let graph = sheet();
+    let graph = sheet(&dir);
     let mut run = start(&dir, &graph);
     let sim = to_second_question(&mut run, &graph);
     let at = run.state.at.as_deref();
     assert_eq!(at, Some("look_at_tests"), "{}", run.state.note);
     let want = [
         "repair bad",
+        "look_for_outdated_test good",
         "plan good",
         "attack_plan good",
         "ste_check_plan good",
@@ -191,7 +198,7 @@ fn a_person_only_repair_goes_to_the_plan_after_one_try() {
 #[test]
 fn a_yes_after_the_new_plan_goes_to_the_pr_question() {
     let dir = project();
-    let graph = sheet();
+    let graph = sheet(&dir);
     let mut run = start(&dir, &graph);
     let sim = to_second_question(&mut run, &graph);
     assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
