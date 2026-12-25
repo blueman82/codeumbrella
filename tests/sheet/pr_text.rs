@@ -550,7 +550,7 @@ fn pr_text(word: &str) -> String {
         "- The tests get a simulated `gh`.\n".to_owned(),
         "Version 0.1.26.\n".to_owned(),
         "## The sheet\n\n- `graph.example.yaml`\n".to_owned(),
-        "## PR text checklist\n\n- [x] Version line.\n".to_owned(),
+        "## Checks\n\n- `cargo test`: the exit code is 0.\n".to_owned(),
     ];
     parts.join("\n")
 }
@@ -809,20 +809,27 @@ fn a_paper_folder_that_is_a_symbolic_link_gives_a_bad_step() {
     refused(&dir, &bin, &id, 0);
 }
 
-#[test]
-fn after_a_no_a_linked_title_gives_no_text_to_the_open_pr() {
-    let (dir, bin, id) = start();
-    write_paper(&dir, &id, FIRST_TITLE, &pr_text("first-try"));
-    yes_at_wait(&dir, &bin, &id);
+/// Opens the PR with the first text and says no at `approval`. Then the
+/// paper gets `body` as the second text. It gives the count of log lines
+/// from before the second text.
+fn second_text(dir: &Path, bin: &Path, id: &str, body: &str) -> usize {
+    write_paper(dir, id, FIRST_TITLE, &pr_text("first-try"));
+    yes_at_wait(dir, bin, id);
     // GitHub has the PR of the run at this time.
     fs::write(bin.join("open"), "").unwrap();
     fs::remove_file(bin.join("gh.log")).unwrap();
     let why = "Say why.";
-    let no = cu(&dir, &bin, &["answer", &id, "approval", "no", why]);
+    let no = cu(dir, bin, &["answer", id, "approval", "no", why]);
     let printed = all(&no);
     assert!(printed.contains("Status:   Waiting"), "{printed}");
-    let from = logged(&dir, &id).len();
-    write_paper(&dir, &id, SECOND_TITLE, &pr_text("second-try"));
+    write_paper(dir, id, SECOND_TITLE, body);
+    logged(dir, id).len()
+}
+
+#[test]
+fn after_a_no_a_linked_title_gives_no_text_to_the_open_pr() {
+    let (dir, bin, id) = start();
+    let from = second_text(&dir, &bin, &id, &pr_text("second-try"));
     let title = paper_dir(&dir, &id).join("title.txt");
     fs::remove_file(&title).unwrap();
     let keys = folder();
@@ -831,6 +838,277 @@ fn after_a_no_a_linked_title_gives_no_text_to_the_open_pr() {
     let steps = logged(&dir, &id);
     let bad = ("find_pr".to_owned(), false);
     assert!(steps[from..].contains(&bad), "{steps:?}");
+}
+
+// ---------------------------------------------------------------------
+// The two headings that do not go to GitHub
+// ---------------------------------------------------------------------
+
+/// The words of the two headings.
+const HEADINGS: [&str; 2] = ["For the person", "PR text checklist"];
+
+/// The three steps that refuse such a heading.
+const REFUSING: [&str; 3] = ["size_check", "find_pr", "open_pr"];
+
+/// The id of the run of `Alone`.
+const ALONE: &str = "run-1";
+
+/// The count of characters of a stop note that `status` shows.
+const SHOWN: usize = 300;
+
+/// A folder with the paper `pr` and an empty work copy, and a folder with
+/// the simulated `gh`. The test starts the commands of a step by itself.
+struct Alone {
+    dir: common::TempDir,
+    bin: common::TempDir,
+}
+
+impl Alone {
+    fn new() -> Self {
+        let dir = folder();
+        let bin = bin();
+        // GitHub has the PR of the run, so `find_pr` changes it.
+        fs::write(bin.join("open"), "").unwrap();
+        write_paper(&dir, ALONE, FIRST_TITLE, "");
+        let work = dir.join(".codeumbrella/runs").join(ALONE).join("work");
+        fs::create_dir_all(&work).unwrap();
+        let branch = format!("codeumbrella/{ALONE}");
+        git(&work, &["init", "--quiet"]);
+        git(&work, &["checkout", "--quiet", "-b", &branch]);
+        git(&work, &["commit", "--quiet", "--allow-empty", "-m", "a"]);
+        Self { dir, bin }
+    }
+
+    /// Puts a new text into the paper, and removes the log of `gh`.
+    fn body(&self, body: &[u8]) {
+        let path = paper_dir(&self.dir, ALONE).join("body.md");
+        fs::write(path, body).unwrap();
+        fs::remove_file(self.bin.join("gh.log")).ok();
+    }
+
+    /// Runs the commands of a step of the default sheet, in sequence. The
+    /// first bad command ends the step and gives its error text.
+    fn step(&self, name: &str) -> Result<(), String> {
+        let path = env::var("PATH").unwrap_or_default();
+        let path = format!("{}:{path}", self.bin.display());
+        let graph = default_sheet();
+        for words in &graph.step(name).unwrap().run {
+            let words = words.iter().map(|w| w.replace("{run}", ALONE));
+            let words: Vec<String> = words.collect();
+            let mut command = Command::new(&words[0]);
+            command.args(&words[1..]).current_dir(&self.dir);
+            let out = command.env("PATH", &path).output().unwrap();
+            if !out.status.success() {
+                let error = String::from_utf8_lossy(&out.stderr);
+                return Err(error.into_owned());
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks that each of the three steps refuses `body` and names the
+    /// heading with the words `name`. `gh` makes and changes no PR.
+    fn refuses(&self, body: &[u8], name: &str) {
+        self.body(body);
+        let shown = String::from_utf8_lossy(body);
+        let heading = format!("## {name}");
+        for step in REFUSING {
+            let Err(error) = self.step(step) else {
+                panic!("{step} accepts {shown:?}");
+            };
+            assert!(error.contains(&heading), "{step}: {shown:?}: {error}");
+        }
+        self.sends_nothing(&shown);
+    }
+
+    /// Checks that `gh` made and changed no PR for the text `shown`.
+    fn sends_nothing(&self, shown: &str) {
+        let log = gh_log(&self.bin);
+        for line in log.lines() {
+            let sends = line == "ARG create" || line == "ARG edit";
+            assert!(!sends, "{shown:?}: {log}");
+        }
+    }
+
+    /// Checks that the three steps accept `body`. `gh` then gets the same
+    /// text two times: for `edit` and for `create`.
+    fn accepts(&self, body: &str) {
+        self.body(body.as_bytes());
+        for step in REFUSING {
+            let done = self.step(step);
+            assert_eq!(done, Ok(()), "{step}: {body:?}");
+        }
+        let log = gh_log(&self.bin);
+        for word in ["ARG create", "ARG edit"] {
+            assert!(log.lines().any(|l| l == word), "{word}: {log}");
+        }
+        assert_eq!(log.matches(body).count(), 2, "{body:?}: {log}");
+    }
+}
+
+/// A PR text with `lines` between two usual parts.
+fn between(lines: &str) -> String {
+    format!("Text.\n\n{lines}\n\n## Checks\n\nText.\n")
+}
+
+#[test]
+fn each_shape_of_a_heading_is_refused() {
+    let alone = Alone::new();
+    for name in HEADINGS {
+        let (large, small) = (name.to_uppercase(), name.to_lowercase());
+        let shapes = [
+            format!("## {name}"),
+            format!("# {name}"),
+            format!("### {name}"),
+            format!("###### {name}"),
+            format!("   ## {name}"),
+            format!("## {name}  "),
+            format!("## {name}\t"),
+            format!("## {name}\r"),
+            format!("##\t{name}"),
+            format!("##   {name}"),
+            format!("## {name} ##"),
+            format!("## {large}"),
+            format!("## {small}"),
+            format!("{name}\n---"),
+            format!("{name}\n==="),
+        ];
+        for shape in &shapes {
+            alone.refuses(between(shape).as_bytes(), name);
+        }
+        // The heading is the first line and the last line, with no line end.
+        alone.refuses(shapes[0].as_bytes(), name);
+    }
+}
+
+#[test]
+fn a_heading_after_a_code_block_is_refused() {
+    let alone = Alone::new();
+    let blocks = [
+        "```\ntext\n```",
+        "```\ntext\n```  ",
+        "```\ntext\n`````",
+        "  ```\ntext\n ```",
+        "````\n```\n````",
+        "~~~\n```\n~~~",
+        "```\ntext\n``` text\n```",
+        "```a``` text",
+    ];
+    for name in HEADINGS {
+        for block in blocks {
+            let lines = format!("{block}\n## {name}");
+            alone.refuses(between(&lines).as_bytes(), name);
+        }
+    }
+}
+
+#[test]
+fn a_byte_that_is_not_utf_8_hides_no_heading() {
+    let alone = Alone::new();
+    for name in HEADINGS {
+        let mut body = b"\xff\xfe text\n\n".to_vec();
+        body.extend(format!("## {name}\n").as_bytes());
+        alone.refuses(&body, name);
+    }
+}
+
+#[test]
+fn an_error_of_awk_gives_a_bad_result() {
+    let alone = Alone::new();
+    let awk = alone.bin.join("awk");
+    let usual = pr_text("usual");
+    let heading = between("## For the person");
+    for code in [1, 2, 127] {
+        // This `awk` is first on the PATH. It reads nothing and stops.
+        let script = format!("#!/bin/sh\necho 'awk: error' >&2\nexit {code}\n");
+        fs::write(&awk, script).unwrap();
+        let mode = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(&awk, mode).unwrap();
+        for body in [&usual, &heading] {
+            alone.body(body.as_bytes());
+            for step in REFUSING {
+                let done = alone.step(step);
+                assert!(done.is_err(), "{step}: exit code {code}: {body:?}");
+            }
+            alone.sends_nothing(body);
+        }
+    }
+}
+
+#[test]
+fn a_text_that_is_no_heading_goes_to_github() {
+    let alone = Alone::new();
+    alone.accepts(&pr_text("usual"));
+    for name in HEADINGS {
+        let shapes = [
+            format!("```\n## {name}\n```"),
+            format!("```markdown\n## {name}\n```"),
+            format!("~~~\n## {name}\n~~~"),
+            format!("````\n```\n## {name}\n```\n````"),
+            format!("~~~\n```\n## {name}\n~~~"),
+            format!("```\n{name}\n---\n```"),
+            format!("    ## {name}"),
+            format!("\t## {name}"),
+            format!("The part `## {name}` is not here."),
+            format!("##{name}"),
+            format!("####### {name}"),
+            format!("## {name} today"),
+            format!("{name}\n\n---"),
+        ];
+        for shape in &shapes {
+            alone.accepts(&between(shape));
+        }
+    }
+}
+
+#[test]
+fn the_checklist_file_does_not_go_to_github() {
+    let alone = Alone::new();
+    let path = paper_dir(&alone.dir, ALONE).join("checklist.md");
+    fs::write(path, "- [ ] OPEN-ITEM\n").unwrap();
+    alone.accepts(&pr_text("usual"));
+    let log = gh_log(&alone.bin);
+    assert!(!log.contains("OPEN-ITEM"), "{log}");
+}
+
+/// Checks the stop note of the run `id`. The part that `status` shows has
+/// the heading with the words `name` and the next step.
+fn the_note_names(dir: &Path, id: &str, name: &str) {
+    let path = dir.join(".codeumbrella/runs").join(id).join("state.json");
+    let state = fs::read_to_string(path).unwrap();
+    let state: Value = serde_json::from_str(&state).unwrap();
+    assert_eq!(state["at"], "open_pr", "{state}");
+    let note = state["note"].as_str().unwrap();
+    let shown: String = note.chars().take(SHOWN).collect();
+    let heading = format!("## {name}");
+    for word in [heading.as_str(), "write_pr", "state.json", "resume"] {
+        assert!(shown.contains(word), "{word}: {note}");
+    }
+}
+
+#[test]
+fn a_new_pr_gets_no_text_with_one_of_the_headings() {
+    for name in HEADINGS {
+        let (dir, bin, id) = start();
+        let body = format!("{}\n## {name}\n\n- A line.\n", pr_text("first-try"));
+        write_paper(&dir, &id, FIRST_TITLE, &body);
+        refused(&dir, &bin, &id, 0);
+        the_note_names(&dir, &id, name);
+    }
+}
+
+#[test]
+fn an_open_pr_gets_no_text_with_one_of_the_headings() {
+    for name in HEADINGS {
+        let (dir, bin, id) = start();
+        let body = format!("{}\n## {name}\n\n- A line.\n", pr_text("second-try"));
+        let from = second_text(&dir, &bin, &id, &body);
+        refused(&dir, &bin, &id, from);
+        let steps = logged(&dir, &id);
+        let bad = ("find_pr".to_owned(), false);
+        assert!(steps[from..].contains(&bad), "{steps:?}");
+        the_note_names(&dir, &id, name);
+    }
 }
 
 // ---------------------------------------------------------------------
