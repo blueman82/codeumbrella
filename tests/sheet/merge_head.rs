@@ -47,12 +47,13 @@ const PARTS: [&str; 5] = [
 ];
 
 /// The steps of the default sheet that run their own commands here.
-const REAL: [&str; 12] = [
+const REAL: [&str; 13] = [
     "take_master",
     "no_locked_files",
     "push",
     "find_pr",
     "open_pr",
+    "show_github_checks",
     "same_master",
     "merge",
     "wait_for_merge",
@@ -63,7 +64,7 @@ const REAL: [&str; 12] = [
 ];
 
 /// The steps from a bad `same_master` to the next PR question.
-const AGAIN: [&str; 13] = [
+const AGAIN: [&str; 14] = [
     "take_master",
     "learn",
     "look_for_stops",
@@ -77,6 +78,7 @@ const AGAIN: [&str; 13] = [
     "follow_up",
     "check_follow_ups",
     "find_pr",
+    "show_github_checks",
 ];
 
 /// Runs the words after `$2` in the folder `$1`. The simulated tools of the
@@ -203,6 +205,10 @@ tick
 case $verb in
   "pr create") deny create; touch "$d/pr"; echo "$link" ;;
   "pr edit") deny edit; echo "$link" ;;
+  "pr checks")
+    echo '[{"name": "build", "bucket": "pass", "link": "https://github.com/o/r/actions/runs/1"}]' |
+      jq -rc "$expr"
+    ;;
   "pr list")
     if [ "$fields" != number ]; then echo "unknown fields" >&2; exit 1; fi
     echo '[{"number": 7}]' | jq -r "$expr"
@@ -637,6 +643,8 @@ impl Flow {
         assert_eq!(at, Some("look_at_tests"), "{}", self.run.state.note);
         self.yes();
         self.waits_at_approval();
+        // The clock of the next steps starts at 0.
+        self.remove("clock");
     }
 
     /// A run that waits at the PR question.
@@ -1149,6 +1157,7 @@ fn each_command_that_names_gh_reads_the_clean_copy() {
         "find_pr",
         "merge",
         "open_pr",
+        "show_github_checks",
         "tidy_lessons",
         "wait_for_merge",
     ];

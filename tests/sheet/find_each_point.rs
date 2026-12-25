@@ -218,6 +218,7 @@ fn good_path() -> Vec<(String, bool)> {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ])
 }
 
@@ -282,6 +283,7 @@ fn a_commit_of_do_work_passes_the_second_check_and_goes_to_take_master() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     assert_eq!(run.state.status, Status::Waiting);
@@ -430,6 +432,7 @@ fn after_a_build_with_no_commit_a_bad_review_goes_to_repair() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path, "{}", run.state.note);
     let got = worker.got("repair");

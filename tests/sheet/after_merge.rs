@@ -89,7 +89,7 @@ const SHOWN: [&str; 7] = [
 ];
 
 /// The path of today between the two questions.
-const TODAY: [&str; 24] = [
+const TODAY: [&str; 25] = [
     "mark",
     "copy_tests",
     "build",
@@ -114,6 +114,7 @@ const TODAY: [&str; 24] = [
     "follow_up",
     "check_follow_ups",
     "find_pr",
+    "show_github_checks",
 ];
 
 fn root() -> PathBuf {

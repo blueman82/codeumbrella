@@ -401,6 +401,7 @@ fn after_the_push_the_run_goes_to_follow_up_and_then_to_find_pr() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     learner_calls(&sim, "follow_up", 1);
@@ -422,6 +423,7 @@ fn a_bad_check_of_the_tasks_goes_to_correct_follow_ups_and_back() {
         ("correct_follow_ups", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     let steps = after_yes(&run);
     let last = &steps[steps.len() - path.len()..];

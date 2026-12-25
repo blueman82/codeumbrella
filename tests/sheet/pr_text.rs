@@ -220,7 +220,7 @@ fn find_pr_views_the_pr_first_and_then_puts_the_paper_into_it() {
     assert_eq!(find.run[0], VIEW);
     assert!(find.run.len() >= 2, "{:?}", find.run);
     assert_eq!(find.on_bad.as_deref(), Some("open_pr"));
-    assert_eq!(find.next.as_deref(), Some("approval"));
+    assert_eq!(find.next.as_deref(), Some("show_github_checks"));
     assert!(find.reads.is_empty(), "{:?}", find.reads);
     let later = words_of(&graph, "find_pr", 1);
     for path in [TITLE, BODY] {
@@ -233,7 +233,7 @@ fn find_pr_views_the_pr_first_and_then_puts_the_paper_into_it() {
 fn open_pr_makes_the_pr_of_the_run_branch_with_the_paper() {
     let graph = default_sheet();
     let open = graph.step("open_pr").unwrap();
-    assert_eq!(open.next.as_deref(), Some("approval"));
+    assert_eq!(open.next.as_deref(), Some("show_github_checks"));
     assert!(open.reads.is_empty(), "{:?}", open.reads);
     let words = words_of(&graph, "open_pr", 0);
     for path in [TITLE, BODY, "codeumbrella/{run}"] {
@@ -381,6 +381,7 @@ fn a_run_does_write_pr_after_learn_and_before_check() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     writer_jobs(&sim, 1);
@@ -423,6 +424,7 @@ fn a_repair_goes_to_write_pr_and_then_to_check() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     writer_jobs(&sim, 2);

@@ -135,6 +135,9 @@ The path has six parts. Each part has its own diagram below.
 - `find_pr` and `open_pr` print that SHA before the PR link. So the PR question shows the commit that your yes is for.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
 - `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub. They also refuse a `body.md` with one of the two headings that `size_check` refuses.
+- Then the step `show_github_checks` waits for the GitHub checks of the PR. It has no AI. It writes the result and the link of each check into the PR text, in the part `## GitHub checks`.
+- The step has its own time limits, and a bad check does not stop the run. The PR question gives the count of good and bad checks and names each bad check.
+- The picture does not show the step `show_github_checks`.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
 - The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair.
 - The safety checker reads these tasks in the step `check_follow_ups`. A bad result goes to `correct_follow_ups`, which has 3 tries.
