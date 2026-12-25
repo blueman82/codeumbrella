@@ -6,6 +6,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
 - After a bad build or a bad repair, the tests question stays away only with these three facts. The planner changed only paper tests that the bad result names. The spec did not change, and the first attack was good and complete. The person sees that change at the PR question.
+- A yes at `approval` is for the commit in the file `pushed`. Only that commit can merge. (D112)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error. Thus a yes for the tests cannot become a yes for the merge.
 - The chat tells the person about a run that is not complete before it starts a new run.
@@ -31,6 +32,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The builder and the learner can read the store of `muninn`. (D105)
 - The step `no_locked_files` stops the run if the work changes `.github`, `.claude` or `.codeumbrella`. A worker cannot write to these folders, but git can put such a file into a commit.
 - That step reads a capital letter and a small letter as the same letter. (D3)
+- `push` writes the SHA of its commit into `pushed` in the run folder. No worker can write there. `merge` gives GitHub that SHA. With no file `pushed` or a different base branch, nothing merges. (D112)
 - The push does not send tags.
 - The first step `copy` clones the project into `work` in the run folder. Each worker starts in that copy.
 - A run does not change the project folder or its branch. After status Done, the person gets the code with `git pull`.
@@ -92,7 +94,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
 - Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`. The Codex sandbox has no internet, so a Codex worker cannot push.
 - The sandbox is the only wall for a worker's commands, for Claude and Codex.
-- Each role has one rules page.
 
 ## Init and update
 
@@ -146,14 +147,12 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. A check of the `Full check:` line gets no offer if GitHub runs it at the PR. (D31)
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. (D32)
 - The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder. There it builds the paper tests and runs the checks. Then it removes that folder.
-- A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
 - The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` is a problem. (D89)
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line. (D89)
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
 - A spec point out of the worker limits goes to the person. It goes into the parts `## For the person` of `spec.md` and `body.md`. (D88)
 - A builder with such a point gives `ok: false` and a line `Person only:`. The run then goes to the plan. (D88)
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
-- The sheet has these six steps in one line, with no path back, so a circle is not possible.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Each point of that part is one file, one behaviour or one sentence. A point with two demands becomes two points.
@@ -220,11 +219,13 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a different run is active. The move of the queue file to the run folder gives the task to one command only. A command that gets no task ends with an error and removes its run folder. (D41)
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. A worker can write that config. (D42)
+- `take_master` also merges the run branch from GitHub. So it gets all checks. (D112)
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
-- `same_master` gives a good result only if the pushed branch has the newest master. Only `same_master` goes to `merge`. (D44)
-- Each answer at `approval` gives `take_master` and `fix_merge` 3 new tries each. (D45, D102)
+- `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only `same_master` goes to `merge`. (D44, D112)
+- Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries. (D45, D102)
 - The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
+- Lessons and follow-up tasks come only after `wait_for_merge` reads `MERGED` for the commit in `pushed`. (D112)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. (D80)
@@ -232,7 +233,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Lessons and follow-ups
 
-- The step `learn` follows `take_master`. After a no of the person, the run comes to it again. The step `repair` does not go through it.
 - The learner has the settings of the simplifier and one write entry for the paper `lessons`. It also has one write entry for the paper `follow_ups`. (D48)
 - The Codex learner has no entry for the temp folder. (D49)
 - The learner reads the log of this run and of each run after the line `Runs read to:`. Thus a stopped run also gives its lessons.
@@ -267,8 +267,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - `open_pr` opens the PR with the title of `title.txt` and the text of `body.md` of the paper `pr`. It does not use `--fill`. (D60)
 - After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR. Thus a PR has no text of an earlier try.
-- The step `write_pr` comes after `set_version` and after each `repair`. Thus the PR text agrees with the change before each check.
-- A bad result of `write_pr` stops the run.
 - A `repair` with problems only in the paper `pr` changes no file and uses no try of `plan`. A problem of a checker in `title.txt` goes to `plan`.
 - After a bad check, the writer corrects only the named sentences of parts 1 to 5. It keeps their meaning, the purpose and each point of the no. It changes the title only for a violation of STE. (D61)
 - The writer has the walls of the reviewer and one write entry for the paper `pr`. It writes no file of the work copy and commits nothing.

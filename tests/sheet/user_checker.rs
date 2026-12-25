@@ -159,6 +159,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "open_pr",
         "approval",
         "merge",
+        "wait_for_merge",
         "save_lessons",
         "tidy_lessons",
         "clean_up",

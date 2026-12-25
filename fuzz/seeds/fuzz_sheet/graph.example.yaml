@@ -438,6 +438,7 @@ steps:
       - check_no
       - do_work
       - take_master
+      - same_master
       - fix_merge
       - repair
       - correct_lesson
@@ -810,42 +811,77 @@ steps:
   # change during a run. This step merges the newest master into the branch
   # of the run, before `learn` and `set_version`. Thus the writer and the
   # checkers see only the change of the run, and each run gets its own version.
-  # The clean copy fetches the default branch of GitHub. Only the clean copy
-  # fetches from GitHub. A worker can write the git config of the work copy,
-  # for example `url.*.insteadOf`. So the work copy fetches that commit from
-  # the clean copy, with a local fetch. The fetch writes the ref of the
-  # default branch in the work copy, for example `refs/remotes/origin/master`.
-  # Then the merge puts that ref into the branch, with a merge commit. No
-  # rebase and no forced push. A branch with the newest master stays as it is.
+  #
+  # The step also merges the branch of the run from GitHub, if it is there. A
+  # different person can push a commit to that branch. Thus that commit gets
+  # all checks, and the push stays a plain push. Its merge has `--no-ff`, so a
+  # new commit there always makes a merge commit.
+  #
+  # The clean copy fetches the two branches from GitHub. Only the clean copy
+  # fetches from GitHub. The refspec in its fetch adds the run branches, for a
+  # project that fetches only its default branch. `--prune` removes the ref of
+  # a branch that is not on GitHub.
+  #
+  # A worker can write the git config of the work copy, for example
+  # `url.*.insteadOf`. So the work copy fetches the two refs from the clean
+  # copy, with a local fetch. It gets them before the first merge. Thus the
+  # builder of `fix_merge` has the two refs. No rebase and no forced push. A
+  # branch that has the two commits stays as it is.
+  #
   # The step runs with no sandbox in a copy that a worker can write. So each
   # git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and
-  # `-c commit.gpgSign=false`. The merge has `--no-edit` and `--no-verify`.
+  # `-c commit.gpgSign=false`. Each merge has `--no-edit` and `--no-verify`.
+  #
   # The config of the work copy can have only the names of a clean clone, and
   # `user.name` and `user.email`. Each other name gives a bad result before
   # the fetch, and the message shows that name. Examples are a `filter.`
   # entry, a merge `driver`, a `url.` entry, a `protocol.` entry,
   # `core.sshCommand` and `remote.<name>.uploadpack`. Each of them can start a
   # command or change the local fetch from `../clean`.
-  # A merge that stops for two changes to the same lines runs `git merge
-  # --abort` first, then gives a bad result. A bad result goes to `fix_merge`.
+  #
+  # A merge can stop for two changes to the same lines. Then the step runs
+  # `git merge --abort` and gives a bad result. The error names the ref that the
+  # step could not merge. A bad result goes to `fix_merge`.
+  #
   # Each time through the step uses one try. After the third try the run
-  # stops. A yes at `approval` sets its count to 0. A short `sh -c` text does
-  # the check, the fetch and the merge.
+  # stops. A yes at `approval` sets its count to 0. A `sh -c` text does the
+  # check, the fetch and the merges.
   take_master:
     type: command
     run:
       - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, init, --quiet, ".codeumbrella/runs/{run}/clean"]
       - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, -C, ".codeumbrella/runs/{run}/clean", config, include.path, ../../../../../.git/config]
-      - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, -C, ".codeumbrella/runs/{run}/clean", fetch, --quiet, --recurse-submodules=no, origin]
+      - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, -c, "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*", -C, ".codeumbrella/runs/{run}/clean", fetch, --quiet, --prune, --recurse-submodules=no, origin]
       - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, -C, ".codeumbrella/runs/{run}/clean", remote, set-head, origin, --auto]
-      - [sh, -c, 'g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"; w=.codeumbrella/runs/{run}/work; c=.codeumbrella/runs/{run}/clean; n=$($g -C "$w" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 1; }; n=$(printf "%s\\n" "$n" | grep -Evx "core\\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\\.origin\\.(url|fetch)|branch\\..*\\.(remote|merge)|user\\.(name|email)"); if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 1; fi; b=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) && $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$b:$b" && { $g -C "$w" merge --no-edit --no-verify "$b" || { $g -C "$w" merge --abort; exit 1; }; }']
+      - - sh
+        - -c
+        - |
+          g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
+          w=.codeumbrella/runs/{run}/work
+          c=.codeumbrella/runs/{run}/clean
+          n=$($g -C "$w" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 1; }
+          n=$(printf "%s\\n" "$n" | grep -Evx "core\\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\\.origin\\.(url|fetch)|branch\\..*\\.(remote|merge)|user\\.(name|email)")
+          if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 1; fi
+          default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          branch=refs/remotes/origin/codeumbrella/{run}
+          $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null || branch=
+          $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 1
+          # merge <ref> [<option>]
+          merge() {
+            $g -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
+            $g -C "$w" merge --abort
+            echo "cannot merge $1 into the branch of the run" >&2
+            exit 1
+          }
+          merge "$default"
+          [ -z "$branch" ] || merge "$branch" --no-ff
     max_tries: 3
     on_bad: fix_merge
     next: learn
 
   # A builder repairs a merge that `take_master` could not do. The builder
-  # gets the error of `take_master`. It merges the default branch of the work
-  # copy and repairs each line with two changes.
+  # gets the error of `take_master`. It merges the ref that this error names,
+  # and repairs each line with two changes.
   #
   # It commits the merge when no line has two changes. Then it runs the test
   # command. Then the run goes to `take_master` again. A bad result goes to
@@ -867,9 +903,12 @@ steps:
   # of your project for a test file. After a repair, the learner step
   # `correct_lesson` can correct a lesson test.
   #
-  # For a faster run, remove four parts together: this step, `lessons` in
-  # the `reads` of `check_safety`, `lessons` in the `reads` of
-  # `check_review`, and `next: save_lessons` of `merge`.
+  # For a faster run, remove four parts together:
+  #   - this step
+  #   - `lessons` in the `reads` of `check_safety`
+  #   - `lessons` in the `reads` of `check_review`
+  #   - `next: save_lessons` of `wait_for_merge`
+  #
   # Then set `next` of `take_master` to `set_version`. Remove also the steps
   # `look_for_stops`, `check_lessons` and `correct_lessons`, and their names
   # in the `reset_tries` lines. You can then also remove the steps
@@ -1337,18 +1376,28 @@ steps:
   # Change the three steps below if your project does not use GitHub.
   # The push sends the commit that the step before looked at, from the
   # clean copy. The two full names make it go only to the branch of the run.
+  #
+  # After a good push, the second command writes the full SHA of that commit
+  # into `pushed` in the run folder. A SHA is the name that git gives to a
+  # commit. No worker can write that file. Your yes at `approval` is for
+  # this commit, and `merge` merges no different commit.
   push:
     type: command
     run:
       - [git, -C, ".codeumbrella/runs/{run}/clean", push, --quiet, --no-follow-tags, origin, "refs/heads/codeumbrella/{run}:refs/heads/codeumbrella/{run}"]
+      - - sh
+        - -c
+        - |
+          sha=$(git -C .codeumbrella/runs/{run}/clean rev-parse --verify refs/heads/codeumbrella/{run}) || exit 1
+          printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed
     next: follow_up
 
   # A learner writes a follow-up task for each note of a checker that the run
   # did not repair. It reads the last line of each checker in the log. It
   # writes each task as one text file in the paper `follow_ups`, 3 at the
   # maximum. First it removes each old file of the paper from an earlier cycle.
-  # You see the tasks at the PR question. After the merge, the step
-  # `queue_follow_ups` puts them into the queue.
+  # You see the tasks at the PR question. After GitHub reports `MERGED`, the
+  # step `queue_follow_ups` puts them into the queue.
   #
   # The step comes after the push. A learner can commit in the work copy.
   # Such a commit goes to GitHub only after a new check and a new push.
@@ -1389,12 +1438,29 @@ steps:
   # The command `check_pr` of `find_pr` and `open_pr` refuses the paper `pr`
   # if its folder or one of its two files is a link. Thus no file outside the paper goes to
   # GitHub. A refused paper gives a bad result, and the run stops at `open_pr`.
+  #
+  # The last command of `find_pr` and `open_pr` prints the commit of the file
+  # `pushed` before the PR link. Thus the two are at the end of the note at
+  # `approval`. With no such file, it prints a line `No SHA:`.
   find_pr:
     type: command
     run:
       - [env, "GIT_DIR=.codeumbrella/runs/{run}/clean/.git", gh, pr, view, "codeumbrella/{run}", --json, url, --jq, .url]
       - &check_pr [sh, -c, 'd=.codeumbrella/runs/{run}/papers/pr; [ -d "$d" ] && [ ! -L "$d" ] || { echo "the paper pr is not a folder: $d" >&2; exit 1; }; for f in .codeumbrella/runs/{run}/papers/pr/title.txt .codeumbrella/runs/{run}/papers/pr/body.md; do [ -f "$f" ] && [ ! -L "$f" ] && [ -n "$(find "$f" -prune -links 1)" ] || { echo "refused, not a plain file with one link: $f" >&2; exit 1; }; done']
-      - [env, "GIT_DIR=.codeumbrella/runs/{run}/clean/.git", sh, -c, 'gh pr edit "codeumbrella/{run}" --title "$(cat .codeumbrella/runs/{run}/papers/pr/title.txt)" --body-file .codeumbrella/runs/{run}/papers/pr/body.md']
+      - - env
+        - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
+        - sh
+        - -c
+        - &sha_and_pr |
+          f=.codeumbrella/runs/{run}/pushed
+          if [ -s "$f" ]; then
+            echo "Commit: $(cat "$f")"
+          else
+            echo "No SHA: the run has no file pushed, so the step merge stops."
+          fi && gh pr "$@" --title "$(cat .codeumbrella/runs/{run}/papers/pr/title.txt)" --body-file .codeumbrella/runs/{run}/papers/pr/body.md
+        - sh
+        - edit
+        - "codeumbrella/{run}"
     on_bad: open_pr
     next: approval
 
@@ -1404,11 +1470,23 @@ steps:
     type: command
     run:
       - *check_pr
-      - [env, "GIT_DIR=.codeumbrella/runs/{run}/clean/.git", sh, -c, 'gh pr create --head "codeumbrella/{run}" --title "$(cat .codeumbrella/runs/{run}/papers/pr/title.txt)" --body-file .codeumbrella/runs/{run}/papers/pr/body.md']
+      - - env
+        - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
+        - sh
+        - -c
+        - *sha_and_pr
+        - sh
+        - create
+        - --head
+        - "codeumbrella/{run}"
     max_tries: 2
     next: approval
 
-  # You look at the PR on GitHub and answer yes or no.
+  # You look at the PR on GitHub and answer yes or no. The note shows the
+  # commit that the checkers saw, and then the PR link. Your yes is for that
+  # commit only. If the branch gets a different commit, you get the question
+  # again.
+  #
   # A no with your text sends the work to the planner. The planner corrects
   # the spec and the tests. You then see the tests again.
   # Each answer, yes or no, gives the steps of its `reset_tries` line
@@ -1425,6 +1503,7 @@ steps:
       - check_no
       - do_work
       - take_master
+      - same_master
       - fix_merge
       - repair
       - correct_lesson
@@ -1435,39 +1514,150 @@ steps:
     on_bad: plan
     next: same_master
 
-  # No AI. Master can change while you look at the PR. This step fetches the
-  # default branch of GitHub into the clean copy, as `no_locked_files` does.
-  # The result is good only if the branch of the run in the clean copy has
-  # that commit. A bad result goes to `take_master`. The run then does
-  # `learn`, `look_for_stops`, `set_version`, `write_pr`, `size_check`,
-  # `ste_check`, `check`, `no_locked_files`, `push`, `follow_up`,
-  # `check_follow_ups` and `find_pr` again. After a stop in the run, the lesson check comes after
-  # `look_for_stops`. Then you get
-  # the PR question again. The push stays a plain push, because the merge only
-  # adds commits to the branch. This step runs no `gh` command and no push.
+  # No AI. Master and the branch of the run can change on GitHub while you
+  # look at the PR. This step fetches the two branches into the clean copy, as
+  # `take_master` does. The result is good only if two things are correct:
+  #   - The branch of the run in the clean copy has the newest master.
+  #   - The branch of the run on GitHub is at the commit in the file `pushed`.
+  #
+  # A branch that is not on GitHub gives a bad result. With no file `pushed`,
+  # the step looks only at master, and then `merge` stops the run.
+  #
+  # A bad result goes to `take_master`. The run then does `learn`,
+  # `look_for_stops`, `set_version`, `write_pr`, `size_check`, `ste_check`,
+  # `check`, `no_locked_files`, `push`, `follow_up`, `check_follow_ups` and
+  # `find_pr` again. After a stop in the run, the lesson check comes after
+  # `look_for_stops`. Then you get the PR question again.
+  #
+  # The push stays a plain push, because the merges only add commits to the
+  # branch. This step runs no `gh` command and no push. The step `merge` also
+  # comes here if the PR changed. After the third try the run stops. Each
+  # answer at `approval` gives 3 new tries.
   same_master:
     type: command
     run:
       - [git, init, --quiet, ".codeumbrella/runs/{run}/clean"]
       - [git, -C, ".codeumbrella/runs/{run}/clean", config, include.path, ../../../../../.git/config]
-      - [git, -C, ".codeumbrella/runs/{run}/clean", fetch, --quiet, --recurse-submodules=no, origin]
+      - [git, -c, "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*", -C, ".codeumbrella/runs/{run}/clean", fetch, --quiet, --prune, --recurse-submodules=no, origin]
       - [git, -C, ".codeumbrella/runs/{run}/clean", remote, set-head, origin, --auto]
       - [git, -C, ".codeumbrella/runs/{run}/clean", merge-base, --is-ancestor, refs/remotes/origin/HEAD, "refs/heads/codeumbrella/{run}"]
+      - - sh
+        - -c
+        - |
+          f=.codeumbrella/runs/{run}/pushed
+          [ -f "$f" ] || exit 0
+          sha=$(cat "$f") || exit 1
+          head=$(git -C .codeumbrella/runs/{run}/clean rev-parse --verify --quiet refs/remotes/origin/codeumbrella/{run}) || {
+            echo "the branch codeumbrella/{run} is not on GitHub" >&2
+            exit 1
+          }
+          [ "$head" = "$sha" ] || {
+            echo "the branch codeumbrella/{run} on GitHub is at $head, not at the pushed commit $sha" >&2
+            exit 1
+          }
+    max_tries: 3
     on_bad: take_master
     next: merge
 
+  # No AI. This step merges only the commit in the file `pushed`, because your
+  # yes is for that commit. It gives the SHA to GitHub with
+  # `--match-head-commit`, so GitHub refuses a different commit.
+  #
+  # With no file `pushed`, the run stops and nothing merges. A run from an
+  # older sheet has no such file. The run also stops before the merge if the
+  # PR does not go into the default branch.
+  #
+  # The step reads the PR before the merge, and again after an error of the
+  # merge. If the PR is at a different commit, the exit code is 3 and the run
+  # goes to `same_master`. Each other error has the exit code 1 and stops the
+  # run. Then the stop note starts with `Step merge: Error:`.
+  #
   # GitHub refuses the merge if a necessary check of the PR is not good.
   # Other merge types are --merge and --rebase.
   merge:
     type: command
     run:
-      - [env, "GIT_DIR=.codeumbrella/runs/{run}/clean/.git", gh, pr, merge, "codeumbrella/{run}", --squash]
+      - - env
+        - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
+        - sh
+        - -c
+        - |
+          export LC_ALL=C
+          f=.codeumbrella/runs/{run}/pushed
+          no() { echo "$1" >&2; exit 1; }
+          [ -f "$f" ] || no "no file $f with the approved commit. Nothing merged. Look at the PR."
+          sha=$(cat "$f") || exit 1
+          # A full SHA has 40 characters, or 64 in a repository with SHA-256.
+          case $sha in *[!0-9a-f]*) size=0 ;; *) size=${#sha} ;; esac
+          [ "$size" = 40 ] || [ "$size" = 64 ] || no "refused, not one full SHA in the file $f. Look at the PR."
+          default=$(git symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          default=${default#refs/remotes/origin/}
+          check_pr() {
+            pr=$(gh pr view codeumbrella/{run} --json baseRefName,headRefOid --jq '.baseRefName + " " + .headRefOid') || exit 1
+            base=${pr% *}
+            head=${pr##* }
+            [ "$base" = "$default" ] || no "the PR goes into the branch $base, not into the default branch $default. Look at the PR."
+            [ "$head" = "$sha" ] || {
+              echo "the PR is at the commit $head, not at the pushed commit $sha" >&2
+              exit 3
+            }
+          }
+          check_pr
+          if gh pr merge codeumbrella/{run} --squash --match-head-commit "$sha"; then exit 0; fi
+          check_pr
+          exit 1
+    on_bad: same_master
+    on_bad_exit: 3
+    next: wait_for_merge
+
+  # No AI. With a merge queue, `gh pr merge` gives a good result before the
+  # merge. So this step reads the PR until GitHub reports the merge. It reads
+  # each 30 seconds and changes nothing on GitHub.
+  #   - `MERGED` with the commit in `pushed`: good.
+  #   - `MERGED` with a different commit, or `CLOSED`: the run stops.
+  #   - `OPEN`: the step waits. A different commit stops the run.
+  #   - An error of `gh` or unknown output: the step waits and reads again.
+  #
+  # A command step has no time limit in the supervisor. So this step has its
+  # own limit of 60 minutes. At the limit, the run stops. Then `resume` waits
+  # 60 minutes more, and it starts no second merge.
+  wait_for_merge:
+    type: command
+    run:
+      - - env
+        - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
+        - sh
+        - -c
+        - |
+          r=.codeumbrella/runs/{run}
+          minutes=60
+          no() { echo "$1" >&2; exit 1; }
+          [ -s "$r/pushed" ] || no "no commit in the file $r/pushed. Look at the PR."
+          sha=$(cat "$r/pushed") || exit 1
+          start=$(date +%s) || exit 1
+          while :; do
+            if pr=$(gh pr view codeumbrella/{run} --json state,headRefOid --jq '.state + " " + .headRefOid' 2> "$r/gh-error"); then
+              case $pr in
+                "MERGED $sha") exit 0 ;;
+                "MERGED "?*) no "GitHub merged the commit ${pr#* }, not the pushed commit $sha. Look at the PR." ;;
+                "CLOSED "*) no "the PR is CLOSED with no merge. Look at the PR." ;;
+                "OPEN $sha") last="the PR is OPEN" ;;
+                "OPEN "?*) no "the open PR is at the commit ${pr#* }, not at the pushed commit $sha. GitHub can merge it. Look at the PR." ;;
+                *) last="unknown output of gh: $pr" ;;
+              esac
+            else
+              last="error of gh: $(cat "$r/gh-error")"
+            fi
+            now=$(date +%s) || exit 1
+            [ $((now - start)) -lt $((minutes * 60)) ] || no "no merge in $minutes minutes. Look at the PR. The last read: $last"
+            sleep 30 || exit 1
+          done
     next: save_lessons
 
-  # No AI. After the merge, this step adds the changes of the paper
-  # `lessons` to `.codeumbrella/lessons.md` in your project. Git does not see
-  # that file. The learner of the next run reads it. A bad merge stops the run
-  # before this step.
+  # No AI. After GitHub reports `MERGED`, this step adds the changes of the
+  # paper `lessons` to `.codeumbrella/lessons.md` in your project. Git does not
+  # see that file. The learner of the next run reads it. With no merge, the run
+  # stops before this step.
   #
   # Two runs can work at the same time. So `git merge-file --union` merges the
   # file of today, `lessons.before.md` of the run and the paper. It keeps the
@@ -1547,11 +1737,11 @@ steps:
           [ $? -le 1 ] && cp "$t" "$f"
     next: queue_follow_ups
 
-  # No AI. This step copies each file of the paper `follow_ups` into
-  # `.codeumbrella/queue/`. It makes that folder if it is not there. Each new
-  # name has the run id and ends in `.txt`. It sorts after each task that
-  # waits, so `run --next` starts the new tasks last. The step sorts by bytes,
-  # with `LC_ALL=C`, as `run --next` does.
+  # No AI. After GitHub reports `MERGED`, this step copies each file of the
+  # paper `follow_ups` into `.codeumbrella/queue/`. It makes that folder if it
+  # is not there. Each new name has the run id and ends in `.txt`. It sorts
+  # after each task that waits, so `run --next` starts the new tasks last. The
+  # step sorts by bytes, with `LC_ALL=C`, as `run --next` does.
   #
   # A new name is the last name of the queue without `.txt`, then `~`, the run
   # id, `-` and the paper file name. The part before the paper file name has
@@ -1626,9 +1816,10 @@ steps:
           done
     next: clean_up
 
-  # No AI. After the merge, this step removes the two copies of the run:
-  # `work` and `clean`. The code is in `master` at that time. It comes after
-  # `queue_follow_ups`.
+  # No AI. After GitHub reports `MERGED`, this step removes the two copies of
+  # the run: `work` and `clean`. The code is in `master` at that time. The
+  # step comes after `queue_follow_ups`.
+  #
   # The record of the run stays: the notebook, the log, the papers and the
   # bundle. To keep the copies, remove this step. Also remove
   # `next: clean_up` of `queue_follow_ups`.

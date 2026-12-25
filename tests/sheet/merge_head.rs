@@ -1,0 +1,965 @@
+//! Tests of the merge of one checked commit. A yes at `approval` is for the
+//! commit in the file `pushed`. The steps of the default sheet run with
+//! actual git folders and a simulated `gh`. No worker and no network.
+
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
+use anyhow::Result;
+use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
+use codeumbrella::graph::Graph;
+use serde_json::Value;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+use std::{env, fs};
+
+/// The run folder, from the project folder.
+const RUN: &str = ".codeumbrella/runs/run-1";
+
+/// The branch of the run.
+const BRANCH: &str = "codeumbrella/run-1";
+
+/// The full name of that branch on the server.
+const HEADS: &str = "refs/heads/codeumbrella/run-1";
+
+/// The name of that branch in a copy that fetched it.
+const TRACK: &str = "refs/remotes/origin/codeumbrella/run-1";
+
+/// The PR link of the simulated `gh`.
+const LINK: &str = "https://github.com/o/r/pull/7";
+
+/// The text of the paper `lessons`.
+const LESSONS: &str = "Runs read to: run-1\n\n- A lesson. (25 December 2026)\n";
+
+/// The fan parts. They run at the same time, so their sequence is not set.
+const PARTS: [&str; 5] = [
+    "check_tests",
+    "check_safety",
+    "check_review",
+    "check_security",
+    "check_use",
+];
+
+/// The steps of the default sheet that run their own commands here.
+const REAL: [&str; 10] = [
+    "take_master",
+    "no_locked_files",
+    "push",
+    "find_pr",
+    "open_pr",
+    "same_master",
+    "merge",
+    "wait_for_merge",
+    "save_lessons",
+    "queue_follow_ups",
+];
+
+/// The steps from a bad `same_master` to the next PR question.
+const AGAIN: [&str; 13] = [
+    "take_master",
+    "learn",
+    "look_for_stops",
+    "set_version",
+    "write_pr",
+    "size_check",
+    "ste_check",
+    "check",
+    "no_locked_files",
+    "push",
+    "follow_up",
+    "check_follow_ups",
+    "find_pr",
+];
+
+/// Runs the words after `$2` in the folder `$1`. The simulated tools of the
+/// folder `$2` come first on the `PATH`.
+const WRAP: &str = r#"cd "$1" && PATH="$2:$PATH" && export PATH &&
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null &&
+shift 2 && exec "$@""#;
+
+/// Moves the branch of the run on the server, if the file `swap` is there.
+const SWAP: &str = r#"[ ! -f "$2/swap" ] || {
+git --git-dir="$1" update-ref refs/heads/codeumbrella/run-1 "$(cat "$2/swap")" &&
+rm "$2/swap"; }"#;
+
+/// The simulated `gh`. It keeps one PR in the files of the folder `DATA`:
+///
+/// - `calls` has each call, `merges` has the commit of each good merge.
+/// - `base` is the branch that the PR goes into.
+/// - `refuse` is the error text of a merge.
+/// - `refuse-edit` and `refuse-create` are the same for these two calls.
+/// - `swap-merge` and `swap-open` move the branch in a merge or in a read.
+/// - `left` is the count of reads that give `OPEN` after the merge.
+/// - `at` is the time of the end of the PR, on the simulated clock.
+/// - `end` and `end-head` are the last status and the last head.
+/// - `errors` is the count of reads that give an error after the merge.
+/// - `empty` is the count of good reads with no output after the merge.
+/// - `odd` is the count of reads that give a status with no meaning.
+/// - `broken` is the error text of each read, before the merge too.
+/// - `break-later` becomes `broken` when a merge gives an error.
+/// - `head` is a head that is not the branch of the server.
+///
+/// It makes `too-soon` if a lesson or a task is there before the end.
+const GH: &str = r#"#!/bin/sh
+d="DATA"
+s="SERVER"
+p="PROJECT/.codeumbrella"
+b=refs/heads/codeumbrella/run-1
+link=https://github.com/o/r/pull/7
+printf '%s\n' "$*" >> "$d/calls"
+get() { if [ -f "$d/$1" ]; then cat "$d/$1"; else echo "$2"; fi; }
+tip() { git --git-dir="$s" rev-parse --verify --quiet "$b"; }
+move() {
+  [ -f "$d/$1" ] || return 0
+  git --git-dir="$s" update-ref "$b" "$(cat "$d/$1")"
+  rm "$d/$1"
+}
+used() {
+  n=$(get "$1" 0)
+  [ "$n" -gt 0 ] || return 1
+  echo $((n - 1)) > "$d/$1"
+}
+deny() {
+  [ -f "$d/refuse-$1" ] || return 0
+  cat "$d/refuse-$1" >&2
+  exit 1
+}
+verb="$1 $2"
+expr=.
+fields=
+match=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --jq | -q) expr=$2; shift ;;
+    --jq=*) expr=${1#--jq=} ;;
+    --json) fields=$2; shift ;;
+    --json=*) fields=${1#--json=} ;;
+    --match-head-commit) match=$2; shift ;;
+    --match-head-commit=*) match=${1#--match-head-commit=} ;;
+  esac
+  shift
+done
+case $verb in
+  "pr create") deny create; touch "$d/pr"; echo "$link" ;;
+  "pr edit") deny edit; echo "$link" ;;
+  "pr merge")
+    move swap-merge
+    if [ -f "$d/refuse" ]; then
+      [ ! -f "$d/break-later" ] || mv "$d/break-later" "$d/broken"
+      cat "$d/refuse" >&2
+      exit 1
+    fi
+    if [ "$match" != "$(tip)" ]; then
+      echo "GraphQL: Head branch was modified (mergePullRequest)" >&2
+      exit 1
+    fi
+    echo "$match" >> "$d/merges"
+    echo "$match" > "$d/asked"
+    ;;
+  "pr view")
+    if [ ! -f "$d/pr" ]; then echo "no pull requests found" >&2; exit 1; fi
+    if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
+    state=$(get state OPEN)
+    if [ -f "$d/asked" ] && [ "$state" = OPEN ]; then
+      echo view >> "$d/views"
+      if [ -e "$p/lessons.md" ] || [ -e "$p/queue" ]; then touch "$d/too-soon"; fi
+      if used errors; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+      if used empty; then exit 0; fi
+      move swap-open
+      if [ "$(wc -l < "$d/views")" -gt 2000 ]; then
+        state=CLOSED
+      elif used odd; then
+        state=UNKNOWN
+      elif ! used left && [ "$(get clock 0)" -ge "$(get at 0)" ]; then
+        state=$(get end MERGED)
+      fi
+      case $state in
+        MERGED | CLOSED) echo "$state" > "$d/state" ;;
+      esac
+    fi
+    h=$(get head "$(tip)")
+    if [ "$state" = MERGED ]; then h=$(get end-head "$(cat "$d/asked")"); fi
+    jq -n --arg s "$state" --arg h "$h" --arg b "$(get base master)" \
+      --arg u "$link" --arg f "$fields" '
+      {state: $s, headRefOid: $h, headRefName: "codeumbrella/run-1",
+       baseRefName: $b, url: $u, number: 7}
+      | with_entries(select(.key as $k | $f | split(",") | index($k)))
+    ' | jq -r "$expr"
+    ;;
+  *) echo "the simulated gh does not know: $verb" >&2; exit 1 ;;
+esac
+"#;
+
+/// The simulated `sleep`. It only moves the simulated clock.
+const SLEEP: &str = r#"#!/bin/sh
+c=$(cat "DATA/clock" 2>/dev/null || echo 0)
+echo $((c + ${1%s})) > "DATA/clock"
+"#;
+
+/// The simulated `date`. The seconds come from the simulated clock.
+const DATE: &str = r#"#!/bin/sh
+[ "$*" = "+%s" ] || exec /bin/date "$@"
+c=$(cat "DATA/clock" 2>/dev/null || echo 0)
+echo $((1800000000 + c))
+"#;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn roles() -> PathBuf {
+    root().join("roles")
+}
+
+fn default_sheet() -> Graph {
+    let path = root().join("graph.example.yaml");
+    Graph::load(&path, &roles()).unwrap()
+}
+
+/// Runs `git` in a folder with no settings of the computer. Gives its text.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let mut command = Command::new("git");
+    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
+    command.arg("-C").arg(dir);
+    command.args(["-c", "user.name=t", "-c", "user.email=t@t"]);
+    let out = command.args(args).output().unwrap();
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "git {args:?}: {error}");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// Makes a commit with this file in a git folder. Gives the commit.
+fn commit(dir: &Path, name: &str, body: &str) -> String {
+    fs::write(dir.join(name), body).unwrap();
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "--quiet", "-m", name]);
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+/// The two parents of a merge commit in a folder.
+fn parents(dir: &Path, sha: &str) -> Vec<String> {
+    let line = git(dir, &["rev-list", "--parents", "-n", "1", sha]);
+    line.split(' ').skip(1).map(str::to_owned).collect()
+}
+
+/// A simulated worker. It writes its papers and gives a good result. The
+/// step `build` makes one commit in the work copy.
+#[derive(Default)]
+struct Sim {
+    calls: Mutex<Vec<String>>,
+}
+
+impl Worker for Sim {
+    fn run(&self, job: &Job) -> Result<Outcome> {
+        self.calls.lock().unwrap().push(job.step.to_owned());
+        for paper in job.writes {
+            let path = job.dir.join("papers").join(paper);
+            match paper.as_str() {
+                "pr" => {
+                    fs::write(path.join("title.txt"), "A title\n")?;
+                    fs::write(path.join("body.md"), "A text\n")?;
+                }
+                "lessons" => fs::write(path.join("lessons.md"), LESSONS)?,
+                "follow_ups" => fs::write(path.join("1-task.txt"), "A task\n")?,
+                _ => fs::write(path.join("file.md"), job.step)?,
+            }
+        }
+        if job.step == "build" {
+            commit(&job.dir.join("work"), "built.txt", "built\n");
+        }
+        Ok(Outcome {
+            ok: true,
+            summary: format!("{} ran", job.step),
+        })
+    }
+}
+
+/// A server copy, a project with that `origin`, a run and the simulated
+/// tools. The sheet is the default sheet with the commands of `REAL`.
+pub struct Flow {
+    base: common::TempDir,
+    server: PathBuf,
+    project: PathBuf,
+    data: PathBuf,
+    graph: Graph,
+    sim: Sim,
+    /// The run of the test.
+    pub run: Run,
+}
+
+impl Flow {
+    /// Makes the folders and the run. No step of the run ran.
+    fn new() -> Self {
+        let base = common::temp_folder("merge");
+        let names = ["server.git", "project", "bin", "data"];
+        let [server, project, bin, data] = names.map(|n| base.join(n));
+        for dir in [&server, &project, &bin, &data] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        for (name, text) in [("gh", GH), ("sleep", SLEEP), ("date", DATE)] {
+            let text = text.replace("DATA", &data.display().to_string());
+            let text = text.replace("SERVER", &server.display().to_string());
+            let text = text.replace("PROJECT", &project.display().to_string());
+            let path = bin.join(name);
+            fs::write(&path, text).unwrap();
+            let mode = fs::Permissions::from_mode(0o755);
+            fs::set_permissions(&path, mode).unwrap();
+        }
+        let branch = "--initial-branch=master";
+        git(&server, &["init", "--quiet", "--bare", branch]);
+        git(&project, &["init", "--quiet", branch]);
+        commit(&project, "file", "one\n");
+        let url = server.display().to_string();
+        git(&project, &["remote", "add", "origin", &url]);
+        git(&project, &["push", "--quiet", "origin", "master"]);
+        let graph = default_sheet();
+        let run = Run::start(project.join(RUN), "a task", &graph).unwrap();
+        // The step `copy` clones the project folder into `work`.
+        let work = run.dir.join("work");
+        let to = work.display().to_string();
+        git(&project, &["clone", "--quiet", "--no-hardlinks", ".", &to]);
+        git(&work, &["config", "user.name", "t"]);
+        git(&work, &["config", "user.email", "t@t"]);
+        git(&work, &["checkout", "--quiet", "-b", BRANCH]);
+        let mut flow = Self {
+            base,
+            server,
+            project,
+            data,
+            graph,
+            sim: Sim::default(),
+            run,
+        };
+        flow.graph = flow.sheet();
+        flow
+    }
+
+    /// The words of a command that runs in the project with the simulated
+    /// tools.
+    fn wrapped(&self, words: &[String]) -> Vec<String> {
+        let project = self.project.display().to_string();
+        let bin = self.base.join("bin").display().to_string();
+        let mut all: Vec<String> = Vec::new();
+        for word in ["sh", "-c", WRAP, "sh", &project, &bin] {
+            all.push(word.to_owned());
+        }
+        all.extend_from_slice(words);
+        all
+    }
+
+    /// The default sheet. The steps of `REAL` run their commands in the
+    /// project. Each other command step does nothing. The step `merge` first
+    /// moves the branch of the server, if a test wants that.
+    fn sheet(&self) -> Graph {
+        let mut graph = default_sheet();
+        for (name, step) in &mut graph.steps {
+            if REAL.contains(&name.as_str()) {
+                for words in &mut step.run {
+                    *words = self.wrapped(words);
+                }
+            } else if !step.run.is_empty() {
+                step.run = vec![vec!["true".to_owned()]];
+            }
+        }
+        let server = self.server.display().to_string();
+        let data = self.data.display().to_string();
+        let swap = ["sh", "-c", SWAP, "sh", &server, &data];
+        let swap = swap.map(str::to_owned).to_vec();
+        let merge = graph.steps.get_mut("merge").unwrap();
+        merge.run.insert(0, swap);
+        graph
+    }
+
+    /// Does steps until the run ends, stops or waits.
+    pub fn go(&mut self) {
+        self.run.go(&self.graph, &roles(), &self.sim).unwrap();
+    }
+
+    /// Says yes to the question of the run and goes on.
+    pub fn yes(&mut self) {
+        self.run.answer(true, "").unwrap();
+        self.go();
+    }
+
+    /// Goes to the PR question. The branch is on the server at that time.
+    fn go_to_approval(&mut self) {
+        self.go();
+        let at = self.run.state.at.as_deref();
+        assert_eq!(at, Some("look_at_tests"), "{}", self.run.state.note);
+        self.yes();
+        self.waits_at_approval();
+    }
+
+    /// A run that waits at the PR question.
+    pub fn at_approval() -> Self {
+        let mut flow = Self::new();
+        flow.go_to_approval();
+        flow
+    }
+
+    fn waits_at_approval(&self) {
+        let state = &self.run.state;
+        assert_eq!(state.status, Status::Waiting, "{}", state.note);
+        assert_eq!(state.at.as_deref(), Some("approval"), "{}", state.note);
+    }
+
+    /// Checks that the run stopped at the step `name`.
+    pub fn stopped_at(&self, name: &str) {
+        let state = &self.run.state;
+        assert_eq!(state.status, Status::Stopped, "{}", state.note);
+        assert_eq!(state.at.as_deref(), Some(name), "{}", state.note);
+    }
+
+    /// Does one step and no step after it. Gives `true` for a good result.
+    fn alone(&mut self, name: &str) -> bool {
+        let mut graph = self.graph.clone();
+        let step = graph.steps.get_mut(name).unwrap();
+        step.next = None;
+        step.on_bad = None;
+        self.run.state.at = Some(name.to_owned());
+        self.run.state.tries.clear();
+        self.run.go(&graph, &roles(), &self.sim).unwrap();
+        self.run.state.status == Status::Done
+    }
+
+    /// Writes a file of the simulated `gh`.
+    pub fn put(&self, name: &str, text: &str) {
+        fs::write(self.data.join(name), format!("{text}\n")).unwrap();
+    }
+
+    /// Removes a file of the simulated `gh`.
+    pub fn remove(&self, name: &str) {
+        fs::remove_file(self.data.join(name)).unwrap();
+    }
+
+    /// The text of a file of the simulated `gh`. Empty with no such file.
+    pub fn data(&self, name: &str) -> String {
+        fs::read_to_string(self.data.join(name)).unwrap_or_default()
+    }
+
+    /// The commit in the file `pushed` of the run folder.
+    pub fn pushed(&self) -> String {
+        let read = fs::read_to_string(self.run.dir.join("pushed"));
+        let text = read.unwrap_or_else(|e| panic!("cannot read pushed: {e}"));
+        text.trim_end().to_owned()
+    }
+
+    /// The commit of the run branch on the server.
+    fn tip(&self) -> String {
+        git(&self.server, &["rev-parse", HEADS])
+    }
+
+    /// The commits that the simulated `gh` merged.
+    pub fn merges(&self) -> Vec<String> {
+        self.data("merges").lines().map(str::to_owned).collect()
+    }
+
+    /// How many times a step started `gh pr merge`.
+    pub fn merge_calls(&self) -> usize {
+        let calls = self.data("calls");
+        calls.lines().filter(|l| l.starts_with("pr merge")).count()
+    }
+
+    /// The error text of the stop note, with no text of the command.
+    pub fn error(&self) -> String {
+        let note = &self.run.state.note;
+        let end = note.find("\nThe command `").unwrap_or(note.len());
+        note[..end].to_owned()
+    }
+
+    /// The steps after the last answer at `approval`, with their results.
+    pub fn after_yes(&self) -> Vec<(String, bool)> {
+        let log = fs::read_to_string(self.run.dir.join("log.jsonl")).unwrap();
+        let mut found = Vec::new();
+        for line in log.lines() {
+            let value: Value = serde_json::from_str(line).unwrap();
+            let step = value["step"].as_str().unwrap().to_owned();
+            if step == "approval" {
+                found.clear();
+            } else if !PARTS.contains(&step.as_str()) {
+                found.push((step, value["ok"].as_bool().unwrap()));
+            }
+        }
+        found
+    }
+
+    /// The log line that comes right after the last line of a step.
+    fn after_step(&self, name: &str) -> Option<(String, bool)> {
+        let all = self.after_yes();
+        let at = all.iter().rposition(|(s, _)| s == name)?;
+        all.get(at + 1).cloned()
+    }
+
+    /// Makes a commit of a different person on top of the run branch. The
+    /// server gets it, but its branch does not move. Gives the commit.
+    pub fn stranger(&self, name: &str, text: &str) -> String {
+        let other = self.base.join("other");
+        let from = self.server.display().to_string();
+        let to = other.display().to_string();
+        let words = ["clone", "--quiet", "--branch", BRANCH, &from, &to];
+        git(&self.project, &words);
+        let made = commit(&other, name, text);
+        let words = ["push", "--quiet", "origin", "HEAD:refs/keep/next"];
+        git(&other, &words);
+        made
+    }
+
+    /// Moves the run branch of the server to a commit.
+    fn move_branch(&self, sha: &str) {
+        git(&self.server, &["update-ref", HEADS, sha]);
+    }
+
+    /// Checks that the project got no lesson and no follow-up task.
+    pub fn wrote_nothing(&self) {
+        for name in ["lessons.md", "queue"] {
+            let path = self.project.join(".codeumbrella").join(name);
+            assert!(!path.exists(), "{} is there", path.display());
+        }
+    }
+
+    /// Checks that the run ended with the lesson and one follow-up task,
+    /// and that the two came after the merge.
+    pub fn done_with_lessons(&self) {
+        let state = &self.run.state;
+        assert_eq!(state.status, Status::Done, "{}", state.note);
+        let home = self.project.join(".codeumbrella");
+        let lessons = fs::read_to_string(home.join("lessons.md")).unwrap();
+        assert_eq!(lessons, LESSONS);
+        assert_eq!(fs::read_dir(home.join("queue")).unwrap().count(), 1);
+        let soon = self.data.join("too-soon").exists();
+        assert!(!soon, "a lesson or a task was there before the merge");
+    }
+
+    /// How many times the worker did the step.
+    fn count(&self, step: &str) -> usize {
+        let calls = self.sim.calls.lock().unwrap();
+        calls.iter().filter(|c| *c == step).count()
+    }
+
+    /// Checks a run that came back to the PR question with a new commit.
+    /// `first` is the commit of the yes, and `other` is the new commit.
+    fn came_back(&self, first: &str, other: &str) {
+        self.waits_at_approval();
+        assert_eq!(self.merges(), Vec::<String>::new());
+        self.wrote_nothing();
+        for part in PARTS {
+            assert_eq!(self.count(part), 2, "{part}");
+        }
+        let new = self.pushed();
+        assert_eq!(self.tip(), new);
+        // A merge commit with the two commits. So the push is a plain push.
+        assert_eq!(parents(&self.server, &new), [first, other]);
+        self.note_shows(&new);
+    }
+
+    /// Checks the last two lines of the note: the commit, then the link.
+    fn note_shows(&self, sha: &str) {
+        let note = &self.run.state.note;
+        let mut lines = note.trim_end().lines().rev();
+        assert_eq!(lines.next(), Some(LINK), "{note}");
+        let line = lines.next().unwrap_or_default();
+        assert!(line.contains(sha), "no {sha} before the link: {note}");
+    }
+}
+
+/// The log lines of a list of steps with a good result.
+fn good(names: &[&str]) -> Vec<(String, bool)> {
+    names.iter().map(|n| ((*n).to_owned(), true)).collect()
+}
+
+fn pair(name: &str, ok: bool) -> (String, bool) {
+    (name.to_owned(), ok)
+}
+
+#[test]
+fn a_usual_run_merges_the_pushed_commit_and_then_writes_the_lessons() {
+    let mut flow = Flow::at_approval();
+    let sha = flow.pushed();
+    let hex = sha.chars().all(|c| c.is_ascii_hexdigit());
+    assert!(hex && sha.len() >= 40, "not a full SHA: {sha}");
+    assert_eq!(flow.tip(), sha);
+    flow.wrote_nothing();
+    flow.yes();
+    flow.done_with_lessons();
+    assert_eq!(flow.merges(), [sha]);
+    let want = [
+        "same_master",
+        "merge",
+        "wait_for_merge",
+        "save_lessons",
+        "tidy_lessons",
+        "queue_follow_ups",
+        "clean_up",
+    ];
+    assert_eq!(flow.after_yes(), good(&want));
+    // After the merge, the run only reads the PR.
+    let calls = flow.data("calls");
+    let (_, later) = calls.split_once("pr merge").expect("no merge");
+    let after: Vec<&str> = later.lines().skip(1).collect();
+    assert_eq!(after.len(), 1, "{calls}");
+    assert!(after[0].starts_with("pr view"), "{calls}");
+}
+
+#[test]
+fn the_note_at_the_pr_question_shows_the_commit_before_the_link() {
+    let mut flow = Flow::at_approval();
+    // The first time, `open_pr` prints it.
+    let opened = flow.after_step("find_pr");
+    assert_eq!(opened, Some(pair("open_pr", true)));
+    flow.note_shows(&flow.pushed());
+    // The PR is there at this time, so `find_pr` prints it.
+    assert!(flow.alone("find_pr"), "{}", flow.run.state.note);
+    let last = flow.run.state.last.clone().unwrap().summary;
+    let want = [flow.pushed(), LINK.to_owned()];
+    let lines: Vec<&str> = last.lines().collect();
+    assert_eq!(lines.len(), 2, "{last}");
+    assert!(lines[0].contains(&want[0]), "{last}");
+    assert_eq!(lines[1], want[1], "{last}");
+}
+
+#[test]
+fn push_writes_the_commit_of_the_clean_copy_and_not_of_the_work_copy() {
+    let mut flow = Flow::at_approval();
+    let sha = flow.pushed();
+    let work = flow.run.dir.join("work");
+    let new = commit(&work, "later.txt", "x\n");
+    assert_ne!(new, sha);
+    fs::remove_file(flow.run.dir.join("pushed")).unwrap();
+    assert!(flow.alone("push"), "{}", flow.run.state.note);
+    assert_eq!(flow.pushed(), sha);
+    assert_eq!(flow.tip(), sha);
+}
+
+#[test]
+fn a_new_commit_after_the_push_gets_all_checks_and_a_new_question() {
+    let mut flow = Flow::at_approval();
+    let first = flow.pushed();
+    let other = flow.stranger("stranger.txt", "x\n");
+    flow.move_branch(&other);
+    flow.yes();
+    let mut path = vec![pair("same_master", false)];
+    path.extend(good(&AGAIN));
+    assert_eq!(flow.after_yes(), path, "{}", flow.run.state.note);
+    assert_eq!(flow.merge_calls(), 0);
+    flow.came_back(&first, &other);
+    // The second yes is for the new commit.
+    let new = flow.pushed();
+    flow.yes();
+    flow.done_with_lessons();
+    assert_eq!(flow.merges(), [new]);
+}
+
+#[test]
+fn a_project_that_fetches_only_master_also_sees_the_new_commit() {
+    let mut flow = Flow::new();
+    let only = "+refs/heads/master:refs/remotes/origin/master";
+    git(&flow.project, &["config", "remote.origin.fetch", only]);
+    flow.go_to_approval();
+    let first = flow.pushed();
+    let other = flow.stranger("stranger.txt", "x\n");
+    flow.move_branch(&other);
+    flow.yes();
+    flow.came_back(&first, &other);
+    // With no more change, the same project gets to the merge.
+    let new = flow.pushed();
+    flow.yes();
+    flow.done_with_lessons();
+    assert_eq!(flow.merges(), [new]);
+}
+
+/// The branch moves after a good `same_master`. The file `name` tells the
+/// moment of the move.
+fn moves_after_same_master(name: &str) {
+    let mut flow = Flow::at_approval();
+    let first = flow.pushed();
+    let other = flow.stranger("stranger.txt", "x\n");
+    flow.put(name, &other);
+    flow.yes();
+    let mut path = vec![
+        pair("same_master", true),
+        pair("merge", false),
+        pair("same_master", false),
+    ];
+    path.extend(good(&AGAIN));
+    assert_eq!(flow.after_yes(), path, "{}", flow.run.state.note);
+    flow.came_back(&first, &other);
+}
+
+#[test]
+fn a_change_between_same_master_and_merge_goes_to_same_master() {
+    moves_after_same_master("swap");
+}
+
+#[test]
+fn a_change_at_the_moment_of_the_merge_goes_to_same_master() {
+    moves_after_same_master("swap-merge");
+}
+
+/// GitHub can give a head that is not the commit of the branch. Then
+/// `same_master` is good and `merge` is bad each time.
+#[test]
+fn the_steps_same_master_and_merge_make_no_circle_with_no_end() {
+    let mut flow = Flow::at_approval();
+    flow.put("head", &"0".repeat(40));
+    flow.yes();
+    flow.stopped_at("same_master");
+    let mut path = Vec::new();
+    for _ in 0..3 {
+        path.push(pair("same_master", true));
+        path.push(pair("merge", false));
+    }
+    assert_eq!(flow.after_yes(), path);
+    let note = &flow.run.state.note;
+    assert!(note.contains("maximum of 3 tries"), "{note}");
+    assert_eq!(flow.merges(), Vec::<String>::new());
+    flow.wrote_nothing();
+}
+
+#[test]
+fn an_error_of_the_merge_with_the_same_head_stops_the_run() {
+    let mut flow = Flow::at_approval();
+    let text = "X Pull request o/r#7: the base branch policy prohibits the merge";
+    flow.put("refuse", text);
+    flow.yes();
+    flow.stopped_at("merge");
+    let error = flow.error();
+    assert!(error.starts_with("Step merge: Error:"), "{error}");
+    assert!(error.contains(text), "{error}");
+    let path = [pair("same_master", true), pair("merge", false)];
+    assert_eq!(flow.after_yes(), path);
+    assert_eq!(flow.merges(), Vec::<String>::new());
+    flow.wrote_nothing();
+    // The cause is gone, so the next try of the same step merges.
+    flow.remove("refuse");
+    flow.go();
+    flow.done_with_lessons();
+    assert_eq!(flow.merges(), [flow.pushed()]);
+}
+
+#[test]
+fn a_pr_into_a_different_branch_does_not_merge() {
+    let mut flow = Flow::at_approval();
+    flow.put("base", "release");
+    flow.yes();
+    flow.stopped_at("merge");
+    let error = flow.error();
+    assert!(error.starts_with("Step merge: Error:"), "{error}");
+    assert!(error.contains("release"), "{error}");
+    assert!(error.contains("master"), "{error}");
+    assert_eq!(flow.merge_calls(), 0);
+    flow.wrote_nothing();
+}
+
+#[test]
+fn a_run_with_no_file_pushed_does_not_merge() {
+    let mut flow = Flow::at_approval();
+    fs::remove_file(flow.run.dir.join("pushed")).unwrap();
+    flow.yes();
+    flow.stopped_at("merge");
+    let error = flow.error();
+    assert!(error.starts_with("Step merge: Error:"), "{error}");
+    assert!(error.contains("pushed"), "{error}");
+    assert!(error.contains("Look at the PR"), "{error}");
+    assert_eq!(flow.merge_calls(), 0);
+    flow.wrote_nothing();
+}
+
+/// The step `merge` starts with a file `pushed` that a stop or a person
+/// broke. A result that goes to `same_master` is not a stop at `merge`.
+#[test]
+fn a_file_pushed_that_is_not_one_full_sha_does_not_merge() {
+    let mut flow = Flow::at_approval();
+    let sha = flow.pushed();
+    let texts = [
+        String::new(),
+        "\n".to_owned(),
+        format!("{}\n", &sha[..12]),
+        format!("{BRANCH}\n"),
+        format!("{}\n", "z".repeat(40)),
+        format!("{sha}\n{sha}\n"),
+    ];
+    for text in texts {
+        fs::write(flow.run.dir.join("pushed"), &text).unwrap();
+        flow.run.state.at = Some("merge".to_owned());
+        flow.go();
+        flow.stopped_at("merge");
+        let error = flow.error();
+        let stop = error.starts_with("Step merge: Error:");
+        assert!(stop, "{text:?}: {error}");
+        assert!(error.contains("pushed"), "{text:?}: {error}");
+        assert_eq!(flow.merge_calls(), 0, "{text:?}");
+    }
+    flow.wrote_nothing();
+}
+
+#[test]
+fn an_error_of_the_read_before_the_merge_stops_the_run() {
+    let mut flow = Flow::at_approval();
+    flow.put("broken", "HTTP 502: Bad Gateway");
+    flow.yes();
+    flow.stopped_at("merge");
+    let error = flow.error();
+    assert!(error.starts_with("Step merge: Error:"), "{error}");
+    let path = [pair("same_master", true), pair("merge", false)];
+    assert_eq!(flow.after_yes(), path);
+    assert_eq!(flow.merge_calls(), 0);
+    flow.wrote_nothing();
+    // GitHub answers again, so the next try of the same step merges.
+    flow.remove("broken");
+    flow.go();
+    flow.done_with_lessons();
+    assert_eq!(flow.merges(), [flow.pushed()]);
+}
+
+/// The step cannot know the head after the merge gave an error. That is not
+/// a changed head.
+#[test]
+fn an_error_of_the_read_after_a_bad_merge_stops_the_run() {
+    let mut flow = Flow::at_approval();
+    flow.put("refuse", "the merge has an error");
+    flow.put("break-later", "HTTP 502: Bad Gateway");
+    flow.yes();
+    flow.stopped_at("merge");
+    let error = flow.error();
+    assert!(error.starts_with("Step merge: Error:"), "{error}");
+    let path = [pair("same_master", true), pair("merge", false)];
+    assert_eq!(flow.after_yes(), path);
+    assert_eq!(flow.merge_calls(), 1);
+    assert_eq!(flow.merges(), Vec::<String>::new());
+    flow.wrote_nothing();
+}
+
+/// The clean copy has the ref of the branch from the push. The fetch must
+/// remove that ref.
+#[test]
+fn a_run_branch_that_is_not_on_the_server_does_not_merge() {
+    let mut flow = Flow::at_approval();
+    let sha = flow.pushed();
+    let clean = flow.run.dir.join("clean");
+    assert_eq!(git(&clean, &["rev-parse", TRACK]), sha);
+    git(&flow.server, &["update-ref", "-d", HEADS]);
+    flow.yes();
+    // `take_master` is good with no such branch.
+    let mut path = vec![pair("same_master", false)];
+    path.extend(good(&AGAIN));
+    assert_eq!(flow.after_yes(), path, "{}", flow.run.state.note);
+    flow.waits_at_approval();
+    assert_eq!(flow.merge_calls(), 0);
+    flow.wrote_nothing();
+    // The error names the branch.
+    git(&flow.server, &["update-ref", "-d", HEADS]);
+    assert!(!flow.alone("same_master"), "a good result");
+    let error = flow.error();
+    assert!(error.contains(BRANCH), "{error}");
+}
+
+/// Tells if a word of a command names `gh`, also in `$(gh pr view)`.
+fn names_gh(word: &str) -> bool {
+    let in_name = |c: char| c.is_ascii_alphanumeric() || "-_./".contains(c);
+    word.split(|c| !in_name(c)).any(|part| part == "gh")
+}
+
+#[test]
+fn each_command_that_names_gh_reads_the_clean_copy() {
+    let git_dir = "GIT_DIR=.codeumbrella/runs/{run}/clean/.git";
+    let mut found = Vec::new();
+    for (name, step) in &default_sheet().steps {
+        for words in &step.run {
+            if words.iter().any(|w| names_gh(w)) {
+                assert_eq!(words[..2], ["env", git_dir], "{name}: {words:?}");
+                found.push(name.clone());
+            }
+        }
+    }
+    found.dedup();
+    let want = [
+        "find_pr",
+        "merge",
+        "open_pr",
+        "tidy_lessons",
+        "wait_for_merge",
+    ];
+    assert_eq!(found, want);
+}
+
+#[test]
+fn with_no_file_pushed_the_pr_steps_print_a_line_and_the_link() {
+    let mut flow = Flow::at_approval();
+    fs::remove_file(flow.run.dir.join("pushed")).unwrap();
+    for name in ["find_pr", "open_pr"] {
+        assert!(flow.alone(name), "{name}: {}", flow.run.state.note);
+        let last = flow.run.state.last.clone().unwrap().summary;
+        let lines: Vec<&str> = last.lines().collect();
+        assert_eq!(lines.len(), 2, "{name}: {last}");
+        assert!(lines[0].starts_with("No SHA:"), "{name}: {last}");
+        assert_eq!(lines[1], LINK, "{name}: {last}");
+    }
+}
+
+/// The two steps print the commit and then run `gh`. The print must not hide
+/// an error of `gh pr edit` or `gh pr create`.
+#[test]
+fn an_error_of_gh_in_the_pr_steps_is_a_bad_result() {
+    let mut flow = Flow::at_approval();
+    let text = "HTTP 502: Bad Gateway";
+    flow.put("refuse-edit", text);
+    flow.put("refuse-create", text);
+    for name in ["find_pr", "open_pr"] {
+        assert!(!flow.alone(name), "{name}: a good result");
+        let error = flow.error();
+        assert!(error.contains(text), "{name}: {error}");
+    }
+    // The result is the same with no file `pushed`.
+    fs::remove_file(flow.run.dir.join("pushed")).unwrap();
+    for name in ["find_pr", "open_pr"] {
+        assert!(!flow.alone(name), "{name}: a good result");
+        let error = flow.error();
+        assert!(error.contains(text), "{name}: {error}");
+    }
+}
+
+#[test]
+fn an_error_of_gh_pr_create_gives_no_pr_question() {
+    let mut flow = Flow::new();
+    let text = "HTTP 502: Bad Gateway";
+    flow.put("refuse-create", text);
+    flow.go();
+    flow.yes();
+    flow.stopped_at("open_pr");
+    let error = flow.error();
+    assert!(error.contains(text), "{error}");
+}
+
+/// The builder of `fix_merge` gets the name of the branch, and that branch
+/// is in the work copy.
+#[test]
+fn two_changes_to_one_line_of_the_run_branch_go_to_fix_merge() {
+    let mut flow = Flow::at_approval();
+    let other = flow.stranger("built.txt", "theirs\n");
+    flow.move_branch(&other);
+    let work = flow.run.dir.join("work");
+    let mine = commit(&work, "built.txt", "mine\n");
+    assert!(!flow.alone("take_master"), "a good result");
+    let error = flow.error();
+    assert!(error.contains(TRACK), "{error}");
+    assert!(!work.join(".git/MERGE_HEAD").exists(), "a merge stays");
+    assert_eq!(git(&work, &["rev-parse", "HEAD"]), mine);
+    assert_eq!(git(&work, &["status", "--porcelain"]), "");
+    assert_eq!(git(&work, &["rev-parse", TRACK]), other);
+}
+
+#[test]
+fn a_run_branch_with_no_new_commit_gets_no_merge_commit() {
+    let mut flow = Flow::at_approval();
+    let work = flow.run.dir.join("work");
+    let before = git(&work, &["rev-parse", "HEAD"]);
+    assert_eq!(before, flow.pushed());
+    assert!(flow.alone("take_master"), "{}", flow.run.state.note);
+    assert_eq!(git(&work, &["rev-parse", "HEAD"]), before);
+    // The step gets the branch from GitHub into the work copy.
+    assert_eq!(git(&work, &["rev-parse", TRACK]), before);
+}

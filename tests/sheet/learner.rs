@@ -151,7 +151,7 @@ fn check_safety_reads_the_paper_lessons_and_the_other_parts_do_not() {
 fn merge_goes_to_save_lessons_and_save_lessons_goes_to_clean_up() {
     let graph = default_sheet();
     let merge = graph.step("merge").unwrap();
-    assert_eq!(merge.next.as_deref(), Some("save_lessons"));
+    assert_eq!(merge.next.as_deref(), Some("wait_for_merge"));
     let save = graph.step("save_lessons").unwrap();
     assert_eq!(save.kind, Kind::Command);
     let words: Vec<&String> = save.run.iter().flatten().collect();
@@ -166,10 +166,10 @@ fn merge_goes_to_save_lessons_and_save_lessons_goes_to_clean_up() {
     assert!(save.on_bad.is_none(), "{:?}", save.on_bad);
     assert!(save.max_tries.is_none(), "{:?}", save.max_tries);
     assert!(save.reads.is_empty() && save.writes.is_empty());
-    // Only `merge` goes to `save_lessons`.
+    // Only `wait_for_merge` goes to `save_lessons`.
     for name in graph.steps.keys() {
         let goes = goes_to(&graph, name, "save_lessons");
-        assert_eq!(goes, name == "merge", "{name}");
+        assert_eq!(goes, name == "wait_for_merge", "{name}");
     }
 }
 
@@ -336,8 +336,13 @@ const GH: &str = r#"echo "$@" >> "$PWD/bin/gh.txt""#;
 const GH_BAD: &str = r#"echo "$@" >> "$PWD/bin/gh.txt"
 exit 1"#;
 
-/// A sheet with five steps. `COPY`, `MERGE` and `SAVE` get the commands
-/// of the steps `copy`, `merge` and `save_lessons` of the default sheet.
+/// The command of the step `merge` in the small sheet. The tests of the
+/// commands of the default sheet are in `merge_head.rs`.
+const MERGE: &str = r#"[["gh", "pr", "merge"]]"#;
+
+/// A sheet with five steps. `COPY` and `SAVE` get the commands of the steps
+/// `copy` and `save_lessons` of the default sheet. `MERGE` gets a command
+/// that only runs `gh`.
 const SHEET: &str = r"start: copy
 steps:
   copy:
@@ -367,10 +372,10 @@ fn commands(name: &str) -> String {
     serde_json::to_string(&step.run).unwrap()
 }
 
-/// The small sheet, with the commands of the default sheet.
+/// The small sheet, with two steps of the default sheet.
 fn lessons_sheet() -> String {
     let sheet = SHEET.replace("COPY", &commands("copy"));
-    let sheet = sheet.replace("MERGE", &commands("merge"));
+    let sheet = sheet.replace("MERGE", MERGE);
     sheet.replace("SAVE", &commands("save_lessons"))
 }
 
@@ -582,15 +587,16 @@ fn a_run_does_learn_after_simplify_and_check_after_learn() {
     let safety = sim.calls("check_safety");
     assert_eq!(safety.len(), 1, "{safety:?}");
     assert_eq!(safety[0].reads, ["spec", "lessons"]);
-    // After a yes at `approval`, the run does `merge`, `save_lessons` and
-    // `clean_up`.
+    // After a yes at `approval`, the run does `merge`, `wait_for_merge`,
+    // `save_lessons` and `clean_up`.
     run.answer(true, "").unwrap();
     run.go(&graph, &roles(), &sim).unwrap();
     assert_eq!(run.state.status, Status::Done);
     let steps: Vec<String> = log(&run).into_iter().map(|(s, _)| s).collect();
-    let last = &steps[steps.len() - 5..];
+    let last = &steps[steps.len() - 6..];
     let want = [
         "merge",
+        "wait_for_merge",
         "save_lessons",
         "tidy_lessons",
         "queue_follow_ups",

@@ -102,7 +102,8 @@ You write the code for one task.
    - A line that starts with `not checked:` is not a bad result. Say that line in your summary.
    - With no line `STE command:`, skip these points.
    - Your files are the `.md` files that you change.
-15. For the step `fix_merge`, the result before is the error of `take_master`. Merge the default branch of the work copy into the branch. Repair each line with two changes. Change no paper test and no lesson test.
+15. For the step `fix_merge`, the result before is the error of `take_master`. Merge the ref that this error names into the branch. Repair each line with two changes. Change no paper test and no lesson test.
+   - The error can name the default branch or the run branch from GitHub. With no named ref, merge the default branch of the work copy.
    - Commit the merge when no line has two changes. Then run the test command.
    - A test command that did not complete is not a cause to keep the merge open. The checks run the tests after the merge.
    - With a committed merge, such a test command gives `ok: true` and a line `Not run:` in the summary.

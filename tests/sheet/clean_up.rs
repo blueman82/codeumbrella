@@ -76,7 +76,9 @@ fn goes_to(graph: &Graph, from: &str, to: &str) -> bool {
 fn save_lessons_goes_to_clean_up_and_the_run_ends_after_it() {
     let graph = default_sheet();
     let merge = graph.step("merge").unwrap();
-    assert_eq!(merge.next.as_deref(), Some("save_lessons"));
+    assert_eq!(merge.next.as_deref(), Some("wait_for_merge"));
+    let wait = graph.step("wait_for_merge").unwrap();
+    assert_eq!(wait.next.as_deref(), Some("save_lessons"));
     let save = graph.step("save_lessons").unwrap();
     assert_eq!(save.next.as_deref(), Some("tidy_lessons"));
     let tidy = graph.step("tidy_lessons").unwrap();
@@ -162,9 +164,10 @@ fn a_run_of_the_quiet_default_sheet_ends_after_clean_up() {
         let value: Value = serde_json::from_str(line).unwrap();
         steps.push(value["step"].as_str().unwrap().to_owned());
     }
-    let last = &steps[steps.len() - 5..];
+    let last = &steps[steps.len() - 6..];
     let want = [
         "merge",
+        "wait_for_merge",
         "save_lessons",
         "tidy_lessons",
         "queue_follow_ups",

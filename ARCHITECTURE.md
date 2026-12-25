@@ -86,7 +86,9 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 3: master, lessons, version](docs/diagrams/path-3-prepare.svg)
 
-- The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time. The step `same_master` before `merge` sends the run back to `take_master` if master changed.
+- The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time.
+- `take_master` also merges the branch of the run from GitHub, if it is there. Thus a new commit of a different person there gets all checks.
+- The step `same_master` comes before `merge`. It sends the run back to `take_master` if master or the run branch on GitHub changed. It has 3 tries.
 - The step `take_master` has 3 tries. A bad merge goes to the builder step `fix_merge`, and then `take_master` runs again.
 - The step `learn` comes after `take_master`, and after each no it runs again. The step `repair` goes to `look_for_lesson` with no `learn`.
 - The step `look_for_stops` comes after `learn` and before `set_version`. It has no AI. With no record of the inspector, the run goes on to `set_version`.
@@ -121,6 +123,8 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 5: the push and the PR](docs/diagrams/path-5-push.svg)
 
+- After a good push, the step `push` writes the full SHA of the commit into the file `pushed`. A SHA is the name that git gives to a commit.
+- `find_pr` and `open_pr` print that SHA before the PR link. So the PR question shows the commit that your yes is for.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
 - `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
@@ -132,6 +136,10 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 6: your yes and the merge](docs/diagrams/path-6-merge.svg)
 
+- The step `merge` merges only the commit in `pushed`. If the PR changed, the run goes to `same_master`, and you get the PR question again. Each other error stops the run.
+- The step `wait_for_merge` comes after `merge`. It reads the PR until GitHub reports `MERGED` for that commit. A PR in a merge queue can stay open for some time.
+- The step waits 60 minutes at the maximum. Then the run stops, and `resume` waits again with no second merge.
+- The picture does not show the step `wait_for_merge`.
 - The learner writes a lesson test on the run branch, or a short entry in the paper `lessons`.
 - After the merge, the step `save_lessons` adds the changes of that paper to `.codeumbrella/lessons.md`. Git does not see that file.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
@@ -140,7 +148,7 @@ The path has six parts. Each part has its own diagram below.
 - A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines. `codeumbrella run --next` starts the first file and moves it into the run as `task.txt`. The supervisor does not start a run by itself.
 - A run from the queue stops at `look_at_tests`, as each run does.
-- For a faster run, remove four parts together. They are the step `learn`, `lessons` in `check_safety`, `lessons` in `check_review`, and `next: save_lessons` of `merge`. Then the run ends after `merge`, and the copies stay.
+- For a faster run, remove four parts together. They are the step `learn`, `lessons` in `check_safety`, `lessons` in `check_review`, and `next: save_lessons` of `wait_for_merge`. Then the run ends after `wait_for_merge`, and the copies stay.
 - For that faster run, remove also the steps `look_for_stops`, `check_lessons` and `correct_lessons`.
 
 ### The status of a run

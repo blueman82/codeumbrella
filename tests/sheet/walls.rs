@@ -179,22 +179,26 @@ fn each_codex_role_has_its_sandbox_and_its_locks() {
 fn only_the_approval_of_the_person_goes_to_the_merge() {
     let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
     let merge = graph.step("merge").unwrap();
-    assert_eq!(
-        merge.run,
-        [[
-            "env",
-            "GIT_DIR=.codeumbrella/runs/{run}/clean/.git",
-            "gh",
-            "pr",
-            "merge",
-            "codeumbrella/{run}",
-            "--squash"
-        ]]
-    );
+    let git_dir = "GIT_DIR=.codeumbrella/runs/{run}/clean/.git";
+    assert!(merge.run.iter().all(|c| c[..2] == ["env", git_dir]));
+    let lines: Vec<String> = merge.run.iter().map(|c| c.join(" ")).collect();
+    let said = lines.join("\n");
+    // The merge gives GitHub the commit of the file `pushed`.
+    for part in ["gh pr merge", "--squash", "--match-head-commit", "/pushed"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    for part in ["--admin", "--auto", "--force"] {
+        assert!(!said.contains(part), "{part}: {said}");
+    }
+    assert_eq!(merge.next.as_deref(), Some("wait_for_merge"));
+    assert_eq!(merge.on_bad.as_deref(), Some("same_master"));
+    // Only one exit code goes to `same_master`. Each other error is a stop.
+    assert!(merge.on_bad_exit.is_some());
     for (name, step) in &graph.steps {
         let goes = |to: &str| [&step.next, &step.on_bad].contains(&&Some(to.to_owned()));
         assert_eq!(goes("merge"), name == "same_master", "{name}");
-        assert_eq!(goes("same_master"), name == "approval", "{name}");
+        let from = ["approval", "merge"].contains(&name.as_str());
+        assert_eq!(goes("same_master"), from, "{name}");
     }
     assert_eq!(graph.step("approval").unwrap().kind, Kind::Person);
     assert_ne!(graph.start, "merge");
@@ -228,8 +232,8 @@ fn the_push_sends_only_the_checked_commit_to_the_branch_of_the_run() {
     let both = format!("{name}:{name}");
     let push = &graph.step("push").unwrap().run;
     assert_eq!(
-        push,
-        &[[
+        push[0],
+        [
             "git",
             "-C",
             clean,
@@ -238,8 +242,16 @@ fn the_push_sends_only_the_checked_commit_to_the_branch_of_the_run() {
             "--no-follow-tags",
             "origin",
             &both
-        ]]
+        ]
     );
+    // The second command writes the commit of the clean copy into `pushed`.
+    assert_eq!(push.len(), 2, "{push:?}");
+    let last = push[1].join(" ");
+    for part in [clean, name, "/pushed"] {
+        assert!(last.contains(part), "{part}: {last}");
+    }
+    let again = last.split_whitespace().any(|w| w == "push");
+    assert!(!again, "a second push: {last}");
     // The step before gets GitHub and the run branch into the clean copy, then compares.
     let guard = &graph.step("no_locked_files").unwrap().run;
     assert_eq!(guard.len(), 6);

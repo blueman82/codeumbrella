@@ -458,7 +458,8 @@ fn the_default_sheet_has_same_master_between_approval_and_merge() {
     let step = graph.step("same_master").unwrap();
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(ways_to(&graph, "merge"), ["same_master"]);
-    assert_eq!(ways_to(&graph, "same_master"), ["approval"]);
+    // `merge` goes back to it if the PR branch on GitHub changed.
+    assert_eq!(ways_to(&graph, "same_master"), ["approval", "merge"]);
     // The wall: only the yes of the person gets to the merge.
     let approval = graph.step("approval").unwrap();
     assert_eq!(approval.kind, Kind::Person);
