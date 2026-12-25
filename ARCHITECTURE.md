@@ -30,8 +30,9 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 - One command works on a run at a time. This is the lock.
 - A worker has no internet. It cannot read your key folders, and it cannot write to the factory files.
 - The plan paper has the name `spec`.
-- The PR paper has the name `pr`. It has the title of the PR in `title.txt` and the PR text in `body.md`.
-- The planner writes the title and parts 1 to 5 of the PR text. The writer adds parts 6 to 8: the version line, the areas of the change, and the checklist.
+- The PR paper has the name `pr`. It has the title of the PR in `title.txt` and the PR text in `body.md`. The file `checklist.md` is for the reviewer of the factory and the chat. It does not go to GitHub.
+- The planner writes the title and parts 1 to 5 of the PR text. The writer adds parts 6 to 8: the version line, the areas of the change, and the checks. The writer also writes the checklist.
+- The manual steps for you are only in the part `## For the person` of `spec.md`. The chat shows them at `approval`.
 - The builder, the reviewer and the simplifier read the language pages in `roles/languages/`. They read `general.md` and the page of each language in the change. The checker and the attacker read only the part `## Run the tests`.
 - The builder, the checker, the simplifier and the user checker can connect to a server on the same computer. An example is a database.
 - A worker can read the tests paper, but it cannot change it. The builder and the checker cannot write to the papers folder.
@@ -108,9 +109,9 @@ The path has six parts. Each part has its own diagram below.
 
 - A fan is a step that starts two or more worker steps at the same time. It waits for all of them.
 - The step `write_pr` comes after `set_version` or `check_limit`, and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
-- The step `size_check` comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
+- The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`. Such a heading goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
 - The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
-- The reviewer compares the paper `pr` with the change. One `[x]` of the checklist that the change does not show is a bad result.
+- The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show is a bad result. So is a sentence that the change shows as incorrect.
 - `check_use` clones the run branch into a scratch folder in the temp folder. It builds the work there and runs the examples of the spec.
 
 | Checker step | Its work |
@@ -132,7 +133,7 @@ The path has six parts. Each part has its own diagram below.
 - After a good push, the step `push` writes the full SHA of the commit into the file `pushed`. A SHA is the name that git gives to a commit.
 - `find_pr` and `open_pr` print that SHA before the PR link. So the PR question shows the commit that your yes is for.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
-- `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub.
+- `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub. They also refuse a `body.md` with one of the two headings that `size_check` refuses.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
 - The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair.
 - The safety checker reads these tasks in the step `check_follow_ups`. A bad result goes to `correct_follow_ups`, which has 3 tries.

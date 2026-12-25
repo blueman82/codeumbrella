@@ -506,7 +506,7 @@ Set by: an incident, no date
 
 - The cause: in a run of this project, two words of the PR text gave a bad review. The run used its last try of `plan`.
 
-Rule: docs/rules/safety.md, part The PR text: "After a bad check, the writer corrects only"
+Rule: docs/rules/safety.md, part The PR text: "The writer corrects a sentence of parts 1 to 5 that"
 
 ## D62. Test command and full check lines
 
@@ -1206,3 +1206,23 @@ Set by: the person, 25 December 2026, in issue 159
   - "A worker with no cost adds nothing to that sum. So a run where no worker gives a cost has only the limit of starts."
 
 Rule: docs/rules/safety.md, part Builds and merges: "After a removal from the merge queue, only the word of the person starts a new merge."
+
+## D118. The PR text on GitHub is only for the reviewer
+
+Set by: the person, 25 December 2026, in issue 162
+
+- The first cause: the planner wrote a part `## For the person` into `body.md`, and the writer added a part `## PR text checklist`. `open_pr` sent the full file to GitHub. So a reviewer saw internal instructions of the factory.
+- The second cause: the writer could find a sentence that did not agree with the change. Its rules let it correct only a sentence that a report named. So the PR went to GitHub with the fault.
+- Of 137 earlier PR texts with the checklist, 3 had such a sentence. In 9 more, the change only did not show the sentence.
+- The manual steps have one position, the part `## For the person` of `spec.md`. The checklist has its own file, `checklist.md`.
+- The sheet is sufficient, so no file in `src/` changed.
+- `same_master` runs no `gh` command that sends a text. So the wall is in `open_pr` and `find_pr`.
+- `size_check` runs the same command before the push. So the writer corrects a usual error with no person.
+- The command is against an error of a worker, not against an enemy. It accepts a heading with more words.
+- The part `## Checks` names the step of each result, because the log has no commit.
+- `docs/rules/safety.md` was near its size limit. So three sentences with no wall went out:
+  - "Thus a PR has no text of an earlier try."
+  - "In Claude settings a deny rule comes before an allow rule."
+  - "The limit stops a circle with no end."
+
+Rule: docs/rules/safety.md, part The PR text: "`size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading"

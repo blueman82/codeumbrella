@@ -63,7 +63,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
-- The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`.
+- The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D118)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
@@ -73,11 +73,27 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
 - `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
-- The command step `ste_check` has no AI. It comes after `size_check` and before `check`. It checks the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
+- The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D118)
+  - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
+  - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
+  - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
+  - The note names the heading and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.
+  - After such a stop, a person does not correct `body.md` by hand. The run then stops for a changed paper.
+- `codeumbrella init --update` can come while a run waits, and its `body.md` can have the two headings. Then this occurs: (D118)
+  - At `look_at_tests`, a yes goes on to the new writer. The writer removes the two parts. A line for the person that `spec.md` does not have becomes an open item of `checklist.md`.
+  - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the text on GitHub stays as it is.
+  - If `same_master` is bad, the run goes to `take_master`. An example is a default branch that changed. The new writer then corrects the text, and the person gets the question again.
+  - At `approval`, a no sends the run to the planner, who writes a new text.
+  - If the run stopped at `write_pr` or before it, the new writer corrects the text.
+  - If the run stopped at `size_check`, that step finds the heading. The text goes to `repair` and then to `write_pr`.
+  - If the run stopped at `ste_check` or `check`, the reviewer refuses the text. The text goes to `repair` and then to `write_pr`.
+  - Each of these two corrections uses one try of `repair` and needs no person. With no try, the run stops at `repair`.
+  - If the run stopped after a good `check` and before `approval`, it stops at `open_pr`. The note gives the next step. The run then goes from `write_pr` to the checks again.
+- The command step `ste_check` has no AI. It comes after `size_check` and before `check`. It checks `title.txt` and the full `body.md` of the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
 - The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
 - The steps are: run `./install.sh`, run `codeumbrella init --update`, then add the line.
 - `codeumbrella init --update` keeps the `ste` line of the sheet. The merge keeps each line that the project added.
-- With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the sentences.
+- With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the text.
 - The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
 - A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
 - The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
@@ -105,7 +121,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
   - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
   - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
-- `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` print it before the PR link. With no such file, they print a line `No SHA:`. (D112)
+- `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `take_master`. The person then gets the PR question again. With no file `pushed`, `same_master` examines only master.
 - `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. Only a changed PR head gives the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)

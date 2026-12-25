@@ -76,11 +76,11 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `worker.<number>` | A file in the run folder. It holds the start time of the worker with that number. The computer gives this number to each command. |
 | `trace` | `<step>.<number>.trace.jsonl` in the run folder: all that one worker did in one try. |
 | Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` that one step writes and other steps read. |
-| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line, and `body.md` is the text. The planner writes the title and parts 1 to 5, and can add a part `## For the person`. The writer adds parts 6 to 8. After a bad check, the writer can correct a sentence of parts 1 to 5 that the report names. After a violation of STE, it can also correct the title. |
+| Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text for GitHub, and `checklist.md` stays in the run. The planner writes the title and parts 1 to 5. The writer adds parts 6 to 8 and the checklist. It corrects an incorrect sentence of parts 1 to 5, and the title after a violation of STE. |
 | Lesson | A problem of a run that can come again in a different task. The learner makes it a lesson test, or a short entry. |
 | `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. Git does not see it. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
-| Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checklist to `body.md` of the paper `pr`. After a bad check, it also corrects named sentences of parts 1 to 5. |
+| Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checks to `body.md` of the paper `pr`. It writes `checklist.md` and corrects incorrect sentences. |
 | Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
 | Attacker | The role `attacker`. It attacks the plan with four methods, and the fourth is `Expert views`. Rule 3 of `roles/attacker.md` gives them. D97 of `docs/decisions.md` gives the cause. |
 | Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. It only reads. |

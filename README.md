@@ -26,9 +26,9 @@ The builder can find a bad paper test. Then the planner corrects only that test.
 
 Tests are for code only. Each spec point for code gets a test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
 
-Each PR has a set PR text, so you see what the change is for. The planner writes the title and the purpose, the cause, an example and the fix. After the build, the role `writer` adds the version line, the files of each area of the change, and a checklist. Its step is `write_pr`. It runs again after each repair, so the text agrees with the change.
+Each PR has a set PR text, so a reviewer on GitHub sees what the change is for. The planner writes the title and the purpose, the cause, an example and the fix. After the build, the role `writer` adds the version line, the files of each area of the change, and the checks with their results. Its step is `write_pr`. It runs again after each repair, so the text agrees with the change. The writer also corrects a sentence that the change shows as incorrect.
 
-Each item of the checklist has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. At the PR stop, the chat shows you the title and each `[ ]` line.
+The writer keeps a checklist in the file `checklist.md`, which does not go to GitHub. Each item has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. The manual steps for you are in the part `## For the person` of `spec.md`. At the PR stop, the chat shows you the title, each open item and each manual step.
 
 Steps with no AI look for work. After your yes for the tests, the step `mark` keeps the commit of that moment. It also records builder work that no check saw, in `new-work.bundle`. It does this only while the run folder has no such file. The step `copy_tests` then commits the paper tests and moves that mark.
 
@@ -88,6 +88,7 @@ In a chat, these rules apply:
 - At the PR question, the chat shows each follow-up task of the run. It shows the first sentence and the line `Purpose:` of each task. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
 - At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
 - A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
+- At the PR question, the chat shows you each open item of the checklist and each manual step. With none of them, it tells you that in one line.
 - At the PR question, the chat tells you each lesson that the factory did not keep.
 - At the PR question, the chat gives you the commit that each check used. With no proof, it says that the commit is not known.
 - The chat writes a line `Limit check:` only when your task names a number as a limit.
@@ -186,7 +187,7 @@ After a problem stops a run, the inspector looks for the cause. If a new try can
 
 Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check` or `look_for_outdated_test`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
-Five stops have their own cause:
+Six stops have their own cause:
 
 | The note says | What you do |
 |---|---|
@@ -194,6 +195,7 @@ Five stops have their own cause:
 | The step `no_locked_files` gave a bad result | The work changes `.github`, `.claude` or `.codeumbrella`. If the task must do that, remove the folder from that step in `graph.yaml`. |
 | The line `Cause:` starts with `New task:` | No try of the run can do the task as its text is. Change the task text and start a new run. |
 | GitHub removed the PR from the merge queue with no merge | The note gives the reason of GitHub. A usual `resume` stops again. For a new try, write `merge` as the value of `at` in `state.json`, and then use `resume`. |
+| `body.md` has the heading `## For the person` or `## PR text checklist` | That text does not go to GitHub. Write `write_pr` as the value of `at` in `state.json`, and then use `resume`. Do not correct `body.md` by hand. |
 | A different command works on this run | Wait until that command ends. After a kill, run `codeumbrella status <run-id>`. It repairs the run and shows Stopped. |
 
 The factory does not work in a linked git worktree.
