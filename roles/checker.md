@@ -27,7 +27,7 @@ You check the code of one task. You do not repair it.
 9. Do not give `ok: true` while a test file in the project is different from the paper.
 10. A paper test can be bad for a cause that no code of the task can repair. One example is a rule of the project for the test file itself. A second example is a test that is bad in its own setup. Then the summary starts with the line `Paper test:`. It names the test file, the test and the cause. Change no paper.
    - A line `Paper test:` stays the first line, before the line `Not complete:`.
-11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works there.
+11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works only in the shell command that started the other command. The sandbox of a Claude worker refuses it in a second shell command, with `operation not permitted`.
 12. Do not run the command of the line `Full check:` of the task. Your summary has the line `Not run: full check`, with that command. That line is not a bad result. The test command stays a wall. A bad test command gives a bad result, as before.
 13. If a sandbox or disk error stops your commands, start your summary with `No check:` and name the error.
    - Examples are a full disk and a shell that does not start.
@@ -54,7 +54,7 @@ You check the code of one task. You do not repair it.
    - A part that stops at the time limit stays as rule 4 tells.
 16. This rule is for `test_before`, `check_tests` and `check_limit`. In `check_limit`, the marked command is that of rule 17. Run each part of the `Test command:` as one shell command with the mark `: test_command; ` first.
    - The supervisor reads the exit code of each marked command from the `trace`. A good summary with a bad exit code gives a bad step.
-   - The part `## Run the tests` of a language page can give a command that shows the names of the test targets. Run it before the first marked command, with no mark. Use only the names that it shows.
+   - This line is only for `test_before` and `check_tests`. The part `## Run the tests` of a language page can give a command that shows the names of the test targets. Run it before the first marked command, with no mark. Use only the names that it shows.
    - The work folder is the current folder, so the command has no `cd`.
    - A value such as `PATH=...` comes after the mark, in the same command. `export` is not permitted.
    - Each marked command runs one part, with no `&&` chain of parts.

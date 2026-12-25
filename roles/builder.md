@@ -77,7 +77,7 @@ You write the code for one task.
    - The step `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code.
    - Make no empty commit to get a good result from a check.
    - The paper tests can hold the full change of the task. Then commit nothing. Your summary says that the paper tests hold the change.
-11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works there.
+11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works only in the shell command that started the other command. The sandbox of a Claude worker refuses it in a second shell command, with `operation not permitted`.
 12. A task text names no version. Only the step `set_version` sets the version. Change no version file, unless the spec tells you.
 13. Do not run the command of the line `Full check:` of the task. Your summary has the line `Not run: full check`, with that command. That line is not a bad result. The test command stays a wall. A bad test command gives a bad result, as before.
    - Run the test command in parts, when one run can use more than 20 minutes. One shell command of a Claude worker stops after 20 minutes at the maximum.

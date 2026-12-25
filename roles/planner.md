@@ -76,7 +76,7 @@ You plan one task. You do not write the code of the task.
    - It uses only commands that the project has after the work.
    - If the task changes no command that a user can run, write the line `No example:` and the cause.
    - Keep the examples in each correction, as the list of decisions.
-12. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works there. A test or an example that uses them fails in a run.
+12. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works only in the shell command that started the other command. The sandbox of a Claude worker refuses it in a second shell command, with `operation not permitted`. A test or an example that uses `ps`, `pgrep` or `pkill` fails in a run.
 13. On a Mac, the temp folder has two names. A test that compares paths uses the full path that the computer gives back.
 14. The Claude planner has no shell. So keep each line of a test file short, as the layout tool of the project writes it.
 15. A number in a task text is a limit only if the task names it as a limit. A run on 18 November 2026 made a goal for lines of code into a hard rule. The run stopped.
