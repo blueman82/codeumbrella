@@ -375,7 +375,7 @@ Set by: the person, 28 November 2026
 - The cause: a yes sent the run to `take_master` with a count that the first merge used.
 - So a new master after a yes stopped two runs of this project: PR 69 and PR 74. The code and the checks were good.
 
-Rule: docs/rules/safety.md, part Builds and merges: "Each answer at `approval` gives `take_master` and `fix_merge`"
+Rule: docs/rules/safety.md, part Builds and merges: "Each answer at `approval` gives `take_master`, `same_master` and `fix_merge`"
 
 ## D46. work_was_done before take_master
 

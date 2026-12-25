@@ -1585,7 +1585,7 @@ steps:
           export LC_ALL=C
           f=.codeumbrella/runs/{run}/pushed
           no() { echo "$1" >&2; exit 1; }
-          [ -f "$f" ] || no "no file $f, so the approved commit is not known. Nothing merged. Look at the PR."
+          [ -f "$f" ] || no "no file $f with the approved commit. Nothing merged. Look at the PR."
           sha=$(cat "$f") || exit 1
           # A full SHA has 40 characters, or 64 in a repository with SHA-256.
           case $sha in *[!0-9a-f]*) size=0 ;; *) size=${#sha} ;; esac
