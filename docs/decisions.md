@@ -1059,3 +1059,12 @@ Set by: the person, 17 December 2026
 - A refactor made room. It cuts `requeue` of `src/main.rs` and `prompt` of `src/claude.rs`, and it does the same work. Master has the shorter `main` and `show`, so this change does not cut them.
 
 Rule: graph.example.yaml, the step line exit_codes, and src/engine.rs, the function exit_check
+
+## D111. The supervisor has a limit of 2400 lines of code
+
+Set by: the person, 25 December 2026
+
+- The supervisor had 2090 lines, and the limit was 2100. Thus the work of issue 155 had room for 10 lines only.
+- The limit of each tool part stays at 280 lines.
+
+Rule: `AGENTS.md`, the part `Limits for lines of code`, and `tests/project_rules/supervisor_lines.rs`
