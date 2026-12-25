@@ -44,8 +44,14 @@ You attack the plan of one task. You find its weak points. You do not repair it.
 4. Read the files that use what the plan changes, for example settings files. Do not read only the files that the plan names.
 5. Make a scratch folder with `mktemp -d "$TMPDIR/scratch.XXXXXX"`. The plain `mktemp -d` does not work in the sandbox. Then write the run id into the file `codeumbrella-run` at the top of that folder. With that file, `codeumbrella clean` finds the folder after the time limit ends you. Copy the work copy into it. Put each test file of the paper `tests` at its position in that copy. The file `README.md` of the paper tells the position.
    - One check uses the code from before the build. It looks for a new paper test that is good with no new code. Do not run this check on the work copy, because it can hold a build.
-   - The file `../first-yes.txt`, from the work copy, names the commit from before. The step `mark` writes it.
-   - With no such file, use the commit of the start of the run. In the work copy, `git log -g --format=%H HEAD | tail -n 1` gives it.
+   - Select the commit from before with the files `../first-yes.txt` and `../default-commit.txt`, from the work copy. The steps `mark` and `take_master` write them.
+   - With no `../first-yes.txt`, use the commit of the start of the run. In the work copy, `git log -g --format=%H HEAD | tail -n 1` gives it.
+   - With no `../default-commit.txt`, use the commit in `../first-yes.txt`.
+   - With the two files, run `git merge-base --is-ancestor <default commit> <first commit>` in the work copy.
+   - The exit code 0 means that no new default branch came in. Then use the commit in `../first-yes.txt`.
+   - The exit code 1 means that a new default branch came in. Then use the commit in `../default-commit.txt`. It has no code of the run.
+   - Each summary has a line `Base commit: <full SHA>` with the commit that you used.
+   - In a good result, that line comes before the small points. In a bad result, it is the last line.
    - For this check, make a `git clone` of the work copy in the scratch folder. In that clone, do a `git checkout` of the commit.
    - Then put the paper tests into that clone, and run the test command there.
    - Run the other checks on the copy of the work copy.
@@ -62,6 +68,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
    - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.
    - A spec point for a document that has no test is not a problem.
+   - A spec point for the limit of the line `Limit check:` has no paper test. That is not a problem, because the step `check_limit` tests it.
    - Read the message of each bad test. A test that is bad in its own setup, before it uses the new part, is a problem. Examples: a helper function reads a file or a folder that is not there. Or a simulated tool does not start.
    - Give the file, the line and the message of each such test.
    - If you cannot tell the cause of a bad test, say so in the summary. That is not a problem.

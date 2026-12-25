@@ -16,11 +16,12 @@ fn sheet() -> Graph {
 }
 
 #[test]
-fn the_default_sheet_checks_the_exit_codes_of_the_two_test_steps() {
+fn the_default_sheet_checks_the_exit_codes_of_the_three_checker_steps() {
     let graph = sheet();
     let steps = graph.steps.iter().filter(|(_, s)| s.exit_codes);
     let names: Vec<String> = steps.map(|(n, _)| n.clone()).collect();
-    assert_eq!(names, ["check_tests", "test_before"], "{names:?}");
+    let want = ["check_limit", "check_tests", "test_before"];
+    assert_eq!(names, want, "{names:?}");
 }
 
 /// A bad `check_tests` gets its second try through `repair`: one try of

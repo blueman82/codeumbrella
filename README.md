@@ -40,6 +40,8 @@ A `conflict` means that git cannot merge two changes to one file. The merge then
 
 The merge can also make an approved test incorrect. The builder cannot change that test, so it gives a proof. The step `look_for_outdated_test` checks the proof and sends the run to the planner. You then see the merged commit, the test, its error and the new test. If the same test is bad again with the same commit, the run stops for you.
 
+The merge can also add a part that the corrected tests use. So the attacker then looks at the tests on the new commit of the default branch. That commit has no code of the run. The line `Base commit:` at the tests question names that commit.
+
 ## Requirements: what the computer must have
 
 - Rust with `cargo`, to build the `codeumbrella` command. Check: `cargo --version`
@@ -48,7 +50,7 @@ The merge can also make an approved test incorrect. The builder cannot change th
 - `claude` (Claude Code) or `codex` (Codex). These start the workers. Check: `claude --version` or `codex --version`
 - A GitHub project for your code, with the name `origin`. Check: `git remote get-url origin`
 - `gh` signed in. Check: `gh auth status`
-- `jq`, which the default sheet uses to read the log of a run. Without it, the tests question always comes. The step `look_for_no` is then bad, so `check_no` also runs in a first build. A bad build or a bad repair stops the run. Check: `jq --version`
+- `jq`, which the default sheet uses to read the log of a run. Without it, the tests question always comes. The step `look_for_no` is then bad, so `check_no` also runs in a first build. A bad build or a bad repair stops the run. Without `jq`, the step `set_version` also stops each run. Check: `jq --version`
 - macOS. There is no test on Linux or Windows.
 
 ## Install
@@ -87,6 +89,9 @@ In a chat, these rules apply:
 - At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
 - A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
 - At the PR question, the chat tells you each lesson that the factory did not keep.
+- The chat writes a line `Limit check:` only when your task names a number as a limit.
+- At the tests question, the chat shows you the line `Base commit:` of the attacker.
+- A run can stop because the code does not keep the limit of the task. Then you say yes to `resume`. Or you start a new run with a new task text.
 - At each question, the chat tells you the task of the run. With two or more questions, `codeumbrella status` shows the oldest one first. The line `Waiting:` gives the count of the others.
 - Each other stop comes to you.
 
@@ -107,6 +112,9 @@ A cleaned run cannot continue with `resume`.
 - A tool in your project folder, for example in `.venv`, needs its full path in the test command.
 - The workers run the test command in a sandbox, in a clone of your project. A git hook and a second sandbox do not work there.
 - Your full check can be bad in the sandbox. Then end the task with `Test command: <command>` and `Full check: <command>`.
+- A task can have its own limit, for example 2000 lines of code. Then add a line `Limit check: <command>`. The command gives a bad exit code if the code does not keep the limit.
+- The step `check_limit` runs that command in the sandbox after each merge of the default branch. A broken limit goes to `repair`. If the builder cannot keep the limit, the run stops, and the note gives the cause.
+- A new limit of your project does not change the limit of the task. A task with a line `Limit check:` must also have a line `Test command:`.
 - The test command works in the sandbox. No worker runs the full check. At the PR question, the chat reads the GitHub check of the PR. With no GitHub check, the chat offers to run the full check.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.

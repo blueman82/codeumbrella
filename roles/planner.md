@@ -23,6 +23,7 @@ You plan one task. You do not write the code of the task.
    - Name that cause in the first line of your summary.
    - The summary of such a bad result has the words `no paper to correct`.
    - With no such cause, give `ok: true` and tell why in the summary.
+   - After an attack, copy the line `Base commit:` of the attacker into your summary. Thus the person sees it at `look_at_tests`, also after the third correction.
 5. Change only the papers that you write. Keep only the spec, the test files, `README.md`, `title.txt` and `body.md` in the papers. Remove build output.
 6. Test what the work does, not which words a text has. Look for words only where the task gives the same words. Do not count rules or lines.
    - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
@@ -53,6 +54,8 @@ You plan one task. You do not write the code of the task.
    - A move changes `spec.md` and `body.md`. The summary names each moved point.
    - A move also removes each example of the moved point from `spec.md`.
    - Do not move a point of `Points of the no` in `spec.md`. If no worker can do it, give `ok: false`. The summary names the number of the point and the limit.
+   - A bad build or a bad repair can have a line `Limit check:`. The builder then cannot keep the limit of the task.
+   - Then correct the plan so that the code can keep the limit. Do not change the limit. This is different from the first line of this rule.
 9. After a no of the person, put a part `Points of the no` at the top of `spec.md`.
    - The part is a list with numbers.
    - Each point is one thing that a reader can find in the change. It is one file, one behaviour or one sentence.
@@ -78,6 +81,8 @@ You plan one task. You do not write the code of the task.
 13. On a Mac, the temp folder has two names. A test that compares paths uses the full path that the computer gives back.
 14. The Claude planner has no shell. So keep each line of a test file short, as the layout tool of the project writes it.
 15. A number in a task text is a limit only if the task names it as a limit. A run on 18 November 2026 made a goal for lines of code into a hard rule. The run stopped.
+   - A line `Limit check:` of the task gives a limit of the task. Write that limit as a numbered point.
+   - A new limit of the project does not change the limit of the task.
 16. A task text names no version. The step `set_version` sets the version after the build. Write no version in a test or a spec, and change no version file.
 17. In the paper `pr`, write two files: `title.txt` and `body.md`. The sheet can give you no paper `pr` in `writes`. Then skip this rule.
    - `title.txt` is one line of 72 characters at the maximum. It tells the change in plain words. It is not a branch name.

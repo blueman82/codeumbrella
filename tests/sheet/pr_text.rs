@@ -169,7 +169,8 @@ fn write_pr_is_a_worker_step_of_the_writer_after_learn_and_repair() {
     for name in graph.steps.keys() {
         let goes = goes_to(&graph, name, "write_pr");
         let after_repair = ["look_for_lesson", "correct_lesson"];
-        let want = name == "set_version" || after_repair.contains(&name.as_str());
+        let first = ["set_version", "check_limit"].contains(&name.as_str());
+        let want = first || after_repair.contains(&name.as_str());
         assert_eq!(goes, want, "{name}");
     }
 }

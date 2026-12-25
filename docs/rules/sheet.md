@@ -26,7 +26,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. (D110)
   - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
   - `No test run:`: no marked command with the exit code 0. (D110)
-- A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before` and `check_tests` only. (D110)
+- A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit` and `check_tests` only. (D110, D115)
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
@@ -45,19 +45,25 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line. That is the usual path after a stop, not an error.
 - A bad `look_for_stops` goes to the worker step `check_lessons`, which uses the role `inspector`. It reads the paper `lessons` and writes no paper. A good result goes to `set_version`.
 - A bad `check_lessons` goes to the learner step `correct_lessons`, and then to `check_lessons` again. Each of the two steps has `max_tries: 3`.
-- The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. A bad result stops the run. A task text names no version: only the script sets it.
+- The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. Each error of the script gives the exit status 1 and stops the run. A task text names no version: only the script sets it.
+- After the script, `set_version` looks in `state.json` for a line of the task that starts with `Limit check:`. With such a line, the exit status is 77 and the run goes to `check_limit`. That is the usual path, not an error. With no such line, the run goes to `write_pr`. (D115)
+- The worker step `check_limit` has the role `checker` and `exit_codes: true`. It runs the command of the line `Limit check:` in the work copy, and its summary has the output. It reads and writes no paper. (D115)
+  - It has `next: write_pr`, `on_bad: repair` and `max_tries: 20`. `check_tests` runs the command again after a repair.
+  - It comes after each merge of `take_master`, and before the next `build` or `repair` uses a try.
+  - The task must also have a line `Test command:`. A new limit of the project does not change the limit of the task.
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit and a `new-work.bundle`, the list stays. With no new commit and no bundle, it lists the changed files against the base.
 - `check_review` reads `spec`, `pr` and `lessons`. It reads the paper `lessons` for plain words.
 - The command step `mark` has no AI. It comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
 - In its first time, `mark` also writes that commit into `first-yes.txt` in the run folder. It does this only if that file and the git name are not there.
 - The attacker runs the check "good before the code is written" on the commit in `first-yes.txt`. With no file, it uses the commit of the start of the run.
+- After a merge of a new default branch, the attacker uses the commit in `default-commit.txt` for that check. Its summary names the commit in a line `Base commit:`. (D115)
 - After an attack, a planner can have no paper to correct. It gives `ok: false` only with a cause that a person can correct. It names that cause in the first line of its summary.
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for the commits of a builder that no check saw. It does this only while the run folder has no `new-work.bundle`.
 - The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
-- The worker step `write_pr` comes after `set_version` and after `repair`, before `size_check`. The writer completes the PR text in the paper `pr`.
+- The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`.
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
@@ -97,6 +103,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`, and its summary does not change.
   - The same file and test name can come again with the same commit. Then the exit status is 2, and the run stops. The step compares the earlier outputs in the log, so `reset_tries` does not change this.
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
+  - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
+  - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` print it before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `take_master`. The person then gets the PR question again. With no file `pushed`, `same_master` examines only master.

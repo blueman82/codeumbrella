@@ -331,13 +331,14 @@ fn learn_goes_to_set_version_and_set_version_goes_to_write_pr() {
 }
 
 #[test]
-fn set_version_has_one_command_and_no_on_bad_or_max_tries() {
+fn set_version_has_one_command_and_no_max_tries() {
     let graph = default_sheet();
     let set = graph.step("set_version").unwrap();
     assert_eq!(set.kind, Kind::Command);
-    let want = ["sh", SCRIPT, WORK];
-    assert_eq!(set.run, [want], "{:?}", set.run);
-    assert!(set.on_bad.is_none(), "{:?}", set.on_bad);
+    assert_eq!(set.run.len(), 1, "{:?}", set.run);
+    let text = set.run[0].last().unwrap();
+    assert!(text.contains(SCRIPT) && text.contains(WORK), "{text}");
+    assert_eq!(set.on_bad.as_deref(), Some("check_limit"));
     assert!(set.max_tries.is_none(), "{:?}", set.max_tries);
     assert!(set.reads.is_empty() && set.writes.is_empty());
     assert!(set.role.is_none() && set.fan.is_empty());

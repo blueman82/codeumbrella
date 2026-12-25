@@ -26,6 +26,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - The step `test_before` runs the `Test command:` in the work copy before `plan`. A project test can change files there. The work copy is a clone, and the role `checker` writes no file by rule. (D101)
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
+- The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox. No command step runs a part of that line. (D115)
 - The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
 - The step `recall` runs with no sandbox, as each command step does. It gives each text of the task to `muninn` as one word. It runs no text as a command. (D105)
 - `recall` uses only a ref with ASCII letters, digits, `_`, `.`, `:` and `-`. It uses no ref that starts with `-`.
@@ -136,7 +137,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## Planning and the attacker
 
 - The plan step has 3 tries for one cycle. The first plan uses one. A bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run. Each answer of the person sets the count to 0. (D102)
-- A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. A stopped run refuses a changed paper. (D28, D114)
+- A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. With a line `Limit check:` of the builder, the run stops there first. A stopped run refuses a changed paper. (D28, D114, D115)
 - The builder cannot change a paper test. After the third try of `repair`, the run stops, as before.
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. (D28)
 - The attacker waits until each command ends before it removes its scratch folder. (D29)
@@ -152,8 +153,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
-- Each point of that part is one file, one behaviour or one sentence. A point with two demands becomes two points.
-- The part stays in each correction of the run. Each new no adds its points.
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.
 - One `not found` gives `ok: false`. A commit or a word of the builder is not a proof. (D39)
 - The reviewer looks in the full change of the run branch. A point that a change cannot show gets `kept` or `not kept`.
@@ -176,7 +175,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot, because the sandbox of a Claude worker refuses `kill` and `kill -0` there. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
-- The planner writes the examples, with the names `E1`, `E2` and so on. A task with no command for a user gets `No example:` and a cause.
 - A worker runs the test command in parts when one run can use more than 20 minutes. One shell command of a Claude worker stops at that limit. (D76)
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
@@ -210,6 +208,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
+- No worker can write `default-commit.txt`, which names the commit for the attacker after a merge. (D115)
 - `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.

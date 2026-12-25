@@ -1131,3 +1131,30 @@ Set by: the person, 25 December 2026, in issue 158
 - The two lines about `on_bad: plan` of `build` and `repair` became one line.
 
 Rule: docs/rules/safety.md, part Builds and merges: "`look_for_outdated_test` accepts a proof only for a committed merge"
+
+## D115. The commit of the attacker after a merge, and the limit of a task
+
+Set by: the person, 25 December 2026, in issue 158
+
+- The first cause: the attacker looks for tests that are good with no new code. It always used the commit in `first-yes.txt` for that. A merge can add a part of the default branch that the corrected tests use. These tests did not build on that commit.
+- `default-commit.txt` is sufficient as the record. `take_master` writes it with no AI, and the commit has no code of the run. So there is no second record.
+- That commit can be an ancestor of the commit in `first-yes.txt`. Then no new default branch came in, and the attacker uses `first-yes.txt`.
+- The second cause: a task can have its own limit. The default branch can change the limit of the project. The project check was then good with 2093 lines, but the task had a limit of 2000.
+- The line `Limit check:` of a task has the command for its limit. The new worker step `check_limit` runs it in the sandbox, because a command step has no sandbox.
+- The position is after `set_version` and before `write_pr`. No build and no repair comes between `take_master` and this position. So the check uses no try of `build` or `repair`.
+- `check_tests` alone is not sufficient. `size_check` and `ste_check` come before it, and they can use a try of `repair`.
+- No new step looks for the line. The command of `set_version` does it. So a task with no such line has the same steps as before.
+- A builder that cannot keep the limit writes a line `Limit check:`. Then `look_for_outdated_test` stops the run. The note gives the cause.
+- After that stop, the person can say yes to `resume`. Then the run goes to `plan`, or to `fix_merge` after a bad `fix_merge`.
+- The sheet is sufficient, so no file in `src/` changed.
+- The known limits:
+  - The project can have a commit that is not on GitHub. After a merge, the commit in `default-commit.txt` does not have it.
+  - A builder can say that its work is good while the limit stays broken. Then the run stops at the third try of `repair`.
+  - A bad `fix_merge` with an accepted proof goes to `plan` before `check_limit`. So the builder of `fix_merge` runs the limit command itself.
+  - The supervisor reads the exit code only for a task with a line `Test command:`.
+- `docs/rules/safety.md` was at its size limit. So three lines with no wall went out. `roles/planner.md` has these facts:
+  - "Each point of that part is one file, one behaviour or one sentence." The sentence about a point with two demands after it went out too.
+  - "The part stays in each correction of the run." The sentence about each new no after it went out too.
+  - "The planner writes the examples, with the names `E1`, `E2` and so on." The sentence about `No example:` after it went out too.
+
+Rule: docs/rules/safety.md, part Pushes and the clean copy: "The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox"
