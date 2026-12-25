@@ -40,7 +40,7 @@ A `conflict` means that git cannot merge two changes to one file. The merge then
 
 The merge can also make an approved test incorrect. The builder cannot change that test, so it gives a proof. The step `look_for_outdated_test` checks the proof and sends the run to the planner. You then see the merged commit, the test, its error and the new test. If the same test is bad again with the same commit, the run stops for you.
 
-The merge can also add a part that the corrected tests use. So the attacker then looks at the tests on the new commit of the default branch, with no code of the run. The line `Base commit:` at the tests question names that commit.
+The merge can also add a part that the corrected tests use. So the attacker then looks at the tests on the new commit of the default branch. That commit has no code of the run. The line `Base commit:` at the tests question names that commit.
 
 ## Requirements: what the computer must have
 
@@ -50,7 +50,7 @@ The merge can also add a part that the corrected tests use. So the attacker then
 - `claude` (Claude Code) or `codex` (Codex). These start the workers. Check: `claude --version` or `codex --version`
 - A GitHub project for your code, with the name `origin`. Check: `git remote get-url origin`
 - `gh` signed in. Check: `gh auth status`
-- `jq`, which the default sheet uses to read the log of a run. Without it, the tests question always comes. The step `look_for_no` is then bad, so `check_no` also runs in a first build. A bad build or a bad repair stops the run. Check: `jq --version`
+- `jq`, which the default sheet uses to read the log of a run. Without it, the tests question always comes. The step `look_for_no` is then bad, so `check_no` also runs in a first build. A bad build or a bad repair stops the run. Without `jq`, the step `set_version` also stops each run. Check: `jq --version`
 - macOS. There is no test on Linux or Windows.
 
 ## Install
