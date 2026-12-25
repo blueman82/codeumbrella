@@ -366,8 +366,9 @@ steps:
           set -euf
           r=.codeumbrella/runs/{run}
           p=$r/papers
-          # The accepted proof since the last tests question, and then the result
-          # of the last step that is not this check or its correction.
+          # First comes the accepted proof since the last tests question. Then
+          # comes the result of the last step. This check and its correction do
+          # not count as that step.
           before=$(jq -rs '
             (reduce .[] as $l ("";
               if $l.step == "look_at_tests" then ""
@@ -667,6 +668,7 @@ steps:
   # A bad build uses one of the 3 tries of `plan`. After the third try
   # the run stops. An approved test can be bad again after its correction,
   # with the same merge. Then the run stops at `look_for_outdated_test`.
+  #
   # After a no, a builder with no changed file gives a good result only with
   # a proof for each point of the no.
   # A build with only `Not complete:` test parts and no bad test is good.
