@@ -24,6 +24,7 @@ mod lessons_keep;
 mod merge_head;
 mod new_roles;
 mod open_merge;
+mod outdated_test;
 mod person_only;
 mod pr_text;
 mod queue_names;
