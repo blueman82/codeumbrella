@@ -839,37 +839,78 @@ steps:
   # `core.sshCommand` and `remote.<name>.uploadpack`. Each of them can start a
   # command or change the local fetch from `../clean`.
   #
-  # A merge can stop for two changes to the same lines. Then the step runs
-  # `git merge --abort` and gives a bad result. The error names the ref that the
-  # step could not merge. A bad result goes to `fix_merge`.
+  # A `conflict` is the git word: git cannot merge two changes to one file by
+  # itself. A merge with a `conflict` stays open in the work copy. The step
+  # gives the exit status 1, and the run goes to `fix_merge`. The error names
+  # the ref of the merge and each file with a `conflict`.
+  #
+  # The `conflict` can be in a file of `.github`, `.claude` or `.codeumbrella`.
+  # No worker can write such a file. Then the step removes that merge and
+  # gives the exit status 2. The error tells you to merge by hand.
+  #
+  # A merge error with no `conflict` leaves no open merge. It also gives the
+  # exit status 1. An example is a new file with no commit, when master has a
+  # file with the same name.
+  #
+  # The step can find an open merge at its start, because the builder did not
+  # commit it. Then it starts no merge and changes nothing. It gives the exit
+  # status 1, and the builder gets the merge again. The config check comes
+  # first, because a `filter.` entry can start a command.
+  #
+  # Each other error gives the exit status 2. `on_bad_exit: 1` sends only the
+  # exit status 1 to `fix_merge`. Thus the exit status 2 stops the run at the
+  # first try. Git can give the exit status 1 itself, so the shell text
+  # changes it into 2.
   #
   # Each time through the step uses one try. After the third try the run
-  # stops. A yes at `approval` sets its count to 0. A `sh -c` text does the
-  # check, the fetch and the merges.
+  # stops. A yes at `approval` sets its count to 0. A `sh -c` text does all
+  # the work of the step.
   take_master:
     type: command
     run:
-      - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, init, --quiet, ".codeumbrella/runs/{run}/clean"]
-      - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, -C, ".codeumbrella/runs/{run}/clean", config, include.path, ../../../../../.git/config]
-      - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, -c, "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*", -C, ".codeumbrella/runs/{run}/clean", fetch, --quiet, --prune, --recurse-submodules=no, origin]
-      - [git, -c, core.fsmonitor=false, -c, core.hooksPath=/dev/null, -c, commit.gpgSign=false, -C, ".codeumbrella/runs/{run}/clean", remote, set-head, origin, --auto]
       - - sh
         - -c
         - |
           g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
           w=.codeumbrella/runs/{run}/work
           c=.codeumbrella/runs/{run}/clean
-          n=$($g -C "$w" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 1; }
+          $g init --quiet "$c" || exit 2
+          $g -C "$c" config include.path ../../../../../.git/config || exit 2
+          $g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 2
+          $g -C "$c" remote set-head origin --auto || exit 2
+          n=$($g -C "$w" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
           n=$(printf "%s\\n" "$n" | grep -Evx "core\\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\\.origin\\.(url|fetch)|branch\\..*\\.(remote|merge)|user\\.(name|email)")
-          if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 1; fi
-          default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
+          # conflicts [<path>...]. `--cached` reads no file of the work copy.
+          conflicts() {
+            $g -C "$w" -c core.quotePath=false diff --cached --name-only --diff-filter=U -- "$@"
+          }
+          open=$w/.git/MERGE_HEAD
+          if [ -e "$open" ]; then
+            sha=$($g -C "$w" rev-parse --verify MERGE_HEAD) || exit 2
+            files=$(conflicts) || exit 2
+            echo "the merge of $sha is open, with no commit. Files with a conflict: ${files:-none}" >&2
+            exit 1
+          fi
+          default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 2
           branch=refs/remotes/origin/codeumbrella/{run}
           $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null || branch=
-          $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 1
+          $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
           # merge <ref> [<option>]
           merge() {
             $g -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
-            $g -C "$w" merge --abort
+            files=$(conflicts) || exit 2
+            locked=$(conflicts ":(icase).github" ":(icase).claude" ":(icase).codeumbrella") || exit 2
+            if [ -n "$files" ] && [ -z "$locked" ]; then
+              echo "cannot merge $1 into the branch of the run. Files with a conflict: $files" >&2
+              exit 1
+            fi
+            if [ -e "$open" ]; then $g -C "$w" merge --abort || exit 2; fi
+            if [ -n "$locked" ]; then
+              echo "no worker can write these files with a conflict: $locked" >&2
+              echo "Merge $1 by hand in $w. Use each of these files from $default. Then run: codeumbrella resume {run}" >&2
+              exit 2
+            fi
             echo "cannot merge $1 into the branch of the run" >&2
             exit 1
           }
@@ -877,15 +918,21 @@ steps:
           [ -z "$branch" ] || merge "$branch" --no-ff
     max_tries: 3
     on_bad: fix_merge
+    on_bad_exit: 1
     next: learn
 
   # A builder repairs a merge that `take_master` could not do. The builder
-  # gets the error of `take_master`. It merges the ref that this error names,
-  # and repairs each line with two changes.
+  # gets the error of `take_master`. The merge is open in the work copy. The
+  # builder repairs each file with a `conflict` and commits. It starts no
+  # merge and removes none.
   #
-  # It commits the merge when no line has two changes. Then it runs the test
-  # command. Then the run goes to `take_master` again. A bad result goes to
-  # `fix_merge` again. After the third try the run stops.
+  # Git put the files of `.github` from the default branch into the open
+  # merge. Thus the builder does not write them. An error with no open merge
+  # names a different cause, and the builder repairs that cause.
+  #
+  # After the commit, the builder runs the test command. Then the run goes to
+  # `take_master` again. A bad result goes to `fix_merge` again. After the
+  # third try the run stops.
   fix_merge:
     role: builder
     reads: [spec]

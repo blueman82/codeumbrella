@@ -36,7 +36,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The push does not send tags.
 - The first step `copy` clones the project into `work` in the run folder. Each worker starts in that copy.
 - A run does not change the project folder or its branch. After status Done, the person gets the code with `git pull`.
-- A tool in the project folder, for example in `.venv`, needs its full path in the test command.
 - A worker can write to the `.git` folder of its copy. Thus that step and the push do not use it. They use a clean copy in the run folder, which no worker can write to.
 - The clean copy gets the code of GitHub from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
 - The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`. (D4)
@@ -184,7 +183,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
-- No worker runs a test part in the background. One rules page is for Claude and Codex.
+- No worker runs a test part in the background.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
 - It does not say that the code is bad.
 - If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
@@ -214,12 +213,13 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - The step `mark` keeps the commit of the yes for the tests. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
 - `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
-- The check cannot see why the run came back. A bad repair that goes to the plan gets the same path.
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a different run is active. The move of the queue file to the run folder gives the task to one command only. A command that gets no task ends with an error and removes its run folder. (D41)
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. A worker can write that config. (D42)
 - `take_master` also merges the run branch from GitHub. So it gets all checks. (D112)
+- A merge with a `conflict` stays open for `fix_merge`. (D113)
+- A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try, with no open merge. (D113)
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
 - `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only `same_master` goes to `merge`. (D44, D112)
 - Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries. (D45, D102)

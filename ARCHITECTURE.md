@@ -89,7 +89,7 @@ The path has six parts. Each part has its own diagram below.
 - The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time.
 - `take_master` also merges the branch of the run from GitHub, if it is there. Thus a new commit of a different person there gets all checks.
 - The step `same_master` comes before `merge`. It sends the run back to `take_master` if master or the run branch on GitHub changed. It has 3 tries.
-- The step `take_master` has 3 tries. A bad merge goes to the builder step `fix_merge`, and then `take_master` runs again.
+- The step `take_master` has 3 tries. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
 - The step `learn` comes after `take_master`, and after each no it runs again. The step `repair` goes to `look_for_lesson` with no `learn`.
 - The step `look_for_stops` comes after `learn` and before `set_version`. It has no AI. With no record of the inspector, the run goes on to `set_version`.
 - After a stop in the run, the step `check_lessons` comes next. The inspector compares each new lesson with the causes in its record. A lesson that names a cause in the computer gives a bad result.
