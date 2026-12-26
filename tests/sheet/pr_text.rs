@@ -220,7 +220,7 @@ fn find_pr_views_the_pr_first_and_then_puts_the_paper_into_it() {
     assert_eq!(find.run[0], VIEW);
     assert!(find.run.len() >= 2, "{:?}", find.run);
     assert_eq!(find.on_bad.as_deref(), Some("open_pr"));
-    assert_eq!(find.next.as_deref(), Some("approval"));
+    assert_eq!(find.next.as_deref(), Some("show_github_checks"));
     assert!(find.reads.is_empty(), "{:?}", find.reads);
     let later = words_of(&graph, "find_pr", 1);
     for path in [TITLE, BODY] {
@@ -233,7 +233,7 @@ fn find_pr_views_the_pr_first_and_then_puts_the_paper_into_it() {
 fn open_pr_makes_the_pr_of_the_run_branch_with_the_paper() {
     let graph = default_sheet();
     let open = graph.step("open_pr").unwrap();
-    assert_eq!(open.next.as_deref(), Some("approval"));
+    assert_eq!(open.next.as_deref(), Some("show_github_checks"));
     assert!(open.reads.is_empty(), "{:?}", open.reads);
     let words = words_of(&graph, "open_pr", 0);
     for path in [TITLE, BODY, "codeumbrella/{run}"] {
@@ -381,6 +381,7 @@ fn a_run_does_write_pr_after_learn_and_before_check() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     writer_jobs(&sim, 1);
@@ -423,6 +424,7 @@ fn a_repair_goes_to_write_pr_and_then_to_check() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     writer_jobs(&sim, 2);
@@ -838,6 +840,67 @@ fn after_a_no_a_linked_title_gives_no_text_to_the_open_pr() {
     let steps = logged(&dir, &id);
     let bad = ("find_pr".to_owned(), false);
     assert!(steps[from..].contains(&bad), "{steps:?}");
+}
+
+/// A simulated `gh` for the step `show_github_checks`. The PR has a different
+/// commit, so the step sends two texts and does not wait. The first `pr edit`
+/// puts the file `NEXT` in the position of `BODY`.
+const CHANGES_BODY: &str = r#"#!/bin/sh
+case "$1 $2" in
+  "pr view") echo 2222222222222222222222222222222222222222 ;;
+  "pr edit")
+    cat "$5" >> "LOG"
+    if [ -e "NEXT" ]; then mv -f "NEXT" "BODY"; fi
+    ;;
+  *) exit 1 ;;
+esac
+"#;
+
+#[test]
+fn a_text_that_changes_in_the_wait_for_the_checks_does_not_go_to_github() {
+    let graph = default_sheet();
+    let words = graph.step("show_github_checks").unwrap().run.last();
+    let words = words.unwrap().iter().map(|w| w.replace("{run}", "run-1"));
+    let words: Vec<String> = words.collect();
+    for change in ["link", "heading"] {
+        let dir = folder();
+        let run = dir.join(".codeumbrella/runs/run-1");
+        write_paper(&dir, "run-1", FIRST_TITLE, &pr_text("first-try"));
+        fs::write(run.join("pushed"), "1".repeat(40)).unwrap();
+        let state = r#"{"results": {"find_pr": {"ok": true, "summary": "PR"}}}"#;
+        fs::write(run.join("state.json"), state).unwrap();
+        let (next, log) = (dir.join("next"), dir.join("log"));
+        if change == "link" {
+            symlink(secret(&dir), &next).unwrap();
+        } else {
+            fs::write(&next, format!("## For the person\n\n{SECRET}\n")).unwrap();
+        }
+        let body = paper_dir(&dir, "run-1").join("body.md");
+        let mut script = CHANGES_BODY.to_owned();
+        for (word, path) in [("LOG", &log), ("NEXT", &next), ("BODY", &body)] {
+            script = script.replace(word, &path.display().to_string());
+        }
+        let tools = dir.join("bin");
+        fs::create_dir(&tools).unwrap();
+        fs::write(tools.join("gh"), script).unwrap();
+        let mode = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(tools.join("gh"), mode).unwrap();
+        let path = env::var("PATH").unwrap_or_default();
+        let path = format!("{}:{path}", tools.display());
+        let mut command = Command::new(&words[0]);
+        command
+            .args(&words[1..])
+            .current_dir(&dir)
+            .env("PATH", path);
+        let out = command.output().unwrap();
+        assert!(out.status.success(), "{change}: {}", all(&out));
+        // The paper changed between the two texts.
+        let paper = fs::read_to_string(&body).unwrap();
+        assert!(paper.contains(SECRET), "{change}: {paper}");
+        let sent = fs::read_to_string(&log).unwrap();
+        assert!(!sent.contains(SECRET), "{change}: {sent}");
+        assert_eq!(sent.matches("first-try").count(), 2, "{change}: {sent}");
+    }
 }
 
 // ---------------------------------------------------------------------

@@ -21,7 +21,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Pushes and the clean copy
 
-- No worker can push, open a PR or merge. In a run, only four command steps can: `push`, `find_pr`, `open_pr` and `merge`. They use the set commands in the sheet. Before the first run, the chat can also push the branch of the links and open its PR. It does this only after a yes of the person. The chat does not merge that PR.
+- No worker can push, open a PR or merge. In a run, only four command steps can: `push`, `find_pr`, `open_pr` and `merge`. They use the set commands in the sheet. `show_github_checks` changes only the text of the open PR. Before the first run, the chat can also push the branch of the links and open its PR. It does this only after a yes of the person. The chat does not merge that PR.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox, as each command step does. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write. So the diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. Each git call of the script also has `-c core.fsmonitor=false`. The script stops if the config of the work copy has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - The step `test_before` runs the `Test command:` in the work copy before `plan`. A project test can change files there. The work copy is a clone, and the role `checker` writes no file by rule. (D101)
@@ -113,13 +113,11 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - The inspector finds the cause of a stopped run, and it checks each new lesson before the factory keeps it. Each question note names its task. (D15)
 - After `Start again:` of the inspector, the supervisor does the stopped step again by itself. The inspector makes that decision for each cause, not only for a small list. (D16)
-- The safety checker accepts this change of the rule for `resume`. It is not a weaker wall. (D16)
 - The inspector has a rules page and two settings files. It reads only: the Claude inspector has no shell and no write tool. (D17)
 - The Claude inspector reads only in the project folder. Its allow list has one entry, `Read(/{project}/**)`, and the run folder is in the project folder. (D17)
 - Only the supervisor starts a run again. The Codex inspector has the read-only sandbox of the safety checker, because Codex has no setting that removes its shell.
 - The inspector starts one run again 3 times at the maximum. The sheet line `max_starts` holds that number. A yes of the person to a question sets the count to 0. A `resume` and a no keep the count. (D18)
 - At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. (D19)
-- At a limit, the inspector finds the cause and the supervisor starts nothing.
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
 - The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before`, `supervisor_check` and `look_for_outdated_test`. It also does not start a run again after a stop for a changed paper. (D22)
@@ -179,7 +177,6 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
 - No worker runs a test part in the background.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
-- It does not say that the code is bad.
 - If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
 - The run then goes to the build and the checks again.
 - This uses a try of the plan, so an error that stays stops the run after the third try.
@@ -277,6 +274,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - It also refuses a file with two or more hard links. Thus no file of the person goes to GitHub.
 - `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. `checklist.md` does not go to GitHub. (D120)
 - A refused paper gives a bad result. `find_pr` goes to `open_pr`, which refuses too, and the run stops.
+- `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. (D122)
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
 
 ## The full check
@@ -285,7 +283,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. (D63)
 - The attacker names a paper test that reads `git status`. It is bad after the merge. (D64)
 - The chat runs the full check with no sandbox only after the person says yes. (D65)
-- At `approval`, the chat reads the GitHub check of the PR and gives no question about the full check. It tells the result in one line, and it names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66)
+- Before `approval`, the step `show_github_checks` reads the GitHub checks. The chat tells the result from the note and gives no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)
 
 ## Plain words and STE
 
