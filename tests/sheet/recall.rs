@@ -199,18 +199,6 @@ fn without_muninn() -> String {
     kept.join(":")
 }
 
-/// The shell for the word `sh` of the step. On Linux the tests use
-/// `dash`, so the step must be POSIX `sh`.
-fn shell(word: &str) -> String {
-    if word != "sh" || !cfg!(target_os = "linux") {
-        return word.to_owned();
-    }
-    let places = ["/bin/dash", "/usr/bin/dash"];
-    let mut found = places.iter().filter(|p| Path::new(p).exists());
-    let dash = found.next().expect("dash on Linux");
-    (*dash).to_owned()
-}
-
 /// Runs the commands of the step in `dir` with this `PATH`, as the
 /// supervisor does. Gives the output of the last command that ran.
 fn run_step(dir: &Path, path: &str) -> Output {
@@ -218,7 +206,7 @@ fn run_step(dir: &Path, path: &str) -> Output {
     let mut last = None;
     for words in &graph.step(STEP).unwrap().run {
         let words: Vec<String> = words.iter().map(|w| w.replace("{run}", ID)).collect();
-        let out = Command::new(shell(&words[0]))
+        let out = Command::new(&words[0])
             .args(&words[1..])
             .current_dir(dir)
             .env("PATH", path)

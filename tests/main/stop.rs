@@ -481,7 +481,6 @@ fn stays_active(dir: &Path, lock: &str) {
     assert_eq!(kept, lock);
 }
 
-/// On Linux, a `lock` with the time of `ps` is one of an earlier version.
 #[test]
 fn a_lock_with_a_different_start_time_or_name_is_dead() {
     let mut cleanup = Cleanup::default();
@@ -498,7 +497,6 @@ fn a_lock_with_a_different_start_time_or_name_is_dead() {
     }
 }
 
-/// On Linux, a `lock` with the time of `ps` is one of an earlier version.
 #[test]
 fn a_lock_that_agrees_keeps_its_run() {
     let mut cleanup = Cleanup::default();
@@ -523,35 +521,6 @@ fn a_lock_with_only_a_number_reads_the_name() {
     }
     let dir = facts("sleep");
     repairs(&dir, &pid.to_string(), pid);
-}
-
-/// The start value of a live command on Linux. A change of the clock does
-/// not change it.
-fn boot_value(pid: u32) -> String {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
-    let (_, after) = stat.rsplit_once(')').unwrap();
-    let ticks = after.split_whitespace().nth(19).unwrap();
-    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
-    format!("boot {} {ticks}", boot.trim())
-}
-
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "it needs `/proc` of Linux")]
-fn a_lock_with_a_value_of_proc_has_no_effect_of_the_clock() {
-    let mut cleanup = Cleanup::default();
-    let pid = sleeper(&mut cleanup);
-    let dir = facts("codeumbrella");
-    let value = boot_value(pid);
-    for time in [START, OTHER] {
-        fs::write(dir.join("bin/ps.utc"), time).unwrap();
-        stays_active(&dir, &format!("{pid}\n{value}\n"));
-    }
-    // A different start of the computer, and then a different start time.
-    let words: Vec<&str> = value.split(' ').collect();
-    let (boot, ticks) = (words[1], words[2]);
-    let other = "00000000-0000-4000-8000-000000000000";
-    repairs(&dir, &format!("{pid}\nboot {other} {ticks}\n"), pid);
-    repairs(&dir, &format!("{pid}\nboot {boot} 1{ticks}\n"), pid);
 }
 
 #[test]
@@ -707,11 +676,8 @@ fn words(text: &str) -> Vec<&str> {
     text.split_whitespace().collect()
 }
 
-/// The start value of a live command. On macOS, the actual `ps` gives it.
+/// The start time of a live command, from the actual `ps`.
 fn start_of(pid: u32) -> String {
-    if cfg!(target_os = "linux") {
-        return boot_value(pid);
-    }
     let mut ps = Command::new("/bin/ps");
     ps.args(["-o", "lstart=", "-p", &pid.to_string()]);
     let o = ps.env("TZ", "UTC").env("LC_ALL", "C").output().unwrap();
@@ -748,18 +714,6 @@ fn a_different_start_time_in_the_lock_protects_the_second_run() {
     says(&status, "Status:   Running");
 }
 
-/// A simulated `ps` that gives a different year in each start. On Linux, the
-/// actual `ps` gives a different time after each change of the clock.
-const PS_CLOCK: &str = r#"text=$(/bin/ps "$@") || exit 1
-case "$2" in
-    *lstart=*) ;;
-    *) printf '%s\n' "$text"; exit ;;
-esac
-echo >> "$PWD/bin/clock"
-count=$(wc -l < "$PWD/bin/clock")
-year=$((2000 + count))
-printf '%s\n' "$text" | sed "s/[0-9][0-9][0-9][0-9] *\$/$year/""#;
-
 /// Waits until the live command `pid` has its record in the run folder.
 fn wait_record(dir: &Path, id: &str, pid: u32) {
     let record = run_dir(dir, id).join(format!("worker.{pid}"));
@@ -767,37 +721,6 @@ fn wait_record(dir: &Path, id: &str, pid: u32) {
     while !fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
         assert!(Instant::now() < end, "the command has no record");
         thread::sleep(Duration::from_millis(20));
-    }
-}
-
-/// `status` reads the live run as active. Then `stop` ends it, and after a
-/// hard kill `status` ends its worker.
-#[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "it needs `/proc` of Linux")]
-fn a_clock_change_does_not_hide_a_live_command() {
-    if skip() {
-        return;
-    }
-    for word in ["stop", "status"] {
-        let dir = setup();
-        tool(&dir, "ps", PS_CLOCK);
-        let mut cleanup = Cleanup::default();
-        let (id, runner, worker) = active(&dir, &mut cleanup);
-        wait_record(&dir, &id, worker);
-        let state = bytes(&dir, &id);
-        let shown = cu(&dir, &["status", &id]);
-        says(&shown, "Status:   Running");
-        assert_eq!(bytes(&dir, &id), state, "{}", out(&shown));
-        assert!(alive(runner) && alive(worker), "status ended a command");
-        if word == "status" {
-            cleanup.children[0].kill().unwrap();
-            cleanup.children[0].wait().unwrap();
-        }
-        let ended = finish(spawn(&dir, &[word, &id]), 30);
-        assert!(ended.status.success(), "{word}: {}", out(&ended));
-        says(&ended, "Status:   Stopped");
-        assert!(dies(worker), "{word}: the worker is alive");
-        assert_eq!(records(&dir, &id), Vec::<String>::new(), "{word}");
     }
 }
 

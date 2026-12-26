@@ -173,7 +173,7 @@ con.execute('DELETE FROM clock_steps')
 con.commit()
 t = 1764583800.0
 back = [m.record_tick(con, t, 400.0, None, 5.0)]
-back += [m.record_tick(con, t + 15, 400.5, 400.0, None)]
+back += [m.record_tick(con, t + 15, 400.5, 400.0, 6.0)]
 back += [m.record_tick(con, t + 30, 100.0, 400.5, 7.0)]
 con.close()
 con = sqlite3.connect(sys.argv[2])
@@ -187,23 +187,17 @@ print(json.dumps([back, steps, slept]))
 /// The output of `TICK_UNIT`.
 const TICK_ROWS: &str = r#"[[400.0, 400.5, 100.0],
 [["2025-12-01T10:10:30Z", -300.5]],
-[["2025-12-01T10:10:00Z", 5.0], ["2025-12-01T10:10:15Z", null],
+[["2025-12-01T10:10:00Z", 5.0], ["2025-12-01T10:10:15Z", 6.0],
  ["2025-12-01T10:10:30Z", 7.0]]]"#;
 
 /// Prints the clock offset and the sleep of this computer, as D80.
-const CLOCKS: &str = r#"
-import json, sys, time
-mac = sys.platform == "darwin"
-c = time.CLOCK_MONOTONIC
-if not mac:
-    c = getattr(time, "CLOCK_BOOTTIME", c)
-offset = time.time() - time.clock_gettime(c)
-slept = None
-if mac:
-    up = time.clock_gettime(time.CLOCK_UPTIME_RAW)
-    slept = time.clock_gettime(time.CLOCK_MONOTONIC) - up
+const CLOCKS: &str = r"
+import json, time
+offset = time.time() - time.clock_gettime(time.CLOCK_MONOTONIC)
+up = time.clock_gettime(time.CLOCK_UPTIME_RAW)
+slept = time.clock_gettime(time.CLOCK_MONOTONIC) - up
 print(json.dumps([offset, slept]))
-"#;
+";
 
 /// The events of a wait with no answer.
 const OPEN_WAIT: &str = r#"
@@ -1287,13 +1281,9 @@ fn a_pass_reads_the_clocks_of_this_computer() {
     let low = stamp(now - 600);
     let high = stamp(now + 600);
     assert!(low.as_str() <= time && time <= high.as_str(), "{time}");
-    if clocks[1].is_null() {
-        assert!(got[0][1].is_null(), "{got:?}");
-    } else {
-        let slept = got[0][1].as_f64().unwrap();
-        let mac = clocks[1].as_f64().unwrap();
-        assert!((slept - mac).abs() < 5.0, "{slept} {mac}");
-    }
+    let slept = got[0][1].as_f64().unwrap();
+    let mac = clocks[1].as_f64().unwrap();
+    assert!((slept - mac).abs() < 5.0, "{slept} {mac}");
 }
 
 #[test]

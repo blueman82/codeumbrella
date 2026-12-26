@@ -1499,3 +1499,28 @@ This entry replaces the open point of D128 about the computer clock on Linux.
   - GitHub runs the tests only on macOS. So no check there runs the two tests that need Linux.
 
 Rule: docs/rules/safety.md, part Locks, stop and repair: "On Linux, a clock change does not change it.", and the other lines with the mark D130
+
+## D131. The parts that are only for Linux go out
+
+Set by: the person, 26 December 2026
+
+- The cause: the factory is only for macOS at this time. No computer ran the two tests that need Linux. The code also used space of the supervisor limit.
+- The work removed these parts:
+  - The start value `boot <boot id> <ticks>` from `/proc`, and its four tests. Two tests ran only on Linux, and two tests were for the function `boot_start`.
+  - The selection of a different shell on Linux in `tests/sheet/recall.rs` and `tests/sheet/required_checks.rs`.
+  - The read of `/proc/stat` in `scripts/metrics-exporter`. With no time from `sysctl`, `boot_time` gives `None`.
+  - The branch of `read_clocks` in `scripts/metrics-exporter` for a computer that is not a Mac. The sleep is then always a number.
+- The start time of a command comes only from `ps`, as before D130. On macOS, the text of `lock`, `worker.<number>` and `stop.<number>` stays the same.
+- These parts of D130 stay:
+  - The hard link for `lock`, with its causes and its method.
+  - The line for a record that the supervisor cannot write.
+  - The result for macOS, and the limits that are not about Linux.
+- These parts of D130 do not apply:
+  - The cause of the hidden command on Linux, and the method with the value from `/proc`.
+  - The format of a record that selects the compare step.
+  - The limit about the two tests that need Linux.
+- The open point of D128 about the computer clock on Linux is a known limit again.
+- A `lock` or a record with a value from `/proc` agrees with no command. Only an earlier version on Linux wrote such a value.
+- The part of `README.md` about a Docker check tells about a project check for each local service. Docker is the example there.
+
+Rule: docs/rules/safety.md, part Locks, stop and repair: the lines with the mark D130

@@ -6,7 +6,7 @@
 use crate::common;
 
 use anyhow::Result;
-use codeumbrella::engine::{Job, Outcome, Run, Status, Worker, boot_start};
+use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -269,17 +269,9 @@ fn words(text: &str) -> Vec<&str> {
     text.split_whitespace().collect()
 }
 
-/// Checks the start value `text` of a record with `PS_FIXED` as `ps`. On
-/// Linux, the value comes from `/proc`, and `ps` has no part in it.
+/// Checks the start time `text` of a record with `PS_FIXED` as `ps`.
 fn good_start(text: &str) {
-    let found = words(text);
-    if cfg!(target_os = "linux") {
-        assert_eq!(found.len(), 3, "{text:?}");
-        assert_eq!(found[0], "boot", "{text:?}");
-        assert!(found[2].parse::<u64>().is_ok(), "{text:?}");
-    } else {
-        assert_eq!(found, words(STAMP), "{text:?}");
-    }
+    assert_eq!(words(text), words(STAMP), "{text:?}");
 }
 
 /// The names in the run folder that start with `worker.`.
@@ -302,69 +294,6 @@ fn bin_text(dir: &Path, name: &str) -> String {
     }
 }
 
-/// The id of a start of the computer in the simulated folder `/proc`.
-const BOOT: &str = "1b4e28ba-2fa1-41d2-883f-b9a761bde3fb";
-
-/// A `stat` file of Linux for a command with this name. After the name and
-/// the letter `S`, the value of each field is its own number.
-fn stat_file(name: &[u8]) -> Vec<u8> {
-    let mut line = b"42 (".to_vec();
-    line.extend_from_slice(name);
-    line.extend_from_slice(b") S");
-    for field in 4..=52 {
-        line.extend_from_slice(format!(" {field}").as_bytes());
-    }
-    line.push(b'\n');
-    line
-}
-
-/// A simulated folder `/proc` with the command 42.
-fn proc_folder(stat: &[u8], boot: &str) -> common::TempDir {
-    let dir = common::temp_folder("proc");
-    let random = dir.join("sys/kernel/random");
-    fs::create_dir_all(&random).unwrap();
-    fs::write(random.join("boot_id"), boot).unwrap();
-    fs::create_dir(dir.join("42")).unwrap();
-    fs::write(dir.join("42/stat"), stat).unwrap();
-    dir
-}
-
-/// The start time is field 22. The name can have spaces, brackets and
-/// bytes that are not UTF-8.
-#[test]
-fn the_start_value_of_linux_has_the_start_of_the_computer_and_field_22() {
-    let names: [&[u8]; 6] = [
-        b"sleep",
-        b"a b",
-        b"a name) S 1 2 3 (b c",
-        b"x)",
-        b"(",
-        b"\xff\xfe) 9",
-    ];
-    let boot = format!("{BOOT}\n");
-    for name in names {
-        let dir = proc_folder(&stat_file(name), &boot);
-        let want = format!("boot {BOOT} 22");
-        let shown = String::from_utf8_lossy(name);
-        assert_eq!(boot_start(&dir, 42), Some(want), "{shown}");
-        // There is no command 43.
-        assert_eq!(boot_start(&dir, 43), None, "{shown}");
-    }
-}
-
-#[test]
-fn a_missing_part_gives_no_start_value_of_linux() {
-    let boot = format!("{BOOT}\n");
-    for stat in ["", "42 (sleep", "42 (sleep) S 4 5 6"] {
-        let dir = proc_folder(stat.as_bytes(), &boot);
-        assert_eq!(boot_start(&dir, 42), None, "{stat:?}");
-    }
-    let dir = proc_folder(&stat_file(b"sleep"), "\n");
-    assert_eq!(boot_start(&dir, 42), None, "an empty id");
-    fs::remove_file(dir.join("sys/kernel/random/boot_id")).unwrap();
-    assert_eq!(boot_start(&dir, 42), None, "no id");
-}
-
 #[test]
 fn the_lock_has_the_start_time_of_its_command() {
     let dir = check_project(
@@ -373,8 +302,6 @@ echo $PPID > "$PWD/bin/ppid"
 ls .codeumbrella/runs/* > "$PWD/bin/files""#,
     );
     tool(&dir, "ps", PS_FIXED);
-    // On Linux, no `ps` starts, so the file is there before the run.
-    fs::write(dir.join("bin/empty"), "").unwrap();
     let run = cu(&dir, &RUN);
     says(&run, "Status:   Done");
     let lock = bin_text(&dir, "lockcopy");
@@ -404,8 +331,6 @@ fn a_command_step_has_a_record_while_its_command_works() {
     }
 }
 
-/// On Linux, the start value needs no `ps`. So the record and line 2 of
-/// `lock` are there.
 #[test]
 fn with_a_bad_ps_the_step_works_with_no_record_and_the_lock_has_only_the_number() {
     let dir = check_project(
@@ -420,15 +345,13 @@ echo $PPID > "$PWD/bin/ppid""#,
     lacks(&run, "operation not permitted");
     // A computer with no `ps` is usual, so no line tells it.
     lacks(&run, "cannot write the record");
-    let linux = cfg!(target_os = "linux");
     let files = bin_text(&dir, "files");
     assert!(files.contains("lock"), "{files}");
-    assert_eq!(files.contains("worker."), linux, "{files}");
+    assert!(!files.contains("worker."), "{files}");
     let lock = bin_text(&dir, "lockcopy");
     let number = lock.lines().next().unwrap_or_default();
     assert_eq!(number, bin_text(&dir, "ppid").trim(), "{lock:?}");
-    let lines = if linux { 2 } else { 1 };
-    assert_eq!(lock.lines().count(), lines, "{lock:?}");
+    assert_eq!(lock.lines().count(), 1, "{lock:?}");
 }
 
 /// A simulated `ps` that makes a folder with the name of the record. So the
@@ -451,7 +374,6 @@ echo 'no folder for the record' >&2
 exit 1";
 
 #[test]
-#[cfg_attr(target_os = "linux", ignore = "on Linux, a record starts no `ps`")]
 fn an_error_of_the_record_does_not_stop_the_step() {
     let dir = check_project(WAIT_FOLDER);
     let two = "[bin/check], [touch, bin/second]";
