@@ -2239,10 +2239,9 @@ steps:
           open=$(gh pr list --head "codeumbrella/{run}" --state open --json isCrossRepository --jq 'map(select(.isCrossRepository == false)) | length') || exit 1
           case $open in
             "" | *[!0-9]*) echo "gh gave an unknown answer in the look for an open PR, so the step made no PR." >&2; exit 1 ;;
-            0) set -- "$1" sh create --head "codeumbrella/{run}" ;;
-            *) set -- "$1" sh edit "codeumbrella/{run}" ;;
+            0) exec sh -c "$1" sh create --head "codeumbrella/{run}" ;;
+            *) exec sh -c "$1" sh edit "codeumbrella/{run}" ;;
           esac
-          exec sh -c "$@"
         - sh
         - *sha_and_pr
     max_tries: 2
