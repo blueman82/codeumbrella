@@ -1044,6 +1044,28 @@ fn each_shape_of_a_heading_is_refused() {
     }
 }
 
+/// GitHub ends the comment block at the first `-->`. The backticks in the
+/// block are no fence, so the last comment is open.
+#[test]
+fn a_comment_block_after_an_open_comment_in_text_hides_no_comment() {
+    let alone = Alone::new();
+    for start in ["Text <!-- a\n\n<!--", "Text <!-- a\n   <!-- b"] {
+        for fence in ["```", "~~~"] {
+            let block = format!("{start}\n{fence}\n-->");
+            alone.accepts(&between(&block));
+            let body = between(&format!("{block}\n\n<!-- hidden"));
+            alone.body(body.as_bytes());
+            for step in REFUSING {
+                let Err(error) = alone.step(step) else {
+                    panic!("{step} accepts {body:?}");
+                };
+                assert!(error.contains("<!--"), "{step}: {body:?}: {error}");
+            }
+            alone.sends_nothing(&body);
+        }
+    }
+}
+
 #[test]
 fn a_heading_after_a_code_block_is_refused() {
     let alone = Alone::new();

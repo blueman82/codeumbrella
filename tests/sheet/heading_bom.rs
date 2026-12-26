@@ -1,6 +1,6 @@
 //! Tests of the heading check of `body.md` with a UTF-8 `BOM` at the start
-//! of the file. They run the commands of the default sheet with a simulated
-//! `gh`. No worker, no network.
+//! of the file. Some tests give it an HTML comment. They run the commands of
+//! the default sheet with a simulated `gh`. No worker, no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -20,6 +20,12 @@ const HEADINGS: [&str; 2] = ["For the person", "PR text checklist"];
 
 /// The three steps with the heading check.
 const STEPS: [&str; 3] = ["size_check", "find_pr", "open_pr"];
+
+/// The words that the error of an open comment has.
+const OPEN: [&str; 4] = ["<!--", "write_pr", "state.json", "resume"];
+
+/// The maximum of characters of an error. So `status` shows all of it.
+const LONGEST: usize = 250;
 
 /// The id of the run.
 const ID: &str = "run-1";
@@ -112,13 +118,23 @@ impl Project {
     /// Checks that each step refuses `body` and names the heading with the
     /// words `name`. `gh` makes and changes no PR.
     fn refuses(&self, body: &str, name: &str) {
-        self.body(body);
         let heading = format!("## {name}");
+        self.refuses_with(body, &[heading.as_str()]);
+    }
+
+    /// Checks that each step refuses `body` with a short error that has each
+    /// of these words. `gh` makes and changes no PR.
+    fn refuses_with(&self, body: &str, words: &[&str]) {
+        self.body(body);
         for step in STEPS {
             let Err(error) = self.step(step) else {
                 panic!("{step} accepts {body:?}");
             };
-            assert!(error.contains(&heading), "{step}: {body:?}: {error}");
+            for word in words {
+                assert!(error.contains(*word), "{step}: {body:?}: {error}");
+            }
+            let length = error.trim().chars().count();
+            assert!(length <= LONGEST, "{step}: {length}: {error}");
         }
         let log = self.log();
         for word in ["CALL pr edit", "CALL pr create"] {
@@ -139,6 +155,11 @@ impl Project {
         }
         assert_eq!(log.matches(body).count(), 2, "{body:?}: {log}");
     }
+}
+
+/// A PR text with `shape` between two usual lines.
+fn between(shape: &str) -> String {
+    format!("Text.\n\n{shape}\n\nMore text.\n")
 }
 
 #[test]
@@ -177,6 +198,109 @@ fn a_bom_makes_no_heading_from_a_different_text() {
         ];
         for body in &bodies {
             project.accepts(body);
+        }
+    }
+}
+
+/// After such a comment, GitHub does not show the part with the results of
+/// the GitHub checks.
+#[test]
+fn each_step_refuses_an_html_comment_with_no_end() {
+    let project = Project::new();
+    let shapes = [
+        "<!--",
+        "<!-- a",
+        "   <!-- a",
+        "<!-- a\r",
+        "Text <!-- a",
+        "`code` <!-- a",
+        "--> <!-- a",
+        "<!-- a --> <!-- b",
+        "<!-- a -->\n\nText.\n\n<!-- b",
+        "```\ncode\n```\n\n<!-- a",
+        "<!--\n```\ntext\n```",
+        "<!-- a --> `<!--` b",
+        // In a list, a line with 4 spaces is not always code.
+        "- a\n\n    <!-- b",
+        "* a\n\n\t<!-- b",
+        "1. a\n    <!-- b",
+        "2) a\n\n   b\n\n    <!-- c",
+        "- a\nb\n\n    <!-- c",
+        "- a\n\n    <!-- b -->\n\n    <!-- c",
+    ];
+    for shape in shapes {
+        project.refuses_with(&between(shape), &OPEN);
+    }
+    // The comment is the start or the end of the full text.
+    project.refuses_with(&format!("{BOM}<!-- a\n\nText.\n"), &OPEN);
+    project.refuses_with("Text.\n\n<!-- a", &OPEN);
+}
+
+#[test]
+fn a_comment_with_an_end_or_in_code_goes_to_github() {
+    let project = Project::new();
+    let shapes = [
+        "<!-- a -->",
+        "Text <!-- a --> text.",
+        "Text <!-- a\nb --> text.",
+        "<!--\na\n\nb\n-->",
+        "<!-- a\n    -->",
+        "<!-- a --> <!-- b -->",
+        "<!-->",
+        "<!--->",
+        "<!--\n```\n-->",
+        "```\n<!-- a\n```",
+        "~~~\n<!-- a\n~~~",
+        "    <!-- a",
+        "\t<!-- a",
+        "The text `<!--` is code.",
+        "The text ``<!-- a`` is code.",
+        "The text <!- a and --> is no comment.",
+        "- a\n\n    <!-- b\n    c -->",
+        "- a\n\n    `<!--` b",
+        "- a\n\n  ```\n  <!-- b\n  ```",
+        // Here the list ends, or there is no list. So the line is code.
+        "- a\n\nText.\n\n    <!-- b",
+        "```\n- a\n```\n\n    <!-- b",
+        "<!--\n- a\n-->\n\n    <!-- b",
+        "-a\n\n    <!-- b",
+    ];
+    for shape in shapes {
+        project.accepts(&between(shape));
+    }
+}
+
+/// A line with a fence in a comment starts no code block. So the check finds
+/// a heading after that comment.
+#[test]
+fn a_fence_in_a_comment_does_not_hide_a_heading() {
+    let project = Project::new();
+    for name in HEADINGS {
+        let shape = format!("<!--\n```\n-->\n\n## {name}");
+        project.refuses(&between(&shape), name);
+    }
+}
+
+/// The check of the comments keeps each find of the heading check.
+#[test]
+fn a_comment_does_not_make_the_heading_check_weaker() {
+    let project = Project::new();
+    for name in HEADINGS {
+        let shapes = [
+            format!("<!--\n## {name}\n-->"),
+            format!("<!--\n  ## {name}\n-->"),
+            format!("<!--\n{name}\n---\n-->"),
+            format!("<!-- a -->\n\n## {name}"),
+            // GitHub reads a real code block after this first line.
+            format!("Text <!-- a\n```\n-->\n```\n\n## {name}"),
+            // With an open comment too, the error names the heading.
+            format!("## {name}\n\n<!-- a"),
+            format!("<!-- a\n\n## {name}"),
+            format!("Text <!-- a\n\n{name}\n---"),
+            format!("- a\n\n    <!-- b\n\n## {name}"),
+        ];
+        for shape in &shapes {
+            project.refuses(&between(shape), name);
         }
     }
 }

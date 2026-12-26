@@ -112,7 +112,7 @@ The path has six parts. Each part has its own diagram below.
 - `check_tests` can say good after a bad exit code of its test command. Then it gets one second check. If a different checker is bad too, the fan goes to `repair` immediately.
 - A checker can give no result, for example after a time limit. Then the run stops, and the other checkers keep their results. After the stop, a new start does only the checker with no result.
 - The step `write_pr` comes after `set_version` or `check_limit`, and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
-- The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`. Such a heading goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
+- The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`, and for an open HTML comment. Such a problem goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
 - The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show is a bad result. So is a sentence that the change shows as incorrect.
 - `check_use` clones the run branch into a scratch folder in the temp folder. It builds the work there and runs the examples of the spec.
@@ -136,7 +136,7 @@ The path has six parts. Each part has its own diagram below.
 - After a good push, the step `push` writes the full SHA of the commit into the file `pushed`. A SHA is the name that git gives to a commit.
 - `find_pr` and `open_pr` print that SHA before the PR link. So the PR question shows the commit that your yes is for.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
-- `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub. They also refuse a `body.md` with one of the two headings that `size_check` refuses.
+- `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub. They also refuse a `body.md` with an open HTML comment or one of the two headings that `size_check` refuses.
 - Then the step `show_github_checks` waits for the GitHub checks of the PR. It has no AI. It writes the result and the link of each check into the PR text, in the part `## GitHub checks`.
 - The step has its own time limits, and a bad check does not stop the run. The PR question gives the count of good and bad checks and names each bad check.
 - The picture does not show the step `show_github_checks`.
