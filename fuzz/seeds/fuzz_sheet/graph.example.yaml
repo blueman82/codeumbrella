@@ -2177,6 +2177,7 @@ steps:
 
   # The word GIT_DIR makes `gh` read the clean copy, not the `.git` folder
   # of the project. A worker can write to that folder.
+  #
   # Is there an open PR for this run? Yes: put the title and the text of the
   # paper `pr` into it. Thus the PR has no text of an earlier try. No, or only
   # a closed or merged PR: go to `open_pr`. Then the step `show_github_checks`
@@ -2822,9 +2823,10 @@ steps:
           r=.codeumbrella/runs/{run}
           eval "$1"
           n=$r/papers/lessons/lessons.md
+          # The checks of the paper come after the wait for the lock.
+          lock
           [ -f "$n" ] || { echo "no paper: $n" >&2; exit 1; }
           [ ! -L "${n%/*}" ] && [ ! -L "$n" ] && [ -n "$(find "$n" -prune -links 1)" ] || { echo "refused, a link: $n" >&2; exit 1; }
-          lock
           p=$f; [ -f "$p" ] || p=/dev/null
           b=$r/lessons.before.md; [ -f "$b" ] || b=/dev/null
           h=$(awk 1 "$p" "$b" "$n" | grep -a "^Runs read to:" | sort -t- -k2,2n -k3,3n | tail -n 1)

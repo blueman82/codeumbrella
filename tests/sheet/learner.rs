@@ -446,6 +446,30 @@ fn a_bad_merge_writes_no_lessons_file_into_the_project() {
     assert!(!found, "{steps:?}");
 }
 
+/// A simulated `sleep` for a step that waits for the lock of the lessons. It
+/// puts a link in the position of the paper, and then removes the lock.
+const SWAP: &str = r"for p in .codeumbrella/runs/*/papers/lessons/lessons.md; do
+  ln -sf $PWD/bin/private.md $p
+done
+rm .codeumbrella/lessons.lock";
+
+#[test]
+fn a_paper_that_becomes_a_link_in_the_wait_for_the_lock_is_refused() {
+    let (dir, id) = lessons_run(GH);
+    fs::write(dir.join("bin/private.md"), "- A private text.\n").unwrap();
+    tool(&dir, "sleep", SWAP);
+    let lock = dir.join(".codeumbrella/lessons.lock");
+    fs::write(&lock, "run-1795000000-0001 1\n").unwrap();
+
+    let yes = cu(&dir, &["answer", &id, "approval", "yes"]);
+    let output = all(&yes);
+    assert!(output.contains("Status:   Stopped"), "{output}");
+    assert!(output.contains("refused, a link"), "{output}");
+    let saved = dir.join(".codeumbrella/lessons.md");
+    assert!(!saved.exists(), "the text of the link is in lessons.md");
+    assert!(!lock.exists(), "the refused step keeps its lock");
+}
+
 // ---------------------------------------------------------------------
 // Runs of the default sheet with a simulated worker
 // ---------------------------------------------------------------------
