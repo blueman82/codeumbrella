@@ -1412,3 +1412,24 @@ Set by: the person, 26 December 2026, in issue 165, and two notes of the checker
 - This entry replaces the lines of D124 about the open HTML comment. The check also refuses an HTML comment with an end. The other lines of D124 stay.
 
 Rule: docs/rules/sheet.md, the lines with the mark D127
+
+## D128. Seven small repairs of the sheet and the documents
+
+Set by: the person, 26 December 2026, from open follow-up tasks
+
+- `required_checks`: the record of a linked sheet had only the word `link`. So a change of the text behind the link did not stop the run. The new record has a hash of the path in the link and a hash of the text.
+  - Only the path in the first link counts. A subsequent link counts only through its text.
+  - A run from before this work with a linked sheet stops one time at `required_checks` or `mark`. The note tells the next step.
+- `show_github_checks`: GitHub starts no check for a PR with a merge `conflict`. The step waited 5 minutes and told `none on GitHub`. A person could read this as a project with no checks.
+  - A project can start a check for each push, not for a PR. Such a check can start after the first read. For a merge `conflict`, the step does not wait for it.
+- `check_headings`: a backtick in an HTML attribute or in a link address looked like the start of code. The check could then skip a comment.
+  - In an HTML block, a backtick and a fence are plain text. The check does not find the end of such a block. So after a tag, it refuses each subsequent `<!--`.
+  - The check refuses some correct texts with an HTML tag or a complex link. The writer then removes the `<!--`.
+  - The check does not read the cells of a table. One backtick in each of two cells can hide a `<!--` between them, as before.
+- `open_pr`: `gh pr list` gives 30 PRs with no `--limit`. Many PRs from forks with the same branch name could hide the PR of the run. The option `--limit 1000` is the smallest correct method.
+  - With more than 1000 newer PRs from forks, the look does not find the PR of the run. GitHub then refuses a second PR, and the run stops.
+- The name of a check: a space came after each `GH-`, so `high-load` became `high- load`. GitHub reads `GH-` as an issue only before a number and not in a word. A `_` is a sign, so the space stays there.
+- `README.md` did not tell that the runner of `required_checks` gets the environment of the supervisor. The container of the example gets no value of it.
+- The rule about the folders of a test with its own `TMPDIR` was in `docs/rules/sheet.md`. A worker who does not change the sheet does not read that page. So the rule moved into the row `Tests` of `AGENTS.md`. Three double texts went out of `AGENTS.md` to make space.
+
+Rule: docs/rules/sheet.md, the lines with the mark D128, and `AGENTS.md`, the row `Tests`

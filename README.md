@@ -140,7 +140,7 @@ A cleaned run cannot continue with `resume`.
 - A task can have its own limit, for example 2000 lines of code. Then add a line `Limit check: <command>`. The command gives a bad exit code if the code does not keep the limit.
 - The step `check_limit` runs that command in the sandbox after each merge of the default branch. A broken limit goes to `repair`. If the builder cannot keep the limit, the run stops, and the note gives the cause.
 - A new limit of your project does not change the limit of the task. A task with a line `Limit check:` must also have a line `Test command:`. Without it, the run stops before the plan, and the note gives the cause.
-- The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check.
+- The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check. GitHub starts no checks for a PR with a merge `conflict`. Then the note names the `conflict`, and the chat makes no such offer.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
 
@@ -203,6 +203,10 @@ In this example, the application accepts package versions up to a maximum. Versi
 The good input must give 0. The bad input must give 1, and the output must have the expected error. For an incorrect test, the plan goes back to the planner, and you get no question. With good results, the question `look_at_tests` shows one line for each check. The status text can cut these lines. The full lines are in `state.json` and `log.jsonl` of the run folder.
 
 The step has no sandbox of its own. The runner selects the sandbox, and it runs code that an AI wrote. So use a container or an isolated computer.
+
+The runner gets the full environment of the supervisor: the values of the shell that started `codeumbrella`. These values can include your keys and tokens. A runner with no container also gives them to the test that an AI wrote. The container of the example gets none of these values.
+
+Before you start `codeumbrella`, remove each key from that shell that the runner does not use. For example, use `unset MY_KEY`. Give no secret value to the container with `-e` or `--env-file`.
 
 Each start of the runner has a limit of 600 seconds and 1000000 bytes of output. The two numbers are the last words of the step in `graph.yaml`. After each start, the step ends the `process` group of the runner: the runner and the commands that it started. At the time limit, the runner first gets the signal `TERM` and 10 seconds for its clean-up. A container is not in that group, so the runner must remove it.
 
