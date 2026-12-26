@@ -299,6 +299,73 @@ fn each_step_refuses_a_comment_that_looks_closed_or_looks_like_code() {
     }
 }
 
+/// A backtick in an HTML attribute or in a link address starts no code. So
+/// GitHub reads the comment after it and does not show it.
+#[test]
+fn each_step_refuses_a_comment_after_a_backtick_in_a_tag_or_a_link() {
+    let project = Project::new();
+    let shapes = [
+        "<a title=\"`\"> <!-- a ` b",
+        "Some `code` <a title='`'> <!-- a ` b",
+        "<a title=\">`\"> <!-- a ` b",
+        "<a\ntitle=\"`\"> <!-- a ` b",
+        "<https://x.io/`y> <!-- a ` b",
+        "[a](x`y) <!-- b ` c",
+        "- ![a](x`y) <!-- b ` c",
+        "[a](\nx`y) <!-- b ` c",
+        "[a](<x)`y>) <!-- b ` c",
+        "[a](x\\)`y) <!-- b ` c",
+        "[a](x(y)`z) <!-- b ` c",
+        "[a](x \"`\") <!-- b ` c",
+        // A plain link before it does not make the second link safe.
+        "[a](x) and [b](y`z) <!-- c ` d",
+        // The label of a link also starts no code.
+        "[a][b`c] <!-- d ` e\n\n[b`c]: https://x.io",
+        // GitHub also makes a link from an address with no marks.
+        "https://x.io/a`b <!-- c ` d",
+        "Text (http://x.io/a`b) <!-- c ` d",
+        "www.x.io/a`b <!-- c ` d",
+        "https://x.io/a`b\n<!-- c ` d",
+        "https://x.io/[a](b)`c <!-- d ` e",
+        // A mail address can have a backtick before its `@`.
+        "<1`a@b.io> <!-- c ` d",
+        "<`a@b.io> <!-- c ` d",
+    ];
+    for shape in shapes {
+        project.refuses_with(&between(shape), &COMMENT);
+    }
+}
+
+/// The backticks on the two sides of a plain link are not one mark. The check
+/// also does not skip a comment in a label or at the start of an address.
+#[test]
+fn each_step_refuses_a_comment_next_to_a_plain_link() {
+    let project = Project::new();
+    let shapes = [
+        "`[a](b)` <!-- x ``",
+        "`<https://x.io>` <!-- x ``",
+        "[<!-- a -->](b)",
+        "<!--`a@b.io>",
+    ];
+    for shape in shapes {
+        project.refuses_with(&between(shape), &COMMENT);
+    }
+}
+
+/// In an HTML block, a backtick and a fence are plain text.
+#[test]
+fn each_step_refuses_a_comment_in_an_html_block() {
+    let project = Project::new();
+    let shapes = [
+        "<div>\n`<!-- a`\n</div>",
+        "<div>\n```\n<!-- a\n```\n</div>",
+        "<pre>\n\n`<!-- a`\n\n</pre>",
+    ];
+    for shape in shapes {
+        project.refuses_with(&between(shape), &COMMENT);
+    }
+}
+
 /// After a line of text, a line with 4 spaces is a part of that text. GitHub
 /// reads the comment in it and does not show it.
 #[test]
@@ -344,6 +411,27 @@ fn a_comment_sign_in_code_goes_to_github() {
         "-a\n\n    <!-- b",
         // A backtick with no pair has an effect only in its paragraph.
         "A ` sign.\n\nThe text `<!--` is code.",
+    ];
+    for shape in shapes {
+        project.accepts(&between(shape));
+    }
+}
+
+/// A plain link, or a tag in code, does not make a position doubtful.
+#[test]
+fn a_comment_sign_in_code_after_a_plain_link_goes_to_github() {
+    let project = Project::new();
+    let shapes = [
+        "See [a](https://x.io/y) and the `<!--` sign.",
+        "See <https://x.io/y> and the `<!--` sign.",
+        "See https://x.io and the `<!--` sign.",
+        "See www.x.io and the `<!--` sign.",
+        "The text `https://x.io` and the `<!--` sign.",
+        "The text `<a>` and the `<!--` sign.",
+        "The text `](` and the `<!--` sign.",
+        "The text a < b and the `<!--` sign.",
+        // A link has an effect only in its paragraph.
+        "See [a](x`y).\n\nThe `<!--` sign.",
     ];
     for shape in shapes {
         project.accepts(&between(shape));

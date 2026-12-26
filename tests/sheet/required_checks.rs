@@ -125,6 +125,15 @@ graph.yaml | echo '# more' >> graph.yaml
 other | cp -R required-checks/version required-checks/other
 other | rm -r required-checks/other";
 
+/// Changes of a sheet that is a link to `sheet.yaml` in the project folder.
+/// First the text changes. Then the link goes to a file with the same text.
+/// Then a plain file with that text comes in the position of the link.
+const LINK_CHANGES: [&str; 3] = [
+    "echo '# more' >> ../sheet.yaml",
+    "cp ../sheet.yaml ../copy.yaml; ln -sf ../copy.yaml graph.yaml",
+    "rm graph.yaml; cp ../copy.yaml graph.yaml",
+];
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -884,6 +893,31 @@ fn a_changed_file_of_the_person_stops_the_run() {
     }
 }
 
+/// Makes the sheet a link to `sheet.yaml` in the project folder.
+fn link_sheet(dir: &Path) {
+    shell(dir, "mv graph.yaml ../sheet.yaml");
+    shell(dir, "ln -s ../sheet.yaml graph.yaml");
+}
+
+#[test]
+fn a_change_of_a_linked_sheet_stops_the_run() {
+    let dir = project();
+    link_sheet(&dir);
+    ends(&check(&dir), 0, &[GOOD_LINE]);
+    // With no change, a second start is good.
+    ends(&check(&dir), 0, &[GOOD_LINE]);
+    for change in LINK_CHANGES {
+        let starts = text(&dir, "starts.txt");
+        shell(&dir, change);
+        ends(&check(&dir), 2, &["graph.yaml", "hashes"]);
+        assert_eq!(text(&dir, "starts.txt"), starts, "{change}");
+        no_good_result(&dir);
+        // The person accepts the change.
+        fs::remove_file(dir.join(RESULTS).join("hashes")).unwrap();
+        ends(&check(&dir), 0, &[GOOD_LINE]);
+    }
+}
+
 #[test]
 fn a_changed_file_after_a_bad_result_also_stops_the_run() {
     let dir = project();
@@ -980,6 +1014,30 @@ required_checks | rm runs/run-1/required-checks/hashes";
         shell(&dir, "cp -Rp keep/* .");
     }
     ends(&start(&dir, &mark), 0, &[]);
+}
+
+#[test]
+fn mark_stops_after_a_change_of_a_linked_sheet() {
+    let words = commands("mark").remove(0);
+    // The last change uses a file of the change before it.
+    for change in &LINK_CHANGES[..2] {
+        let dir = project_with_work();
+        link_sheet(&dir);
+        ends(&check(&dir), 0, &[GOOD_LINE]);
+        shell(&dir, change);
+        let out = start(&dir, &words);
+        assert!(!out.status.success(), "{change}");
+        let error = String::from_utf8_lossy(&out.stderr);
+        for word in ["graph.yaml", "hashes", STEP, "resume"] {
+            assert!(error.contains(word), "{change}: no {word}: {error}");
+        }
+        assert!(!dir.join(RUN).join("said-yes").exists(), "{change}");
+    }
+    // With no change, `mark` accepts the linked sheet.
+    let dir = project_with_work();
+    link_sheet(&dir);
+    ends(&check(&dir), 0, &[GOOD_LINE]);
+    mark(&dir);
 }
 
 #[test]
