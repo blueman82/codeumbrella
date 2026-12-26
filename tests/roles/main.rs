@@ -8,6 +8,7 @@ mod common;
 mod inspector_read;
 mod language_pages;
 mod live_claude;
+mod local_service;
 mod plain_words;
 mod rules_repairs;
 mod scratch_folder;
