@@ -441,7 +441,7 @@ fn status_with_an_empty_lock_changes_no_file() {
 /// error `File too large`, and the command goes on.
 const NO_SIGNAL: &str = "trap '' XFSZ;";
 
-/// The number of the signal of the size limit, on macOS and on Linux.
+/// The number of the signal of the size limit, on macOS.
 const XFSZ: i32 = 25;
 
 /// The words that say that a different command has the run.
@@ -672,8 +672,7 @@ fn status_ends_the_worker_that_stays_after_a_hard_kill_of_the_run_command() {
     assert_repaired(&dir, &id, &at);
 }
 
-/// The record of this worker has the start time of `ps`. On Linux, that is
-/// the format of an earlier version.
+/// The record of this worker has the start time of `ps`.
 #[test]
 fn resume_repairs_a_worker_whose_child_exits_after_the_process_listing() {
     if skip() {
@@ -761,11 +760,6 @@ fn a_worker_file_has_the_start_time_of_the_worker() {
     let (id, _, worker) = active(&dir, &mut cleanup);
     let file = run_dir(&dir, &id).join(format!("worker.{worker}"));
     let held = fs::read_to_string(file).unwrap();
-    if cfg!(target_os = "linux") {
-        // On Linux, the value comes from `/proc`, and `ps` has no part in it.
-        assert!(held.starts_with("boot "), "{held:?}");
-        return;
-    }
     let mut ps = Command::new("ps");
     ps.args(["-o", "lstart=", "-p", &worker.to_string()]);
     let shown = String::from_utf8(ps.output().unwrap().stdout).unwrap();

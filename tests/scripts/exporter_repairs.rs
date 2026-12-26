@@ -114,18 +114,25 @@ const KILL: &str = r#"
 /// boot time of a computer cannot fall in it.
 const KILL_BASE: i64 = 1_000_000_000;
 
-/// Gives the result of `boot_time` when each read and each command
-/// fails.
+/// Gives the results of `boot_time` for two bad answers of `sysctl`. The
+/// first is an error, and the second has no time. A file read ends the
+/// script with an error, because only `sysctl` gives the boot time.
 const BOOT_UNIT: &str = r#"
 def no_read(path):
-    raise PermissionError(13, "Permission denied", path)
+    raise AssertionError("boot_time read the file " + path)
 
 def no_run(*args, **kwargs):
     raise OSError("no sysctl")
 
+def no_time(*args, **kwargs):
+    return m.subprocess.CompletedProcess(args, 0, stdout="no time")
+
 m.read_plain = no_read
-m.subprocess.run = no_run
-print(json.dumps([m.boot_time()]))
+got = []
+for run in (no_run, no_time):
+    m.subprocess.run = run
+    got.append(m.boot_time())
+print(json.dumps(got))
 "#;
 
 /// Folder names with a control character, U+2028 or U+2029.
@@ -847,7 +854,7 @@ fn the_boot_time_survives_a_read_error() {
     if skip() {
         return;
     }
-    assert_eq!(unit(BOOT_UNIT), parse("[null]"));
+    assert_eq!(unit(BOOT_UNIT), parse("[null, null]"));
 }
 
 #[test]
