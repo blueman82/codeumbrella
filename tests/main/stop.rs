@@ -43,8 +43,12 @@ fn tool(dir: &Path, name: &str, script: &str) {
     let script = script.replace("$PWD/bin", &bin.display().to_string());
     let body = format!("#!/bin/sh\n{script}\n");
     fs::write(&path, body).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).unwrap();
+    set_mode(&path, 0o755);
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    let mode = fs::Permissions::from_mode(mode);
+    fs::set_permissions(path, mode).unwrap();
 }
 
 /// The real command, with the simulated tools first on the PATH.
@@ -416,6 +420,9 @@ const START: &str = "Mon Jan  1 08:00:00 2024";
 /// The same moment in a different time zone.
 const LOCAL: &str = "Mon Jan  1 00:00:00 2024";
 
+/// A start time that is not `START`.
+const OTHER: &str = "Sun Dec 31 08:00:00 2023";
+
 /// A simulated `ps` that gives the same facts for each number. It reads them
 /// from files, and prints them in one line, as the actual `ps` does. A file
 /// that is not there gives an error.
@@ -474,12 +481,12 @@ fn stays_active(dir: &Path, lock: &str) {
     assert_eq!(kept, lock);
 }
 
+/// On Linux, a `lock` with the time of `ps` is one of an earlier version.
 #[test]
 fn a_lock_with_a_different_start_time_or_name_is_dead() {
     let mut cleanup = Cleanup::default();
     let pid = sleeper(&mut cleanup);
-    let other = "Sun Dec 31 08:00:00 2023";
-    for (comm, start) in [("codeumbrella", other), ("sleep", START)] {
+    for (comm, start) in [("codeumbrella", OTHER), ("sleep", START)] {
         let dir = facts(comm);
         let lock = format!("{pid}\n{start}\n");
         repairs(&dir, &lock, pid);
@@ -491,6 +498,7 @@ fn a_lock_with_a_different_start_time_or_name_is_dead() {
     }
 }
 
+/// On Linux, a `lock` with the time of `ps` is one of an earlier version.
 #[test]
 fn a_lock_that_agrees_keeps_its_run() {
     let mut cleanup = Cleanup::default();
@@ -517,6 +525,35 @@ fn a_lock_with_only_a_number_reads_the_name() {
     repairs(&dir, &pid.to_string(), pid);
 }
 
+/// The start value of a live command on Linux. A change of the clock does
+/// not change it.
+fn boot_value(pid: u32) -> String {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+    let (_, after) = stat.rsplit_once(')').unwrap();
+    let ticks = after.split_whitespace().nth(19).unwrap();
+    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
+    format!("boot {} {ticks}", boot.trim())
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "it needs `/proc` of Linux")]
+fn a_lock_with_a_value_of_proc_has_no_effect_of_the_clock() {
+    let mut cleanup = Cleanup::default();
+    let pid = sleeper(&mut cleanup);
+    let dir = facts("codeumbrella");
+    let value = boot_value(pid);
+    for time in [START, OTHER] {
+        fs::write(dir.join("bin/ps.utc"), time).unwrap();
+        stays_active(&dir, &format!("{pid}\n{value}\n"));
+    }
+    // A different start of the computer, and then a different start time.
+    let words: Vec<&str> = value.split(' ').collect();
+    let (boot, ticks) = (words[1], words[2]);
+    let other = "00000000-0000-4000-8000-000000000000";
+    repairs(&dir, &format!("{pid}\nboot {other} {ticks}\n"), pid);
+    repairs(&dir, &format!("{pid}\nboot {boot} 1{ticks}\n"), pid);
+}
+
 #[test]
 fn an_error_of_ps_for_the_name_or_the_start_time_changes_no_file() {
     let mut cleanup = Cleanup::default();
@@ -539,6 +576,58 @@ fn an_error_of_ps_for_the_name_or_the_start_time_changes_no_file() {
         assert_eq!(kept, lock, "{fact}");
         assert!(alive(pid), "{fact}: the command was ended");
     }
+}
+
+/// The first command locks the run folder, so the supervisor cannot write
+/// the record of the second one. The third command opens the folder again.
+const LOCKED_FOLDER: &str = r"start: one
+steps:
+  one:
+    type: command
+    run:
+      - [chmod, '555', '.codeumbrella/runs/{run}']
+      - [bin/check]
+      - [chmod, '755', '.codeumbrella/runs/{run}']
+";
+
+/// True if this user can write into each folder, as root can.
+#[allow(clippy::print_stderr)]
+fn writes_into_each_folder(dir: &Path) -> bool {
+    let probe = dir.join("probe");
+    fs::create_dir(&probe).unwrap();
+    set_mode(&probe, 0o555);
+    let can = fs::write(probe.join("x"), "").is_ok();
+    set_mode(&probe, 0o755);
+    if can {
+        eprintln!("skipped: this user can write into each folder");
+    }
+    can
+}
+
+#[test]
+fn a_write_error_of_the_record_prints_one_line_and_the_step_goes_on() {
+    let dir = facts("codeumbrella");
+    if writes_into_each_folder(&dir) {
+        return;
+    }
+    let sheet = dir.join(".codeumbrella/graph.yaml");
+    fs::write(sheet, LOCKED_FOLDER).unwrap();
+    tool(&dir, "check", "echo $$ > bin/check.pid");
+    let words = ["--min-free-gb", "0", "run", "a task"];
+    let run = finish(spawn(&dir, &words), 60);
+    // The guard can then remove the folder, also after a bad result.
+    for entry in fs::read_dir(dir.join(".codeumbrella/runs")).unwrap() {
+        set_mode(&entry.unwrap().path(), 0o755);
+    }
+    says(&run, "Status:   Done");
+    let record = format!("worker.{}", number_in(&dir, "bin/check.pid"));
+    let path = run_dir(&dir, &id(&run)).join(&record);
+    let start = format!("cannot write the record {}", path.display());
+    let want = format!("{start}: Permission denied (os error 13)");
+    let error = String::from_utf8_lossy(&run.stderr);
+    let name = format!("/{record}:");
+    let told: Vec<&str> = error.lines().filter(|l| l.contains(&name)).collect();
+    assert_eq!(told, [want], "{error}");
 }
 
 // Group 2: tests that use the `ps` and `pkill` of the computer.
@@ -618,8 +707,11 @@ fn words(text: &str) -> Vec<&str> {
     text.split_whitespace().collect()
 }
 
-/// The start time of a live command, from the actual `ps`.
+/// The start value of a live command. On macOS, the actual `ps` gives it.
 fn start_of(pid: u32) -> String {
+    if cfg!(target_os = "linux") {
+        return boot_value(pid);
+    }
     let mut ps = Command::new("/bin/ps");
     ps.args(["-o", "lstart=", "-p", &pid.to_string()]);
     let o = ps.env("TZ", "UTC").env("LC_ALL", "C").output().unwrap();
@@ -654,6 +746,59 @@ fn a_different_start_time_in_the_lock_protects_the_second_run() {
     assert_eq!(fs::read_to_string(&file).unwrap(), live);
     let status = cu(&second, &["status", &other]);
     says(&status, "Status:   Running");
+}
+
+/// A simulated `ps` that gives a different year in each start. On Linux, the
+/// actual `ps` gives a different time after each change of the clock.
+const PS_CLOCK: &str = r#"text=$(/bin/ps "$@") || exit 1
+case "$2" in
+    *lstart=*) ;;
+    *) printf '%s\n' "$text"; exit ;;
+esac
+echo >> "$PWD/bin/clock"
+count=$(wc -l < "$PWD/bin/clock")
+year=$((2000 + count))
+printf '%s\n' "$text" | sed "s/[0-9][0-9][0-9][0-9] *\$/$year/""#;
+
+/// Waits until the live command `pid` has its record in the run folder.
+fn wait_record(dir: &Path, id: &str, pid: u32) {
+    let record = run_dir(dir, id).join(format!("worker.{pid}"));
+    let end = Instant::now() + Duration::from_secs(5);
+    while !fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
+        assert!(Instant::now() < end, "the command has no record");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// `status` reads the live run as active. Then `stop` ends it, and after a
+/// hard kill `status` ends its worker.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "it needs `/proc` of Linux")]
+fn a_clock_change_does_not_hide_a_live_command() {
+    if skip() {
+        return;
+    }
+    for word in ["stop", "status"] {
+        let dir = setup();
+        tool(&dir, "ps", PS_CLOCK);
+        let mut cleanup = Cleanup::default();
+        let (id, runner, worker) = active(&dir, &mut cleanup);
+        wait_record(&dir, &id, worker);
+        let state = bytes(&dir, &id);
+        let shown = cu(&dir, &["status", &id]);
+        says(&shown, "Status:   Running");
+        assert_eq!(bytes(&dir, &id), state, "{}", out(&shown));
+        assert!(alive(runner) && alive(worker), "status ended a command");
+        if word == "status" {
+            cleanup.children[0].kill().unwrap();
+            cleanup.children[0].wait().unwrap();
+        }
+        let ended = finish(spawn(&dir, &[word, &id]), 30);
+        assert!(ended.status.success(), "{word}: {}", out(&ended));
+        says(&ended, "Status:   Stopped");
+        assert!(dies(worker), "{word}: the worker is alive");
+        assert_eq!(records(&dir, &id), Vec::<String>::new(), "{word}");
+    }
 }
 
 /// A lock of an earlier version has only the number.
@@ -731,12 +876,7 @@ fn killed_push(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
     let child = number_in(dir, "bin/child.pid");
     cleanup.pids.push(child);
     // The record comes a short time after the start of the command.
-    let record = run_dir(dir, &id).join(format!("worker.{push}"));
-    let end = Instant::now() + Duration::from_secs(5);
-    while !fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
-        assert!(Instant::now() < end, "the command has no record");
-        thread::sleep(Duration::from_millis(20));
-    }
+    wait_record(dir, &id, push);
     cleanup.children[0].kill().unwrap();
     cleanup.children[0].wait().unwrap();
     assert!(alive(push) && alive(child), "the kill ended the command");
