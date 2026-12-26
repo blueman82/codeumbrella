@@ -493,9 +493,12 @@ steps:
   #
   # The step keeps its results in `required-checks` of the run folder. The file
   # `hashes` has a hash of this sheet, of the runner and of each file of the
-  # list. A change in the run stops the run. To accept the change, remove
-  # `hashes` and use `resume`. The file `good` is there only after a good step.
-  # The step `mark` looks at the two files again after your yes.
+  # list. If this sheet is a link, the file has a hash of the path in the link
+  # and of the text behind it. A change in the run stops the run. To accept the
+  # change, remove `hashes` and use `resume`.
+  #
+  # The file `good` is there only after a good step. The step `mark` looks at
+  # the two files again after your yes.
   required_checks:
     type: command
     run:
@@ -688,7 +691,10 @@ steps:
               [ -e "$top" ] || [ -L "$top" ] || continue
               found=$(find "$top") || exit 1
               printf '%s\n' "$found" | sort | while IFS= read -r f; do
-                if [ -L "$f" ]; then h=link
+                if [ -L "$f" ]; then
+                  # The path in the link, and then the text behind the link.
+                  h=link:$(readlink "$f" | git hash-object --stdin) || exit 1
+                  [ ! -f "$f" ] || h=$h:$(git hash-object --no-filters "$f") || exit 1
                 elif [ -d "$f" ]; then h=folder
                 elif [ -f "$f" ]; then h=$(git hash-object --no-filters "$f") || exit 1
                 else h=other
@@ -1588,6 +1594,10 @@ steps:
   # list. In a doubtful position, the command refuses the `<!--`. After the
   # first comment, it looks for the headings in each line, also in code.
   #
+  # A backtick in an HTML tag or in a link address starts no code. So after an
+  # HTML tag, the command refuses each `<!--`, also in code. After a link with
+  # more than a plain address, it does so up to the end of the paragraph.
+  #
   # `find_pr` and `open_pr` run the same command before they send the text.
   # This check is against an error of a worker. It finds no heading in a list
   # item, in a block with `>` or in HTML.
@@ -1659,12 +1669,17 @@ steps:
             # Tells if `s` has `<!--` out of a pair of backticks. Backticks with
             # no pair in the line set `tick`. Then none are code up to an empty
             # line or a code block. A backslash makes only the next sign text.
+            # A tag or a doubtful link also sets `tick`, and a tag sets `html`.
             function has_comment(s,    mark, rest, n) {
+              # A plain link becomes one sign. With no sign, the backticks on its
+              # two sides become one mark. A space ends an address too early.
+              gsub(/\[[^][<`\\]*\]\([^][<`\\() ]*\)|<https?:\/\/[^][<>`\\ ]*>/, ".", s)
+              if (tick && s ~ /<[A-Za-z\/!?]/) html = 1
               if (tick) return index(s, "<!--")
-              while (match(s, /<!--|\\[\\`]|`+/)) {
+              while (match(s, /<[A-Za-z\/!?]|\][[(]|(:\/\/|www\.)[^ <]*`|<[^ <>]*`[^ <>]*@|\\[\\`]|`+/)) {
                 mark = substr(s, RSTART, RLENGTH)
+                if (mark !~ /^[\\`]/) { tick = 1; return has_comment(substr(s, RSTART)) }
                 rest = s = substr(s, RSTART + RLENGTH)
-                if (mark == "<!--") return 1
                 n = mark ~ /^\\/ ? length(mark) : 0
                 while (n != length(mark) && match(rest, /`+/)) {
                   n = RLENGTH
@@ -1690,7 +1705,7 @@ steps:
               while (n = index($0, "\t")) $0 = substr($0, 1, n - 1) substr("    ", (n - 1) % 4 + 1) substr($0, n + 1)
               was = fence
               fence = next_fence(fence, $0)
-              if (is_code($0)) tick = 0
+              if (is_code($0) && !html) tick = 0
               else if (has_comment($0)) comment = 1
               empty = /^ *$/
               # GitHub can end a comment at a different position. So after the
@@ -2226,8 +2241,10 @@ steps:
   #
   # GitHub can make the PR and its answer can get lost. So the step first looks
   # for an open PR of the branch. With one, it puts the title and the text into
-  # that PR. A PR from a fork does not count. After an error or an unknown
-  # answer in that look, the step makes no PR and changes no PR.
+  # that PR. A PR from a fork does not count. `gh` gives 30 PRs with no
+  # `--limit`, and many PRs from forks can hide the PR of the run. After an
+  # error or an unknown answer in that look, the step makes no PR and changes
+  # no PR.
   open_pr:
     type: command
     run:
@@ -2238,7 +2255,7 @@ steps:
         - sh
         - -c
         - |
-          open=$(gh pr list --head "codeumbrella/{run}" --state open --json isCrossRepository --jq 'map(select(.isCrossRepository == false)) | length') || exit 1
+          open=$(gh pr list --head "codeumbrella/{run}" --state open --limit 1000 --json isCrossRepository --jq 'map(select(.isCrossRepository == false)) | length') || exit 1
           case $open in
             "" | *[!0-9]*) echo "gh gave an unknown answer in the look for an open PR, so the step made no PR." >&2; exit 1 ;;
             0) exec sh -c "$1" sh create --head "codeumbrella/{run}" ;;
@@ -2264,6 +2281,9 @@ steps:
   #   - `first`: 5 minutes with no check. A project can have no GitHub check,
   #     and such a run must not wait 60 minutes. Errors of `gh` have the same
   #     limit, so a short network error does not end the step.
+  #     GitHub starts no checks for a PR with a merge `conflict`. So with no
+  #     check, the step reads the field `mergeable` of the PR. The answer
+  #     `CONFLICTING` ends the step immediately, and `UNKNOWN` is no `conflict`.
   #   - `quiet`: 120 seconds with no change, after each check has a result. A
   #     new check can start after the first ones, for example from a workflow
   #     that waits for a different one.
@@ -2286,9 +2306,11 @@ steps:
   # into the text as code, in one line. A link must have only the usual
   # characters of a web address.
   #
-  # A merge can copy the PR text into its commit message. So `[` and `]` become `(` and `)` in a name. A space comes
-  # after each `#`, `@` and `GH-`, and between `:` and `//`. The cut at 100
-  # characters comes last.
+  # A merge can copy the PR text into its commit message. So `[` and `]` become
+  # `(` and `)` in a name. A space comes after each `#` and `@`, and between `:`
+  # and `//`. It also comes after a `GH-` before a digit, because GitHub reads
+  # that as an issue. After a letter or a digit, `GH-` is a part of a word and
+  # gets no space. The cut at 100 characters comes last.
   show_github_checks:
     type: command
     run:
@@ -2334,7 +2356,7 @@ steps:
                   elif . == 96 then 39 else . end)
                 | implode)
                 | gsub("\\["; "(") | gsub("\\]"; ")")
-                | gsub("(?<mark>[#@]|GH-)"; "\(.mark) "; "i")
+                | gsub("(?<mark>[#@]|(?<![A-Za-z0-9])GH-(?=[0-9]))"; "\(.mark) "; "i")
                 | gsub("://"; ": //")
                 | .[:100]
                 | if test("\\S") then . else "no name" end;
@@ -2402,7 +2424,13 @@ steps:
                   show ""
                 fi
                 ;;
-              none) changed=$now ;;
+              none)
+                changed=$now
+                # An error of this read is no `conflict`.
+                if [ "$(gh pr view "$pr" --json mergeable --jq .mergeable 2> /dev/null)" = CONFLICTING ]; then
+                  end 'merge `conflict` in the PR, so GitHub starts no checks. A yes goes to `take_master`.' "${commit}"'The PR has a merge `conflict`. GitHub starts no checks for such a PR.'
+                fi
+                ;;
             esac
             if [ $((now - seen)) -ge "$first" ]; then
               [ "$found" = none ] || end "error of gh, so there is no result." "${commit}There is no result, because an error of gh stopped the read of the checks."
