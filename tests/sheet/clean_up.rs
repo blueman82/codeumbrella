@@ -10,6 +10,7 @@ use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -17,7 +18,7 @@ use std::{env, fs};
 /// The first command of the step `clean_up`.
 const CLEAN: [&str; 4] = [
     "rm",
-    "-r",
+    "-rf",
     ".codeumbrella/runs/{run}/work",
     ".codeumbrella/runs/{run}/clean",
 ];
@@ -106,10 +107,10 @@ fn the_first_command_of_clean_up_names_only_the_two_copies_of_its_run() {
     let clean = graph.step("clean_up").unwrap();
     assert_eq!(clean.run[0], CLEAN);
     let words = &clean.run[0];
-    // The only option is `-r`. There is no `-f`.
+    // The only option is `-rf`. The `f` accepts a folder that is not there.
     let options = words.iter().filter(|w| w.starts_with('-'));
     let options: Vec<&String> = options.collect();
-    assert_eq!(options, ["-r"], "{words:?}");
+    assert_eq!(options, ["-rf"], "{words:?}");
     // Each path is a full path in the folder of the run, with its id.
     for path in &words[2..] {
         let name = path.strip_prefix(".codeumbrella/runs/{run}/");
@@ -328,6 +329,36 @@ fn names(dir: &Path, id: &str) -> Vec<String> {
     steps.into_iter().map(|(s, _)| s).collect()
 }
 
+/// Checks that the run stopped at a bad `clean_up`. `printed` is the output
+/// of the command.
+fn stopped_at_clean_up(dir: &Path, id: &str, printed: &str) {
+    assert!(printed.contains("Status:   Stopped"), "{printed}");
+    let note = printed.lines().find(|l| l.starts_with("Note:     "));
+    let note = note.unwrap_or_else(|| panic!("no note: {printed}"));
+    assert!(note.contains("clean_up"), "{note}");
+    let steps = logged(dir, id);
+    let bad = ("clean_up".to_owned(), false);
+    assert_eq!(steps.last(), Some(&bad), "{steps:?}");
+}
+
+/// Checks that the run ended after a good `clean_up`, with no copy and with
+/// its record. `printed` is the output of the command.
+fn done_with_no_copy(dir: &Path, id: &str, printed: &str) {
+    assert!(printed.contains("Status:   Done"), "{printed}");
+    let steps = logged(dir, id);
+    let good = ("clean_up".to_owned(), true);
+    assert_eq!(steps.last(), Some(&good), "{steps:?}");
+    let run = run_dir(dir, id);
+    for name in ["work", "clean"] {
+        assert!(!run.join(name).exists(), "{name} is there");
+        let other = dir.join(OTHER).join(name).join("file");
+        assert!(other.is_file(), "{} is gone", other.display());
+    }
+    for name in ["state.json", "log.jsonl"] {
+        assert!(run.join(name).is_file(), "{name}");
+    }
+}
+
 #[test]
 fn after_clean_up_the_copies_are_gone_and_the_record_stays() {
     let make = list(&[&MAKE_CLEAN, &MAKE_BUNDLE]);
@@ -403,28 +434,62 @@ fn a_no_at_the_approval_keeps_the_copies() {
 }
 
 #[test]
-fn with_no_folder_clean_the_step_is_bad_and_the_run_stops() {
+fn with_no_folder_clean_the_step_is_good_and_the_run_ends() {
     let make = list(&[&MAKE_BUNDLE]);
     let merge = list(&[&["true"]]);
     let (dir, id) = start(&make, &merge);
     let run = run_dir(&dir, &id);
     assert!(!run.join("clean").exists(), "clean is there");
     let yes = cu(&dir, &["answer", &id, "approval", "yes"]);
-    let printed = all(&yes);
-    assert!(printed.contains("Status:   Stopped"), "{printed}");
-    let note = printed.lines().find(|l| l.starts_with("Note:     "));
-    let note = note.unwrap_or_else(|| panic!("no note: {printed}"));
-    assert!(note.contains("clean_up"), "{note}");
-    let steps = logged(&dir, &id);
-    let last = steps.last().unwrap();
-    assert_eq!(last, &("clean_up".to_owned(), false), "{steps:?}");
-    // The merge was good before the stop.
-    let merge = ("merge".to_owned(), true);
-    assert!(steps.contains(&merge), "{steps:?}");
-    // The record of the run stays.
-    for name in ["state.json", "log.jsonl", "new-work.bundle"] {
-        assert!(run.join(name).is_file(), "{name}");
+    done_with_no_copy(&dir, &id, &all(&yes));
+    assert!(run.join("new-work.bundle").is_file(), "the bundle");
+}
+
+/// The simulated `rm` removes one or two copies of the run, and then a
+/// signal ends it. So the step stops after a part of its work.
+#[test]
+fn a_second_start_after_a_stop_in_the_remove_ends_the_run() {
+    for copies in ["work", "clean", "work clean"] {
+        let make = list(&[&MAKE_CLEAN]);
+        let merge = list(&[&["true"]]);
+        let (dir, id) = start(&make, &merge);
+        let tool = dir.join("bin/rm");
+        let script = format!(
+            "#!/bin/sh\ncd '{}' && /bin/rm -rf {copies}\nkill -9 $$\n",
+            run_dir(&dir, &id).display()
+        );
+        fs::write(&tool, script).unwrap();
+        let mode = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(&tool, mode).unwrap();
+        let yes = cu(&dir, &["answer", &id, "approval", "yes"]);
+        stopped_at_clean_up(&dir, &id, &all(&yes));
+        for copy in copies.split(' ') {
+            let path = run_dir(&dir, &id).join(copy);
+            assert!(!path.exists(), "{} is there", path.display());
+        }
+        fs::remove_file(&tool).unwrap();
+        let again = cu(&dir, &["resume", &id]);
+        done_with_no_copy(&dir, &id, &all(&again));
     }
+}
+
+/// The computer does not let `rm` remove a file from a locked folder.
+#[test]
+fn a_different_error_of_the_remove_stops_the_run() {
+    let make = list(&[&MAKE_CLEAN]);
+    let merge = list(&[&["true"]]);
+    let (dir, id) = start(&make, &merge);
+    let locked = run_dir(&dir, &id).join("work/locked");
+    fs::create_dir(&locked).unwrap();
+    fs::write(locked.join("file"), "x").unwrap();
+    let mode = fs::Permissions::from_mode;
+    fs::set_permissions(&locked, mode(0o555)).unwrap();
+    let yes = cu(&dir, &["answer", &id, "approval", "yes"]);
+    // The guard of the temp folder must be able to remove the folder.
+    fs::set_permissions(&locked, mode(0o755)).unwrap();
+    stopped_at_clean_up(&dir, &id, &all(&yes));
+    let again = cu(&dir, &["resume", &id]);
+    done_with_no_copy(&dir, &id, &all(&again));
 }
 
 // ---------------------------------------------------------------------

@@ -1581,10 +1581,12 @@ steps:
   # are not for GitHub. Such a heading gives a bad result, and the writer
   # corrects the text after `repair`. A text in a code block is no heading.
   #
-  # The command also refuses `<!--` with no `-->` after it. GitHub can hide all
-  # text after such an open HTML comment, also the part `## GitHub checks`. A
-  # `<!--` in a code block or between backticks is only text. In a list, a line
-  # with 4 spaces is not always code. So the command reads it as text.
+  # The command also refuses each `<!--` out of code, with an end or with no
+  # end. GitHub does not show an HTML comment, and an open one can hide all
+  # text after it. Code is a fence, a pair of backticks in one line, or a line
+  # with 4 spaces or a tab. Such a line comes after an empty line and out of a
+  # list. In a doubtful position, the command refuses the `<!--`. After the
+  # first comment, it looks for the headings in each line, also in code.
   #
   # `find_pr` and `open_pr` run the same command before they send the text.
   # This check is against an error of a worker. It finds no heading in a list
@@ -1616,43 +1618,67 @@ steps:
           found=$(LC_ALL=C awk '
             # Keeps the usual words of a refused heading, and stops.
             function look(s) {
-              gsub(/[ \t]+/, " ", s)
+              gsub(/ +/, " ", s)
               sub(/^ /, "", s)
               sub(/[ #]+$/, "", s)
               s = tolower(s)
               if (s in refused) { heading = refused[s]; exit }
             }
-            # Sets `comment` if `s` has an HTML comment with no end. A comment
-            # block starts at the start of a line. In its lines, backticks are
-            # not code.
-            function open_comment(s,    kind, raw, mark, rest, n) {
-              kind = (was == "" && s ~ /^<!--/) ? "block" : "inline"
-              raw = (was == "block" || kind == "block")
-              while (match(s, raw ? "<!--" : "<!--|`+")) {
-                mark = substr(s, RSTART, RLENGTH)
-                s = substr(s, RSTART + RLENGTH)
-                if (mark ~ /^`/) {
-                  # The code ends at the next backticks of the same length.
-                  rest = s
-                  while (match(rest, /`+/)) {
-                    n = RLENGTH
-                    rest = substr(rest, RSTART + RLENGTH)
-                    if (n == length(mark)) { s = rest; break }
-                  }
-                } else if (s ~ /^-?>/) {
-                  sub(/^-?>/, "", s)
-                  kind = "inline"
-                } else if (n = index(s, "-->")) {
-                  s = substr(s, n + 3)
-                  kind = "inline"
-                } else {
-                  comment = kind
-                  return
-                }
+            # Gives the open fence after the line `s`. `open` is the one before it.
+            function next_fence(open, s,    mark, rest) {
+              if (!match(s, /^ ? ? ?(```+|~~~+)/)) return open
+              mark = substr(s, 1, RLENGTH)
+              sub(/^ +/, "", mark)
+              rest = substr(s, RLENGTH + 1)
+              if (open != "") return index(mark, open) == 1 && rest ~ /^ *$/ ? "" : open
+              return mark ~ /^~/ || rest !~ /`/ ? mark : ""
+            }
+            # Tells if the line `s` is code, also for a reader of lists. `width`
+            # is the indent of the text of the list item, or 0 out of a list.
+            # `block` is its fence. A doubtful fence in an item sets `doubt`. The
+            # line that ends a fence is code too.
+            function is_code(s,    indent, rest, open) {
+              match(s, /^ */)
+              if ((indent = RLENGTH) == length(s)) return 1
+              if (indent < width && (empty || block != "" || next_fence("", s) != "" || s ~ item)) {
+                width = 0; block = ""; doubt = 0
               }
+              if (width == 0 && block == "" && match(s, item)) {
+                indent = width = RLENGTH
+                match(substr(s, width + 1), /^ */)
+                if (RLENGTH < 4 && RLENGTH < length(s) - width) indent = width += RLENGTH
+              }
+              spaces = width == 0 && block == "" && indent > 3 && (empty || spaces)
+              if (indent >= width) {
+                rest = substr(s, width + 1); open = block
+                if (width && rest ~ /^(  |[-*+0-9])/ && rest ~ /^ *(([-*+]|[0-9]+[.)]) +)*(```|~~~)/) doubt = 1
+                block = next_fence(block, rest)
+              }
+              return spaces || (!doubt && ((block != "" && fence != "") || (open != "" && was != "")))
+            }
+            # Tells if `s` has `<!--` out of a pair of backticks. Backticks with
+            # no pair in the line set `tick`. Then none are code up to an empty
+            # line or a code block. A backslash makes only the next sign text.
+            function has_comment(s,    mark, rest, n) {
+              if (tick) return index(s, "<!--")
+              while (match(s, /<!--|\\[\\`]|`+/)) {
+                mark = substr(s, RSTART, RLENGTH)
+                rest = s = substr(s, RSTART + RLENGTH)
+                if (mark == "<!--") return 1
+                n = mark ~ /^\\/ ? length(mark) : 0
+                while (n != length(mark) && match(rest, /`+/)) {
+                  n = RLENGTH
+                  rest = substr(rest, RSTART + RLENGTH)
+                }
+                if (n == length(mark)) s = rest
+                else tick = 1
+              }
+              return 0
             }
             BEGIN {
               bom = "\357\273\277"
+              item = "^ ? ? ?([-*+]|[0-9]+[.)])( |$)"
+              empty = 1
               refused["for the person"] = "## For the person"
               refused["pr text checklist"] = "## PR text checklist"
             }
@@ -1660,54 +1686,29 @@ steps:
             NR == 1 && index($0, bom) == 1 { $0 = substr($0, length(bom) + 1) }
             {
               sub(/\r$/, "")
-              if (fence == "" && comment != "block") {
-                if (/^ ? ? ?([-*+]|[0-9]+[.)])([ \t]|$)/) list = 1
-                else if (empty && /^[^ \t]/) list = 0
-              }
-              empty = ($0 ~ /^[ \t]*$/)
-              sub(/^ ? ? ?/, "")
-              # `was` is the open comment at the start of the line, and `text`
-              # is the text after its end.
-              # A line that starts with `<!--` starts a comment block, also after
-              # an open comment in a line of text.
-              if (fence == "" && comment == "inline" && /^<!--/) comment = ""
-              was = comment
-              text = $0
-              if (was != "") {
-                end = index(text, "-->")
-                text = end ? substr(text, end + 3) : ""
-                if (end) comment = ""
-              }
-              # A line with 4 spaces or a tab is code, not a heading or a fence.
-              # In a list, it can be text, so it can start a comment.
-              if (/^[ \t]/) {
-                if (fence == "" && (list || was != "")) open_comment(text)
-                before = ""
-                next
-              }
-              if (was != "block" && match($0, /^(```+|~~~+)/)) {
-                mark = substr($0, 1, RLENGTH)
-                rest = substr($0, RLENGTH + 1)
-                if (fence != "") {
-                  if (index(mark, fence) == 1 && rest ~ /^[ \t]*$/) fence = ""
-                  next
-                }
-                if (mark ~ /^~/ || rest !~ /`/) { fence = mark; before = ""; next }
-              }
-              if (fence != "") next
-              if (match($0, /^#+[ \t]/) && RLENGTH <= 7) look(substr($0, RLENGTH))
+              # A tab goes to the next column that 4 divides.
+              while (n = index($0, "\t")) $0 = substr($0, 1, n - 1) substr("    ", (n - 1) % 4 + 1) substr($0, n + 1)
+              was = fence
+              fence = next_fence(fence, $0)
+              if (is_code($0)) tick = 0
+              else if (has_comment($0)) comment = 1
+              empty = /^ *$/
+              # GitHub can end a comment at a different position. So after the
+              # first one, each line can be a heading.
+              if (!comment && (was != "" || fence != "" || /^    /)) { before = ""; next }
+              sub(/^ +/, "")
+              if (match($0, /^#+ /) && RLENGTH <= 7) look(substr($0, RLENGTH))
               # A line of = or - makes the line before it a heading.
-              if (/^(=+|-+)[ \t]*$/) look(before)
+              if (/^(=+|-+) *$/) look(before)
               before = $0
-              open_comment(text)
             }
             # The heading comes first, because `exit` also comes here.
             END {
               if (heading != "") print heading
-              else if (comment != "") print "<!--"
+              else if (comment) print "<!--"
             }' "$f") || { echo "cannot look for headings in $f" >&2; exit 1; }
           [ "$found" != "<!--" ] || {
-            echo "refused, body.md has <!-- with no end, so GitHub can hide the text after it. Close the comment, or put it in code marks. After a stop, write write_pr as the value of at in state.json, and then use resume." >&2
+            echo "refused, body.md has an HTML comment <!-- out of code. GitHub does not show it. Remove it, or put it in code marks. After a stop, write write_pr as the value of at in state.json, and then use resume." >&2
             exit 1
           }
           [ -z "$found" ] || {
@@ -2176,9 +2177,11 @@ steps:
 
   # The word GIT_DIR makes `gh` read the clean copy, not the `.git` folder
   # of the project. A worker can write to that folder.
-  # Is there a PR for this run? Yes: put the title and the text of the paper
-  # `pr` into it, so the PR has no text of an earlier try. No: open one. Then
-  # the step `show_github_checks` adds the results of the GitHub checks.
+  #
+  # Is there an open PR for this run? Yes: put the title and the text of the
+  # paper `pr` into it. Thus the PR has no text of an earlier try. No, or only
+  # a closed or merged PR: go to `open_pr`. Then the step `show_github_checks`
+  # adds the results of the GitHub checks.
   #
   # The command `check_pr` of `find_pr` and `open_pr` refuses the paper `pr`
   # if its folder or one of its two files is a link. Thus no file outside the
@@ -2186,8 +2189,8 @@ steps:
   # stops at `open_pr`.
   #
   # The next command is the first command of `size_check`. It refuses a
-  # `body.md` with a heading that is not for GitHub, or with an open HTML
-  # comment. The note names the problem.
+  # `body.md` with a heading that is not for GitHub, or with an HTML comment
+  # out of code. The note names the problem.
   # Then write `write_pr` as the value of `at` in `state.json`, and use
   # `resume`. Do not correct `body.md` by hand: a changed paper stops the run.
   #
@@ -2198,7 +2201,7 @@ steps:
   find_pr:
     type: command
     run:
-      - [env, "GIT_DIR=.codeumbrella/runs/{run}/clean/.git", gh, pr, view, "codeumbrella/{run}", --json, url, --jq, .url]
+      - [env, "GIT_DIR=.codeumbrella/runs/{run}/clean/.git", gh, pr, view, "codeumbrella/{run}", --json, "state,url", --jq, 'if .state == "OPEN" then .url else error("the PR of the run branch is not open: \(.url)") end']
       - &check_pr [sh, -c, 'd=.codeumbrella/runs/{run}/papers/pr; [ -d "$d" ] && [ ! -L "$d" ] || { echo "the paper pr is not a folder: $d" >&2; exit 1; }; for f in .codeumbrella/runs/{run}/papers/pr/title.txt .codeumbrella/runs/{run}/papers/pr/body.md; do [ -f "$f" ] && [ ! -L "$f" ] && [ -n "$(find "$f" -prune -links 1)" ] || { echo "refused, not a plain file with one link: $f" >&2; exit 1; }; done']
       - *check_headings
       - - env
@@ -2220,6 +2223,11 @@ steps:
 
   # Opens the PR of the run branch. The title is `title.txt` of the paper
   # `pr`, and the text is `body.md`.
+  #
+  # GitHub can make the PR and its answer can get lost. So the step first looks
+  # for an open PR of the branch. With one, it puts the title and the text into
+  # that PR. A PR from a fork does not count. After an error or an unknown
+  # answer in that look, the step makes no PR and changes no PR.
   open_pr:
     type: command
     run:
@@ -2229,11 +2237,15 @@ steps:
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
         - -c
-        - *sha_and_pr
+        - |
+          open=$(gh pr list --head "codeumbrella/{run}" --state open --json isCrossRepository --jq 'map(select(.isCrossRepository == false)) | length') || exit 1
+          case $open in
+            "" | *[!0-9]*) echo "gh gave an unknown answer in the look for an open PR, so the step made no PR." >&2; exit 1 ;;
+            0) exec sh -c "$1" sh create --head "codeumbrella/{run}" ;;
+            *) exec sh -c "$1" sh edit "codeumbrella/{run}" ;;
+          esac
         - sh
-        - create
-        - --head
-        - "codeumbrella/{run}"
+        - *sha_and_pr
     max_tries: 2
     next: show_github_checks
 
@@ -2761,6 +2773,22 @@ steps:
   # a paper that is a symbolic link or has a second hard link. It refuses a
   # folder `papers/lessons` that is a symbolic link. So no file outside the
   # paper goes into the lessons file.
+  #
+  # Only one step at a time changes the lessons file. The text `lessons_shell`
+  # has the lock for this step and for `tidy_lessons`, which get it as `$1`.
+  # The lock is the file `.codeumbrella/lessons.lock`, with the run id and the
+  # number of the shell command. `set -C` makes it, because macOS has no
+  # `flock`. A step waits 60 seconds for a different lock, and then the run
+  # stops.
+  #
+  # A sudden stop can leave the lock. The next start of the same run removes
+  # it if the command with that number ended. A step does not remove the lock
+  # of a different run. Two steps that do this at the same time can remove the
+  # lock of each other. The note tells you the next step.
+  #
+  # The new text goes into a file of the run folder, and one move puts it in
+  # its position. So no reader sees a part of it. A move replaces a link, so
+  # the two steps refuse a lessons file that is a symbolic link.
   save_lessons:
     type: command
     run:
@@ -2792,9 +2820,11 @@ steps:
         - -c
         - |
           export LC_ALL=C
-          f=.codeumbrella/lessons.md
           r=.codeumbrella/runs/{run}
+          eval "$1"
           n=$r/papers/lessons/lessons.md
+          # The checks of the paper come after the wait for the lock.
+          lock
           [ -f "$n" ] || { echo "no paper: $n" >&2; exit 1; }
           [ ! -L "${n%/*}" ] && [ ! -L "$n" ] && [ -n "$(find "$n" -prune -links 1)" ] || { echo "refused, a link: $n" >&2; exit 1; }
           p=$f; [ -f "$p" ] || p=/dev/null
@@ -2821,7 +2851,39 @@ steps:
             ' "$r/lessons.merged" "$r/lessons.merged"
           } > "$r/lessons.new" || exit 1
           # Keep a paper with no line end as it is.
-          if awk 1 "$n" | cmp -s - "$r/lessons.new"; then cp "$n" "$f"; else cp "$r/lessons.new" "$f"; fi
+          if awk 1 "$n" | cmp -s - "$r/lessons.new"; then replace "$n"; else replace "$r/lessons.new"; fi
+        - sh
+        - &lessons_shell |
+          f=.codeumbrella/lessons.md
+          l=.codeumbrella/lessons.lock
+          # Removes a lock of this run if its command ended.
+          owner=$(cat "$l" 2> /dev/null)
+          number=${owner#"{run} "}
+          case $number in
+            "" | *[!0-9]*) ;;
+            *) kill -0 "$number" 2> /dev/null || rm -f "$l" ;;
+          esac
+          [ ! -L "$f" ] || { echo "refused, the lessons file is a link: $f. Put a plain file in the position of the link, then use resume." >&2; exit 1; }
+          # Takes the lock. The end of the shell command removes it.
+          lock() {
+            end=$(($(date +%s) + 60))
+            until (set -C; echo "{run} $$" > "$l") 2> /dev/null; do
+              if [ "$(date +%s)" -ge "$end" ]; then
+                id=$(sed -n '1s/^\(run-[0-9-]*\) .*/ \1/p' "$l")
+                echo "the lock $l is there after 60 seconds. Look at its run: codeumbrella status$id. If it stopped, use resume for it. Remove the lock file only if no run works on the lessons. Then use resume for this run." >&2
+                exit 1
+              fi
+              sleep 1
+            done
+            trap 'rm -f "$l"' EXIT
+            trap 'exit 1' HUP INT TERM
+          }
+          # Puts the text of the file `$1` into the lessons file, in one move.
+          # The copy before it keeps the mode of the file.
+          replace() {
+            [ ! -f "$f" ] || cp -p "$f" "$r/lessons.put" || return 1
+            cat "$1" > "$r/lessons.put" && mv -f "$r/lessons.put" "$f"
+          }
     next: tidy_lessons
 
   # No AI. The first command examines the record of the merge, as in
@@ -2832,6 +2894,9 @@ steps:
   # `Done: <run id>`, and the PR of the branch of that run is merged. `gh`
   # tells this. Only a run id goes to `gh`. If `gh` gives an error, the step
   # removes nothing, and the run continues.
+  #
+  # The step takes the lock of `save_lessons` only after the answers of `gh`,
+  # so no other run waits for GitHub. It then reads the lessons file again.
   tidy_lessons:
     type: command
     run:
@@ -2842,7 +2907,8 @@ steps:
         - -c
         - |
           export LC_ALL=C
-          f=.codeumbrella/lessons.md
+          r=.codeumbrella/runs/{run}
+          eval "$1"
           [ -f "$f" ] || exit 0
           entry="^- ~~([^~]|~[^~])*~~ \([^()]*\) Done: "
           merged=
@@ -2851,10 +2917,13 @@ steps:
             [ -z "$pr" ] || merged="$merged${merged:+|}$id"
           done
           [ -n "$merged" ] || exit 0
-          t=.codeumbrella/runs/{run}/lessons.tidy
+          t=$r/lessons.tidy
+          lock
           grep -avE "$entry($merged)\$" "$f" > "$t"
           # grep gives 1 if no line stays.
-          [ $? -le 1 ] && cp "$t" "$f"
+          [ $? -le 1 ] && replace "$t"
+        - sh
+        - *lessons_shell
     next: queue_follow_ups
 
   # No AI. The first command examines the record of the merge, as in
@@ -2877,6 +2946,12 @@ steps:
   #
   # With no paper or an empty paper, the step changes nothing. It changes no
   # file of the queue, and it replaces no file.
+  #
+  # The step first copies all tasks into the folder `follow-ups.part` of the
+  # run folder. One move then gives it the name `follow-ups`. From there, one
+  # move puts each task into the queue, so the queue has no part of a task.
+  # After a sudden stop, a second start adds only the tasks that are in
+  # `follow-ups`. A task that is not there is in the queue, or a run took it.
   #
   # The step runs with no sandbox. It refuses a paper folder that is a
   # symbolic link. It refuses an entry that is a symbolic link or a folder. It
@@ -2933,10 +3008,19 @@ steps:
             head=$top~{run}-
             [ "${#head}" -le "$max" ] || no "the short name for the queue is too long"
           fi
+          d=.codeumbrella/runs/{run}/follow-ups
+          if [ ! -d "$d" ]; then
+            mkdir -p "$d.part"
+            for f in $names; do
+              cat "$f" > "$d.part/${f##*/}"
+            done
+            mv "$d.part" "$d"
+          fi
           mkdir -p "$q"
-          set -C
-          for f in $names; do
-            cat "$f" > "$q/$head${f##*/}"
+          for f in $(find "$d" -mindepth 1 -maxdepth 1 | sort); do
+            new=$q/$head${f##*/}
+            [ ! -e "$new" ] && [ ! -L "$new" ] || no "the queue has this file: $new"
+            mv "$f" "$new"
           done
     next: clean_up
 
@@ -2947,8 +3031,9 @@ steps:
   # The record of the run stays: the notebook, the log, the papers, the
   # bundle and the file `merged`. To keep the copies, remove this step. Also remove
   # `next: clean_up` of `queue_follow_ups`.
-  # `rm` gives an error if a folder is not there. Then the run stops with
-  # status Stopped, after a good merge. You can remove the folder by hand.
+  # A folder that is not there is good, so a second start after a sudden stop
+  # ends the run. After each other error of `rm`, the run stops with status
+  # Stopped, after a good merge. You can then remove the folder by hand.
   #
   # The second command removes each copy of the learner of this run in the
   # temp folder. A line `Copy: <full path>` of its summary in the log names one.
@@ -2960,7 +3045,7 @@ steps:
   clean_up:
     type: command
     run:
-      - [rm, -r, ".codeumbrella/runs/{run}/work", ".codeumbrella/runs/{run}/clean"]
+      - [rm, -rf, ".codeumbrella/runs/{run}/work", ".codeumbrella/runs/{run}/clean"]
       # The log is data from a worker, so no part of it runs as a command.
       - - sh
         - -c

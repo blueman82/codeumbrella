@@ -35,19 +35,8 @@ const FILES: [&str; 3] = [
 /// The word that makes `gh` read the clean copy.
 const GIT_DIR: &str = "GIT_DIR=.codeumbrella/runs/{run}/clean/.git";
 
-/// The first command of the step `find_pr`, as today.
-const VIEW: [&str; 10] = [
-    "env",
-    GIT_DIR,
-    "gh",
-    "pr",
-    "view",
-    "codeumbrella/{run}",
-    "--json",
-    "url",
-    "--jq",
-    ".url",
-];
+/// The start of the first command of the step `find_pr`.
+const VIEW: [&str; 6] = ["env", GIT_DIR, "gh", "pr", "view", "codeumbrella/{run}"];
 
 /// The title file of the paper `pr`, from the project folder.
 const TITLE: &str = ".codeumbrella/runs/{run}/papers/pr/title.txt";
@@ -217,7 +206,7 @@ fn words_of(graph: &Graph, name: &str, from: usize) -> Vec<String> {
 fn find_pr_views_the_pr_first_and_then_puts_the_paper_into_it() {
     let graph = default_sheet();
     let find = graph.step("find_pr").unwrap();
-    assert_eq!(find.run[0], VIEW);
+    assert_eq!(find.run[0][..VIEW.len()], VIEW);
     assert!(find.run.len() >= 2, "{:?}", find.run);
     assert_eq!(find.on_bad.as_deref(), Some("open_pr"));
     assert_eq!(find.next.as_deref(), Some("show_github_checks"));
@@ -481,36 +470,103 @@ fn after_a_no_at_approval_the_planner_and_the_writer_write_pr_again() {
 // The steps `find_pr` and `open_pr` with a simulated `gh`
 // ---------------------------------------------------------------------
 
-/// A simulated `gh`. It writes each call into `LOG`: the value of
+/// A simulated `gh`. It writes each call into `gh.log`: the value of
 /// `GIT_DIR`, each word, and the text of each file that a word names.
-/// A call that makes a PR makes the file `OPEN`. `pr view` is good only
-/// if that file is there.
+///
+/// These files in its folder tell it which PRs GitHub has:
+///
+/// - `open`: an open PR of the run branch. `pr create` makes this file.
+/// - `closed`: an ended PR of that branch. The text is `CLOSED` or `MERGED`.
+/// - `fork`: an open PR of a fork with the same branch name.
+///
+/// These files give an error:
+///
+/// - `read-error`: `pr view` and `pr list` give an error.
+/// - `read-empty`: `pr list` is good and prints nothing.
+/// - `create-lost`: the next `pr create` makes the PR and gives an error.
 const GH: &str = r#"#!/bin/sh
-echo "CALL GIT_DIR=$GIT_DIR" >> "LOG"
+d="DATA"
+echo "CALL GIT_DIR=$GIT_DIR" >> "$d/gh.log"
 for a in "$@"; do
-  echo "ARG $a" >> "LOG"
-  for f in "$a" "${a##*@}" "${a#*=}"; do
-    if [ -f "$f" ]; then
-      cat "$f" >> "LOG"
-      echo >> "LOG"
-      break
-    fi
-  done
-done
-case " $* " in
-  *" create "*|*"/pulls "*) touch "OPEN" ;;
-esac
-if [ "$1 $2" = "pr view" ]; then
-  if [ ! -f "OPEN" ]; then
-    echo "no pull requests found" >&2
-    exit 1
+  echo "ARG $a" >> "$d/gh.log"
+  if [ -f "$a" ]; then
+    cat "$a" >> "$d/gh.log"
+    echo >> "$d/gh.log"
   fi
-  case "$*" in
-    *.number*) echo 7 ;;
-    *) echo https://github.com/o/r/pull/7 ;;
+done
+verb="$1 $2"
+expr=.
+fields=
+want=open
+while [ $# -gt 0 ]; do
+  case $1 in
+    --jq | -q) expr=$2 ;;
+    --json) fields=$2 ;;
+    --state | -s) want=$2 ;;
   esac
-fi
-exit 0
+  shift
+done
+row() {
+  jq -nc --arg s "$1" --argjson x "$2" --argjson n "$3" --arg f "$fields" '
+    {state: $s, isCrossRepository: $x, number: $n,
+     url: "https://github.com/o/r/pull/\($n)"}
+    | with_entries(select(.key as $k | $f | split(",") | index($k)))'
+}
+case $verb in
+  "pr view" | "pr list")
+    if [ -f "$d/read-error" ]; then
+      echo "HTTP 502: Bad Gateway" >&2
+      exit 1
+    fi
+    if [ -z "$fields" ]; then
+      echo "a read with no --json" >&2
+      exit 1
+    fi
+    ;;
+esac
+case $verb in
+  "pr view")
+    if [ -f "$d/open" ]; then
+      found=$(row OPEN false 7)
+    elif [ -f "$d/closed" ]; then
+      found=$(row "$(cat "$d/closed")" false 5)
+    else
+      echo "no pull requests found for branch" >&2
+      exit 1
+    fi
+    printf '%s\n' "$found" | jq -r "$expr"
+    ;;
+  "pr list")
+    if [ -f "$d/read-empty" ]; then exit 0; fi
+    {
+      if [ -f "$d/open" ]; then row OPEN false 7; fi
+      if [ -f "$d/fork" ]; then row OPEN true 6; fi
+      if [ -f "$d/closed" ] && [ "$want" != open ]; then
+        row "$(cat "$d/closed")" false 5
+      fi
+    } | jq -sc . | jq -rc "$expr"
+    ;;
+  "pr create")
+    if [ -f "$d/open" ]; then
+      echo "a pull request for this branch already exists" >&2
+      exit 1
+    fi
+    touch "$d/open"
+    if [ -f "$d/create-lost" ]; then
+      rm "$d/create-lost"
+      echo "read: connection reset by peer" >&2
+      exit 1
+    fi
+    echo https://github.com/o/r/pull/7
+    ;;
+  "pr edit")
+    echo https://github.com/o/r/pull/7
+    ;;
+  *)
+    echo "the simulated gh does not know: $verb" >&2
+    exit 1
+    ;;
+esac
 "#;
 
 /// A sheet with the steps `find_pr` and `open_pr`. `FIND_RUN` and
@@ -588,10 +644,7 @@ fn git(dir: &Path, args: &[&str]) {
 /// A folder with the simulated `gh`.
 fn bin() -> common::TempDir {
     let dir = folder();
-    let log = dir.join("gh.log").display().to_string();
-    let open = dir.join("open").display().to_string();
-    let script = GH.replace("\"LOG\"", &format!("\"{log}\""));
-    let script = script.replace("\"OPEN\"", &format!("\"{open}\""));
+    let script = GH.replace("DATA", &dir.display().to_string());
     let path = dir.join("gh");
     fs::write(&path, script).unwrap();
     let mode = fs::Permissions::from_mode(0o755);
@@ -646,6 +699,12 @@ fn write_paper(dir: &Path, id: &str, title: &str, body: &str) {
 /// The text that the simulated `gh` wrote. Empty if it had no call.
 fn gh_log(bin: &Path) -> String {
     fs::read_to_string(bin.join("gh.log")).unwrap_or_default()
+}
+
+/// How many times `gh` got this word.
+fn words_in(log: &str, word: &str) -> usize {
+    let line = format!("ARG {word}");
+    log.lines().filter(|l| *l == line).count()
 }
 
 /// Checks that each call of `gh` read the clean copy of the run `id`.
@@ -726,6 +785,33 @@ fn after_a_no_the_second_try_puts_the_new_text_into_the_open_pr() {
     assert_eq!(opens, 1, "{steps:?}");
     let last = steps.iter().rev().find(|(s, _)| s == "find_pr");
     assert_eq!(last, Some(&("find_pr".to_owned(), true)), "{steps:?}");
+}
+
+/// GitHub makes the PR, but its answer does not come back. The second try of
+/// the same step then finds that PR.
+#[test]
+fn after_a_lost_answer_a_second_start_uses_the_pr_that_is_there() {
+    let (dir, bin, id) = start();
+    write_paper(&dir, &id, FIRST_TITLE, &pr_text("first-try"));
+    fs::write(bin.join("create-lost"), "").unwrap();
+    let yes = cu(&dir, &bin, &["answer", &id, "wait", "yes"]);
+    let printed = all(&yes);
+    assert!(printed.contains("Status:   Stopped"), "{printed}");
+    let steps = logged(&dir, &id);
+    let bad = ("open_pr".to_owned(), false);
+    assert_eq!(steps.last(), Some(&bad), "{steps:?}");
+    assert!(bin.join("open").exists(), "GitHub has no PR");
+    fs::remove_file(bin.join("gh.log")).unwrap();
+    let again = cu(&dir, &bin, &["resume", &id]);
+    let printed = all(&again);
+    assert!(printed.contains("Status:   Waiting"), "{printed}");
+    assert!(printed.contains("approval"), "{printed}");
+    let log = gh_log(&bin);
+    assert_eq!(words_in(&log, "create"), 0, "{log}");
+    assert_eq!(words_in(&log, "edit"), 1, "{log}");
+    assert!(log.contains(FIRST_TITLE), "{log}");
+    assert!(log.contains(&pr_text("first-try")), "{log}");
+    reads_the_clean_copy(&log, &id);
 }
 
 // ---------------------------------------------------------------------
@@ -942,6 +1028,18 @@ impl Alone {
         Self { dir, bin }
     }
 
+    /// The same, with a usual text in the paper. GitHub has only the PRs that
+    /// these files of the simulated `gh` tell.
+    fn with(files: &[(&str, &str)]) -> Self {
+        let alone = Self::new();
+        alone.body(pr_text("usual").as_bytes());
+        fs::remove_file(alone.bin.join("open")).unwrap();
+        for (name, content) in files {
+            fs::write(alone.bin.join(name), content).unwrap();
+        }
+        alone
+    }
+
     /// Puts a new text into the paper, and removes the log of `gh`.
     fn body(&self, body: &[u8]) {
         let path = paper_dir(&self.dir, ALONE).join("body.md");
@@ -997,7 +1095,13 @@ impl Alone {
     /// text two times: for `edit` and for `create`.
     fn accepts(&self, body: &str) {
         self.body(body.as_bytes());
+        let open = self.bin.join("open");
+        fs::write(&open, "").unwrap();
         for step in REFUSING {
+            // With no open PR, `open_pr` makes one.
+            if step == "open_pr" {
+                fs::remove_file(&open).unwrap();
+            }
             let done = self.step(step);
             assert_eq!(done, Ok(()), "{step}: {body:?}");
         }
@@ -1012,6 +1116,56 @@ impl Alone {
 /// A PR text with `lines` between two usual parts.
 fn between(lines: &str) -> String {
     format!("Text.\n\n{lines}\n\n## Checks\n\nText.\n")
+}
+
+/// An error of `gh` does not tell that there is no PR.
+#[test]
+fn an_error_in_the_look_for_the_pr_makes_no_pr() {
+    let alone = Alone::with(&[("read-error", "")]);
+    for step in ["find_pr", "open_pr"] {
+        let error = alone.step(step).unwrap_err();
+        assert!(error.contains("HTTP 502"), "{step}: {error}");
+    }
+    alone.sends_nothing("an error of gh");
+}
+
+/// A good look for no PR prints a count. No output at all is not a count.
+#[test]
+fn an_empty_answer_in_the_look_for_the_pr_makes_no_pr() {
+    let alone = Alone::with(&[("read-empty", "")]);
+    let error = alone.step("open_pr").unwrap_err();
+    assert!(!error.trim().is_empty(), "a bad step with no error text");
+    alone.sends_nothing("an empty answer");
+}
+
+#[test]
+fn a_closed_pr_and_a_merged_pr_are_not_the_open_pr() {
+    for state in ["CLOSED", "MERGED"] {
+        let alone = Alone::with(&[("closed", state)]);
+        assert!(alone.step("find_pr").is_err(), "find_pr: {state}");
+        alone.sends_nothing(state);
+        assert_eq!(alone.step("open_pr"), Ok(()), "{state}");
+        let log = gh_log(&alone.bin);
+        assert_eq!(words_in(&log, "create"), 1, "{state}: {log}");
+        assert_eq!(words_in(&log, "edit"), 0, "{state}: {log}");
+    }
+}
+
+/// A person can open a PR from a fork with the same branch name. That PR is
+/// not the PR of the run.
+#[test]
+fn a_pr_of_a_fork_is_not_the_pr_of_the_run() {
+    let alone = Alone::with(&[("fork", "")]);
+    assert_eq!(alone.step("open_pr"), Ok(()));
+    let log = gh_log(&alone.bin);
+    assert_eq!(words_in(&log, "create"), 1, "{log}");
+    assert_eq!(words_in(&log, "edit"), 0, "{log}");
+    // With the PR of the run too, the step changes that PR.
+    let alone = Alone::with(&[("fork", ""), ("open", "")]);
+    assert_eq!(alone.step("open_pr"), Ok(()));
+    let log = gh_log(&alone.bin);
+    assert_eq!(words_in(&log, "create"), 0, "{log}");
+    assert_eq!(words_in(&log, "edit"), 1, "{log}");
 }
 
 #[test]
@@ -1045,23 +1199,25 @@ fn each_shape_of_a_heading_is_refused() {
 }
 
 /// GitHub ends the comment block at the first `-->`. The backticks in the
-/// block are no fence, so the last comment is open.
+/// block are no fence, so the last comment is open. The steps refuse the text
+/// with that comment and the text with only the first comments.
 #[test]
 fn a_comment_block_after_an_open_comment_in_text_hides_no_comment() {
     let alone = Alone::new();
     for start in ["Text <!-- a\n\n<!--", "Text <!-- a\n   <!-- b"] {
         for fence in ["```", "~~~"] {
             let block = format!("{start}\n{fence}\n-->");
-            alone.accepts(&between(&block));
-            let body = between(&format!("{block}\n\n<!-- hidden"));
-            alone.body(body.as_bytes());
-            for step in REFUSING {
-                let Err(error) = alone.step(step) else {
-                    panic!("{step} accepts {body:?}");
-                };
-                assert!(error.contains("<!--"), "{step}: {body:?}: {error}");
+            let hidden = format!("{block}\n\n<!-- hidden");
+            for body in [between(&block), between(&hidden)] {
+                alone.body(body.as_bytes());
+                for step in REFUSING {
+                    let Err(error) = alone.step(step) else {
+                        panic!("{step} accepts {body:?}");
+                    };
+                    assert!(error.contains("<!--"), "{step}: {body:?}: {error}");
+                }
+                alone.sends_nothing(&body);
             }
-            alone.sends_nothing(&body);
         }
     }
 }
