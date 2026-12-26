@@ -692,7 +692,7 @@ steps:
           case $before in
             "Not complete:"*) first=${before%%"$nl"*} ;;
             "Merged commit:"*)
-              first=$(printf '%s\n' "$before" | awk 'NR > 1 && !/^Outdated test:/ { other = 1 } !other')
+              first=$(printf '%s\n' "$before" | awk 'NR > 1 && !/^Outdated test:/ { exit } 1')
               ;;
           esac
           if [ -n "$first" ]; then
