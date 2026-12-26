@@ -1340,10 +1340,10 @@ Set by: the person, 26 December 2026, in issue 163
 - The runner has three results: 0 accepts, 1 refuses, and each other code is a fault. The step gives 0, 1 for an incorrect test and 2 for a fault. Only 1 goes to the planner, because a planner cannot repair a file of the person. For the same cause, the step is in `no_start`.
 - A shell gives the exit code 1 for many of its own errors. So the step changes each exit code that is not planned into 2.
 - Some shells give 1 for an `exec` that cannot start. So the step starts the runner with no `exec`.
-- The step runs the runner in its own process group, and the reader of the output is not in it. So the step can end all commands of the runner and then read the full output.
+- The step runs the runner in its own `process` group, and the reader of the output is not in it. So the step can end all commands of the runner and then read the full output.
 - The shell of the step makes that group in a second shell. Some versions of `dash` make no group there. The step refuses such a shell and does not select a different one itself.
 - The second look is at the start of `mark`. That step comes immediately after a yes and after a skip through `skip_if`. A look in the question itself does not see a change that comes before the answer.
-- `docs/rules/safety.md` was near its size limit. So one text with no wall went into `docs/rules/sheet.md`. That text is about a project in the temp folder and the list of projects.
+- `docs/rules/safety.md` was near its size limit. So two texts with no wall went into `docs/rules/sheet.md`. One is about a project in the temp folder and the list of projects. The other is about the folders of a test with its own `TMPDIR`.
 - These points are not in this work, and they are not complete:
   - A record of the runner version and of an image id.
   - A check on GitHub, with its run id and `run_attempt`, and a new approval after a rerun on GitHub.

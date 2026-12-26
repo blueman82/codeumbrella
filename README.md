@@ -148,12 +148,12 @@ In this example, the application accepts package versions up to a maximum. Versi
 1. Write one folder for each check. The folder name is the name of the check. It has four plain files:
 
    ```sh
-   mkdir -p .codeumbrella/required-checks/version
-   cd .codeumbrella/required-checks/version
-   echo 'tests/version.sh' > test
-   echo '2.5' > good
-   echo '9.0' > bad
-   echo 'above the maximum' > error
+   check=.codeumbrella/required-checks/version
+   mkdir -p "$check"
+   echo 'tests/version.sh' > "$check/test"
+   echo '2.5' > "$check/good"
+   echo '9.0' > "$check/bad"
+   echo 'above the maximum' > "$check/error"
    ```
 
    The file `test` has the path of the test in the paper `tests`. The file `error` has one line: the error that the bad input must give.
@@ -187,7 +187,7 @@ The good input must give 0. The bad input must give 1, and the output must have 
 
 The step has no sandbox of its own. The runner selects the sandbox, and it runs code that an AI wrote. So use a container or an isolated computer.
 
-Each start of the runner has a limit of 600 seconds and 1000000 bytes of output. The two numbers are the last words of the step in `graph.yaml`. After each start, the step ends the process group of the runner: the runner and the commands that it started. At the time limit, the runner first gets the signal `TERM` and 10 seconds for its clean-up. A container is not in that group, so the runner must remove it.
+Each start of the runner has a limit of 600 seconds and 1000000 bytes of output. The two numbers are the last words of the step in `graph.yaml`. After each start, the step ends the `process` group of the runner: the runner and the commands that it started. At the time limit, the runner first gets the signal `TERM` and 10 seconds for its clean-up. A container is not in that group, so the runner must remove it.
 
 A fault of the setup or a limit stops the run. The note names the check or the file. These stops have their own next step:
 

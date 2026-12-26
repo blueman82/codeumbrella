@@ -333,4 +333,3 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. (D87)
 - The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. (D87)
 - `run`, `run --next`, `init` and `init --update` add the full path of the project to the list of projects. An error gives one line on stderr, and the command goes on. (D93)
-- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person.

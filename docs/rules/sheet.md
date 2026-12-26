@@ -102,8 +102,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The step has `on_bad: plan` and `on_bad_exit: 1`. The exit status 1 is for an incorrect test. The 3 tries of `plan` stop a circle.
   - The exit status 2 stops the run. It is for a fault of the setup, a limit and a bad clean-up. It is also for each shell error that is not planned.
   - The last two words of the command are the limits for each start: 600 seconds and 1000000 bytes of output.
-  - After each start, the step ends the process group of the runner. First comes `TERM`, and after 10 seconds comes `KILL`. A command that moves out of that group is the work of the runner.
-  - A shell that makes no process group gives the exit status 2. The person then writes `bash` as the first word of the step.
+  - After each start, the step ends the `process` group of the runner. First comes `TERM`, and after 10 seconds comes `KILL`. A command that moves out of that group is the work of the runner.
+  - A shell that makes no `process` group gives the exit status 2. The person then writes `bash` as the first word of the step.
   - A good result starts with the result of `ste_check_plan`. Then comes one line for each check.
   - The results are in `required-checks` of the run folder. The step removes the results of before at its start. It writes `good` only after a full good pass.
   - The first start writes `hashes`: a hash of the sheet, the runner and each file of the list. At each start after that, a different hash stops the run, and the note names the file. To accept the change, the person removes `hashes` and uses `resume`.
@@ -211,3 +211,4 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `push` goes to `follow_up`, and `check_follow_ups` goes to `find_pr`. A yes at `look_at_tests` or at `approval` gives `correct_follow_ups` new tries.
 - The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.
 - A project in the temp folder of the computer does not go into the list of projects.
+- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person.

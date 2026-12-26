@@ -487,7 +487,7 @@ steps:
   #   2  a fault of the setup, a limit or a bad clean-up. The run stops for you.
   #
   # The last two words are the limits for each start of the runner: seconds
-  # and bytes of output. The step ends the process group of the runner after
+  # and bytes of output. The step ends the `process` group of the runner after
   # each start. A shell that makes no such group, for example some versions of
   # `dash`, stops the run. Then write `bash` as the first word of the step.
   #
@@ -557,7 +557,7 @@ steps:
           before=$(jq -rs 'map(select(.step == "ste_check_plan")) | last | .summary | strings // error("no result")' "$r/log.jsonl") ||
             no "cannot read the result of ste_check_plan in $r/log.jsonl"
 
-          # The shell must make a process group for a command.
+          # The shell must make a `process` group for a command.
           (
             set -m
             sleep 5 &
@@ -578,7 +578,7 @@ steps:
           fi
           paper=$(paper_hash)
 
-          # Good if no part of a start is there: the runner, its process
+          # Good if no part of a start is there: the runner, its `process`
           # group and the reader of the output.
           ended() {
             [ -s "$s/code" ] && ! kill -0 "$reader" 2> /dev/null || return 1
