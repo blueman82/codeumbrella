@@ -84,6 +84,23 @@ On a Mac with Apple hardware, `./install.sh` first tries to download the built c
 
 The folder `.codeumbrella/queue/` holds one text file for each task that waits. The file name sets the sequence, for example `01-clean-up.txt` before `02-pr-text.txt`. A line `Files: a.rs, b.rs` in a file names the files of the task. `codeumbrella queue` shows each file name with its `Files:` line, and its `Purpose:` line below. `codeumbrella run --next` starts the first one and moves its file into the run. It gives an error if the queue is empty.
 
+A sudden stop can end `run --next` before the first step. The task is then in the queue or in the run.
+After 60 seconds, `codeumbrella queue` shows such a run with its task in a line `Not started:`. To put the task back:
+
+1. Run `codeumbrella status <run-id>`. It repairs the run and shows `Stopped`.
+2. Run `codeumbrella requeue <run-id>`. The task gets its first file name again.
+
+You can use `codeumbrella resume <run-id>` as the second command. The run then does the task.
+After a `requeue`, `resume` refuses the run, because the queue has its task.
+A folder from an earlier version can have only `task.txt`. `status` then tells you to move that file by hand.
+
+`requeue` looks for the PR of the run, with no network:
+
+- It refuses a run that merged its PR, because the task is complete. `codeumbrella resume <run-id>` does the steps after the merge.
+- It refuses a run that has a PR and no record of a merge. Look at the PR on GitHub.
+- If that PR did not merge, close it. Then run `codeumbrella requeue <run-id> --not-merged`.
+- A run that made no PR goes back to the queue.
+
 In a chat, these rules apply:
 
 - Before the first run of a project, the chat looks for copies of other files. It looks in `.github`, `.claude` and `.codeumbrella`. It offers a symbolic link only for some `.md` files in `.claude`. A symbolic link is a file that points to a different file. After your yes, it pushes a branch with the links and opens a PR. You merge that PR.

@@ -52,7 +52,7 @@ codeumbrella status --wait <run-id>            # wait until the run is not `Runn
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
 codeumbrella stop <run-id>                     # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
 codeumbrella resume <run-id> [--by person|chat]  # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
-codeumbrella requeue <run-id>                  # put the `task.txt` of a stopped queue run back into the queue, with its first file name
+codeumbrella requeue <run-id> [--not-merged]   # put the task of a stopped queue run back, with its first file name. An error after a merge of its PR
 ```
 
 Run all four `cargo` commands before you say that work is complete.

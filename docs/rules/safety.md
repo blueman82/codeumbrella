@@ -47,20 +47,20 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Locks, stop and repair
 
-- Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number that the computer gives to that command. After a kill, the next command for the run repairs it.
+- Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number of that command. After a kill, the next command for the run repairs it.
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is not an answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if `lock` holds a dead number or a live command that is not `codeumbrella`.
 - For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
-- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command saves the notebook before it gets the lock. So a new notebook is safe. The repair then works as for a dead command, with `why` `kill`. (D102)
+- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. The repair works as for a dead command, with `why` `kill`. (D102, D126)
 - An empty `lock` is not repaired, because a new command writes its number after it makes the file.
 - The repair reads `lock` again after it opens the notebook. A new text means a new command: the repair does nothing.
 - A tool part writes `worker.<number>` with the start time of the worker, and removes it at the end. It writes none if `ps` cannot run.
 - The repair ends a worker only if its start time is the one in the file. `stop` ends a command only if `ps` shows that its name is `codeumbrella`.
 - A live command can have a name that `ps` cannot give. Then `stop` and the repair give an error and change no file. A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
 - The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
-- An answer and a resume get the lock before they read the notebook. Thus a second command cannot write an answer into a run that is active.
-- The id of a new run is `run-<Unix seconds>-<four digits>`. The four digits come from the clock and the command number. (D6)
+- An answer and a resume get the lock before they read the notebook. Thus a second command cannot answer an active run.
+- The id of a new run is `run-<Unix seconds>-<four digits>`.
 - The end of the workers first looks at each file `worker.<number>`. Thus an error of `ps` changes no file.
 
 ## Workers, settings and the sandbox
@@ -209,7 +209,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
-- `run --next` starts while a different run is active. The move of the queue file to the run folder gives the task to one command only. A command that gets no task ends with an error and removes its run folder. (D41)
+- `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. A worker can write that config. (D42)
 - `take_master` also merges the run branch from GitHub. So it gets all checks. (D112)
 - A merge with a `conflict` stays open for `fix_merge`. (D113)
@@ -258,7 +258,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
 - Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`. It refuses a paper with a symbolic link, a second hard link or a folder in it. Each refusal comes before the first copy.
-- `codeumbrella requeue` copies the `task.txt` of a Stopped run into the queue. It refuses a link, a second hard link and a name that the queue has (D92).
+- `codeumbrella requeue` copies the `task.txt` of a Stopped run into the queue. It refuses a link, a second hard link, a name in the queue and a run with `merged`. With `pushed` and a PR link, the person must give `--not-merged`. `resume` then refuses the run. (D92, D126)
 
 ## The PR text
 
