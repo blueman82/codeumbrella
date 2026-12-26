@@ -187,7 +187,12 @@ enum Cmd {
     /// End an active run. Only after the person says to stop it.
     Stop { run: String },
     /// Put the task of a stopped queue run back into the queue, under its old name.
-    Requeue { run: String },
+    Requeue {
+        run: String,
+        /// The PR of the run did not merge. Only the person gives this word.
+        #[arg(long)]
+        not_merged: bool,
+    },
 }
 
 /// Who ran `resume`. The inspector is not a value: only the supervisor writes it.
@@ -223,10 +228,10 @@ fn main() -> Result<()> {
     );
     let mut out = Out { keep, error: None };
     let target = match &cli.command {
-        Cmd::Queue => return queue(&mut out),
+        Cmd::Queue => return queue(&runs, &mut out),
         Cmd::Stop { run } => return stop(&run_folder(&runs, run)?, run, &mut out),
         Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),
-        Cmd::Requeue { run } => return requeue(&runs, run, &mut out),
+        Cmd::Requeue { run, not_merged } => return requeue(&runs, run, *not_merged, &mut out),
         Cmd::Init { update } => {
             init(*update, &mut out)?;
             add_project();
@@ -258,15 +263,21 @@ fn main() -> Result<()> {
             guard.try_lock().context(busy)?;
             let lock = Lock::take(dir)?;
             ensure!(!stop_pending(dir)?, "the run still has commands to stop");
+            // With the lock, no `requeue` can come between this check and the start.
+            if let Cmd::Resume { run, .. } = &cli.command {
+                check_owner(dir, run)?;
+            }
             Ok(lock)
         })
         .transpose()?;
     let graph = Graph::load(&cli.sheet, &cli.roles)?;
-    let mut run = match &cli.command {
-        Cmd::Run { task, .. } => start_run(&cli, &runs, task.as_deref(), &graph)?,
-        _ => Run::open(target.context("no run")?)?,
+    let (mut run, _lock) = match (&cli.command, target.zip(lock)) {
+        (Cmd::Run { task, .. }, _) => start_run(&cli, &runs, task.as_deref(), &graph)?,
+        (_, held) => {
+            let (dir, lock) = held.context("no run")?;
+            (Run::open(dir)?, lock)
+        }
     };
-    let _lock = lock.map_or_else(|| Lock::take(&run.dir), Ok)?;
     let _beat = Heartbeat::start(&run.dir, BEAT);
     // An old notebook has no tool: `--tool` then sets it.
     match (cli.tool, run.state.tool) {
@@ -305,8 +316,8 @@ fn main() -> Result<()> {
 }
 
 /// Makes the folder and the notebook of a new run for `task`, or for the
-/// first task of the queue.
-fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Result<Run> {
+/// first task of the queue. It gives the run with its lock.
+fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Result<(Run, Lock)> {
     // Before the run folder and the queue: a refused run changes nothing.
     check_space(cli.min_free_gb)?;
     let (task, queued) = match task {
@@ -315,23 +326,39 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
     };
     let dir = new_run_dir(runs)?;
     let name = queued.as_ref().and_then(|f| f.file_name());
-    let queue_file = name.map_or(Value::Null, log::queue_name);
-    // The move decides which command gets the task. A loser leaves no run folder.
-    if let Some(file) = queued {
-        let moved = fs::rename(&file, dir.join("task.txt"));
-        if let Err(e) = moved {
-            let _ = fs::remove_dir_all(&dir);
-            bail!("cannot move {}: {e}", hide(&file.display().to_string()));
-        }
-    }
-    let mut run = Run::start(dir, &task, graph)?;
     // Default is Claude: the factory was built for it, and old notebooks have no tool.
     let tool = cli.tool.unwrap_or(Tool::Claude);
-    run.state.tool = Some(tool);
-    let started = json!({"tool": tool, "queue_file": queue_file});
-    log::event(&run.dir, "started", started);
-    add_project();
-    Ok(run)
+    let started = json!({"tool": tool, "queue_file": name.map_or(Value::Null, log::queue_name)});
+    let start = || {
+        let lock = Lock::take(&dir)?;
+        // The event comes before the notebook: `resume` needs it to know a queue task.
+        if queued.is_some() {
+            let path = dir.join(log::EVENTS);
+            log::add_event(&path, "started", started).with_context(|| {
+                format!("cannot write the event started into {}", path.display())
+            })?;
+        } else {
+            log::event(&dir, "started", started);
+        }
+        let mut run = Run::start(dir.clone(), &task, graph)?;
+        run.state.tool = Some(tool);
+        run.save()?;
+        // The move decides which command gets the task. It comes last, so a kill
+        // leaves the task in the queue or in a run with all its files.
+        if let Some(file) = &queued {
+            fs::rename(file, dir.join("task.txt"))
+                .map_err(|e| anyhow!("cannot move {}: {e}", hide(&file.display().to_string())))?;
+        }
+        Ok((run, lock))
+    };
+    let made = start();
+    if made.is_ok() {
+        add_project();
+    } else if queued.is_some() {
+        // The task is still in the queue, or a different command has it.
+        let _ = fs::remove_dir_all(&dir);
+    }
+    made
 }
 
 /// Adds the project folder to the list of projects. An error prints one line,
@@ -395,6 +422,25 @@ fn list_project() -> Result<()> {
     list.unlock().map_err(at)
 }
 
+/// Gives an error if the task of the run `id` is in the queue or in a
+/// different run.
+fn check_owner(dir: &Path, id: &str) -> Result<()> {
+    let next = "Start the task with `codeumbrella run --next`.";
+    let lines = events(dir)?;
+    let from_queue = |l: &Value| l["event"] == "started" && l["queue_file"].is_string();
+    ensure!(
+        dir.join("task.txt").exists() || !lines.iter().any(from_queue),
+        "the run {id} has no task.txt, so its task is in the queue or in a different run. {next}"
+    );
+    let moves = |l: &&Value| l["event"] == "requeued" || l["event"] == "resumed";
+    let last = lines.iter().rfind(moves);
+    ensure!(
+        last.is_none_or(|l| l["event"] == "resumed"),
+        "the task of the run {id} went back to the queue, so this run does not go on. {next}"
+    );
+    Ok(())
+}
+
 /// Gives the stopped step of the run new tries, and writes who did it.
 fn resume(run: &mut Run, by: By) {
     if let Some(at) = &run.state.at {
@@ -454,15 +500,7 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
         }
         vec![dir]
     } else {
-        match fs::read_dir(runs) {
-            Ok(found) => {
-                let mut dirs: Vec<_> = found.flatten().map(|e| e.path()).collect();
-                dirs.sort();
-                dirs
-            }
-            Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
-            Err(e) => bail!("cannot read {}: {e}", runs.display()),
-        }
+        run_dirs(runs)?
     };
     let temp = temp_folders();
     let (mut freed, mut complete) = (0_u64, true);
@@ -520,6 +558,18 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     Ok(())
 }
 
+/// The entries of the runs folder, in the sequence of their names.
+fn run_dirs(runs: &Path) -> Result<Vec<PathBuf>> {
+    let found = match fs::read_dir(runs) {
+        Ok(found) => found,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => bail!("cannot read {}: {e}", runs.display()),
+    };
+    let mut dirs: Vec<_> = found.flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    Ok(dirs)
+}
+
 /// The folder of the run `id`. One folder name only, so no path gets to a
 /// different folder.
 fn run_folder(runs: &Path, id: &str) -> Result<PathBuf> {
@@ -551,8 +601,10 @@ fn since_stop(lines: &[Value], name: &str) -> bool {
 }
 
 /// Puts the `task.txt` of a Stopped queue run back into the queue, under the
-/// name in its event `started`. Then it writes the event `requeued`.
-fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
+/// name in its event `started`. Then it writes the event `requeued`. It refuses
+/// a run that merged its PR. `not_merged` is the word of the person for a PR
+/// with no record of a merge.
+fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()> {
     let dir = run_folder(runs, id)?;
     let _lock = Lock::take(&dir).map_err(|e| {
         match e.downcast_ref::<io::Error>().map(io::Error::kind) {
@@ -572,6 +624,18 @@ fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
         status == Status::Stopped,
         "the run {id} has the status {status:?}, not Stopped, so it cannot go back to the queue"
     );
+    let has = |name| fs::symlink_metadata(dir.join(name)).is_ok();
+    ensure!(
+        !has("merged"),
+        "the run {id} merged its PR, so its task is complete. To do the steps after the merge, run `codeumbrella resume {id}` only after the person says yes."
+    );
+    if has("pushed") && !not_merged {
+        let log = bytes(&dir.join("log.jsonl"))?.unwrap_or_default();
+        ensure!(
+            !String::from_utf8_lossy(&log).contains("/pull/"),
+            "the run {id} has a PR and no record of a merge. Look at the PR on GitHub. If it merged, run `codeumbrella resume {id}`. If it did not merge, close the PR and run `codeumbrella requeue {id} --not-merged`."
+        );
+    }
     let lines = events(&dir)?;
     let started = lines.iter().find(|l| l["event"] == "started");
     let name = started.and_then(|l| l["queue_file"].as_str());
@@ -958,7 +1022,7 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
         return Ok(false);
     }
     // A live command has a lock. With no lock, only a Running run with no fresh
-    // heartbeat and no fresh notebook is dead. A starting command saves the notebook before its lock.
+    // heartbeat and no fresh notebook is dead. A starting command gets its lock before it saves the notebook.
     let recent = [ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)));
     let starting = missing && (run.state.status != Status::Running || recent);
     if starting && !stop_pending(dir)? || !end_workers(dir, false)? {
@@ -1163,8 +1227,9 @@ fn task_text(path: &Path) -> Result<String> {
 }
 
 /// Prints for each task that waits: the file name and its `Files:` line. A task
-/// with a `Purpose:` line gets that line below.
-fn queue(out: &mut Out) -> Result<()> {
+/// with a `Purpose:` line gets that line below. Then it prints a line for each
+/// run that has a task and did no step.
+fn queue(runs: &Path, out: &mut Out) -> Result<()> {
     let files = queued()?;
     if files.is_empty() {
         out.line("The queue is empty.")?;
@@ -1179,7 +1244,26 @@ fn queue(out: &mut Out) -> Result<()> {
             out.line(&format!("  {}", hide(purpose).trim()))?;
         }
     }
+    for dir in run_dirs(runs)?.iter().filter(|dir| not_started(dir)) {
+        let id = hide(&dir.file_name().unwrap_or_default().to_string_lossy());
+        out.line(&format!(
+            "Not started: {id}. The queue does not have its task. Run `codeumbrella status {id}`."
+        ))?;
+    }
     Ok(())
+}
+
+/// Tells if a run has a task, did no step, and had no change in the last
+/// `STALE` seconds. A fresh run can be one that starts at this moment.
+fn not_started(dir: &Path) -> bool {
+    let has = |name| dir.join(name).exists();
+    let quiet = if has("state.json") {
+        Run::open(dir.to_path_buf()).is_ok_and(|r| r.state.status == Status::Running)
+            && ![ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)))
+    } else {
+        !fresh(dir)
+    };
+    has("task.txt") && !has("log.jsonl") && quiet
 }
 
 /// Gives the first task of the queue and its file. It changes nothing. It gives

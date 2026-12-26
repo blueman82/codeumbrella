@@ -1367,3 +1367,29 @@ Set by: the person, 26 December 2026, in issue 163
   - A look at the results before `merge`.
 
 Rule: docs/rules/sheet.md: "The command step `required_checks` has no AI. It is off by default."
+
+## D126. A sudden stop keeps the task, and requeue refuses a merged run
+
+Set by: the person, 26 December 2026, for problems 4 and 7 of issue 165
+
+- The cause of problem 4: `run --next` moved the task file first. It wrote the notebook and the event `started` after that. A sudden stop between them left a folder with only `task.txt`. No file had the first file name.
+- The method: a new run writes `lock`, the event `started` and the notebook. The move of the task file comes last. So a run with a task has all its files, and `status` and `requeue` of before are sufficient.
+- The event comes before the notebook. A notebook with no event would let `resume` do a task that the queue has.
+- A stop before the move keeps the task in the queue. `resume` refuses that run, because it is a queue run with no `task.txt`.
+- The proof for a run that starts at this moment: its `lock` has a live number from before the move.
+  - `requeue` makes `lock` itself, so it gives an error while that file is there.
+  - `status` and `resume` repair only a run with a dead command. `clean` works only on a run with status Done or Stopped.
+  - `queue` only prints. It shows a run with no step only after 60 seconds with no change.
+- After a `requeue`, the queue owns the task. So `resume` refuses that run. A run that an earlier version continued after its `requeue` can go on.
+- The cause of problem 7: `requeue` looked only at the status Stopped. A run could merge its PR and stop at a subsequent step. The factory could then do a completed task again.
+- `requeue` looks for the files `merged` and `pushed` in the run folder, and for a PR link in `log.jsonl`. It knows no step name and uses no network.
+- A PR with no record of a merge goes to the person. The option `--not-merged` is the word of the person. It does not change the refusal after a merge.
+- The known limits:
+  - A folder from an earlier version has no first file name. The commands show it, and the person moves `task.txt` by hand.
+  - A queue file name that is not UTF-8 gives no name in the event. `requeue` refuses such a run, and `resume` cannot know that its task came from the queue.
+  - A run of a sheet from before the file `pushed` goes back to the queue, also with a PR.
+- `docs/rules/safety.md` was near its size limit. These texts went out of it:
+  - "The four digits come from the clock and the command number. (D6)" It has no wall, and a comment in `src/main.rs` has the same fact.
+  - "So a new notebook is safe." It gave the effect of the sequence from before.
+
+Rule: docs/rules/safety.md: "`resume` refuses a queue run with no `task.txt`", and the other lines with the mark D126
