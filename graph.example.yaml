@@ -1752,7 +1752,6 @@ steps:
     next: push
 
   # The supervisor sends the code to GitHub. No worker can push or merge.
-  # Change the three steps below if your project does not use GitHub.
   # The push sends the commit that the step before looked at, from the
   # clean copy. The two full names make it go only to the branch of the run.
   #
@@ -1760,6 +1759,19 @@ steps:
   # into `pushed` in the run folder. A SHA is the name that git gives to a
   # commit. No worker can write that file. Your yes at `approval` is for
   # this commit, and `merge` merges no different commit.
+  #
+  # The steps `push`, `find_pr`, `open_pr`, `show_github_checks`,
+  # `same_master`, `merge` and `wait_for_merge` use GitHub. If your project
+  # does not use GitHub, remove them and make these changes:
+  #   - `next` of `no_locked_files` becomes `follow_up`.
+  #   - `next` of `check_follow_ups` becomes `approval`.
+  #   - `next` of `approval` becomes `save_lessons`, with no check of the
+  #     record. The comment of `save_lessons` tells how to remove that check.
+  #   - The `reset_tries` lines do not have `same_master`.
+  #
+  # To remove only the results of the GitHub checks, remove the step
+  # `show_github_checks`. Then `next` of `find_pr` and `open_pr` becomes
+  # `approval`.
   push:
     type: command
     run:
@@ -1812,8 +1824,8 @@ steps:
   # The word GIT_DIR makes `gh` read the clean copy, not the `.git` folder
   # of the project. A worker can write to that folder.
   # Is there a PR for this run? Yes: put the title and the text of the paper
-  # `pr` into it, so the PR has no text of an earlier try. Go to your approval.
-  # No: open one.
+  # `pr` into it, so the PR has no text of an earlier try. No: open one. Then
+  # the step `show_github_checks` adds the results of the GitHub checks.
   #
   # The command `check_pr` of `find_pr` and `open_pr` refuses the paper `pr`
   # if its folder or one of its two files is a link. Thus no file outside the
@@ -1826,8 +1838,9 @@ steps:
   # `resume`. Do not correct `body.md` by hand: a changed paper stops the run.
   #
   # The last command of `find_pr` and `open_pr` prints the commit of the file
-  # `pushed` before the PR link. Thus the two are at the end of the note at
-  # `approval`. With no such file, it prints a line `No SHA:`.
+  # `pushed` before the PR link. `show_github_checks` prints the two again, so
+  # they are at the end of the note at `approval`. With no such file, it prints
+  # a line `No SHA:`.
   find_pr:
     type: command
     run:
@@ -1849,7 +1862,7 @@ steps:
         - edit
         - "codeumbrella/{run}"
     on_bad: open_pr
-    next: approval
+    next: show_github_checks
 
   # Opens the PR of the run branch. The title is `title.txt` of the paper
   # `pr`, and the text is `body.md`.
@@ -1868,10 +1881,165 @@ steps:
         - --head
         - "codeumbrella/{run}"
     max_tries: 2
+    next: show_github_checks
+
+  # No AI. The GitHub checks start only after the PR is there. This step
+  # writes their results into the text of the PR, before you get the question.
+  # First it writes the part `## GitHub checks` with no result. Then it reads
+  # the checks each 30 seconds, and at the end it writes the part again.
+  #
+  # The results are only for the commit in `pushed`. The step reads the commit
+  # of the PR before and after each read of the checks. With a different
+  # commit, the text has no result. `same_master` finds that commit after a yes.
+  #
+  # A command step has no time limit in the supervisor. So this step has its
+  # own limits:
+  #   - `limit`: 60 minutes for the full step, as in `wait_for_merge`.
+  #   - `first`: 5 minutes with no check. A project can have no GitHub check,
+  #     and such a run must not wait 60 minutes. Errors of `gh` have the same
+  #     limit, so a short network error does not end the step.
+  #   - `quiet`: 120 seconds with no change, after each check has a result. A
+  #     new check can start after the first ones, for example from a workflow
+  #     that waits for a different one.
+  #
+  # Two limits are known. A check that starts after the 120 seconds is not in
+  # the text. And a project can start a check when a PR text changes. Then the
+  # two writes of this step start such a check again.
+  #
+  # The step tells facts and makes no decision. After a bad check, a limit or
+  # an error of `gh`, the run goes to `approval`. Only a refused paper `pr`
+  # stops the run here, as at `open_pr`.
+  #
+  # The output has three lines: the checks, the commit and the PR link. The
+  # last two come from the step before. Each start reads `body.md` one time,
+  # right after its checks, and makes the text new from it. So a second start
+  # does no harm, and a change of `body.md` in the wait does not go to GitHub.
+  # The files of the step in the run folder are `pr-text.md` and `checks-error`.
+  #
+  # The names and the links of the checks are data from GitHub. A name goes
+  # into the text as code, in one line. A link must have only the usual
+  # characters of a web address.
+  show_github_checks:
+    type: command
+    run:
+      - *check_pr
+      - *check_headings
+      - - env
+        - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
+        - sh
+        - -c
+        - |
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          pr=codeumbrella/{run}
+          limit=3600 first=300 quiet=120
+          # A bad `find_pr` goes to `open_pr`, so one of the two made the lines.
+          before=$(jq -er '.results | if .find_pr.ok then .find_pr else .open_pr end | .summary' "$r/state.json") || exit 1
+          # The one read of `body.md`, right after its checks. The file can change
+          # in the wait, and then nothing checks it again.
+          body=$(cat "$r/papers/pr/body.md") || exit 1
+          # Sends that text with the part at its end. `$1` is the text of the part.
+          write() {
+            missing=" The PR text does not show this."
+            printf '%s\n\n## GitHub checks\n\n%s\n' "$body" "$1" > "$r/pr-text.md" &&
+              gh pr edit "$pr" --body-file "$r/pr-text.md" > /dev/null 2>&1 && missing=
+          }
+          # Ends the step. `$1` is for the question, `$2` is for the PR text.
+          end() {
+            write "$2"
+            printf '%s\n' "Checks: $1$missing" "$before"
+            exit 0
+          }
+          # Ends the step with a line for each check. `$1` tells a time limit.
+          show() {
+            text=$(printf '%s\n' "$list" | jq -r --arg ended "$1" '
+              # A control character or a change of the direction becomes a space.
+              def clean:
+                explode
+                | map(if . < 32 or (. > 126 and . < 160) or . == 1564
+                    or . == 8206 or . == 8207 or (. > 8231 and . < 8239)
+                    or (. > 8293 and . < 8298) then 32
+                  elif . == 96 then 39 else . end)
+                | .[:100] | implode
+                | if test("\\S") then . else "no name" end;
+              def link:
+                if test("\\Ahttps://[A-Za-z0-9._~:/?#@!$&\u0027()*+,;=%-]+\\z")
+                then "<\(.)>" else "no link" end;
+              map(.name |= clean) as $all
+              | def count($result): $all | map(select(.result == $result)) | length;
+              def some($result; $words): count($result) | if . > 0 then ", \(.) \($words)" else "" end;
+              ($all | map(select(.result == "bad") | "`\(.name)`") | join(", ")) as $bad
+              | "Checks: \(count("good")) good, \(count("bad")) bad"
+                + some("skipped"; "skipped") + some("no result"; "with no result") + "."
+                + (if $ended == "" then "" else " " + $ended end)
+                + (if $bad == "" then "" else " Bad: \($bad)." end),
+                ($all[] | "- `\(.name)`: \(.result), \(.link | link)"),
+                (if $ended == "" then empty else "", $ended end)') || exit 1
+            told=$(printf '%s\n' "$text" | sed -n 1p)
+            end "${told#Checks: }" "$commit$(printf '%s\n' "$text" | sed 1d)"
+          }
+          # Good only if the PR is at the pushed commit. A different commit ends
+          # the step.
+          same_commit() {
+            head=$(gh pr view "$pr" --json headRefOid --jq .headRefOid 2> /dev/null) || return 1
+            case $head in
+              "$sha") return 0 ;;
+              '' | *[!0-9a-f]*) return 1 ;;
+            esac
+            end "different commit in the PR." "${commit}There is no result, because the PR is at a different commit."
+          }
+          # Sets `found` to `checks`, `none` or `error`, and `new` to the checks.
+          read_checks() {
+            found=error
+            same_commit || return 0
+            # The exit code is also bad for a pending check, so only the output counts.
+            answer=$(gh pr checks "$pr" --json name,bucket,link 2> "$r/checks-error")
+            same_commit || return 0
+            if [ -n "$answer" ]; then
+              new=$(printf '%s\n' "$answer" | jq -ce '
+                {pass: "good", fail: "bad", cancel: "bad", skipping: "skipped"} as $results
+                | map({name: (.name // "" | tostring), link: (.link // "" | tostring),
+                       result: ($results[.bucket | tostring] // "no result")})
+                | sort' 2> /dev/null) || return 0
+              if [ "$new" = "[]" ]; then found=none; else found=checks; fi
+            elif grep -q "no checks reported" "$r/checks-error"; then
+              found=none
+            fi
+          }
+          [ -s "$r/pushed" ] || end "no file pushed, so there is no result." "There is no result, because the run has no file pushed with the commit."
+          sha=$(cat "$r/pushed") || exit 1
+          commit="Commit: $sha
+
+          "
+          write "${commit}There is no result at this time."
+          start=$(date +%s) || exit 1
+          seen=$start changed=$start list=
+          while :; do
+            read_checks
+            now=$(date +%s) || exit 1
+            case $found in
+              checks)
+                seen=$now
+                [ "$new" = "$list" ] || { list=$new; changed=$now; }
+                if [ $((now - changed)) -ge "$quiet" ] &&
+                  printf '%s\n' "$list" | jq -e 'all(.[]; .result != "no result")' > /dev/null; then
+                  show ""
+                fi
+                ;;
+              none) changed=$now ;;
+            esac
+            if [ $((now - seen)) -ge "$first" ]; then
+              [ "$found" = none ] || end "error of gh, so there is no result." "${commit}There is no result, because an error of gh stopped the read of the checks."
+              end "none on GitHub." "${commit}GitHub shows no check for this commit."
+            fi
+            [ $((now - start)) -lt "$limit" ] || show "The time limit of $((limit / 60)) minutes ended."
+            sleep 30 || exit 1
+          done
     next: approval
 
   # You look at the PR on GitHub and answer yes or no. The note shows the
-  # commit that the checkers saw, and then the PR link. Your yes is for that
+  # count of the good and bad GitHub checks, and it names each bad check. Then
+  # come the commit that the checkers saw and the PR link. Your yes is for that
   # commit only. If the branch gets a different commit, you get the question
   # again.
   #
@@ -1915,10 +2083,11 @@ steps:
   #
   # A bad result goes to `take_master`. The run then does `learn`,
   # `look_for_stops`, `set_version`, `write_pr`, `size_check`, `ste_check`,
-  # `check`, `no_locked_files`, `push`, `follow_up`, `check_follow_ups` and
-  # `find_pr` again. After a stop in the run, the lesson check comes after
-  # `look_for_stops`. For a task with a line `Limit check:`, `check_limit`
-  # comes after `set_version`. Then you get the PR question again.
+  # `check`, `no_locked_files`, `push`, `follow_up`, `check_follow_ups`,
+  # `find_pr` and `show_github_checks` again. After a stop in the run, the
+  # lesson check comes after `look_for_stops`. For a task with a line
+  # `Limit check:`, `check_limit` comes after `set_version`. Then you get the
+  # PR question again.
   #
   # The push stays a plain push, because the merges only add commits to the
   # branch. This step runs no `gh` command and no push. The step `merge` also

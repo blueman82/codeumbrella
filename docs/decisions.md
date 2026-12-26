@@ -546,7 +546,7 @@ Set by: the person, 29 November 2026
 
 - At `approval`, the chat reads the GitHub check of the PR and gives no question about the full check. It tells the result in one line, and it names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. The cause: in the project muninn, GitHub ran the full check, and the person got a question too. The person decided this on 29 November 2026.
 
-Rule: docs/rules/safety.md, part The full check: "At `approval`, the chat reads the GitHub check"
+Rule: docs/rules/safety.md, part The full check: "Before `approval`, the step `show_github_checks` reads the GitHub checks"
 
 ## D67. Sentence limits for four workers
 
@@ -1290,3 +1290,26 @@ Set by: the person, 25 December 2026, in issue 165
 - The dashboard panel `First checker in the list that gives a bad result` reads the first bad line of a run. After a new start, that line can be of a checker that is not the first in the list. The panel did not change.
 
 Rule: docs/rules/sheet.md: "A fan part can give no result, for example after a time limit. The other parts keep their results."
+
+## D122. The results of the GitHub checks in the PR text
+
+Set by: the person, 25 December 2026, in issue 162
+
+- The cause: the GitHub checks start only after the PR. So the first PR text cannot have their results. The PR question came immediately, and a yes before the end of the checks was possible.
+- Example: a PR of this project gets five GitHub checks. They ended about 15 minutes after the question.
+- The step `show_github_checks` waits for the checks and writes their results into the PR text. The sheet is sufficient, so no file in `src/` changed.
+- The time limit is 60 minutes, as in `wait_for_merge`. The step reads each 30 seconds.
+- The limit for the first check is 5 minutes. The chat had this limit before, for a project with no check.
+- Errors of `gh` have the same 5 minutes. The time starts at the last good read that showed a check. So a short network error does not end the step.
+- The step ends when each check has a result and the list did not change for 120 seconds. The cause: a new check can start after the first ones.
+- A check that starts after these 120 seconds is not in the text. This is a known limit. So the text gives only counts and lines, and it does not say that all is good.
+- A `cancel` result counts as bad. A result that the step does not know counts as no result.
+- A different commit in the PR ends the step immediately. `same_master` finds that commit after a yes.
+- A project can start a check when a PR text changes. The two writes of the step then start such a check again. This is a known limit.
+- The step does not show if a check used the temporary merge commit. So the chat keeps its method for that fact.
+- `docs/rules/safety.md` was near its size limit. So three texts with no wall went out:
+  - "The safety checker accepts this change of the rule for `resume`."
+  - "At a limit, the inspector finds the cause and the supervisor starts nothing."
+  - "It does not say that the code is bad."
+
+Rule: docs/rules/sheet.md: "The command step `show_github_checks` comes after a good `find_pr` or `open_pr`"

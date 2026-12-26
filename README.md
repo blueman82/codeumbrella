@@ -32,6 +32,8 @@ After the build, the role `writer` adds the version line and the files of each a
 
 The writer keeps a checklist in the file `checklist.md`, which does not go to GitHub. Each item has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. The manual steps for you are in the part `## For the person` of `spec.md`. At the PR stop, the chat shows you the title, each open item and each manual step.
 
+The GitHub checks start only after the PR is there. The step `show_github_checks` waits for them, with a time limit. It writes the result and the link of each check at the end of the PR text. Then you get the PR question, with the count of good and bad checks.
+
 Steps with no AI look for work. After your yes for the tests, the step `mark` keeps the commit of that moment. It also records builder work that no check saw, in `new-work.bundle`. It does this only while the run folder has no such file. The step `copy_tests` then commits the paper tests and moves that mark.
 
 After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the step compares the branch with the commit of your first yes. A change only in the paper tests is good, and the checkers look at it. With no changed file, the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
@@ -121,7 +123,7 @@ A cleaned run cannot continue with `resume`.
 - A task can have its own limit, for example 2000 lines of code. Then add a line `Limit check: <command>`. The command gives a bad exit code if the code does not keep the limit.
 - The step `check_limit` runs that command in the sandbox after each merge of the default branch. A broken limit goes to `repair`. If the builder cannot keep the limit, the run stops, and the note gives the cause.
 - A new limit of your project does not change the limit of the task. A task with a line `Limit check:` must also have a line `Test command:`. Without it, the run stops before the plan, and the note gives the cause.
-- The test command works in the sandbox. No worker runs the full check. At the PR question, the chat reads the GitHub check of the PR. With no GitHub check, the chat offers to run the full check.
+- The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
 

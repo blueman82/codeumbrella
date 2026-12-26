@@ -159,6 +159,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "push",
         "find_pr",
         "open_pr",
+        "show_github_checks",
         "approval",
         "merge",
         "wait_for_merge",
@@ -424,6 +425,7 @@ fn a_bad_check_use_alone_goes_to_repair_with_its_report() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     assert_eq!(part_results(&run, "check_use"), [false, true]);
@@ -465,6 +467,7 @@ fn with_good_workers_the_run_goes_from_check_to_the_locked_files() {
         ("follow_up", true),
         ("check_follow_ups", true),
         ("find_pr", true),
+        ("show_github_checks", true),
     ]);
     assert_eq!(after_yes(&run), path);
     for part in PARTS {

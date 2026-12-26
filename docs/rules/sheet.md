@@ -144,6 +144,20 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
   - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
+- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI, no `on_bad` and no `max_tries`. (D122)
+  - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
+  - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
+  - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
+  - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
+  - The step reads the commit of the PR before and after the checks. With a different commit or with no file `pushed`, the part has no result.
+  - The output has three lines. The first line starts with `Checks: `. It has the counts and the name of each bad check, or the cause of no result. Then come the commit and the PR link from the step before.
+  - After a bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
+  - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
+- `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs: (D122)
+  - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the PR text gets no part.
+  - If `same_master` is bad, the run goes to `take_master`. It comes to the new step after `find_pr`.
+  - At `approval`, a no goes to the planner. The run comes to the new step after the next push.
+  - A run that stopped at `find_pr`, at `open_pr` or before them goes through the new step.
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `take_master`. The person then gets the PR question again. With no file `pushed`, `same_master` examines only master.
 - `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. Only a changed PR head gives the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
