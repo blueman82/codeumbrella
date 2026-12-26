@@ -12,6 +12,7 @@ mod heartbeat_clock;
 mod inspector;
 mod inspector_cli;
 mod inspector_fields;
+mod kept_results;
 mod remove_alive;
 mod reset_tries;
 mod run_total;

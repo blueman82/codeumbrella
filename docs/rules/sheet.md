@@ -32,8 +32,17 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - Only the bad parts start again, after all parts ended. The second check uses no try of `repair` and no try of the fan step.
   - The second check gets the first result of its part as the result before. Its own result replaces the first result in the report of the fan.
   - If the second check is also bad, the fan is bad. There is no third check.
-  - The notebook keeps the results of the first tries in `kept` before the second check starts. After a kill or an error, `resume` starts only the second check.
-  - The supervisor removes `kept` when the fan has its result, and when a step of a different type starts. So a new check after a repair has its own second check.
+  - The second check starts only if each part of the fan has a result. The results can come from different starts. (D121)
+  - A second check with no result keeps the first result of its part. The next start does only that second check. (D121)
+  - A second check that ended does not start again after a stop, also if its result is bad. (D121)
+- A fan part can give no result, for example after a time limit. The other parts keep their results. (D121)
+  - After all parts ended, the log gets one line for each part with a result. The lines have the sequence of the `fan` line. The position of a part with no result makes no difference.
+  - The supervisor writes each result into `kept` of the notebook, before the run stops and before the inspector starts.
+  - `no_second_check` of the notebook has the names of the bad parts that get no second check. A part comes into it if its worker said bad, or if its second check is bad. After the first tries, one such part brings each bad part into it.
+  - The run stops at the fan step. The note names the part and its error. For two or more parts, it starts with `Step <fan>: the fan parts <name>, <name> gave no result.` Then the error of each part follows.
+  - The next start of the fan starts only the parts with no result. A start by the inspector and each `resume` have the same effect. The report of the fan has the result of each part.
+  - The supervisor removes `kept` and `no_second_check` when the fan has its result. It also removes them when a step of a different type starts. So a new check after a repair has its own second check.
+  - The limit is a change of the code by hand between a stop and a new start. The supervisor does not see it. After such a change, the person writes a step before the fan as the value of `at` in `state.json`. Then the person uses `resume`. In the default sheet, that step is `write_pr`. All parts then work again.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)

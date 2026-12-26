@@ -254,10 +254,14 @@ pub struct State {
     /// result. An older notebook has none.
     #[serde(default)]
     pub seen: BTreeMap<String, Seen>,
-    /// The results of the first tries of the fan parts, while a second check
-    /// runs. An older notebook has none.
+    /// The results of the fan parts, until the fan has its result. A new start
+    /// of the fan uses them. An older notebook has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, Outcome>,
+    /// The bad fan parts of `kept` that get no second check. Each other bad
+    /// part waits for its second check, also in an older notebook.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub no_second_check: BTreeSet<String>,
     /// The result of the last step that ended.
     pub last: Option<Outcome>,
     /// The start time of the step of this moment. An older notebook has none.
@@ -669,6 +673,7 @@ impl Run {
         if step.kind != Kind::Fan {
             // This step can change the code, so the kept results do not count.
             self.state.kept.clear();
+            self.state.no_second_check.clear();
         }
         // Before each step, also a step for the person: no paper changed.
         // A paper that this step writes is not compared: the step writes it again.
@@ -812,7 +817,8 @@ impl Run {
 
     /// Does the parts of a fan step. The result is good only if all the parts
     /// are good. The summary has the result of each part. A part gets one
-    /// second check if its worker said good and its exit codes are bad.
+    /// second check if its worker said good and its exit codes are bad. After
+    /// a stop or a kill, the fan goes on with the results in the notebook.
     fn fan(
         &mut self,
         step: &Step,
@@ -821,15 +827,9 @@ impl Run {
         worker: &dyn Worker,
         before: Option<&Outcome>,
     ) -> Result<Outcome> {
-        // A kill or an error in a second check leaves kept results. Then these
-        // parts do that second check, and no more checks come after it.
-        let first = self.state.kept.is_empty();
-        let again = self.parts(step, graph, roles, worker, before)?;
-        if first && again {
-            // After a kill, `resume` starts only the second check.
-            self.save()?;
-            self.parts(step, graph, roles, worker, before)?;
-        }
+        // First the parts with no result work, and then the second checks.
+        while self.parts(step, graph, roles, worker, before)? {}
+        self.state.no_second_check.clear();
         let results = std::mem::take(&mut self.state.kept);
         let (mut ok, mut summary) = (true, String::new());
         for name in &step.fan {
@@ -842,9 +842,13 @@ impl Run {
         Ok(Outcome { ok, summary })
     }
 
-    /// Does the fan parts with no kept good result at the same time, and waits
-    /// for all of them. It keeps their results in the notebook. It gives `true`
-    /// if a part is bad and the worker of each bad part said good.
+    /// Does the fan parts with no kept result at the same time, and waits for
+    /// all of them. If each part has a result, it does the second checks. It
+    /// writes the results into the notebook, also if a different part gives no
+    /// result. It gives `false` if no part had work.
+    ///
+    /// # Errors
+    /// Gives an error that names each part with no result.
     // ponytail: the log gives each part the time of all parts of its try.
     fn parts(
         &mut self,
@@ -855,11 +859,17 @@ impl Run {
         before: Option<&Outcome>,
     ) -> Result<bool> {
         let start = Instant::now();
-        let kept = &self.state.kept;
-        let names = step.fan.iter();
-        let names: Vec<_> = names
-            .filter(|n| !kept.get(*n).is_some_and(|o| o.ok))
-            .collect();
+        let (kept, closed) = (&self.state.kept, &self.state.no_second_check);
+        let missing = |n: &&String| !kept.contains_key(*n);
+        let waits = |n: &&String| kept.get(*n).is_some_and(|o| !o.ok) && !closed.contains(*n);
+        let mut names: Vec<&String> = step.fan.iter().filter(missing).collect();
+        let first = !names.is_empty();
+        if !first {
+            names = step.fan.iter().filter(waits).collect();
+        }
+        if names.is_empty() {
+            return Ok(false);
+        }
         let results: Vec<Worked> = thread::scope(|scope| {
             // A second check gets the first result of its part.
             let part = |name: &String| match graph.step(name) {
@@ -876,23 +886,44 @@ impl Run {
         for reply in &results {
             self.state.total.add(&reply.numbers);
         }
-        let mut ended = BTreeMap::new();
-        let (mut bad, mut all_said_good) = (false, true);
+        let mut broken = Vec::new();
         for (name, reply) in names.into_iter().zip(results) {
-            let outcome = reply.result;
-            let outcome = outcome.with_context(|| format!("the fan part {name}"))?;
+            let outcome = match reply.result {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    broken.push((name, error));
+                    continue;
+                }
+            };
             let (text, numbers) = (&outcome.summary, Some(&reply.numbers));
             log::record(&self.dir, name, outcome.ok, text, start, numbers)?;
             self.state.seen.insert(name.clone(), self.snapshot());
-            if !outcome.ok {
-                bad = true;
-                all_said_good &= reply.said_good;
+            let can_check_again = first && reply.said_good;
+            if !outcome.ok && !can_check_again {
+                self.state.no_second_check.insert(name.clone());
             }
-            ended.insert(name.clone(), outcome);
+            self.state.kept.insert(name.clone(), outcome);
         }
-        // An error above keeps the results of before, for `resume`.
-        self.state.kept.extend(ended);
-        Ok(bad && all_said_good)
+        if first && !self.state.no_second_check.is_empty() {
+            // The fan stays bad, so a second check of a different part has no use.
+            let bad = self.state.kept.iter().filter(|(_, o)| !o.ok);
+            let bad = bad.map(|(name, _)| name.clone());
+            self.state.no_second_check.extend(bad);
+        }
+        // One write for the results and the list. A kill cannot keep only one.
+        self.save()?;
+        if broken.len() > 1 {
+            let (names, errors): (Vec<&str>, Vec<String>) = broken
+                .iter()
+                .map(|(name, error)| (name.as_str(), format!("{name}: {error:#}")))
+                .unzip();
+            let (names, errors) = (names.join(", "), errors.join("\n"));
+            bail!("the fan parts {names} gave no result.\n{errors}");
+        }
+        match broken.pop() {
+            Some((name, error)) => Err(error.context(format!("the fan part {name}"))),
+            None => Ok(true),
+        }
     }
 
     /// Runs the commands of a command step, with no shell. It stops at the
