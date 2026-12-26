@@ -1911,9 +1911,10 @@ steps:
   # stops the run here, as at `open_pr`.
   #
   # The output has three lines: the checks, the commit and the PR link. The
-  # last two come from the step before. The step makes the text new from
-  # `body.md` each time, so a second start does no harm. Its files in the run
-  # folder are `pr-text.md` and `checks-error`.
+  # last two come from the step before. Each start reads `body.md` one time,
+  # right after its checks, and makes the text new from it. So a second start
+  # does no harm, and a change of `body.md` in the wait does not go to GitHub.
+  # The files of the step in the run folder are `pr-text.md` and `checks-error`.
   #
   # The names and the links of the checks are data from GitHub. A name goes
   # into the text as code, in one line. A link must have only the usual
@@ -1934,10 +1935,13 @@ steps:
           limit=3600 first=300 quiet=120
           # A bad `find_pr` goes to `open_pr`, so one of the two made the lines.
           before=$(jq -er '.results | if .find_pr.ok then .find_pr else .open_pr end | .summary' "$r/state.json") || exit 1
-          # Sends `body.md` with the part at its end. `$1` is the text of the part.
+          # The one read of `body.md`, right after its checks. The file can change
+          # in the wait, and then nothing checks it again.
+          body=$(cat "$r/papers/pr/body.md") || exit 1
+          # Sends that text with the part at its end. `$1` is the text of the part.
           write() {
             missing=" The PR text does not show this."
-            { cat "$r/papers/pr/body.md" && printf '\n\n## GitHub checks\n\n%s\n' "$1"; } > "$r/pr-text.md" &&
+            printf '%s\n\n## GitHub checks\n\n%s\n' "$body" "$1" > "$r/pr-text.md" &&
               gh pr edit "$pr" --body-file "$r/pr-text.md" > /dev/null 2>&1 && missing=
           }
           # Ends the step. `$1` is for the question, `$2` is for the PR text.

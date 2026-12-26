@@ -152,7 +152,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The step reads the commit of the PR before and after the checks. With a different commit or with no file `pushed`, the part has no result.
   - The output has three lines. The first line starts with `Checks: `. It has the counts and the name of each bad check, or the cause of no result. Then come the commit and the PR link from the step before.
   - After a bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
-  - Only a refused paper `pr` stops the run here. The step makes the text from `body.md` each time and does not change that file. So `resume` can start it again.
+  - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
 - `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs: (D122)
   - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the PR text gets no part.
   - If `same_master` is bad, the run goes to `take_master`. It comes to the new step after `find_pr`.
