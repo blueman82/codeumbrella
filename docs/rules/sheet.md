@@ -96,6 +96,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
 - The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
+  - A UTF-8 `BOM` at the start of the file makes no difference. (D123)
   - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
   - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
   - The note names the heading and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.

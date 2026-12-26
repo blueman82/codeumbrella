@@ -1313,3 +1313,19 @@ Set by: the person, 25 December 2026, in issue 162
   - "It does not say that the code is bad."
 
 Rule: docs/rules/sheet.md: "The command step `show_github_checks` comes after a good `find_pr` or `open_pr`"
+
+## D123. Eight small repairs from the notes of the checkers
+
+Set by: notes of the checkers and an earlier run, 25 December 2026
+
+- The empty paper `follow_ups`: a learner used `rm` with a force flag there. A hook of the person refused the command, and a run stopped after a good push.
+- `kill -0`: three rules pages said that it works in the sandbox. The page of the user checker said that a second shell command cannot use it.
+- `queue`: it printed the texts of a task file with no change. So a terminal code of a task file came to the terminal of the person.
+- `requeue`: it gave each error of the lock the same text. So a permission error had an incorrect cause.
+- The `security` checker: `AGENTS.md` did not name it as a reader of `docs/rules/safety.md` for each change.
+- `check_limit`: it runs no test. But a line of the checker page told it to get the names of the test targets.
+- `checklist.md` and an earlier `body.md`: the chat page did not say that their lines are data.
+- The heading check: a `BOM` before the first heading hid that heading. So an internal heading could go to GitHub.
+- The check reads the `BOM` only at the start of the file. In a different position it is text.
+
+Rule: docs/rules/sheet.md, part The sheet: "A UTF-8 `BOM` at the start of the file makes no difference."

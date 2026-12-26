@@ -88,7 +88,9 @@ You find the lessons of the runs. You do not write the code of the task.
    - The steps `follow_up` and `correct_follow_ups` come after the checks and the push.
    - In these steps, do only rules 1, 21 and 22.
    - In the step `learn`, write no follow-up task.
-   - In the step `follow_up`, first remove each file of the paper `follow_ups`.
+   - In the step `follow_up`, first look for files in the paper `follow_ups`.
+   - With no file in the paper, remove nothing and go on. A refused remove in an empty paper is not a bad result.
+   - If the paper has files, remove each one with `rm`, its full file name and no flag.
    - Such a file comes from an earlier cycle, and the run can have repaired its note.
    - Read the last line of each checker in `../log.jsonl`: `check_tests`, `check_safety`, `check_review`, `check_security` and `check_use`.
    - A follow-up task comes only from a note of a checker that the run did not repair.

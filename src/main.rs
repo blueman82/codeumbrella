@@ -554,9 +554,19 @@ fn since_stop(lines: &[Value], name: &str) -> bool {
 /// name in its event `started`. Then it writes the event `requeued`.
 fn requeue(runs: &Path, id: &str, out: &mut Out) -> Result<()> {
     let dir = run_folder(runs, id)?;
-    let Ok(_lock) = Lock::take(&dir) else {
-        bail!("the run {id} has a file lock. Run `codeumbrella status {id}` first.");
-    };
+    let _lock = Lock::take(&dir).map_err(|e| {
+        match e.downcast_ref::<io::Error>().map(io::Error::kind) {
+            Some(ErrorKind::AlreadyExists) => {
+                anyhow!("the run {id} has a file lock. Run `codeumbrella status {id}` first.")
+            }
+            // The text of `Lock::take` names a different command, so only its cause stays.
+            _ => anyhow!(
+                "cannot make the lock file {}: {}",
+                dir.join("lock").display(),
+                e.root_cause()
+            ),
+        }
+    })?;
     let status = Run::open(dir.clone())?.state.status;
     ensure!(
         status == Status::Stopped,
@@ -1161,11 +1171,11 @@ fn queue(out: &mut Out) -> Result<()> {
     for path in files {
         let text = task_text(&path)?;
         let given = text.lines().find(|l| l.starts_with("Files:"));
-        let files = given.unwrap_or("Files: not given").trim();
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        out.line(&format!("{name}  {files}"))?;
+        let files = hide(given.unwrap_or("Files: not given"));
+        let name = hide(&path.file_name().unwrap_or_default().to_string_lossy());
+        out.line(&format!("{name}  {}", files.trim()))?;
         if let Some(purpose) = text.lines().find(|l| l.starts_with("Purpose:")) {
-            out.line(&format!("  {}", purpose.trim()))?;
+            out.line(&format!("  {}", hide(purpose).trim()))?;
         }
     }
     Ok(())

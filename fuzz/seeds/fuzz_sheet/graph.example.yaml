@@ -1339,9 +1339,12 @@ steps:
               if (s in refused) { print refused[s]; exit }
             }
             BEGIN {
+              bom = "\357\273\277"
               refused["for the person"] = "## For the person"
               refused["pr text checklist"] = "## PR text checklist"
             }
+            # A UTF-8 BOM at the start of the file is not part of the first line.
+            NR == 1 && index($0, bom) == 1 { $0 = substr($0, length(bom) + 1) }
             {
               sub(/\r$/, "")
               sub(/^ ? ? ?/, "")

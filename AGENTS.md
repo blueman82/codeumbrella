@@ -26,7 +26,7 @@ The supervisor knows one thing about software work: the exit code of a marked te
 
 - `docs/rules/sheet.md`: the planner, the builder and the reviewer read it. It is for a change of the sheet, a step, `src/graph.rs` or `src/engine.rs`.
 - `docs/rules/safety.md`: the planner, the builder and the reviewer read it. It is for a change of a wall or a rules page. Also for a settings file, the chat page, `init`, the queue, the push, the lock or the PR text.
-- The reviewer and the safety checker read `docs/rules/safety.md` for each change.
+- The reviewer, the safety checker and the `security` checker read `docs/rules/safety.md` for each change.
 - `docs/decisions.md`: only to find why a rule exists. Do not copy its text into a rule.
 
 ## Commands

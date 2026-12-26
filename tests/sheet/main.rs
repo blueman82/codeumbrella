@@ -18,6 +18,7 @@ mod exit_codes;
 mod find_each_point;
 mod follow_ups;
 mod github_checks;
+mod heading_bom;
 mod inspector_model;
 mod learner;
 mod lesson_entry_owner;
