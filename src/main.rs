@@ -3,8 +3,8 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, SAME_FORMAT, Status, Worker,
-    remove_alive,
+    ALIVE, BOOT, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, PROC, Run, SAME_FORMAT, Status,
+    Worker, boot_start, remove_alive,
 };
 use codeumbrella::log::{self, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Tool};
@@ -610,19 +610,15 @@ fn since_stop(lines: &[Value], name: &str) -> bool {
 /// with no record of a merge.
 fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()> {
     let dir = run_folder(runs, id)?;
-    let _lock = Lock::take(&dir).map_err(|e| {
-        match e.downcast_ref::<io::Error>().map(io::Error::kind) {
-            Some(ErrorKind::AlreadyExists) => {
-                anyhow!("the run {id} has a file lock. Run `codeumbrella status {id}` first.")
-            }
-            // The text of `Lock::take` names a different command, so only its cause stays.
-            _ => anyhow!(
-                "cannot make the lock file {}: {}",
-                dir.join("lock").display(),
-                e.root_cause()
-            ),
-        }
-    })?;
+    let _lock =
+        Lock::take(&dir).map_err(
+            |e| match e.downcast_ref::<io::Error>().map(io::Error::kind) {
+                Some(ErrorKind::AlreadyExists) => {
+                    anyhow!("the run {id} has a file lock. Run `codeumbrella status {id}` first.")
+                }
+                _ => e,
+            },
+        )?;
     let status = Run::open(dir.clone())?.state.status;
     ensure!(
         status == Status::Stopped,
@@ -884,6 +880,24 @@ fn process(pid: u32, field: &str, canonical: bool) -> Result<(String, String)> {
     Ok((state.into(), value.into()))
 }
 
+/// Reads the state and the start value of a live command, in the format of
+/// the record `saved`. An empty `saved` gets the value for a new record.
+/// `ps` always tells first if the command is live, also for a value of `/proc`.
+fn start_value(pid: u32, saved: &str, canonical: bool) -> Result<(String, String)> {
+    let (state, time) = process(pid, "lstart", canonical)?;
+    let boot = || boot_start(Path::new(PROC), pid);
+    let value = if time.is_empty() {
+        time
+    } else if saved.is_empty() {
+        boot().unwrap_or(time)
+    } else if saved.starts_with(BOOT) {
+        boot().unwrap_or_default()
+    } else {
+        time
+    };
+    Ok((state, value))
+}
+
 fn signal(name: &str, pids: &[u32]) -> Result<()> {
     if !pids.is_empty() {
         let ids = pids.iter().map(u32::to_string);
@@ -895,7 +909,7 @@ fn signal(name: &str, pids: &[u32]) -> Result<()> {
 /// Waits for the same process to go away, or to pause if requested.
 fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool> {
     loop {
-        let (state, start) = process(pid, "lstart", true)?;
+        let (state, start) = start_value(pid, stamp, true)?;
         let same = !start.is_empty() && start.split_whitespace().eq(stamp.split_whitespace());
         if !same || pause && state.starts_with('T') {
             return Ok(same);
@@ -922,7 +936,11 @@ fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
         let Some(entry) = found.get(i) else { break };
         found.extend(children.remove(&entry.0).unwrap_or_default());
     }
-    Ok(found.into_iter().skip(1).collect())
+    let stamped = found.into_iter().skip(1).map(|(pid, time)| {
+        let stamp = boot_start(Path::new(PROC), pid).unwrap_or(time);
+        (pid, stamp)
+    });
+    Ok(stamped.collect())
 }
 
 /// Pauses each parent before finding its children, so it cannot fork past the scan.
@@ -938,7 +956,7 @@ fn end_command(dir: &Path, pid: u32) -> Result<()> {
             fs::rename(&temp, dir.join(format!("stop.{id}")))
         };
         while let Some((id, expected)) = pending.pop() {
-            let (_, stamp) = process(id, "lstart", true)?;
+            let (_, stamp) = start_value(id, &expected, true)?;
             let same = stamp.split_whitespace().eq(expected.split_whitespace());
             if stamp.is_empty() || !expected.is_empty() && !same || paused.contains(&id) {
                 continue;
@@ -956,7 +974,7 @@ fn end_command(dir: &Path, pid: u32) -> Result<()> {
             }
         }
         let live = |id: &u32| {
-            let (_, now) = process(*id, "lstart", true)?;
+            let (_, now) = start_value(*id, &recorded[id], true)?;
             let same = now.split_whitespace().eq(recorded[id].split_whitespace());
             Ok(same.then_some(*id))
         };
@@ -985,8 +1003,8 @@ fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
             continue;
         };
         let path = entry.path();
-        let (_, start) = process(pid, "lstart", kind == "stop")?;
         let saved = String::from_utf8(bytes(&path)?.unwrap_or_default())?;
+        let (_, start) = start_value(pid, &saved, kind == "stop")?;
         let ours = !start.is_empty() && start.split_whitespace().eq(saved.split_whitespace());
         if ours && kind == "stop" && !stop {
             return Ok(false);
@@ -1072,7 +1090,7 @@ fn is_runner((pid, start): (u32, &str)) -> Result<bool> {
     if start.is_empty() {
         return Ok(true);
     }
-    let (_, live) = process(pid, "lstart", true)?;
+    let (_, live) = start_value(pid, start, true)?;
     Ok(live.split_whitespace().eq(start.split_whitespace()))
 }
 
