@@ -1389,6 +1389,9 @@ steps:
               sub(/^ ? ? ?/, "")
               # `was` is the open comment at the start of the line, and `text`
               # is the text after its end.
+              # A line that starts with `<!--` starts a comment block, also after
+              # an open comment in a line of text.
+              if (fence == "" && comment == "inline" && /^<!--/) comment = ""
               was = comment
               text = $0
               if (was != "") {
