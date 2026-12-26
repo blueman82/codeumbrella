@@ -495,9 +495,10 @@ steps:
   # `hashes` has a hash of this sheet, of the runner and of each file of the
   # list. If this sheet is a link, the file has a hash of the path in the link
   # and of the text behind it. A change in the run stops the run. To accept the
-  # change, remove `hashes` and use `resume`. The file `good` is there only
-  # after a good step.
-  # The step `mark` looks at the two files again after your yes.
+  # change, remove `hashes` and use `resume`.
+  #
+  # The file `good` is there only after a good step. The step `mark` looks at
+  # the two files again after your yes.
   required_checks:
     type: command
     run:
@@ -2282,7 +2283,7 @@ steps:
   #     limit, so a short network error does not end the step.
   #     GitHub starts no checks for a PR with a merge `conflict`. So with no
   #     check, the step reads the field `mergeable` of the PR. The answer
-  #     `CONFLICTING` ends the step immediately. `UNKNOWN` is no `conflict`.
+  #     `CONFLICTING` ends the step immediately, and `UNKNOWN` is no `conflict`.
   #   - `quiet`: 120 seconds with no change, after each check has a result. A
   #     new check can start after the first ones, for example from a workflow
   #     that waits for a different one.
