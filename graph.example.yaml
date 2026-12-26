@@ -499,6 +499,15 @@ steps:
   #
   # The file `good` is there only after a good step. The step `mark` looks at
   # the two files again after your yes.
+  #
+  # A good result starts with one line `Required check` for each check. Then
+  # comes the result of `ste_check_plan`. So the note at the tests question
+  # shows these lines, also for a long result.
+  #
+  # But a first line `Not complete:` stays the first line. A proof that starts
+  # with `Merged commit:` also stays first, with the lines `Outdated test:`
+  # directly after it. A long proof can cut the lines `Required check` in the
+  # status text.
   required_checks:
     type: command
     run:
@@ -677,7 +686,21 @@ steps:
           fi
           printf '%s\n%s' "$paper" "$good" > "$d/starts/good"
           mv "$d/starts/good" "$d/good"
-          printf '%s\n%s' "$before" "$good"
+          # The first line of some results has a meaning, so it stays first.
+          # The lines `Outdated test:` directly after it are a part of a proof.
+          first=
+          case $before in
+            "Not complete:"*) first=${before%%"$nl"*} ;;
+            "Merged commit:"*)
+              first=$(printf '%s\n' "$before" | awk 'NR > 1 && !/^Outdated test:/ { other = 1 } !other')
+              ;;
+          esac
+          if [ -n "$first" ]; then
+            before=${before#"$first"}
+            before=${before#"$nl"}
+            first=$first$nl
+          fi
+          printf '%s%s%s\n' "$first" "$good" "$before"
           code=0
         - sh
         - &check_hashes |
@@ -2543,6 +2566,17 @@ steps:
   # GitHub refuses the merge if a necessary check of the PR is not good.
   # Other merge types are --merge and --rebase.
   #
+  # The merge commit gets the title of the PR on GitHub and its number, for
+  # example `Add a test for the limits (#184)`. Without `--subject`, GitHub
+  # uses the title of the commit for a PR with one commit. The title is data,
+  # so the shell runs no part of it.
+  #
+  # Before it starts a merge, the step looks at the title. With an empty
+  # title, or a title that `gh` cannot read, the run stops and nothing merges.
+  # Correct the title on GitHub, and then use `resume`. With a merge queue,
+  # GitHub makes the title from the settings of the queue. It ignores
+  # `--subject` there and gives no error.
+  #
   # The step also reads the merge queue of GitHub. With no answer, the run
   # stops and nothing merges. With no queue, the step keeps no file
   # `merge-queue`.
@@ -2582,8 +2616,9 @@ steps:
           default=$(git symbolic-ref refs/remotes/origin/HEAD) || exit 1
           default=${default#refs/remotes/origin/}
           check_pr() {
-            pr=$(gh pr view codeumbrella/{run} --json state,baseRefName,headRefOid,url --jq '.state + " " + .baseRefName + " " + .headRefOid + " " + .url') || exit 1
-            read -r state base head link <<END
+            pr=$(gh pr view codeumbrella/{run} --json state,baseRefName,headRefOid,url,number,title --jq '.state + " " + .baseRefName + " " + .headRefOid + " " + .url + " " + (.number | tostring), .title // ""') || exit 1
+            # The title has its own line, so `read` changes no character of it.
+            { read -r state base head link number; IFS= read -r title; } <<END
           $pr
           END
             [ "$base" = "$default" ] || no "the PR goes into the branch $base, not into the default branch $default. Look at the PR."
@@ -2609,10 +2644,10 @@ steps:
             exit 0
           elif [ "$(fact Commit)" = "$sha" ] && [ -z "$(fact Stopped)" ] && went_out; then
             exit 0
-          else
-            keep "Commit: $sha" "Before: $removal"
           fi
-          if gh pr merge codeumbrella/{run} --squash --match-head-commit "$sha"; then exit 0; fi
+          case $title in *[![:space:]]*) ;; *) no "the PR has an empty title. Nothing merged. Write a title for the PR on GitHub. Then use resume." ;; esac
+          [ "$enabled" = false ] || keep "Commit: $sha" "Before: $removal"
+          if gh pr merge codeumbrella/{run} --squash --match-head-commit "$sha" --subject "$title (#$number)"; then exit 0; fi
           check_pr
           exit 1
         - sh

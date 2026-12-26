@@ -1088,7 +1088,8 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
     let marked: Vec<(&str, &Shell)> = marked.collect();
     let find = |test: &dyn Fn(&str, &Shell) -> bool| marked.iter().find(|(t, s)| test(t, s));
     // A sign that the `Test command:` line has does not count.
-    let own = |t: &str| !t.trim().is_empty() && given.contains(t.trim());
+    let part = |t: &str| !t.is_empty() && given.contains(t);
+    let own = |t: &str| part(t.trim()) || without_log(t.trim()).is_some_and(part);
     let hides = |t: &str, s: &Shell| s.hidden == Some(Hidden::Other) || (has_sign(t) && !own(t));
     let shown = |t: &str| -> String {
         let cut = t.chars().take(COMMAND_CHARS);
@@ -1122,6 +1123,23 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
     };
     let summary = format!("{line}\n{}", outcome.summary);
     Outcome { ok: false, summary }
+}
+
+/// Gives the part of a marked command before the end
+/// ` > "$TMPDIR/<name>" 2>&1`, which sends the output to one file. The path
+/// can have no quotation marks. A command with a different end gives `None`.
+fn without_log(text: &str) -> Option<&str> {
+    let (main, path) = text.strip_suffix(" 2>&1")?.rsplit_once(" > ")?;
+    let quoted = path.strip_prefix('"').and_then(|p| p.strip_suffix('"'));
+    let name = quoted.unwrap_or(path).strip_prefix("$TMPDIR/")?;
+    // `$` is good only as a part of `$$`.
+    let name = name.replace("$$", "_");
+    let good = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let main = main.trim_end_matches([' ', '\t']);
+    // After such a character, the redirect is a second command. That command
+    // hides the exit code of the tests.
+    let second = main.ends_with([';', '|', '&', '\n', '\r']);
+    (!name.is_empty() && name.chars().all(good) && !second).then_some(main)
 }
 
 /// Tells if a marked command can hide the exit code of the tests.

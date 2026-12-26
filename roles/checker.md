@@ -61,6 +61,9 @@ You check the code of one task. You do not repair it.
    - No marked command runs in the background. Each one gets the longest time limit.
    - For long output, the marked command writes to a new file name in `$TMPDIR`, for example with `$$`. A second command with no mark reads it.
    - A full good example: `: test_command; PATH="$HOME/.cargo/bin:$PATH" cargo test --offline > "$TMPDIR/t-$$.log" 2>&1`.
+   - Use only the end of that example: ` > "$TMPDIR/<name>" 2>&1`. The quotation marks are around the full path, or there are none.
+   - The file name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. It has no `/`.
+   - Nothing comes after `2>&1`. A different end can give a bad step, if the test command has a sign.
    - A second run of a failed part, to find the cause, has no mark.
    - A run again of a part after a time limit has the mark.
    - Do not use `; echo $?` or `${pipestatus}`.
@@ -70,7 +73,7 @@ You check the code of one task. You do not repair it.
    - The letters `pipestatus` and the words `eval` and `!` are signs too.
    - A shell with a command text is a sign, such as `bash -c`, `sh -c` or `bash -lc`.
    - An `&` is a sign too, but not in `2>&1` or `&>`.
-   - A sign that the `Test command:` line has can stay in the marked command.
+   - A sign that the `Test command:` line has can stay in the marked command, also with that end.
    - The supervisor writes the lines `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` and `No test run:`. You do not write them.
    - In `test_before`, the result of the step before can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`. Then obey this rule 16 in the new try.
    - In `check_tests`, the result of the step before can start with one of the four lines of the supervisor. Then this try is the second check. There is no third check.

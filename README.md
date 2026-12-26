@@ -248,7 +248,9 @@ In this example, the application accepts package versions up to a maximum. Versi
 3. Before you start a run, set `next: required_checks` in the `ste_check_plan` step of `.codeumbrella/graph.yaml`.
 4. Write the path of the test into the task text. Also write how the test gets its input. For example: "Write the test `tests/version.sh`. It gets the path of the input as `$1`." A test that is not in the paper stops the run.
 
-The good input must give 0. The bad input must give 1, and the output must have the expected error. For an incorrect test, the plan goes back to the planner, and you get no question. With good results, the question `look_at_tests` shows one line for each check. The status text can cut these lines. The full lines are in `state.json` and `log.jsonl` of the run folder.
+The good input must give 0. The bad input must give 1, and the output must have the expected error. For an incorrect test, the plan goes back to the planner, and you get no question. With good results, the question `look_at_tests` shows one line for each check.
+
+These lines start with `Required check` and come before the result of the attack. But a first line `Not complete:` stays first, and so does the proof after `Merged commit:`. The status text shows 300 characters of the result. A long proof, a long path of the project or many checks can cut the lines. The full lines are in `state.json` and `log.jsonl` of the run folder.
 
 The step has no sandbox of its own. The runner selects the sandbox, and it runs code that an AI wrote. So use a container or an isolated computer.
 

@@ -1570,3 +1570,23 @@ This entry replaces the decision of 25 December 2026 to build no such access.
   - "No worker can write that file." in the lines of D99 is "No worker can write a settings file." at this time.
 
 Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "A second opening: the person can give a role the socket of one local service.", and the other lines with the mark D132
+
+## D133. A test command with its output in a file, the lines of `required_checks`, and the title of the merge
+
+Set by: the person, 26 December 2026, after two runs in a different project
+
+- The first cause: a sign of the `Test command:` line does not count. But the full marked command had to be a part of that line. Rule 16 of `roles/checker.md` tells the checker to write long output to a file. That end made the command different from the line. So a good test command gave `Hidden exit code:` two times, and the run stopped.
+- The first repair: `exit_check` removes one end ` > "$TMPDIR/<name>" 2>&1` before it compares the command with the line.
+  - The path can have quotation marks or none. The file name has only simple characters, so it cannot run a command.
+  - Each different end stays a part of the command. A sign that the checker added stays bad.
+  - A part of the line can stop at `;`, `|`, `&` or a line end. The redirect is then a second command that only writes an empty file. Its exit code is good, so the signs of such a command count.
+- The second cause: `required_checks` printed the result of the step before first, and its own lines last. The status text shows only 300 characters, so the person did not see the lines `Required check`.
+- The second repair: the lines `Required check` come first. `Not complete:` stays the first line, and the proof of `Merged commit:` stays together before them. The chat reads these two marks at the start of the result.
+  - The known limit: a long proof can cut the lines in the status text. The full text is in `state.json` and `log.jsonl`.
+- The third cause: `merge` gave no title to `gh pr merge --squash`. For a PR with one commit, GitHub uses the title of that commit. In a run with only paper tests, that title was `Copy the approved tests`.
+- The third repair: `merge` gives the title of the PR and its number with `--subject`. GitHub makes the same title for a PR with two or more commits.
+  - The step reads the title from GitHub, because a person can change it there. With no title, nothing merges.
+  - The step looks at the title only before it starts a merge. A PR that merged before, or that is in the merge queue, needs no title from the run.
+  - With a merge queue, GitHub makes the title from the settings of the queue and ignores `--subject`. No test shows this, because a worker has no internet.
+
+Rule: docs/rules/sheet.md, the lines with the mark D133, and rule 16 of `roles/checker.md`
