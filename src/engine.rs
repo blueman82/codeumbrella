@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::{ErrorKind, Write as _};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
@@ -281,7 +282,7 @@ pub struct State {
 
 /// The lock of one run: the file `lock` in the run folder. Only one command
 /// can work on a run at a time. The lock goes when the command ends. Line 1 is
-/// the number of the command. Line 2 is its start time, if `ps` gives it.
+/// the number of the command. Line 2 is its start value, if there is one.
 #[derive(Debug)]
 pub struct Lock(PathBuf);
 
@@ -292,7 +293,6 @@ impl Lock {
     /// Gives an error if a different command has the lock, or if there is no
     /// such run folder.
     pub fn take(dir: &Path) -> Result<Self> {
-        // `ps` works before the file is there, so the lock is empty only for a moment.
         let start = start_time(std::process::id(), &SAME_FORMAT);
         Self::make(dir, start.as_deref())
     }
@@ -305,20 +305,46 @@ impl Lock {
         Self::make(dir, None)
     }
 
-    /// Makes the file `lock` with the number of this command and `start`.
+    /// Makes the file `lock` with the number of this command and `start`. The
+    /// text goes into a second file first, and `lock` is a hard link to it. So
+    /// `lock` always has its full text, also after a full disk or a sudden stop.
     fn make(dir: &Path, start: Option<&str>) -> Result<Self> {
         let path = dir.join("lock");
-        let mut file = fs::File::create_new(&path).with_context(|| {
-            let path = path.display();
-            format!("a different command works on this run. If not, remove the file {path}")
-        })?;
-        // `stop` and the repair read this text to see if the command lives. One
-        // write: a reader sees no half of it.
         let id = std::process::id();
         let text = start.map_or_else(|| id.to_string(), |s| format!("{id}\n{}\n", s.trim()));
-        std::io::Write::write_all(&mut file, text.as_bytes())?;
+        let second = dir.join(format!("lock.{id}"));
+        let made = link_text(&second, &path, &text);
+        remove_or_print(&second);
+        made.map_err(|e| {
+            let shown = path.display();
+            if e.kind() != ErrorKind::AlreadyExists {
+                return anyhow!("cannot make the lock file {shown}: {e}");
+            }
+            let words = "a different command works on this run. If not, remove the file";
+            anyhow::Error::new(e).context(format!("{words} {shown}"))
+        })?;
         Ok(Self(path))
     }
+}
+
+/// Writes `text` into the new file `second`, and makes the hard link `path`
+/// to it. The error is `AlreadyExists` only if `path` is there.
+fn link_text(second: &Path, path: &Path, text: &str) -> std::io::Result<()> {
+    // A link of `path` to itself makes nothing. It tells that `path` is there,
+    // also when a full disk does not take the second file.
+    if let Err(e) = fs::hard_link(path, path)
+        && e.kind() == ErrorKind::AlreadyExists
+    {
+        return Err(e);
+    }
+    // After a sudden stop, an earlier `second` can be a second name of a
+    // lock. So this command removes it and does not write into it.
+    match fs::remove_file(second) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    fs::File::create_new(second)?.write_all(text.as_bytes())?;
+    fs::hard_link(second, path)
 }
 
 impl Drop for Lock {
@@ -334,9 +360,39 @@ impl Drop for Lock {
 /// The settings of `ps` that give the same start time to each reader.
 pub const SAME_FORMAT: [(&str, &str); 2] = [("TZ", "UTC"), ("LC_ALL", "C")];
 
-/// The start time of the command `id`, from `ps` with the settings `env`.
-/// `None`: `ps` cannot tell, as in a sandbox.
+/// The first word of a start value from `/proc`, and the space after it.
+pub const BOOT: &str = "boot ";
+
+/// The start value of the command `id` on Linux: `boot <boot id> <ticks>`.
+///
+/// `proc` is the folder `/proc`. The ticks count from the start of the
+/// computer, and the boot id is new at each start. So a change of the clock
+/// does not change the value. `None`: a file or a part of it is not there.
+#[must_use]
+pub fn boot_start(proc: &Path, id: u32) -> Option<String> {
+    let stat = fs::read(proc.join(format!("{id}/stat"))).ok()?;
+    let stat = String::from_utf8_lossy(&stat);
+    // The name of the command can have spaces and brackets. The first word
+    // after it is field 3, so field 22 is word 20.
+    let (_, fields) = stat.rsplit_once(')')?;
+    let ticks = fields.split_whitespace().nth(19)?;
+    let boot = fs::read_to_string(proc.join("sys/kernel/random/boot_id")).ok()?;
+    let boot = boot.trim();
+    (!boot.is_empty()).then(|| format!("{BOOT}{boot} {ticks}"))
+}
+
+/// The `boot_start` of the command `id` from the folder `/proc`.
+#[must_use]
+pub fn live_boot_start(id: u32) -> Option<String> {
+    boot_start(Path::new("/proc"), id)
+}
+
+/// The start value of the command `id`: `boot_start`, or the start time from
+/// `ps` with the settings `env`. `None`: `ps` cannot tell, as in a sandbox.
 fn start_time(id: u32, env: &[(&str, &str)]) -> Option<String> {
+    if let Some(value) = live_boot_start(id) {
+        return Some(value);
+    }
     let mut ps = Command::new("ps");
     ps.args(["-o", "lstart=", "-p", &id.to_string()]);
     let out = ps.envs(env.iter().copied()).output().ok()?;
@@ -345,12 +401,19 @@ fn start_time(id: u32, env: &[(&str, &str)]) -> Option<String> {
 }
 
 /// Does `work`, which waits for the command `id`. During that time, the file
-/// `worker.<number>` in the run folder `dir` holds the start time of the
+/// `worker.<number>` in the run folder `dir` holds the start value of the
 /// command. So a later command can end it after a kill of the supervisor.
 pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T {
     let file = dir.join(format!("worker.{id}"));
-    // With no `ps`, or with a write error, the command works with no record.
-    let made = start_time(id, &[]).is_some_and(|start| fs::write(&file, start).is_ok());
+    // With no start value, or with a write error, the command works with no
+    // record. No start value is usual in a sandbox, so only the error gets a line.
+    let made = start_time(id, &[]).is_some_and(|start| {
+        let written = fs::write(&file, start).inspect_err(|e| {
+            let line = format!("cannot write the record {}: {e}", file.display());
+            log::print_line(&mut std::io::stderr(), &line).ok();
+        });
+        written.is_ok()
+    });
     let result = work();
     if made {
         remove_or_print(&file);

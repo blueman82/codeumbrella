@@ -1468,3 +1468,34 @@ Set by: the person, 26 December 2026, from open follow-up tasks
 - The rule about the folders of a test with its own `TMPDIR` was in `docs/rules/sheet.md`. A worker who does not change the sheet does not read that page. So the rule moved into the row `Tests` of `AGENTS.md`. Three double texts went out of `AGENTS.md` to make space.
 
 Rule: docs/rules/sheet.md, the lines with the mark D129, and `AGENTS.md`, the row `Tests`
+
+## D130. `lock` always has its text, and a clock change on Linux hides no live command
+
+Set by: the person, 26 December 2026, for problem 10 of issue 165 and two follow-up tasks of PR 183
+
+This entry replaces the open point of D128 about the computer clock on Linux.
+
+- The cause of the empty `lock`: the command made the file first and wrote its text after that. After a full disk or a sudden stop between the two, the file stayed empty. The factory does not repair an empty `lock`, so no command could work on the run.
+- The method: the command writes the full text into the file `lock.<number>`. Then it makes the hard link `lock` to that file, and removes `lock.<number>`.
+  - A hard link gives an error if the name is there. So only one command gets the lock. A rename replaces a `lock` that is there.
+  - After an error, no new `lock` and no second file stay. The error text gives the path and the cause.
+  - After a sudden stop, `lock.<number>` can stay. No command reads it. A new command with the same number removes it first, because it can be a second name of `lock`.
+- The cause of the hidden command: on Linux, `ps` calculates the start time from the clock. After a clock change, the time of a live command was different. Then `status` could write Stopped while the run worked.
+- The method: on Linux, the start value is `boot <boot id> <ticks>`. It is in `lock`, `worker.<number>` and `stop.<number>`.
+  - The ticks are field 22 of `/proc/<number>/stat`. They count from the start of the computer.
+  - The boot id is the text of `/proc/sys/kernel/random/boot_id`. It is new at each start of the computer. Without it, the same number and the same ticks can come again after a new start.
+  - `ps` stays necessary for the name of a command, its condition and its children. A command that ended, but that its parent did not collect, counts as ended.
+- macOS keeps the start time of a command as a fixed time. A subsequent clock change does not change it, so nothing changes there. This comes from the published code of macOS. No worker changed a clock to test it.
+- The format of a record selects the compare step. A record that starts with `boot ` gets the value of `/proc`. Each other record gets the time of `ps`.
+  - So a run of an earlier version stays active after an update. On Linux, a clock change can hide that one run, as before.
+  - An earlier version does not know the new value. It reads such a command as dead, and it ends no command.
+- The cause of the missing line: the supervisor ignored a write error of `worker.<number>`. Then `stop` and the repair could not find the command, and the person did not know it.
+- The method: the supervisor prints one line with the path and the cause, and the step goes on. With no start value, as in a sandbox with no `ps`, there is no line.
+- These limits stay:
+  - A disk with no hard links gives an error with its cause.
+  - After a loss of electrical power, `lock` can be bad.
+  - After a write error, a part of a record can stay. It agrees with no command, so it ends no command. The next `stop` or repair removes it.
+  - A command of a different computer or container is not a part of this decision.
+  - GitHub runs the tests only on macOS. So no check there runs the two tests that need Linux.
+
+Rule: docs/rules/safety.md, part Locks, stop and repair: "On Linux, a clock change does not change it.", and the other lines with the mark D130

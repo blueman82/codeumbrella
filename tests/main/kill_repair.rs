@@ -9,9 +9,11 @@
 
 use crate::common;
 
+use codeumbrella::engine::Lock;
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -432,6 +434,124 @@ fn status_with_an_empty_lock_changes_no_file() {
     assert!(folder.join("lock").exists());
 }
 
+// The write of `lock` on a full disk. A size limit of 0 for each file gives
+// the same write error.
+
+/// The shell ignores the signal of the size limit. A write then gives the
+/// error `File too large`, and the command goes on.
+const NO_SIGNAL: &str = "trap '' XFSZ;";
+
+/// The number of the signal of the size limit, on macOS and on Linux.
+const XFSZ: i32 = 25;
+
+/// The words that say that a different command has the run.
+const NOT_THE_CAUSE: [&str; 4] = [
+    "different command",
+    "another command",
+    "has a file lock",
+    "remove the file",
+];
+
+/// Starts the command `args` with a size limit of 0 for each file that it
+/// writes. With `NO_SIGNAL` in `first`, each write gives an error. With an
+/// empty `first`, the first write ends the command, as a sudden stop does.
+fn full_disk(dir: &Path, first: &str, args: &[&str]) -> Output {
+    let limit = "ulimit -c 0; ulimit -f 0 && exec \"$0\" \"$@\"";
+    let text = format!("{first} {limit}");
+    let bin = dir.join("bin").display().to_string();
+    let old = env::var("PATH").unwrap();
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", text.as_str()]);
+    shell.arg(env!("CARGO_BIN_EXE_codeumbrella")).args(args);
+    shell.current_dir(dir).env("PATH", format!("{bin}:{old}"));
+    shell.output().unwrap()
+}
+
+#[test]
+fn a_full_disk_gives_the_cause_and_leaves_no_lock() {
+    let dir = setup();
+    let id = waiting(&dir);
+    let at = text(&load(&dir, &id), "at");
+    let folder = run_dir(&dir, &id);
+    let rows = [
+        ("Waiting", "answer"),
+        ("Waiting", "stop"),
+        ("Stopped", "resume"),
+        ("Stopped", "requeue"),
+        ("Stopped", "clean"),
+    ];
+    for (status, word) in rows {
+        set_status(&dir, &id, status);
+        let (state, files) = (bytes(&dir, &id), listing(&folder));
+        let mut args = vec![word, id.as_str()];
+        if word == "answer" {
+            args.extend([at.as_str(), "yes"]);
+        }
+        let o = full_disk(&dir, NO_SIGNAL, &args);
+        let all = out(&o);
+        // `clean` tells the error in a line and goes on with the next run.
+        assert_eq!(o.status.success(), word == "clean", "{word}: {all}");
+        let path = folder.join("lock").display().to_string();
+        let mut lines = all.lines();
+        let told = lines.any(|l| l.contains(&path) && l.contains("File too large"));
+        assert!(told, "{word}: no line with {path} and the cause: {all}");
+        for words in NOT_THE_CAUSE {
+            assert!(!all.contains(words), "{word}: {words:?}: {all}");
+        }
+        assert_eq!(listing(&folder), files, "{word}: {all}");
+        assert_eq!(bytes(&dir, &id), state, "{word}: {all}");
+    }
+    // With free space, the run goes on.
+    set_status(&dir, &id, "Waiting");
+    let answer = cu(&dir, &["answer", &id, &at, "yes"]);
+    assert!(answer.status.success(), "{}", out(&answer));
+    says(&answer, "Status:   Done");
+}
+
+#[test]
+fn a_sudden_stop_in_the_write_of_the_lock_does_not_stop_the_next_command() {
+    let dir = setup();
+    let id = waiting(&dir);
+    let at = text(&load(&dir, &id), "at");
+    let words = ["answer", id.as_str(), at.as_str(), "yes"];
+    let ended = full_disk(&dir, "", &words);
+    let signal = ended.status.signal();
+    assert_eq!(signal, Some(XFSZ), "{}", out(&ended));
+    let lock = run_dir(&dir, &id).join("lock");
+    assert!(!lock.exists(), "a lock with no text is there");
+    let answer = cu(&dir, &words);
+    assert!(answer.status.success(), "{}", out(&answer));
+    says(&answer, "Status:   Done");
+    assert!(!lock.exists(), "the lock stays");
+}
+
+/// A kill can leave the second file `lock.<number>`, also as a second name
+/// of `lock`. A new command can get the same number.
+#[test]
+fn a_second_file_with_the_same_number_does_no_harm() {
+    let dir = common::temp_folder("second-file");
+    let number = std::process::id().to_string();
+    let second = dir.join(format!("lock.{number}"));
+    let path = dir.join("lock");
+    fs::write(&second, "an earlier text").unwrap();
+    fs::hard_link(&second, &path).unwrap();
+    // The lock of the earlier command stays as it is.
+    let error = Lock::take(&dir).unwrap_err();
+    let error = format!("{error:#}");
+    let want = "a different command works on this run";
+    assert!(error.contains(want), "{error}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "an earlier text");
+    assert_eq!(names(&dir), ["lock"], "{error}");
+    // With no lock, the second file of before has no effect.
+    fs::rename(&path, &second).unwrap();
+    let lock = Lock::take(&dir).unwrap();
+    let held = fs::read_to_string(&path).unwrap();
+    assert_eq!(held.lines().next(), Some(number.as_str()), "{held:?}");
+    assert_eq!(names(&dir), ["lock"], "{held:?}");
+    drop(lock);
+    assert_eq!(names(&dir), Vec::<String>::new());
+}
+
 fn ps_fails_and_nothing_changes(args: &[&str]) {
     let dir = setup();
     let mut cleanup = Cleanup::default();
@@ -552,6 +672,8 @@ fn status_ends_the_worker_that_stays_after_a_hard_kill_of_the_run_command() {
     assert_repaired(&dir, &id, &at);
 }
 
+/// The record of this worker has the start time of `ps`. On Linux, that is
+/// the format of an earlier version.
 #[test]
 fn resume_repairs_a_worker_whose_child_exits_after_the_process_listing() {
     if skip() {
@@ -639,6 +761,11 @@ fn a_worker_file_has_the_start_time_of_the_worker() {
     let (id, _, worker) = active(&dir, &mut cleanup);
     let file = run_dir(&dir, &id).join(format!("worker.{worker}"));
     let held = fs::read_to_string(file).unwrap();
+    if cfg!(target_os = "linux") {
+        // On Linux, the value comes from `/proc`, and `ps` has no part in it.
+        assert!(held.starts_with("boot "), "{held:?}");
+        return;
+    }
     let mut ps = Command::new("ps");
     ps.args(["-o", "lstart=", "-p", &worker.to_string()]);
     let shown = String::from_utf8(ps.output().unwrap().stdout).unwrap();
