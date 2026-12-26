@@ -34,6 +34,7 @@ mod person_only;
 mod pr_text;
 mod queue_names;
 mod recall;
+mod required_checks;
 mod size_check;
 mod ste_check;
 mod ste_check_plan;
