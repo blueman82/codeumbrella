@@ -477,7 +477,11 @@ fn after_a_no_at_approval_the_planner_and_the_writer_write_pr_again() {
 ///
 /// - `open`: an open PR of the run branch. `pr create` makes this file.
 /// - `closed`: an ended PR of that branch. The text is `CLOSED` or `MERGED`.
-/// - `fork`: an open PR of a fork with the same branch name.
+/// - `fork`: open PRs of forks with the same branch name. The text is their
+///   count, and an empty text is one PR. They are newer than the other PRs.
+///
+/// A `pr list` gives the newest PRs first, and 30 PRs at the maximum. The
+/// option `--limit` sets a different maximum.
 ///
 /// These files give an error:
 ///
@@ -498,11 +502,14 @@ verb="$1 $2"
 expr=.
 fields=
 want=open
+max=30
 while [ $# -gt 0 ]; do
   case $1 in
     --jq | -q) expr=$2 ;;
     --json) fields=$2 ;;
     --state | -s) want=$2 ;;
+    --limit | -L) max=$2 ;;
+    --limit=*) max=${1#--limit=} ;;
   esac
   shift
 done
@@ -538,13 +545,21 @@ case $verb in
     ;;
   "pr list")
     if [ -f "$d/read-empty" ]; then exit 0; fi
+    n=0
+    if [ -f "$d/fork" ]; then
+      n=$(cat "$d/fork")
+      n=${n:-1}
+    fi
     {
+      while [ "$n" -gt 0 ]; do
+        row OPEN true $((n + 7))
+        n=$((n - 1))
+      done
       if [ -f "$d/open" ]; then row OPEN false 7; fi
-      if [ -f "$d/fork" ]; then row OPEN true 6; fi
       if [ -f "$d/closed" ] && [ "$want" != open ]; then
         row "$(cat "$d/closed")" false 5
       fi
-    } | jq -sc . | jq -rc "$expr"
+    } | jq -sc --argjson m "$max" '.[:$m]' | jq -rc "$expr"
     ;;
   "pr create")
     if [ -f "$d/open" ]; then
@@ -1166,6 +1181,44 @@ fn a_pr_of_a_fork_is_not_the_pr_of_the_run() {
     let log = gh_log(&alone.bin);
     assert_eq!(words_in(&log, "create"), 0, "{log}");
     assert_eq!(words_in(&log, "edit"), 1, "{log}");
+}
+
+/// The actual `gh` has this maximum too. Without it, the next test shows
+/// nothing.
+#[test]
+fn the_simulated_gh_obeys_its_maximum() {
+    let bin = bin();
+    fs::write(bin.join("fork"), "40").unwrap();
+    let cases: [(&[&str], &str); 4] = [
+        (&[], "30"),
+        (&["-L", "10"], "10"),
+        (&["--limit", "35"], "35"),
+        (&["--limit=100"], "40"),
+    ];
+    for (more, want) in cases {
+        let mut command = Command::new(bin.join("gh"));
+        command.args(["pr", "list", "--json", "number", "--jq", "length"]);
+        let out = command.args(more).output().unwrap();
+        assert_eq!(all(&out).trim(), want, "{more:?}");
+    }
+}
+
+/// The PRs of the forks are newer, so they come first in the list. Their
+/// count is above the 30 of `gh` and above the 100 of one page of GitHub.
+#[test]
+fn many_prs_of_forks_do_not_hide_the_pr_of_the_run() {
+    let alone = Alone::with(&[("fork", "120"), ("open", "")]);
+    assert_eq!(alone.step("open_pr"), Ok(()));
+    let log = gh_log(&alone.bin);
+    assert_eq!(words_in(&log, "create"), 0, "{log}");
+    assert_eq!(words_in(&log, "edit"), 1, "{log}");
+    assert!(log.contains("ARG --limit\nARG 1000\n"), "{log}");
+    // With no PR of the run, the step makes one.
+    let alone = Alone::with(&[("fork", "120")]);
+    assert_eq!(alone.step("open_pr"), Ok(()));
+    let log = gh_log(&alone.bin);
+    assert_eq!(words_in(&log, "create"), 1, "{log}");
+    assert_eq!(words_in(&log, "edit"), 0, "{log}");
 }
 
 #[test]

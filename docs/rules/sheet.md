@@ -107,6 +107,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A good result starts with the result of `ste_check_plan`. Then comes one line for each check.
   - The results are in `required-checks` of the run folder. The step removes the results of before at its start. It writes `good` only after a full good pass.
   - The first start writes `hashes`: a hash of the sheet, the runner and each file of the list. At each start after that, a different hash stops the run, and the note names the file. To accept the change, the person removes `hashes` and uses `resume`.
+  - For a linked sheet, `hashes` has two hashes: the path in the link and the text behind it. A change of one of them stops the run. (D129)
 - If the run folder has `required-checks`, `mark` first looks at the results of that step. It changes no file before that. (D125)
   - `mark` stops the run if `good` or `hashes` is not there. It also stops for a changed file of the person or a changed paper `tests`.
   - The person then writes `required_checks` as the value of `at` in `state.json`, and uses `resume`. The checks and the question come again. For a changed file, the person first removes `hashes`.
@@ -119,6 +120,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - It also refuses each `<!--` out of code, with an end or with no end. The cause: GitHub does not show an HTML comment, and an open one can hide the text after it. (D127)
   - Code is a fence, a pair of backticks in one line, or a line with 4 spaces or a tab. Such a line is out of a list. It is the first line, or it comes after an empty line or a different such line. (D127)
   - In a doubtful position, the check reads text and refuses the `<!--`. An example is a fence in the same line as a list sign. (D127)
+  - A backtick in an HTML tag or in a link address starts no code. After an HTML tag out of code, the check refuses each subsequent `<!--`, also in code. (D129)
+  - After a doubtful link, the check refuses each `<!--` up to the end of the paragraph. A link with only a label and a plain address in `( )` is not doubtful. A plain web address is also not doubtful. (D129)
   - After the first comment out of code, the check looks for the two headings in each line, also in code. With a heading and a comment, the note names the heading. (D127)
   - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
   - The note names the problem and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.
@@ -169,16 +172,19 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D127)
 - `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D127)
-  - A PR from a fork does not count.
+  - A PR from a fork does not count. The look reads 1000 PRs at the maximum, because many PRs from forks can hide the PR of the run. (D129)
   - After an error or an unknown answer in that look, the step makes no PR and changes no PR. The run stops.
 - The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI, no `on_bad` and no `max_tries`. (D122)
   - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
   - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
   - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
   - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
+  - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`. (D129)
+  - For `UNKNOWN`, the step waits and reads the field again. A different answer or an error of this read changes nothing. (D129)
   - The step reads the commit of the PR before and after the checks. With a different commit or with no file `pushed`, the part has no result.
   - The output has three lines. The first line starts with `Checks: `. It has the counts and the name of each bad check, or the cause of no result. Then come the commit and the PR link from the step before.
-  - A name of a check starts nothing in a commit message. In a name, `[` and `]` become `(` and `)`. A space comes after each `#`, `@` and `GH-`, and between `:` and `//`. The cut at 100 characters comes last. (D124)
+  - A name of a check starts nothing in a commit message. In a name, `[` and `]` become `(` and `)`. A space comes after each `#` and `@`, and between `:` and `//`. The cut at 100 characters comes last. (D124)
+  - A space also comes after a `GH-` before a digit. After a letter or a digit, `GH-` is a part of a word and gets no space. (D129)
   - After a bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
   - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
 - `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs: (D122)
@@ -234,4 +240,3 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - Each start finds the last name of the queue again. So a new task comes after each task that waits.
 - `clean_up` accepts a folder `work` or `clean` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127)
 - A project in the temp folder of the computer does not go into the list of projects.
-- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person.

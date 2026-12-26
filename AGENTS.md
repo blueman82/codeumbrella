@@ -124,7 +124,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
-| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, the comments of `graph.example.yaml`, the `.md` pages of `roles/` and `SKILL.md`. |
+| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, the comments of `graph.example.yaml`, the `.md` pages of `roles/` and `SKILL.md`. A test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test, as `tests/main/registry.rs` tests. |
 | Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D104) |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
@@ -172,9 +172,9 @@ The status text has one fact on each line. Each value starts at character 11. Th
 - A question note starts with the first line of the task, then the run id in brackets, then `: `. The supervisor uses 80 characters of that line at the maximum.
 - The line `Note:` shows that start in full, and then 300 characters. Thus the PR link at the end of the note at `approval` is usually in the text. Many names of bad checks can cut it. Each other note has 300 characters at the maximum. Each terminal code of the note goes away in full. Each other control character shows as a space.
 - `Workers:` is the count of the workers that gave their time. Each try counts.
-- `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock. The workers of a fan work at the same time.
-- `Cost:` is the sum of the dollars that the Claude tool writes. With a subscription, the person pays a different sum.
-- `No cost:` is the count of the workers with no cost. A Codex worker gives tokens and no cost, because the Codex tool writes no cost.
+- `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock.
+- `Cost:` is the sum of the dollars that the Claude tool writes.
+- `No cost:` is the count of the workers with no cost. A Codex worker gives tokens and no cost.
 
 ### Limits of the numbers
 

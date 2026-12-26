@@ -62,8 +62,10 @@ echo https://github.com/o/r/pull/7"#;
 /// - `checks-<time>` is the answer of `pr checks` from that time on. It is
 ///   a JSON list, `NONE` or `ERROR`.
 /// - `head-<time>` is the commit of the PR from that time on.
+/// - `mergeable-<time>` is the field `mergeable` from that time on.
 /// - `swap-<time>` becomes the commit of the PR in a read of the checks.
 /// - `view-error` and `refuse-edit` give an error of these two calls.
+/// - `refuse-mergeable` gives an error of each read of `mergeable`.
 /// - `text-<number>` is the text of each `pr edit`.
 const GH: &str = r#"#!/bin/sh
 d="DATA"
@@ -94,8 +96,11 @@ done
 case $verb in
   "pr view")
     [ ! -f "$d/view-error" ] || bad
-    jq -n --arg h "$(at head)" --arg f "$fields" '
-      {headRefOid: $h, url: "https://github.com/o/r/pull/7"}
+    case $fields in
+      *mergeable*) [ ! -f "$d/refuse-mergeable" ] || bad ;;
+    esac
+    jq -n --arg h "$(at head)" --arg m "$(at mergeable)" --arg f "$fields" '
+      {headRefOid: $h, mergeable: $m, url: "https://github.com/o/r/pull/7"}
       | with_entries(select(.key as $k | $f | split(",") | index($k)))
     ' | jq -rc "$expr"
     ;;
@@ -222,6 +227,7 @@ impl World {
         fs::write(world.paper("body.md"), BODY).unwrap();
         world.pushed(SHA);
         world.put("head-0", SHA);
+        world.put("mergeable-0", "MERGEABLE");
         world
     }
 
@@ -546,6 +552,93 @@ fn an_error_of_the_edit_goes_to_the_question() {
 }
 
 // ---------------------------------------------------------------------
+// A merge `conflict`
+// ---------------------------------------------------------------------
+
+/// GitHub starts no checks for such a PR, so a wait has no use.
+#[test]
+fn a_merge_conflict_with_no_check_ends_the_step_immediately() {
+    for answer in ["NONE", "[]"] {
+        let mut world = World::new();
+        world.put("checks-0", answer);
+        world.put("mergeable-0", "CONFLICTING");
+        let told = world.asks();
+        let last = world.last_part();
+        for text in [&told, &last] {
+            for word in ["merge `conflict`", "GitHub starts no checks"] {
+                assert!(text.contains(word), "{answer}: {word}: {text}");
+            }
+            for word in ["none on GitHub", "shows no check"] {
+                assert!(!text.contains(word), "{answer}: {word}: {text}");
+            }
+        }
+        // The person sees what a yes does, and the status shows the link.
+        assert!(told.contains("`take_master`"), "{answer}: {told}");
+        assert!(told.chars().count() <= 120, "{answer}: {told}");
+        assert!(last.contains(SHA), "{answer}: {last}");
+        assert!(!last.contains(PENDING), "{answer}: {last}");
+        assert_eq!(world.clock(), 0, "{answer}: the step waited");
+    }
+}
+
+/// GitHub needs some time to find the `conflict`. The step ends at the first
+/// read that shows it.
+#[test]
+fn a_conflict_after_an_unknown_answer_ends_the_step() {
+    let mut world = World::new();
+    world.put("checks-0", "NONE");
+    world.put("mergeable-0", "UNKNOWN");
+    world.put("mergeable-60", "CONFLICTING");
+    let told = world.asks();
+    assert!(told.contains("merge `conflict`"), "{told}");
+    let time = world.clock();
+    assert!((60..=90).contains(&time), "{time}");
+}
+
+/// Only the answer `CONFLICTING` is a `conflict`. An error of the read
+/// changes nothing.
+#[test]
+fn a_different_answer_about_the_merge_is_no_conflict() {
+    for answer in ["MERGEABLE", "UNKNOWN", "", "strange", "ERROR"] {
+        let mut world = World::new();
+        world.put("checks-0", "NONE");
+        world.put("mergeable-0", answer);
+        if answer == "ERROR" {
+            world.put("mergeable-0", "CONFLICTING");
+            world.put("refuse-mergeable", "on");
+        }
+        let told = world.asks();
+        assert!(told.contains("none on GitHub"), "{answer}: {told}");
+        assert!(!told.contains("conflict"), "{answer}: {told}");
+        let last = world.last_part();
+        let cause = "GitHub shows no check for this commit.";
+        assert!(last.contains(cause), "{answer}: {last}");
+        assert!(!last.contains("conflict"), "{answer}: {last}");
+        let time = world.clock();
+        assert!((FIRST..=FIRST + SLACK).contains(&time), "{answer}: {time}");
+    }
+}
+
+/// The step looks for a `conflict` only if GitHub reports no check. An error
+/// in the read of the checks does not tell that.
+#[test]
+fn a_conflict_does_not_hide_a_check_or_an_error() {
+    let mut world = World::with(&[usual("lint", "pass")]);
+    world.put("mergeable-0", "CONFLICTING");
+    let told = world.asks();
+    assert!(told.contains("1 good"), "{told}");
+    assert!(!told.contains("conflict"), "{told}");
+    shows(&world.last_part(), "lint", "good");
+
+    let mut world = World::new();
+    world.put("checks-0", "ERROR");
+    world.put("mergeable-0", "CONFLICTING");
+    let told = world.asks();
+    assert!(told.contains("error of gh"), "{told}");
+    assert!(!told.contains("conflict"), "{told}");
+}
+
+// ---------------------------------------------------------------------
 // The commit
 // ---------------------------------------------------------------------
 
@@ -567,6 +660,21 @@ fn a_different_commit_in_the_pr_gives_no_result() {
     let mut world = World::with(&[usual("lint", "pass")]);
     world.put("head-0", OTHER);
     no_result(&mut world, "from the start");
+}
+
+/// The `conflict` can be one of the different commit. The commit differs
+/// from the start, or it changes in the read of the checks.
+#[test]
+fn a_conflict_does_not_hide_a_different_commit() {
+    for name in ["head-0", "swap-0"] {
+        let mut world = World::new();
+        world.put("checks-0", "NONE");
+        world.put("mergeable-0", "CONFLICTING");
+        world.put(name, OTHER);
+        no_result(&mut world, name);
+        let last = world.last_part();
+        assert!(!last.contains("conflict"), "{name}: {last}");
+    }
 }
 
 /// The commit changes in a read of the checks. The last such read is the one
@@ -703,22 +811,9 @@ fn a_long_name_gets_a_cut_at_100_characters() {
     assert_eq!(last.matches('é').count(), 100, "{last}");
 }
 
-/// A merge can copy the PR text into its commit message. There, backticks do
-/// not stop a word that closes an issue or stops the GitHub checks. The last
-/// name has no such word, so it stays as it is.
-#[test]
-fn a_name_of_a_check_starts_nothing_in_a_commit_message() {
-    let names = [
-        ("closes #5", "closes # 5"),
-        ("Fixes o/r#5", "Fixes o/r# 5"),
-        ("resolves GH-5", "resolves GH- 5"),
-        ("closes gh-6", "closes gh- 6"),
-        ("fixes https://x.io/i/5", "fixes https: //x.io/i/5"),
-        ("lint [skip ci]", "lint (skip ci)"),
-        ("[CI SKIP] lint", "(CI SKIP) lint"),
-        ("tell @octocat", "tell @ octocat"),
-        ("build (mac-14.1) / a: b_c", "build (mac-14.1) / a: b_c"),
-    ];
+/// Gives each first name to the step as the name of a bad check. The note
+/// and the PR text must show the second name.
+fn names_become(names: &[(&str, &str)]) {
     let mut checks = Vec::new();
     for (i, (name, _)) in names.iter().enumerate() {
         checks.push(check(name, "fail", &format!("{RUNS}{i}")));
@@ -729,9 +824,48 @@ fn a_name_of_a_check_starts_nothing_in_a_commit_message() {
     for (name, want) in names {
         for text in [&told, &last] {
             assert!(text.contains(&format!("`{want}`")), "{want}: {text}");
-            assert!(name == want || !text.contains(name), "{name}: {text}");
+            assert!(name == want || !text.contains(*name), "{name}: {text}");
         }
     }
+}
+
+/// A merge can copy the PR text into its commit message. There, backticks do
+/// not stop a word that closes an issue or stops the GitHub checks. The last
+/// name has no such word, so it stays as it is.
+#[test]
+fn a_name_of_a_check_starts_nothing_in_a_commit_message() {
+    names_become(&[
+        ("closes #5", "closes # 5"),
+        ("Fixes o/r#5", "Fixes o/r# 5"),
+        ("resolves GH-5", "resolves GH- 5"),
+        ("closes gh-6", "closes gh- 6"),
+        ("fixes https://x.io/i/5", "fixes https: //x.io/i/5"),
+        ("lint [skip ci]", "lint (skip ci)"),
+        ("[CI SKIP] lint", "(CI SKIP) lint"),
+        ("tell @octocat", "tell @ octocat"),
+        ("build (mac-14.1) / a: b_c", "build (mac-14.1) / a: b_c"),
+    ]);
+}
+
+/// GitHub reads `GH-` as an issue only before a number. A letter or a digit
+/// before it makes it a part of a word.
+#[test]
+fn a_name_gets_a_space_after_gh_only_where_it_is_an_issue() {
+    names_become(&[
+        ("high-load", "high-load"),
+        ("High-5", "High-5"),
+        ("deploy gh-pages", "deploy gh-pages"),
+        ("GH-5", "GH- 5"),
+        ("(gh-6)", "(gh- 6)"),
+        ("[Gh-7]", "(Gh- 7)"),
+        ("a/GH-8", "a/GH- 8"),
+        ("b_GH-9", "b_GH- 9"),
+        ("c-GH-10", "c-GH- 10"),
+        ("closes:GH-11", "closes:GH- 11"),
+        ("#GH-12", "# GH- 12"),
+        ("d\u{7}GH-13", "d GH- 13"),
+        ("GH-14 high-15 gh-16", "GH- 14 high-15 gh- 16"),
+    ]);
 }
 
 /// The spaces that the step adds count for the 100 characters.
