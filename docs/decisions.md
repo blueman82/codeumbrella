@@ -1329,3 +1329,20 @@ Set by: notes of the checkers and an earlier run, 25 December 2026
 - The check reads the `BOM` only at the start of the file. In a different position it is text.
 
 Rule: docs/rules/sheet.md, part The sheet: "A UTF-8 `BOM` at the start of the file makes no difference."
+
+## D124. Five small repairs of the check results, the errors of `queue` and the follow-up tasks
+
+Set by: notes of the checkers and the person, 26 December 2026
+
+- The open HTML comment: `body.md` could have `<!--` with no end. GitHub then did not show the part `## GitHub checks` after it.
+  - The shared command `check_headings` refuses such a text. `size_check` runs it before the push, so the writer corrects the text with no person.
+  - A different method adds `-->` to the text. Then a text with no open comment shows these characters.
+- The name of a check: a squash merge can copy the PR text into its commit message. There, `closes #5` can close an issue, and `[skip ci]` can stop the GitHub checks.
+  - The step changes the name, not the command `merge`. With a merge queue, GitHub makes the message itself, so a text from `merge` has no effect.
+  - A person can also merge by hand. The changed name is safe there too.
+- The offer of the full check: a note could have no line `Checks:`. The chat read that only as a run from before the step. So a project with no such step and no GitHub check got no offer.
+- The errors of `queue` and `run --next`: they printed the path of a task file with its terminal codes.
+- The follow-up tasks: the learner removed each file of an earlier cycle. A checker does not always write a note again, so three open tasks went away in two runs.
+  - The page of the safety checker changed too. It refused a task with no note in the last line of its checker, so it refused each kept file.
+
+Rule: docs/rules/sheet.md: "It also refuses an HTML comment with no end", and the other lines with the mark D124

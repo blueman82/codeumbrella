@@ -1302,8 +1302,13 @@ steps:
   # are not for GitHub. Such a heading gives a bad result, and the writer
   # corrects the text after `repair`. A text in a code block is no heading.
   #
+  # The command also refuses `<!--` with no `-->` after it. GitHub can hide all
+  # text after such an open HTML comment, also the part `## GitHub checks`. A
+  # `<!--` in a code block or between backticks is only text. In a list, a line
+  # with 4 spaces is not always code. So the command reads it as text.
+  #
   # `find_pr` and `open_pr` run the same command before they send the text.
-  # The command is against an error of a worker. It finds no heading in a list
+  # This check is against an error of a worker. It finds no heading in a list
   # item, in a block with `>` or in HTML.
   #
   # The last command counts the lines and the bytes of `AGENTS.md`, and of
@@ -1330,13 +1335,42 @@ steps:
           f=.codeumbrella/runs/{run}/papers/pr/body.md
           [ -f "$f" ] && [ ! -L "$f" ] || exit 0
           found=$(LC_ALL=C awk '
-            # Prints the usual words of a refused heading, and stops.
+            # Keeps the usual words of a refused heading, and stops.
             function look(s) {
               gsub(/[ \t]+/, " ", s)
               sub(/^ /, "", s)
               sub(/[ #]+$/, "", s)
               s = tolower(s)
-              if (s in refused) { print refused[s]; exit }
+              if (s in refused) { heading = refused[s]; exit }
+            }
+            # Sets `comment` if `s` has an HTML comment with no end. A comment
+            # block starts at the start of a line. In its lines, backticks are
+            # not code.
+            function open_comment(s,    kind, raw, mark, rest, n) {
+              kind = (was == "" && s ~ /^<!--/) ? "block" : "inline"
+              raw = (was == "block" || kind == "block")
+              while (match(s, raw ? "<!--" : "<!--|`+")) {
+                mark = substr(s, RSTART, RLENGTH)
+                s = substr(s, RSTART + RLENGTH)
+                if (mark ~ /^`/) {
+                  # The code ends at the next backticks of the same length.
+                  rest = s
+                  while (match(rest, /`+/)) {
+                    n = RLENGTH
+                    rest = substr(rest, RSTART + RLENGTH)
+                    if (n == length(mark)) { s = rest; break }
+                  }
+                } else if (s ~ /^-?>/) {
+                  sub(/^-?>/, "", s)
+                  kind = "inline"
+                } else if (n = index(s, "-->")) {
+                  s = substr(s, n + 3)
+                  kind = "inline"
+                } else {
+                  comment = kind
+                  return
+                }
+              }
             }
             BEGIN {
               bom = "\357\273\277"
@@ -1347,10 +1381,32 @@ steps:
             NR == 1 && index($0, bom) == 1 { $0 = substr($0, length(bom) + 1) }
             {
               sub(/\r$/, "")
+              if (fence == "" && comment != "block") {
+                if (/^ ? ? ?([-*+]|[0-9]+[.)])([ \t]|$)/) list = 1
+                else if (empty && /^[^ \t]/) list = 0
+              }
+              empty = ($0 ~ /^[ \t]*$/)
               sub(/^ ? ? ?/, "")
+              # `was` is the open comment at the start of the line, and `text`
+              # is the text after its end.
+              # A line that starts with `<!--` starts a comment block, also after
+              # an open comment in a line of text.
+              if (fence == "" && comment == "inline" && /^<!--/) comment = ""
+              was = comment
+              text = $0
+              if (was != "") {
+                end = index(text, "-->")
+                text = end ? substr(text, end + 3) : ""
+                if (end) comment = ""
+              }
               # A line with 4 spaces or a tab is code, not a heading or a fence.
-              if (/^[ \t]/) { before = ""; next }
-              if (match($0, /^(```+|~~~+)/)) {
+              # In a list, it can be text, so it can start a comment.
+              if (/^[ \t]/) {
+                if (fence == "" && (list || was != "")) open_comment(text)
+                before = ""
+                next
+              }
+              if (was != "block" && match($0, /^(```+|~~~+)/)) {
                 mark = substr($0, 1, RLENGTH)
                 rest = substr($0, RLENGTH + 1)
                 if (fence != "") {
@@ -1364,7 +1420,17 @@ steps:
               # A line of = or - makes the line before it a heading.
               if (/^(=+|-+)[ \t]*$/) look(before)
               before = $0
+              open_comment(text)
+            }
+            # The heading comes first, because `exit` also comes here.
+            END {
+              if (heading != "") print heading
+              else if (comment != "") print "<!--"
             }' "$f") || { echo "cannot look for headings in $f" >&2; exit 1; }
+          [ "$found" != "<!--" ] || {
+            echo "refused, body.md has <!-- with no end, so GitHub can hide the text after it. Close the comment, or put it in code marks. After a stop, write write_pr as the value of at in state.json, and then use resume." >&2
+            exit 1
+          }
           [ -z "$found" ] || {
             echo "refused, body.md has the heading \"$found\". This text does not go to GitHub. After a stop, write write_pr as the value of at in state.json, and then use resume." >&2
             exit 1
@@ -1648,8 +1714,8 @@ steps:
   # After the third try of `repair` the run stops here.
   #
   # A report can have problems only in the paper `pr`, in `body.md`. An example
-  # is a heading that `size_check` refuses. Then the builder changes no file
-  # and gives a good result. The run goes to `write_pr`, where the writer
+  # is a heading or an open HTML comment that `size_check` refuses. Then the
+  # builder changes no file and gives a good result. The run goes to `write_pr`, where the writer
   # corrects the text. It uses no try of `plan`.
   #
   # A report with only `Not complete:` parts changes no file.
@@ -1789,7 +1855,12 @@ steps:
   # A learner writes a follow-up task for each note of a checker that the run
   # did not repair. It reads the last line of each checker in the log. It
   # writes each task as one text file in the paper `follow_ups`, 3 at the
-  # maximum. First it removes each old file of the paper from an earlier cycle.
+  # maximum.
+  #
+  # First it reads each file of the paper from an earlier cycle. It removes a
+  # file only if the change shows the repair of its problem. The files that it
+  # keeps count for the maximum.
+  #
   # You see the tasks at the PR question. After GitHub reports `MERGED`, the
   # step `queue_follow_ups` puts them into the queue.
   #
@@ -1836,7 +1907,8 @@ steps:
   # stops at `open_pr`.
   #
   # The next command is the first command of `size_check`. It refuses a
-  # `body.md` with a heading that is not for GitHub, and the note names it.
+  # `body.md` with a heading that is not for GitHub, or with an open HTML
+  # comment. The note names the problem.
   # Then write `write_pr` as the value of `at` in `state.json`, and use
   # `resume`. Do not correct `body.md` by hand: a changed paper stops the run.
   #
@@ -1922,6 +1994,10 @@ steps:
   # The names and the links of the checks are data from GitHub. A name goes
   # into the text as code, in one line. A link must have only the usual
   # characters of a web address.
+  #
+  # A merge can copy the PR text into its commit message. So `[` and `]` become `(` and `)` in a name. A space comes
+  # after each `#`, `@` and `GH-`, and between `:` and `//`. The cut at 100
+  # characters comes last.
   show_github_checks:
     type: command
     run:
@@ -1957,13 +2033,19 @@ steps:
           show() {
             text=$(printf '%s\n' "$list" | jq -r --arg ended "$1" '
               # A control character or a change of the direction becomes a space.
+              # Then no part of a name closes an issue, names a person or stops
+              # the GitHub checks in a commit message.
               def clean:
-                explode
+                (explode
                 | map(if . < 32 or (. > 126 and . < 160) or . == 1564
                     or . == 8206 or . == 8207 or (. > 8231 and . < 8239)
                     or (. > 8293 and . < 8298) then 32
                   elif . == 96 then 39 else . end)
-                | .[:100] | implode
+                | implode)
+                | gsub("\\["; "(") | gsub("\\]"; ")")
+                | gsub("(?<mark>[#@]|GH-)"; "\(.mark) "; "i")
+                | gsub("://"; ": //")
+                | .[:100]
                 | if test("\\S") then . else "no name" end;
               def link:
                 if test("\\Ahttps://[A-Za-z0-9._~:/?#@!$&\u0027()*+,;=%-]+\\z")

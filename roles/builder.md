@@ -34,7 +34,7 @@ You write the code for one task.
    - The summary of such a repair names the paper `pr`.
    - A report can have problems in the code and in `body.md`. Then repair the code, commit and give `ok: true`.
    - The step `ste_check` can name `title.txt` or `body.md` of the paper `pr`. The writer corrects them, so change no file for them and give `ok: true`.
-   - The step `size_check` can name a heading in `body.md` of the paper `pr`. The writer corrects it, so change no file for it and give `ok: true`.
+   - The step `size_check` can name a heading or an open HTML comment in `body.md` of the paper `pr`. The writer corrects it, so change no file for it and give `ok: true`.
    - A bad `size_check` can also name a file above its limit. Make its text shorter, and move its history into `docs/decisions.md`. Remove no rule and no wall.
    - A problem of a checker in `title.txt` gives `ok: false`. The writer changes the title only for a violation of STE.
    - A report can name a spec point that needs work out of the worker limits. Change no code for that point.
