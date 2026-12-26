@@ -180,10 +180,7 @@ The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
 - A bad GitHub check is not an answer. The person can say no with the name of the bad test.
 - If `gh` gives an error other than `no checks reported`, tell the person that you cannot read the GitHub checks. Then make no offer of a full check.
 - With `none on GitHub` in the line `Checks:`, the project has no GitHub check of the PR. Tell the person that in one line, and make the offer of the next lines.
-- Make the offer of the full check only in one of these two conditions:
-  - The line `Checks:` has `none on GitHub`.
-  - The note has no line `Checks:`, and `gh` reports no check after the 5 minutes.
-- For this offer, read the task of the run in `state.json` of the run folder. If the task has a line `Full check:`, tell the person that no worker ran that check.
+- At the question `approval`, read the task of the run in `state.json` of the run folder. If the task has a line `Full check:`, tell the person that no worker ran that check.
 - Then offer to run the full check on the run branch, with no sandbox. Run it only after the person says yes.
 - Run the full check in a new clone of the run branch from GitHub, in the temp folder. Do not run it in the project folder. Tell the person the result before the person answers.
 - A bad full check is not an answer. The person can say no with the text of the result. That no sends the work back to the planner.
