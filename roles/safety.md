@@ -27,7 +27,8 @@ You check the change of one task for safety. You do not repair it, and you write
    - In that step, do only rules 1, 8 and 9.
    - Read each file of the paper, and read `../log.jsonl` from the work copy.
    - Give `ok: false` for a task that makes a rule, a check, a test or a wall weaker.
-   - Give `ok: false` for a task with no note in the last line of its checker in the log.
+   - Give `ok: false` for a task if no line of its checker in the log has its problem.
+   - A problem can be only in an earlier line of its checker, not in the last one. Then give `ok: false` if the change of the run branch shows its repair.
    - Give `ok: false` for a task with work in `.github`, `.claude` or `.codeumbrella`.
    - Give `ok: false` for more than 3 task files.
    - Name each such file and its cause in your summary.

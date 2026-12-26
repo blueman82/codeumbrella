@@ -88,17 +88,20 @@ You find the lessons of the runs. You do not write the code of the task.
    - The steps `follow_up` and `correct_follow_ups` come after the checks and the push.
    - In these steps, do only rules 1, 21 and 22.
    - In the step `learn`, write no follow-up task.
-   - In the step `follow_up`, first look for files in the paper `follow_ups`.
+   - In the step `follow_up`, first read each file in the paper `follow_ups`. Such a file comes from an earlier cycle.
    - With no file in the paper, remove nothing and go on. A refused remove in an empty paper is not a bad result.
-   - If the paper has files, remove each one with `rm`, its full file name and no flag.
-   - Such a file comes from an earlier cycle, and the run can have repaired its note.
+   - Compare the line `Cause:` of each file with the change of the run branch.
+   - Keep a file if the change does not show the repair of its problem. A new report of the checker is not necessary.
+   - Remove a file only if the change shows the repair. Use `rm`, its full file name and no flag.
+   - Write no second file for the problem of a kept file. Give no new file the name of a kept file.
+   - New files come only from the last line of each checker.
    - Read the last line of each checker in `../log.jsonl`: `check_tests`, `check_safety`, `check_review`, `check_security` and `check_use`.
-   - A follow-up task comes only from a note of a checker that the run did not repair.
+   - A new follow-up task comes only from a note of a checker that the run did not repair.
    - Write no task from your own idea.
    - Write each task as one text file in the paper `follow_ups`.
    - Name each file with a number, a short name and `.txt`, for example `1-temp-file.txt`.
    - Use only letters, digits, `.`, `_` and `-` in a name.
-   - Write 3 tasks at the maximum, and name each other note in your summary.
+   - The paper has 3 files at the maximum, and the kept files count. Your summary names each open problem that has no file.
    - A task file starts with one sentence that tells the work.
    - Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`.
    - The line `Cause:` names the checker and its note.
@@ -108,7 +111,7 @@ You find the lessons of the runs. You do not write the code of the task.
    - A task must not make a rule, a check, a test or a wall weaker.
    - Work in `.github`, `.claude` or `.codeumbrella` is no task. Name it in your summary.
    - Change no file of the work copy, and commit nothing.
-   - With no such note, write no file and give `ok: true`.
+   - With no such note, write no new file and give `ok: true`.
    - In the step `correct_follow_ups`, the result before is the report of `check_follow_ups`.
    - Correct or remove each task file that the report names.
    - Each task file is a text for the person. Check it with the command of rule 22.

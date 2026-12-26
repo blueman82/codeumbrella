@@ -321,7 +321,7 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
         let moved = fs::rename(&file, dir.join("task.txt"));
         if let Err(e) = moved {
             let _ = fs::remove_dir_all(&dir);
-            bail!("cannot move {}: {e}", file.display());
+            bail!("cannot move {}: {e}", hide(&file.display().to_string()));
         }
     }
     let mut run = Run::start(dir, &task, graph)?;
@@ -1157,8 +1157,9 @@ fn queued() -> Result<Vec<PathBuf>> {
 /// The text of a task file. A link or a folder is an error: no read out of the queue.
 fn task_text(path: &Path) -> Result<String> {
     let plain = fs::symlink_metadata(path).is_ok_and(|m| m.is_file());
-    ensure!(plain, "{} is not a plain file", path.display());
-    fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))
+    let shown = hide(&path.display().to_string());
+    ensure!(plain, "{shown} is not a plain file");
+    fs::read_to_string(path).with_context(|| format!("cannot read {shown}"))
 }
 
 /// Prints for each task that waits: the file name and its `Files:` line. A task
