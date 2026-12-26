@@ -116,10 +116,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
   - A UTF-8 `BOM` at the start of the file makes no difference. (D123)
   - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
-  - It also refuses each `<!--` out of code, with an end or with no end. The cause: GitHub does not show an HTML comment, and an open one can hide the text after it. (D126)
-  - Code is a fence, a pair of backticks in one line, or a line with 4 spaces or a tab. Such a line is out of a list. It is the first line, or it comes after an empty line or a different such line. (D126)
-  - In a doubtful position, the check reads text and refuses the `<!--`. An example is a fence in the same line as a list sign. (D126)
-  - After the first comment out of code, the check looks for the two headings in each line, also in code. With a heading and a comment, the note names the heading. (D126)
+  - It also refuses each `<!--` out of code, with an end or with no end. The cause: GitHub does not show an HTML comment, and an open one can hide the text after it. (D127)
+  - Code is a fence, a pair of backticks in one line, or a line with 4 spaces or a tab. Such a line is out of a list. It is the first line, or it comes after an empty line or a different such line. (D127)
+  - In a doubtful position, the check reads text and refuses the `<!--`. An example is a fence in the same line as a list sign. (D127)
+  - After the first comment out of code, the check looks for the two headings in each line, also in code. With a heading and a comment, the note names the heading. (D127)
   - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
   - The note names the problem and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.
   - After such a stop, a person does not correct `body.md` by hand. The run then stops for a changed paper.
@@ -167,8 +167,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
   - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
-- `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D126)
-- `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D126)
+- `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D127)
+- `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D127)
   - A PR from a fork does not count.
   - After an error or an unknown answer in that look, the step makes no PR and changes no PR. The run stops.
 - The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI, no `on_bad` and no `max_tries`. (D122)
@@ -212,7 +212,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
   - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
   - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.
-- Only one step at a time changes `.codeumbrella/lessons.md`. `save_lessons` and `tidy_lessons` hold the lock `.codeumbrella/lessons.lock` from the read to the end of the write. (D126)
+- Only one step at a time changes `.codeumbrella/lessons.md`. `save_lessons` and `tidy_lessons` hold the lock `.codeumbrella/lessons.lock` from the read to the end of the write. (D127)
   - The lock has the run id and the number of the shell command. The shell makes it with `set -C`, so two steps cannot make it at the same time. The cause: macOS has no `flock`.
   - The write is one move, so a reader sees the full text of before or the full new text. The mode of the file stays. The step `copy` and the roles only read the file, so they use no lock.
   - After a sudden stop, the lock can stay. At its start, a step removes a lock of its own run if the command with that number ended.
@@ -228,10 +228,10 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
 - `push` goes to `follow_up`, and `check_follow_ups` goes to `find_pr`. A yes at `look_at_tests` or at `approval` gives `correct_follow_ups` new tries.
 - The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.
-  - It first copies all tasks into the folder `follow-ups.part` of the run folder. One move gives that folder the name `follow-ups`. (D126)
+  - It first copies all tasks into the folder `follow-ups.part` of the run folder. One move gives that folder the name `follow-ups`. (D127)
   - Then one move puts each task into the queue. So the queue has no part of a task.
   - After a sudden stop, a second start adds only the tasks that are in `follow-ups`. A task that is not there is in the queue, or a run took it.
   - Each start finds the last name of the queue again. So a new task comes after each task that waits.
-- `clean_up` accepts a folder `work` or `clean` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D126)
+- `clean_up` accepts a folder `work` or `clean` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127)
 - A project in the temp folder of the computer does not go into the list of projects.
 - Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person.

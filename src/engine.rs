@@ -425,8 +425,15 @@ impl Run {
     /// Gives an error if the notebook is not there or is not readable.
     pub fn open(dir: PathBuf) -> Result<Self> {
         let path = dir.join("state.json");
-        let text = fs::read_to_string(&path)
-            .with_context(|| format!("there is no notebook at {}", path.display()))?;
+        let text = fs::read_to_string(&path).map_err(|e| {
+            let task = dir.join("task.txt");
+            let hint = if e.kind() == std::io::ErrorKind::NotFound && task.exists() {
+                format!(". The task of this run is in {}. Move that file into .codeumbrella/queue/ to start it again.", task.display())
+            } else {
+                String::new()
+            };
+            anyhow::Error::new(e).context(format!("there is no notebook at {}{hint}", path.display()))
+        })?;
         let state = serde_json::from_str(&text).context("the notebook has an error")?;
         Ok(Self {
             dir,
