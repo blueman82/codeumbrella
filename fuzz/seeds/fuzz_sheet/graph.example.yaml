@@ -1635,8 +1635,9 @@ steps:
             }
             # Tells if the line `s` is code, also for a reader of lists. `width`
             # is the indent of the text of the list item, or 0 out of a list.
-            # `block` is its fence. A doubtful fence in an item sets `doubt`.
-            function is_code(s,    indent, rest) {
+            # `block` is its fence. A doubtful fence in an item sets `doubt`. The
+            # line that ends a fence is code too.
+            function is_code(s,    indent, rest, open) {
               if (s ~ /^ *$/) return 1
               match(s, /^ */)
               indent = RLENGTH
@@ -1649,28 +1650,31 @@ steps:
                 if (RLENGTH < 4 && RLENGTH < length(s) - width) indent = width += RLENGTH
               }
               spaces = width == 0 && block == "" && indent > 3 && (empty || spaces)
+              open = block
               if (indent >= width) {
                 rest = substr(s, width + 1)
                 if (width && rest ~ /^(  |[-*+0-9])/ && rest ~ /^ *(([-*+]|[0-9]+[.)]) +)*(```|~~~)/) doubt = 1
                 block = next_fence(block, rest)
               }
-              return spaces || (block != "" && fence != "" && !doubt)
+              return spaces || (!doubt && ((block != "" && fence != "") || (open != "" && was != "")))
             }
             # Tells if `s` has `<!--` out of a pair of backticks. Backticks with
             # no pair in the line can have it in the next lines, up to an empty
-            # line. So they set `tick`, and then no backticks are code.
+            # line or a code block. So they set `tick`, and then no backticks
+            # are code. A backslash makes only the next sign text.
             function has_comment(s,    mark, rest, n) {
               if (tick) return index(s, "<!--")
-              while (match(s, /<!--|\\?`+/)) {
+              while (match(s, /<!--|\\[\\`]|`+/)) {
                 mark = substr(s, RSTART, RLENGTH)
                 rest = s = substr(s, RSTART + RLENGTH)
                 if (mark == "<!--") return 1
+                if (mark ~ /^\\/) continue
                 n = 0
                 while (n != length(mark) && match(rest, /`+/)) {
                   n = RLENGTH
                   rest = substr(rest, RSTART + RLENGTH)
                 }
-                if (n == length(mark) && mark !~ /^\\/) s = rest
+                if (n == length(mark)) s = rest
                 else tick = 1
               }
               return 0
@@ -1690,8 +1694,9 @@ steps:
               while (n = index($0, "\t")) $0 = substr($0, 1, n - 1) substr("    ", (n - 1) % 4 + 1) substr($0, n + 1)
               was = fence
               fence = next_fence(fence, $0)
-              if (!is_code($0) && has_comment($0)) comment = 1
-              if (empty = /^ *$/) tick = 0
+              if (is_code($0)) tick = 0
+              else if (has_comment($0)) comment = 1
+              empty = /^ *$/
               # GitHub can end a comment at a different position. So after the
               # first one, each line can be a heading.
               if (!comment && (was != "" || fence != "" || /^    /)) { before = ""; next }
@@ -2177,8 +2182,8 @@ steps:
   # The word GIT_DIR makes `gh` read the clean copy, not the `.git` folder
   # of the project. A worker can write to that folder.
   # Is there an open PR for this run? Yes: put the title and the text of the
-  # paper `pr` into it, so the PR has no text of an earlier try. No, or only a
-  # closed or merged PR: go to `open_pr`. Then the step `show_github_checks`
+  # paper `pr` into it. Thus the PR has no text of an earlier try. No, or only
+  # a closed or merged PR: go to `open_pr`. Then the step `show_github_checks`
   # adds the results of the GitHub checks.
   #
   # The command `check_pr` of `find_pr` and `open_pr` refuses the paper `pr`
@@ -2223,9 +2228,9 @@ steps:
   # `pr`, and the text is `body.md`.
   #
   # GitHub can make the PR and its answer can get lost. So the step first looks
-  # for an open PR of the branch, and puts the title and the text into it. A PR
-  # from a fork does not count. After an error or an unknown answer in that
-  # look, the step makes no PR and changes no PR.
+  # for an open PR of the branch. With one, it puts the title and the text into
+  # that PR. A PR from a fork does not count. After an error or an unknown
+  # answer in that look, the step makes no PR and changes no PR.
   open_pr:
     type: command
     run:
@@ -2781,8 +2786,8 @@ steps:
   #
   # A sudden stop can leave the lock. The next start of the same run removes
   # it if the command with that number ended. A step does not remove the lock
-  # of a different run, because two steps can then remove the lock of each
-  # other. The note tells you the next step.
+  # of a different run. Two steps that do this at the same time can remove the
+  # lock of each other. The note tells you the next step.
   #
   # The new text goes into a file of the run folder, and one move puts it in
   # its position. So no reader sees a part of it. A move replaces a link, so
