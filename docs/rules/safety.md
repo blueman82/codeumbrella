@@ -28,6 +28,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
 - The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox. No command step runs a part of that line. (D115)
 - The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
+- No worker can write the list, the runner or the results of `required_checks`. A changed file of the person stops the run. The runner has no sandbox of the supervisor. (D125)
 - The step `recall` runs with no sandbox, as each command step does. It gives each text of the task to `muninn` as one word. It runs no text as a command. (D105)
 - `recall` uses only a ref with ASCII letters, digits, `_`, `.`, `:` and `-`. It uses no ref that starts with `-`.
 - The text of a hit of `muninn` is private data of the person. It stays out of the PR text, the commit messages, the code, the comments and the tests.
@@ -120,7 +121,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. (D19)
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
-- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before`, `supervisor_check` and `look_for_outdated_test`. It also does not start a run again after a stop for a changed paper. (D22)
+- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` and `required_checks`. It also does not start a run again after a stop for a changed paper. (D22)
 - `stop`, a no of the person and the repair after a kill start no inspector. Only a problem that stopped the run in `run`, `answer` or `resume` does.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder, with its cause and its proof. The line also has `wall`, `seconds`, `dollars` and `starts`. `status` gives its path. (D23)
 - The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. (D24)
@@ -332,5 +333,3 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. (D87)
 - The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. (D87)
 - `run`, `run --next`, `init` and `init --update` add the full path of the project to the list of projects. An error gives one line on stderr, and the command goes on. (D93)
-- A project in the temp folder of the computer does not go into the list of projects.
-- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person.

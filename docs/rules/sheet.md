@@ -48,7 +48,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
 - `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test]}`.
+- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -91,7 +91,25 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
 - A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
-- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
+- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
+- The command step `required_checks` has no AI. It is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125)
+  - The list is the folder `.codeumbrella/required-checks`, with one folder for each check. A check has the four plain files `test`, `good`, `bad` and `error`. The runner is `.codeumbrella/required-check-runner`.
+  - The step refuses a link, a second hard link and a missing value. It also refuses an incorrect name and a list with no check. The test must be in the paper `tests`.
+  - It starts the runner for each check with the good input, and then with the bad input. The first three arguments are the run id, the test files and the path of the test. Then come the input and an empty scratch folder.
+  - Each start gets a new copy of the paper `tests`. The runner works in the project folder.
+  - The runner gives 0 if the test accepts the input, and 1 if the test refuses it. Each other code is a fault of the setup.
+  - The bad input must give 1, and the output must have the expected error as plain text.
+  - The step has `on_bad: plan` and `on_bad_exit: 1`. The exit status 1 is for an incorrect test. The 3 tries of `plan` stop a circle.
+  - The exit status 2 stops the run. It is for a fault of the setup, a limit and a bad clean-up. It is also for each shell error that is not planned.
+  - The last two words of the command are the limits for each start: 600 seconds and 1000000 bytes of output.
+  - After each start, the step ends the `process` group of the runner. First comes `TERM`, and after 10 seconds comes `KILL`. A command that moves out of that group is the work of the runner.
+  - A shell that makes no `process` group gives the exit status 2. The person then writes `bash` as the first word of the step.
+  - A good result starts with the result of `ste_check_plan`. Then comes one line for each check.
+  - The results are in `required-checks` of the run folder. The step removes the results of before at its start. It writes `good` only after a full good pass.
+  - The first start writes `hashes`: a hash of the sheet, the runner and each file of the list. At each start after that, a different hash stops the run, and the note names the file. To accept the change, the person removes `hashes` and uses `resume`.
+- If the run folder has `required-checks`, `mark` first looks at the results of that step. It changes no file before that. (D125)
+  - `mark` stops the run if `good` or `hashes` is not there. It also stops for a changed file of the person or a changed paper `tests`.
+  - The person then writes `required_checks` as the value of `at` in `state.json`, and uses `resume`. The checks and the question come again. For a changed file, the person first removes `hashes`.
 - `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
 - The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
@@ -196,3 +214,5 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
 - `push` goes to `follow_up`, and `check_follow_ups` goes to `find_pr`. A yes at `look_at_tests` or at `approval` gives `correct_follow_ups` new tries.
 - The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.
+- A project in the temp folder of the computer does not go into the list of projects.
+- Each test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test. Thus `cargo test` writes nothing into the list of the person.

@@ -109,7 +109,7 @@
 #     next: check
 
 # The inspector of the stops. Remove this line, and a stopped run waits for you.
-inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test]}
+inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}
 
 # The name of the first step.
 start: copy
@@ -461,6 +461,263 @@ steps:
     max_tries: 3
     next: ste_check_plan
 
+  # No AI. This optional step runs each required test two times: with a good
+  # input and with a bad input. It is off by default. To turn it on, set `next`
+  # of `ste_check_plan` to `required_checks` before a run.
+  #
+  # You write two things in your project. No worker can change them.
+  #   - `.codeumbrella/required-checks/<name>/` is one check. It has four plain
+  #     files. `test` has the path of the test in the paper `tests`. `good` and
+  #     `bad` are the two inputs. `error` has one line: the expected error.
+  #   - `.codeumbrella/required-check-runner` is the runner, an executable plain
+  #     file. It runs one test with one input, in the sandbox that you select.
+  #     This step gives it no sandbox.
+  #
+  # The arguments of the runner are the run id, the folder of the test files,
+  # the path of the test, the path of the input and an empty scratch folder.
+  # The exit codes of the runner:
+  #   0      the test accepts the input
+  #   1      the test refuses the input
+  #   other  a fault of the setup
+  #
+  # The exit codes of the step:
+  #   0  each test accepts its good input, and refuses its bad input with the
+  #      expected error
+  #   1  a test is incorrect, and the plan goes back to `plan`
+  #   2  a fault of the setup, a limit or a bad clean-up. The run stops for you.
+  #
+  # The last two words are the limits for each start of the runner: seconds
+  # and bytes of output. The step ends the `process` group of the runner after
+  # each start. A shell that makes no such group, for example some versions of
+  # `dash`, stops the run. Then write `bash` as the first word of the step.
+  #
+  # The step keeps its results in `required-checks` of the run folder. The file
+  # `hashes` has a hash of this sheet, of the runner and of each file of the
+  # list. A change in the run stops the run. To accept the change, remove
+  # `hashes` and use `resume`. The file `good` is there only after a good step.
+  # The step `mark` looks at the two files again after your yes.
+  required_checks:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -eu
+          r=.codeumbrella/runs/{run}
+          d=$r/required-checks
+          # Each exit gives 2, but not a planned one. So a shell error does
+          # not send the plan back to the planner.
+          code=2
+          trap 'rm -rf "$d/starts" 2> /dev/null || :; exit "$code"' EXIT
+          old_locale=${LC_ALL-}
+          export LC_ALL=C
+          no() { printf '%s\n' "$1" >&2; exit 2; }
+          p=$r/papers/tests
+          list=.codeumbrella/required-checks
+          runner=.codeumbrella/required-check-runner
+          seconds=$2
+          bytes=$3
+          nl=$(printf '\nx'); nl=${nl%x}
+          eval "$1"
+
+          # The results of before go away first.
+          rm -rf "$d/good" "$d/starts" || no "clean-up: cannot remove the results of before in $d"
+          case $seconds:$bytes in :*|*:|*[!0-9:]*) no "the two limits of the step required_checks are not numbers: $seconds $bytes" ;; esac
+
+          # The files of the person and the paper.
+          one_link() { [ -f "$1" ] && [ ! -L "$1" ] && [ -n "$(find "$1" -prune -links 1)" ]; }
+          one_line() { awk 'NR == 1 && $0 != "" { ok = 1 } END { exit !(ok && NR == 1) }' "$1"; }
+          one_link "$runner" && [ -x "$runner" ] || no "not an executable plain file with one link: $runner"
+          [ -d "$list" ] && [ ! -L "$list" ] || no "the list is not a folder: $list"
+          [ -d "$p" ] && [ ! -L "$p" ] || no "the paper tests is not a folder: $p"
+          odd=$(find "$p" \( ! -type d ! -type f -o -type f ! -links 1 -o -name "*$nl*" \) -print)
+          [ -z "$odd" ] || no "refused in the paper tests, a link, a second hard link or a name with a line end: ${odd#"$r/papers/"}"
+          names=
+          for c in "$list"/* "$list"/.[!.]* "$list"/..?*; do
+            [ -e "$c" ] || [ -L "$c" ] || continue
+            name=${c#"$list/"}
+            case $name in [.-]*|*[!A-Za-z0-9._-]*) no "refused, the name of a check in $list: $name" ;; esac
+            [ -d "$c" ] && [ ! -L "$c" ] || no "not the folder of a check: $c"
+            for f in "$c"/* "$c"/.[!.]* "$c"/..?*; do
+              [ -e "$f" ] || [ -L "$f" ] || continue
+              case ${f#"$c/"} in test|good|bad|error) ;; *) no "not a file of a check: $f" ;; esac
+            done
+            for f in test good bad error; do
+              one_link "$c/$f" || no "not a plain file with one link: $c/$f"
+            done
+            for f in test error; do
+              one_line "$c/$f" || no "not a file with one line of text: $c/$f"
+            done
+            t=$(cat "$c/test")
+            case /$t/ in //*|*/../*) no "$c/test has a full path or a part ..: $t" ;; esac
+            [ -f "$p/$t" ] || no "$c/test names no plain file of the paper tests: $t"
+            names="$names $name"
+          done
+          [ -n "$names" ] || no "the list has no check: $list"
+          before=$(jq -rs 'map(select(.step == "ste_check_plan")) | last | .summary | strings // error("no result")' "$r/log.jsonl") ||
+            no "cannot read the result of ste_check_plan in $r/log.jsonl"
+
+          # The shell must make a `process` group for a command.
+          (
+            set -m
+            sleep 5 &
+            kill -0 "-$!" && s=0 || s=1
+            kill "$!"
+            exit "$s"
+          ) > /dev/null 2>&1 ||
+            no "This shell makes no process group, so the step cannot end each command of the runner. Write bash as the first word of the step required_checks in .codeumbrella/graph.yaml. Then use resume."
+
+          # The files of the person stay the same for the full run.
+          mkdir -p "$d/starts"
+          if [ -e "$d/hashes" ]; then
+            look_for_change || no "cannot make the hashes of the files in .codeumbrella"
+            [ -z "$changed" ] || no "Changed after the first start: $changed. Put the old files back. Or, to accept the change, remove $d/hashes. Then use resume."
+          else
+            person_hashes > "$d/starts/hashes"
+            mv "$d/starts/hashes" "$d/hashes"
+          fi
+          paper=$(paper_hash)
+
+          # Good if no part of a start is there: the runner, its `process`
+          # group and the reader of the output.
+          ended() {
+            [ -s "$s/code" ] && ! kill -0 "$reader" 2> /dev/null || return 1
+            case $(kill -0 "-$group" 2>&1) in *"No such process"*) ;; *) return 1 ;; esac
+          }
+          # Waits 10 seconds at the maximum for that.
+          wait_for_end() {
+            n=0
+            until ended; do
+              [ "$n" -lt 10 ] || return 1
+              n=$((n + 1))
+              sleep 1
+            done
+          }
+          # Runs the test `t` of the check `$1` with the input `$2`. Sets
+          # `result` to 0 or 1, `end` to the end of the output, and `seen` to
+          # yes if the output has the expected error.
+          start_test() {
+            what="Required check $1, $2 input:"
+            s=$d/starts/$1.$2
+            mkdir "$s" "$s/scratch"
+            cp -R "$p" "$s/tests"
+            cp "$list/$1/$2" "$s/input"
+            : > "$s/output"
+            {
+              set -m
+              (
+                if [ -n "$old_locale" ]; then LC_ALL=$old_locale; else unset LC_ALL; fi
+                # No `exec`: some shells give 1 for an `exec` that cannot start.
+                "$PWD/$runner" "{run}" "$PWD/$s/tests" "$t" "$PWD/$s/input" "$PWD/$s/scratch"
+              ) < /dev/null 2>&1 &
+              set +m
+              echo "$!" > "$s/group"
+              c=0
+              wait "$!" || c=$?
+              echo "$c" > "$s/code"
+            } 2> /dev/null | head -c "$((bytes + 1))" > "$s/output" 2> /dev/null &
+            reader=$!
+            i=0
+            late=
+            until [ -s "$s/code" ]; do
+              [ "$(wc -c < "$s/output")" -le "$bytes" ] || break
+              if [ "$i" -ge "$seconds" ]; then late=yes; break; fi
+              i=$((i + 1))
+              sleep 1
+            done
+            group=$(cat "$s/group")
+            [ -n "$group" ] || no "$what clean-up: the process group of the runner is not known"
+            if ! ended; then
+              kill -TERM "-$group" 2> /dev/null || :
+              if ! wait_for_end; then
+                kill -KILL "-$group" 2> /dev/null || :
+                wait_for_end || {
+                  kill "$reader" 2> /dev/null || :
+                  no "$what clean-up: a command of the runner did not end"
+                }
+              fi
+            fi
+            result=$(cat "$s/code")
+            size=$(wc -c < "$s/output")
+            end=$(tail -c 1000 "$s/output" | tr -d '\000')
+            seen=
+            if grep -qF -f "$list/$1/error" "$s/output"; then seen=yes; fi
+            left=$(rm -rf "$s" 2>&1) || no "$what clean-up: cannot remove the folder of the start. $left"
+            [ "$size" -le "$bytes" ] || no "$what the output is above the output limit of $bytes bytes"
+            [ -z "$late" ] || no "$what the runner did not end before the time limit of $seconds seconds"
+            case $result in
+              0|1) ;;
+              *) no "$what the runner gave the exit code $result, a fault of the setup. The end of its output: $end" ;;
+            esac
+          }
+
+          good=
+          report=
+          for name in $names; do
+            t=$(cat "$list/$name/test")
+            bad=
+            start_test "$name" good
+            [ "$result" = 0 ] || bad="$bad$what the test refused it.$nl"
+            start_test "$name" bad
+            if [ "$result" = 0 ]; then
+              bad="$bad$what the test accepted it.$nl"
+            elif [ -z "$seen" ]; then
+              bad="$bad$what the test refused it with a different error.${nl}The expected error: $(cat "$list/$name/error")${nl}The end of the output: $end$nl"
+            fi
+            [ -n "$bad" ] || good="${good}Required check $name: accepts the good input, refuses the bad input with the expected error.$nl"
+            report=$report$bad
+          done
+          if [ -n "$report" ]; then
+            printf '%s' "$report" >&2
+            code=1
+            exit 1
+          fi
+          printf '%s\n%s' "$paper" "$good" > "$d/starts/good"
+          mv "$d/starts/good" "$d/good"
+          printf '%s\n%s' "$before" "$good"
+          code=0
+        - sh
+        - &check_hashes |
+          # Prints a line for each file and folder below the names, in the
+          # folder `$1`: the hash and the path. A name that is not there gets
+          # no line.
+          hash_files() (
+            cd "$1" || exit 1
+            shift
+            for top; do
+              [ -e "$top" ] || [ -L "$top" ] || continue
+              found=$(find "$top") || exit 1
+              printf '%s\n' "$found" | sort | while IFS= read -r f; do
+                if [ -L "$f" ]; then h=link
+                elif [ -d "$f" ]; then h=folder
+                elif [ -f "$f" ]; then h=$(git hash-object --no-filters "$f") || exit 1
+                else h=other
+                fi
+                printf '%s %s\n' "$h" "$f"
+              done || exit 1
+            done
+          )
+          person_hashes() { hash_files .codeumbrella graph.yaml required-check-runner required-checks; }
+          paper_hash() {
+            lines=$(hash_files "$r/papers/tests" .) || return 1
+            printf '%s\n' "$lines" | git hash-object --stdin
+          }
+          # Compares the files of the person with the file `hashes`. Sets
+          # `changed` to the names that are different.
+          look_for_change() {
+            now=$(person_hashes) || return 1
+            changed=
+            [ "$now" = "$(cat "$d/hashes")" ] || changed="files in .codeumbrella: $(printf '%s\n' "$now" | awk '
+              { count[$0]++ }
+              END { for (line in count) if (count[line] == 1) print substr(line, index(line, " ") + 1) }
+            ' - "$d/hashes" | sort -u | tr '\n' ' ')"
+          }
+        - "600"
+        - "1000000"
+    on_bad_exit: 1
+    on_bad: plan
+    next: look_at_tests
+
   # You look at the tests. A no sends the work back to the planner.
   # When you trust the planner, remove this step and change `next` of `plan`.
   #
@@ -508,9 +765,10 @@ steps:
           [ -d "$a/spec" ]
           [ -d "$a/tests" ]
           # The last three lines: a bad builder, a good plan, a good attack.
-          # The lines of `ste_check_plan` do not count. A line of
-          # `look_for_outdated_test` counts only with an accepted proof.
-          all=$(jq -c 'select(.step != "ste_check_plan" and
+          # The lines of `ste_check_plan` and `required_checks` do not count.
+          # A line of `look_for_outdated_test` counts only with an accepted
+          # proof.
+          all=$(jq -c 'select(.step != "ste_check_plan" and .step != "required_checks" and
             (.step != "look_for_outdated_test" or (.summary | startswith("Merged commit: "))))' "$r/log.jsonl")
           last=$(printf '%s\n' "$all" | tail -n 3)
           line() { printf '%s\n' "$last" | sed -n "$1p"; }
@@ -587,6 +845,11 @@ steps:
   # merge of master do not get into the list. If git cannot count or write,
   # the result is bad.
   #
+  # Before all that, the first command looks at the results of the step
+  # `required_checks`, if that step ran. The file `good` must be there. Your
+  # files and the paper `tests` must be the same as at that step. If not, the
+  # run stops, and the text gives the next step.
+  #
   # A worker can write the git config of the work copy, and `update-ref` can
   # start a hook. So each call has `-c core.hooksPath=/dev/null`. Such a config
   # can also start a fetch for an object that is not there. So each call has
@@ -600,6 +863,20 @@ steps:
           export GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
+          d=$r/required-checks
+          if [ -e "$d" ]; then
+            # Gives the cause and the next step. `$2` comes before `resume`.
+            again() {
+              printf '%s. Write required_checks as the value of at in %s/state.json%s. Then use resume. The checks and the question come again.\n' "$1" "$r" "$2" >&2
+              exit 1
+            }
+            export LC_ALL=C
+            eval "$1"
+            [ -f "$d/good" ] && [ -f "$d/hashes" ] || again "The step required_checks has no good result" ""
+            look_for_change || again "Cannot make the hashes of the files in .codeumbrella" ""
+            [ -z "$changed" ] || again "Changed after required_checks: $changed" ", and remove $d/hashes to accept the change"
+            paper=$(paper_hash) && [ "$paper" = "$(head -n 1 "$d/good")" ] || again "The paper tests changed after required_checks" ""
+          fi
           rm -rf "$r/said-yes" || exit 1
           if [ -d "$r/papers/spec" ] && [ -d "$r/papers/tests" ]; then
             mkdir "$r/said-yes" && cp -R "$r/papers/spec" "$r/papers/tests" "$r/said-yes/" || exit 1
@@ -618,6 +895,8 @@ steps:
           # The bundle comes last: with it, the list is complete.
           g diff --name-only --no-ext-diff --no-textconv --output ../files.txt refs/codeumbrella/before HEAD &&
           g bundle create ../new-work.bundle refs/codeumbrella/before..HEAD
+        - sh
+        - *check_hashes
       - [env, GIT_ALLOW_PROTOCOL=none, git, -c, core.hooksPath=/dev/null, -C, ".codeumbrella/runs/{run}/work", update-ref, refs/codeumbrella/before, HEAD]
     next: copy_tests
 

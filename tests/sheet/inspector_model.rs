@@ -195,7 +195,8 @@ fn the_default_sheet_sets_sonnet_and_medium_for_the_inspector() {
                 "no_locked_files",
                 "test_before",
                 "supervisor_check",
-                "look_for_outdated_test"
+                "look_for_outdated_test",
+                "required_checks"
             ],
             "{rel}"
         );

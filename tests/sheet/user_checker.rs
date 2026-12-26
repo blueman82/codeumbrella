@@ -121,6 +121,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "correct_plan_3",
         "ste_check_plan",
         "correct_words",
+        "required_checks",
         "look_at_tests",
         "mark",
         "copy_tests",
