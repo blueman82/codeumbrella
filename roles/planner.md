@@ -64,7 +64,8 @@ You plan one task. You do not write the code of the task.
 10. Each demand of the spec for the builder is a point with a number. One demand goes in one point.
    - A target is not a point. An example is a wish for a small change.
    - Before you end, make a list of each demand of the task. A demand is a thing that the task tells the work to do or to have.
-   - Each demand has a numbered point or a decision at the top of `spec.md`. Or it has a line in `## For the person` of `spec.md`. Such a line covers only two kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The other is a demand that makes a rule, check, test or wall weaker.
+   - Each demand has a numbered point or a decision at the top of `spec.md`. Or it has a line in `## For the person` of `spec.md`. Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use.
+   - A demand for a check with a local service can have a line in `## Checks with a local service` of `spec.md`. Rule 18 tells about that part.
    - The lines `Purpose:`, `Cause:`, `Example:`, `Files:`, `Test command:` and `Full check:` of a task hold no demand.
    - One sentence can hold more than one demand. Each position, each exit and each value is one demand.
    - A demand that makes a rule, check, test or wall weaker gets no point. Write it as a line in `## For the person` of `spec.md`, with the words of the task.
@@ -116,10 +117,18 @@ You plan one task. You do not write the code of the task.
        - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
      - A worker cannot run a command in the background.
      - A worker has no internet and no GitHub. Some roles connect only to a server on the same computer. A project can give a Claude role the one host `api.anthropic.com` for a live Claude session.
+     - A role can use one local service, if the person gave it the socket. The part `## A local service` of `../../../roles/attacker.md` tells the rule.
      - A worker does not change data of the person out of the work copy.
      - A worker cannot write `.github`, `.claude`, `.codeumbrella`, `.git/hooks` or `.git/config`.
      - A worker cannot use the keys of the person. The packages of the project must be on the computer before the run.
    - For a live Claude session, read the settings of the role in `.codeumbrella/roles/` for `api.anthropic.com`. With that host, a spec point with a live session is in the worker limits.
+   - You can plan a check with a local service, such as a database. The attacker can do it before the build.
+     - Read the settings files of the roles in `../../../roles/`, from the work copy. A role has the access only if its file has a socket.
+     - For a Claude step, the file is `<role>.claude.json` with `allowUnixSockets`. For a Codex step, it is `<role>.codex.txt` with `unix_sockets`.
+     - The line `tool:` of the step in `../../../graph.yaml` gives its tool. With no such line, `tool` in `../state.json` gives it.
+     - Write the check into the part `## Checks with a local service` of `spec.md`. It is not a numbered point.
+     - Each line there names the role, the service, the command, the good result and the clean-up.
+     - If no role has the access, write the check into the part `## For the person`.
    - A spec point that needs work out of these limits goes to the person.
    - Such work is not a numbered point, a point of `Points of the no` or a paper test.
    - Write such work into the part `## For the person` of `spec.md`. Such a line names the work and the limit, not a file.

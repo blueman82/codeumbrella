@@ -1,5 +1,6 @@
 //! The tool part for Claude: it starts one `claude -p` worker for one step.
 
+use crate::codex::{ONE_PATH, bad_socket, check_socket};
 use crate::engine::{Hidden, Job, Numbers, Outcome, Shell, Worker, with_record};
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
@@ -83,7 +84,7 @@ impl Claude {
         let settings = settings
             .replace("{project}", settings_path(&project)?)
             .replace("{run}", &run);
-        check_hosts(&settings, &path)?;
+        check_network(&settings, &path)?;
         let (out, err) = files(job);
         let child = Command::new("claude")
             .args(["-p", "--append-system-prompt", &rules])
@@ -148,17 +149,43 @@ pub fn settings_path(path: &Path) -> Result<&str> {
     Ok(text)
 }
 
-/// Refuses settings that let a worker connect to a host other than `API_HOST`.
+/// Refuses settings with a bad socket entry, or with a host other than `API_HOST`.
 /// A text that is not JSON gets no check, so `claude` reports its error.
-fn check_hosts(settings: &str, path: &Path) -> Result<()> {
+fn check_network(settings: &str, path: &Path) -> Result<()> {
     let file: serde_json::Value = serde_json::from_str(settings).unwrap_or_default();
-    let hosts = &file["sandbox"]["network"]["allowedDomains"];
+    let network = &file["sandbox"]["network"];
+    check_sockets(network, path)?;
+    let hosts = &network["allowedDomains"];
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     ensure!(
         hosts.is_null() || *hosts == serde_json::json!([API_HOST]),
         "the settings file {name} lets a worker connect to {hosts}. Keep only \"{API_HOST}\" in allowedDomains."
     );
     Ok(())
+}
+
+/// Refuses a socket entry that is not the one path of a local service. It
+/// also refuses a socket next to an internet host.
+fn check_sockets(network: &Value, file: &Path) -> Result<()> {
+    let all = &network["allowAllUnixSockets"];
+    if !all.is_null() && *all != false {
+        let cause = "It opens all sockets.";
+        return bad_socket(file, all, cause, "Remove allowAllUnixSockets.");
+    }
+    let sockets = &network["allowUnixSockets"];
+    if sockets.is_null() {
+        return Ok(());
+    }
+    let hosts = &network["allowedDomains"];
+    if !hosts.is_null() {
+        let cause = "A role with a socket cannot have an internet host.";
+        let repair = "Keep the socket or the internet host, not the two.";
+        return bad_socket(file, hosts, cause, repair);
+    }
+    match sockets.as_array().map(Vec::as_slice) {
+        Some([Value::String(path)]) => check_socket(file, path),
+        _ => bad_socket(file, sockets, "It is not a list with one path.", ONE_PATH),
+    }
 }
 
 /// Reads the reply text of a Claude worker. The result is the last line with

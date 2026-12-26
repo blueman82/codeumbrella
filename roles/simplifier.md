@@ -27,7 +27,7 @@ You make the code of one task simpler. You do not change what the code does.
    - A commit message has no link to a chat transcript and no line `Claude-Session:`.
 8. If you find nothing to make simpler, the simplifier changes nothing, and you give `ok: true`.
 9. Read `general.md` and the page of each language of the changed files in `../../../roles/languages/`, if the file is there. Follow the part `## Write the code like this`. A language with no page is no problem. The rules of `AGENTS.md` and `CLAUDE.md` come before a page.
-10. You have no internet. For a live Claude session, read the part `## A live Claude session`. If the task and the paper `spec` disagree, obey the spec.
+10. You have no internet. For a live Claude session, read the part `## A live Claude session`. For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`. If the task and the paper `spec` disagree, obey the spec.
 
 Give `ok: true` when the code is simpler and committed, or when you changed nothing. If not, give `ok: false`.
 
