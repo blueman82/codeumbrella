@@ -1,7 +1,7 @@
 //! Tests of the command `codeumbrella stop <run id>`. They start the real
 //! command with a simulated `claude`. No worker, no network.
 //!
-//! The last three tests use `ps` and `pkill`. A sandbox of a worker blocks them.
+//! The tests of group 2 use `ps` and `pkill`. A sandbox of a worker blocks them.
 //! There, each of these tests prints one line and ends good.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -408,6 +408,139 @@ fn stop_with_a_ps_that_fails_gives_an_error_and_changes_nothing() {
     assert!(alive(pid), "the sleep was ended");
 }
 
+// The start time in `lock`, with a simulated `ps`.
+
+/// The start time that the simulated `ps` gives with `TZ=UTC`.
+const START: &str = "Mon Jan  1 08:00:00 2024";
+
+/// The same moment in a different time zone.
+const LOCAL: &str = "Mon Jan  1 00:00:00 2024";
+
+/// A simulated `ps` that gives the same facts for each number. It reads them
+/// from files, and prints them in one line, as the actual `ps` does. A file
+/// that is not there gives an error.
+const PS_FACTS: &str = r#"fact() {
+    text=$(cat "$PWD/bin/ps.$1") || exit 1
+    printf '%s ' "$text"
+}
+zone=local
+if test "$TZ" = UTC; then zone=utc; fi
+case "$*" in *stat=*) printf 'S ' ;; esac
+case "$*" in *lstart=*) fact $zone ;; esac
+case "$*" in *comm=*) fact comm ;; esac
+echo"#;
+
+/// A project with `PS_FACTS`. Each command has the start time `START` and
+/// the name `comm`.
+fn facts(comm: &str) -> common::TempDir {
+    let dir = setup();
+    tool(&dir, "ps", PS_FACTS);
+    let files = [("utc", START), ("local", LOCAL), ("comm", comm)];
+    for (name, body) in files {
+        let file = dir.join(format!("bin/ps.{name}"));
+        fs::write(file, format!("{body}\n")).unwrap();
+    }
+    dir
+}
+
+/// `status` repairs a run with this `lock`. The command `pid` stays live.
+fn repairs(dir: &Path, lock: &str, pid: u32) {
+    for words in [&["status"][..], &["status", "--wait"]] {
+        let (id, _) = running(dir, Some(lock));
+        let mut args = words.to_vec();
+        args.push(&id);
+        let status = finish(spawn(dir, &args), 20);
+        assert!(status.status.success(), "{}", out(&status));
+        says(&status, "Repaired: the command of this run was dead.");
+        says(&status, "Status:   Stopped");
+        assert!(!run_dir(dir, &id).join("lock").exists(), "{lock:?}");
+        assert!(alive(pid), "{words:?} ended the command of {lock:?}");
+    }
+}
+
+/// `status` reads a run with this `lock` as active, and changes no file.
+fn stays_active(dir: &Path, lock: &str) {
+    let (id, _) = running(dir, Some(lock));
+    let folder = run_dir(dir, &id);
+    let (state, files) = (bytes(dir, &id), listing(&folder));
+    let mut status = command(dir, &["status", &id]);
+    status.env("TZ", "America/Los_Angeles");
+    let status = status.output().unwrap();
+    assert!(status.status.success(), "{}", out(&status));
+    says(&status, "Status:   Running");
+    assert_eq!(bytes(dir, &id), state, "{lock:?}");
+    assert_eq!(listing(&folder), files, "{lock:?}");
+    let kept = fs::read_to_string(folder.join("lock")).unwrap();
+    assert_eq!(kept, lock);
+}
+
+#[test]
+fn a_lock_with_a_different_start_time_or_name_is_dead() {
+    let mut cleanup = Cleanup::default();
+    let pid = sleeper(&mut cleanup);
+    let other = "Sun Dec 31 08:00:00 2023";
+    for (comm, start) in [("codeumbrella", other), ("sleep", START)] {
+        let dir = facts(comm);
+        let lock = format!("{pid}\n{start}\n");
+        repairs(&dir, &lock, pid);
+        let (id, at) = running(&dir, Some(&lock));
+        let stop = finish(spawn(&dir, &["stop", &id]), 20);
+        assert!(stop.status.success(), "{}", out(&stop));
+        assert_stopped(&dir, &id, &at);
+        assert!(alive(pid), "stop ended the command of {lock:?}");
+    }
+}
+
+#[test]
+fn a_lock_that_agrees_keeps_its_run() {
+    let mut cleanup = Cleanup::default();
+    let pid = sleeper(&mut cleanup);
+    let dir = facts("codeumbrella");
+    // The count of the spaces has no effect. The path of the name also not.
+    stays_active(&dir, &format!("{pid}\n{START}\n"));
+    stays_active(&dir, &format!("{pid}\nMon Jan 1 08:00:00 2024"));
+    let comm = "/usr/local/bin/codeumbrella\n";
+    fs::write(dir.join("bin/ps.comm"), comm).unwrap();
+    stays_active(&dir, &format!("{pid}\n{START}\n"));
+    assert!(alive(pid), "status ended the command");
+}
+
+#[test]
+fn a_lock_with_only_a_number_reads_the_name() {
+    let mut cleanup = Cleanup::default();
+    let pid = sleeper(&mut cleanup);
+    let dir = facts("codeumbrella");
+    for end in ["", "\n", "\n\n"] {
+        stays_active(&dir, &format!("{pid}{end}"));
+    }
+    let dir = facts("sleep");
+    repairs(&dir, &pid.to_string(), pid);
+}
+
+#[test]
+fn an_error_of_ps_for_the_name_or_the_start_time_changes_no_file() {
+    let mut cleanup = Cleanup::default();
+    let pid = sleeper(&mut cleanup);
+    let lock = format!("{pid}\n{START}\n");
+    for fact in ["utc", "comm"] {
+        let dir = facts("codeumbrella");
+        let (id, _) = running(&dir, Some(&lock));
+        fs::remove_file(dir.join(format!("bin/ps.{fact}"))).unwrap();
+        let folder = run_dir(&dir, &id);
+        let (state, files) = (bytes(&dir, &id), listing(&folder));
+        for word in ["stop", "status"] {
+            let o = finish(spawn(&dir, &[word, &id]), 20);
+            assert!(!o.status.success(), "{fact} {word}: {}", out(&o));
+            says(&o, "sandbox");
+            assert_eq!(bytes(&dir, &id), state, "{fact} {word}");
+            assert_eq!(listing(&folder), files, "{fact} {word}");
+        }
+        let kept = fs::read_to_string(folder.join("lock")).unwrap();
+        assert_eq!(kept, lock, "{fact}");
+        assert!(alive(pid), "{fact}: the command was ended");
+    }
+}
+
 // Group 2: tests that use the `ps` and `pkill` of the computer.
 
 fn has_lock(entry: &fs::DirEntry) -> bool {
@@ -463,7 +596,9 @@ fn stop_on_an_active_run_ends_the_command_and_its_worker() {
     let (id, runner, worker) = active(&dir, &mut cleanup);
     let file = run_dir(&dir, &id).join("lock");
     let lock = fs::read_to_string(file).unwrap();
-    assert_eq!(lock.trim(), runner.to_string());
+    // Line 2 is the start time.
+    let first = lock.lines().next().unwrap_or_default();
+    assert_eq!(first, runner.to_string(), "{lock:?}");
     let at = text(&load(&dir, &id), "at");
     let stop = finish(spawn(&dir, &["stop", &id]), 30);
     assert!(stop.status.success(), "{}", out(&stop));
@@ -478,6 +613,72 @@ fn stop_on_an_active_run_ends_the_command_and_its_worker() {
     shows(&stop, &dir, &id, &at);
 }
 
+/// The words of a text. The count of the spaces has no effect.
+fn words(text: &str) -> Vec<&str> {
+    text.split_whitespace().collect()
+}
+
+/// The start time of a live command, from the actual `ps`.
+fn start_of(pid: u32) -> String {
+    let mut ps = Command::new("/bin/ps");
+    ps.args(["-o", "lstart=", "-p", &pid.to_string()]);
+    let o = ps.env("TZ", "UTC").env("LC_ALL", "C").output().unwrap();
+    assert!(o.status.success(), "{}", out(&o));
+    String::from_utf8_lossy(&o.stdout).trim().to_owned()
+}
+
+#[test]
+fn a_different_start_time_in_the_lock_protects_the_second_run() {
+    if skip() {
+        return;
+    }
+    let (first, second) = (setup(), setup());
+    let mut cleanup = Cleanup::default();
+    let (other, runner, worker) = active(&second, &mut cleanup);
+    // The live command wrote its number and its start time.
+    let file = run_dir(&second, &other).join("lock");
+    let live = fs::read_to_string(&file).unwrap();
+    let want = format!("{runner} {}", start_of(runner));
+    assert_eq!(words(&live), words(&want));
+    // The first run has the same number, from a command of an earlier day.
+    let lock = format!("{runner}\nThu Jan  1 00:00:00 2015\n");
+    repairs(&first, &lock, runner);
+    let (id, at) = running(&first, Some(&lock));
+    let stop = finish(spawn(&first, &["stop", &id]), 30);
+    assert!(stop.status.success(), "{}", out(&stop));
+    assert_stopped(&first, &id, &at);
+    // The second run works as before.
+    let ended = cleanup.children[0].try_wait().unwrap();
+    assert!(ended.is_none(), "the second run ended: {ended:?}");
+    assert!(alive(worker), "the worker of the second run ended");
+    assert_eq!(fs::read_to_string(&file).unwrap(), live);
+    let status = cu(&second, &["status", &other]);
+    says(&status, "Status:   Running");
+}
+
+/// A lock of an earlier version has only the number.
+#[test]
+fn stop_with_only_a_number_in_the_lock_ends_the_command() {
+    if skip() {
+        return;
+    }
+    let dir = setup();
+    let mut cleanup = Cleanup::default();
+    let (id, runner, worker) = active(&dir, &mut cleanup);
+    let at = text(&load(&dir, &id), "at");
+    let lock = run_dir(&dir, &id).join("lock");
+    fs::write(lock, runner.to_string()).unwrap();
+    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    assert!(stop.status.success(), "{}", out(&stop));
+    let end = Instant::now() + Duration::from_secs(5);
+    while cleanup.children[0].try_wait().unwrap().is_none() {
+        assert!(Instant::now() < end, "the command of the run is alive");
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(dies(worker), "the worker is alive");
+    assert_stopped(&dir, &id, &at);
+}
+
 fn check_project(script: &str) -> common::TempDir {
     let dir = setup();
     let sheet = r"start: supervisor_check
@@ -489,6 +690,124 @@ steps:
     fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
     tool(&dir, "check", script);
     dir
+}
+
+/// A simulated `git push`. It has a child, and it adds its number to
+/// `bin/starts`. It ends good when the file `bin/go` is there, or bad after
+/// 30 seconds.
+const PUSH: &str = r"sleep 30 &
+echo $! > bin/child.pid
+echo $$ >> bin/starts
+echo $$ > bin/worker.pid
+for i in $(seq 600); do
+    if test -f bin/go; then kill $!; exit 0; fi
+    sleep .05
+done
+exit 1";
+
+/// The number in a file of the project.
+fn number_in(dir: &Path, file: &str) -> u32 {
+    let text = fs::read_to_string(dir.join(file)).unwrap();
+    text.trim().parse().unwrap()
+}
+
+/// The count of the starts of `PUSH`.
+fn starts(dir: &Path) -> usize {
+    let text = fs::read_to_string(dir.join("bin/starts")).unwrap();
+    text.lines().count()
+}
+
+/// The records of workers and commands in the run folder.
+fn records(dir: &Path, id: &str) -> Vec<String> {
+    let files = listing(&run_dir(dir, id)).into_iter();
+    let names = files.map(|(name, _)| name);
+    names.filter(|n| n.starts_with("worker.")).collect()
+}
+
+/// A run whose supervisor got a hard kill while `PUSH` works. Gives the id,
+/// the number of `PUSH` and the number of its child.
+fn killed_push(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
+    let (id, _, push) = active_with_pid(dir, cleanup);
+    let child = number_in(dir, "bin/child.pid");
+    cleanup.pids.push(child);
+    // The record comes a short time after the start of the command.
+    let record = run_dir(dir, &id).join(format!("worker.{push}"));
+    let end = Instant::now() + Duration::from_secs(5);
+    while !fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
+        assert!(Instant::now() < end, "the command has no record");
+        thread::sleep(Duration::from_millis(20));
+    }
+    cleanup.children[0].kill().unwrap();
+    cleanup.children[0].wait().unwrap();
+    assert!(alive(push) && alive(child), "the kill ended the command");
+    assert_eq!(starts(dir), 1);
+    (id, push, child)
+}
+
+#[test]
+fn status_ends_the_command_of_a_step_after_a_hard_kill() {
+    if skip() {
+        return;
+    }
+    let dir = check_project(PUSH);
+    let mut cleanup = Cleanup::default();
+    let (id, push, child) = killed_push(&dir, &mut cleanup);
+    let status = finish(spawn(&dir, &["status", &id]), 30);
+    assert!(status.status.success(), "{}", out(&status));
+    says(&status, "Repaired: the command of this run was dead.");
+    says(&status, "Status:   Stopped");
+    assert!(dies(push), "the command of the step is alive");
+    assert!(dies(child), "the child of the command is alive");
+    assert_eq!(records(&dir, &id), Vec::<String>::new());
+    // The step then starts one time.
+    fs::write(dir.join("bin/go"), "").unwrap();
+    let resume = finish(spawn(&dir, &["resume", &id]), 30);
+    assert!(resume.status.success(), "{}", out(&resume));
+    says(&resume, "Status:   Done");
+    assert_eq!(starts(&dir), 2);
+    assert_eq!(records(&dir, &id), Vec::<String>::new());
+}
+
+#[test]
+fn resume_after_a_hard_kill_starts_only_one_command() {
+    if skip() {
+        return;
+    }
+    let dir = check_project(PUSH);
+    let mut cleanup = Cleanup::default();
+    let (id, push, child) = killed_push(&dir, &mut cleanup);
+    cleanup.children.push(spawn(&dir, &["resume", &id]));
+    let end = Instant::now() + Duration::from_secs(20);
+    while starts(&dir) < 2 {
+        assert!(Instant::now() < end, "resume did not start the step");
+        thread::sleep(Duration::from_millis(20));
+    }
+    // The first command ended before the second one started.
+    let both = alive(push) || alive(child);
+    // `PUSH` writes this file last, so wait until it has the new number.
+    while number_text(&dir) == push.to_string() {
+        assert!(Instant::now() < end, "no number of the second command");
+        thread::sleep(Duration::from_millis(20));
+    }
+    cleanup.pids.push(number_in(&dir, "bin/worker.pid"));
+    cleanup.pids.push(number_in(&dir, "bin/child.pid"));
+    assert!(!both, "two commands of the step work at the same time");
+    fs::write(dir.join("bin/go"), "").unwrap();
+    let resume = finish(cleanup.children.pop().unwrap(), 30);
+    assert!(resume.status.success(), "{}", out(&resume));
+    says(&resume, "Status:   Done");
+    assert_eq!(starts(&dir), 2);
+}
+
+/// The text of `bin/worker.pid`. An empty file reads as the first number,
+/// because a new command makes the file empty before it writes.
+fn number_text(dir: &Path) -> String {
+    let text = fs::read_to_string(dir.join("bin/worker.pid")).unwrap();
+    if !text.trim().is_empty() {
+        return text.trim().to_owned();
+    }
+    let starts = fs::read_to_string(dir.join("bin/starts")).unwrap();
+    starts.lines().next().unwrap_or_default().to_owned()
 }
 
 #[test]
