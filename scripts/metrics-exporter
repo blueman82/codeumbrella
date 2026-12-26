@@ -185,27 +185,20 @@ def wait_seconds(asked: float, answered: float,
     return answered - asked - inside
 
 
-def read_clocks() -> tuple[float, float | None]:
+def read_clocks() -> tuple[float, float]:
     """Give the clock offset and the sleep since boot of this computer.
 
-    On a Mac the offset uses `CLOCK_MONOTONIC`, which counts sleep, and the
-    sleep is `CLOCK_MONOTONIC - CLOCK_UPTIME_RAW`. Elsewhere the offset uses
-    `CLOCK_BOOTTIME` if it is there, and the sleep is None.
+    The offset uses `CLOCK_MONOTONIC`, which counts sleep. The sleep is
+    `CLOCK_MONOTONIC - CLOCK_UPTIME_RAW`.
     """
-    mac = sys.platform == "darwin"
-    clock = time.CLOCK_MONOTONIC
-    if not mac:
-        clock = getattr(time, "CLOCK_BOOTTIME", clock)
-    offset = time.time() - time.clock_gettime(clock)
-    slept = None
-    if mac:
-        up = time.clock_gettime(time.CLOCK_UPTIME_RAW)
-        slept = time.clock_gettime(time.CLOCK_MONOTONIC) - up
+    offset = time.time() - time.clock_gettime(time.CLOCK_MONOTONIC)
+    up = time.clock_gettime(time.CLOCK_UPTIME_RAW)
+    slept = time.clock_gettime(time.CLOCK_MONOTONIC) - up
     return offset, slept
 
 
 def record_tick(con: sqlite3.Connection, now: float, offset: float,
-                last: float | None, slept: float | None) -> float:
+                last: float | None, slept: float) -> float:
     """Write one clock sample, and a clock step if the offset jumped.
 
     Args:
@@ -213,7 +206,7 @@ def record_tick(con: sqlite3.Connection, now: float, offset: float,
         now: Unix seconds of the sample.
         offset: The clock offset of this sample.
         last: The offset of the sample before, or None.
-        slept: The sleep since boot, or None.
+        slept: The sleep since boot.
 
     Returns:
         `offset`, for the next call. The function commits.
@@ -298,25 +291,15 @@ def kill_class(last_alive: float | None, repaired: float | None,
 
 
 def boot_time() -> float | None:
-    """Give the boot time from `sysctl` or `/proc/stat`, or None."""
+    """Give the boot time from `sysctl`, or None."""
     try:
         out = subprocess.run(["sysctl", "-n", "kern.boottime"], check=True,
                              capture_output=True, text=True,
                              encoding="utf-8", timeout=SYSCTL_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
-        pass
-    else:
-        match = BOOT_RE.search(out.stdout)
-        if match:
-            return float(match.group(1))
-    try:
-        text = read_plain("/proc/stat") or ""
-    except OSError:
-        text = ""
-    for line in text.splitlines():
-        if line.startswith("btime "):
-            return float(line.split()[1])
-    return None
+        return None
+    match = BOOT_RE.search(out.stdout)
+    return float(match.group(1)) if match else None
 
 
 # ---------------------------------------------------------------------------
@@ -1011,7 +994,7 @@ def clock_rows(con: sqlite3.Connection) -> dict:
     """Give the clock steps and the sleep samples of the database."""
     steps = [(parse_time(t), s) for t, s in
              con.execute("SELECT time, seconds FROM clock_steps")]
-    samples = [(parse_time(t), s or 0.0) for t, s in
+    samples = [(parse_time(t), s) for t, s in
                con.execute("SELECT time, slept_seconds FROM sleep_samples")]
     return {
         "steps": [(t, s) for t, s in steps if t is not None and s is not None],

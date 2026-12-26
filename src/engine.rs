@@ -282,7 +282,7 @@ pub struct State {
 
 /// The lock of one run: the file `lock` in the run folder. Only one command
 /// can work on a run at a time. The lock goes when the command ends. Line 1 is
-/// the number of the command. Line 2 is its start value, if there is one.
+/// the number of the command. Line 2 is its start time, if `ps` gives it.
 #[derive(Debug)]
 pub struct Lock(PathBuf);
 
@@ -360,39 +360,9 @@ impl Drop for Lock {
 /// The settings of `ps` that give the same start time to each reader.
 pub const SAME_FORMAT: [(&str, &str); 2] = [("TZ", "UTC"), ("LC_ALL", "C")];
 
-/// The first word of a start value from `/proc`, and the space after it.
-pub const BOOT: &str = "boot ";
-
-/// The start value of the command `id` on Linux: `boot <boot id> <ticks>`.
-///
-/// `proc` is the folder `/proc`. The ticks count from the start of the
-/// computer, and the boot id is new at each start. So a change of the clock
-/// does not change the value. `None`: a file or a part of it is not there.
-#[must_use]
-pub fn boot_start(proc: &Path, id: u32) -> Option<String> {
-    let stat = fs::read(proc.join(format!("{id}/stat"))).ok()?;
-    let stat = String::from_utf8_lossy(&stat);
-    // The name of the command can have spaces and brackets. The first word
-    // after it is field 3, so field 22 is word 20.
-    let (_, fields) = stat.rsplit_once(')')?;
-    let ticks = fields.split_whitespace().nth(19)?;
-    let boot = fs::read_to_string(proc.join("sys/kernel/random/boot_id")).ok()?;
-    let boot = boot.trim();
-    (!boot.is_empty()).then(|| format!("{BOOT}{boot} {ticks}"))
-}
-
-/// The `boot_start` of the command `id` from the folder `/proc`.
-#[must_use]
-pub fn live_boot_start(id: u32) -> Option<String> {
-    boot_start(Path::new("/proc"), id)
-}
-
-/// The start value of the command `id`: `boot_start`, or the start time from
-/// `ps` with the settings `env`. `None`: `ps` cannot tell, as in a sandbox.
+/// The start time of the command `id`, from `ps` with the settings `env`.
+/// `None`: `ps` cannot tell, as in a sandbox.
 fn start_time(id: u32, env: &[(&str, &str)]) -> Option<String> {
-    if let Some(value) = live_boot_start(id) {
-        return Some(value);
-    }
     let mut ps = Command::new("ps");
     ps.args(["-o", "lstart=", "-p", &id.to_string()]);
     let out = ps.envs(env.iter().copied()).output().ok()?;
@@ -401,12 +371,12 @@ fn start_time(id: u32, env: &[(&str, &str)]) -> Option<String> {
 }
 
 /// Does `work`, which waits for the command `id`. During that time, the file
-/// `worker.<number>` in the run folder `dir` holds the start value of the
+/// `worker.<number>` in the run folder `dir` holds the start time of the
 /// command. So a later command can end it after a kill of the supervisor.
 pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T {
     let file = dir.join(format!("worker.{id}"));
-    // With no start value, or with a write error, the command works with no
-    // record. No start value is usual in a sandbox, so only the error gets a line.
+    // With no start time, or with a write error, the command works with no
+    // record. No start time is usual in a sandbox, so only the error gets a line.
     let made = start_time(id, &[]).is_some_and(|start| {
         let written = fs::write(&file, start).inspect_err(|e| {
             let line = format!("cannot write the record {}: {e}", file.display());

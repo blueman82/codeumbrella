@@ -47,7 +47,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Locks, stop and repair
 
-- Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128) On Linux, a clock change does not change it. (D130)
+- Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
 - With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is not an answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)

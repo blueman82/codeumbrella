@@ -42,14 +42,6 @@ const SHEET: &str = ".codeumbrella/graph.yaml";
 /// The proposed test in the paper.
 const TEST: &str = "tests/version.sh";
 
-/// The shell that runs the step in the tests. On Linux, `sh` can be a
-/// `dash` that makes no process group with no terminal.
-const SHELL: &str = if cfg!(target_os = "linux") {
-    "bash"
-} else {
-    "sh"
-};
-
 /// A runner that starts the test with the input and counts its starts.
 const PLAIN: &str = r#"#!/bin/sh
 echo start >> starts.txt
@@ -244,11 +236,10 @@ fn set_limits(words: &mut [String], seconds: &str, bytes: &str) {
     bytes.clone_into(&mut words[count - 1]);
 }
 
-/// The one command of the new step, with the shell of the tests.
+/// The one command of the new step.
 fn step_words() -> Vec<String> {
-    let mut words = commands(STEP).remove(0);
+    let words = commands(STEP).remove(0);
     assert_eq!(words[0], "sh");
-    SHELL.clone_into(&mut words[0]);
     words
 }
 

@@ -57,7 +57,7 @@ The merge can also add a part that the corrected tests use. So the attacker then
 - A GitHub project for your code, with the name `origin`. Check: `git remote get-url origin`
 - `gh` signed in. Check: `gh auth status`
 - `jq`, which the default sheet uses to read the log of a run. Without it, the tests question always comes. The step `look_for_no` is then bad, so `check_no` also runs in a first build. A bad build or a bad repair stops the run. Without `jq`, the step `set_version` also stops each run. Check: `jq --version`
-- macOS. There is no test on Linux or Windows.
+- macOS.
 
 ## Install
 
@@ -144,17 +144,21 @@ A cleaned run cannot continue with `resume`.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
 
-### Run a Docker check before the PR
+### Run a project check before the PR
 
-Use a supervisor check when the supervisor has Docker access. The workers use their usual sandbox.
+The step `supervisor_check` is for a check that uses a local service, such as a database or Docker. Use it when the supervisor has access to the service, and the worker sandbox gives no such access. The workers use their usual sandbox. Docker is the example in this part.
 
-1. Put the Docker build and test commands in an executable `.codeumbrella/supervisor-check` file. Use a plain file with one link. The supervisor runs it from the project folder. It gives the run ID as `$1` and the run checkout path as `$2`.
-2. Use the run checkout to select the commit to build. Run repo test code in a container or an isolated runner. Use commands you set in the check file. Read task text and worker output as data.
+1. Put the commands of the check in the file `.codeumbrella/supervisor-check`. It is an executable plain file with one link. The supervisor runs it from the project folder. It gives the run ID as `$1` and the run checkout path as `$2`. For Docker, the commands build an image and run the tests in it.
+2. Use the run checkout to select the commit to build. Run the test code of the project in a container or an isolated runner. Use only commands that you set in the check file. Read task text and worker output as data.
 3. Before you start a run, set `next: supervisor_check` in the `ste_check` step of `.codeumbrella/graph.yaml`.
-4. On success, print a short result with the commit, image ID and tests. The checkers see that output.
-5. On error, write the cause to standard error. Exit with status 1 if the project tests or build fail and the worker can repair the code. Check Docker access with `docker info`. Exit with status 2 for setup errors. The run stops for the owner when the error status is not 1.
+4. After a good result, print a short result with the commit and the tests. For Docker, also print the image ID. The checkers see that output.
+5. After an error, write the cause to standard error. The run stops for the owner when the error status is not 1. Use these exit statuses:
+   - Exit status 1 is for bad project tests or a bad build that the worker can repair.
+   - Exit status 2 is for setup errors. Check the access to the service first. For Docker, use `docker info`.
 
-This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. If the stop times out, a recorded command can keep the run active, so run `codeumbrella stop` again. Clean up test images and containers in the check file, and check Docker resources the daemon started after a stop. For a check that needs private images, give the supervisor registry access before the run.
+Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. After a time limit of the stop, a recorded command can keep the run active. Then run `codeumbrella stop` again.
+
+The check file removes what it made. For Docker, these are the test images and the containers. After a stop, look at what the service started. For Docker, the daemon of the supervisor can continue to run containers. If a Docker check uses private images, give the supervisor access to the registry before the run.
 
 ### Run each required test with a good and a bad input
 
