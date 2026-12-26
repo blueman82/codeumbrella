@@ -131,6 +131,67 @@ const SHAPES: [&str; 6] = [
     "cargo test --features bash",
 ];
 
+/// A test command with a sign in it.
+const PY: &str = r#"python3 -c "import sys; sys.exit(0)""#;
+
+/// The end that writes the output to a file, as rule 16 of the checker
+/// shows it.
+const LOG: &str = r#"> "$TMPDIR/t-$$.log" 2>&1"#;
+
+/// Ends that send the output to one file in `$TMPDIR`, one on each line.
+const LOG_ENDS: &str = r#"> "$TMPDIR/t-$$.log" 2>&1
+> $TMPDIR/t-$$.log 2>&1
+> "$TMPDIR/A_b.9-z" 2>&1
+> $TMPDIR/$$ 2>&1"#;
+
+/// Ends with a different shape, one on each line.
+const OTHER_ENDS: &str = r#"> "$TMPDIR/a/b.log" 2>&1
+> "$TMPDIR/$(id).log" 2>&1
+> "$TMPDIR/`id`.log" 2>&1
+> "$TMPDIR/$HOME.log" 2>&1
+> "$TMPDIR/t$.log" 2>&1
+> "$TMPDIR/t$$$.log" 2>&1
+> "$TMPDIR/a b.log" 2>&1
+> "$TMPDIR/a;b.log" 2>&1
+> "$TMPDIR/a*.log" 2>&1
+> "$TMPDIR/é.log" 2>&1
+> "$TMPDIR/" 2>&1
+> "$TMPDIR" 2>&1
+> "$HOME/t.log" 2>&1
+> /tmp/t.log 2>&1
+> '$TMPDIR/t.log' 2>&1
+> "$TMPDIR/t.log 2>&1
+> $TMPDIR/t.log" 2>&1
+> "$TMPDIR/t.log"
+>> "$TMPDIR/t.log" 2>&1
+2> "$TMPDIR/t.log" 2>&1
+&> "$TMPDIR/t.log""#;
+
+/// Commands with a sign that the checker added, one on each line. `TEXT` is
+/// the test command, and `END` is the end `LOG`.
+const ADDED: &str = r"TEXT END; echo $?
+TEXT END | tail
+TEXT END && true
+TEXT END || true
+TEXT END; cargo test
+TEXT END & wait
+TEXT END END
+TEXT; echo $? END
+TEXT | tail END
+TEXT && true END
+TEXT || true END
+true; TEXT END";
+
+/// Test commands, each with a part that ends at a sign. With the end `LOG`,
+/// such a part gets a second command that only writes an empty file.
+const CUT: [(&str, &str); 5] = [
+    ("cargo test; echo ok", "cargo test;"),
+    ("cargo test | tail", "cargo test |"),
+    ("cargo test && echo ok", "cargo test &&"),
+    ("cargo test || echo ok", "cargo test ||"),
+    ("cargo test && echo ok", "cargo test &"),
+];
+
 /// A simulated worker. The step `check` gives `ok`, `said` and `shells`.
 /// The step `inspect` gives `INSPECT`, with the same `shells`. Each other
 /// step gives a good result and no `trace` data.
@@ -220,6 +281,13 @@ fn go_with(text: &str, task: &str, sim: &Sim) -> (Run, common::TempDir) {
 /// Runs the sheet `text` with `TASK` and the worker `sim`.
 fn go(text: &str, sim: &Sim) -> (Run, common::TempDir) {
     go_with(text, TASK, sim)
+}
+
+/// Runs one marked command with the text `text` and the exit code `exit`.
+/// The line `Test command:` of the task has the text `given`.
+fn go_line(given: &str, text: &str, exit: i64) -> (Run, common::TempDir) {
+    let task = format!("Fix the parser.\nTest command: {given}");
+    go_with(ONE, &task, &good(vec![marked(text, Some(exit))]))
 }
 
 /// The summary of the last log line of the step `step`.
@@ -711,6 +779,106 @@ fn only_the_first_test_command_line_counts() {
     let task = format!("{TASK}\nTest command: {PIPE}");
     let sim = good(vec![marked(PIPE, Some(0))]);
     let (run, _dir) = go_with(ONE, &task, &sim);
+    stops_with(&run, "Hidden exit code: ");
+}
+
+#[test]
+fn the_test_command_line_with_its_output_in_a_file_is_good() {
+    for end in LOG_ENDS.lines() {
+        let text = format!("{PY} {end}");
+        let (run, _dir) = go_line(PY, &text, 0);
+        let note = &run.state.note;
+        assert_eq!(run.state.status, Status::Done, "{text}: {note}");
+        assert_eq!(summary(&run, "check"), SAID, "{text}");
+    }
+}
+
+#[test]
+fn a_part_of_the_test_command_line_with_its_output_in_a_file_is_good() {
+    let given = format!("cargo fmt --check && {PY} && cargo test");
+    let two = format!("cargo fmt --check && {PY}");
+    for part in [PY, two.as_str(), given.as_str()] {
+        let text = format!("{part} {LOG}");
+        let (run, _dir) = go_line(&given, &text, 0);
+        let note = &run.state.note;
+        assert_eq!(run.state.status, Status::Done, "{text}: {note}");
+        assert_eq!(summary(&run, "check"), SAID, "{text}");
+    }
+}
+
+/// The task itself can send the output to a file.
+#[test]
+fn a_test_command_line_that_has_such_an_end_stays_good() {
+    let given = format!("{PY} {LOG}");
+    let (run, _dir) = go_line(&given, &given, 0);
+    assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
+    assert_eq!(summary(&run, "check"), SAID);
+}
+
+#[test]
+fn a_bad_exit_code_with_the_output_in_a_file_stays_bad() {
+    let text = format!("{PY} {LOG}");
+    for exit in [1, 127] {
+        let (run, _dir) = go_line(PY, &text, exit);
+        assert_eq!(run.state.status, Status::Stopped, "{exit}");
+        let found = summary(&run, "check");
+        let head = format!("Exit code {exit}: ");
+        assert!(found.starts_with(&head), "{found}");
+    }
+}
+
+#[test]
+fn an_end_with_a_different_shape_still_counts() {
+    for end in OTHER_ENDS.lines() {
+        let (run, _dir) = go_line(PY, &format!("{PY} {end}"), 0);
+        let note = &run.state.note;
+        assert_eq!(run.state.status, Status::Stopped, "{end}: {note}");
+        stops_with(&run, "Hidden exit code: ");
+    }
+}
+
+#[test]
+fn a_sign_that_the_checker_added_still_counts_with_the_output_in_a_file() {
+    for line in ADDED.lines() {
+        let text = line.replace("TEXT", PY).replace("END", LOG);
+        let (run, _dir) = go_line(PY, &text, 0);
+        let note = &run.state.note;
+        assert_eq!(run.state.status, Status::Stopped, "{line}: {note}");
+        stops_with(&run, "Hidden exit code: ");
+    }
+}
+
+/// The part before the end is a text of the line. But its last sign starts a
+/// second command, and that command only writes the file.
+#[test]
+fn a_part_that_ends_at_a_sign_still_counts_with_the_output_in_a_file() {
+    for (given, part) in CUT {
+        for space in [" ", "  "] {
+            let text = format!("{part}{space}{LOG}");
+            let (run, _dir) = go_line(given, &text, 0);
+            let note = &run.state.note;
+            assert_eq!(run.state.status, Status::Stopped, "{text}: {note}");
+            stops_with(&run, "Hidden exit code: ");
+        }
+    }
+}
+
+#[test]
+fn a_line_end_before_the_output_file_still_counts() {
+    for end in ["\n", "\n ", "\r "] {
+        let text = format!("{PY}{end}{LOG}");
+        let (run, _dir) = go_line(PY, &text, 0);
+        let note = &run.state.note;
+        assert_eq!(run.state.status, Status::Stopped, "{text:?}: {note}");
+        stops_with(&run, "Hidden exit code: ");
+    }
+}
+
+#[test]
+fn hidden_other_counts_with_the_output_in_a_file() {
+    let task = format!("Fix the parser.\nTest command: {PY}");
+    let one = hidden(&format!("{PY} {LOG}"), Some(0), Hidden::Other);
+    let (run, _dir) = go_with(ONE, &task, &good(vec![one]));
     stops_with(&run, "Hidden exit code: ");
 }
 

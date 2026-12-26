@@ -24,6 +24,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence: (D110)
   - `Failed tests:`: a marked command for which the tool found failing tests behind a pipe. (D110)
   - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. (D110)
+    - The marked command can have the end ` > "$TMPDIR/<name>" 2>&1`, also with no quotation marks. The supervisor removes one such end before it compares the command with the line. (D133)
+    - The name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. Each different end stays a part of the command. (D133)
+    - If the text before the end stops at `;`, `|`, `&` or a line end, its signs count. The redirect is then a second command. (D133)
   - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
   - `No test run:`: no marked command with the exit code 0. (D110)
 - A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit` and `check_tests` only. (D110, D115)
@@ -104,7 +107,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The last two words of the command are the limits for each start: 600 seconds and 1000000 bytes of output.
   - After each start, the step ends the `process` group of the runner. First comes `TERM`, and after 10 seconds comes `KILL`. A command that moves out of that group is the work of the runner.
   - A shell that makes no `process` group gives the exit status 2. The person then writes `bash` as the first word of the step.
-  - A good result starts with the result of `ste_check_plan`. Then comes one line for each check.
+  - A good result starts with one line `Required check` for each check. Then comes the result of `ste_check_plan`. (D133)
+  - If that result starts with `Not complete:`, its first line stays the first line. The lines `Required check` come after it. (D133)
+  - If that result starts with `Merged commit:`, the full proof comes first. The proof is that line and the lines `Outdated test:` directly after it. A long proof can cut the lines `Required check` in the status text. (D133)
   - The results are in `required-checks` of the run folder. The step removes the results of before at its start. It writes `good` only after a full good pass.
   - The first start writes `hashes`: a hash of the sheet, the runner and each file of the list. At each start after that, a different hash stops the run, and the note names the file. To accept the change, the person removes `hashes` and uses `resume`.
   - For a linked sheet, `hashes` has two hashes: the path in the link and the text behind it. A change of one of them stops the run. (D129)
@@ -197,6 +202,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. Only a changed PR head gives the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
   - `merge` reads the PR first, and again after an error of the merge. If the pushed commit merged into the default branch, the step is good and starts no second merge. (D116)
   - A merged PR with a different commit or a different target stops the run. (D116)
+  - `merge` reads the title and the number of the PR from GitHub. It gives `<title> (#<number>)` to `gh pr merge` with `--subject`. The title is data, so the shell runs no part of it. (D133)
+  - With an empty title, or a title that `gh` cannot read, the run stops and nothing merges. A person corrects the title on GitHub, and then uses `resume`. A step that starts no merge does not stop for an empty title. (D133)
+  - In a project with a merge queue, `--subject` has no effect and gives no error. GitHub makes the title from the settings of the queue. (D133)
   - Then `merge` reads the merge queue with `gh api graphql`. With an error, no output or unknown output, the run stops and nothing merges. (D117)
   - With no merge queue, `merge` keeps no file `merge-queue`, and the merge has its usual path. (D117)
   - With a merge queue, `merge` writes `merge-queue` into the run folder before the merge. Its lines are `Commit:`, with the approved commit, and `Before:`, with the last removal. A write error stops the run. (D117)

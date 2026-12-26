@@ -73,6 +73,22 @@ const GOOD_LINE: &str = "Required check version: accepts the good input, \
 /// The report for a test that accepts the bad input.
 const ACCEPTED: &str = "Required check version, bad input: the test accepted it.";
 
+/// Outputs of the step. `LINE` is the line of the check. With no `LINE`, each
+/// text is the result of the step before.
+const OUTPUTS: [&str; 7] = [
+    "LINE\nlooked\nNot complete: a\nMerged commit: 12",
+    "Not complete: a",
+    "Not complete: a\nLINE\n\nBase commit: 1\nNot complete: b",
+    "Not complete: a\nLINE\nOutdated test: b",
+    "Merged commit: 12\nLINE\nNot complete: a\n\nBase commit: 1",
+    "Merged commit: 12\nOutdated test: a | b\nOutdated test: c\nLINE",
+    "Merged commit: 12\nOutdated test: a\nLINE\n5%s \\n\nOutdated test: b",
+];
+
+/// The status shows this count of characters of a question note. The start
+/// with the task and the run id is not in the count.
+const NOTE_CHARS: usize = 300;
+
 /// Faults of the setup. Each line has a word of the message and a command.
 /// The command makes the fault in the folder `.codeumbrella`.
 const FAULTS: &str = r#"required-checks | rm -r required-checks
@@ -345,17 +361,17 @@ fn the_step_is_in_the_sheet_and_no_step_goes_to_it() {
 // ---------------------------------------------------------------------
 
 #[test]
-fn a_correct_test_gives_a_line_after_the_result_before() {
+fn a_correct_test_gives_a_line_and_then_the_result_before() {
     let dir = project();
     // A backslash and a percent sign also stay as they are.
-    let before = "Merged commit: 1234567\nlooked at a\\new\\table, 5%s";
+    let before = "looked at a\\new\\table, 5%s\n\nBase commit: 1234567";
     let mut log = vec![
         entry("ste_check_plan", true, "an earlier one"),
         entry("ste_check_plan", true, before),
     ];
     write_log(&dir, &log);
     let said = ends(&check(&dir), 0, &[]);
-    assert_eq!(said.trim(), format!("{before}\n{GOOD_LINE}"));
+    assert_eq!(said.trim(), format!("{GOOD_LINE}\n{before}"));
     assert_eq!(text(&dir, "starts.txt"), "start\nstart\n");
     assert_eq!(results(&dir), ["good", "hashes"]);
     // With no text before, the line is the full output.
@@ -363,6 +379,47 @@ fn a_correct_test_gives_a_line_after_the_result_before() {
     write_log(&dir, &log);
     let said = ends(&check(&dir), 0, &[]);
     assert_eq!(said.trim(), GOOD_LINE);
+}
+
+/// The first line of some results has a meaning for the chat, so it stays the
+/// first line. The proof of a merge stays in one part.
+#[test]
+fn the_line_of_a_check_comes_after_a_first_line_with_a_meaning() {
+    let dir = project();
+    for output in OUTPUTS {
+        // An output with no `LINE` is for a result with one line.
+        let one_line = format!("{output}\nLINE");
+        let output = if output.contains("LINE") {
+            output
+        } else {
+            one_line.as_str()
+        };
+        let mut before: Vec<&str> = output.lines().collect();
+        before.retain(|line| *line != "LINE");
+        let before = before.join("\n");
+        write_log(&dir, &[entry("ste_check_plan", true, &before)]);
+        let said = ends(&check(&dir), 0, &[]);
+        assert_eq!(said.trim(), output.replace("LINE", GOOD_LINE));
+    }
+}
+
+#[test]
+fn the_lines_of_two_checks_stay_together() {
+    let dir = project();
+    add_check(&dir, "other");
+    let lines = GOOD_LINE.replace("version", "other") + "\n" + GOOD_LINE;
+    let cases = [
+        ("looked\nmore", format!("{lines}\nlooked\nmore")),
+        (
+            "Not complete: a\nlooked",
+            format!("Not complete: a\n{lines}\nlooked"),
+        ),
+    ];
+    for (before, want) in cases {
+        write_log(&dir, &[entry("ste_check_plan", true, before)]);
+        let said = ends(&check(&dir), 0, &[]);
+        assert_eq!(said.trim(), want);
+    }
 }
 
 #[test]
@@ -1175,6 +1232,40 @@ fn with_the_step_off_the_path_of_a_run_is_as_today() {
     assert_eq!(worker.steps(), ["test_before", "plan", "attack_plan"]);
     assert!(!run.state.results.contains_key(STEP));
     assert!(!dir.join("starts.txt").exists());
+}
+
+/// The status shows only the first characters of the note. The note has the
+/// path of the papers, so the test puts a path of a usual length there.
+#[test]
+fn the_note_at_the_tests_question_shows_the_line_for_a_long_result() {
+    let long = "The attack found no problem in the plan. ".repeat(40);
+    let cases = [
+        (long.clone(), GOOD_LINE.to_owned()),
+        (
+            format!("Not complete: the lint.\n{long}"),
+            "Not complete: the lint.\nRequired check version: ".to_owned(),
+        ),
+    ];
+    for (result, want) in cases {
+        let dir = common::temp_folder("required-note");
+        put_person_files(&dir);
+        let mut graph = quiet_sheet();
+        turn_on(&mut graph, &dir);
+        let words = ["printf", "%s", result.as_str()].map(str::to_owned);
+        let before = graph.steps.get_mut("ste_check_plan").unwrap();
+        before.run = vec![words.to_vec()];
+        let run = go(&dir, &graph, &Planner::new(&[CORRECT]));
+        assert_eq!(run.state.at.as_deref(), Some("look_at_tests"));
+        assert_eq!(run.state.status, Status::Waiting);
+        let note = run.state.note.strip_prefix(&run.head());
+        let note = note.expect("the note has no start with the task");
+        let place = dir.display().to_string();
+        let note = note.replace(&place, "/Users/person/Github/usual-project");
+        let shown: String = note.chars().take(NOTE_CHARS).collect();
+        assert!(shown.contains(&want), "no {want}: {shown}");
+        // No text of the result before goes away.
+        assert!(note.contains(long.trim()), "{note}");
+    }
 }
 
 #[test]

@@ -95,6 +95,9 @@ rm "$2/swap"; }"#;
 /// The simulated `gh`. It keeps one PR in the files of the folder `DATA`:
 ///
 /// - `calls` has each call, `merges` has the commit of each good merge.
+/// - `subjects` has the title that each good merge gives to its commit.
+/// - `title` is the title of the PR on GitHub.
+/// - `title-error` is the error text of each read that names the title.
 /// - `base` is the branch that the PR goes into.
 /// - `refuse` is the error text of a merge.
 /// - `late-error` is the error text of a merge that GitHub did.
@@ -181,6 +184,7 @@ verb="$1 $2"
 expr=.
 fields=
 match=
+subject=
 query=
 given=
 from=
@@ -197,6 +201,8 @@ while [ $# -gt 0 ]; do
     --state=*) want=${1#--state=} ;;
     --match-head-commit) match=$2; shift ;;
     --match-head-commit=*) match=${1#--match-head-commit=} ;;
+    --subject | -t) subject=$2; shift ;;
+    --subject=*) subject=${1#--subject=} ;;
     -f | -F | --raw-field | --field)
       case $2 in
         query=*) query=${2#query=} ;;
@@ -245,6 +251,7 @@ case $verb in
       exit 1
     fi
     echo "$match" >> "$d/merges"
+    printf '%s\n' "$subject" >> "$d/subjects"
     echo "$match" > "$d/asked"
     if [ -f "$d/queue" ]; then touch "$d/waiting"; fi
     if [ -f "$d/late-error" ]; then fail late-error; fi
@@ -252,6 +259,9 @@ case $verb in
   "pr view")
     if [ ! -f "$d/pr" ]; then echo "no pull requests found" >&2; exit 1; fi
     if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
+    case ,$fields, in
+      *,title,*) if [ -f "$d/title-error" ]; then fail title-error; fi ;;
+    esac
     state=$(get state OPEN)
     if [ "$state" = MERGED ] && used lag; then state=OPEN; fi
     if [ -f "$d/asked" ] && [ "$state" = OPEN ]; then
@@ -282,9 +292,10 @@ case $verb in
       if ! used no-commit; then m=SQUASHED; fi
     fi
     jq -n --arg s "$state" --arg h "$h" --arg b "$base" \
-      --arg u "$link" --arg m "$m" --arg f "$fields" '
+      --arg u "$link" --arg m "$m" --arg f "$fields" \
+      --arg t "$(get title "A title")" '
       {state: $s, headRefOid: $h, headRefName: "codeumbrella/run-1",
-       baseRefName: $b, url: $u, number: 7,
+       baseRefName: $b, url: $u, number: 7, title: $t,
        mergeCommit: (if $m == "" then null else {oid: $m} end)}
       | with_entries(select(.key as $k | $f | split(",") | index($k)))
     ' | jq -r "$expr"
@@ -1132,6 +1143,154 @@ fn an_error_of_the_read_after_a_bad_merge_stops_the_run() {
     assert_eq!(flow.merge_calls(), 1);
     assert_eq!(flow.merges(), Vec::<String>::new());
     flow.wrote_nothing();
+}
+
+// ---------------------------------------------------------------------
+// The title of the merge commit
+// ---------------------------------------------------------------------
+
+/// A person changed the title on GitHub, so it is not the title of the paper
+/// `pr`.
+#[test]
+fn the_merge_gets_the_title_of_the_pr_and_its_number() {
+    let mut flow = Flow::at_approval();
+    flow.put("title", "Add a test for the limits");
+    flow.yes();
+    flow.done_with_lessons();
+    let want = "Add a test for the limits (#7)\n";
+    assert_eq!(flow.data("subjects"), want);
+    assert_eq!(flow.merges(), [flow.pushed()]);
+}
+
+/// The step runs no part of the title and changes no character of it.
+#[test]
+fn the_title_of_the_pr_is_data() {
+    let titles = [
+        "Use \"one\" and 'two' $(touch ran) `touch ran`",
+        "Keep a \\n b \\\\ c, 5%s,  $HOME * | d; touch ran",
+        "--admin é (#3)",
+    ];
+    for title in titles {
+        let mut flow = Flow::at_approval();
+        flow.put("title", title);
+        flow.yes();
+        flow.done_with_lessons();
+        let want = format!("{title} (#7)\n");
+        assert_eq!(flow.data("subjects"), want);
+        assert_eq!(flow.merges(), [flow.pushed()], "{title}");
+        let ran = flow.home().with_file_name("ran");
+        assert!(!ran.exists(), "the step ran a part of: {title}");
+    }
+}
+
+#[test]
+fn an_empty_title_merges_nothing() {
+    for title in ["", "  "] {
+        let mut flow = Flow::at_approval();
+        flow.put("title", title);
+        flow.yes();
+        flow.stopped_at("merge");
+        let error = flow.error();
+        let stop = error.starts_with("Step merge: Error:");
+        assert!(stop, "{title:?}: {error}");
+        assert!(error.contains("title"), "{title:?}: {error}");
+        assert_eq!(flow.merge_calls(), 0, "{title:?}");
+        flow.wrote_nothing();
+        // A person wrote a title on GitHub, so the next try merges.
+        flow.put("title", "A new title");
+        flow.go();
+        flow.done_with_lessons();
+        assert_eq!(flow.data("subjects"), "A new title (#7)\n");
+    }
+}
+
+#[test]
+fn a_title_that_gh_cannot_read_merges_nothing() {
+    let mut flow = Flow::at_approval();
+    let text = "HTTP 502: no title";
+    flow.put("title-error", text);
+    flow.yes();
+    flow.stopped_at("merge");
+    let error = flow.error();
+    assert!(error.starts_with("Step merge: Error:"), "{error}");
+    assert!(error.contains(text), "{error}");
+    assert_eq!(flow.merge_calls(), 0);
+    flow.wrote_nothing();
+    flow.remove("title-error");
+    flow.go();
+    flow.done_with_lessons();
+    assert_eq!(flow.data("subjects"), "A title (#7)\n");
+}
+
+/// The file `merge-queue` tells that the run starts a merge. With no title,
+/// the step starts none, so it writes no such file.
+#[test]
+fn an_empty_title_puts_no_pr_into_the_merge_queue() {
+    let mut flow = Flow::at_approval();
+    flow.put("queue", "on");
+    flow.put("title", "");
+    flow.yes();
+    flow.stopped_at("merge");
+    assert!(flow.error().contains("title"), "{}", flow.error());
+    assert_eq!(flow.merge_calls(), 0);
+    let fact = flow.run.dir.join("merge-queue");
+    assert!(!fact.exists(), "the step wrote {}", fact.display());
+    flow.put("title", "A new title");
+    flow.go();
+    flow.done_with_lessons();
+    assert_eq!(flow.data("subjects"), "A new title (#7)\n");
+}
+
+/// GitHub merged the PR, or a person put it into the queue. The step then
+/// starts no merge, so it uses no title.
+#[test]
+fn an_empty_title_does_not_stop_a_run_that_starts_no_merge() {
+    for name in ["state", "queue"] {
+        let mut flow = Flow::at_approval();
+        flow.put("title", "");
+        flow.put("asked", &flow.pushed());
+        if name == "state" {
+            flow.put("state", "MERGED");
+        } else {
+            flow.put("queue", "on");
+            flow.put("in-queue", "0");
+        }
+        flow.yes();
+        flow.done_with_lessons();
+        assert_eq!(flow.merge_calls(), 0, "{name}");
+    }
+}
+
+/// The queue removed the PR after this run started its merge. The step then
+/// starts no second merge, so it uses no title.
+#[test]
+fn an_empty_title_does_not_stop_a_run_after_a_removal_from_the_queue() {
+    let mut flow = Flow::at_approval();
+    flow.put("queue", "on");
+    flow.put("fate", "remove");
+    flow.put("leaves", "90");
+    assert!(flow.alone("merge"), "{}", flow.run.state.note);
+    assert_eq!(flow.merge_calls(), 1);
+    // The PR is out of the queue at this time.
+    flow.put("clock", "100");
+    flow.put("title", "");
+    assert!(flow.alone("merge"), "{}", flow.run.state.note);
+    assert_eq!(flow.merge_calls(), 1);
+}
+
+/// The step checks the commit of the PR first. So the run goes to
+/// `same_master` and does not stop for the title.
+#[test]
+fn a_changed_head_comes_before_an_empty_title() {
+    let mut flow = Flow::at_approval();
+    let other = "0".repeat(40);
+    flow.put("head", &other);
+    flow.put("title", "");
+    assert!(!flow.alone("merge"), "a good result");
+    let error = flow.error();
+    assert!(error.contains(&other), "{error}");
+    assert!(!error.contains("title"), "{error}");
+    assert_eq!(flow.merge_calls(), 0);
 }
 
 /// The clean copy has the ref of the branch from the push. The fetch must
