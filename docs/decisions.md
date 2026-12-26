@@ -913,7 +913,7 @@ Set by: the person, 11 December 2026
 - The change: `look_at_tests` and `approval` name each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. The limit in one cycle stays.
 - The second cause: `repair` gave up when the run folder had no `lock`. 7 runs said Running for 14 days with no `lock`, no `alive` and no command.
 - The change: a run is dead if it says Running and has no `lock`. Its `alive` file and notebook must not change in 60 seconds. `repair` stops it as for a dead command. The events are `repaired` and `stopped` with why `kill`.
-- The 60 seconds are 12 beats of the heartbeat. At that time, a new command saved the notebook before it got the lock. The new notebook time kept that run safe. D126 changed this sequence: the lock now comes first.
+- The 60 seconds are 12 beats of the heartbeat. At that time, a new command saved the notebook before it got the lock. The new notebook time kept that run safe. D126 changed this sequence, and the lock comes first.
 
 Rule: docs/rules/sheet.md, part The sheet: "After each answer, yes or no, the try count of each such step is 0."
 
