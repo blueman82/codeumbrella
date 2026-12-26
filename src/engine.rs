@@ -353,7 +353,7 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
     let made = start_time(id, &[]).is_some_and(|start| fs::write(&file, start).is_ok());
     let result = work();
     if made {
-        let _ = fs::remove_file(file);
+        remove_or_print(&file);
     }
     result
 }
@@ -363,11 +363,16 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
 /// A missing file or folder is no error. A different error prints one line
 /// to stderr, and the command goes on. So `alive` cannot keep a run Running.
 pub fn remove_alive(dir: &Path) {
-    let alive = dir.join(ALIVE);
-    if let Err(e) = fs::remove_file(&alive)
+    remove_or_print(&dir.join(ALIVE));
+}
+
+/// Removes the file `path`. A missing file is no error. A different error
+/// prints one line to stderr.
+fn remove_or_print(path: &Path) {
+    if let Err(e) = fs::remove_file(path)
         && e.kind() != std::io::ErrorKind::NotFound
     {
-        let line = format!("cannot remove the file {}: {e}", alive.display());
+        let line = format!("cannot remove the file {}: {e}", path.display());
         log::print_line(&mut std::io::stderr(), &line).ok();
     }
 }
