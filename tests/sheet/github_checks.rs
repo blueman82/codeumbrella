@@ -703,6 +703,50 @@ fn a_long_name_gets_a_cut_at_100_characters() {
     assert_eq!(last.matches('é').count(), 100, "{last}");
 }
 
+/// A merge can copy the PR text into its commit message. There, backticks do
+/// not stop a word that closes an issue or stops the GitHub checks. The last
+/// name has no such word, so it stays as it is.
+#[test]
+fn a_name_of_a_check_starts_nothing_in_a_commit_message() {
+    let names = [
+        ("closes #5", "closes # 5"),
+        ("Fixes o/r#5", "Fixes o/r# 5"),
+        ("resolves GH-5", "resolves GH- 5"),
+        ("closes gh-6", "closes gh- 6"),
+        ("fixes https://x.io/i/5", "fixes https: //x.io/i/5"),
+        ("lint [skip ci]", "lint (skip ci)"),
+        ("[CI SKIP] lint", "(CI SKIP) lint"),
+        ("tell @octocat", "tell @ octocat"),
+        ("build (mac-14.1) / a: b_c", "build (mac-14.1) / a: b_c"),
+    ];
+    let mut checks = Vec::new();
+    for (i, (name, _)) in names.iter().enumerate() {
+        checks.push(check(name, "fail", &format!("{RUNS}{i}")));
+    }
+    let mut world = World::with(&checks);
+    let told = world.asks();
+    let last = world.last_part();
+    for (name, want) in names {
+        for text in [&told, &last] {
+            assert!(text.contains(&format!("`{want}`")), "{want}: {text}");
+            assert!(name == want || !text.contains(name), "{name}: {text}");
+        }
+    }
+}
+
+/// The spaces that the step adds count for the 100 characters.
+#[test]
+fn a_name_with_added_spaces_has_100_characters_at_the_maximum() {
+    let name = "#".repeat(300);
+    let long = check(&name, "fail", &format!("{RUNS}1"));
+    let mut world = World::with(&[long]);
+    let told = world.asks();
+    let want = format!("`{}`", "# ".repeat(50));
+    assert!(told.contains(&want), "{told}");
+    let last = world.last_part();
+    assert!(last.contains(&want), "{last}");
+}
+
 #[test]
 fn a_link_that_is_not_plain_https_does_not_go_into_the_text() {
     let links = [
@@ -749,7 +793,7 @@ fn the_step_only_reads_and_changes_the_text() {
 /// The run stops at this step, and `gh` gets no text.
 #[test]
 fn a_refused_paper_gives_no_text_to_github() {
-    for name in ["link", "heading"] {
+    for name in ["link", "heading", "comment"] {
         let mut world = World::with(&[usual("lint", "pass")]);
         let body = world.paper("body.md");
         if name == "link" {
@@ -757,8 +801,10 @@ fn a_refused_paper_gives_no_text_to_github() {
             fs::write(&key, "SECRET\n").unwrap();
             fs::remove_file(&body).unwrap();
             symlink(&key, &body).unwrap();
-        } else {
+        } else if name == "heading" {
             fs::write(&body, "Text.\n\n## For the person\n").unwrap();
+        } else {
+            fs::write(&body, "Text.\n\n<!-- a comment\n").unwrap();
         }
         world.go();
         let state = &world.run.state;
