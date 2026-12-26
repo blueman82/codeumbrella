@@ -1391,5 +1391,6 @@ Set by: the person, 26 December 2026, for problems 4 and 7 of issue 165
 - `docs/rules/safety.md` was near its size limit. These texts went out of it:
   - "The four digits come from the clock and the command number. (D6)" It has no wall, and a comment in `src/main.rs` has the same fact.
   - "So a new notebook is safe." It gave the effect of the sequence from before.
+  - Three sentences there are shorter and keep their rule. They are about the number in `lock`, the lock of an answer, and the start of `run --next`.
 
 Rule: docs/rules/safety.md: "`resume` refuses a queue run with no `task.txt`", and the other lines with the mark D126

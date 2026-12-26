@@ -356,7 +356,10 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
         add_project();
     } else if queued.is_some() {
         // The task is still in the queue, or a different command has it.
-        let _ = fs::remove_dir_all(&dir);
+        if let Err(e) = fs::remove_dir_all(&dir) {
+            let line = format!("cannot remove the run folder {}: {e}", dir.display());
+            print_line(&mut io::stderr(), &line).ok();
+        }
     }
     made
 }
