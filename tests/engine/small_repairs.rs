@@ -10,6 +10,7 @@ use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::Value;
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -216,9 +217,228 @@ fn the_lock_file_holds_the_process_number_of_the_command() {
     says(&run, "Status:   Waiting");
     let lock = fs::read_to_string(dir.join("bin/lockcopy")).unwrap();
     let parent = fs::read_to_string(dir.join("bin/ppid")).unwrap();
-    assert_eq!(lock.trim(), parent.trim(), "the lock: {lock:?}");
+    // Line 2 is the start time, if `ps` works.
+    let first = lock.lines().next().unwrap_or_default();
+    assert_eq!(first, parent.trim(), "the lock: {lock:?}");
     // The lock goes when the command ends.
     assert!(!run_dir(&dir, &id(&run)).join("lock").exists());
+}
+
+// The start time in `lock`, and the record of a command of a step.
+
+/// The start time that `PS_FIXED` gives for each command.
+const STAMP: &str = "Mon Jan  1 00:00:00 2024";
+
+/// A simulated `ps` that gives one start time for each number. It also
+/// writes the path of each empty `lock` that it finds.
+const PS_FIXED: &str = r#"find .codeumbrella/runs -name lock -size 0 >> "$PWD/bin/empty"
+case "$*" in *stat=*) printf 'S ' ;; esac
+echo 'Mon Jan  1 00:00:00 2024'"#;
+
+/// A simulated `ps` that gives an error and no text.
+const PS_BAD: &str = "echo 'ps: operation not permitted' >&2\nexit 1";
+
+/// The words of `run` for the tests of a command step.
+const RUN: [&str; 4] = ["--min-free-gb", "0", "run", "a task"];
+
+/// A sheet with one command step.
+const ONE_COMMAND: &str = r"start: one
+steps:
+  one:
+    type: command
+    run: [[bin/check]]
+";
+
+/// A command that waits for its record, and then copies it.
+const COPY_RECORD: &str = r#"for i in $(seq 100); do
+    if test -s .codeumbrella/runs/*/worker.$$; then break; fi
+    sleep .05
+done
+cat .codeumbrella/runs/*/worker.$$ > "$PWD/bin/record""#;
+
+/// A project whose one step runs `script`.
+fn check_project(script: &str) -> common::TempDir {
+    let dir = project();
+    write_sheet(&dir, ONE_COMMAND);
+    tool(&dir, "check", script);
+    dir
+}
+
+/// The words of a text. The count of the spaces has no effect.
+fn words(text: &str) -> Vec<&str> {
+    text.split_whitespace().collect()
+}
+
+/// The names in the run folder that start with `worker.`.
+fn records(dir: &Path, id: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (name, _) in listing(&run_dir(dir, id)) {
+        if name.starts_with("worker.") {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// The text of a file in the folder `bin` of the project.
+fn bin_text(dir: &Path, name: &str) -> String {
+    let path = dir.join("bin").join(name);
+    match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) => panic!("{}: {e}", path.display()),
+    }
+}
+
+#[test]
+fn the_lock_has_the_start_time_of_its_command() {
+    let dir = check_project(
+        r#"cat .codeumbrella/runs/*/lock > "$PWD/bin/lockcopy"
+echo $PPID > "$PWD/bin/ppid""#,
+    );
+    tool(&dir, "ps", PS_FIXED);
+    let run = cu(&dir, &RUN);
+    says(&run, "Status:   Done");
+    let lock = bin_text(&dir, "lockcopy");
+    let mut lines = lock.lines();
+    let number = lines.next().unwrap_or_default();
+    assert_eq!(number, bin_text(&dir, "ppid").trim(), "{lock:?}");
+    let start = lines.next().unwrap_or_default();
+    assert_eq!(words(start), words(STAMP), "{lock:?}");
+    assert_eq!(lines.next(), None, "{lock:?}");
+    // The command knew its start time before it made the lock.
+    assert_eq!(bin_text(&dir, "empty"), "", "an empty lock was there");
+}
+
+#[test]
+fn a_command_step_has_a_record_while_its_command_works() {
+    for (exit, status) in [("exit 0", "Done"), ("exit 3", "Stopped")] {
+        let dir = check_project(&format!("{COPY_RECORD}\n{exit}"));
+        tool(&dir, "ps", PS_FIXED);
+        let run = finish(spawn(&dir, &RUN), 60);
+        says(&run, &format!("Status:   {status}"));
+        let record = bin_text(&dir, "record");
+        assert_eq!(words(&record), words(STAMP), "{exit}: {record:?}");
+        // The record goes when the command ends.
+        let kept = records(&dir, &id(&run));
+        assert_eq!(kept, Vec::<String>::new(), "{exit}");
+    }
+}
+
+#[test]
+fn with_a_bad_ps_the_step_works_with_no_record_and_the_lock_has_only_the_number() {
+    let dir = check_project(
+        r#"sleep .5
+ls .codeumbrella/runs/* > "$PWD/bin/files"
+cat .codeumbrella/runs/*/lock > "$PWD/bin/lockcopy"
+echo $PPID > "$PWD/bin/ppid""#,
+    );
+    tool(&dir, "ps", PS_BAD);
+    let run = cu(&dir, &RUN);
+    says(&run, "Status:   Done");
+    lacks(&run, "operation not permitted");
+    let files = bin_text(&dir, "files");
+    assert!(files.contains("lock"), "{files}");
+    assert!(!files.contains("worker."), "{files}");
+    let lock = bin_text(&dir, "lockcopy");
+    assert_eq!(lock.trim(), bin_text(&dir, "ppid").trim());
+}
+
+/// A simulated `ps` that makes a folder with the name of the record. So the
+/// supervisor cannot write that record.
+const PS_FOLDER: &str = r#"for word; do
+    case "${word#-p}" in
+        '' | *[!0-9]*) ;;
+        *) pid=${word#-p} ;;
+    esac
+done
+(cd .codeumbrella/runs/*/ && mkdir "worker.$pid") 2> /dev/null
+echo 'Mon Jan  1 00:00:00 2024'"#;
+
+/// A command that ends good only after `PS_FOLDER` made its folder.
+const WAIT_FOLDER: &str = r"for i in $(seq 100); do
+    if test -d .codeumbrella/runs/*/worker.$$; then exit 0; fi
+    sleep .05
+done
+echo 'no folder for the record' >&2
+exit 1";
+
+#[test]
+fn an_error_of_the_record_does_not_stop_the_step() {
+    let dir = check_project(WAIT_FOLDER);
+    let two = "[bin/check], [touch, bin/second]";
+    write_sheet(&dir, &ONE_COMMAND.replace("[bin/check]", two));
+    tool(&dir, "ps", PS_FOLDER);
+    let run = finish(spawn(&dir, &RUN), 60);
+    says(&run, "Status:   Done");
+    // The next command of the step works too.
+    assert!(dir.join("bin/second").exists(), "{}", out(&run));
+}
+
+#[test]
+fn a_command_of_a_step_gets_an_empty_input() {
+    let dir = check_project(r#"cat > "$PWD/bin/input""#);
+    let mut c = command(&dir, &RUN);
+    c.stdin(Stdio::piped());
+    c.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    // This input stays open until the command ends.
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(b"text of the person\n").unwrap();
+    let run = finish(child, 30);
+    drop(input);
+    says(&run, "Status:   Done");
+    assert_eq!(bin_text(&dir, "input"), "");
+}
+
+#[test]
+fn a_command_of_a_step_can_write_two_large_outputs() {
+    let dir = check_project(
+        r"head -c 200000 /dev/zero | tr '\0' 'a'
+head -c 200000 /dev/zero | tr '\0' 'b' >&2",
+    );
+    // The last command gives the summary, so the output stays small.
+    let sheet = ONE_COMMAND.replace("[bin/check]", "[bin/check], [echo, small]");
+    write_sheet(&dir, &sheet);
+    let run = finish(spawn(&dir, &RUN), 60);
+    says(&run, "Status:   Done");
+}
+
+/// The first step goes to the second one only after the exit code 3.
+const EXIT_3: &str = r"start: one
+steps:
+  one:
+    type: command
+    run: [[bin/check]]
+    on_bad: two
+    on_bad_exit: 3
+  two:
+    type: command
+    run: [[true]]
+    max_tries: 2
+";
+
+#[test]
+fn the_exit_code_and_the_error_texts_of_a_command_stay() {
+    let want = "Error: bad words\nThe command `bin/check` gave it.";
+    for (code, status) in [(3, "Done"), (4, "Stopped")] {
+        let script = format!("echo good words\necho bad words >&2\nexit {code}");
+        let dir = check_project(&script);
+        write_sheet(&dir, EXIT_3);
+        let run = cu(&dir, &RUN);
+        says(&run, &format!("Status:   {status}"));
+        let id = id(&run);
+        let log = fs::read_to_string(run_dir(&dir, &id).join("log.jsonl")).unwrap();
+        let first: Value = serde_json::from_str(log.lines().next().unwrap()).unwrap();
+        let summary = first["summary"].as_str().unwrap_or_default();
+        assert!(summary.contains(want), "{code}: {summary}");
+    }
+    let dir = check_project("exit 0");
+    write_sheet(&dir, &ONE_COMMAND.replace("bin/check", "bin/none"));
+    let run = cu(&dir, &RUN);
+    says(&run, "Status:   Stopped");
+    let note = load(&dir, &id(&run))["note"].to_string();
+    let want = "cannot start the command bin/none";
+    assert!(note.contains(want), "{note}");
 }
 
 // Point 2: `status --wait`.

@@ -1,6 +1,6 @@
 //! The tool part for Claude: it starts one `claude -p` worker for one step.
 
-use crate::engine::{Hidden, Job, Numbers, Outcome, Shell, Worker};
+use crate::engine::{Hidden, Job, Numbers, Outcome, Shell, Worker, with_record};
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::Value;
@@ -275,22 +275,10 @@ pub(crate) fn files(job: &Job) -> (PathBuf, PathBuf) {
 
 /// Waits until a worker ends, and gives its exit status and its time in
 /// seconds, from the start of the command to its end. Stops the worker at
-/// the time limit. While it waits, the file `worker.<number>` in `dir` holds
-/// the start time of the worker, so a later command can end it after a kill.
+/// the time limit. While it waits, the worker has its record in `dir`.
 pub(crate) fn wait(child: Child, limit: Duration, dir: &Path) -> Result<(ExitStatus, f64)> {
     let begin = Instant::now();
-    let start = Command::new("ps")
-        .args(["-o", "lstart=", "-p", &child.id().to_string()])
-        .output()
-        .ok()
-        .filter(|o| o.status.success() && !o.stdout.is_empty());
-    let file = dir.join(format!("worker.{}", child.id()));
-    // With no `ps`, as in a sandbox, there is no file and the worker runs as before.
-    let file = start.and_then(|o| fs::write(&file, o.stdout).ok().map(|()| file));
-    let status = wait_until(child, limit);
-    if let Some(file) = file {
-        let _ = fs::remove_file(file);
-    }
+    let status = with_record(child.id(), dir, || wait_until(child, limit));
     Ok((status?, begin.elapsed().as_secs_f64()))
 }
 
