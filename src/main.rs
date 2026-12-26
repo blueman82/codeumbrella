@@ -3,7 +3,8 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker, remove_alive,
+    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, SAME_FORMAT, Status, Worker,
+    remove_alive,
 };
 use codeumbrella::log::{self, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Tool};
@@ -865,8 +866,7 @@ fn ps(columns: &str, pid: Option<u32>, canonical: bool) -> Result<String> {
     let selector = pid.map_or_else(|| "-A".to_owned(), |p| format!("-p{p}"));
     let mut command = Command::new("ps");
     command.args(["-o", columns, &selector]);
-    let env = [("TZ", "UTC"), ("LC_ALL", "C")];
-    command.envs(env.into_iter().filter(|_| canonical));
+    command.envs(SAME_FORMAT.into_iter().filter(|_| canonical));
     let refused = "cannot inspect processes with ps. Run the command with no sandbox.";
     let out = command.output().context(refused)?;
     let absent = pid.is_some() && out.status.code() == Some(1) && out.stderr.is_empty();
@@ -1008,8 +1008,7 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     let lock = dir.join("lock");
     let missing = !lock.exists();
     let first = fs::read_to_string(&lock).unwrap_or_default();
-    let pid = number(&first);
-    if pid.map_or(Ok(!missing), is_runner)? {
+    if holder(&first).map_or(Ok(!missing), is_runner)? {
         return Ok(false);
     }
     let mut run = Run::open(dir.to_path_buf())?;
@@ -1055,10 +1054,26 @@ fn fresh(path: &Path) -> bool {
     modified.is_ok_and(|t| t.elapsed().map_or(true, |a| a < STALE))
 }
 
-/// Tells if this number is a live `codeumbrella` command. An error means `ps` cannot tell.
-fn is_runner(pid: u32) -> Result<bool> {
+/// Reads the command in the text of a `lock`: its number and its start time.
+/// A lock of an earlier version has no start time, so that text is empty.
+fn holder(text: &str) -> Option<(u32, &str)> {
+    let mut lines = text.lines();
+    let pid = number(lines.next()?)?;
+    Some((pid, lines.next().unwrap_or_default().trim()))
+}
+
+/// Tells if the command of a `lock` is a live `codeumbrella` command with the
+/// same start time. An empty `start` gets no check. An error means `ps` cannot tell.
+fn is_runner((pid, start): (u32, &str)) -> Result<bool> {
     let (_, comm) = process(pid, "comm", false)?;
-    Ok(Path::new(&comm).file_name() == Some("codeumbrella".as_ref()))
+    if Path::new(&comm).file_name() != Some("codeumbrella".as_ref()) {
+        return Ok(false);
+    }
+    if start.is_empty() {
+        return Ok(true);
+    }
+    let (_, live) = process(pid, "lstart", true)?;
+    Ok(live.split_whitespace().eq(start.split_whitespace()))
 }
 
 /// Ends the command of an active run and its workers, removes the lock and writes Stopped.
@@ -1074,18 +1089,19 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     );
     let waiting = status == Status::Waiting;
     // A Waiting run has no command and no worker. Its lock keeps an answer out.
-    let held = waiting.then(|| Lock::take(dir)).transpose().map_err(|e| {
-        match e.downcast_ref::<io::Error>().map(io::Error::kind) {
+    let held = waiting.then(|| Lock::take_with_number(dir)).transpose();
+    let held = held.map_err(
+        |e| match e.downcast_ref::<io::Error>().map(io::Error::kind) {
             Some(ErrorKind::AlreadyExists) => anyhow!(busy()),
             _ => e,
-        }
-    })?;
+        },
+    )?;
     let lock = dir.join("lock");
     if !waiting
-        && let Some(pid) = number(&fs::read_to_string(&lock).unwrap_or_default())
-        && is_runner(pid)?
+        && let Some(command) = holder(&fs::read_to_string(&lock).unwrap_or_default())
+        && is_runner(command)?
     {
-        end_command(dir, pid)?;
+        end_command(dir, command.0)?;
     }
     end_workers(dir, true)?;
     // The ended command or an answer can write the notebook, so read it again.

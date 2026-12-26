@@ -7,10 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{fmt::Write as _, fs, path::Path, path::PathBuf, process::Command, thread};
+use std::{fmt::Write as _, fs, path::Path, path::PathBuf, thread};
 
 /// The stop note for a worker folder that is empty or not there.
 const EMPTY: &str = "the work folder is empty or not there. The sheet is from before version 0.1.2. Run `codeumbrella init --update` and start a new run";
@@ -279,7 +280,8 @@ pub struct State {
 }
 
 /// The lock of one run: the file `lock` in the run folder. Only one command
-/// can work on a run at a time. The lock goes when the command ends.
+/// can work on a run at a time. The lock goes when the command ends. Line 1 is
+/// the number of the command. Line 2 is its start time, if `ps` gives it.
 #[derive(Debug)]
 pub struct Lock(PathBuf);
 
@@ -290,13 +292,31 @@ impl Lock {
     /// Gives an error if a different command has the lock, or if there is no
     /// such run folder.
     pub fn take(dir: &Path) -> Result<Self> {
+        // `ps` works before the file is there, so the lock is empty only for a moment.
+        let start = start_time(std::process::id(), &SAME_FORMAT);
+        Self::make(dir, start.as_deref())
+    }
+
+    /// Takes the lock as `take` does, with only the number and no use of `ps`.
+    ///
+    /// # Errors
+    /// Gives the errors of `take`.
+    pub fn take_with_number(dir: &Path) -> Result<Self> {
+        Self::make(dir, None)
+    }
+
+    /// Makes the file `lock` with the number of this command and `start`.
+    fn make(dir: &Path, start: Option<&str>) -> Result<Self> {
         let path = dir.join("lock");
         let mut file = fs::File::create_new(&path).with_context(|| {
             let path = path.display();
             format!("a different command works on this run. If not, remove the file {path}")
         })?;
-        // `status --wait` reads this number to see if the command lives.
-        std::io::Write::write_all(&mut file, std::process::id().to_string().as_bytes())?;
+        // `stop` and the repair read this text to see if the command lives. One
+        // write: a reader sees no half of it.
+        let id = std::process::id();
+        let text = start.map_or_else(|| id.to_string(), |s| format!("{id}\n{}\n", s.trim()));
+        std::io::Write::write_all(&mut file, text.as_bytes())?;
         Ok(Self(path))
     }
 }
@@ -311,16 +331,48 @@ impl Drop for Lock {
     }
 }
 
+/// The settings of `ps` that give the same start time to each reader.
+pub const SAME_FORMAT: [(&str, &str); 2] = [("TZ", "UTC"), ("LC_ALL", "C")];
+
+/// The start time of the command `id`, from `ps` with the settings `env`.
+/// `None`: `ps` cannot tell, as in a sandbox.
+fn start_time(id: u32, env: &[(&str, &str)]) -> Option<String> {
+    let mut ps = Command::new("ps");
+    ps.args(["-o", "lstart=", "-p", &id.to_string()]);
+    let out = ps.envs(env.iter().copied()).output().ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    (out.status.success() && !text.trim().is_empty()).then_some(text)
+}
+
+/// Does `work`, which waits for the command `id`. During that time, the file
+/// `worker.<number>` in the run folder `dir` holds the start time of the
+/// command. So a later command can end it after a kill of the supervisor.
+pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T {
+    let file = dir.join(format!("worker.{id}"));
+    // With no `ps`, or with a write error, the command works with no record.
+    let made = start_time(id, &[]).is_some_and(|start| fs::write(&file, start).is_ok());
+    let result = work();
+    if made {
+        remove_or_print(&file);
+    }
+    result
+}
+
 /// Removes the file `alive` of the run folder `dir`.
 ///
 /// A missing file or folder is no error. A different error prints one line
 /// to stderr, and the command goes on. So `alive` cannot keep a run Running.
 pub fn remove_alive(dir: &Path) {
-    let alive = dir.join(ALIVE);
-    if let Err(e) = fs::remove_file(&alive)
+    remove_or_print(&dir.join(ALIVE));
+}
+
+/// Removes the file `path`. A missing file is no error. A different error
+/// prints one line to stderr.
+fn remove_or_print(path: &Path) {
+    if let Err(e) = fs::remove_file(path)
         && e.kind() != std::io::ErrorKind::NotFound
     {
-        let line = format!("cannot remove the file {}: {e}", alive.display());
+        let line = format!("cannot remove the file {}: {e}", path.display());
         log::print_line(&mut std::io::stderr(), &line).ok();
     }
 }
@@ -949,7 +1001,11 @@ impl Run {
             let (first, others) = words.split_first().context("a command has no words")?;
             let out = Command::new(first)
                 .args(others)
-                .output()
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .and_then(|c| with_record(c.id(), &self.dir, || c.wait_with_output()))
                 .with_context(|| format!("cannot start the command {first}"))?;
             if !out.status.success() {
                 let error = String::from_utf8_lossy(&out.stderr);

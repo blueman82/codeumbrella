@@ -962,16 +962,16 @@ fn with_task(dir: &Path) -> Vec<String> {
     found
 }
 
-/// Starts the queue file `NAME` and holds the command after the move. The
-/// run then has its task, its notebook and its event.
-fn held_start(dir: &Path) -> (Held, String) {
+/// Starts the queue file `NAME` with the words `args`, and holds the command
+/// after the move. The run then has its task, its notebook and its event.
+fn held_start(dir: &Path, args: &[&str]) -> (Held, String) {
     let before = with_task(dir);
     put(dir, NAME, TASK);
     let config = dir.join("config/codeumbrella");
     fs::create_dir_all(&config).unwrap();
     let list = fs::File::create(config.join("projects")).unwrap();
     list.lock().unwrap();
-    let mut command = own(dir, &NEXT);
+    let mut command = own(dir, args);
     command.stdout(Stdio::null()).stderr(Stdio::null());
     let child = command.spawn().unwrap();
     let held = Held { child, list };
@@ -993,7 +993,12 @@ fn held_start(dir: &Path) -> (Held, String) {
 
 /// A run whose command got a hard kill right after the move of its task.
 fn killed_start(dir: &Path) -> String {
-    let (mut held, id) = held_start(dir);
+    killed_start_with(dir, &NEXT)
+}
+
+/// As `killed_start`, with the words `args` for the command.
+fn killed_start_with(dir: &Path, args: &[&str]) -> String {
+    let (mut held, id) = held_start(dir, args);
     held.child.kill().unwrap();
     held.child.wait().unwrap();
     assert_eq!(queued(dir), Vec::<String>::new());
@@ -1156,6 +1161,38 @@ fn resume_does_the_task_after_a_kill_right_after_the_move() {
     assert_eq!(with_task(dir), [id]);
 }
 
+/// The tool in the notebook of a run.
+fn saved_tool(run: &Path) -> Value {
+    let text = fs::read_to_string(run.join("state.json")).unwrap();
+    let state: Value = serde_json::from_str(&text).unwrap();
+    state["tool"].clone()
+}
+
+/// The first notebook has the tool, and the move of the task comes last.
+#[test]
+fn a_killed_start_keeps_the_tool_of_its_run() {
+    let p = project();
+    let dir = &p;
+    let args = ["--tool", "codex", "--min-free-gb", "0", "run", "--next"];
+    let id = killed_start_with(dir, &args);
+    let run = run_dir(dir, &id);
+    assert_eq!(saved_tool(&run), "codex");
+    let o = own_output(dir, &["status", &id]);
+    assert!(o.status.success(), "{}", all(&o));
+    has(&o, "Status:   Stopped");
+    assert_eq!(saved_tool(&run), "codex");
+    // The run refuses a different tool.
+    let o = own_output(dir, &["--tool", "claude", "resume", &id]);
+    assert!(!o.status.success(), "{}", all(&o));
+    let error = String::from_utf8_lossy(&o.stderr);
+    assert!(error.contains("this run uses the tool codex"), "{error}");
+    // With no `--tool`, it goes on with its own tool.
+    let o = own_output(dir, &["resume", &id]);
+    assert!(o.status.success(), "{}", all(&o));
+    has(&o, "Status:   Waiting");
+    assert_eq!(saved_tool(&run), "codex");
+}
+
 #[test]
 fn clean_keeps_the_task_of_a_killed_start() {
     let p = project();
@@ -1290,15 +1327,17 @@ fn resume_with_no_task_refuses_an_event_file_that_it_cannot_read() {
 fn a_run_that_starts_at_this_moment_keeps_its_task() {
     let p = project();
     let dir = &p;
-    let (mut held, id) = held_start(dir);
+    let (mut held, id) = held_start(dir, &NEXT);
     let run = run_dir(dir, &id);
     requeue_refused(dir, &id, &run);
     let o = clean(dir, &id);
     assert!(!o.status.success(), "{}", all(&o));
     assert_eq!(queued(dir), Vec::<String>::new());
-    // The live command has the lock from before the move.
+    // The live command has the lock from before the move. Line 1 is its
+    // number, and line 2 is its start time.
     let lock = fs::read_to_string(run.join("lock")).unwrap();
-    assert_eq!(lock, held.child.id().to_string());
+    let number = lock.lines().next().unwrap_or_default();
+    assert_eq!(number, held.child.id().to_string(), "{lock:?}");
     held.list.unlock().unwrap();
     let ended = held.child.wait().unwrap();
     assert!(ended.success(), "{ended}");

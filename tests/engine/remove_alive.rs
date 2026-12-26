@@ -8,6 +8,7 @@ use crate::common;
 
 use codeumbrella::engine::{Lock, remove_alive};
 use serde_json::json;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -60,6 +61,7 @@ fn dead_number() -> String {
 fn cu(dir: &Path, args: &[&str]) -> Output {
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
+    common::simulated_muninn(&tools);
     common::simulated_ps(&tools);
     let old = env::var("PATH").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -344,4 +346,38 @@ fn stop_with_no_alive_prints_no_error() {
     assert!(o.status.success(), "{err}");
     assert!(!err.contains("cannot remove the file"), "{err}");
     assert!(!run.join("alive").exists());
+}
+
+/// Writes the script `name` into the folder `bin` of `dir`.
+fn script(dir: &Path, name: &str, text: &str) {
+    let path = dir.join("bin").join(name);
+    fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The command of the step changes its record into a folder with a file.
+/// So the supervisor cannot remove that record at the end.
+#[test]
+fn a_record_that_cannot_be_removed_prints_one_line_and_the_step_goes_on() {
+    let dir = folder();
+    assert!(cu(&dir, &["init"]).status.success());
+    let git = ["-c", "init.defaultBranch=main", "init", "--quiet"];
+    let made = Command::new("git").args(git).current_dir(&*dir).status();
+    assert!(made.unwrap().success());
+    let sheet = "start: one\nsteps:\n  one:\n    type: command\n    run: [[bin/check]]\n";
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    script(&dir, "ps", "echo 'Mon Jan  1 00:00:00 2024'");
+    let check = r#"cd .codeumbrella/runs/*/ || exit 1
+for i in $(seq 100); do
+    if test -s "worker.$$"; then break; fi
+    sleep .05
+done
+rm "worker.$$" && mkdir "worker.$$" && touch "worker.$$/x""#;
+    script(&dir, "check", check);
+    let o = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(text.contains("Status:   Done"), "{text}{err}");
+    assert_eq!(error_lines(&o), 1, "{err}");
+    assert!(err.contains("/worker."), "{err}");
 }

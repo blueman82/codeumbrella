@@ -73,7 +73,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Notebook | `.codeumbrella/runs/<run-id>/state.json`: where the run is, and the tool of the run. `since` is the start time of the step of this moment. `total` has the sum of the numbers of the workers: `workers`, `seconds`, `dollars`, `tokens_in`, `tokens_out` and `no_cost`. `starts` is the count of the starts by the inspector. `inspector` is the line of the inspector for the person, from the last stop. |
 | Tool of the run | The tool that `run` got from `--tool` (default Claude). The notebook keeps it. `answer` and `resume` use it. |
 | Log | `log.jsonl` in the run folder: one line for each step that ended. The line of a worker step also has the numbers of its worker: `worker_seconds`, `dollars`, `turns`, `model`, `tokens_in` and `tokens_out`. A field is there only if the tool gives it. |
-| `worker.<number>` | A file in the run folder. It holds the start time of the worker with that number. The computer gives this number to each command. |
+| `worker.<number>` | A file in the run folder with the start time of a worker, or of a command of a step. The computer gives this number to each command. |
 | `trace` | `<step>.<number>.trace.jsonl` in the run folder: all that one worker did in one try. |
 | Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` that one step writes and other steps read. |
 | Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text for GitHub, and `checklist.md` stays in the run. The planner writes the title and parts 1 to 5. The writer adds parts 6 to 8 and the checklist. It corrects an incorrect sentence of parts 1 to 5, and the title after a violation of STE. |

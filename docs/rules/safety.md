@@ -13,10 +13,10 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The chat tells the person about a run that is not complete before it starts a new run.
 - A stopped step runs again only after one of three things. They are a yes of the person, a `known cause`, or `Start again:` of the inspector.
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. It adds `--tool codex` to `run` only. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
-- The chat runs `resume` only after the person says yes. This rule is not for a `known cause`. The chat does not get the right of the inspector.
+- The chat runs `resume` only after the person says yes. The chat does not get the right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
-- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. This rule is not for a `known cause`. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
+- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
 - `answer` and `resume` with a `--tool` that is different from the tool of the run give an error. They give it before a step starts and before the answer is written. A notebook with no tool uses Claude, and `--tool` writes it. `status` changes the notebook only in the repair.
 
 ## Pushes and the clean copy
@@ -47,17 +47,19 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Locks, stop and repair
 
-- Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number of that command. After a kill, the next command for the run repairs it.
+- Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
+- With no `ps`, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is not an answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
-- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if `lock` holds a dead number or a live command that is not `codeumbrella`.
+- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
+- A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it, and the repair starts. (D128)
 - For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
 - A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. The repair works as for a dead command, with `why` `kill`. (D102, D126)
 - An empty `lock` is not repaired, because a new command writes its number after it makes the file.
 - The repair reads `lock` again after it opens the notebook. A new text means a new command: the repair does nothing.
-- A tool part writes `worker.<number>` with the start time of the worker, and removes it at the end. It writes none if `ps` cannot run.
-- The repair ends a worker only if its start time is the one in the file. `stop` ends a command only if `ps` shows that its name is `codeumbrella`.
-- A live command can have a name that `ps` cannot give. Then `stop` and the repair give an error and change no file. A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
+- The file `worker.<number>` has the start time of a worker, or of a step command, also of `skip_if`. The supervisor removes it at the end. It writes none if `ps` cannot run. (D128)
+- The repair ends such a worker or command only if its start time is the one in the file. (D128)
+- A live command can have a name or a start time that `ps` cannot give. Then `stop` and the repair give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
 - The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
 - An answer and a resume get the lock before they read the notebook. Thus a second command cannot answer an active run.
 - The id of a new run is `run-<Unix seconds>-<four digits>`.
@@ -86,11 +88,9 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
   - The risks: a live session costs money of the person. The sandbox checks only the host, not the account.
   - So a worker with the key of a stranger can send text of the project to that account. It can also send the Claude login of the person there.
   - The inner session uses the Claude login of the person. Its reply is data from a worker. Only the person can stop these risks, with the decision to turn the right on.
-  - The walls stay: a worker cannot read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. It gets no GitHub token. (D99)
-  - A Codex worker keeps no internet.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
-- A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. The setting `sandbox.filesystem.denyWrite` with a relative path did nothing. (D12)
+- A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. (D12)
 - A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
 - Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`. The Codex sandbox has no internet, so a Codex worker cannot push.
 - The sandbox is the only wall for a worker's commands, for Claude and Codex.
@@ -135,7 +135,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - The plan step has 3 tries for one cycle. The first plan uses one. A bad build or a bad repair uses one more. Thus 2 of them can go back, and the third stops the run. Each answer of the person sets the count to 0. (D102)
 - A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. With a line `Limit check:` of the builder, the run stops there first. A stopped run refuses a changed paper. (D28, D114, D115)
-- The builder cannot change a paper test. After the third try of `repair`, the run stops, as before.
+- The builder cannot change a paper test. After the third try of `repair`, the run stops.
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. (D28)
 - The attacker waits until each command ends before it removes its scratch folder. (D29)
 - The attacker runs the test file checks of the project on the paper tests. (D30)
@@ -165,14 +165,14 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - Four checkers work in the same copy. No checker writes a file of the project. `check_use` clones the run branch into its scratch folder.
 - The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47)
 - For Claude, the settings of `user` are those of the attacker, character for character.
-- For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`. Thus the software can start a server on the same computer. The network proxy keeps the internet closed.
+- For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`. Thus the software can start a server on the same computer.
 - The user checker makes a scratch folder with `mktemp`. It clones the run branch there and builds it.
 - It runs each example of the part `Examples for a user` of `spec.md`. It sets `HOME` to a folder in the scratch folder for each command of the software.
 - It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot, because the sandbox of a Claude worker refuses `kill` and `kill -0` there. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
-- A worker runs the test command in parts when one run can use more than 20 minutes. One shell command of a Claude worker stops at that limit. (D76)
+- A worker runs the test command in parts when one run can use more than 20 minutes. (D76)
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
@@ -198,7 +198,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Builds and merges
 
-- The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The checker writes no file. The builder in `repair` then copies the paper file again.
+- The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The builder in `repair` then copies the paper file again.
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. (D35)
 - A build after a bad `check_no` does not go through `copy_tests`.
 - The paper test always wins, also when master changed or removed it. (D36)
@@ -210,7 +210,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
-- `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. A worker can write that config. (D42)
+- `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. (D42)
 - `take_master` also merges the run branch from GitHub. So it gets all checks. (D112)
 - A merge with a `conflict` stays open for `fix_merge`. (D113)
 - A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try, with no open merge. (D113)
