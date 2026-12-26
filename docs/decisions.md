@@ -1394,3 +1394,38 @@ Set by: the person, 26 December 2026, for problems 4 and 7 of issue 165
   - Three sentences there are shorter and keep their rule. They are about the number in `lock`, the lock of an answer, and the start of `run --next`.
 
 Rule: docs/rules/safety.md: "`resume` refuses a queue run with no `task.txt`", and the other lines with the mark D126
+
+## D127. A command of a step has a record, and `lock` has a start time
+
+Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
+
+- The cause of problem 3: the supervisor kept no record of a command of a step, such as `git push`. After a sudden stop, that command continued. After `resume`, a second push could work next to the first.
+- The method: a command of a step gets the file `worker.<number>`, as a worker does. One function writes the two types. So the repair and `stop` find the command with no new code.
+- The commands of `skip_if` also get a record, because they use the same code.
+- The cause of problem 9: `lock` held only a number. The computer can give that number to the `codeumbrella` command of a different run. Then `stop` ended the different run, and the repair read the dead run as active.
+- The method: line 2 of `lock` has the start time, in UTC and with the language setting `C`. So each time zone gives the same text.
+- The command reads its start time before it makes `lock`, and writes the text with one write. So `lock` is empty only for a moment.
+- `stop` on a Waiting run starts no `ps`, so its `lock` has only the number.
+- These points stay open:
+  - There is a short time between the start of a command and its record. After a hard kill in that time, the command continues with no record. The time of one `ps` is a part of it.
+  - A command can end while its child continues. The repair does not find that child.
+  - A record has the time zone and the language of its writer. A repair with different settings reads it as a different command. This was the same for a worker.
+  - On Linux, a change of the computer clock can change the start time that `ps` gives. Then `stop` and the repair do not know a live command, and its run can become Stopped. For a record of a worker, this was the same.
+  - A `stop` on a Waiting run can get a hard kill. Then only the number and the name in its `lock` count.
+  - A command can ignore the signal to end for more than 10 seconds. The repair then gives an error, and the run does not go on.
+  - GitHub can complete a request after its command ended on the computer.
+  - With no `ps`, there is no record and no start time. The earlier rules then apply.
+- `docs/rules/safety.md` was near its size limit. These texts went out of it, because they are history or a different rule there has them:
+  - "After a kill, the next command for the run repairs it."
+  - "The walls stay: a worker cannot read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. It gets no GitHub token."
+  - "A Codex worker keeps no internet."
+  - "The setting `sandbox.filesystem.denyWrite` with a relative path did nothing."
+  - ", as before" in the rule about the third try of `repair`.
+  - "This rule is not for a `known cause`." in the rule about `resume` and in the rule about the stopped run.
+  - "One shell command of a Claude worker stops at that limit."
+  - "The checker writes no file." in the rule about the test files of the paper.
+  - "The network proxy keeps the internet closed."
+  - "A worker can write that config." in the rule about `take_master`.
+- The rules about `lock` and `worker.<number>` there have new words. They replace the texts about only a number, only a name and only a worker.
+
+Rule: docs/rules/safety.md, part Locks, stop and repair: "It holds the number and the start time of that command.", and the other lines with the mark D127
