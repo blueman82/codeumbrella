@@ -6,6 +6,7 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+use crate::lessons_keep::{stop_at, stopped};
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
@@ -529,15 +530,18 @@ fn read(path: &Path) -> String {
 }
 
 /// Runs the commands of `queue_follow_ups` in `dir`, as the supervisor
-/// does. `false` means a bad result.
+/// does. The tools in the folder `bin` of `dir` come first. `false` means a
+/// bad result.
 fn queue_step(dir: &Path) -> bool {
+    let path = env::var("PATH").unwrap_or_default();
+    let path = format!("{}:{path}", dir.join("bin").display());
     let graph = default_sheet();
     let step = graph.step("queue_follow_ups").unwrap();
     for words in &step.run {
         let words: Vec<String> = words.iter().map(|w| w.replace("{run}", ID)).collect();
         let mut command = Command::new(&words[0]);
         command.args(&words[1..]).current_dir(dir);
-        let out = command.output().unwrap();
+        let out = command.env("PATH", &path).output().unwrap();
         if !out.status.success() {
             return false;
         }
@@ -600,11 +604,20 @@ fn one_task_file_gives_one_new_file_in_the_queue() {
     assert!(is_txt(name), "{name}");
     assert!(name.contains(ID), "{name}");
     assert_eq!(read(&dir.join(QUEUE).join(name)), TASK_A);
-    // Out of the queue, no file changed and no file is new.
+    // Each entry of before stays the same.
+    let after = snapshot(&dir);
+    for entry in &before {
+        assert!(after.contains(entry), "{entry:?}: {after:?}");
+    }
+    // A new entry is in the queue, or it is a record in the run folder.
     let queue = dir.join(QUEUE);
-    let after = snapshot(&dir).into_iter();
-    let others: Vec<_> = after.filter(|(p, _)| !p.starts_with(&queue)).collect();
-    assert_eq!(others, before);
+    let run = dir.join(".codeumbrella/runs").join(ID);
+    for (path, _) in &after {
+        let new = !before.iter().any(|(p, _)| p == path);
+        let record = path.starts_with(&run) && !path.starts_with(run.join("papers"));
+        let good = path.starts_with(&queue) || record;
+        assert!(!new || good, "{} is new", path.display());
+    }
 }
 
 #[test]
@@ -638,6 +651,98 @@ fn the_new_files_sort_after_each_task_that_waits() {
     let first = read(&dir.join(QUEUE).join(&added[0]));
     let second = read(&dir.join(QUEUE).join(&added[1]));
     assert_eq!([first, second], [TASK_A, TASK_B]);
+}
+
+/// The maximum of tool starts that a test counts in the step.
+const MOST: usize = 60;
+
+/// The text of the task that waits before the first try.
+const WAITING: &str = "a task";
+
+/// The text of a task that comes into the queue between the two tries.
+const OTHER: &str = "a task of a different run";
+
+/// Takes each task out of the queue, in sequence. `run --next` takes tasks in
+/// the same sequence. Gives their texts.
+fn take_all(dir: &Path) -> Vec<String> {
+    let mut texts = Vec::new();
+    for name in queue_names(dir) {
+        let path = dir.join(QUEUE).join(name);
+        texts.push(read(&path));
+        fs::remove_file(path).unwrap();
+    }
+    texts
+}
+
+/// Does the second try after a stop, and one more try after the end. Between
+/// the tries, the queue changes as `change` tells: `take` or `add`.
+fn second_try(dir: &Path, change: &str, note: &str) {
+    let mut texts = Vec::new();
+    if change == "take" {
+        texts = take_all(dir);
+    } else if change == "add" {
+        put(dir, &format!("{QUEUE}/~other.txt"), OTHER);
+    }
+    let before = queue_names(dir);
+    for _ in 0..2 {
+        assert!(queue_step(dir), "{note}: a bad second try");
+    }
+    for name in queue_names(dir) {
+        if !before.contains(&name) {
+            let after = before.iter().all(|b| *b < name);
+            assert!(after, "{note}: {name} is not after {before:?}");
+        }
+    }
+    texts.extend(take_all(dir));
+    texts.retain(|t| t != OTHER);
+    assert_eq!(texts, [WAITING, TASK_A, TASK_B], "{note}");
+    // The tasks are out of the queue. No try adds them again.
+    assert!(queue_step(dir), "{note}: a bad last try");
+    assert_eq!(queue_names(dir), Vec::<String>::new(), "{note}");
+}
+
+/// Stops the step at each start of a tool, and then starts it again.
+fn stop_and_start_again(change: &str) {
+    for when in ["before", "after"] {
+        let mut stops = 0;
+        for at in 1..=MOST {
+            let note = format!("{change}, {when} {at}");
+            let dir = place();
+            put(&dir, &format!("{QUEUE}/01-a.txt"), WAITING);
+            put(&dir, &format!("{PAPER}/1-a.txt"), TASK_A);
+            put(&dir, &format!("{PAPER}/2-b.txt"), TASK_B);
+            stop_at(&dir, at, when);
+            let good = queue_step(&dir);
+            if !stopped(&dir) {
+                assert!(good, "{note}: a bad step with no stop");
+                break;
+            }
+            stops += 1;
+            // No file of the queue has only a part of a task.
+            for name in queue_names(&dir) {
+                let text = read(&dir.join(QUEUE).join(&name));
+                let full = [WAITING, TASK_A, TASK_B].contains(&text.as_str());
+                assert!(full, "{note}: {name}: {text:?}");
+            }
+            second_try(&dir, change, &note);
+        }
+        assert!((1..MOST).contains(&stops), "{change}, {when}: {stops}");
+    }
+}
+
+#[test]
+fn a_stop_and_a_second_start_add_each_task_one_time() {
+    stop_and_start_again("keep");
+}
+
+#[test]
+fn a_second_start_does_not_add_a_task_that_a_different_run_took() {
+    stop_and_start_again("take");
+}
+
+#[test]
+fn a_second_start_adds_its_tasks_after_a_task_that_came_later() {
+    stop_and_start_again("add");
 }
 
 #[test]

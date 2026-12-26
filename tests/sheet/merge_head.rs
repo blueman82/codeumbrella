@@ -112,7 +112,8 @@ rm "$2/swap"; }"#;
 /// - `head` is a head that is not the branch of the server.
 ///
 /// A read gives only the fields that the command names. It makes
-/// `too-soon` if a lesson or a task is there before the end.
+/// `too-soon` if a lesson or a task is there before the end. A list of open
+/// PRs gives the PR of the run, if that PR is there and open.
 ///
 /// With the file `queue`, the target branch has a merge queue. Then these
 /// files count too. Each time is on the simulated clock.
@@ -182,12 +183,18 @@ fields=
 match=
 query=
 given=
+from=
+want=open
 while [ $# -gt 0 ]; do
   case $1 in
     --jq | -q) expr=$2; shift ;;
     --jq=*) expr=${1#--jq=} ;;
     --json) fields=$2; shift ;;
     --json=*) fields=${1#--json=} ;;
+    --head | -H) from=$2; shift ;;
+    --head=*) from=${1#--head=} ;;
+    --state | -s) want=$2; shift ;;
+    --state=*) want=${1#--state=} ;;
     --match-head-commit) match=$2; shift ;;
     --match-head-commit=*) match=${1#--match-head-commit=} ;;
     -f | -F | --raw-field | --field)
@@ -210,8 +217,25 @@ case $verb in
       jq -rc "$expr"
     ;;
   "pr list")
-    if [ "$fields" != number ]; then echo "unknown fields" >&2; exit 1; fi
-    echo '[{"number": 7}]' | jq -r "$expr"
+    if [ "$want" = merged ]; then
+      if [ "$fields" != number ]; then echo "unknown fields" >&2; exit 1; fi
+      echo '[{"number": 7}]' | jq -r "$expr"
+      exit
+    fi
+    if [ "$want $from" != "open codeumbrella/run-1" ]; then
+      echo "unknown list: $want $from" >&2
+      exit 1
+    fi
+    if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
+    there=false
+    if [ -f "$d/pr" ] && [ "$(get state OPEN)" = OPEN ]; then there=true; fi
+    jq -n --argjson t "$there" --arg h "$(get head "$(tip)")" \
+      --arg b "$(get base master)" --arg u "$link" --arg f "$fields" '
+      [select($t) | {state: "OPEN", headRefOid: $h, number: 7, url: $u,
+       headRefName: "codeumbrella/run-1", baseRefName: $b,
+       isCrossRepository: false}
+      | with_entries(select(.key as $k | $f | split(",") | index($k)))]
+    ' | jq -rc "$expr"
     ;;
   "pr merge")
     move swap-merge

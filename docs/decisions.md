@@ -1395,7 +1395,25 @@ Set by: the person, 26 December 2026, for problems 4 and 7 of issue 165
 
 Rule: docs/rules/safety.md: "`resume` refuses a queue run with no `task.txt`", and the other lines with the mark D126
 
-## D127. A command of a step has a record, and `lock` has a start time
+## D127. Four steps accept a second start, and no HTML comment goes to GitHub
+
+Set by: the person, 26 December 2026, in issue 165, and two notes of the checkers
+
+- `open_pr`: GitHub made the PR, but its answer did not come back. The next try asked for a second PR, and GitHub refused it. So the step looks for an open PR first.
+  - `find_pr` also accepted a closed or merged PR and put the text there. It refuses such a PR, and the run goes to `open_pr`.
+- `queue_follow_ups`: a new name starts with the last name of the queue. After a sudden stop, that name was different, so a second try added the same tasks again.
+  - The move of a task out of the run folder is its record. A list of added tasks can be incorrect after a stop between the copy and the list.
+- `save_lessons` and `tidy_lessons`: two runs at the same time could remove the lessons of each other. A lock file lets only one step at a time change the file.
+  - The lock has no automatic end for a different run. Two steps that remove a lock at the same time can remove the lock of each other.
+  - A computer can give the number of an ended command to a new one. Then the step waits, and the person gets the note.
+- `clean_up`: a sudden stop after the remove of one folder made the next try bad. `rm -rf` accepts a folder that is not there.
+- `check_headings`: the check had many rules to find the end of a comment. The checkers found three shapes that it did not see. A PR text needs no HTML comment. So the check refuses each `<!--` out of code.
+  - The check does not follow each nested list. In a doubtful position, it refuses the text, because a hidden text is worse than one more correction.
+- This entry replaces the lines of D124 about the open HTML comment. The check also refuses an HTML comment with an end. The other lines of D124 stay.
+
+Rule: docs/rules/sheet.md, the lines with the mark D127
+
+## D128. A command of a step has a record, and `lock` has a start time
 
 Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
 
@@ -1428,4 +1446,4 @@ Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
   - "A worker can write that config." in the rule about `take_master`.
 - The rules about `lock` and `worker.<number>` there have new words. They replace the texts about only a number, only a name and only a worker.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "It holds the number and the start time of that command.", and the other lines with the mark D127
+Rule: docs/rules/safety.md, part Locks, stop and repair: "It holds the number and the start time of that command.", and the other lines with the mark D128

@@ -21,8 +21,8 @@ const HEADINGS: [&str; 2] = ["For the person", "PR text checklist"];
 /// The three steps with the heading check.
 const STEPS: [&str; 3] = ["size_check", "find_pr", "open_pr"];
 
-/// The words that the error of an open comment has.
-const OPEN: [&str; 4] = ["<!--", "write_pr", "state.json", "resume"];
+/// The words that the error of a comment has.
+const COMMENT: [&str; 4] = ["<!--", "write_pr", "state.json", "resume"];
 
 /// The maximum of characters of an error. So `status` shows all of it.
 const LONGEST: usize = 250;
@@ -31,13 +31,25 @@ const LONGEST: usize = 250;
 const ID: &str = "run-1";
 
 /// A simulated `gh`. It writes its first two words into `LOG`, and the
-/// text of each file that a word names.
+/// text of each file that a word names. A view shows an open PR, and a list
+/// shows none. So `find_pr` changes a PR, and `open_pr` makes one.
 const GH: &str = r#"#!/bin/sh
 echo "CALL $1 $2" >> "LOG"
 for a in "$@"; do
   if [ -f "$a" ]; then cat "$a" >> "LOG"; fi
 done
-echo https://github.com/o/r/pull/7
+verb="$1 $2"
+link=https://github.com/o/r/pull/7
+expr=.
+while [ $# -gt 0 ]; do
+  case $1 in --jq | -q) expr=$2 ;; esac
+  shift
+done
+case $verb in
+  "pr view") printf '{"number": 7, "state": "OPEN", "url": "%s"}\n' "$link" | jq -r "$expr" ;;
+  "pr list") echo '[]' | jq -r "$expr" ;;
+  *) echo "$link" ;;
+esac
 "#;
 
 fn git(dir: &Path, args: &[&str]) {
@@ -227,17 +239,19 @@ fn each_step_refuses_an_html_comment_with_no_end() {
         "2) a\n\n   b\n\n    <!-- c",
         "- a\nb\n\n    <!-- c",
         "- a\n\n    <!-- b -->\n\n    <!-- c",
+        // The fence is out of the list, so `- b` is code and does not end it.
+        "1. a\n  ```\n- b\n````\n\n<!-- a",
     ];
     for shape in shapes {
-        project.refuses_with(&between(shape), &OPEN);
+        project.refuses_with(&between(shape), &COMMENT);
     }
     // The comment is the start or the end of the full text.
-    project.refuses_with(&format!("{BOM}<!-- a\n\nText.\n"), &OPEN);
-    project.refuses_with("Text.\n\n<!-- a", &OPEN);
+    project.refuses_with(&format!("{BOM}<!-- a\n\nText.\n"), &COMMENT);
+    project.refuses_with("Text.\n\n<!-- a", &COMMENT);
 }
 
 #[test]
-fn a_comment_with_an_end_or_in_code_goes_to_github() {
+fn each_step_refuses_an_html_comment_with_an_end() {
     let project = Project::new();
     let shapes = [
         "<!-- a -->",
@@ -249,21 +263,87 @@ fn a_comment_with_an_end_or_in_code_goes_to_github() {
         "<!-->",
         "<!--->",
         "<!--\n```\n-->",
+        "- a\n\n    <!-- b\n    c -->",
+        "<!--\n- a\n-->\n\n    <!-- b",
+    ];
+    for shape in shapes {
+        project.refuses_with(&between(shape), &COMMENT);
+    }
+    // The error does not tell the writer to close the comment.
+    project.body(&between("<!-- a -->"));
+    let error = project.step("size_check").unwrap_err();
+    assert!(!error.contains("no end"), "{error}");
+}
+
+/// GitHub ends some comments at a different position than a search for the
+/// next `-->`. Some signs only look like code in one line.
+#[test]
+fn each_step_refuses_a_comment_that_looks_closed_or_looks_like_code() {
+    let project = Project::new();
+    let shapes = [
+        // A comment in a list ends with its item.
+        "- <!-- a\n\nText -->",
+        "- a\n\n  <!-- b\n\nText. -->",
+        "- a\n  <!-- b -->",
+        // A second comment after the end of the first one.
+        "<!-- a --> `<!-- b`",
+        // The first backticks have their pair in the next line.
+        "A `code\nof two lines` <!-- a ` b",
+        "A `code\nof three\nlines` <!-- a ` b",
+        // A code block of a list item ends with its item.
+        "- ```\n  code\n  ```\n\n<!-- a",
+        "- a\n\n  ```\n  code\n\n<!-- b",
+    ];
+    for shape in shapes {
+        project.refuses_with(&between(shape), &COMMENT);
+    }
+}
+
+/// After a line of text, a line with 4 spaces is a part of that text. GitHub
+/// reads the comment in it and does not show it.
+#[test]
+fn each_step_refuses_a_comment_with_4_spaces_after_a_text_line() {
+    let project = Project::new();
+    let shapes = [
+        "A line.\n    <!-- a -->",
+        "A line.\n    <!-- a",
+        "A line.\n\t<!-- a -->",
+        "A line.\n    More text.\n    <!-- a -->",
+        "    code\n\nA line.\n    <!-- a -->",
+    ];
+    for shape in shapes {
+        project.refuses_with(&between(shape), &COMMENT);
+    }
+}
+
+#[test]
+fn a_comment_sign_in_code_goes_to_github() {
+    let project = Project::new();
+    let shapes = [
         "```\n<!-- a\n```",
+        "```\n<!-- a -->\n```",
         "~~~\n<!-- a\n~~~",
+        "````\n```\n<!-- a\n````",
+        "~~~\n```\n<!-- a\n~~~",
         "    <!-- a",
         "\t<!-- a",
+        // The next lines of a code block with 4 spaces are code too.
+        "    code\n    <!-- a -->",
+        "    code\n\n    <!-- a -->",
         "The text `<!--` is code.",
+        "A line.\n    The text `<!--` is code.",
         "The text ``<!-- a`` is code.",
+        "The text `<!--` and the text `-->` are code.",
         "The text <!- a and --> is no comment.",
-        "- a\n\n    <!-- b\n    c -->",
         "- a\n\n    `<!--` b",
+        "- The text `<!--` is code.",
         "- a\n\n  ```\n  <!-- b\n  ```",
         // Here the list ends, or there is no list. So the line is code.
         "- a\n\nText.\n\n    <!-- b",
         "```\n- a\n```\n\n    <!-- b",
-        "<!--\n- a\n-->\n\n    <!-- b",
         "-a\n\n    <!-- b",
+        // A backtick with no pair has an effect only in its paragraph.
+        "A ` sign.\n\nThe text `<!--` is code.",
     ];
     for shape in shapes {
         project.accepts(&between(shape));
@@ -293,11 +373,15 @@ fn a_comment_does_not_make_the_heading_check_weaker() {
             format!("<!-- a -->\n\n## {name}"),
             // GitHub reads a real code block after this first line.
             format!("Text <!-- a\n```\n-->\n```\n\n## {name}"),
-            // With an open comment too, the error names the heading.
+            format!("<!-- a -->\n\n```\ncode\n```\n\n## {name}"),
+            format!("<!-- a\n-->\n\n~~~\ncode\n~~~\n\n{name}\n---"),
+            // With a comment too, the error names the heading.
             format!("## {name}\n\n<!-- a"),
             format!("<!-- a\n\n## {name}"),
             format!("Text <!-- a\n\n{name}\n---"),
             format!("- a\n\n    <!-- b\n\n## {name}"),
+            // `- b` is code. The last backticks end the fence.
+            format!("1. a\n  ```\n- b\n````\n\n## {name}"),
         ];
         for shape in &shapes {
             project.refuses(&between(shape), name);

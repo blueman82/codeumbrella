@@ -11,13 +11,20 @@ use codeumbrella::graph::{Graph, Kind};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::{env, fs};
+use std::time::{Duration, Instant};
+use std::{env, fs, thread};
 
 /// The run of the step tests.
 const ID: &str = "run-1795000000-0005";
 
+/// A second run of the same project.
+const SECOND_ID: &str = "run-1795000000-0006";
+
 /// The project file of the lessons.
 const TODAY: &str = ".codeumbrella/lessons.md";
+
+/// The lock of the project file. It has the run id and the command number.
+const LOCK: &str = ".codeumbrella/lessons.lock";
 
 /// The file of the lessons at the step `copy`.
 const BEFORE: &str = ".codeumbrella/runs/run-1795000000-0005/lessons.before.md";
@@ -103,21 +110,27 @@ fn path_with_bin(dir: &Path) -> String {
     format!("{}:{}", bin.display(), env::var("PATH").unwrap())
 }
 
-/// Runs the commands of one step of the default sheet in `dir`, as the
-/// supervisor does. `false` means a bad result.
-fn step(dir: &Path, name: &str) -> bool {
+/// Runs the commands of one step of the default sheet in `dir` for the run
+/// `id`, as the supervisor does. A bad command gives its error text.
+fn attempt(dir: &Path, id: &str, name: &str) -> Result<(), String> {
     let graph = default_sheet();
     for words in &graph.step(name).unwrap().run {
-        let words: Vec<String> = words.iter().map(|w| w.replace("{run}", ID)).collect();
+        let words: Vec<String> = words.iter().map(|w| w.replace("{run}", id)).collect();
         let mut command = Command::new(&words[0]);
         command.args(&words[1..]).current_dir(dir);
         command.env("PATH", path_with_bin(dir));
         let out = command.output().unwrap();
         if !out.status.success() {
-            return false;
+            let error = String::from_utf8_lossy(&out.stderr);
+            return Err(error.into_owned());
         }
     }
-    true
+    Ok(())
+}
+
+/// Runs one step for the run `ID`. `false` means a bad result.
+fn step(dir: &Path, name: &str) -> bool {
+    attempt(dir, ID, name).is_ok()
 }
 
 /// A lessons file: the line of the read runs, then the entries.
@@ -577,6 +590,379 @@ fn tidy_lessons_with_no_lessons_file_is_good_and_makes_none() {
     let dir = place();
     assert!(step(&dir, "tidy_lessons"));
     assert!(!dir.join(TODAY).exists(), "a new lessons file");
+}
+
+// ---------------------------------------------------------------------
+// A sudden stop in a step
+// ---------------------------------------------------------------------
+
+/// The tools that can stop a step. Each one is also in the folder `/bin`.
+const STOPPERS: [&str; 7] = ["cat", "cp", "ln", "mkdir", "mv", "rm", "rmdir"];
+
+/// The maximum of tool starts that a test counts in one step.
+const MOST: usize = 60;
+
+/// A simulated tool that counts its starts. The file `number` tells at which
+/// start it stops the step. It then sends a signal that no code catches.
+/// With `before` in `when`, it does not do its own work first. After that,
+/// no tool does work.
+const STOPPING: &str = r#"d="BIN/stop"
+if [ -e "$d/dead" ]; then kill -9 "$PPID"; exit 1; fi
+n=$(($(/bin/cat "$d/count") + 1))
+echo "$n" > "$d/count"
+[ "$n" = "$(/bin/cat "$d/number")" ] || exec /bin/TOOL "$@"
+: > "$d/dead"
+[ "$(/bin/cat "$d/when")" = before ] || /bin/TOOL "$@"
+kill -9 "$PPID"
+exit 1"#;
+
+/// Puts the tools of `STOPPERS` into the folder `bin` of `dir`. The next step
+/// stops at the tool start with the number `at`. `when` is `before` or
+/// `after`.
+pub fn stop_at(dir: &Path, at: usize, when: &str) {
+    let data = dir.join("bin/stop");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("count"), "0").unwrap();
+    fs::write(data.join("number"), at.to_string()).unwrap();
+    fs::write(data.join("when"), when).unwrap();
+    for name in STOPPERS {
+        tool(dir, name, &STOPPING.replace("TOOL", name));
+    }
+}
+
+/// Removes the tools of `stop_at`. Tells if they stopped a step.
+pub fn stopped(dir: &Path) -> bool {
+    for name in STOPPERS {
+        fs::remove_file(dir.join("bin").join(name)).unwrap();
+    }
+    dir.join("bin/stop/dead").exists()
+}
+
+/// A project with two runs. The lessons file has three entries. The paper of
+/// the run `ID` adds `SECOND_ENTRY`, and the other paper adds `THIRD_ENTRY`.
+fn two_runs() -> common::TempDir {
+    let dir = place();
+    let read = "run-1795000000-0001";
+    let start = file(read, &[MERGED, FIRST_ENTRY, OPEN]);
+    put(&dir, TODAY, &start);
+    for (id, entry) in [(ID, SECOND_ENTRY), (SECOND_ID, THIRD_ENTRY)] {
+        let run = format!(".codeumbrella/runs/{id}");
+        let paper = format!("{run}/papers/lessons");
+        fs::create_dir_all(dir.join(&paper)).unwrap();
+        common::merge_record(&dir.join(&run));
+        put(&dir, &format!("{run}/lessons.before.md"), &start);
+        let entries = [MERGED, FIRST_ENTRY, OPEN, entry];
+        let text = file(read, &entries);
+        put(&dir, &format!("{paper}/lessons.md"), &text);
+    }
+    dir
+}
+
+/// Checks that the lessons file has each of these entries one time, and no
+/// other entry.
+fn has_only(dir: &Path, entries: &[&str]) {
+    let got = get(dir, TODAY);
+    for entry in entries {
+        assert_eq!(count(&got, entry), 1, "{entry}: {got}");
+    }
+    let all = got.lines().filter(|l| l.starts_with("- ")).count();
+    assert_eq!(all, entries.len(), "{got}");
+}
+
+/// Stops the step `name` at each start of a tool, and then starts it again.
+/// `end` has the entries of the file after the second try.
+fn stop_and_start_again(name: &str, end: &[&str]) {
+    for when in ["before", "after"] {
+        let mut stops = 0;
+        for at in 1..=MOST {
+            let dir = two_runs();
+            let start = get(&dir, TODAY);
+            stop_at(&dir, at, when);
+            let first = attempt(&dir, ID, name);
+            if !stopped(&dir) {
+                assert_eq!(first, Ok(()), "{name}, {when} {at}");
+                break;
+            }
+            stops += 1;
+            // The file is the full one of before or the full new one.
+            if get(&dir, TODAY) != start {
+                has_only(&dir, end);
+            }
+            let second = attempt(&dir, ID, name);
+            assert_eq!(second, Ok(()), "{name}, {when} {at}");
+            has_only(&dir, end);
+            assert!(!dir.join(LOCK).exists(), "{name}, {when} {at}: a lock");
+        }
+        assert!((1..MOST).contains(&stops), "{name}, {when}: {stops} stops");
+    }
+}
+
+#[test]
+fn a_stop_in_save_lessons_and_a_second_start_keep_each_lesson() {
+    let end = [MERGED, FIRST_ENTRY, OPEN, SECOND_ENTRY];
+    stop_and_start_again("save_lessons", &end);
+}
+
+#[test]
+fn a_stop_in_tidy_lessons_and_a_second_start_keep_each_lesson() {
+    stop_and_start_again("tidy_lessons", &[FIRST_ENTRY, OPEN]);
+}
+
+// ---------------------------------------------------------------------
+// Two steps at the same time
+// ---------------------------------------------------------------------
+
+/// A simulated `cp` or `mv`. It waits before the run `RUN` puts a new file in
+/// the position of the lessons file. It goes on when the file `go` is there,
+/// or after 60 seconds.
+const PAUSE: &str = r#"case "$*" in
+*"RUN"*" .codeumbrella/lessons.md")
+  : > "BIN/paused"
+  i=0
+  while [ ! -e "BIN/go" ] && [ "$i" -lt 1200 ]; do
+    /bin/sleep 0.05
+    i=$((i + 1))
+  done
+  ;;
+esac
+exec /bin/TOOL "$@""#;
+
+/// A simulated `sleep` that is short. The file `slept` shows its start.
+const SHORT_SLEEP: &str = r#": > "BIN/slept"
+exec /bin/sleep 0.05"#;
+
+/// Waits until `done` gives `true`, 60 seconds at the maximum.
+fn wait_for(done: impl Fn() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < end {
+        if done() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+/// Starts the step `first` of the run `ID`. Immediately before its write, the
+/// step `second` of the other run starts. That one must wait for the write.
+fn at_the_same_time(dir: &Path, first: &str, second: &str) {
+    for name in ["cp", "mv"] {
+        let script = PAUSE.replace("RUN", ID).replace("TOOL", name);
+        tool(dir, name, &script);
+    }
+    tool(dir, "sleep", SHORT_SLEEP);
+    let there = |name: &str| dir.join("bin").join(name).exists();
+    thread::scope(|scope| {
+        let one = scope.spawn(|| attempt(dir, ID, first));
+        let paused = wait_for(|| there("paused") || one.is_finished());
+        let two = scope.spawn(|| attempt(dir, SECOND_ID, second));
+        let seen = wait_for(|| there("slept") || two.is_finished());
+        let waits = !two.is_finished();
+        put(dir, "bin/go", "");
+        assert_eq!(one.join().unwrap(), Ok(()), "{first}");
+        assert_eq!(two.join().unwrap(), Ok(()), "{second}");
+        assert!(paused && seen, "{first}, {second}: a wait had no end");
+        assert!(waits, "{second} did not wait for {first}");
+    });
+    assert!(there("paused"), "{first} did not write the file");
+    assert!(!dir.join(LOCK).exists(), "{first}, {second}: a lock");
+}
+
+#[test]
+fn two_runs_that_save_at_the_same_time_keep_the_lessons_of_each_other() {
+    let dir = two_runs();
+    at_the_same_time(&dir, "save_lessons", "save_lessons");
+    let end = [MERGED, FIRST_ENTRY, OPEN, SECOND_ENTRY, THIRD_ENTRY];
+    has_only(&dir, &end);
+}
+
+#[test]
+fn save_lessons_and_tidy_lessons_at_the_same_time_keep_each_change() {
+    let dir = two_runs();
+    at_the_same_time(&dir, "save_lessons", "tidy_lessons");
+    has_only(&dir, &[FIRST_ENTRY, OPEN, SECOND_ENTRY]);
+    let dir = two_runs();
+    at_the_same_time(&dir, "tidy_lessons", "save_lessons");
+    has_only(&dir, &[FIRST_ENTRY, OPEN, THIRD_ENTRY]);
+}
+
+/// A reader that opened the file before the write keeps the full text of
+/// before. A second hard link shows this: a move does not change its text.
+#[test]
+fn the_write_is_one_move_and_keeps_the_mode_of_the_file() {
+    for name in ["save_lessons", "tidy_lessons"] {
+        let dir = two_runs();
+        let start = get(&dir, TODAY);
+        let path = dir.join(TODAY);
+        let mode = fs::Permissions::from_mode(0o600);
+        fs::set_permissions(&path, mode).unwrap();
+        fs::hard_link(&path, dir.join("reader")).unwrap();
+        assert_eq!(attempt(&dir, ID, name), Ok(()), "{name}");
+        assert_ne!(get(&dir, TODAY), start, "{name}");
+        assert_eq!(get(&dir, "reader"), start, "{name}");
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{name}: {mode:o}");
+        assert!(!dir.join(LOCK).exists(), "{name}: a lock");
+    }
+}
+
+/// A move replaces a link and does not change its target. So the steps refuse
+/// a lessons file that is a link. The error text gives the next step, and the
+/// step is good after it.
+#[test]
+fn a_lessons_file_that_is_a_link_is_refused() {
+    for name in ["save_lessons", "tidy_lessons"] {
+        let dir = two_runs();
+        let start = get(&dir, TODAY);
+        let target = dir.join("target.md");
+        fs::rename(dir.join(TODAY), &target).unwrap();
+        symlink(&target, dir.join(TODAY)).unwrap();
+        let error = attempt(&dir, ID, name).unwrap_err();
+        for word in [TODAY, "link", "resume"] {
+            assert!(error.contains(word), "{name}: {word}: {error}");
+        }
+        let length = error.trim().chars().count();
+        assert!(length <= LONGEST, "{name}: {length}: {error}");
+        assert!(dir.join(TODAY).is_symlink(), "{name}: no link");
+        assert_eq!(get(&dir, "target.md"), start, "{name}");
+        assert!(!dir.join(LOCK).exists(), "{name}: a lock");
+        // The next step: a plain file in the position of the link.
+        fs::remove_file(dir.join(TODAY)).unwrap();
+        fs::rename(&target, dir.join(TODAY)).unwrap();
+        assert_eq!(attempt(&dir, ID, name), Ok(()), "{name}");
+    }
+}
+
+// ---------------------------------------------------------------------
+// A lock that stays
+// ---------------------------------------------------------------------
+
+/// The maximum of characters of an error for the lock or for a link. So
+/// `status` shows all of it.
+const LONGEST: usize = 270;
+
+/// A simulated `sleep`. It only moves the simulated clock.
+const CLOCK_SLEEP: &str = r#"c=$(cat "BIN/clock")
+echo $((c + ${1%s})) > "BIN/clock""#;
+
+/// A simulated `date`. The seconds come from the simulated clock.
+const CLOCK_DATE: &str = r#"[ "$*" = "+%s" ] || exec /bin/date "$@"
+c=$(cat "BIN/clock")
+echo $((1800000000 + c))"#;
+
+/// Runs a step that must stop at the lock after about 60 seconds on the
+/// simulated clock. The lessons file stays. Gives the error text.
+fn lock_error(dir: &Path, id: &str, name: &str) -> String {
+    tool(dir, "sleep", CLOCK_SLEEP);
+    tool(dir, "date", CLOCK_DATE);
+    put(dir, "bin/clock", "0");
+    let start = get(dir, TODAY);
+    let result = attempt(dir, id, name);
+    for clock in ["sleep", "date"] {
+        fs::remove_file(dir.join("bin").join(clock)).unwrap();
+    }
+    let Err(error) = result else {
+        panic!("{name} of {id} did not stop at the lock");
+    };
+    let time: u64 = get(dir, "bin/clock").trim().parse().unwrap();
+    assert!((50..=90).contains(&time), "{time} seconds: {error}");
+    assert_eq!(get(dir, TODAY), start, "{error}");
+    assert!(dir.join(LOCK).exists(), "no lock: {error}");
+    for word in [LOCK, "resume"] {
+        assert!(error.contains(word), "{word}: {error}");
+    }
+    let length = error.trim().chars().count();
+    assert!(length <= LONGEST, "{length}: {error}");
+    error
+}
+
+/// A project in which the run `ID` stopped in `save_lessons` with the lock.
+fn stopped_with_the_lock() -> common::TempDir {
+    for at in 1..=MOST {
+        let dir = two_runs();
+        stop_at(&dir, at, "before");
+        attempt(&dir, ID, "save_lessons").ok();
+        let stop = stopped(&dir);
+        if dir.join(LOCK).exists() {
+            return dir;
+        }
+        assert!(stop, "the step had an end and no stop with {LOCK}");
+    }
+    panic!("no stop with {LOCK}");
+}
+
+/// The person does one of the two next steps of the error text. Then the
+/// other run goes on, and no lesson is gone.
+#[test]
+fn a_lock_of_a_stopped_run_tells_the_next_step() {
+    for name in ["save_lessons", "tidy_lessons"] {
+        for next in ["resume", "remove"] {
+            let dir = stopped_with_the_lock();
+            let error = lock_error(&dir, SECOND_ID, name);
+            let status = format!("codeumbrella status {ID}");
+            assert!(error.contains(&status), "{error}");
+            if next == "remove" {
+                fs::remove_file(dir.join(LOCK)).unwrap();
+            }
+            let result = attempt(&dir, ID, "save_lessons");
+            assert_eq!(result, Ok(()), "{name}, {next}");
+            let result = attempt(&dir, SECOND_ID, name);
+            assert_eq!(result, Ok(()), "{name}, {next}");
+            if name == "tidy_lessons" {
+                has_only(&dir, &[FIRST_ENTRY, OPEN, SECOND_ENTRY]);
+            } else {
+                let end = [MERGED, FIRST_ENTRY, OPEN, SECOND_ENTRY, THIRD_ENTRY];
+                has_only(&dir, &end);
+            }
+        }
+    }
+}
+
+/// The number of a command that ended.
+fn ended_number() -> u32 {
+    let mut child = Command::new("true").spawn().unwrap();
+    let number = child.id();
+    child.wait().unwrap();
+    number
+}
+
+/// The number of this test is the number of a live command.
+#[test]
+fn a_step_removes_only_a_lock_of_an_ended_command_of_its_own_run() {
+    let live = std::process::id();
+    for name in ["save_lessons", "tidy_lessons"] {
+        let ended = ended_number();
+        let kept = [
+            format!("{ID} {live}\n"),
+            format!("{SECOND_ID} {ended}\n"),
+            format!("{ID}\n"),
+            format!("{ID} x\n"),
+            String::new(),
+        ];
+        for lock in kept {
+            let dir = two_runs();
+            put(&dir, LOCK, &lock);
+            lock_error(&dir, ID, name);
+            assert_eq!(get(&dir, LOCK), lock, "{name}");
+        }
+        let dir = two_runs();
+        put(&dir, LOCK, &format!("{ID} {}\n", ended_number()));
+        assert_eq!(attempt(&dir, ID, name), Ok(()), "{name}");
+        assert!(!dir.join(LOCK).exists(), "{name}: a lock");
+    }
+}
+
+/// `git` gives an error in the middle of the step, with no sudden stop.
+#[test]
+fn a_bad_save_lessons_keeps_no_lock() {
+    let dir = two_runs();
+    let start = get(&dir, TODAY);
+    tool(&dir, "git", "exit 255");
+    assert!(attempt(&dir, ID, "save_lessons").is_err(), "a good result");
+    fs::remove_file(dir.join("bin/git")).unwrap();
+    assert_eq!(get(&dir, TODAY), start);
+    assert!(!dir.join(LOCK).exists(), "a lock");
+    assert_eq!(attempt(&dir, SECOND_ID, "save_lessons"), Ok(()));
 }
 
 // ---------------------------------------------------------------------

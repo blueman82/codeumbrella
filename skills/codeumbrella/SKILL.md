@@ -208,6 +208,7 @@ The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
 - If the note says that a paper is not as its writer left it, `resume` does not help. A person must put the paper back first, or start a new run.
 - If the step `open_pr` stopped the run after a bad `find_pr`, read the note. A paper `pr` with a link is refused, so only the files of the paper go to GitHub. Show this to the person.
 - `open_pr` also stops the run if `body.md` has a heading `## For the person` or `## PR text checklist`. That text did not go to GitHub. Show the person the heading in the note, and offer the next step.
+- `open_pr` also stops the run if `body.md` has an HTML comment, that is `<!--` out of code. That text did not go to GitHub. Show the person the note, and offer the same next step.
   - Only after a yes, change the value of `at` in `state.json` to `write_pr`, and run `resume`. The writer then corrects the text, and the checks run again.
   - Do not correct `body.md` by hand. The run then stops for a changed paper.
 - If the step `look_for_outdated_test` stopped the run, read the full note in `state.json`. With the text `A builder cannot keep the limit of the task.`, use the next line. The note can also say that the same test is bad again after its correction. Then show the person the test and its error. Tell the person that `resume` sends the test to the planner again. Run `resume` only after the person says yes.

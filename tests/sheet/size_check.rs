@@ -581,3 +581,54 @@ fn a_link_as_docs_is_not_checked() {
     let lines = [agents_line(10, 100), rules.to_owned()];
     assert_eq!(done.good(), lines.join("\n"));
 }
+
+// The `<!--` in `body.md` of the paper `pr`.
+
+/// Runs the step with `body` as the file `body.md` of the paper `pr`.
+fn check_body(body: &str) -> Done {
+    let dir = folder();
+    put(&dir, "AGENTS.md", &sized(10, 100));
+    fs::write(dir.join("body.md"), body).unwrap();
+    let after = r#"mkdir -p "$r/papers/pr"
+cp body.md "$r/papers/pr/body.md""#;
+    check(&dir, "", after)
+}
+
+/// The line that ends a fence, and the text before a fence, do not change
+/// how the check reads the text after the fence.
+#[test]
+fn a_comment_sign_in_code_after_a_fence_is_good() {
+    let bodies = [
+        "```\ncode\n```\nThe `<!--` sign.\n",
+        "```\ncode\n````\nThe `<!--` sign.\n",
+        "- a\n\n  ```\n  code\n  ```\n  The `<!--` sign.\n",
+        "A ` sign.\n```\ncode\n```\nThe `<!--` sign.\n",
+    ];
+    for body in bodies {
+        let done = check_body(body);
+        assert!(done.ok, "{body:?}: {}", done.summary);
+    }
+}
+
+#[test]
+fn a_comment_after_a_fence_gives_a_bad_result() {
+    let bodies = [
+        "```\ncode\n```\n<!-- a -->\n",
+        "```\ncode\n```\nA `code\nof two lines` <!-- a ` b\n",
+    ];
+    for body in bodies {
+        let done = check_body(body);
+        assert!(done.error().contains("<!--"), "{body:?}");
+    }
+}
+
+/// A backslash makes only the next backtick text.
+#[test]
+fn a_backslash_before_backticks_hides_no_comment() {
+    for body in ["\\`` a ` <!-- b `\n", "\\\\` a ` <!-- b `\n"] {
+        let done = check_body(body);
+        assert!(done.error().contains("<!--"), "{body:?}");
+    }
+    let done = check_body("A \\` sign and the `<!--` sign.\n");
+    assert!(done.ok, "{}", done.summary);
+}
