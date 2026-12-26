@@ -3,8 +3,8 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, BOOT, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, PROC, Run, SAME_FORMAT, Status,
-    Worker, boot_start, remove_alive,
+    ALIVE, BOOT, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, SAME_FORMAT, Status, Worker,
+    live_boot_start, remove_alive,
 };
 use codeumbrella::log::{self, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Tool};
@@ -885,13 +885,12 @@ fn process(pid: u32, field: &str, canonical: bool) -> Result<(String, String)> {
 /// `ps` always tells first if the command is live, also for a value of `/proc`.
 fn start_value(pid: u32, saved: &str, canonical: bool) -> Result<(String, String)> {
     let (state, time) = process(pid, "lstart", canonical)?;
-    let boot = || boot_start(Path::new(PROC), pid);
     let value = if time.is_empty() {
         time
     } else if saved.is_empty() {
-        boot().unwrap_or(time)
+        live_boot_start(pid).unwrap_or(time)
     } else if saved.starts_with(BOOT) {
-        boot().unwrap_or_default()
+        live_boot_start(pid).unwrap_or_default()
     } else {
         time
     };
@@ -937,7 +936,7 @@ fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
         found.extend(children.remove(&entry.0).unwrap_or_default());
     }
     let stamped = found.into_iter().skip(1).map(|(pid, time)| {
-        let stamp = boot_start(Path::new(PROC), pid).unwrap_or(time);
+        let stamp = live_boot_start(pid).unwrap_or(time);
         (pid, stamp)
     });
     Ok(stamped.collect())

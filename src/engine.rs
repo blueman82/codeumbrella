@@ -363,9 +363,6 @@ pub const SAME_FORMAT: [(&str, &str); 2] = [("TZ", "UTC"), ("LC_ALL", "C")];
 /// The first word of a start value from `/proc`, and the space after it.
 pub const BOOT: &str = "boot ";
 
-/// The folder with the facts of the live commands on Linux. macOS has none.
-pub const PROC: &str = "/proc";
-
 /// The start value of the command `id` on Linux: `boot <boot id> <ticks>`.
 ///
 /// `proc` is the folder `/proc`. The ticks count from the start of the
@@ -384,10 +381,16 @@ pub fn boot_start(proc: &Path, id: u32) -> Option<String> {
     (!boot.is_empty()).then(|| format!("{BOOT}{boot} {ticks}"))
 }
 
+/// The `boot_start` of the command `id` from the folder `/proc`.
+#[must_use]
+pub fn live_boot_start(id: u32) -> Option<String> {
+    boot_start(Path::new("/proc"), id)
+}
+
 /// The start value of the command `id`: `boot_start`, or the start time from
 /// `ps` with the settings `env`. `None`: `ps` cannot tell, as in a sandbox.
 fn start_time(id: u32, env: &[(&str, &str)]) -> Option<String> {
-    if let Some(value) = boot_start(Path::new(PROC), id) {
+    if let Some(value) = live_boot_start(id) {
         return Some(value);
     }
     let mut ps = Command::new("ps");
@@ -405,11 +408,10 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
     // With no start value, or with a write error, the command works with no
     // record. No start value is usual in a sandbox, so only the error gets a line.
     let made = start_time(id, &[]).is_some_and(|start| {
-        let written = fs::write(&file, start);
-        if let Err(e) = &written {
+        let written = fs::write(&file, start).inspect_err(|e| {
             let line = format!("cannot write the record {}: {e}", file.display());
             log::print_line(&mut std::io::stderr(), &line).ok();
-        }
+        });
         written.is_ok()
     });
     let result = work();
