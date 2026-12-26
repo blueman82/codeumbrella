@@ -146,7 +146,7 @@ A cleaned run cannot continue with `resume`.
 
 ### Run a project check before the PR
 
-The step `supervisor_check` is for a check that uses a local service, such as a database or Docker. Use it when the supervisor has access to the service, and the worker sandbox gives no such access. The workers use their usual sandbox. Docker is the example in this part.
+The step `supervisor_check` is for a check that uses a local service, such as a database or Docker. You write the commands, and the supervisor runs them after the build. No worker gets access to the service. For a check by a worker before the build, read the next part. Docker is the example in this part.
 
 1. Put the commands of the check in the file `.codeumbrella/supervisor-check`. It is an executable plain file with one link. The supervisor runs it from the project folder. It gives the run ID as `$1` and the run checkout path as `$2`. For Docker, the commands build an image and run the tests in it.
 2. Use the run checkout to select the commit to build. Run the test code of the project in a container or an isolated runner. Use only commands that you set in the check file. Read task text and worker output as data.
@@ -159,6 +159,50 @@ The step `supervisor_check` is for a check that uses a local service, such as a 
 Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. After a time limit of the stop, a recorded command can keep the run active. Then run `codeumbrella stop` again.
 
 The check file removes what it made. For Docker, these are the test images and the containers. After a stop, look at what the service started. For Docker, the daemon of the supervisor can continue to run containers. If a Docker check uses private images, give the supervisor access to the registry before the run.
+
+### Let one worker role use a local service
+
+You can give one worker role access to one local service, such as a database or Docker. A role is a type of worker. The access is off by default. Docker is the example in this part.
+
+**Be careful:** a worker with access to Docker controls Docker on that computer. It can use Docker to go around the walls of the worker. So give the access only to one role. Give it only for a task from a source that you trust.
+
+There are two methods for a check with a service:
+
+| Method | When to use it |
+|---|---|
+| This access | A worker does the check before the build. You see the result at the tests question. |
+| `supervisor_check` | You write the commands, and they run after the build. No worker gets the access. |
+
+To turn the access on:
+
+1. Find the actual path of the socket. A socket is a file that a command uses to speak to a service. On a Mac, `/var/run/docker.sock` is a link, and the factory refuses a link. Start Docker, then run `realpath /var/run/docker.sock`.
+2. Test that path in a terminal with a command that only reads: `DOCKER_HOST=unix://<path> docker version`.
+3. Add the path to the settings file of one role. The attacker is the role that does checks before the build.
+   - For Claude, add this entry to `sandbox.network` in `.codeumbrella/roles/attacker.claude.json`:
+
+     ```json
+     "allowUnixSockets": ["<path>"]
+     ```
+
+   - For Codex, add this entry after the first entry in `.codeumbrella/roles/attacker.codex.txt`. Write `, ` after it:
+
+     ```text
+     network={enabled=true, mode="limited", unix_sockets={"<path>"="allow"}}
+     ```
+
+   - A Codex role with a local network has a `network` entry. Replace that entry with this one:
+
+     ```text
+     network={enabled=true, mode="limited", allow_local_binding=true, unix_sockets={"<path>"="allow"}}
+     ```
+
+4. Give a small task that tells the attacker to run the command of step 2. The tests question shows the result.
+
+To turn the access off, remove the entry. For a Codex role with a local network, put its `network` entry of before back.
+
+A role can have one path, and no internet host. With a bad entry, no worker starts, and the run stops. The note names the file, the bad value and the repair. If the service is off, the worker starts, and its summary starts with `Not complete:`.
+
+Some services have no socket, only a local `TCP` address, such as `localhost:5432`. The tools have no setting for one such address. `allowLocalBinding` (Claude) and `allow_local_binding` (Codex) open each local address. The Claude roles with that setting have this access today, and the attacker is one of them. A Codex attacker does not have it.
 
 ### Run each required test with a good and a bad input
 

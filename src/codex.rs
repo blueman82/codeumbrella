@@ -2,12 +2,22 @@
 
 use crate::claude::{INIT, SCHEMA, files, prompt, wait};
 use crate::engine::{Job, Numbers, Outcome, Shell, Worker, is_shell};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
-use std::io::{Seek, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fmt::Display;
+use std::io::{ErrorKind, Seek, Write};
+use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::process::Command;
-use std::{env, fs, fs::File, path::Path, time::Duration};
+use std::{env, fs, fs::File, path::Path, path::PathBuf, time::Duration};
+
+/// The repair for a socket entry that is not one good path.
+pub(crate) const ONE_PATH: &str = "Write one full path of a socket, or remove the entry.";
+
+/// The text that each socket entry of a Codex settings file has.
+const SOCKETS: &str = "unix_sockets";
+
+/// The repair for a socket entry with a different format.
+const FORMAT: &str = r#"Write it as network={enabled=true, mode="limited", unix_sockets={"<full path>"="allow"}}, or remove it."#;
 
 /// Starts Codex workers.
 #[derive(Debug)]
@@ -36,9 +46,9 @@ impl Codex {
         })?;
         // The sandbox settings of the role. In the file, `{run}` is the run id,
         // `{project}` is the project folder and `{home}` is the home folder of the person.
-        let settings = job.rules.with_extension("codex.txt");
-        let settings = fs::read_to_string(&settings)
-            .with_context(|| format!("cannot read the settings {}. {INIT}", settings.display()))?;
+        let file = job.rules.with_extension("codex.txt");
+        let settings = fs::read_to_string(&file)
+            .with_context(|| format!("cannot read the settings {}. {INIT}", file.display()))?;
         let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
         // With no correct home folder, the read locks point at no folder.
         let home = env::var("HOME").context("the value HOME is not set")?;
@@ -55,6 +65,7 @@ impl Codex {
         let settings = settings.trim().replace("{run}", &run);
         let settings = settings.replace("{home}", &home);
         let settings = settings.replace("{project}", &project);
+        check_network(&settings, &file)?;
         let schema = job.dir.join("schema.json");
         fs::write(&schema, SCHEMA)?;
         let out = job.dir.join(format!("{}.out.json", job.step));
@@ -105,6 +116,112 @@ impl Codex {
         })?;
         serde_json::from_str(&text).context("codex gave no result in the correct format")
     }
+}
+
+/// Refuses a socket entry that does not have one of the two permitted formats.
+/// The file is not JSON and no package reads it, so this is a text check.
+fn check_network(settings: &str, file: &Path) -> Result<()> {
+    let Some(at) = settings.find(SOCKETS) else {
+        return Ok(());
+    };
+    let start = settings[..at].rfind("network").unwrap_or(at);
+    let entry = &settings[start..];
+    match socket_path(entry) {
+        Some(path) if settings.matches(SOCKETS).count() == 1 => check_socket(file, path),
+        _ => {
+            let cause = "The entry has a different format.";
+            bad_socket(file, network_text(entry), cause, FORMAT)
+        }
+    }
+}
+
+/// The socket path of a `network` entry with a permitted format.
+fn socket_path(entry: &str) -> Option<&str> {
+    let rest = entry.strip_prefix(r#"network={enabled=true, mode="limited", "#)?;
+    let rest = rest
+        .strip_prefix("allow_local_binding=true, ")
+        .unwrap_or(rest);
+    let (path, end) = rest.strip_prefix(r#"unix_sockets={""#)?.split_once('"')?;
+    end.starts_with(r#"="allow"}}"#).then_some(path)
+}
+
+/// Cuts the settings text `entry` after the last brace of its first entry.
+fn network_text(entry: &str) -> &str {
+    let mut open = 0_usize;
+    for (i, c) in entry.char_indices() {
+        match c {
+            '{' => open += 1,
+            '}' if open <= 1 => return &entry[..=i],
+            '}' => open -= 1,
+            _ => {}
+        }
+    }
+    entry
+}
+
+/// Gives the error for a bad socket entry in the settings file `file`.
+pub(crate) fn bad_socket(
+    file: &Path,
+    value: impl Display,
+    cause: &str,
+    repair: &str,
+) -> Result<()> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    bail!("the settings file {name} has a bad socket entry: {value}. {cause} {repair}")
+}
+
+/// Refuses a `path` that is not the full, actual path of a socket. A path
+/// that is not there is good, because the service can be off.
+pub(crate) fn check_socket(file: &Path, path: &str) -> Result<()> {
+    let bad = |cause: &str, repair: &str| bad_socket(file, format!("{path:?}"), cause, repair);
+    let no_look = |e| {
+        bad(
+            &format!("The look at the path gave an error: {e}."),
+            ONE_PATH,
+        )
+    };
+    let full = path
+        .strip_prefix('/')
+        .is_some_and(|rest| rest.split('/').all(|part| !["", ".", ".."].contains(&part)));
+    if !full {
+        return bad("It is not a full path.", ONE_PATH);
+    }
+    if path.contains(|c: char| c.is_control() || "\"\\{}*?[]".contains(c)) {
+        return bad("The path has a bad character.", ONE_PATH);
+    }
+    let found = match fs::symlink_metadata(path) {
+        Ok(found) => found.file_type(),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return no_look(e),
+    };
+    let actual = match fs::canonicalize(path) {
+        Ok(actual) => actual,
+        Err(_) if found.is_symlink() => link_target(Path::new(path))?,
+        Err(e) => return no_look(e),
+    };
+    if actual != Path::new(path) {
+        let repair = format!("Use the actual path {}.", actual.display());
+        return bad(
+            "It is not the actual path. A symbolic link is the usual cause.",
+            &repair,
+        );
+    }
+    if !found.is_socket() {
+        return bad("The path is not a socket.", ONE_PATH);
+    }
+    Ok(())
+}
+
+/// The path that a link with no target names. A relative path starts from
+/// the folder of the link. The folder gets its actual path, if it is there.
+fn link_target(link: &Path) -> Result<PathBuf> {
+    let target = fs::read_link(link).context("cannot read the link of a socket entry")?;
+    let target = link.with_file_name(target);
+    let folder = target.parent().and_then(|f| fs::canonicalize(f).ok());
+    Ok(match (folder, target.file_name()) {
+        (Some(folder), Some(name)) => folder.join(name),
+        _ => target,
+    })
 }
 
 /// Reads the shell commands of a Codex `trace`, in their sequence. Each

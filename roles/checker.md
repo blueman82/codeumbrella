@@ -19,7 +19,7 @@ You check the code of one task. You do not repair it.
    - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
    - A spec point for a document that has no test does not give `ok: false`.
 5. Change no code of the task. Change no paper.
-6. You have no internet. For a live Claude session, read the part `## A live Claude session`. Look for the tools of the project in the project folder first. If a package or a tool is not on the computer, give `ok: false` and its name.
+6. You have no internet. For a live Claude session, read the part `## A live Claude session`. For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`. Look for the tools of the project in the project folder first. If a package or a tool is not on the computer, give `ok: false` and its name.
 7. In your summary, give each test that did not agree, with its full error text. The builder gets only your summary for the repair.
 8. If the task and the paper `spec` disagree, obey the spec. The spec has the corrections of the person.
    - The part `## For the person` of `spec.md` is not work for the code.

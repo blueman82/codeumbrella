@@ -67,8 +67,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Workers, settings and the sandbox
 
-- `model` and `effort` have only letters, digits, `.`, `-` and `_`. Thus no quote or brace can get to the tool command.
-- `model` and `effort` cannot start with `-`. Thus the tool does not read them as an option.
+- `model` and `effort` have only letters, digits, `.`, `-` and `_`. Thus no quote or brace can get to the tool command. They cannot start with `-`. Thus the tool does not read them as an option.
 - A worker that ends with an error code gives no good result.
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
@@ -83,16 +82,20 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The Codex part always turns on the Codex network proxy. Without the proxy, a Codex role that has network settings gets the full internet.
 - Workers have no internet. The packages of a project must be on the computer before a run. With internet, a worker can use the GitHub key of the person. (D11)
 - One opening: a project can give a Claude role the host `api.anthropic.com`. (D99)
-  - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write that file.
+  - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write a settings file.
   - The tool part for Claude refuses each other value of `allowedDomains`, and no worker starts.
-  - The risks: a live session costs money of the person. The sandbox checks only the host, not the account.
-  - So a worker with the key of a stranger can send text of the project to that account. It can also send the Claude login of the person there.
-  - The inner session uses the Claude login of the person. Its reply is data from a worker. Only the person can stop these risks, with the decision to turn the right on.
+  - The risks: a live session uses the Claude login and the money of the person. Its reply is data from a worker.
+  - The sandbox checks only the host. So a worker can send text of the project or that login to the account of a stranger. Only the person can stop these risks, with the decision to turn the right on.
+- A second opening: the person can give a role the socket of one local service. It is off by default. (D132)
+  - The entry is `allowUnixSockets` (Claude) or `unix_sockets` (Codex) in the settings file of the role.
+  - With a bad entry, no worker starts. A good entry is one full path of a socket, with no link or internet host. With no such path, it starts.
+  - `roles/attacker.md` tells when a worker uses the service.
+  - The risks: with the service, a worker can go around its walls. A path in a folder that a worker can write can change. So give it to one role, for a trusted task.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
 - A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. (D12)
 - A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
-- Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`. The Codex sandbox has no internet, so a Codex worker cannot push.
+- Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`.
 - The sandbox is the only wall for a worker's commands, for Claude and Codex.
 
 ## Init and update
@@ -124,7 +127,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` and `required_checks`. It also does not start a run again after a stop for a changed paper. (D22)
 - `stop`, a no of the person and the repair after a kill start no inspector. Only a problem that stopped the run in `run`, `answer` or `resume` does.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder, with its cause and its proof. The line also has `wall`, `seconds`, `dollars` and `starts`. `status` gives its path. (D23)
-- The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. (D24)
+- The inspector does not answer `look_at_tests` or `approval`, and it does not merge. (D24)
 - The inspector checks the new lessons of a run that had a stop, in the step `check_lessons`. A new lesson that names a cause in the computer gives a bad result. The learner then removes it in `correct_lessons`. (D25)
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. (D26)
@@ -142,7 +145,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A check of the attacker that did not complete gives the line `Not complete:`. The chat offers to run that check. A check of the `Full check:` line gets no offer if GitHub runs it at the PR. (D31)
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. (D32)
 - The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder. There it builds the paper tests and runs the checks. Then it removes that folder.
-- The attacker lists each demand of the task. A demand with no spec point, no decision and no line in `## For the person` of `spec.md` is a problem. (D89)
+- The attacker lists each demand of the task. It looks for a spec point, a decision, or a line in `## For the person` or `## Checks with a local service` of `spec.md`. A demand with none is a problem. (D89, D132)
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line. (D89)
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
 - A spec point out of the worker limits goes to the person. It goes into the part `## For the person` of `spec.md`, the one position of manual steps. (D88)
@@ -176,12 +179,9 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
-- No worker runs a test part in the background.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
 - If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
-- The run then goes to the build and the checks again.
-- This uses a try of the plan, so an error that stays stops the run after the third try.
-- Each such result also uses a try of `repair`.
+- The build and the checks then run again. This uses a try of the plan and of `repair`. An error that stays stops the run after the third try.
 - The attacker checks the comments and texts of the paper tests for the sentence limits. (D78)
 - Such a problem gives a bad result of the attacker. The step `correct_plan` corrects it before the tests question.
 - The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into that part of `spec.md`. The chat shows it at the question `approval`. (D79)
@@ -199,7 +199,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 ## Builds and merges
 
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The builder in `repair` then copies the paper file again.
-- The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. (D35)
+- The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. (D35)
 - A build after a bad `check_no` does not go through `copy_tests`.
 - The paper test always wins, also when master changed or removed it. (D36)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)

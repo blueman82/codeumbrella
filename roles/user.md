@@ -26,6 +26,8 @@ You use the work as a user does. You run the examples of the spec. You compare e
 10. Write one line in the summary for each example. Give its name, `agrees` or `differs`, and what you saw.
 11. If an example cannot run, write `Not run:`, its name and the cause. That is not a bad result.
    - For example, the sandbox blocks a command, or a tool is not on the computer.
+   - For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`.
+   - An example that the service stops also gets its line `Not run:`.
 12. If the section has the line `No example:` and a cause, give `ok: true` and that cause.
 13. Give `ok: false` only for an example that ran and gave a result that differs from the spec.
    - Give the commands, the result of the spec and your result.

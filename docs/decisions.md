@@ -1524,3 +1524,49 @@ Set by: the person, 26 December 2026
 - The part of `README.md` about a Docker check tells about a project check for each local service. Docker is the example there.
 
 Rule: docs/rules/safety.md, part Locks, stop and repair: the lines with the mark D130
+
+## D132. The person can give one role the socket of one local service
+
+Set by: the person, 26 December 2026, for the open part of issue 157
+
+This entry replaces the decision of 25 December 2026 to build no such access.
+
+- The cause: a worker could not do a check with a local service, such as a database or Docker. Only `supervisor_check` (D109) could, and it runs after the build. So the person answered the tests question with no result of such a check.
+- The method: the person adds the socket to the settings file of one role. The model is the access to one host (D99).
+- The tests by hand of 26 December 2026 used a small service. It had two sockets and one local `TCP` address. They used the settings of the attacker, on macOS, with Claude Code 2.1.358 and Codex 0.174.0. The internet stayed closed in each of these tests that tried it.
+
+| Setting | Claude | Codex |
+|---|---|---|
+| The default of today | Each socket refused, local `TCP` good | Each socket refused, local `TCP` refused |
+| One socket path | Only that socket is good | Only that socket is good |
+| A folder, or `/` | Each socket in it is good | Each socket in it is good |
+| A path that is a symbolic link to a socket | Refused | Good |
+| `~` or `*` | Refused | The sandbox does not start |
+
+- The walls:
+  - The access is off by default, and no worker can write the settings file.
+  - The tool part examines the entry before it starts a worker. With a bad entry, no worker starts. The error names the file, the bad value and the repair.
+  - A role has one full path at the maximum. A path that is there must be a socket, with no symbolic link in it.
+  - An entry that opens all sockets is an error. A role with a socket cannot have an internet host.
+  - The Codex file is not JSON, and no package reads it. So the tool part accepts only two formats of the entry, one of them with `allow_local_binding=true`.
+- If the path is not there, the worker starts, because the service can be off. The summary then has the line `Not complete:`.
+- A service with a local `TCP` address gets no new setting, because the tools have none for one address.
+- The risks:
+  - A worker with the socket controls the service. With Docker, it can go around the walls of the worker.
+  - The tool part looks at the path only before the start. A path in a folder that a worker can write can become a different socket or a link after that.
+  - The check finds an error of the person. It does not find an entry that a person hides on purpose.
+  - "Only one role" is advice. The tool part examines only the role that it starts.
+- `docs/rules/safety.md` was near its size limit. These texts went out of it or became shorter, because a different line there has the same fact:
+  - "The Codex sandbox has no internet, so a Codex worker cannot push." went out.
+  - These three lines became one line:
+    - "The run then goes to the build and the checks again."
+    - "This uses a try of the plan, so an error that stays stops the run after the third try."
+    - "Each such result also uses a try of `repair`."
+  - The three lines about the risks of `api.anthropic.com` became two lines. Each risk stays there.
+  - "No worker runs a test part in the background." went out. The rule about the `env` block has it.
+  - "The tests question, the PR question and the merge stay with the person." went out of the rule about the inspector. The part The person and the merge has it.
+  - "The builder does not change such a file." went out of the rule about `copy_tests`. The line "The builder cannot change a paper test." has it.
+  - The two rules about `model` and `effort` became one line.
+  - "No worker can write that file." in the lines of D99 is "No worker can write a settings file." at this time.
+
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "A second opening: the person can give a role the socket of one local service.", and the other lines with the mark D132
