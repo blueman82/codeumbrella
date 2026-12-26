@@ -1638,9 +1638,8 @@ steps:
             # `block` is its fence. A doubtful fence in an item sets `doubt`. The
             # line that ends a fence is code too.
             function is_code(s,    indent, rest, open) {
-              if (s ~ /^ *$/) return 1
               match(s, /^ */)
-              indent = RLENGTH
+              if ((indent = RLENGTH) == length(s)) return 1
               if (indent < width && (empty || block != "" || next_fence("", s) != "" || s ~ item)) {
                 width = 0; block = ""; doubt = 0
               }
@@ -1650,26 +1649,23 @@ steps:
                 if (RLENGTH < 4 && RLENGTH < length(s) - width) indent = width += RLENGTH
               }
               spaces = width == 0 && block == "" && indent > 3 && (empty || spaces)
-              open = block
               if (indent >= width) {
-                rest = substr(s, width + 1)
+                rest = substr(s, width + 1); open = block
                 if (width && rest ~ /^(  |[-*+0-9])/ && rest ~ /^ *(([-*+]|[0-9]+[.)]) +)*(```|~~~)/) doubt = 1
                 block = next_fence(block, rest)
               }
               return spaces || (!doubt && ((block != "" && fence != "") || (open != "" && was != "")))
             }
             # Tells if `s` has `<!--` out of a pair of backticks. Backticks with
-            # no pair in the line can have it in the next lines, up to an empty
-            # line or a code block. So they set `tick`, and then no backticks
-            # are code. A backslash makes only the next sign text.
+            # no pair in the line set `tick`. Then none are code up to an empty
+            # line or a code block. A backslash makes only the next sign text.
             function has_comment(s,    mark, rest, n) {
               if (tick) return index(s, "<!--")
               while (match(s, /<!--|\\[\\`]|`+/)) {
                 mark = substr(s, RSTART, RLENGTH)
                 rest = s = substr(s, RSTART + RLENGTH)
                 if (mark == "<!--") return 1
-                if (mark ~ /^\\/) continue
-                n = 0
+                n = mark ~ /^\\/ ? length(mark) : 0
                 while (n != length(mark) && match(rest, /`+/)) {
                   n = RLENGTH
                   rest = substr(rest, RSTART + RLENGTH)
