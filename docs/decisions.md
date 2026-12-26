@@ -1329,3 +1329,24 @@ Set by: notes of the checkers and an earlier run, 25 December 2026
 - The check reads the `BOM` only at the start of the file. In a different position it is text.
 
 Rule: docs/rules/sheet.md, part The sheet: "A UTF-8 `BOM` at the start of the file makes no difference."
+
+## D124. An optional step runs each required test with a good input and a bad input
+
+Set by: the person, 26 December 2026, in issue 163
+
+- The cause: a proposed test checked the minimum version of a package. It accepted a version above the maximum of the application. The spec had the limit, but nothing ran the test with such an input. So the incorrect test got a yes.
+- The step `required_checks` is off by default, as `supervisor_check` is. The sheet is sufficient, so no file in `src/` changed.
+- The list has one plain file for each value, so the step reads no JSON. A double key, `NaN`, or the difference between `true` and `1` cannot make an input incorrect.
+- The runner has three results: 0 accepts, 1 refuses, and each other code is a fault. The step gives 0, 1 for an incorrect test and 2 for a fault. Only 1 goes to the planner, because a planner cannot repair a file of the person. For the same cause, the step is in `no_start`.
+- A shell gives the exit code 1 for many of its own errors. So the step changes each exit code that is not planned into 2.
+- Some shells give 1 for an `exec` that cannot start. So the step starts the runner with no `exec`.
+- The step runs the runner in its own process group, and the reader of the output is not in it. So the step can end all commands of the runner and then read the full output.
+- The shell of the step makes that group in a second shell. Some versions of `dash` make no group there. The step refuses such a shell and does not select a different one itself.
+- The second look is at the start of `mark`. That step comes immediately after a yes and after a skip through `skip_if`. A look in the question itself does not see a change that comes before the answer.
+- `docs/rules/safety.md` was near its size limit. So one text with no wall went into `docs/rules/sheet.md`. That text is about a project in the temp folder and the list of projects.
+- These points are not in this work, and they are not complete:
+  - A record of the runner version and of an image id.
+  - A check on GitHub, with its run id and `run_attempt`, and a new approval after a rerun on GitHub.
+  - A look at the results before `merge`.
+
+Rule: docs/rules/sheet.md: "The command step `required_checks` has no AI. It is off by default."

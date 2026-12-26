@@ -139,6 +139,62 @@ Use a supervisor check when the supervisor has Docker access. The workers use th
 
 This step can build images and start test containers on the supervisor's Docker daemon. Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. If the stop times out, a recorded command can keep the run active, so run `codeumbrella stop` again. Clean up test images and containers in the check file, and check Docker resources the daemon started after a stop. For a check that needs private images, give the supervisor registry access before the run.
 
+### Run each required test with a good and a bad input
+
+A test can accept an input that it must refuse. The optional step `required_checks` finds such a test before you see the tests question. It is off by default.
+
+In this example, the application accepts package versions up to a maximum. Version 2.5 is good. Version 9.0 is above the maximum.
+
+1. Write one folder for each check. The folder name is the name of the check. It has four plain files:
+
+   ```sh
+   mkdir -p .codeumbrella/required-checks/version
+   cd .codeumbrella/required-checks/version
+   echo 'tests/version.sh' > test
+   echo '2.5' > good
+   echo '9.0' > bad
+   echo 'above the maximum' > error
+   ```
+
+   The file `test` has the path of the test in the paper `tests`. The file `error` has one line: the error that the bad input must give.
+
+2. Write the runner `.codeumbrella/required-check-runner`. It runs one test with one input. This runner uses a Docker container with no network:
+
+   ```sh
+   #!/bin/sh
+   # $1 run id, $2 test files, $3 test, $4 input, $5 empty scratch folder
+   name="required-check-$1-$$"
+   trap 'docker rm -f "$name" > /dev/null 2>&1' EXIT
+   trap 'exit 2' TERM
+   docker run --rm --name "$name" --network none \
+     -v "$2:/tests:ro" -v "$4:/input:ro" -v "$5:/scratch" \
+     alpine sh "/tests/$3" /input &
+   wait "$!"
+   code=$?
+   case $code in
+     0) exit 0 ;;   # The test accepts the input.
+     1) exit 1 ;;   # The test refuses the input.
+     *) echo "the test tool gave the exit code $code"; exit 2 ;;   # A fault.
+   esac
+   ```
+
+   Then run `chmod +x .codeumbrella/required-check-runner`. Your test tool can use a different code for a refused input, for example 101. Then change `1)` to that code. The runner must give 1 only when the test refuses the input.
+
+3. Before you start a run, set `next: required_checks` in the `ste_check_plan` step of `.codeumbrella/graph.yaml`.
+4. Write the path of the test into the task text. Also write how the test gets its input. For example: "Write the test `tests/version.sh`. It gets the path of the input as `$1`." A test that is not in the paper stops the run.
+
+The good input must give 0. The bad input must give 1, and the output must have the expected error. For an incorrect test, the plan goes back to the planner, and you get no question. With good results, the question `look_at_tests` shows one line for each check. The status text can cut these lines. The full lines are in `state.json` and `log.jsonl` of the run folder.
+
+The step has no sandbox of its own. The runner selects the sandbox, and it runs code that an AI wrote. So use a container or an isolated computer.
+
+Each start of the runner has a limit of 600 seconds and 1000000 bytes of output. The two numbers are the last words of the step in `graph.yaml`. After each start, the step ends the process group of the runner: the runner and the commands that it started. At the time limit, the runner first gets the signal `TERM` and 10 seconds for its clean-up. A container is not in that group, so the runner must remove it.
+
+A fault of the setup or a limit stops the run. The note names the check or the file. These stops have their own next step:
+
+- The note says that a file changed after the first start. The list, the runner and the sheet must stay the same for the full run. Put the file of before back. Or accept the change: remove `required-checks/hashes` in the run folder. Then use `resume`.
+- The step `mark` stops after your yes. A file, the paper `tests` or the result changed after the checks. Write `required_checks` as the value of `at` in `state.json`. To accept a changed file, also remove `hashes`. Then use `resume`. The checks and the question come again.
+- The note has the words `process group`. The shell `sh` of your computer cannot end all commands of the runner. Some versions of `dash` have this fault. Write `bash` as the first word of the step `required_checks` in `graph.yaml`. Then use `resume`.
+
 ## First run
 
 1. Go to your project folder. Commit your changes first.
@@ -191,7 +247,7 @@ The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
 
 After a problem stops a run, the inspector looks for the cause. If a new try can be good, the supervisor does the stopped step again. The inspector starts one run again 3 times at the maximum. Your yes to a question gives it 3 new starts. At a cost of 200 dollars or above, it starts nothing. The line `inspector` of `graph.yaml` sets the two limits.
 
-Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check` or `look_for_outdated_test`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
+Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` or `required_checks`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
 Seven stops have their own cause:
 

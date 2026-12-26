@@ -68,6 +68,7 @@ The path has six parts. Each part has its own diagram below.
 - The six steps go in one line, with no path back. Thus the two workers cannot go in a circle.
 - The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI.
 - A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries.
+- The optional step `required_checks` can come after `ste_check_plan` and before the tests question. It runs each required test with a good input and a bad input. An incorrect test goes back to `plan`. It has no AI and is off by default, so the pictures do not show it.
 - You can remove the six attack steps for a faster run.
 
 ### Part 2: the build
@@ -174,6 +175,6 @@ The path has six parts. Each part has its own diagram below.
 - `resume` tries a stopped step again. The person must say yes first. This rule is not for a `known cause`. After a changed paper, a person must put the paper back first. The supervisor also does a stopped step again after `Start again:` of the inspector.
 - The inspector is a worker that looks at each problem that stops a run. It reads the log and the files of the stopped step. It gives one line with the cause, the proof and the next step.
 - After its line `Start again:`, the supervisor does the stopped step again, as `resume` does. The other lines are `For the person:` and `New task:`. Then the run stays Stopped.
-- The inspector starts one run again 3 times at the maximum. At a cost of 200 dollars or above, it starts nothing. A stop for a changed paper always goes to the person. So does a stop at `no_locked_files`, `test_before`, `supervisor_check` or `look_for_outdated_test`.
+- The inspector starts one run again 3 times at the maximum. At a cost of 200 dollars or above, it starts nothing. A stop for a changed paper always goes to the person. So does a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` or `required_checks`.
 - Four things stop a run at each step. They are an error, a bad result with no path, a changed paper, and a maximum.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder. `status` shows the line of the inspector as `Cause:`, and the path of that file as `Record:`.

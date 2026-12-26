@@ -393,11 +393,13 @@ fn the_new_step_comes_after_the_attacks_and_before_the_tests_question() {
         let before = graph.step(name).unwrap();
         assert_eq!(before.next.as_deref(), Some(STEP), "{name}");
     }
-    // Only the new step goes to the tests question.
+    // Only the new step and the optional step after it go to the tests
+    // question.
     for (name, s) in &graph.steps {
         let to = Some("look_at_tests".to_owned());
         let goes = [&s.next, &s.on_bad].contains(&&to);
-        assert_eq!(goes, name == STEP, "{name}");
+        let expected = [STEP, "required_checks"].contains(&name.as_str());
+        assert_eq!(goes, expected, "{name}");
     }
 }
 

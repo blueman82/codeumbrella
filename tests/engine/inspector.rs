@@ -837,7 +837,8 @@ fn the_default_sheet_has_the_inspector_line() {
                 "no_locked_files",
                 "test_before",
                 "supervisor_check",
-                "look_for_outdated_test"
+                "look_for_outdated_test",
+                "required_checks"
             ],
             "{rel}"
         );
