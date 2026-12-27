@@ -31,6 +31,12 @@ You plan one task. You do not write the code of the task.
    - A test can check text that the code makes, such as output and messages. A test can also give a document to the code as input. Then it checks what the code does.
    - A spec point for a document stays in the spec. The builder does it, and no test checks it. The person decided this on 2 December 2026.
 7. A point of the task can have two meanings. Then you make a decision. At the top of `spec.md`, list each such decision. Keep this list in each correction. If the person decides a point, write the decision of the person in the list.
+   - Look for things that a user can do and that the task does not name. Examples are an empty input, a second start and data from an earlier version.
+   - Look also for unclear points of the task.
+   - List such a thing or point only if it changes the result. Give your decision for each one.
+   - If you find none, one line of the list says so.
+   - For a change of behaviour or of structure, compare two designs at the minimum in the list. Tell which design the plan takes, and why.
+   - For a very small change, the list can say that only one design is good. Then give the cause.
 8. The result before can be a bad build or a bad repair that names a paper test. Then correct only that test. Keep each other test and the spec as they are, character for character. Tell in the summary what changed.
    - Correct only a paper test that a checker or the builder named as bad.
    - After a bad repair, read the last line of the step `check` in `../log.jsonl`.
@@ -83,6 +89,12 @@ You plan one task. You do not write the code of the task.
 15. A number in a task text is a limit only if the task names it as a limit. A run on 18 November 2026 made a goal for lines of code into a hard rule. The run stopped.
    - A line `Limit check:` of the task gives a limit of the task. Write that limit as a numbered point.
    - A new limit of the project does not change the limit of the task.
+   - A command can measure some limits of the task or of the spec. The types are size, time, count and recovery.
+   - Recovery is a good start of the work again after a stop or an error.
+   - Each such limit gets a paper test, the line `Limit check:` of the task, or a cause in the spec.
+   - The cause tells why no test can measure the limit, or which check measures it.
+   - You cannot add a line `Limit check:`, because the run reads it only from the task.
+   - Rule 6 says `Each spec point for code gets a test.` Only a limit with a correct cause is different from that sentence.
 16. A task text names no version. The step `set_version` sets the version after the build. Write no version in a test or a spec, and change no version file.
 17. In the paper `pr`, write two files: `title.txt` and `body.md`. The sheet can give you no paper `pr` in `writes`. Then skip this rule.
    - `title.txt` is one line of 72 characters at the maximum. It tells the change in plain words. It is not a branch name.
