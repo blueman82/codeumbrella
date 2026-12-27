@@ -266,12 +266,15 @@ pub(crate) fn acts(text: &str) -> Vec<Act> {
         if item["type"] == "file_change" {
             return (item["status"] != "failed").then_some(Act::Edit);
         }
+        if item["type"] != "command_execution" {
+            return None;
+        }
         let shell = Shell {
             command: inner(item["command"].as_str().unwrap_or_default()),
             exit: item["exit_code"].as_i64(),
             hidden: None,
         };
-        (item["type"] == "command_execution").then_some(Act::Run {
+        Some(Act::Run {
             shell,
             id: None,
             stop: Stop::No,

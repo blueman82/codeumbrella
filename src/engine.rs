@@ -1308,19 +1308,18 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
     let find = |test: &dyn Fn(&str, &Shell) -> bool| marked.iter().find(|(t, s)| test(t, s));
     let hides =
         |t: &str, s: &Shell| s.hidden == Some(Hidden::Other) || (has_sign(t) && !own(given, t));
-    let shown = |t: &str| shown(t, COMMAND_CHARS);
     let line = if let Some((t, _)) = find(&|_, s| s.hidden == Some(Hidden::Tests)) {
-        let t = shown(t);
+        let t = shown(t, COMMAND_CHARS);
         format!(
             "Failed tests: the tool found failing tests behind a pipe in a marked command, so the step is bad. {ERRORS} The command: `{t}`"
         )
     } else if let Some((t, _)) = find(&hides) {
-        let t = shown(t);
+        let t = shown(t, COMMAND_CHARS);
         format!(
             "Hidden exit code: a marked command can hide the exit code of the tests. {FAULT} The command: `{t}`"
         )
     } else if let Some((t, s)) = find(&|_, s| s.exit.is_some_and(|e| e != 0)) {
-        let (t, n) = (shown(t), s.exit.unwrap_or_default());
+        let (t, n) = (shown(t, COMMAND_CHARS), s.exit.unwrap_or_default());
         if SHELL_CODES.contains(&n) {
             format!(
                 "Exit code {n}: the shell could not start the marked test command, or a signal killed it, so the step is bad. {FAULT} The command: `{t}`"
@@ -1697,7 +1696,7 @@ fn warning(trace: &Path, input: &Value, event: &str) -> Option<String> {
     log::append(&file, &format!("{line}\n")).ok()?;
     let all = fs::read_to_string(&file).ok()?;
     let count = all.lines().filter(|l| *l == line).count();
-    if count == 0 || !count.is_multiple_of(SAME_ERRORS) {
+    if !count.is_multiple_of(SAME_ERRORS) {
         return None;
     }
     let error = shown(error, ERROR_CHARS);
