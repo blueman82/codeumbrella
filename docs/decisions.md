@@ -844,7 +844,7 @@ Set by: the person, 9 December 2026
 - The line `inspector` gets `model` and `effort`, as a worker step. The default sheet sets `sonnet` and `medium`.
 - The inspector reads a small number of files and gives a short summary. So a usual model is sufficient for it.
 
-Rule: docs/rules/sheet.md, part with the line `inspector`: "`model` and `effort` are optional"
+Rule: docs/rules/sheet.md, part with the line `inspector`: "The line `inspector` gives `provider`, `model` and `effort` to the inspector worker"
 
 ## D99. A Claude role can connect to `api.anthropic.com`
 

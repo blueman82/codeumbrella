@@ -102,7 +102,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - `init` and `init --update` keep a copy of each default that they write in `.codeumbrella/defaults`. That copy is the default of before for the next update.
 - `init --update` merges three texts with `git merge-file`: the copy, the file of the project and the new default. It prints one line for each changed file. (D13)
-- For the sheet, it names each missing worker line. A merged sheet that it cannot read stays as `.before`. (D134)
+- For the sheet, it names each missing worker line. If it cannot read the merged sheet, the file gets the new default. The sheet of before stays as `.before`. (D134)
 - `Kept as .before` means that the file has the new default, and the file of before is `<name>.before`. This comes after two changes of the same lines, a failed merge, or a file that is not UTF-8.
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
