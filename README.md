@@ -112,6 +112,8 @@ In a chat, these rules apply:
 - At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
 - A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
 - At the PR question, the chat shows you each open item of the checklist and each manual step. With none of them, it tells you that in one line.
+- At the PR question, the chat shows each example of the spec with its result. The result is `agrees`, `differs` or `Not run:` with the cause.
+- Each `Not run:` example needs a result, or your decision to accept it with no result, before the yes. The record names who decided, and why.
 - At the PR question, the chat tells you each lesson that the factory did not keep.
 - At the PR question, the chat gives you the commit that each check used. With no proof, it says that the commit is not known.
 - The chat writes a line `Limit check:` only when your task names a number as a limit.
