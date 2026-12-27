@@ -1,9 +1,9 @@
-//! The tool part for Codex: it starts one `codex exec` worker for one step.
+//! The provider part for Codex: it starts one `codex exec` worker for one step.
 
-use crate::claude::{INIT, SCHEMA, files, prompt, wait};
+use crate::claude::{INIT, SCHEMA, prompt};
 use crate::engine::{
     Act, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, Shell, Stop, Worker, hook_env, is_builder,
-    is_shell,
+    is_shell, try_files, wait,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -74,7 +74,7 @@ impl Codex {
         let out = job.dir.join(format!("{}.out.json", job.step));
         // A new try must write its own result.
         let _ = fs::remove_file(&out);
-        let (trace, err) = files(job.dir, job.step);
+        let (trace, err) = try_files(job.dir, job.step);
         // `HOOK` has no `'`, so it is a TOML text between two of them. Codex
         // runs no hook that the person did not trust, and no option here
         // changes that: a worker can write a hook file into the work copy.

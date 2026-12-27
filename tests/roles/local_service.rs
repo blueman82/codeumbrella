@@ -150,7 +150,8 @@ fn id(o: &Output) -> String {
 
 /// Starts a run of the task "a task" with the workers of `tool`.
 fn run(dir: &Path, tool: &str) -> Output {
-    let args = ["--min-free-gb", "0", "--tool", tool, "run", "a task"];
+    common::override_provider(dir, tool);
+    let args = ["--min-free-gb", "0", "run", "a task"];
     cu(dir, &args)
 }
 

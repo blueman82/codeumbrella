@@ -140,7 +140,7 @@ fn a_no_at_the_tests_question_gives_repair_new_tries() {
 /// The step `w` uses one try. The person step `ask` asks a question.
 const ASKED: &str = concat!(
     "start: w\nsteps:\n",
-    "  w: {role: planner, max_tries: 3, next: ask}\n",
+    "  w: {role: planner, provider: claude, model: m, effort: low, max_tries: 3, next: ask}\n",
     "  ask: {type: person, skip_if: [[false]], reset_tries: [w], next: end}\n",
     "  end: {type: command, run: [[true]]}\n",
 );
@@ -148,7 +148,7 @@ const ASKED: &str = concat!(
 /// A no goes back to `w`. A yes goes on.
 const CYCLE: &str = concat!(
     "start: w\nsteps:\n",
-    "  w: {role: planner, max_tries: 2, next: ask}\n",
+    "  w: {role: planner, provider: claude, model: m, effort: low, max_tries: 2, next: ask}\n",
     "  ask: {type: person, reset_tries: [w], on_bad: w, next: end}\n",
     "  end: {type: command, run: [[true]]}\n",
 );
@@ -156,7 +156,7 @@ const CYCLE: &str = concat!(
 /// The same sheet, but `skip_if` is good, so no question comes.
 const SKIPPED: &str = concat!(
     "start: w\nsteps:\n",
-    "  w: {role: planner, max_tries: 3, next: ask}\n",
+    "  w: {role: planner, provider: claude, model: m, effort: low, max_tries: 3, next: ask}\n",
     "  ask: {type: person, skip_if: [[true]], reset_tries: [w], next: end}\n",
     "  end: {type: command, run: [[true]]}\n",
 );
@@ -220,7 +220,7 @@ fn the_limit_inside_one_cycle_stays() {
         .insert("w".into(), vec![false; 5]);
     let text = concat!(
         "start: w\nsteps:\n",
-        "  w: {role: planner, max_tries: 2, on_bad: w, next: end}\n",
+        "  w: {role: planner, provider: claude, model: m, effort: low, max_tries: 2, on_bad: w, next: end}\n",
         "  end: {type: command, run: [[true]]}\n",
     );
     let (_, run, _dir) = small_run(text, &worker);
@@ -247,13 +247,13 @@ fn the_sheet_check_knows_the_line_reset_tries() {
     let good = concat!(
         "start: a\nsteps:\n",
         "  a: {type: person, reset_tries: [b], next: b}\n",
-        "  b: {role: planner, max_tries: 2}\n",
+        "  b: {role: planner, provider: claude, model: m, effort: low, max_tries: 2}\n",
     );
     check(good).unwrap();
     // Only a person step can have the line.
     refused(concat!(
         "start: a\nsteps:\n",
-        "  a: {role: planner, reset_tries: [a], max_tries: 2}\n",
+        "  a: {role: planner, provider: claude, model: m, effort: low, reset_tries: [a], max_tries: 2}\n",
     ));
     refused(concat!(
         "start: a\nsteps:\n",
@@ -263,13 +263,13 @@ fn the_sheet_check_knows_the_line_reset_tries() {
     refused(concat!(
         "start: a\nsteps:\n",
         "  a: {type: person, reset_tries: [x], next: b}\n",
-        "  b: {role: planner, max_tries: 2}\n",
+        "  b: {role: planner, provider: claude, model: m, effort: low, max_tries: 2}\n",
     ));
     // Each named step has `max_tries`.
     refused(concat!(
         "start: a\nsteps:\n",
         "  a: {type: person, reset_tries: [b], next: b}\n",
-        "  b: {role: planner}\n",
+        "  b: {role: planner, provider: claude, model: m, effort: low}\n",
     ));
 }
 

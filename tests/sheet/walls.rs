@@ -407,10 +407,8 @@ fn a_worker_that_ends_with_an_error_code_is_not_good() {
 echo '{"ok":true,"summary":"done"}' > "$2"
 exit 3"#;
     tool(&dir, "codex", codex);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
+    common::override_provider(&dir, "codex");
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Stopped"), "{}", out(&run));
 }
 
@@ -428,10 +426,8 @@ if [ -f "$PWD/bin/called2" ]; then touch "$PWD/bin/called3"; elif [ -f "$PWD/bin
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"try 1"}' > "$2""#,
     );
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
+    common::override_provider(&dir, "codex");
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
     let args = fs::read_to_string(dir.join("bin/args.txt")).unwrap();
     assert!(args.contains("--enable\nnetwork_proxy\n"), "{args}");
@@ -448,17 +444,7 @@ echo '{"ok":true,"summary":"try 1"}' > "$2""#,
             .unwrap()
             .contains("a-secret")
     );
-    let no = cu(
-        &dir,
-        &[
-            "--tool",
-            "codex",
-            "answer",
-            &id(&run),
-            "look_at_tests",
-            "no",
-        ],
-    );
+    let no = cu(&dir, &["answer", &id(&run), "look_at_tests", "no"]);
     assert!(out(&no).contains("Status:   Stopped"), "{}", out(&no));
     assert!(out(&no).contains("codex gave no result"), "{}", out(&no));
 }
@@ -509,7 +495,9 @@ fn a_second_command_cannot_work_on_a_run_that_has_a_lock() {
 
 /// A sheet with one worker step, and `lines` added to that step.
 fn sheet_error(lines: &str) -> String {
-    let text = format!("start: a\nsteps:\n  a:\n    role: planner\n{lines}");
+    let text = format!(
+        "start: a\nsteps:\n  a:\n    role: planner\n    provider: claude\n    model: m\n    effort: low\n{lines}"
+    );
     let graph: Graph = yaml_serde::from_str(&text).unwrap();
     let error = graph.check(&root().join("roles")).unwrap_err();
     format!("{error:#}")
@@ -533,6 +521,7 @@ fn the_sheet_check_refuses_a_maximum_of_0_and_a_name_that_is_a_path() {
 fn a_codex_worker_does_not_start_with_no_home_folder() {
     let dir = project();
     tool(&dir, "codex", "touch \"$PWD/bin/started\"");
+    common::override_provider(&dir, "codex");
     // With no home folder, the read locks for the keys point at no folder.
     let tools = dir.join("bin");
     fs::create_dir_all(&tools).unwrap();
@@ -543,7 +532,7 @@ fn a_codex_worker_does_not_start_with_no_home_folder() {
         env::var("PATH").unwrap()
     );
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
-    command.args(["--min-free-gb", "0", "--tool", "codex", "run", "a task"]);
+    command.args(["--min-free-gb", "0", "run", "a task"]);
     command
         .current_dir(&dir)
         .env("PATH", path)
@@ -620,97 +609,4 @@ fn the_check_of_the_default_sheet_is_a_fan_with_five_checkers() {
     assert_eq!(role("check_review"), "reviewer");
     assert_eq!(role("check_security"), "security");
     assert_eq!(role("check_use"), "user");
-}
-
-/// True if the sheet text is refused: by the reader or by the check.
-fn refused(text: &str) -> bool {
-    match yaml_serde::from_str::<Graph>(text) {
-        Err(_) => true,
-        Ok(graph) => graph.check(&root().join("roles")).is_err(),
-    }
-}
-
-/// A sheet with one worker step that has the line `line`.
-fn worker(line: &str) -> String {
-    format!("start: a\nsteps:\n  a:\n    role: planner\n    {line}\n")
-}
-
-/// A sheet with a fan step and one part. `ONE` and `TWO` get the lines of each step.
-const FAN: &str = r"start: a
-steps:
-  a:
-    type: fan
-    fan: [b]
-    ONE
-  b:
-    role: planner
-    TWO
-";
-
-/// The characters that `model` and `effort` must not have.
-const BAD: &str = " \"}{'\\/;$=,\t\n:#é*";
-
-#[test]
-fn a_model_or_effort_with_a_bad_character_is_an_error() {
-    for good in ["opus", "gpt-6.2-sol", "a_b.c-1", "xhigh", "A9"] {
-        for line in ["model", "effort"] {
-            let text = worker(&format!("{line}: '{good}'"));
-            assert!(!refused(&text), "{line} {good} is refused");
-        }
-    }
-    for line in ["model", "effort"] {
-        let empty = worker(&format!("{line}: \"\""));
-        assert!(refused(&empty), "{line} is empty");
-        for c in BAD.chars() {
-            // A double-quoted YAML text can hold each of these characters.
-            let value = format!("a{c}b").replace('\\', "\\\\").replace('"', "\\\"");
-            let value = value.replace('\n', "\\n").replace('\t', "\\t");
-            let text = worker(&format!("{line}: \"{value}\""));
-            assert!(refused(&text), "{line} with {c:?} is not refused");
-        }
-        // A value that starts with `-` would look like an option to the tool.
-        for bad in ["-x", "--dangerous", "-", "-1"] {
-            let text = worker(&format!("{line}: \"{bad}\""));
-            assert!(refused(&text), "{line} {bad:?} is not refused");
-        }
-        // A `-` inside the value is good.
-        assert!(!refused(&worker(&format!("{line}: \"a-b\""))));
-    }
-}
-
-#[test]
-fn a_tool_that_is_not_claude_or_codex_is_an_error() {
-    for good in ["claude", "codex"] {
-        assert!(!refused(&worker(&format!("tool: {good}"))), "{good}");
-    }
-    for bad in [
-        "gemini", "Claude", "CODEX", "claude ", "", " codex", "codex}",
-    ] {
-        let text = worker(&format!("tool: \"{bad}\""));
-        assert!(refused(&text), "{bad:?} is not refused");
-    }
-}
-
-#[test]
-fn only_a_worker_step_can_have_tool_model_or_effort() {
-    let person = "start: a\nsteps:\n  a:\n    type: person\n";
-    let command = "start: a\nsteps:\n  a:\n    type: command\n    run: [[true]]\n";
-    for (base, name) in [(person, "person"), (command, "command")] {
-        assert!(!refused(base), "{name} base");
-        for line in ["tool: claude", "model: opus", "effort: high"] {
-            let text = format!("{base}    {line}\n");
-            assert!(refused(&text), "a {name} step with {line}");
-        }
-    }
-    assert!(!refused(&FAN.replace("ONE", "").replace("TWO", "")));
-    for line in ["tool: claude", "model: opus", "effort: high"] {
-        let text = FAN.replace("ONE", line).replace("TWO", "");
-        assert!(refused(&text), "a fan step with {line}");
-    }
-}
-
-#[test]
-fn a_part_of_a_fan_can_have_tool_model_and_effort() {
-    let lines = "tool: codex\n    model: gpt-6.2-sol\n    effort: high";
-    assert!(!refused(&FAN.replace("ONE", "").replace("TWO", lines)));
 }

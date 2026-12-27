@@ -1,16 +1,16 @@
-//! The tool part for Claude: it starts one `claude -p` worker for one step.
+//! The provider part for Claude: it starts one `claude -p` worker for one step.
 
 use crate::codex::{ONE_PATH, bad_socket, check_socket};
 use crate::engine::{
     Act, HOOK, HOOK_SECONDS, Hidden, Job, Numbers, Outcome, Shell, Stop, Worker, hook_env,
-    is_builder, with_record,
+    is_builder, try_files, wait,
 };
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
-use serde_json::{Value, json};
-use std::process::{Child, Command, ExitStatus};
-use std::time::{Duration, Instant};
-use std::{env, fmt::Write as _, fs, fs::File, path::Path, path::PathBuf, thread};
+use serde_json::{Map, Value, json};
+use std::process::Command;
+use std::time::Duration;
+use std::{env, fmt::Write as _, fs, fs::File, path::Path};
 
 /// The format of the result that each worker must give.
 pub(crate) const SCHEMA: &str = r#"{"type":"object","properties":{"ok":{"type":"boolean"},"summary":{"type":"string"}},"required":["ok","summary"],"additionalProperties":false}"#;
@@ -38,6 +38,9 @@ const TIMED_OUT: &str = "Command timed out after";
 
 /// The end of that line for a stop at `MAX_TIMEOUT`.
 const MAX_TIME: &str = " 20m 0s";
+
+/// The script of the paper hook. It is a part of the factory.
+const PAPER_HOOK: &str = include_str!("../scripts/paper-hook");
 
 /// Starts Claude workers.
 #[derive(Debug)]
@@ -100,12 +103,8 @@ impl Claude {
             .replace("{project}", settings_path(&project)?)
             .replace("{run}", &run);
         check_network(&settings, &path)?;
-        let settings = if is_builder(job.rules) {
-            with_hook(settings)
-        } else {
-            settings
-        };
-        let (out, err) = files(job.dir, job.step);
+        let (out, err) = try_files(job.dir, job.step);
+        let settings = with_hooks(settings, job, &project, &out)?;
         let child = Command::new("claude")
             .args(["-p", "--append-system-prompt", &rules])
             .args(["--output-format", "stream-json", "--verbose"])
@@ -146,22 +145,6 @@ impl Claude {
         );
         result
     }
-}
-
-/// Puts the hook of the builder into the settings text, and removes each
-/// other hook. A text that is not a JSON object stays as it is, so `claude`
-/// reports its error.
-fn with_hook(settings: String) -> String {
-    let Ok(Value::Object(mut map)) = serde_json::from_str(&settings) else {
-        return settings;
-    };
-    let entry = json!({"type": "command", "command": HOOK, "timeout": HOOK_SECONDS});
-    let all = json!([{"hooks": [entry]}]);
-    let end = json!([{"matcher": "StructuredOutput", "hooks": [entry]}]);
-    let hooks = json!({"PostToolUse": all, "PostToolUseFailure": all, "PreToolUse": end});
-    map.insert("hooks".to_owned(), hooks);
-    map.insert("disableAllHooks".to_owned(), Value::Bool(false));
-    Value::Object(map).to_string()
 }
 
 /// Gives back the project path as text for the settings of a role.
@@ -223,6 +206,71 @@ fn check_sockets(network: &Value, file: &Path) -> Result<()> {
         Some([Value::String(path)]) => check_socket(file, path),
         _ => bad_socket(file, sockets, "It is not a list with one path.", ONE_PATH),
     }
+}
+
+/// Adds the hooks of the factory to the role settings: the hook of the
+/// builder, and the paper hook with a `ste` line and a paper to write. No hook
+/// of the role file stays. A start with no hook gets the text of the role
+/// settings. A builder with settings that are not a JSON object also gets that
+/// text, so `claude` reports its error.
+fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Result<String> {
+    let paper = !job.ste.is_empty() && !job.writes.is_empty();
+    let builder = is_builder(job.rules);
+    if !paper && !builder {
+        return Ok(settings);
+    }
+    let mut file: Map<String, Value> = match serde_json::from_str(&settings) {
+        Err(e) if paper => return Err(e).context("cannot read the settings of the role as JSON"),
+        Err(_) => return Ok(settings),
+        Ok(file) => file,
+    };
+    let mut after = Vec::new();
+    let mut hooks = Map::new();
+    if builder {
+        let entry = json!({"type": "command", "command": HOOK, "timeout": HOOK_SECONDS});
+        let all = json!({"hooks": [entry]});
+        let end = json!([{"matcher": "StructuredOutput", "hooks": [entry]}]);
+        hooks.insert("PostToolUseFailure".into(), json!([all]));
+        hooks.insert("PreToolUse".into(), end);
+        after.push(all);
+    }
+    if paper {
+        after.push(paper_hook(job, project, trace));
+    }
+    hooks.insert("PostToolUse".into(), after.into());
+    file.insert("hooks".into(), hooks.into());
+    file.insert("disableAllHooks".into(), false.into());
+    let text = serde_json::to_string(&file)?;
+    if !paper {
+        return Ok(text);
+    }
+    // The script is long, so these settings go into a file of the run folder.
+    let path = project.join(trace).with_extension("settings.json");
+    fs::write(&path, text).context("cannot write the hook settings")?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// The entry of the paper hook for the event `PostToolUse`.
+fn paper_hook(job: &Job, project: &Path, trace: &Path) -> Value {
+    let run = project.join(job.dir);
+    let count = project.join(trace).with_extension("reports");
+    let (project, run) = (project.to_string_lossy(), run.to_string_lossy());
+    let (count, writes) = (count.to_string_lossy(), job.writes.join(","));
+    let words = [PAPER_HOOK, &run, &count, &writes].into_iter();
+    let command = format!(
+        "cd {} && exec python3 -I -B -c {}",
+        quoted([&*project]),
+        quoted(words.chain(job.ste.iter().map(String::as_str)))
+    );
+    let hook = json!({"type": "command", "command": command, "timeout": 30});
+    json!({"matcher": "Write|Edit", "hooks": [hook]})
+}
+
+/// The words as text for a shell, which reads each word as one word.
+fn quoted<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
+    let quote = |w: &str| format!("'{}'", w.replace('\'', r"'\''"));
+    let words: Vec<String> = words.into_iter().map(quote).collect();
+    words.join(" ")
 }
 
 /// Reads the reply text of a Claude worker. The result is the last line with
@@ -360,41 +408,6 @@ fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hid
     (exit, hidden)
 }
 
-/// The trace file and the error file of the next try of the step `step` in
-/// the run folder `dir`. A new try gets a new number.
-pub(crate) fn files(dir: &Path, step: &str) -> (PathBuf, PathBuf) {
-    let name = |n: u32, end: &str| dir.join(format!("{step}.{n}.{end}"));
-    let n = (1..10_000)
-        .find(|n| !name(*n, "trace.jsonl").exists())
-        .unwrap_or(1);
-    (name(n, "trace.jsonl"), name(n, "err.txt"))
-}
-
-/// Waits until a worker ends, and gives its exit status and its time in
-/// seconds, from the start of the command to its end. Stops the worker at
-/// the time limit. While it waits, the worker has its record in `dir`.
-pub(crate) fn wait(child: Child, limit: Duration, dir: &Path) -> Result<(ExitStatus, f64)> {
-    let begin = Instant::now();
-    let status = with_record(child.id(), dir, || wait_until(child, limit));
-    Ok((status?, begin.elapsed().as_secs_f64()))
-}
-
-/// Waits for the worker, with the time limit.
-fn wait_until(mut child: Child, limit: Duration) -> Result<ExitStatus> {
-    let end = Instant::now() + limit;
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(status);
-        }
-        if Instant::now() > end {
-            child.kill()?;
-            child.wait()?;
-            bail!("the worker did not end in {} minutes", limit.as_secs() / 60);
-        }
-        thread::sleep(Duration::from_millis(500));
-    }
-}
-
 /// Writes the instructions for one worker.
 pub(crate) fn prompt(job: &Job) -> String {
     let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
@@ -412,10 +425,8 @@ pub(crate) fn prompt(job: &Job) -> String {
         let _ = writeln!(text, "Result of the step before ({word}): {sum}");
     }
     if !job.ste.is_empty() {
-        // Single quotes: a shell reads each word as one word.
-        let quote = |w: &String| format!("'{}'", w.replace('\'', r"'\''"));
-        let words: Vec<String> = job.ste.iter().map(quote).collect();
-        let _ = writeln!(text, "STE command: {}", words.join(" "));
+        let words = quoted(job.ste.iter().map(String::as_str));
+        let _ = writeln!(text, "STE command: {words}");
     }
     for line in job.changed {
         let _ = writeln!(text, "{line}");

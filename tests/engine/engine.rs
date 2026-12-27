@@ -485,24 +485,25 @@ fn an_answer_with_no_open_question_is_an_error() {
 
 #[test]
 fn the_sheet_check_finds_errors() {
-    let unknown_line = "start: a\nsteps:\n  a: {role: planner, colour: red}\n";
+    let unknown_line = "start: a\nsteps:\n  a: {role: planner, provider: claude, model: m, effort: low, colour: red}\n";
     assert!(check(unknown_line).is_err());
-    let no_such_step = "start: a\nsteps:\n  a: {role: planner, next: b}\n";
+    let no_such_step = "start: a\nsteps:\n  a: {role: planner, provider: claude, model: m, effort: low, next: b}\n";
     assert!(check(no_such_step).is_err());
-    let no_start = "start: z\nsteps:\n  a: {role: planner}\n";
+    let no_start =
+        "start: z\nsteps:\n  a: {role: planner, provider: claude, model: m, effort: low}\n";
     assert!(check(no_start).is_err());
-    let no_rules_page = "start: a\nsteps:\n  a: {role: nobody}\n";
+    let no_rules_page =
+        "start: a\nsteps:\n  a: {role: nobody, provider: claude, model: m, effort: low}\n";
     assert!(check(no_rules_page).is_err());
-    let way_back_with_no_maximum =
-        "start: a\nsteps:\n  a: {role: planner, next: b}\n  b: {role: checker, on_bad: a}\n";
+    let way_back_with_no_maximum = "start: a\nsteps:\n  a: {role: planner, provider: claude, model: m, effort: low, next: b}\n  b: {role: checker, provider: claude, model: m, effort: low, on_bad: a}\n";
     assert!(check(way_back_with_no_maximum).is_err());
     let command_with_no_run = "start: a\nsteps:\n  a: {type: command}\n";
     assert!(check(command_with_no_run).is_err());
-    let worker_with_run = "start: a\nsteps:\n  a: {role: planner, run: [[ls]]}\n";
+    let worker_with_run = "start: a\nsteps:\n  a: {role: planner, provider: claude, model: m, effort: low, run: [[ls]]}\n";
     assert!(check(worker_with_run).is_err());
-    let circle = "start: a\nsteps:\n  a: {role: planner, next: b}\n  b: {role: checker, next: a}\n";
+    let circle = "start: a\nsteps:\n  a: {role: planner, provider: claude, model: m, effort: low, next: b}\n  b: {role: checker, provider: claude, model: m, effort: low, next: a}\n";
     assert!(check(circle).is_err());
-    let good = "start: a\nsteps:\n  a: {role: planner, max_tries: 2, next: b}\n  b: {role: checker, on_bad: a}\n";
+    let good = "start: a\nsteps:\n  a: {role: planner, provider: claude, model: m, effort: low, max_tries: 2, next: b}\n  b: {role: checker, provider: claude, model: m, effort: low, on_bad: a}\n";
     check(good).unwrap();
 }
 
@@ -549,8 +550,8 @@ fn a_step_can_run_again_after_its_own_try_broke_its_papers() {
 fn fan_sheet(extra: &str) -> Result<Graph> {
     let text = format!(
         "start: check\nsteps:\n  check:\n    type: fan\n    fan: [a, b]\n    on_bad: fix\n  \
-         a:\n    role: checker\n  b:\n    role: safety\n{extra}  \
-         fix:\n    role: builder\n    max_tries: 2\n    next: check\n"
+         a:\n    role: checker\n    provider: claude\n    model: m\n    effort: low\n  b:\n    role: safety\n    provider: claude\n    model: m\n    effort: low\n{extra}  \
+         fix:\n    role: builder\n    provider: claude\n    model: m\n    effort: low\n    max_tries: 2\n    next: check\n"
     );
     let graph: Graph = yaml_serde::from_str(&text)?;
     graph.check(&root().join("roles"))?;
@@ -654,7 +655,7 @@ fn the_sheet_check_refuses_a_fan_part_that_is_not_a_plain_worker_step() {
 
 #[test]
 fn a_no_at_a_person_step_with_no_on_bad_starts_no_inspector() {
-    let text = "inspector: {role: inspector, max_starts: 3, max_dollars: 2}\nstart: ask\nsteps:\n  ask: {type: person}\n";
+    let text = "inspector: {role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2}\nstart: ask\nsteps:\n  ask: {type: person}\n";
     let graph: Graph = yaml_serde::from_str(text).unwrap();
     let roles = root().join("roles");
     graph.check(&roles).unwrap();

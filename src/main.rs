@@ -7,7 +7,7 @@ use codeumbrella::engine::{
     remove_alive,
 };
 use codeumbrella::log::{self, print_line};
-use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Tool};
+use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Provider};
 use serde_json::{Value, json};
 use std::io::{self, ErrorKind, Write};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -38,6 +38,9 @@ const STALE: Duration = Duration::from_secs(60);
 /// The file at the top of a temp folder of a worker. It holds the run id.
 const MARK: &str = "codeumbrella-run";
 
+/// The word for a file that `init --update` kept as `<name>.before`.
+const KEPT: &str = "Kept as .before";
+
 /// The default files that `init` writes into the folder of the factory.
 macro_rules! defaults {
     ($($role:literal),*) => {
@@ -59,6 +62,12 @@ macro_rules! shipped {
         (concat!($($part),+), include_str!(concat!("../", $($part),+)))
     };
 }
+
+/// What `init --update` prints about the changes of the sheet.
+const SHEET_CHANGES: &str = "\
+Sheet change: the line `provider:` replaces the line `tool:`.
+Sheet change: the option `--tool` is gone.
+Sheet change: each worker step and the line `inspector` need `provider:`, `model:` and `effort:`.";
 
 const DEFAULTS: &[(&str, &str)] = defaults!(
     "planner",
@@ -88,10 +97,6 @@ struct Cli {
     /// The maximum number of minutes for one step.
     #[arg(long, default_value_t = 30)]
     step_minutes: u64,
-    /// The tool that does the worker steps. A run keeps its tool: `run` sets it
-    /// (default claude), and `answer` and `resume` must use it.
-    #[arg(long, value_enum)]
-    tool: Option<Tool>,
     /// The free disk space in GB that `run` must find. 0 turns the check off.
     #[arg(long, default_value_t = 10)]
     min_free_gb: u64,
@@ -99,10 +104,8 @@ struct Cli {
     command: Cmd,
 }
 
-/// Gives each worker step to the tool of the step, or to the tool of the run.
+/// Gives each worker step to the provider of the step.
 struct Mixed {
-    /// The tool of the run, for a step that picks none.
-    tool: Tool,
     /// The maximum time for one step.
     time_limit: Duration,
 }
@@ -114,9 +117,13 @@ impl Worker for Mixed {
 
     fn run_counted(&self, job: &Job) -> (Result<Outcome>, Numbers) {
         let time_limit = self.time_limit;
-        match job.tool.unwrap_or(self.tool) {
-            Tool::Claude => Claude { time_limit }.run_counted(job),
-            Tool::Codex => Codex { time_limit }.run_counted(job),
+        match job.provider {
+            Some(Provider::Claude) => Claude { time_limit }.run_counted(job),
+            Some(Provider::Codex) => Codex { time_limit }.run_counted(job),
+            None => {
+                let error = anyhow!("the step {} has no provider", job.step);
+                (Err(error), Numbers::default())
+            }
         }
     }
 }
@@ -284,15 +291,6 @@ fn main() -> Result<()> {
         }
     };
     let _beat = Heartbeat::start(&run.dir, BEAT);
-    // An old notebook has no tool: `--tool` then sets it.
-    match (cli.tool, run.state.tool) {
-        (Some(new), Some(old)) if new != old => {
-            let old = format!("{old:?}").to_lowercase();
-            bail!("this run uses the tool {old}. Send the command again with no --tool.");
-        }
-        (Some(new), None) => run.state.tool = Some(new),
-        _ => {}
-    }
     match &cli.command {
         Cmd::Answer {
             step, answer, text, ..
@@ -305,16 +303,12 @@ fn main() -> Result<()> {
         Cmd::Resume { by, .. } => resume(&mut run, *by),
         _ => {}
     }
-    if run.state.tool.is_none() {
-        out.line("This run has no tool, so the command uses Claude.")?;
-    }
     if matches!(cli.command, Cmd::Run { .. }) {
         let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
         out.line(&format!("{:<10}{id}", "Run:"))?;
     }
     let time_limit = Duration::from_secs(cli.step_minutes * 60);
-    let tool = run.state.tool.unwrap_or(Tool::Claude);
-    run.go(&graph, &cli.roles, &Mixed { tool, time_limit })?;
+    run.go(&graph, &cli.roles, &Mixed { time_limit })?;
     // A step error comes first. Then the kept print error comes.
     show(&run, 0, &mut out)?;
     out.error.map_or(Ok(()), Err)
@@ -331,9 +325,7 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
     };
     let dir = new_run_dir(runs)?;
     let name = queued.as_ref().and_then(|f| f.file_name());
-    // Default is Claude: the factory was built for it, and old notebooks have no tool.
-    let tool = cli.tool.unwrap_or(Tool::Claude);
-    let started = json!({"tool": tool, "queue_file": name.map_or(Value::Null, log::queue_name)});
+    let started = json!({"queue_file": name.map_or(Value::Null, log::queue_name)});
     let start = || {
         let lock = Lock::take(&dir)?;
         // The event comes before the notebook: `resume` needs it to know a queue task.
@@ -345,9 +337,7 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
         } else {
             log::event(&dir, "started", started);
         }
-        let mut run = Run::start(dir.clone(), &task, graph)?;
-        run.state.tool = Some(tool);
-        run.save()?;
+        let run = Run::start(dir.clone(), &task, graph)?;
         // The move decides which command gets the task. It comes last, so a kill
         // leaves the task in the queue or in a run with all its files.
         if let Some(file) = &queued {
@@ -1308,6 +1298,8 @@ fn init(update: bool, out: &mut Out) -> Result<()> {
             Err(e) => bail!("cannot read {}: {e}", copies.display()),
         }
     }
+    // The lines about the sheet of the project.
+    let mut notes = Vec::new();
     for (name, text) in DEFAULTS
         .iter()
         .filter(|(n, _)| !update || !n.starts_with(".."))
@@ -1329,6 +1321,9 @@ fn init(update: bool, out: &mut Out) -> Result<()> {
         if update && let Some(word) = word {
             out.line(&format!("{word} {}", path.display()))?;
         }
+        if update && *name == "graph.yaml" {
+            notes = sheet_notes(&path, word, text)?;
+        }
         // The `.gitignore` of the project folder gets no copy.
         if !name.starts_with("..") {
             write(&copy, text.as_bytes())?;
@@ -1340,9 +1335,30 @@ fn init(update: bool, out: &mut Out) -> Result<()> {
         fs::write(&script, include_str!("../default.set-version"))?;
     }
     fs::create_dir_all(Path::new(HOME).join("queue"))?;
+    for note in notes {
+        out.line(&note)?;
+    }
     out.line(&format!(
         "The factory files are in {HOME}/. Change them for this project."
     ))
+}
+
+/// The lines of `init --update` about the sheet at `path`, after its merge.
+/// `word` is the word for the file, and `new` is the default sheet.
+fn sheet_notes(path: &Path, word: Option<&str>, new: &str) -> Result<Vec<String>> {
+    let mut notes = vec![SHEET_CHANGES.to_owned()];
+    let sheet = bytes(path)?.unwrap_or_default();
+    match Graph::parse(&String::from_utf8_lossy(&sheet)) {
+        Ok(graph) => notes.extend(graph.line_problems()),
+        Err(e) => notes.push(format!("cannot read the sheet: {e:#}")),
+    }
+    let values = "The values of your project are in";
+    if word == Some(KEPT) {
+        notes.push(format!("{values} the `.before` file of the sheet."));
+    } else if sheet != new.as_bytes() {
+        notes.push(format!("{values} the sheet."));
+    }
+    Ok(notes)
 }
 
 /// Puts the new default into a changed file. It keeps the changes of the
@@ -1361,7 +1377,12 @@ fn merge(path: &Path, old: &[u8], copy: &Path, new: &str) -> Result<Option<&'sta
     if base == new.as_bytes() {
         return Ok(None);
     }
-    match merge_file(path, copy, new)? {
+    let mut merged = merge_file(path, copy, new)?;
+    // Git can merge two lines of the same name into one step of the sheet.
+    if path.ends_with("graph.yaml") {
+        merged = merged.filter(|m| Graph::parse(&String::from_utf8_lossy(m)).is_ok());
+    }
+    match merged {
         Some(merged) if merged == old => Ok(None),
         Some(merged) => {
             write(path, &merged)?;
@@ -1375,7 +1396,7 @@ fn merge(path: &Path, old: &[u8], copy: &Path, new: &str) -> Result<Option<&'sta
 fn keep(path: &Path, old: &[u8], new: &str) -> Result<Option<&'static str>> {
     write(Path::new(&format!("{}.before", path.display())), old)?;
     write(path, new.as_bytes())?;
-    Ok(Some("Kept as .before"))
+    Ok(Some(KEPT))
 }
 
 /// The text of `git merge-file` for the file, the copy and the new default.

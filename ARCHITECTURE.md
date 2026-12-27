@@ -49,7 +49,7 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 The path has six parts. Each part has its own diagram below.
 
 - The picture shows the default sheet, `graph.example.yaml`. A project can change its own sheet.
-- The run keeps the tool of the run in its notebook. `answer` and `resume` use it.
+- The sheet sets the provider, the model and the `effort` of each worker.
 - The notebook also keeps the total of the numbers of the workers. `status` shows it.
 - A worker that runs again in a run gets the list of papers changed since its last run.
 

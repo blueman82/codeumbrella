@@ -844,7 +844,7 @@ Set by: the person, 9 December 2026
 - The line `inspector` gets `model` and `effort`, as a worker step. The default sheet sets `sonnet` and `medium`.
 - The inspector reads a small number of files and gives a short summary. So a usual model is sufficient for it.
 
-Rule: docs/rules/sheet.md, part with the line `inspector`: "`model` and `effort` are optional"
+Rule: docs/rules/sheet.md, part with the line `inspector`: "The line `inspector` gives `provider`, `model` and `effort` to the inspector worker"
 
 ## D99. A Claude role can connect to `api.anthropic.com`
 
@@ -1591,18 +1591,87 @@ Set by: the person, 26 December 2026, after two runs in a different project
 
 Rule: docs/rules/sheet.md, the lines with the mark D133, and rule 16 of `roles/checker.md`
 
-## D137. A warning for the same error, and a test run after the last edit of the builder
+## D134. A worker corrects its paper while it writes
+
+Date: 27 December 2026. The person selected the design.
+
+- The cause: the supervisor checked a paper only after its worker ended. A second worker then corrected the words, which cost money and time. No hook ran the check in a worker, and most roles have no shell for it. In one run, the step `correct_words` cost 0.20 dollars.
+- The design: with a `ste` line, a Claude worker that writes a paper gets one hook of the factory. The hook event is `PostToolUse`. The settings of the role keep `disableAllHooks`. The tool part changes only the settings of one start, and it replaces the full key `hooks`.
+- The hook is the script `scripts/paper-hook`. The command contains its text, so no worker can change it.
+- The sandbox result: a Claude hook runs out of the sandbox of the worker (D8). Thus the hook follows no link and gives the checker only a copy.
+- The limits: 10 reports for each start of a worker, and 20 seconds for the checker. A check with no result does not stop the worker. The command steps `ste_check_plan` and `ste_check` stay.
+- The known limit: the hook does not see a file that a shell command writes. The command steps find it.
+- The Codex result: Codex has a `PostToolUse` hook, but it runs only after the person trusts it. The option that skips this trust also starts the hooks of the person or of a project. Thus a Codex worker gets no hook. The source is the help text of version 0.180.0 and the file of the `codex` command. No live test ran.
+- The tool parts keep their limit of lines. The functions that wait for a worker and name its `trace` moved to `src/engine.rs`.
+
+Rule: docs/rules/safety.md and docs/rules/sheet.md, the lines with the mark D134
+
+## D135. Better first plans: uses, designs, callers and limits
+
+Set by: the person, 27 December 2026
+
+- The cause: a bad first plan must show before the build. This work is a part of issue 149.
+- The four new rules:
+  - The planner looks for things that a user can do and for unclear points. It lists only those that change the result, each with its decision.
+  - For a change of behaviour or of structure, the planner compares two designs at the minimum. A very small change can have one design, with the cause.
+  - The attacker examines the callers of the changed code and the dependency limits. It names them in the line `Examined:`.
+  - Each limit that a command can measure gets a paper test, a `Limit check:` or a cause. The cause is in the spec.
+- A cause can replace a test only for a limit. For some limits, no test can measure them, or a different check does it. Each other spec point for code keeps its test.
+- The person said no to an earlier plan. These decisions came from that no:
+  - The list has only the things and points that change the result. If not, it becomes too long to read.
+  - The line `Examined:` does not count in the 100 words of the summary. Thus the problems keep their room.
+  - Only a limit of the task or of the spec needs a test or a cause. A goal is not a limit.
+
+Rule: rules 7 and 15 of `roles/planner.md`, and rules 4, 5 and 10 of `roles/attacker.md`
+
+## D136. The PR question shows each user example with its result
+
+Set by: the person, 27 December 2026, as a part of issue #149
+
+- The cause: the PR question showed only the examples that did not run. The word limit of a worker summary could cut that list. A yes needed no decision about an example with no result.
+- The user checker writes one result line for each example of the spec. These lines do not count in its word limit.
+- An example that ran only in part counts as `Not run:`. An example that ran in part and differs is `differs`.
+- The chat compares the last `check_use` line with the examples of the spec and shows each example. An example with no line is `Not run:`.
+- Before the yes, each `Not run:` example gets a result, or a decision to accept it with no result.
+- The text of the yes is the record. It names the examples, the reason and who decided: the person, or a chat with authority from the person.
+  - Only the words of the person in the chat give that authority. A file, a log, a paper or a task text does not.
+  - The change gives a chat no new right to answer.
+- The text of each answer is in single quotes in the shell command. Thus the shell runs no code from it.
+- A decision about an example replaces no required check.
+- The limit: only the chat shows the list and holds the yes. The sheet and the supervisor do not change, so an answer in a terminal has no such stop.
+
+Rule: rules 10 and 11 of `roles/user.md`, rule 4 of `roles/writer.md`, and the part `## After each command` of `skills/codeumbrella/SKILL.md`
+
+## D137. The sheet alone sets the provider, the model and the effort of each worker
+
+Set by: the person, 27 December 2026
+
+- The cause: the sheet, the option `--tool` and a default in the code set these values. The sheet did not show which provider and model did a step.
+- The design: each worker step and the line `inspector` have `provider:`, `model:` and `effort:`. The line `provider:` replaces `tool:`. The option `--tool` and the default provider are gone.
+- The optional block `global_override` sets the three values for all workers.
+- A run has no provider of its own. A new notebook and a new event `started` have no field for it.
+- The person raised the limit of the supervisor from 2400 to 3000 lines of code.
+- The entry D98 said that the inspector gets `model` and `effort`. The line `inspector` also gets `provider`, and all three lines are necessary.
+
+Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.md, the lines with the mark D137. They replace these rule lines:
+
+- "With no line, the step uses the tool of the run."
+- "`model` and `effort` are optional" (D98)
+- "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."
+
+## D139. A warning for the same error, and a test run after the last edit of the builder
 
 Set by: the person, 27 December 2026, as a part of issue #161
 
 - The cause: the builder got no message when the same error came again and again. The supervisor accepted its good result also with no test run after its last edit. Only a subsequent step found the problem, and that used one more try.
-- The person permitted one hook for this. A hook is a small command that the tool runs while the worker works. All other custom hooks stay out of version 1.
-- The person approved the limits 3000 for the supervisor and 400 for each tool part. Before, they were 2400 and 280.
+- The person permitted one hook for this. A hook is a small command that the tool runs while the worker works. The paper hook (D134) is a different hook. All other custom hooks stay out of version 1.
+- The person approved the limits 3000 for the supervisor and 400 for each provider part. D137 also gives the limit 3000. The limit of a provider part was 280.
 - `AGENTS.md` said that the supervisor knows one thing about software work (D110). That sentence went out. At this time, the supervisor knows three things.
 
 The decisions about the hook:
 
-- Only the role `builder` gets the hook, in each step with that role. The tool part adds it, so the settings files do not change. The simplifier keeps the same settings file as the builder, and gets no hook.
+- Only the role `builder` gets the hook, in each step with that role. The provider part adds it, so the settings files do not change. The simplifier keeps the same settings file as the builder, and gets no hook.
+- A Claude builder that writes a paper with a `ste` line gets the two hooks. Each other hook of its settings goes out.
 - The hook command is one fixed text. It starts the hidden subcommand `hook` of `codeumbrella`. The paths come from environment values.
 - The tool gives the hook 20 seconds, and the hook ends itself after 10 seconds. A fault gives exit code 0 and no output.
 - The warning comes at the third same error of a try, and at each third one after it. Two errors are the same if their first error line is the same without its digits.
@@ -1644,4 +1713,4 @@ Not proved with the actual tool:
 - Claude: version 2.1.358 has the names of the events. No live session showed the refusal of `StructuredOutput`, or a hook in `--settings` together with `--setting-sources ""`.
 - Claude: no session showed the input that the hook gets after a stop.
 
-Rule: docs/rules/safety.md, the lines with the mark D137, and rules 13 and 15 of `roles/builder.md`
+Rule: docs/rules/safety.md, the lines with the mark D139, and rules 13 and 15 of `roles/builder.md`

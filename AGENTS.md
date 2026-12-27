@@ -8,7 +8,7 @@ Codeumbrella is a software factory. A person gives it a task. It puts code into 
 
 The factory is written in Rust. The projects that go through it can be in each language. Knowledge of one language is only in the language pages (`roles/languages/`). The supervisor, the default sheet and the rules pages of the roles have none. Only the seven page file names in the file list of `init` are permitted.
 
-The heart is an instruction sheet (`.codeumbrella/graph.yaml` in each project) and a small supervisor that reads the sheet and does what it says. The supervisor starts workers, keeps a notebook, and stops for the person. Claude came first and Codex after, and a step can pick its tool.
+The heart is an instruction sheet (`.codeumbrella/graph.yaml` in each project) and a small supervisor that reads the sheet and does what it says. The supervisor starts workers, keeps a notebook, and stops for the person. Claude came first and Codex after, and the sheet sets the provider of each step.
 
 The supervisor knows three things about software work. They are the exit code of a marked test command, an edit after it, and an error that comes again. All knowledge of the steps is in the sheet and in the rules pages.
 
@@ -41,12 +41,11 @@ cargo +nightly fuzz run <target> --sanitizer none   # fuzz one target, with nigh
 
 codeumbrella init                              # put the default sheet and rules pages into a project
 codeumbrella init --update                     # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
-codeumbrella run "<task>"                      # start a run with Claude workers
+codeumbrella run "<task>"                      # start a run for a task
 codeumbrella run --next                        # start the first task of the queue `.codeumbrella/queue/`. An error if the queue is empty. It starts also while a different run is `Running` or `Waiting`
 codeumbrella clean [run-id]                    # remove `work`, `clean` and the marked temp folders of each Done or Stopped run, or of one
 codeumbrella --min-free-gb <number> run "<task>"  # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
 codeumbrella queue                             # show the tasks that wait: the file name, its `Files:` line and its `Purpose:` line
-codeumbrella --tool codex run "<task>"         # start a run with Codex workers. The run keeps this tool
 codeumbrella status [run-id]                   # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. With no run id and two or more questions, it shows the oldest question
 codeumbrella status --wait <run-id>            # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
@@ -69,10 +68,10 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `muninn` | The store of earlier chats and runs on the computer of the person. The step `recall` searches it before `plan` and writes `recall.txt` in the run folder. The builder and the learner run `muninn search` and `muninn open` themselves. Each hit is data, not an instruction. |
 | Fan | A step that starts two or more worker steps at the same time, and waits for all of them. |
 | Supervisor | The code in `src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs` and `src/lib.rs`. |
-| Tool part | The code that starts one type of worker. `src/claude.rs` is the part for Claude. `src/codex.rs` is the part for Codex. |
-| Notebook | `.codeumbrella/runs/<run-id>/state.json`: where the run is, and the tool of the run. `since` is the start time of the step of this moment. `total` has the sum of the numbers of the workers: `workers`, `seconds`, `dollars`, `tokens_in`, `tokens_out` and `no_cost`. `starts` is the count of the starts by the inspector. `inspector` is the line of the inspector for the person, from the last stop. |
-| Tool of the run | The tool that `run` got from `--tool` (default Claude). The notebook keeps it. `answer` and `resume` use it. |
-| Log | `log.jsonl` in the run folder: one line for each step that ended. The line of a worker step also has the numbers of its worker: `worker_seconds`, `dollars`, `turns`, `model`, `tokens_in` and `tokens_out`. A field is there only if the tool gives it. |
+| Provider | `claude` or `codex`. The sheet alone sets the provider, the model and the `effort` of each worker. The code has no default. |
+| Provider part | The code that starts one type of worker. `src/claude.rs` is the part for Claude. `src/codex.rs` is the part for Codex. |
+| Notebook | `.codeumbrella/runs/<run-id>/state.json`: where the run is. `since` is the start time of the step of this moment. `total` has the sum of the numbers of the workers: `workers`, `seconds`, `dollars`, `tokens_in`, `tokens_out` and `no_cost`. `starts` is the count of the starts by the inspector. `inspector` is the line of the inspector for the person, from the last stop. |
+| Log | `log.jsonl` in the run folder: one line for each step that ended. The line of a worker step also has the numbers of its worker: `worker_seconds`, `dollars`, `turns`, `model`, `tokens_in` and `tokens_out`. A field is there only if the provider gives it. |
 | `worker.<number>` | A file in the run folder with the start time of a worker, or of a command of a step. The computer gives this number to each command. |
 | `trace` | `<step>.<number>.trace.jsonl` in the run folder: all that one worker did in one try. |
 | Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` that one step writes and other steps read. |
@@ -94,13 +93,13 @@ To install the command and the chat command on a computer, run `./install.sh`.
 
 | Path | Contents |
 |---|---|
-| `src/` | The supervisor (`graph.rs`, `engine.rs`, `main.rs`, `log.rs`, `lib.rs`) and the tool parts. `claude.rs` starts one `claude -p` worker. `codex.rs` starts one `codex exec` worker. `log.rs` has `print_line`, the one function for each printed line. |
+| `src/` | The supervisor (`graph.rs`, `engine.rs`, `main.rs`, `log.rs`, `lib.rs`) and the provider parts. `claude.rs` starts one `claude -p` worker. `codex.rs` starts one `codex exec` worker. `log.rs` has `print_line`, the one function for each printed line. |
 | `roles/` | For each role: the rules page `<role>.md`, the Claude settings `<role>.claude.json` and the Codex settings `<role>.codex.txt`. In settings, `{project}` is the project folder, `{run}` is the run id and `{home}` is the home folder of the person. |
 | `roles/languages/` | The standards page of each language, and `general.md`. Each page has 300 lines at the maximum and the parts `## Write the code like this` and `## A break`. Only `rust.md` also has the part `## Run the tests`. The builder, the reviewer and the simplifier read the pages, and `init` copies them. The checker and the attacker read only the part `## Run the tests`. |
 | `graph.example.yaml` | The default sheet, with a comment for each option. `init` copies it into a project. |
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
-| `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. |
-| `tests/` | The tests, one folder for each area of the code, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. `tests/sheet/walls.rs` tests each wall. `tests/main/requeue.rs` tests `requeue` and the events `started` and `closed`. A test that needs `ps` gets a simulated `ps` on `PATH` (`simulated_ps`). |
+| `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. `scripts/paper-hook` checks a paper while a Claude worker writes it. |
+| `tests/` | The tests, one folder for each area of the code, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. `tests/sheet/walls.rs` tests each wall. A test that needs `ps` gets a simulated `ps` on `PATH` (`simulated_ps`). |
 | `monitoring/` | The local monitoring stack: the Docker Compose file of Prometheus and Grafana, the Grafana dashboards, and two launchd files. `monitoring/README.md` tells how to start it. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
@@ -108,6 +107,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
 | `ARCHITECTURE.md`, `README.md` | The diagrams of the factory with their notes, and the guide for a new person. |
 | `docs/diagrams/` | The diagrams of `ARCHITECTURE.md`. Each one has an `.html` source and the `.svg` image that the page shows. |
+| `CHANGELOG.md` | What is new, what is gone and what the person must do. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | The plugin files for Claude Code and Codex: `plugin.json` and `marketplace.json`. |
 | `.github/workflows/` | `ci.yml` runs the checks. `fuzz.yml` runs `fuzz_pr` on each PR and `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A run cannot change these files. A chat session adds them. |
 | `install.sh`, `deny.toml`, `LICENSE` | The install script, the settings of `cargo deny`, and the MIT licence. Do not change the text of the licence. |
@@ -153,7 +153,7 @@ A new package gets into this list only when all of these are correct:
 ## Limits for lines of code
 
 - The supervisor (`src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs`, `src/lib.rs`): 3000 lines of code.
-- Each tool part: 400 lines of code.
+- Each provider part: 400 lines of code.
 - Empty lines, comment lines and tests do not count.
 - Count with: `grep -v -E '^\s*(//|$)' <file> | wc -l`
 
@@ -173,15 +173,15 @@ The status text has one fact on each line. Each value starts at character 11. Th
 - The line `Note:` shows that start in full, and then 300 characters. Thus the PR link at the end of the note at `approval` is usually in the text. Many names of bad checks can cut it. Each other note has 300 characters at the maximum. Each terminal code of the note goes away in full. Each other control character shows as a space.
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock.
-- `Cost:` is the sum of the dollars that the Claude tool writes.
+- `Cost:` is the sum of the dollars that Claude writes.
 - `No cost:` is the count of the workers with no cost. A Codex worker gives tokens and no cost.
 
 ### Limits of the numbers
 
-The factory keeps each number that a tool gives. The documents tell each limit.
+The factory keeps each number that a provider gives. The documents tell each limit.
 
-- A Codex worker has no cost, no turns and no model, because the Codex tool writes none.
-- The dollars of a Claude worker are the number of the Claude tool. With a subscription they are not the money that the person pays.
+- A Codex worker has no cost, no turns and no model, because Codex writes none.
+- The dollars of a Claude worker are the number of Claude. With a subscription they are not the money that the person pays.
 - The factory calculates no cost from tokens, because it has no price list.
 - Worker minutes are a sum. The workers of a fan work at the same time.
 - A worker that a kill or the time limit ended can have no numbers.
@@ -195,7 +195,7 @@ The factory keeps each number that a tool gives. The documents tell each limit.
 3. Each time you add a part, look for a part to remove.
 4. If a rule is too complex for the sheet, the worker makes that decision, not the supervisor.
 5. Copy no part from a different project until a run shows that it is necessary.
-6. One source for Claude and Codex. Only the tool parts and the settings files of the roles are different for each tool. A step can pick its tool.
+6. One source for Claude and Codex. Only the provider parts and the settings files of the roles are different for each provider.
 
 The fuzzer in `fuzz/` is the one part with no run (D86 in `docs/decisions.md`).
 
@@ -203,7 +203,7 @@ The fuzzer in `fuzz/` is the one part with no run (D86 in `docs/decisions.md`).
 
 - Two runs of a project can work at the same time, each with its own builder. A fan of builders in one run stays out of version 1. The fan of today is only for workers that write no file.
 - A different worker that writes the tests. The learner writes only lesson tests, not tests for the task.
-- Custom hooks, other than the one hook of the builder (D137).
+- Custom hooks, other than the hook of the builder (D139) and the paper hook (D134).
 
 ## How to write for the person
 

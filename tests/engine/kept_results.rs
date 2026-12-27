@@ -78,15 +78,15 @@ steps:
     fan: [check_tests, check_safety, check_review]
     on_bad: repair
     next: done
-  check_tests: {role: checker, exit_codes: true}
-  check_safety: {role: safety}
-  check_review: {role: reviewer, exit_codes: true}
-  repair: {role: builder, max_tries: 3, next: check}
-  done: {role: writer}
+  check_tests: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
+  check_safety: {role: safety, provider: claude, model: m, effort: low}
+  check_review: {role: reviewer, provider: claude, model: m, effort: low, exit_codes: true}
+  repair: {role: builder, provider: claude, model: m, effort: low, max_tries: 3, next: check}
+  done: {role: writer, provider: claude, model: m, effort: low}
 ";
 
 /// The line that gives a sheet an inspector.
-const INSPECTOR: &str = "inspector: {role: inspector, max_starts: 3, max_dollars: 200}";
+const INSPECTOR: &str = "inspector: {role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 200}";
 
 /// A fan with five checkers and a last step.
 const FIVE: &str = r"start: check
@@ -95,12 +95,12 @@ steps:
     type: fan
     fan: [a, b, c, d, e]
     next: done
-  a: {role: checker}
-  b: {role: safety}
-  c: {role: reviewer}
-  d: {role: security}
-  e: {role: user}
-  done: {role: writer}
+  a: {role: checker, provider: claude, model: m, effort: low}
+  b: {role: safety, provider: claude, model: m, effort: low}
+  c: {role: reviewer, provider: claude, model: m, effort: low}
+  d: {role: security, provider: claude, model: m, effort: low}
+  e: {role: user, provider: claude, model: m, effort: low}
+  done: {role: writer, provider: claude, model: m, effort: low}
 ";
 
 /// What a simulated worker does in one try.
@@ -817,8 +817,8 @@ steps:
   check:
     type: fan
     fan: [a, b]
-  a: {role: checker}
-  b: {role: safety}
+  a: {role: checker, provider: claude, model: m, effort: low}
+  b: {role: safety, provider: claude, model: m, effort: low}
 "#;
 
 /// A simulated `claude`. It writes one line for each start of a step. The
