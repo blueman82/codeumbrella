@@ -25,14 +25,16 @@
 #   fan        Only for a fan step. A list of worker steps. They run at the
 #              same time. The fan step waits for all of them. Its result is
 #              good only if all of them are good. A step in this list has
-#              only `role`, `reads`, `tool`, `model`, `effort` and `exit_codes`.
-#   tool       Only for a worker step. `claude` or `codex`. With no line, the
-#              step uses the tool of the run (`--tool` of `run`, default claude).
-#   model      Only for a worker step. A model name of that tool. With no line,
-#              the tool uses its default. Letters, digits, `.`, `-`, `_`; no `-` first.
+#              only `role`, `reads`, `provider`, `model`, `effort` and `exit_codes`.
+#   provider   Only for a worker step. `claude` or `codex`.
+#   model      Only for a worker step. A model name of that provider.
+#              Letters, digits, `.`, `-`, `_`; no `-` first.
 #   effort     Only for a worker step. How much the AI thinks, for example
-#              `low`, `medium`, `high` or `xhigh`. With no line, the tool uses
-#              its default. Same characters as `model`.
+#              `low`, `medium`, `high` or `xhigh`. Same characters as `model`.
+#              Each worker step, also each part of a fan, must have
+#              `provider`, `model` and `effort`. A missing line stops the
+#              command before a worker starts. The error names each step and
+#              each missing line.
 #   exit_codes Only for a worker step. `true` or `false` (the default). With
 #              `true`, the supervisor reads the exit code of each test command
 #              of the worker from its `trace`. A good summary with a bad exit
@@ -75,8 +77,9 @@
 # stopped run waits for you, as before. The lines of `inspector`:
 #
 #   role         The role of that worker. It must have a rules page.
-#   model        The model of the inspector. The tool has a default.
-#   effort       How much the inspector thinks. The tool has a default.
+#   provider     `claude` or `codex`. This line is necessary.
+#   model        The model of the inspector. This line is necessary.
+#   effort       How much the inspector thinks. This line is necessary.
 #   max_starts   How many times the inspector can start one run again. Your
 #                yes to a question sets the count to 0.
 #   max_dollars  At this cost of the run or above, the inspector starts
@@ -87,14 +90,14 @@
 # start no inspector. The inspector only reads. It writes each decision as one
 # line into `inspector.jsonl` in the run folder.
 
-# Guide for `model` and `effort`. Set them in a step only when you need them.
+# Guide for `model` and `effort`.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
 #     hard work; `sonnet` for usual coding; `haiku` for simple work that
 #     occurs many times.
 #   Codex models: `gpt-6.2-astra` for the hardest work; `gpt-6.2-sol` for usual
 #     coding; `gpt-6.1-sol` for long work at a lower cost; `gpt-6-luna` for
 #     focused work that occurs many times.
-#   Effort, for both tools: `low` for fast tasks with clear limits; `medium`
+#   Effort, for both providers: `low` for fast tasks with clear limits; `medium`
 #     for tasks that have some planning; `high` for hard work with many steps;
 #     `xhigh` for the hardest work, when time is not important.
 #   Start in the middle. Go higher only when a run shows a better result.
@@ -102,14 +105,21 @@
 # Example step:
 #   build:
 #     role: builder
-#     tool: codex
+#     provider: codex
 #     model: gpt-6.2-sol
 #     effort: medium
 #     reads: [spec]
 #     next: check
 
+# The sheet can also have one block `global_override` at the top level. It has
+# `enabled`, `provider`, `model` and `effort`. With `enabled: true`, each worker
+# step and the inspector use its three values, and each value is necessary.
+# With `enabled: false` or no block, each one uses its own lines. The lines of
+# the steps stay necessary also with the override on.
+global_override: {enabled: false, provider: claude, model: sonnet, effort: medium}
+
 # The inspector of the stops. Remove this line, and a stopped run waits for you.
-inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}
+inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}
 
 # The name of the first step.
 start: copy
@@ -178,6 +188,9 @@ steps:
   # new run. `resume` keeps the first task text.
   test_before:
     role: checker
+    provider: claude
+    model: sonnet
+    effort: medium
     exit_codes: true
     on_bad: test_before
     max_tries: 2
@@ -310,6 +323,9 @@ steps:
   # writes the paper `pr`: the title of the PR and parts 1 to 5 of its text.
   plan:
     role: planner
+    provider: claude
+    model: opus
+    effort: medium
     writes: [spec, tests, pr]
     max_tries: 3
     next: attack_plan
@@ -338,36 +354,54 @@ steps:
   # bad result only with a cause that a person can act on.
   attack_plan:
     role: attacker
+    provider: claude
+    model: opus
+    effort: medium
     reads: [spec, tests, pr]
     on_bad: correct_plan
     next: ste_check_plan
 
   correct_plan:
     role: planner
+    provider: claude
+    model: opus
+    effort: medium
     writes: [spec, tests, pr]
     max_tries: 3
     next: attack_plan_2
 
   attack_plan_2:
     role: attacker
+    provider: claude
+    model: opus
+    effort: medium
     reads: [spec, tests, pr]
     on_bad: correct_plan_2
     next: ste_check_plan
 
   correct_plan_2:
     role: planner
+    provider: claude
+    model: opus
+    effort: medium
     writes: [spec, tests, pr]
     max_tries: 3
     next: attack_plan_3
 
   attack_plan_3:
     role: attacker
+    provider: claude
+    model: opus
+    effort: medium
     reads: [spec, tests, pr]
     on_bad: correct_plan_3
     next: ste_check_plan
 
   correct_plan_3:
     role: planner
+    provider: claude
+    model: opus
+    effort: medium
     writes: [spec, tests, pr]
     max_tries: 3
     next: ste_check_plan
@@ -457,6 +491,9 @@ steps:
   # runs again. There are 3 tries at the maximum for the run.
   correct_words:
     role: planner
+    provider: claude
+    model: opus
+    effort: medium
     writes: [spec, tests]
     max_tries: 3
     next: ste_check_plan
@@ -1195,6 +1232,9 @@ steps:
   # the plan and 3 from `check_no`.
   build:
     role: builder
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     max_tries: 6
     on_bad: look_for_outdated_test
@@ -1229,6 +1269,9 @@ steps:
   # bad result, `build` works one more time. Then the run stops here.
   check_no:
     role: reviewer
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     max_tries: 3
     on_bad: build
@@ -1244,6 +1287,9 @@ steps:
   # languages of the changed files.
   simplify:
     role: simplifier
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     next: work_was_done
 
@@ -1356,6 +1402,9 @@ steps:
   # version does not get to the PR question.
   do_work:
     role: builder
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     max_tries: 3
     on_bad: plan
@@ -1501,6 +1550,9 @@ steps:
   # bad result goes to `fix_merge` again. After the third try the run stops.
   fix_merge:
     role: builder
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     max_tries: 3
     on_bad: look_for_outdated_test
@@ -1660,6 +1712,9 @@ steps:
   # `look_for_lesson` tells how.
   learn:
     role: learner
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     writes: [lessons]
     next: look_for_stops
@@ -1684,6 +1739,9 @@ steps:
   # After the third try the run stops.
   check_lessons:
     role: inspector
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [lessons]
     max_tries: 3
     on_bad: correct_lessons
@@ -1694,6 +1752,9 @@ steps:
   # the run stops. A yes at `look_at_tests` or at `approval` gives 3 new tries.
   correct_lessons:
     role: learner
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     writes: [lessons]
     max_tries: 3
@@ -1754,6 +1815,9 @@ steps:
   # the 20 tries here.
   check_limit:
     role: checker
+    provider: claude
+    model: sonnet
+    effort: medium
     exit_codes: true
     max_tries: 20
     on_bad: repair
@@ -1777,6 +1841,9 @@ steps:
   # After a violation of STE, the writer can correct the title.
   write_pr:
     role: writer
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     writes: [pr]
     next: size_check
@@ -2161,6 +2228,9 @@ steps:
   # has that line. So a repair cannot break the limit of the task.
   check_tests:
     role: checker
+    provider: claude
+    model: sonnet
+    effort: medium
     exit_codes: true
     reads: [spec, tests]
 
@@ -2169,6 +2239,9 @@ steps:
   # It also reads the paper `lessons` for an entry that makes a wall weaker.
   check_safety:
     role: safety
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec, lessons]
 
   # A reviewer reads the change for errors, hidden errors, tests that show
@@ -2183,6 +2256,9 @@ steps:
   # The reviewer reads the language pages in `roles/languages/` too.
   check_review:
     role: reviewer
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec, pr, lessons]
 
   # A security checker reads the change for unchecked input, weaker checks of
@@ -2193,6 +2269,9 @@ steps:
   # and its name in the `fan` line of `check`.
   check_security:
     role: security
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
 
   # This checker uses the work as a user does. It clones the run branch into
@@ -2203,6 +2282,9 @@ steps:
   # `check`.
   check_use:
     role: user
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
 
   # A builder repairs the code. The builder gets the report of the checker.
@@ -2244,6 +2326,9 @@ steps:
   # `look_for_outdated_test` does not go to the plan.
   repair:
     role: builder
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     max_tries: 3
     on_bad: look_for_outdated_test
@@ -2300,6 +2385,9 @@ steps:
   # tries.
   correct_lesson:
     role: learner
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     writes: [lessons]
     max_tries: 3
@@ -2413,6 +2501,9 @@ steps:
   # `next` of `push` to `find_pr`, and `next` of `tidy_lessons` to `clean_up`.
   follow_up:
     role: learner
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     writes: [follow_ups]
     next: check_follow_ups
@@ -2422,6 +2513,9 @@ steps:
   # no note of a checker in the log. A bad result goes to `correct_follow_ups`.
   check_follow_ups:
     role: safety
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec, follow_ups]
     on_bad: correct_follow_ups
     next: find_pr
@@ -2431,6 +2525,9 @@ steps:
   # the run stops. A yes at `look_at_tests` or at `approval` gives 3 new tries.
   correct_follow_ups:
     role: learner
+    provider: claude
+    model: sonnet
+    effort: medium
     reads: [spec]
     writes: [follow_ups]
     max_tries: 3

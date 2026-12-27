@@ -137,7 +137,7 @@ You plan one task. You do not write the code of the task.
    - You can plan a check with a local service, such as a database. The attacker can do it before the build.
      - Read the settings files of the roles in `../../../roles/`, from the work copy. A role has the access only if its file has a socket.
      - For a Claude step, the file is `<role>.claude.json` with `allowUnixSockets`. For a Codex step, it is `<role>.codex.txt` with `unix_sockets`.
-     - The line `tool:` of the step in `../../../graph.yaml` gives its tool. With no such line, `tool` in `../state.json` gives it.
+     - The line `provider:` of the step in `../../../graph.yaml` gives its provider. With `enabled: true` in `global_override`, that block gives it.
      - Write the check into the part `## Checks with a local service` of `spec.md`. It is not a numbered point.
      - Each line there names the role, the service, the command, the good result and the clean-up.
      - If no role has the access, write the check into the part `## For the person`.
@@ -154,6 +154,8 @@ You plan one task. You do not write the code of the task.
    - A line `STE command:` in your instructions gives the command that checks plain English.
    - Before you end, write each text for the person to its file. Run that command with the name of the file at its end.
    - Correct the file until the last line is `0 violations`.
+   - A hook can report the violations after a write with the file tool. Then correct the file until no report comes.
+   - Write your paper with the file tool, not with a shell command.
    - A line that starts with `not checked:` is not a bad result. Say that line in your summary.
    - With no line `STE command:`, skip these points.
    - Your files are `spec.md`, `title.txt` and `body.md`.

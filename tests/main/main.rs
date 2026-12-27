@@ -10,6 +10,7 @@ mod disk_space;
 mod init_update;
 mod kill_repair;
 mod note_control;
+mod providers;
 mod queue;
 mod queue_codes;
 mod queue_rules;

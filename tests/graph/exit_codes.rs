@@ -9,21 +9,21 @@ use std::path::PathBuf;
 /// A worker step with the check.
 const WORKER: &str = r"start: w
 steps:
-  w: {role: checker, exit_codes: true}
+  w: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
 ";
 
 /// A worker step with no line `exit_codes`.
 const PLAIN: &str = r"start: w
 steps:
-  w: {role: checker}
+  w: {role: checker, provider: claude, model: m, effort: low}
 ";
 
 /// A fan with a part with the check.
 const PART: &str = r"start: f
 steps:
   f: {type: fan, fan: [w, v]}
-  w: {role: checker, exit_codes: true}
-  v: {role: reviewer}
+  w: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
+  v: {role: reviewer, provider: claude, model: m, effort: low}
 ";
 
 /// A command step with the check.
@@ -42,7 +42,7 @@ steps:
 const FAN: &str = r"start: f
 steps:
   f: {type: fan, fan: [w], exit_codes: true}
-  w: {role: checker}
+  w: {role: checker, provider: claude, model: m, effort: low}
 ";
 
 fn roles() -> PathBuf {

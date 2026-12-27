@@ -304,55 +304,6 @@ fn queue_file(dir: &Path, name: &str) -> Vec<u8> {
 // ---------------------------------------------------------------------
 
 #[test]
-fn run_next_writes_started_with_the_tool_and_the_queue_file() {
-    let p = project();
-    let dir = &p;
-    let id = waiting_run(dir);
-    let run = run_dir(dir, &id);
-    let lines = events(&run);
-    let first = lines.first().expect("no event");
-    assert_eq!(first["event"], "started");
-    assert_eq!(first["seq"], 1);
-    let time = first["time"].as_str().unwrap_or_default();
-    assert!(time.ends_with('Z'), "{first}");
-    assert_eq!(keys(first), with(&["tool", "queue_file"]));
-    assert_eq!(first["tool"], "claude");
-    assert_eq!(first["queue_file"], NAME);
-    assert_eq!(kinds(&run), ["started", "asked"]);
-}
-
-#[test]
-fn run_of_a_text_writes_started_with_a_null_queue_file() {
-    let p = project();
-    let dir = &p;
-    let o = cu(dir, &TEXT);
-    assert!(o.status.success(), "{}", all(&o));
-    let run = run_dir(dir, &id(&o));
-    let lines = events(&run);
-    let first = lines.first().expect("no event");
-    assert_eq!(first["event"], "started");
-    assert_eq!(first["seq"], 1);
-    assert_eq!(keys(first), with(&["tool", "queue_file"]));
-    assert_eq!(first["tool"], "claude");
-    assert!(first["queue_file"].is_null(), "{first}");
-    assert_eq!(kinds(&run), ["started", "asked"]);
-}
-
-#[test]
-fn started_has_the_tool_of_the_run() {
-    let p = project();
-    let dir = &p;
-    let args = ["--tool", "codex", "--min-free-gb", "0", "run", "a task"];
-    let o = cu(dir, &args);
-    assert!(o.status.success(), "{}", all(&o));
-    let lines = events(&run_dir(dir, &id(&o)));
-    let first = lines.first().expect("no event");
-    assert_eq!(first["event"], "started");
-    assert_eq!(first["tool"], "codex");
-    assert!(first["queue_file"].is_null(), "{first}");
-}
-
-#[test]
 fn an_answer_writes_no_second_started() {
     let p = project();
     let dir = &p;
@@ -424,7 +375,7 @@ fn a_queue_name_that_is_not_utf8_gives_no_queue_file_name() {
     let lines = events(&run);
     let first = lines.first().expect("no event");
     assert_eq!(first["event"], "started");
-    assert_eq!(keys(first), with(&["tool", "queue_file"]));
+    assert_eq!(keys(first), with(&["queue_file"]));
     assert!(first["queue_file"].is_null(), "{first}");
     let o = cu(dir, &["answer", &id, "ask", "no"]);
     has(&o, "Status:   Stopped");
@@ -1159,38 +1110,6 @@ fn resume_does_the_task_after_a_kill_right_after_the_move() {
     has(&o, "Status:   Waiting");
     assert_eq!(queued(dir), Vec::<String>::new());
     assert_eq!(with_task(dir), [id]);
-}
-
-/// The tool in the notebook of a run.
-fn saved_tool(run: &Path) -> Value {
-    let text = fs::read_to_string(run.join("state.json")).unwrap();
-    let state: Value = serde_json::from_str(&text).unwrap();
-    state["tool"].clone()
-}
-
-/// The first notebook has the tool, and the move of the task comes last.
-#[test]
-fn a_killed_start_keeps_the_tool_of_its_run() {
-    let p = project();
-    let dir = &p;
-    let args = ["--tool", "codex", "--min-free-gb", "0", "run", "--next"];
-    let id = killed_start_with(dir, &args);
-    let run = run_dir(dir, &id);
-    assert_eq!(saved_tool(&run), "codex");
-    let o = own_output(dir, &["status", &id]);
-    assert!(o.status.success(), "{}", all(&o));
-    has(&o, "Status:   Stopped");
-    assert_eq!(saved_tool(&run), "codex");
-    // The run refuses a different tool.
-    let o = own_output(dir, &["--tool", "claude", "resume", &id]);
-    assert!(!o.status.success(), "{}", all(&o));
-    let error = String::from_utf8_lossy(&o.stderr);
-    assert!(error.contains("this run uses the tool codex"), "{error}");
-    // With no `--tool`, it goes on with its own tool.
-    let o = own_output(dir, &["resume", &id]);
-    assert!(o.status.success(), "{}", all(&o));
-    has(&o, "Status:   Waiting");
-    assert_eq!(saved_tool(&run), "codex");
 }
 
 #[test]

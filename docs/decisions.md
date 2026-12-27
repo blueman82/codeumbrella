@@ -844,7 +844,7 @@ Set by: the person, 9 December 2026
 - The line `inspector` gets `model` and `effort`, as a worker step. The default sheet sets `sonnet` and `medium`.
 - The inspector reads a small number of files and gives a short summary. So a usual model is sufficient for it.
 
-Rule: docs/rules/sheet.md, part with the line `inspector`: "`model` and `effort` are optional"
+Rule: docs/rules/sheet.md, part with the line `inspector`: "The line `inspector` gives `provider`, `model` and `effort` to the inspector worker"
 
 ## D99. A Claude role can connect to `api.anthropic.com`
 
@@ -1591,6 +1591,21 @@ Set by: the person, 26 December 2026, after two runs in a different project
 
 Rule: docs/rules/sheet.md, the lines with the mark D133, and rule 16 of `roles/checker.md`
 
+## D134. A worker corrects its paper while it writes
+
+Date: 27 December 2026. The person selected the design.
+
+- The cause: the supervisor checked a paper only after its worker ended. A second worker then corrected the words, which cost money and time. No hook ran the check in a worker, and most roles have no shell for it. In one run, the step `correct_words` cost 0.20 dollars.
+- The design: with a `ste` line, a Claude worker that writes a paper gets one hook of the factory. The hook event is `PostToolUse`. The settings of the role keep `disableAllHooks`. The tool part changes only the settings of one start, and it replaces the full key `hooks`.
+- The hook is the script `scripts/paper-hook`. The command contains its text, so no worker can change it.
+- The sandbox result: a Claude hook runs out of the sandbox of the worker (D8). Thus the hook follows no link and gives the checker only a copy.
+- The limits: 10 reports for each start of a worker, and 20 seconds for the checker. A check with no result does not stop the worker. The command steps `ste_check_plan` and `ste_check` stay.
+- The known limit: the hook does not see a file that a shell command writes. The command steps find it.
+- The Codex result: Codex has a `PostToolUse` hook, but it runs only after the person trusts it. The option that skips this trust also starts the hooks of the person or of a project. Thus a Codex worker gets no hook. The source is the help text of version 0.180.0 and the file of the `codex` command. No live test ran.
+- The tool parts keep their limit of lines. The functions that wait for a worker and name its `trace` moved to `src/engine.rs`.
+
+Rule: docs/rules/safety.md and docs/rules/sheet.md, the lines with the mark D134
+
 ## D134. A safe merge: approved tests, the tested commit, one merge at a time, and the GitHub checks
 
 Set by: the person, 27 December 2026, as a part of issues #149 and #161
@@ -1645,6 +1660,7 @@ The GitHub checks:
 The size of the pages:
 
 - `AGENTS.md` and `docs/rules/safety.md` were near their limits. Five lines and one sentence went out, because a different line has the same rule.
+- `docs/rules/sheet.md` was above its limit after a merge of the default branch, so its text is shorter. One cause moved here: the locks use `set -C`, because macOS has no `flock`.
 
 Rule: docs/rules/safety.md, part Builds and merges, and docs/rules/sheet.md: the lines with the mark D134
 
@@ -1683,3 +1699,20 @@ Set by: the person, 27 December 2026, as a part of issue #149
 - The limit: only the chat shows the list and holds the yes. The sheet and the supervisor do not change, so an answer in a terminal has no such stop.
 
 Rule: rules 10 and 11 of `roles/user.md`, rule 4 of `roles/writer.md`, and the part `## After each command` of `skills/codeumbrella/SKILL.md`
+
+## D137. The sheet alone sets the provider, the model and the effort of each worker
+
+Set by: the person, 27 December 2026
+
+- The cause: the sheet, the option `--tool` and a default in the code set these values. The sheet did not show which provider and model did a step.
+- The design: each worker step and the line `inspector` have `provider:`, `model:` and `effort:`. The line `provider:` replaces `tool:`. The option `--tool` and the default provider are gone.
+- The optional block `global_override` sets the three values for all workers.
+- A run has no provider of its own. A new notebook and a new event `started` have no field for it.
+- The person raised the limit of the supervisor from 2400 to 3000 lines of code.
+- The entry D98 said that the inspector gets `model` and `effort`. The line `inspector` also gets `provider`, and all three lines are necessary.
+
+Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.md, the lines with the mark D137. They replace these rule lines:
+
+- "With no line, the step uses the tool of the run."
+- "`model` and `effort` are optional" (D98)
+- "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."

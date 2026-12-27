@@ -14,7 +14,7 @@ You are the window between the person and that command. You do not do the task. 
 1. Do not answer a question of the run. Only the person says yes or no.
 2. Do not change the code or the folder `.codeumbrella` during a run. But you can change a paper while the run waits for the person. Do this only if the person tells you to. Do it before you send the answer. You can always add a queue file.
 3. Do not push and do not merge. The command does that after the yes of the person. For the links of step 9 of "Before the first command", you push their branch and open the PR.
-4. If you are Codex, put `--tool codex` immediately after the word `codeumbrella` in the command `run` only. If you are Claude, add nothing.
+4. The sheet sets the provider of each worker, also in a Codex chat. Add no option for it.
 5. The command starts workers and uses the network. If your sandbox stops the command, get the permission of the person to run it with no sandbox.
 
 6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person.
@@ -98,7 +98,7 @@ The output file then gets a last line `exit <code> <UTC time>`.
 
 Pick a new file name for each `run` command, for example with the time. Read the run id from the line `Run:` in that file.
 
-For `answer` and `resume`, use the next shape, with no `--tool`. Each command adds its output to the end of the file with `>>`.
+For `answer` and `resume`, use the next shape. Each command adds its output to the end of the file with `>>`.
 
 ```sh
 nohup sh -c 'codeumbrella "$@"; echo "exit $? $(date -u +%Y-%m-%dT%H:%M:%SZ)"' sh answer <run id> <step> yes '<text>' >> .codeumbrella/out-<run id>.txt 2>&1 &

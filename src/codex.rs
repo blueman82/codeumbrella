@@ -1,7 +1,7 @@
-//! The tool part for Codex: it starts one `codex exec` worker for one step.
+//! The provider part for Codex: it starts one `codex exec` worker for one step.
 
-use crate::claude::{INIT, SCHEMA, files, prompt, wait};
-use crate::engine::{Job, Numbers, Outcome, Shell, Worker, is_shell};
+use crate::claude::{INIT, SCHEMA, prompt};
+use crate::engine::{Job, Numbers, Outcome, Shell, Worker, is_shell, try_files, wait};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::fmt::Display;
@@ -71,7 +71,7 @@ impl Codex {
         let out = job.dir.join(format!("{}.out.json", job.step));
         // A new try must write its own result.
         let _ = fs::remove_file(&out);
-        let (trace, err) = files(job);
+        let (trace, err) = try_files(job);
         let child = Command::new("codex")
             .args(["exec", "--json", "--ephemeral", "--ignore-user-config"])
             // With no proxy, a role with network settings gets the full internet.

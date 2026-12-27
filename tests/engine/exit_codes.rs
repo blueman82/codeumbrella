@@ -45,41 +45,41 @@ const INSPECT_LINE: &str = "For the person: the tests have a bad result.";
 /// One worker step with the check.
 const ONE: &str = r"start: check
 steps:
-  check: {role: checker, exit_codes: true}
+  check: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
 ";
 
 /// One worker step with no line `exit_codes`.
 const PLAIN: &str = r"start: check
 steps:
-  check: {role: checker}
+  check: {role: checker, provider: claude, model: m, effort: low}
 ";
 
 /// A step with the check, and a step for a bad result.
 const WITH_BAD: &str = r"start: check
 steps:
-  check: {role: checker, exit_codes: true, on_bad: repair}
-  repair: {role: builder, max_tries: 1}
+  check: {role: checker, provider: claude, model: m, effort: low, exit_codes: true, on_bad: repair}
+  repair: {role: builder, provider: claude, model: m, effort: low, max_tries: 1}
 ";
 
 /// A fan with one part with the check and one part with no check.
 const FAN: &str = r"start: f
 steps:
   f: {type: fan, fan: [check, look]}
-  check: {role: checker, exit_codes: true}
-  look: {role: reviewer}
+  check: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
+  look: {role: reviewer, provider: claude, model: m, effort: low}
 ";
 
 /// The sheet `ONE` with the step name `check_tests` of the default sheet.
 const LONG_NAME: &str = r"start: check_tests
 steps:
-  check_tests: {role: checker, exit_codes: true}
+  check_tests: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
 ";
 
 /// The sheet `ONE` with an inspector.
-const INSPECTED: &str = r"inspector: {role: inspector, max_starts: 3, max_dollars: 2}
+const INSPECTED: &str = r"inspector: {role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2}
 start: check
 steps:
-  check: {role: checker, exit_codes: true}
+  check: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
 ";
 
 /// Tasks with no line that starts with `Test command:`.
@@ -954,7 +954,7 @@ fn a_fan_part_with_exit_codes_gets_the_check() {
 /// as `test_before` of the default sheet.
 const AGAIN: &str = r"start: check
 steps:
-  check: {role: checker, exit_codes: true, on_bad: check, max_tries: 2}
+  check: {role: checker, provider: claude, model: m, effort: low, exit_codes: true, on_bad: check, max_tries: 2}
 ";
 
 /// A simulated checker with a good summary. Each run of the step `check`
@@ -1007,6 +1007,9 @@ const BEFORE: &str = r"start: test_before
 steps:
   test_before:
     role: checker
+    provider: claude
+    model: m
+    effort: low
     exit_codes: true
     on_bad: test_before
     max_tries: 2

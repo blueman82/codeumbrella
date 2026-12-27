@@ -1,17 +1,20 @@
 # The sheet
 
-These are the current rules of the sheet. A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
+A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `tool`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes` and `on_bad_exit`. The sheet also has one `start` line.
+The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes` and `on_bad_exit`. The sheet also has one `start` line, and can have the block `global_override`.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A `skip_if` line on a different type of step is an error. So is a command with no words.
 - The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat. Examples are the queue, a stop with a rule, and work that is not in the run.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
-- A step in a `fan` line has only `role`, `reads`, `tool`, `model`, `effort` and `exit_codes`. It writes no paper.
-- Only a worker step can have `tool`, `model` and `effort`. `tool` is `claude` or `codex`. With no line, the step uses the tool of the run.
-- The step gives `model` and `effort` to its tool. The role needs the settings file of that tool.
+- A step in a `fan` line has only `role`, `reads`, `provider`, `model`, `effort` and `exit_codes`. It writes no paper.
+- Only a worker step can have `provider`, `model` and `effort`. `provider` is `claude` or `codex`.
+- Each worker step, each fan part and the line `inspector` must have all three lines. The code has no default. (D137)
+- A missing line or a line `tool:` stops the command before a worker starts. One error names each step and each line. (D137)
+- The block `global_override` has `enabled`, `provider`, `model` and `effort`. With `enabled: true`, each worker and the inspector use its three values, and each is necessary. The lines of the steps stay necessary. (D137)
+- The step gives `model` and `effort` to its provider. The role needs the settings file of that provider.
 - A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
 - `next` is the step after a good result. `on_bad` is the step after a bad result. A command step with `on_bad` can use `on_bad_exit` to set the nonzero exit status that goes there. Other errors stop the run.
 - A step that an `on_bad` line goes to must have `max_tries`.
@@ -20,9 +23,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. So an answer at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. A new build gets its own 3 tries of `repair`. (D1, D102)
 - A line that the supervisor does not know is an error.
 - Only a worker step can have `exit_codes: true`. A part of a fan can have it. On a different step, the sheet gives an error. (D110)
-- With `exit_codes: true`, the supervisor checks a good result of the worker. The task must have a line that starts with `Test command:`. The tool part must give the shell commands of the `trace`. (D110)
+- With `exit_codes: true`, the supervisor checks a good result of the worker. The task must have a line that starts with `Test command:`. The provider part must give the shell commands of the `trace`. (D110)
 - Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence: (D110)
-  - `Failed tests:`: a marked command for which the tool found failing tests behind a pipe. (D110)
+  - `Failed tests:`: a marked command for which the provider found failing tests behind a pipe. (D110)
   - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. (D110)
     - The marked command can have the end ` > "$TMPDIR/<name>" 2>&1`, also with no quotation marks. The supervisor removes one such end before it compares the command with the line. (D133)
     - The name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. Each different end stays a part of the command. (D133)
@@ -46,12 +49,11 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The next start of the fan starts only the parts with no result. A start by the inspector and each `resume` have the same effect. The report of the fan has the result of each part.
   - The supervisor removes `kept` and `no_second_check` when the fan has its result. It also removes them when a step of a different type starts. So a new check after a repair has its own second check.
   - The limit is a change of the code by hand between a stop and a new start. The supervisor does not see it. After such a change, the person writes a step before the fan as the value of `at` in `state.json`. Then the person uses `resume`. In the default sheet, that step is `write_pr`. All parts then work again.
-- The sheet can have one top-level line `inspector`. It has the lines `role`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
+- The sheet can have one top-level line `inspector`. It has the lines `role`, `provider`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
-- `model` and `effort` are optional. The supervisor gives them to the inspector worker, as for a worker step. Without them, the tool uses its default. (D98)
-- `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
+- The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
+- With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -86,11 +88,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - `copy_tests` writes the mode, the object and the path of each approved test into `approved-tests` in the run folder. (D134)
-- An approved test can have an added line with the name of a lesson test. It can also have a line that the default branch added to that file. `copy_tests` keeps these lines. (D134)
+- `copy_tests` keeps an added line of an approved test if it has the name of a lesson test. It also keeps a line that the default branch added to that file. (D134)
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
+- The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.
@@ -236,7 +239,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
   - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.
 - Only one step at a time changes `.codeumbrella/lessons.md`. `save_lessons` and `tidy_lessons` hold the lock `.codeumbrella/lessons.lock` from the read to the end of the write. (D127)
-  - The lock has the run id and the number of the shell command. The shell makes it with `set -C`, so two steps cannot make it at the same time. The cause: macOS has no `flock`.
+  - The lock has the run id and the number of the shell command. The shell makes it with `set -C`, so only one step gets it.
   - The write is one move, so a reader sees the full text of before or the full new text. The mode of the file stays. The step `copy` and the roles only read the file, so they use no lock.
   - After a sudden stop, the lock can stay. At its start, a step removes a lock of its own run if the command with that number ended.
   - A step does not remove the lock of a different run. The cause: two steps that remove it at the same time can remove the lock of each other.

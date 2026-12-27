@@ -177,38 +177,39 @@ fn folder() -> common::TempDir {
 }
 
 /// The `inspector` line of the test sheets.
-const LINE: &str = "inspector: {role: inspector, max_starts: 3, max_dollars: 2}\n";
+const LINE: &str = "inspector: {role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2}\n";
 
 /// One worker step.
-const ONE: &str = "start: w\nsteps:\n  w: {role: builder}\n";
+const ONE: &str =
+    "start: w\nsteps:\n  w: {role: builder, provider: claude, model: m, effort: low}\n";
 
 /// One worker step with 2 tries. A bad result goes to the same step.
 const TWICE: &str = r"start: w
 steps:
-  w: {role: builder, max_tries: 2, on_bad: w}
+  w: {role: builder, provider: claude, model: m, effort: low, max_tries: 2, on_bad: w}
 ";
 
 /// A worker step, then a command that gives a bad result.
 const LOCKED: &str = r"start: w
 steps:
-  w: {role: builder, next: locked}
+  w: {role: builder, provider: claude, model: m, effort: low, next: locked}
   locked: {type: command, run: [[false]]}
 ";
 
 /// A planner writes the paper `spec`. A command then adds a file to it.
 const CHANGED: &str = r"start: a
 steps:
-  a: {role: planner, writes: [spec], next: c}
+  a: {role: planner, provider: claude, model: m, effort: low, writes: [spec], next: c}
   c: {type: command, run: [[touch, 'FILE']], next: b}
-  b: {role: builder}
+  b: {role: builder, provider: claude, model: m, effort: low}
 ";
 
 /// A worker, a question, and a worker for a no.
 const ASKED: &str = r"start: w
 steps:
-  w: {role: builder, next: ask}
+  w: {role: builder, provider: claude, model: m, effort: low, next: ask}
   ask: {type: person, on_bad: again, next: end}
-  again: {role: builder, max_tries: 3, next: ask}
+  again: {role: builder, provider: claude, model: m, effort: low, max_tries: 3, next: ask}
   end: {type: command, run: [[true]]}
 ";
 
@@ -805,15 +806,15 @@ fn the_sheet_check_knows_the_inspector_line() {
     let full = LINE.replace("2}", "2, no_start: [w]}");
     assert!(!refused(&(full + ONE)));
     let bad_lines = [
-        "role: inspector, max_starts: 3",
-        "role: inspector, max_dollars: 2",
+        "role: inspector, provider: claude, model: m, effort: low, max_starts: 3",
+        "role: inspector, provider: claude, model: m, effort: low, max_dollars: 2",
         "max_starts: 3, max_dollars: 2",
-        "role: nobody, max_starts: 3, max_dollars: 2",
-        "role: ../roles/inspector, max_starts: 3, max_dollars: 2",
-        "role: inspector, max_starts: -1, max_dollars: 2",
-        "role: inspector, max_starts: 3, max_dollars: -1",
-        "role: inspector, max_starts: 3, max_dollars: 2, more: 1",
-        "role: inspector, max_starts: 3, max_dollars: 2, no_start: [x]",
+        "role: nobody, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2",
+        "role: ../roles/inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2",
+        "role: inspector, provider: claude, model: m, effort: low, max_starts: -1, max_dollars: 2",
+        "role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: -1",
+        "role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2, more: 1",
+        "role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2, no_start: [x]",
     ];
     for inner in bad_lines {
         let text = format!("inspector: {{{inner}}}\n{ONE}");
