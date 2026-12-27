@@ -1,6 +1,6 @@
 [package]
 name = "codeumbrella"
-version = "0.1.139"
+version = "0.1.140"
 edition = "2024"
 license = "MIT"
 # Not for crates.io.
