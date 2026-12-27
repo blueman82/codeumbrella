@@ -58,6 +58,8 @@ def file(path):
     if re.fullmatch(r'(?=.*\d)[a-z0-9]{7,}', stem) or re.search(r'\d{5,}', stem):
         return 'a stored file'
     name = spaced(stem)
+    if ' ' in name:
+        name = f'“{name}”'  # else the words mix with the sentence
     if re.search(r'(^|/)(tests?|spec)/', path):
         return 'a shared test part' if name in ('mod', 'main', 'common') else f'the {name} tests'
     if re.search(r'(^|/)roles/', path):

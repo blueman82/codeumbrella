@@ -4,6 +4,8 @@
 //! A test that needs `python3` prints one line and ends good if it
 //! cannot run. But with the value `CI` in the environment, it fails.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use crate::common;
 
 use std::env;
@@ -27,13 +29,15 @@ assert not re.search(r'/(Users|home)/\w', page), 'a path of a person is in the p
 def project(name, task):
     run = f'{home}/{name}/.codeumbrella/runs/run-1764583200-0001'
     os.makedirs(run)
-    open(run + '/state.json', 'w').write(json.dumps(dict(task=task, status='Stopped', at='build', note='', since='2025-12-01T10:10:00Z', total=dict(dollars=2.5, workers=1, seconds=60))))
+    open(run + '/state.json', 'w').write(json.dumps(dict(task=task, status='Stopped', at='build', note=f'Step approval gave a bad result: {name}-reason', since='2025-12-01T10:10:00Z', total=dict(dollars=2.5, workers=1, seconds=60))))
     open(run + '/log.jsonl', 'w').write(json.dumps(dict(step='a_new_step', ok=False, time='2025-12-01T10:10:00Z', seconds=60, worker_seconds=60, dollars=2.5, summary=f'{name}-report: `src/engine.rs:12` is bad')) + '\n')
     open(run + '/events.jsonl', 'w').write(json.dumps(dict(event='asked', step='a_new_question', time='2025-12-01T10:11:00Z', seq=1)) + '\n' + '{"half a li')
+    use = dict(type='tool_use', id='a', name='Read', input=dict(file_path=f'/x/{name}_plan_page.md'))
+    open(run + '/a_new_step.1.trace.jsonl', 'w').write(json.dumps(dict(type='assistant', timestamp='2025-12-01T10:09:30Z', message=dict(id='m', content=[use]))) + '\n')
     return f'{home}/{name}'
 places = [project('open', 'Make `src/engine.rs` faster'), project('secret', 'A secret task')]
 os.makedirs(home + '/config/codeumbrella')
-open(home + '/config/codeumbrella/projects', 'w').write('\n'.join(places) + '\n')
+open(home + '/config/codeumbrella/projects', 'w').write('/\n'.join(places) + '/\n')
 before = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
 
 s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
@@ -58,8 +62,28 @@ try:
     assert code == 200 and len(data['factory']['projects']) == 2, text[:300]
     run = next(r for r in data['runs'] if r['project'] == 'open')
     assert run['items'][0]['bad'] and 'engine.rs' not in run['items'][0]['text'] and '/' not in run['name'], run
+    assert 'open-reason' in run['ended'], run
     # A hidden project gives no text, on no path.
+    assert 'secret-reason' not in text
+    shown = next(r for r in data['runs'] if r['project'] == 'secret')
+    assert 'open plan' in text and 'secret plan' not in text and shown['items'][0]['acts'][0][3] == 'Reads', shown
     assert 'secret task' not in text and 'secret-report' not in text
+    # If the settings of the exporter cannot be read, each project is hidden. Then the setting of the database counts.
+    os.makedirs(home + '/share/codeumbrella', exist_ok=True)
+    base = home + '/share/codeumbrella/metrics.db'
+    open(base, 'w').write('not a database, only some text that is long enough')
+    sys.modules.pop('facts', None)
+    os.environ.update(XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share')
+    import facts, sqlite3
+    assert [p['hidden'] for p in facts.projects()] == [True, True]
+    os.remove(base)
+    with sqlite3.connect(base) as c:
+        c.execute('create table projects(path, name, hide_text)')
+        c.execute('insert into projects values (?, ?, 1)', (places[1] + '/', 'secret'))
+    assert [p['hidden'] for p in facts.projects()] == [False, True]
+    open(base, 'w').write('not a database, only some text that is long enough')
+    assert [p['hidden'] for p in facts.projects()] == [False, True], 'the last good setting counts'
+    os.remove(base)
     assert ask('GET', '/record.json?secret/run-1764583200-0001')[0] == 404
     assert ask('GET', '/record.json?open/run-1764583200-0001')[0] == 200
     for path in ('/server.py', '/../server.py', '/record.json?../../etc/passwd'):
@@ -87,6 +111,7 @@ assert words.same_facts('3 tests are not good', '3 tests are not good') and not 
 "#;
 
 #[test]
+#[allow(clippy::print_stderr)]
 fn jarvis_only_reads_and_only_its_own_page_gets_the_facts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let home = common::temp_folder("jarvis");
@@ -101,7 +126,7 @@ fn jarvis_only_reads_and_only_its_own_page_gets_the_facts() {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         ),
-        Err(error) if env::var_os("CI").is_none() => println!("no python3: {error}"),
+        Err(error) if env::var_os("CI").is_none() => eprintln!("skipped: no python3: {error}"),
         Err(error) => panic!("no python3: {error}"),
     }
 }

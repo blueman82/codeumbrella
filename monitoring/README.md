@@ -89,7 +89,7 @@ What goes where:
 - Your words and the records of the tasks go to Claude, with your account. Jarvis uses the model Opus for the answers and Haiku for the plain words. This uses your Claude limit. `--model sonnet` changes the model of the answers.
 - Jarvis starts Claude with no tools. So a text of a worker cannot make Jarvis do something.
 - Only this computer can open the page. A different website in your browser gets no data.
-- A project that hides its task text in the exporter is hidden here too. `--hide-text <name>` hides one more project.
+- A project that hides its task text in the exporter is hidden here too. `--hide-text <name>` hides one more project. With no `metrics.db`, only this option hides a project.
 - Jarvis uses no AI while no page is open. After 15 minutes with no use, it gives its memory back.
 
 To change the page, edit `jarvis/src/`. Then run `npm ci && npm run build` in `monitoring/jarvis`. A test fails if `jarvis.html` is older than its sources.

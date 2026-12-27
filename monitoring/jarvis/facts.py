@@ -12,6 +12,9 @@ RINGS = 6   # active runs come first, and then the newest ones
 # Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
 TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks')
 CACHE = {}
+HIDDEN = {}  # the projects with hidden text, from the last good reading
+# The only words about an action of a hidden project. The usual words can have the name of a file.
+ACTIONS = dict(say='Writes a comment', think='Thinks', test='Runs a check', read='Reads', change='Changes a file')
 
 
 def ms(text):
@@ -54,21 +57,25 @@ def read_state(path):
 def projects(hidden=()):
     """Each project of the list: its name, its folder, and if its task text stays hidden."""
     try:
-        paths = [p.strip() for p in open(CONFIG + '/codeumbrella/projects') if p.strip()]
+        paths = [p.strip().rstrip('/') for p in open(CONFIG + '/codeumbrella/projects') if p.strip()]
     except OSError:
         paths = []
-    hidden = set(hidden) | {n for n, h in query('select name, hide_text from projects') if h}
-    return [dict(name=os.path.basename(p), runs=p + '/.codeumbrella/runs/', hidden=os.path.basename(p) in hidden) for p in dict.fromkeys(paths) if os.path.isdir(p + '/.codeumbrella/runs')]
+    flags = query('select path, name from projects where hide_text', None) if os.path.exists(DATABASE) else []
+    if flags is not None:
+        HIDDEN['known'] = {x.rstrip('/') for f in flags for x in f if x}
+    # If the database is there but does not tell its settings, each project stays hidden.
+    known = HIDDEN.get('known')
+    return [dict(name=os.path.basename(p), runs=p + '/.codeumbrella/runs/', hidden=known is None or bool({p, os.path.basename(p)} & (known | set(hidden)))) for p in dict.fromkeys(paths) if os.path.isdir(p + '/.codeumbrella/runs')]
 
 
-def query(sql):
+def query(sql, failed=()):
     if not os.path.exists(DATABASE):
-        return []
+        return failed
     try:
         with sqlite3.connect(f'file:{DATABASE}?mode=ro', uri=True, timeout=1) as c:
             return c.execute(sql).fetchall()
     except sqlite3.Error:
-        return []
+        return failed
 
 
 def read_acts(path):
@@ -144,11 +151,13 @@ def read_run(project, rid, state, plain):
 
     # Each step with a question. A new sheet can have questions that this code does not know.
     gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
+    # The first logs do not mark a worker. But each worker has its own `trace` file.
+    traces = {os.path.basename(p).split('.')[0] for p in glob.glob(d + '*.1.trace.jsonl')}
     for x in log:
         step, end = x['step'], ms(x['time'])
-        if step in questions:
+        if step in questions or words.step(step)[0] == 'gate':
             gates.setdefault(step, []).append(x)
-        elif x.get('worker_seconds') is not None or (step == 'build' and not x['ok']):
+        elif x.get('worker_seconds') is not None or step in traces or (step == 'build' and not x['ok']):
             start = end - round(x['seconds'] * 1000)
             add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x)
             items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
@@ -164,6 +173,10 @@ def read_run(project, rid, state, plain):
             found = gates.get(e['step'], [])
             add(e['step'], 'gate', ms(asked['time']), ms(e['time']), not e['ok'], found[n].get('summary') if n < len(found) else '')
             asked = None
+    for step, found in gates.items():  # an answer from before the event file
+        for x in found[seen.get(step, 0):]:
+            add(step, 'gate', ms(x['time']) - round(x['seconds'] * 1000), ms(x['time']), not x['ok'], x.get('summary'))
+            items[-1]['late_start'] = True
     if asked and state['status'] == 'Waiting':
         add(asked['step'], 'gate', ms(asked['time']), None, False, state.get('note'))
     if state['status'] == 'Running' and state.get('at'):
@@ -177,9 +190,11 @@ def read_run(project, rid, state, plain):
     items.sort(key=lambda x: x['start'])
     add_acts(d, items)
     first = state['task'].split('\n')[0]
+    # A person can put a line break in the middle of a sentence.
+    whole = ' '.join(re.split(r'\n\s*\n|\n(?=[A-Z][\w ]*:)', state['task'].strip())[0].split())
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
-    r = dict(id=key, project=project['name'], name='', task=words.clean(first), purpose=purpose, status=state['status'], began=start_of(rid),
+    r = dict(id=key, project=project['name'], name='', task=words.clean(whole)[:600], ended=state.get('note') or '' if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
              since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items)
     if state['status'] == 'Running':
         try:
@@ -188,8 +203,9 @@ def read_run(project, rid, state, plain):
             r['quiet'] = False
     if project['hidden']:
         return hide(r)
-    r['name'] = plain.get(first, 'name') or short(r['task'])
+    r['name'] = plain.get(first, 'name') or short(words.clean(first))
     r['purpose'] = plain.get(purpose, first=True) or words.clean(purpose)
+    r['ended'] = plain.get(r['ended'], first=True) or words.clean(r['ended'])
     live = state['status'] in ('Running', 'Waiting')
     for k, i in enumerate(items):
         checks, link = re.search(r'(\d+) good, (\d+) bad, (\d+) skipped', i['own']), re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', i['own'])
@@ -215,13 +231,11 @@ def short(task):
 
 def hide(r):
     """A project with hidden task text: only times, costs and results stay."""
-    r.update(name='Hidden task', task='', purpose='', hidden=True)
+    r.update(name='Hidden task', task='', purpose='', ended='', hidden=True)
     for i in r['items']:
         i.update(own='', text='The text of this project is hidden.', cause='')
         for a in i.get('acts', []):
-            if a[2] == 'say':
-                a[3] = 'Writes a comment'
-            a[4] = ''
+            a[3:] = [ACTIONS.get(a[2], 'Runs a command'), '', '']
     return r
 
 
@@ -351,7 +365,7 @@ def brief(d):
 def steps(r, t, d):
     """One task with all its steps."""
     out, clock = [], lambda t: datetime.fromtimestamp(t / 1000).strftime('%H:%M') if t else 'now'
-    out.append(f"T{t} TASK \"{r['name']}\" in project {r['project']}. Status {r['status']}{', but it gives no sign of life' if r.get('quiet') else ''}. {r['total']['dollars']:.2f} dollars, {r['total']['workers']} workers. Task: {r['task']} Purpose: {r['purpose']}")
+    out.append(f"T{t} TASK \"{r['name']}\" in project {r['project']}. Status {r['status']}{', but it gives no sign of life' if r.get('quiet') else ''}. {r['total']['dollars']:.2f} dollars, {r['total']['workers']} workers. Task: {r['task']} Purpose: {r['purpose']}" + (f" REASON OF THE STOP: {r['ended'][:900]}" if r.get('ended') else ''))
     for n, i in enumerate(r['items'], 1):
         took, usual = ((i['end'] or d['read']) - i['start']) / 6e4, d['normal'].get(i['step'])
         out.append(f"T{t}.{n} {clock(i['start'])}-{clock(i['end'])} {i['name']}, {took:.0f} min" + (f", usually {usual[1] / 60:.0f}" if usual else '') + (f", ${i['dollars']:.2f}" if i['dollars'] else '')
