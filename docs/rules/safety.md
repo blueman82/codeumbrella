@@ -64,7 +64,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A live command can have a name or a start time that `ps` cannot give. Then `stop` and the repair give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
 - The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
 - An answer and a resume get the lock before they read the notebook. Thus a second command cannot answer an active run.
-- A new run id is `run-<Unix seconds>-<four digits>`.
+- The id of a new run is `run-<Unix seconds>-<four digits>`.
 - The end of the workers first looks at each file `worker.<number>`. Thus an error of `ps` changes no file.
 
 ## Workers, settings and the sandbox
@@ -293,7 +293,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The planner, the writer, the learner and the builder write 20 words at the maximum in a sentence. (D67)
 - A paragraph of these four workers has 6 sentences at the maximum.
 - The reviewer checks the limits of plain words. (D68)
-- With a `ste` line, the command step `ste_check` checks the words. (D69)
+- With a `ste` line, the step `ste_check` checks the words. (D69)
 - No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper gets one hook of the factory. A Codex worker gets none. (D134)
 - That hook runs with no sandbox. It checks only a regular paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
