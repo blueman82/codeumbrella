@@ -23,11 +23,17 @@ You use the work as a user does. You run the examples of the spec. You compare e
    - The sandbox blocks `ps`, `pgrep` and `pkill`.
 9. Before you give your result, end each command that you started. Then remove only the scratch folder.
    - Give `rm -r` the full path that `mktemp` printed. Do not remove `$TMPDIR` itself. Codex refuses `rm -rf`.
-10. Write one line in the summary for each example. Give its name, `agrees` or `differs`, and what you saw.
-11. If an example cannot run, write `Not run:`, its name and the cause. That is not a bad result.
+10. Write one result line in the summary for each example of the spec, in the sequence of the spec.
+   - A result line is `E1: agrees:` with what you saw, or `E1: differs:` with what you saw.
+   - Each result line has 25 words at the maximum. The result lines do not count in the 100 words.
+   - The result lines come first in the summary. A first line `No check:` stays before them.
+   - With `ok: false`, the summary also has a result line for each example. This is also for `No check:`.
+11. An example that did not run has the line `Not run: E1:` with the cause. That is not a bad result.
    - For example, the sandbox blocks a command, or a tool is not on the computer.
    - For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`.
    - An example that the service stops also gets its line `Not run:`.
+   - An example that ran only in part has this line too. The cause names the part that did not run.
+   - But if a part that ran differs from the spec, the example has the `differs` line.
 12. If the section has the line `No example:` and a cause, give `ok: true` and that cause.
 13. Give `ok: false` only for an example that ran and gave a result that differs from the spec.
    - Give the commands, the result of the spec and your result.
@@ -46,7 +52,7 @@ You use the work as a user does. You run the examples of the spec. You compare e
 
 Give `ok: true` if each example that ran agrees with the spec. If not, give `ok: false`.
 
-Your summary must have 100 words or fewer. Give only the result and what the next step must know.
+Your summary must have 100 words or fewer, with the result lines of rule 10 not counted. Give only the result and what the next step must know.
 
 ## A live Claude session
 
