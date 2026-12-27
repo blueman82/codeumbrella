@@ -375,7 +375,7 @@ fn a_test_that_master_removed_gets_the_paper_version() {
 }
 
 #[test]
-fn it_keeps_no_version_and_no_record_in_the_run_folder() {
+fn it_keeps_only_the_record_of_the_approved_tests_in_the_run_folder() {
     let w = merged_world();
     assert!(copy(&w));
     let run = w.dir.join(".codeumbrella/runs/run-1");
@@ -383,7 +383,8 @@ fn it_keeps_no_version_and_no_record_in_the_run_folder() {
     let names = entries.map(|e| e.unwrap().file_name());
     let mut names: Vec<_> = names.collect();
     names.sort();
-    assert_eq!(names, ["papers", "work"]);
+    let want = ["approved-tests", "approved-text", "papers", "work"];
+    assert_eq!(names, want);
 }
 
 // ---------------------------------------------------------------------

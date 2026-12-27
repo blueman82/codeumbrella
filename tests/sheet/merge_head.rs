@@ -47,8 +47,10 @@ const PARTS: [&str; 5] = [
 ];
 
 /// The steps of the default sheet that run their own commands here.
-const REAL: [&str; 13] = [
+const REAL: [&str; 15] = [
+    "copy_tests",
     "take_master",
+    "size_check",
     "no_locked_files",
     "push",
     "find_pr",
@@ -224,6 +226,7 @@ case $verb in
     ;;
   "pr list")
     if [ "$want" = merged ]; then
+      if [ "$fields" = mergedAt,statusCheckRollup ]; then echo '[]' | jq -rc "$expr"; exit; fi
       if [ "$fields" != number ]; then echo "unknown fields" >&2; exit 1; fi
       echo '[{"number": 7}]' | jq -r "$expr"
       exit

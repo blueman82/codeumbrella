@@ -174,7 +174,7 @@ The status text has one fact on each line. Each value starts at character 11. Th
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock.
 - `Cost:` is the sum of the dollars that the Claude tool writes.
-- `No cost:` is the count of the workers with no cost. A Codex worker gives tokens and no cost.
+- `No cost:` is the count of the workers with no cost.
 
 ### Limits of the numbers
 
@@ -183,7 +183,6 @@ The factory keeps each number that a tool gives. The documents tell each limit.
 - A Codex worker has no cost, no turns and no model, because the Codex tool writes none.
 - The dollars of a Claude worker are the number of the Claude tool. With a subscription they are not the money that the person pays.
 - The factory calculates no cost from tokens, because it has no price list.
-- Worker minutes are a sum. The workers of a fan work at the same time.
 - A worker that a kill or the time limit ended can have no numbers.
 - A run from before version 0.1.24 has no total.
 - The time that a run waits for the person is not in the numbers.
@@ -201,7 +200,7 @@ The fuzzer in `fuzz/` is the one part with no run (D86 in `docs/decisions.md`).
 
 ## Not in version 1
 
-- Two runs of a project can work at the same time, each with its own builder. A fan of builders in one run stays out of version 1. The fan of today is only for workers that write no file.
+- Two runs of a project can work at the same time, each with its own builder. A fan of builders in one run stays out of version 1. The fan of today is only for workers that write no file. Only one of them merges at a time, with the lock `.codeumbrella/merge.lock`.
 - A different worker that writes the tests. The learner writes only lesson tests, not tests for the task.
 - Custom hooks.
 

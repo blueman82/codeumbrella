@@ -933,8 +933,14 @@ steps:
   # the work copy. The `README.md` at the top of the paper stays out. So the
   # builder and the checkers use the tests that you said yes to.
   #
-  # The paper test always wins, also over a change from master.
-  # It commits the copied files, and no other change, on the branch
+  # The paper test wins, also over a change from master. Only a permitted new
+  # line stays, and the text `approved_shell` tells which line that is. To
+  # keep it, the step merges three texts with `git merge-file --union`: the
+  # file in `HEAD`, the approved text of before and the paper file. It uses the
+  # result only if that is the paper file with only permitted new lines. In
+  # each other condition, the paper file replaces the file.
+  #
+  # The step commits the copied files, and no other change, on the branch
   # `codeumbrella/<run id>`. With no change, it commits nothing. Then it moves
   # `refs/codeumbrella/before` to `HEAD`. So `work_was_done` counts this
   # commit only when the builder made no commit and the run folder has no
@@ -952,6 +958,20 @@ steps:
   # The step keeps the commits of the run branch. In the work copy, a merge
   # that did not complete gives a bad result. The signs are `MERGE_HEAD` or a
   # file with two changes. The step does not stop or complete that merge.
+  #
+  # At its end, the step writes the list `approved-tests` in the run folder.
+  # Each line has the mode, the object and the path of one approved test. An
+  # object is the text of a file as git keeps it. `push` compares this list
+  # with the commit that it sends. The start of the step removes the list, so
+  # after a bad result there is none.
+  #
+  # The object in the list is the one that git makes from the paper file. The
+  # step makes it with a temporary index, because a worker can set a flag such
+  # as `--assume-unchanged` in the index of the work copy. Then the commit does
+  # not get the paper file, and the result is bad.
+  #
+  # The folder `approved-text` in the run folder has the text of each object,
+  # the list of the last good copy and the temporary files.
   copy_tests:
     type: command
     run:
@@ -959,10 +979,15 @@ steps:
         - -c
         - |
           set -e
-          w=.codeumbrella/runs/{run}/work
-          p=.codeumbrella/runs/{run}/papers/tests
+          r=.codeumbrella/runs/{run}
+          w=$r/work
+          p=$r/papers/tests
           b=codeumbrella/{run}
-          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --literal-pathspecs -C "$w" "$@"; }
+          rm -f "$r/approved-tests"
+          eval "$1"
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects --literal-pathspecs -C "$w" "$@"; }
+          # The same call with the temporary index.
+          i() { (export GIT_INDEX_FILE=../approved-text/now/index; g "$@"); }
           no() { echo "refused, $1" >&2; exit 1; }
           n=$(g config --local --includes --list --name-only) || no "git cannot read the config of the work copy"
           n=$(printf "%s\n" "$n" | grep -Evx "core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)") || true
@@ -993,11 +1018,161 @@ steps:
             fi
             cp "$p/$f" "$t"
           done
+          rm -rf "$now"
+          mkdir -p "$now"
+          : > "$now/list"
           if [ $# -gt 0 ]; then
+            i read-tree HEAD
+            i add --force -- "$@"
+            # Each line is: mode, object, stage, tab, path.
+            i ls-files --stage -z -- "$@" > "$now/stage"
+            tr '\0' '\n' < "$now/stage" > "$now/paper"
+            cut -f 2- "$now/paper" > "$now/approved"
+            find_names HEAD
+            while IFS= read -r l; do
+              f=${l#*"$tab"} o=${l%%"$tab"*}
+              o=${o#* } o=${o% *}
+              g cat-file blob "$o" > "$text/$o"
+              old=$(object_before "$f")
+              [ -n "$old" ] && [ -f "$text/$old" ] || continue
+              g cat-file blob "HEAD:$f" > "$now/head" 2> /dev/null || continue
+              git merge-file --union -p "$now/head" "$text/$old" "$text/$o" > "$now/merged" 2> /dev/null || continue
+              if permitted "$text/$o" "$now/merged" "$f"; then cat "$now/merged" > "$w/$f"; fi
+            done < "$now/paper"
             g add --force -- "$@"
             g diff --cached --quiet --no-ext-diff --no-textconv -- "$@" || g commit --quiet --no-verify -m "Copy the approved tests" -- "$@"
+            while IFS= read -r l; do
+              f=${l#*"$tab"} o=${l%%"$tab"*}
+              o=${o#* } o=${o% *}
+              e=$(g ls-tree HEAD -- "$f")
+              e=${e%%"$tab"*}
+              same_text "$e" "$o" "$f" || no "the commit does not have the approved text of $f. A flag in the index of $w can be the cause. Remove it with git update-index --no-assume-unchanged --no-skip-worktree, then use resume."
+              printf '%s %s\t%s\n' "${e%% *}" "$o" "$f" >> "$now/list"
+            done < "$now/paper"
           fi
           g update-ref refs/codeumbrella/before HEAD
+          cp "$now/list" "$text/list"
+          mv "$now/list" "$r/approved-tests"
+        - sh
+        # The steps `copy_tests` and `push` get this text as `$1`. It tells
+        # which new line in an approved test is permitted. It needs `r`, the
+        # run folder, and `g`, the call of git for one copy. The names and the
+        # lines are data. Each function works in its own shell, so it changes
+        # no word of the step.
+        #
+        # Two types of new lines are permitted:
+        #   - The line has the name of a lesson test, as a full word. The name
+        #     comes from `tests.txt` of the paper `lessons`. It is the last part
+        #     of the path of that test, with no file ending.
+        #   - The default branch added the same line to the same file, after the
+        #     first yes for the tests.
+        #
+        # A line of `tests.txt` is a path or the name of a test function. For a
+        # function name, each file that the run branch adds and that has this
+        # name counts as a lesson test.
+        - &approved_shell |
+          text=$r/approved-text
+          now=$text/now
+          tab=$(printf '\t')
+          # Tells if `s` has `name` with no letter, digit, `_` or `-` directly
+          # before or after it. A byte above 127 is a part of a letter.
+          has_word='
+            function in_word(c) { return c ~ /[A-Za-z0-9_-]/ || c > "\177" }
+            function has_word(s, name,    before, at) {
+              while (at = index(s, name)) {
+                if (at > 1) before = substr(s, at - 1, 1)
+                if (!in_word(before) && !in_word(substr(s, at + length(name), 1))) return 1
+                before = substr(s, at, 1)
+                s = substr(s, at + 1)
+              }
+              return 0
+            }'
+          # Gives the commit that a file of the run folder names.
+          commit_in() { g rev-parse --quiet --verify --end-of-options "$(cat "$r/$1" 2> /dev/null)^{commit}"; }
+          # Gives the object of the path `$1` in the list of the last good copy.
+          object_before() {
+            [ ! -f "$text/list" ] || path=$1 LC_ALL=C awk '
+              { at = index($0, "\t") }
+              substr($0, at + 1) == ENVIRON["path"] { split(substr($0, 1, at - 1), part, " "); print part[2] }' "$text/list"
+          }
+          # Writes the names of the lesson tests of the commit `$1` into the
+          # file `names`. The file `approved` has the path of each approved test.
+          # The name of an approved test does not count.
+          find_names() (
+            export LC_ALL=C
+            : > "$now/names"
+            t=$r/papers/lessons/tests.txt
+            [ ! -L "${t%/*}" ] && [ -f "$t" ] && [ ! -L "$t" ] || exit 0
+            awk '{ gsub(/^[ \t]+|[ \t\r]+$/, "") } $0 != ""' "$t" > "$now/lines"
+            : > "$now/paths"
+            : > "$now/functions"
+            while IFS= read -r l; do
+              case $(g ls-tree "$1" -- "${l#./}" 2> /dev/null) in
+                "100"*" blob "*) printf '%s\n' "${l#./}" >> "$now/paths" ;;
+                *) printf '%s\n' "${l##*::}" >> "$now/functions" ;;
+              esac
+            done < "$now/lines"
+            base=default-commit.txt
+            [ -f "$r/$base" ] || base=first-yes.txt
+            if [ -s "$now/functions" ] && base=$(commit_in "$base"); then
+              g diff --name-only -z --no-renames --diff-filter=A --no-ext-diff --no-textconv "$base" "$1" -- > "$now/diff" || exit 1
+              tr '\0' '\n' < "$now/diff" > "$now/added"
+              while IFS= read -r l; do
+                g cat-file blob "$1:$l" > "$now/file" 2> /dev/null || continue
+                if awk "$has_word"'
+                  FILENAME == ARGV[1] { sub(/^[ \t]+/, ""); if ($0 != "") names[$0]; next }
+                  { for (name in names) if (has_word($0, name)) { found = 1; exit } }
+                  END { exit !found }' "$now/functions" "$now/file"; then printf '%s\n' "$l" >> "$now/paths"; fi
+              done < "$now/added"
+            fi
+            awk '
+              { sub(/.*\//, ""); if (match($0, /.\.[^.]*$/)) $0 = substr($0, 1, RSTART) }
+              FILENAME == ARGV[1] { approved[$0]; next }
+              $0 != "" && !($0 in approved)' "$now/approved" "$now/paths" > "$now/names"
+          )
+          # Good if the file `$2` is the approved text `$1` with one or more new
+          # lines, and each of them is permitted. `$3` is the path of the test.
+          permitted() (
+            export LC_ALL=C
+            # A file with a NUL byte is a binary file.
+            for f in "$1" "$2"; do
+              [ "$(tr -d '\000' < "$f" | wc -c)" -eq "$(wc -c < "$f")" ] || exit 1
+            done
+            # The line end of the last line must not go away.
+            [ -z "$(tail -c 1 "$2")" ] || [ -n "$(tail -c 1 "$1")" ] || exit 1
+            : > "$now/default"
+            if first=$(commit_in first-yes.txt) && default=$(commit_in default-commit.txt) &&
+              base=$(g merge-base "$first" "$default"); then
+              g diff --unified=0 --no-color --no-renames --no-ext-diff --no-textconv "$base" "$default" -- "$3" > "$now/default" || exit 1
+            fi
+            # The empty text after a line makes awk compare text, not numbers.
+            awk "$has_word"'
+              FILENAME == ARGV[1] {
+                if (/^diff /) inside = 0
+                else if (/^@@ /) inside = 1
+                else if (inside && /^\+/) added[substr($0, 2)]++
+                next
+              }
+              FILENAME == ARGV[2] { names[$0]; next }
+              FILENAME == ARGV[3] { old[++count] = $0; next }
+              at < count && $0 "" == old[at + 1] "" { at++; next }
+              {
+                new++
+                for (name in names) if (has_word($0, name)) next
+                if (added[$0]-- < 1) { bad = 1; exit }
+              }
+              END { exit bad || !new || at < count }' "$now/default" "$now/names" "$1" "$2"
+          )
+          # Good if the tree entry `$1` (mode, type and object) is a plain file
+          # with the approved object `$2`, or with permitted new lines. `$3` is
+          # the path.
+          same_text() {
+            case $1 in
+              "100"*" blob $2") return 0 ;;
+              "100"*" blob "*) g cat-file blob "${1##* }" > "$now/new" && permitted "$text/$2" "$now/new" "$3" ;;
+              *) return 1 ;;
+            esac
+          }
     next: build
 
   # A builder writes the code and commits it.
@@ -1639,6 +1814,13 @@ steps:
   # to the standard output, and a bad result to the error output. Thus the
   # line of the step in `log.jsonl` has them. A link or a submodule is not
   # checked. A project with no `AGENTS.md` can have a good result.
+  #
+  # The last command finds the commit of the run branch one time, and it reads
+  # only that commit. A good result writes the full SHA into `tested` in the
+  # run folder. This is the one record of the tested commit for all checks,
+  # because the other checks come between this step and the push. `push` and
+  # `merge` refuse a different commit. The record does not show a change of the
+  # work copy with no commit.
   size_check:
     type: command
     run:
@@ -1762,7 +1944,9 @@ steps:
           w=$r/work
           h=refs/heads/codeumbrella/{run}
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs "$@"; }
-          g -C "$w" rev-parse --quiet --verify "$h^{commit}" > /dev/null || { echo "size_check: no branch $h." >&2; exit 1; }
+          rm -f "$r/tested"
+          sha=$(g -C "$w" rev-parse --quiet --verify "$h^{commit}") || { echo "size_check: no branch $h." >&2; exit 1; }
+          h=$sha
           d=$r/size
           rm -rf "$d"
           mkdir "$d"
@@ -1824,6 +2008,7 @@ steps:
             *) say "docs/rules: not a folder, not checked." ;;
           esac
           [ "$bad" -eq 0 ] || { cat "$d/out" >&2; exit 1; }
+          printf '%s\n' "$sha" > "$r/tested"
           cat "$d/out"
     next: ste_check
     on_bad: repair
@@ -2142,7 +2327,15 @@ steps:
   # The push sends the commit that the step before looked at, from the
   # clean copy. The two full names make it go only to the branch of the run.
   #
-  # After a good push, the second command writes the full SHA of that commit
+  # The first command compares two records of the run folder with that commit.
+  # No worker can write them. After a difference, nothing goes to GitHub.
+  #   - `tested` must have the same commit. `size_check` writes it.
+  #   - Each test of the list `approved-tests` must be there with the same mode
+  #     and object. `copy_tests` writes that list. A new line can be permitted,
+  #     and the text `approved_shell` of `copy_tests` tells which one.
+  # The note names each test with a difference and gives the next step.
+  #
+  # After a good push, the third command writes the full SHA of that commit
   # into `pushed` in the run folder. A SHA is the name that git gives to a
   # commit. No worker can write that file. Your yes at `approval` is for
   # this commit, and `merge` merges no different commit.
@@ -2162,6 +2355,35 @@ steps:
   push:
     type: command
     run:
+      - - sh
+        - -c
+        - |
+          export LC_ALL=C GIT_ALLOW_PROTOCOL=none
+          r=.codeumbrella/runs/{run}
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs -C "$r/clean" "$@"; }
+          no() { printf '%s\n' "$1" >&2; exit 1; }
+          # Gives the end of a note: the step that comes next.
+          next() { echo "Write $1 as the value of at in $r/state.json, then use resume."; }
+          sha=$(g rev-parse --verify "refs/heads/codeumbrella/{run}^{commit}") || exit 1
+          tested=$(cat "$r/tested" 2> /dev/null)
+          # A full SHA has 40 characters, or 64 in a repository with SHA-256.
+          case $tested in *[!0-9a-f]*) size=0 ;; *) size=${#tested} ;; esac
+          [ "$size" = 40 ] || [ "$size" = 64 ] || no "no full SHA in the file $r/tested, so no check tested this commit. $(next write_pr)"
+          [ "$tested" = "$sha" ] || no "the checks tested the commit $tested, but the run branch is at $sha. $(next write_pr)"
+          list=$r/approved-tests
+          [ -f "$list" ] || no "no list of the approved tests: $list. $(next copy_tests)"
+          eval "$1"
+          rm -rf "$now" && mkdir -p "$now" && cut -f 2- "$list" > "$now/approved" && find_names "$sha" || exit 1
+          bad=
+          while IFS= read -r l; do
+            f=${l#*"$tab"} l=${l%%"$tab"*}
+            e=$(g ls-tree "$sha" -- "$f") || exit 1
+            e=${e%%"$tab"*}
+            [ "${e%% *}" = "${l%% *}" ] && same_text "$e" "${l#* }" "$f" || bad="$bad${bad:+, }$f"
+          done < "$list"
+          [ -z "$bad" ] || no "changed approved tests: $bad. $(next repair) The builder puts the approved lines and the mode back. It keeps the permitted new lines: a line with the name of a lesson test, or a line that the default branch added."
+        - sh
+        - *approved_shell
       - [git, -C, ".codeumbrella/runs/{run}/clean", push, --quiet, --no-follow-tags, origin, "refs/heads/codeumbrella/{run}:refs/heads/codeumbrella/{run}"]
       - - sh
         - -c
@@ -2311,6 +2533,19 @@ steps:
   #     new check can start after the first ones, for example from a workflow
   #     that waits for a different one.
   #
+  # The step also looks for a missing check. Such a check is not on the PR, but
+  # the project has it, or an earlier commit of the run had it. The text
+  # `checks_shell` tells which checks the project has. The question and the PR
+  # text name each missing check. With a missing check, the step waits for 5
+  # minutes with no change, not 120 seconds. So a late check is not missing.
+  # With an error of `gh` in the list of the merged PRs, the step shows no
+  # missing check, and the question tells the error.
+  #
+  # The step writes the file `github-checks` into the run folder, for `merge`.
+  # It has one JSON line for each commit, with the checks and the missing
+  # checks of the last question. A yes is also for these missing checks. At its
+  # start, the step removes the missing checks of its commit.
+  #
   # Two limits are known. A check that starts after the 120 seconds is not in
   # the text. And a project can start a check when a PR text changes. Then the
   # two writes of this step start such a check again.
@@ -2348,6 +2583,7 @@ steps:
           r=.codeumbrella/runs/{run}
           pr=codeumbrella/{run}
           limit=3600 first=300 quiet=120
+          eval "$1"
           # A bad `find_pr` goes to `open_pr`, so one of the two made the lines.
           before=$(jq -er '.results | if .find_pr.ok then .find_pr else .open_pr end | .summary' "$r/state.json") || exit 1
           # The one read of `body.md`, right after its checks. The file can change
@@ -2367,22 +2603,8 @@ steps:
           }
           # Ends the step with a line for each check. `$1` tells a time limit.
           show() {
-            text=$(printf '%s\n' "$list" | jq -r --arg ended "$1" '
-              # A control character or a change of the direction becomes a space.
-              # Then no part of a name closes an issue, names a person or stops
-              # the GitHub checks in a commit message.
-              def clean:
-                (explode
-                | map(if . < 32 or (. > 126 and . < 160) or . == 1564
-                    or . == 8206 or . == 8207 or (. > 8231 and . < 8239)
-                    or (. > 8293 and . < 8298) then 32
-                  elif . == 96 then 39 else . end)
-                | implode)
-                | gsub("\\["; "(") | gsub("\\]"; ")")
-                | gsub("(?<mark>[#@]|(?<![A-Za-z0-9])GH-(?=[0-9]))"; "\(.mark) "; "i")
-                | gsub("://"; ": //")
-                | .[:100]
-                | if test("\\S") then . else "no name" end;
+            save "$list"
+            text=$(printf '%s\n' "$list" | jq -r --arg ended "$1" --arg told "$told" --arg lines "$lines" "$clean"'
               def link:
                 if test("\\Ahttps://[A-Za-z0-9._~:/?#@!$&\u0027()*+,;=%-]+\\z")
                 then "<\(.)>" else "no link" end;
@@ -2391,13 +2613,39 @@ steps:
               def some($result; $words): count($result) | if . > 0 then ", \(.) \($words)" else "" end;
               ($all | map(select(.result == "bad") | "`\(.name)`") | join(", ")) as $bad
               | "Checks: \(count("good")) good, \(count("bad")) bad"
-                + some("skipped"; "skipped") + some("no result"; "with no result") + "."
+                + some("skipped"; "skipped") + some("no result"; "with no result") + "." + $told
                 + (if $ended == "" then "" else " " + $ended end)
                 + (if $bad == "" then "" else " Bad: \($bad)." end),
                 ($all[] | "- `\(.name)`: \(.result), \(.link | link)"),
+                (if $lines == "" then empty else $lines end),
                 (if $ended == "" then empty else "", $ended end)') || exit 1
             told=$(printf '%s\n' "$text" | sed -n 1p)
             end "${told#Checks: }" "$commit$(printf '%s\n' "$text" | sed 1d)"
+          }
+          # Finds the missing checks for the checks `$1`. Sets `gone` to their
+          # list, `told` to the words for the question and `lines` to the lines
+          # for the PR text.
+          look_for_gone() {
+            gone='[]' told= lines=
+            if [ -z "$project" ] && ! project=$(project_checks 2> /dev/null); then
+              project= told=" The list of the merged PRs has an error of gh."
+              return
+            fi
+            gone=$(jq -nc --argjson now "$1" --argjson project "$project" --slurpfile old "$saved" --arg sha "$sha" '
+              def key: {name, workflow};
+              ($project + [$old[] | select(.commit != $sha) | .checks[] | key] | unique) - ($now | map(key))') || exit 1
+            [ "$gone" != "[]" ] || return 0
+            told=$(jq -nr --argjson gone "$gone" "$clean"'" Missing: \($gone | map("`\(.name | clean)`") | join(", "))."') &&
+              lines=$(jq -nr --argjson gone "$gone" "$clean"'$gone[] | "- `\(.name | clean)`: missing"') || exit 1
+          }
+          # Writes the line of this commit with the checks `$1`.
+          save() {
+            look_for_gone "$1"
+            {
+              jq -c --arg sha "$sha" 'select(.commit != $sha)' "$saved" &&
+                jq -nc --arg sha "$sha" --argjson now "$1" --argjson gone "$gone" \
+                  '{commit: $sha, checks: ($now | map({name, workflow, result})), missing: $gone}'
+            } > "$r/github-checks.new" && mv "$r/github-checks.new" "$r/github-checks" || exit 1
           }
           # Good only if the PR is at the pushed commit. A different commit ends
           # the step.
@@ -2414,12 +2662,13 @@ steps:
             found=error
             same_commit || return 0
             # The exit code is also bad for a pending check, so only the output counts.
-            answer=$(gh pr checks "$pr" --json name,bucket,link 2> "$r/checks-error")
+            answer=$(gh pr checks "$pr" --json name,bucket,link,workflow 2> "$r/checks-error")
             same_commit || return 0
             if [ -n "$answer" ]; then
               new=$(printf '%s\n' "$answer" | jq -ce '
                 {pass: "good", fail: "bad", cancel: "bad", skipping: "skipped"} as $results
                 | map({name: (.name // "" | tostring), link: (.link // "" | tostring),
+                       workflow: (.workflow // "" | tostring),
                        result: ($results[.bucket | tostring] // "no result")})
                 | sort' 2> /dev/null) || return 0
               if [ "$new" = "[]" ]; then found=none; else found=checks; fi
@@ -2432,6 +2681,13 @@ steps:
           commit="Commit: $sha
 
           "
+          saved=$r/github-checks project=
+          if [ -f "$saved" ]; then
+            jq -c --arg sha "$sha" 'if .commit == $sha then .missing = [] else . end' "$saved" > "$saved.new" &&
+              mv "$saved.new" "$saved" || exit 1
+          else
+            saved=/dev/null
+          fi
           write "${commit}There is no result at this time."
           start=$(date +%s) || exit 1
           seen=$start changed=$start list=
@@ -2442,7 +2698,9 @@ steps:
               checks)
                 seen=$now
                 [ "$new" = "$list" ] || { list=$new; changed=$now; }
-                if [ $((now - changed)) -ge "$quiet" ] &&
+                look_for_gone "$list"
+                if [ "$gone" = "[]" ]; then wait=$quiet; else wait=$first; fi
+                if [ $((now - changed)) -ge "$wait" ] &&
                   printf '%s\n' "$list" | jq -e 'all(.[]; .result != "no result")' > /dev/null; then
                   show ""
                 fi
@@ -2453,21 +2711,60 @@ steps:
                 if [ "$(gh pr view "$pr" --json mergeable --jq .mergeable 2> /dev/null)" = CONFLICTING ]; then
                   end 'merge `conflict` in the PR, so GitHub starts no checks. A yes goes to `take_master`.' "${commit}"'The PR has a merge `conflict`. GitHub starts no checks for such a PR.'
                 fi
+                look_for_gone '[]'
                 ;;
             esac
             if [ $((now - seen)) -ge "$first" ]; then
               [ "$found" = none ] || end "error of gh, so there is no result." "${commit}There is no result, because an error of gh stopped the read of the checks."
-              end "none on GitHub." "${commit}GitHub shows no check for this commit."
+              save '[]'
+              end "none on GitHub.$told" "${commit}GitHub shows no check for this commit.${lines:+
+
+          $lines}"
             fi
             [ $((now - start)) -lt "$limit" ] || show "The time limit of $((limit / 60)) minutes ended."
             sleep 30 || exit 1
           done
+        - sh
+        # The steps `show_github_checks` and `merge` get this text.
+        - &checks_shell |
+          # Each name of a check goes through this `jq` function before a step
+          # prints it. A control character or a change of the direction becomes
+          # a space. Then no part of a name closes an issue, names a person or
+          # stops the GitHub checks in a commit message.
+          clean='
+            def clean:
+              (explode
+              | map(if . < 32 or (. > 126 and . < 160) or . == 1564
+                  or . == 8206 or . == 8207 or (. > 8231 and . < 8239)
+                  or (. > 8293 and . < 8298) then 32
+                elif . == 96 then 39 else . end)
+              | implode)
+              | gsub("\\["; "(") | gsub("\\]"; ")")
+              | gsub("(?<mark>[#@]|(?<![A-Za-z0-9])GH-(?=[0-9]))"; "\(.mark) "; "i")
+              | gsub("://"; ": //")
+              | .[:100]
+              | if test("\\S") then . else "no name" end;'
+          # Gives the checks that the project has, as a JSON list. Such a check
+          # is on one of the last five merged PRs, and on each PR that merged
+          # after that one. So it is always on the newest of them, and each
+          # check of the newest one counts. The list of `gh` is not in the
+          # sequence of the merges. With no clean copy, the branch is empty, and
+          # `gh` then gives the PRs of each branch.
+          project_checks() {
+            default=$(git symbolic-ref refs/remotes/origin/HEAD 2> /dev/null)
+            merged=$(gh pr list --state merged --base "${default#refs/remotes/origin/}" --limit 5 --json mergedAt,statusCheckRollup) || return 1
+            printf '%s\n' "$merged" | jq -ce '
+              (max_by(.mergedAt).statusCheckRollup // [])
+              | map({name: (.name // .context // "" | tostring), workflow: (.workflowName // "" | tostring)})
+              | unique'
+          }
     next: approval
 
   # You look at the PR on GitHub and answer yes or no. The note shows the
-  # count of the good and bad GitHub checks, and it names each bad check. Then
-  # come the commit that the checkers saw and the PR link. Your yes is for that
-  # commit only. If the branch gets a different commit, you get the question
+  # count of the good and bad GitHub checks, and it names each bad check and
+  # each missing check. Then come the commit that the checkers saw and the PR
+  # link. Your yes is for that commit only, and also for the missing checks that
+  # the note shows. If the branch gets a different commit, you get the question
   # again.
   #
   # A no with your text sends the work to the planner. The planner corrects
@@ -2560,8 +2857,27 @@ steps:
   # commit, the run stops, because a new check cannot change that merge.
   #
   # If the open PR is at a different commit, the exit code is 3 and the run
-  # goes to `same_master`. Each other error has the exit code 1 and stops the
-  # run. Then the stop note starts with `Step merge: Error:`.
+  # goes to `same_master`. It is the same if the default branch has a new
+  # commit. Each other error has the exit code 1 and stops the run. Then the
+  # stop note starts with `Step merge: Error:`.
+  #
+  # Only one run of the project merges at a time. Before it reads the PR, the
+  # step takes the lock `.codeumbrella/merge.lock`. The text `lock_shell` tells
+  # how. After a good result, the lock stays for `wait_for_merge`. After a bad
+  # result, the step removes its lock if this run started no merge that GitHub
+  # can still do. After an error of the merge, it reads the PR and the queue
+  # again to know this. With no answer, the lock stays.
+  #
+  # Before it starts a merge, the step examines these things in this sequence:
+  #   - The commit in `tested` is the commit in `pushed`.
+  #   - The title of the PR, as told below.
+  #   - The GitHub checks of the commit in `pushed`. A bad check stops the run
+  #     immediately. The step waits 10 minutes for a check with no result, for
+  #     a check of the project that did not come, and after an error of `gh`.
+  #     Then the run stops. The step does not wait for a missing check that the
+  #     PR question showed. The file `github-checks` has these checks.
+  #   - The newest default branch, from a new fetch. The commit in `pushed`
+  #     must have it.
   #
   # GitHub refuses the merge if a necessary check of the PR is not good.
   # Other merge types are --merge and --rebase.
@@ -2593,8 +2909,9 @@ steps:
   # gives the cause. After a line `Stopped:`, the step starts one new merge.
   # The run comes here again only on the word of the person.
   #
-  # The text `queue_shell` has the functions for the queue. The two steps get
-  # it as `$1`, so it is here only one time.
+  # The text `queue_shell` has the functions for the queue, and `lock_shell`
+  # has the functions for the lock. The two steps get them as `$1` and `$2`, so
+  # each one is here only one time.
   merge:
     type: command
     run:
@@ -2608,6 +2925,8 @@ steps:
           f=$r/pushed
           no() { printf '%s\n' "$1" >&2; exit 1; }
           eval "$1"
+          eval "$2"
+          eval "$3"
           [ -f "$f" ] || no "no file $f with the approved commit. Nothing merged. Look at the PR."
           sha=$(cat "$f") || exit 1
           # A full SHA has 40 characters, or 64 in a repository with SHA-256.
@@ -2621,6 +2940,9 @@ steps:
             { read -r state base head link number; IFS= read -r title; } <<END
           $pr
           END
+            # Each stop here has a known end, so the lock goes away.
+            known=$free
+            free=yes
             [ "$base" = "$default" ] || no "the PR goes into the branch $base, not into the default branch $default. Look at the PR."
             if [ "$state" = MERGED ]; then
               [ "$head" = "$sha" ] || no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR."
@@ -2630,7 +2952,75 @@ steps:
               echo "the PR is at the commit $head, not at the pushed commit $sha" >&2
               exit 3
             }
+            free=$known
           }
+          # Good if the PR is at the pushed commit. An error of `gh` is bad.
+          same_commit() {
+            head=$(gh pr view codeumbrella/{run} --json headRefOid --jq .headRefOid 2> "$r/gh-error") || return 1
+            case $head in
+              "$sha") return 0 ;;
+              "" | *[!0-9a-f]*) echo "unknown commit of the PR: $head" > "$r/gh-error"; return 1 ;;
+            esac
+            echo "the PR is at the commit $head, not at the pushed commit $sha" >&2
+            exit 3
+          }
+          # Reads the GitHub checks one time. Sets `bad` to the bad checks and
+          # `open` to the checks with no result and the checks that did not come.
+          # After an error of `gh`, the result is bad.
+          read_checks() {
+            bad= open=
+            same_commit || return 1
+            # The exit code is also bad for a pending check, so only the output counts.
+            now=$(gh pr checks codeumbrella/{run} --json name,bucket,link,workflow 2> "$r/gh-error")
+            if [ -z "$now" ]; then
+              grep -q "no checks reported" "$r/gh-error" || return 1
+              now='[]'
+            fi
+            same_commit || return 1
+            saved=$r/github-checks
+            [ -f "$saved" ] || saved=/dev/null
+            # With no list of the project, a bad check still counts.
+            facts=$(jq -nr --argjson now "$now" --argjson project "${project:-[]}" --slurpfile saved "$saved" --arg sha "$sha" "$clean"'
+              def key: {name: (.name // "" | tostring), workflow: (.workflow // "" | tostring)};
+              def told: "`\(.name | clean)`" + if .workflow == "" then "" else " of the workflow `\(.workflow | clean)`" end;
+              # The last earlier commit with a result of this check.
+              def earlier: . as $check
+                | [$saved[] | select(.commit != $sha and any(.checks[]; key == $check)) | .commit] | last
+                | if . then " (a result only for the commit \(.))" else "" end;
+              ($now | map(select(.bucket == "fail" or .bucket == "cancel") | key) | unique) as $bad
+              | ($now | map(select(.bucket | IN("fail", "cancel", "pass", "skipping") | not) | key)) as $slow
+              | ($project + [$saved[].checks[] | key]
+                 - [$saved[] | select(.commit == $sha) | .missing[] | key] - ($now | map(key))) as $gone
+              | ($bad | map(told) | join(", ")), ($slow + $gone | unique | map(told + earlier) | join(", "))' 2> "$r/gh-error") || return 1
+            { IFS= read -r bad; IFS= read -r open; } <<END
+          $facts
+          END
+            # The last lines can be empty, and `read` then gives an error.
+            return 0
+          }
+          # Gives the last error of `gh`. An error with no text is an error too.
+          gh_error() { [ -s "$r/gh-error" ] || echo "an unknown answer of gh" > "$r/gh-error"; cat "$r/gh-error"; }
+          # Waits until each necessary check is good.
+          wait_for_checks() {
+            project=
+            start=$(date +%s) || exit 1
+            while :; do
+              error=
+              [ -n "$project" ] || project=$(project_checks 2> "$r/gh-error") || { project=; error=$(gh_error); }
+              read_checks || error=$(gh_error)
+              [ -z "$bad" ] || no "bad GitHub checks: $bad. Nothing merged. Look at the PR. After a good result on GitHub, use resume."
+              [ -n "$open$error" ] || return 0
+              time=$(date +%s) || exit 1
+              if [ $((time - start)) -ge 600 ]; then
+                [ -z "$error" ] || no "error of gh in the read of the GitHub checks for 10 minutes. Nothing merged. Use resume for a new try. ${open:+Checks with no result: $open. }The error: $error"
+                no "GitHub checks with no result after 10 minutes: $open. Nothing merged. For a new PR question that shows a missing check, write show_github_checks as the value of at in $r/state.json, then use resume."
+              fi
+              sleep 30 || exit 1
+            done
+          }
+          # The end of the step removes the lock if `free` is `yes`.
+          trap '[ "$?" = 0 ] || [ -z "$free" ] || unlock' EXIT
+          lock
           check_pr
           read_queue "$link" || no "cannot read the merge queue of GitHub. Nothing merged."
           if [ "$enabled" = false ]; then
@@ -2645,10 +3035,28 @@ steps:
           elif [ "$(fact Commit)" = "$sha" ] && [ -z "$(fact Stopped)" ] && went_out; then
             exit 0
           fi
+          # The PR is open and not in the queue, so no merge of this run is open.
+          free=yes
+          [ "$(cat "$r/tested" 2> /dev/null)" = "$sha" ] || no "the file $r/tested does not have the pushed commit $sha, so the checks did not test it. Nothing merged. Write write_pr as the value of at in $r/state.json, then use resume."
           case $title in *[![:space:]]*) ;; *) no "the PR has an empty title. Nothing merged. Write a title for the PR on GitHub. Then use resume." ;; esac
+          wait_for_checks
+          # Without `GIT_DIR`, as the other steps read the clean copy.
+          clean_git() { (unset GIT_DIR; git -C "$r/clean" "$@"); }
+          clean_git fetch --quiet --recurse-submodules=no origin "+refs/heads/$default:refs/remotes/origin/$default" || no "cannot read the default branch from GitHub. Nothing merged. Then use resume."
+          new=0
+          clean_git merge-base --is-ancestor "refs/remotes/origin/$default" "$sha" || new=$?
+          case $new in
+            0) ;;
+            1) echo "the default branch $default has a new commit that the pushed commit $sha does not have" >&2; exit 3 ;;
+            *) no "cannot compare the pushed commit with the default branch. Nothing merged." ;;
+          esac
           [ "$enabled" = false ] || keep "Commit: $sha" "Before: $removal"
+          # From here, GitHub can merge the PR. So the lock stays until the end
+          # is known.
+          free=
           if gh pr merge codeumbrella/{run} --squash --match-head-commit "$sha" --subject "$title (#$number)"; then exit 0; fi
           check_pr
+          if read_queue "$link" && [ "$inside" = false ]; then free=yes; fi
           exit 1
         - sh
         - &queue_shell |
@@ -2696,6 +3104,54 @@ steps:
           }
           # For a PR that is not in the queue: it was there after the file.
           went_out() { [ -n "$(fact Entered)" ] || [ "$removal" != "$(fact Before)" ]; }
+        # The lock of the merge. Its first word is the id of the run that has
+        # it. `set -C` makes the file, so only one of two runs at the same time
+        # gets it. It goes from the start of `merge` to the end of
+        # `wait_for_merge`. A run at the PR question has no lock.
+        #
+        # A step waits for the lock of a working run, 2 hours at the maximum. A
+        # working run has the status `Running`, and its file `alive` changed in
+        # the last two minutes. If two looks one after the other find no
+        # working run, the run stops. The note tells the next step. No step
+        # removes the lock of a different run.
+        - &lock_shell |
+          l=.codeumbrella/merge.lock
+          # `yes` if the lock is new, so no merge of an earlier try is open.
+          free=
+          # Sets `holder` to the first word of the lock. The word is data.
+          read_lock() { holder=; { read -r holder rest < "$l"; } 2> /dev/null || :; }
+          # Good if `$1` has the format of a run id.
+          is_run() {
+            case ${1#run-} in "$1" | "" | *[!0-9-]*) return 1 ;; esac
+          }
+          works() {
+            is_run "$1" && [ "$(jq -r .status ".codeumbrella/runs/$1/state.json" 2> /dev/null)" = Running ] &&
+              [ -n "$(find ".codeumbrella/runs/$1/alive" -prune -mmin -3 2> /dev/null)" ]
+          }
+          # Stops the run at the lock. `$1` is the cause.
+          stop_at_lock() {
+            look="Look at the PR of its run"
+            ! is_run "$holder" || look="Run codeumbrella status $holder and look at the PR of that run"
+            no "$1: $l. $look. Remove the lock file only if that run does not merge. Then use resume for this run."
+          }
+          lock() {
+            idle=0
+            end=$(($(date +%s) + 7200))
+            until (set -C; echo "{run}" > "$l") 2> /dev/null; do
+              read_lock
+              [ "$holder" != "{run}" ] || return 0
+              if works "$holder"; then idle=0; else idle=$((idle + 1)); fi
+              [ "$idle" -lt 2 ] || stop_at_lock "a run that does not work has the lock of the merge"
+              [ "$(date +%s)" -lt "$end" ] || stop_at_lock "a different run has the lock of the merge after 2 hours"
+              sleep 30 || exit 1
+            done
+            free=yes
+          }
+          unlock() {
+            read_lock
+            [ "$holder" != "{run}" ] || rm -f "$l"
+          }
+        - *checks_shell
     on_bad: same_master
     on_bad_exit: 3
     next: wait_for_merge
@@ -2713,6 +3169,12 @@ steps:
   # A command step has no time limit in the supervisor. So this step has its
   # own limit of 60 minutes. At the limit, the run stops. Then `resume` waits
   # 60 minutes more, and it starts no second merge.
+  #
+  # The step keeps the lock of `merge`, or takes it if the run does not have it.
+  # The 60 minutes start after that. The step removes the lock when the end is
+  # known: a `MERGED` or `CLOSED` PR, or a removal from the queue. At the time
+  # limit, or with an open PR at a different commit, the lock stays. GitHub can
+  # merge such a PR later.
   #
   # The step reads the merge queue only if the file `merge-queue` names the
   # commit in `pushed`. When it first sees the PR in the queue, it adds the
@@ -2746,10 +3208,12 @@ steps:
           minutes=60
           no() { printf '%s\n' "$1" >&2; exit 1; }
           eval "$1"
+          eval "$2"
           [ -s "$r/pushed" ] || no "no commit in the file $r/pushed. Look at the PR."
           sha=$(cat "$r/pushed") || exit 1
           default=$(git symbolic-ref refs/remotes/origin/HEAD) || exit 1
           default=${default#refs/remotes/origin/}
+          lock
           start=$(date +%s) || exit 1
           # `out` is `yes` only for the read of the PR immediately after the
           # queue showed that the PR went out.
@@ -2762,21 +3226,23 @@ steps:
           END
               case $state:$head in
                 "MERGED:$sha")
-                  [ "$base" = "$default" ] || no "GitHub merged the PR into the branch $base, not into the default branch $default. Look at the PR."
+                  [ "$base" = "$default" ] || { unlock; no "GitHub merged the PR into the branch $base, not into the default branch $default. Look at the PR."; }
                   if [ -n "$commit" ]; then
                     printf 'PR: %s\nCommit: %s\nBranch: %s\nMerge commit: %s\n' "$link" "$sha" "$base" "$commit" > "$r/merged.new" &&
                       mv "$r/merged.new" "$r/merged" || no "cannot write the record $r/merged"
+                    unlock
                     exit 0
                   fi
                   last="the PR is MERGED, but GitHub gives no merge commit"
                   ;;
-                MERGED:?*) no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR." ;;
-                CLOSED:*) no "the PR is CLOSED with no merge. Look at the PR." ;;
+                MERGED:?*) unlock; no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR." ;;
+                CLOSED:*) unlock; no "the PR is CLOSED with no merge. Look at the PR." ;;
                 "OPEN:$sha")
                   last="the PR is OPEN"
                   if [ "$out" = yes ]; then
                     [ "$removal" != "$(fact Before)" ] || { removal=none; reason=; }
                     [ -n "$(fact Stopped)" ] || keep "$(cat "$q")" "Stopped: $removal"
+                    unlock
                     case $reason in
                       *[!\ ]*) why="The reason of GitHub: $reason" ;;
                       *) why="GitHub gave no reason." ;;
@@ -2810,6 +3276,7 @@ steps:
           done
         - sh
         - *queue_shell
+        - *lock_shell
     next: save_lessons
 
   # The first command of `save_lessons`, `tidy_lessons` and `queue_follow_ups`

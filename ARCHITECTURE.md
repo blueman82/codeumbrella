@@ -78,6 +78,7 @@ The path has six parts. Each part has its own diagram below.
 - The step `mark` writes the commit of your yes for the tests into a git name. It has no AI.
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for builder commits that no check saw, also after a bad build. It does this only while the run folder has no `new-work.bundle`.
 - The step `copy_tests` copies the paper tests into the work copy and commits them. Then it moves that git name to its commit. It has no AI.
+- `copy_tests` also writes the list `approved-tests`. It keeps an added line for a lesson test, and an added line from the default branch.
 - The step `look_for_no` comes after `build`. After a no of the person, its result is bad, and the run goes to `check_no`. The log shows this as bad, but it is not an error.
 - The step `check_no` is a reviewer that checks only the points of the no. One point `not found` sends the run back to `build`. After the third bad result, `build` works one more time, then the run stops.
 - The step `work_was_done` comes right after `simplify`. With no commit of `build` or `simplify` after `copy_tests` and no `new-work.bundle`, it reads the base in `first-yes.txt`. A changed file against the base is good, also if the change is only in the paper tests. With no such file, git gives an error. The run then goes to `do_work` and back to this check. After the third try of `do_work` the run stops.
@@ -112,7 +113,7 @@ The path has six parts. Each part has its own diagram below.
 - `check_tests` can say good after a bad exit code of its test command. Then it gets one second check. If a different checker is bad too, the fan goes to `repair` immediately.
 - A checker can give no result, for example after a time limit. Then the run stops, and the other checkers keep their results. After the stop, a new start does only the checker with no result.
 - The step `write_pr` comes after `set_version` or `check_limit`, and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
-- The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`, and for an HTML comment out of code. Such a problem goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`.
+- The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`, and for an HTML comment out of code. Such a problem goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`. A good result writes the commit into the file `tested`.
 - The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show is a bad result. So is a sentence that the change shows as incorrect.
 - `check_use` clones the run branch into a scratch folder in the temp folder. It builds the work there and runs the examples of the spec.
@@ -133,6 +134,7 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 5: the push and the PR](docs/diagrams/path-5-push.svg)
 
+- Before the push, the step `push` compares the commit with the list `approved-tests` and with the file `tested`. After a difference, nothing goes to GitHub.
 - After a good push, the step `push` writes the full SHA of the commit into the file `pushed`. A SHA is the name that git gives to a commit.
 - `find_pr` and `open_pr` print that SHA before the PR link. So the PR question shows the commit that your yes is for.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
@@ -140,6 +142,7 @@ The path has six parts. Each part has its own diagram below.
 - `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub. They also refuse the headings and the HTML comments that `size_check` refuses.
 - Then the step `show_github_checks` waits for the GitHub checks of the PR. It has no AI. It writes the result and the link of each check into the PR text, in the part `## GitHub checks`.
 - The step has its own time limits, and a bad check does not stop the run. The PR question gives the count of good and bad checks and names each bad check.
+- The question also names each missing check. The project or an earlier commit has such a check, but the PR does not. Your yes is also for these missing checks.
 - The picture does not show the step `show_github_checks`.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
 - The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair.
@@ -151,6 +154,8 @@ The path has six parts. Each part has its own diagram below.
 ![Part 6: your yes and the merge](docs/diagrams/path-6-merge.svg)
 
 - The step `merge` merges only the commit in `pushed`. If the open PR has a different commit, the run goes to `same_master`. You then get the PR question again. A merged PR with a different commit stops the run. Each other error also stops it.
+- Only one run of a project merges at a time. The step `merge` takes the lock `.codeumbrella/merge.lock`, and `wait_for_merge` removes it when the end is known. The lock stays while GitHub can merge the PR.
+- With the lock, `merge` examines the GitHub checks and the newest default branch. A bad check stops the run. So does a missing check that the question did not show. A new default branch sends the run to `same_master`.
 - If GitHub merged that commit before, `merge` starts no second merge. An example is a network error after the merge.
 - The step `wait_for_merge` comes after `merge`. It reads the PR until GitHub reports `MERGED` for that commit. A PR in a merge queue can stay open for some time.
 - The step waits 60 minutes at the maximum. Then the run stops, and `resume` waits again with no second merge.
