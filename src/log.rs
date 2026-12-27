@@ -73,9 +73,9 @@ pub const RECORD: &str = "inspector.jsonl";
 pub struct Extra<'a> {
     /// The wall that refused a start, or `none`.
     pub wall: &'a str,
-    /// The time of the inspector worker, if the tool gives it.
+    /// The time of the inspector worker, if the provider gives it.
     pub seconds: Option<f64>,
-    /// The cost of the inspector worker, if the tool gives it.
+    /// The cost of the inspector worker, if the provider gives it.
     pub dollars: Option<f64>,
     /// The count of the starts by the inspector, after this decision.
     pub starts: u32,

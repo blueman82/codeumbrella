@@ -182,7 +182,7 @@ fn checker(dir: &Path) -> String {
 }
 
 /// Does a run with one worker step `w`.
-fn run_step(dir: &Path, tool: &str, ste: &str, step: &str) {
+fn run_step(dir: &Path, provider: &str, ste: &str, step: &str) {
     let sheet = format!(
         r"start: copy
 {ste}steps:
@@ -191,20 +191,14 @@ fn run_step(dir: &Path, tool: &str, ste: &str, step: &str) {
     run: [[sh, -c, 'echo x > .codeumbrella/runs/{{run}}/work/x']]
     next: w
   w:
+    provider: {provider}
+    model: sonnet
+    effort: medium
     {step}
 "
     );
     fs::write(dir.join("sheet.yaml"), sheet).unwrap();
-    let args = [
-        "--min-free-gb",
-        "0",
-        "--sheet",
-        "sheet.yaml",
-        "--tool",
-        tool,
-        "run",
-        "t",
-    ];
+    let args = ["--min-free-gb", "0", "--sheet", "sheet.yaml", "run", "t"];
     let out = cu(dir, &args);
     assert!(out.contains("Status:   Done"), "{out}");
 }

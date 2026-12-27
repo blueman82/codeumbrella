@@ -26,6 +26,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
 "#;
 

@@ -101,6 +101,9 @@ const TWO: &str = r#"start: one
 steps:
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
     next: cmd
   cmd:
@@ -110,6 +113,9 @@ steps:
     next: two
   two:
     role: builder
+    provider: claude
+    model: m
+    effort: low
 "#;
 
 /// A fan of three worker steps.
@@ -120,10 +126,19 @@ steps:
     fan: [a, b, c]
   a:
     role: checker
+    provider: claude
+    model: m
+    effort: low
   b:
     role: safety
+    provider: claude
+    model: m
+    effort: low
   c:
     role: reviewer
+    provider: claude
+    model: m
+    effort: low
 ";
 
 /// One worker step that goes back to itself after a bad result.
@@ -131,6 +146,9 @@ const AGAIN: &str = r"start: one
 steps:
   one:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     on_bad: one
     max_tries: 3
 ";
@@ -140,6 +158,9 @@ const ONE: &str = r"start: one
 steps:
   one:
     role: builder
+    provider: claude
+    model: m
+    effort: low
 ";
 
 /// Does a run of the sheet `text` with `worker`. Gives the run folder.
@@ -417,6 +438,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
 ";
 
@@ -430,6 +454,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
     next: ask
   ask:
@@ -437,6 +464,9 @@ steps:
     next: two
   two:
     role: builder
+    provider: claude
+    model: m
+    effort: low
 ";
 
 /// A last line of `claude` with a cost, turns, a model and tokens.
@@ -535,11 +565,9 @@ fn a_claude_line_with_no_numbers_gives_only_the_time() {
 fn a_codex_worker_gives_the_sums_of_its_tokens_and_no_cost() {
     let dir = project();
     tool(&dir, "codex", &codex());
-    sheet(&dir, CLI_ONE);
-    let o = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
+    let text = CLI_ONE.replace("provider: claude", "provider: codex");
+    sheet(&dir, &text);
+    let o = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     has(&o, "Status:   Done");
     has(&o, "Workers:  1");
     // All workers have no cost: no line about the cost.

@@ -1,6 +1,6 @@
 //! The supervisor: it does the sheet one step at a time and keeps the notebook.
 
-use crate::graph::{Graph, Kind, Step, Tool};
+use crate::graph::{Graph, Kind, Provider, Step};
 use crate::log;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -95,11 +95,11 @@ pub struct Job<'a> {
     pub reads: &'a [String],
     /// The papers that the worker writes.
     pub writes: &'a [String],
-    /// The tool of the step. `None` means the tool of the run.
-    pub tool: Option<Tool>,
-    /// The model of the step. `None` means the default of the tool.
+    /// The provider of the step. A checked sheet always sets it.
+    pub provider: Option<Provider>,
+    /// The model of the step. A checked sheet always sets it.
     pub model: Option<&'a str>,
-    /// The effort of the step. `None` means the default of the tool.
+    /// The effort of the step. A checked sheet always sets it.
     pub effort: Option<&'a str>,
     /// The result of the step before this one.
     pub before: Option<&'a Outcome>,
@@ -107,12 +107,12 @@ pub struct Job<'a> {
     pub changed: &'a [String],
 }
 
-/// A tool that can do a worker step, such as Claude or Codex.
+/// A provider that can do a worker step, such as Claude or Codex.
 pub trait Worker: Sync {
     /// Does one step and gives back its result.
     ///
     /// # Errors
-    /// Gives an error if the tool does not start, does not end in time, or
+    /// Gives an error if the provider does not start, does not end in time, or
     /// gives no result.
     fn run(&self, job: &Job) -> Result<Outcome>;
 
@@ -123,12 +123,12 @@ pub trait Worker: Sync {
     }
 }
 
-/// The numbers of one worker. A number is there only if the tool gives it.
+/// The numbers of one worker. A number is there only if the provider gives it.
 #[derive(Debug, Default, Clone)]
 pub struct Numbers {
     /// The time of the worker, from the start of its command to its end.
     pub seconds: Option<f64>,
-    /// The cost that the tool wrote.
+    /// The cost that the provider wrote.
     pub dollars: Option<f64>,
     /// The number of turns of the worker.
     pub turns: Option<u64>,
@@ -149,11 +149,11 @@ pub struct Shell {
     pub command: String,
     /// The exit code. `None`: the `trace` has no exit code for it.
     pub exit: Option<i64>,
-    /// The failure that the tool found behind a pipe, if any.
+    /// The failure that the provider found behind a pipe, if any.
     pub hidden: Option<Hidden>,
 }
 
-/// A failure behind a pipe that the tool found in a shell command.
+/// A failure behind a pipe that the provider found in a shell command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hidden {
     /// Tests failed.
@@ -235,9 +235,6 @@ pub enum Status {
 pub struct State {
     /// The task of the run.
     pub task: String,
-    /// The tool of the run. An older notebook has none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tool: Option<Tool>,
     /// Where the run is.
     pub status: Status,
     /// The step to do next. `None` when the run is complete.
@@ -678,7 +675,7 @@ impl Run {
             dir: &self.dir,
             reads: &[],
             writes: &[],
-            tool: None,
+            provider: sheet.provider,
             model: sheet.model.as_deref(),
             effort: sheet.effort.as_deref(),
             before: Some(&before),
@@ -897,7 +894,7 @@ impl Run {
             dir: &self.dir,
             reads: &step.reads,
             writes: &step.writes,
-            tool: step.tool,
+            provider: step.provider,
             model: step.model.as_deref(),
             effort: step.effort.as_deref(),
             before,
@@ -1132,7 +1129,7 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
     let line = if let Some((t, _)) = find(&|_, s| s.hidden == Some(Hidden::Tests)) {
         let t = shown(t);
         format!(
-            "Failed tests: the tool found failing tests behind a pipe in a marked command, so the step is bad. {ERRORS} The command: `{t}`"
+            "Failed tests: the provider found failing tests behind a pipe in a marked command, so the step is bad. {ERRORS} The command: `{t}`"
         )
     } else if let Some((t, _)) = find(&hides) {
         let t = shown(t);

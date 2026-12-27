@@ -106,6 +106,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
     next: ask
   ask:
@@ -377,20 +380,6 @@ fn stop_with_no_lock_file_stops_the_run_and_prints_the_resume_line() {
     assert_stopped(&dir, &id, &at);
     let line = format!("To continue: codeumbrella resume {id}\n");
     says(&stop, &line);
-}
-
-#[test]
-fn stop_needs_no_sheet_and_ignores_the_option_tool() {
-    let dir = setup();
-    let (id, at) = running(&dir, None);
-    let before = load(&dir, &id)["tool"].clone();
-    let sheet = dir.join(".codeumbrella/graph.yaml");
-    fs::remove_file(sheet).unwrap();
-    let stop = cu(&dir, &["--tool", "codex", "stop", &id]);
-    assert!(stop.status.success(), "{}", out(&stop));
-    assert_stopped(&dir, &id, &at);
-    // The notebook of a run keeps its tool: `stop` does not write it.
-    assert_eq!(load(&dir, &id)["tool"], before);
 }
 
 #[test]

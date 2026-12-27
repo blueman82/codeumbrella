@@ -108,8 +108,6 @@ fn the_step_learn_comes_after_take_master_and_goes_to_set_version() {
     assert!(learn.on_bad.is_none(), "{:?}", learn.on_bad);
     assert!(learn.max_tries.is_none(), "{:?}", learn.max_tries);
     assert!(learn.run.is_empty() && learn.fan.is_empty());
-    assert!(learn.tool.is_none());
-    assert!(learn.model.is_none() && learn.effort.is_none());
     // Only `take_master` goes to `learn`.
     for name in graph.steps.keys() {
         let goes = goes_to(&graph, name, "learn");
@@ -357,6 +355,9 @@ steps:
     next: learn
   learn:
     role: learner
+    provider: claude
+    model: m
+    effort: low
     writes: [lessons]
     next: approval
   approval:

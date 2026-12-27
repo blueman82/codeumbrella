@@ -101,8 +101,6 @@ fn check_use_has_the_role_user_reads_only_spec_and_writes_no_paper() {
     assert!(part.run.is_empty() && part.fan.is_empty());
     assert!(part.next.is_none() && part.on_bad.is_none());
     assert!(part.max_tries.is_none());
-    assert!(part.tool.is_none());
-    assert!(part.model.is_none() && part.effort.is_none());
 }
 
 #[test]

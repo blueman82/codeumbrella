@@ -1,13 +1,12 @@
-//! Tests of the stop message and of the tool that a run remembers. They start
+//! Tests of the stop message and of the repair of a build. They start
 //! the real command with a simulated `claude` and `codex`. No worker, no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
 
-use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::{env, fs};
 
@@ -108,6 +107,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
     next: ask1
   ask1:
@@ -115,12 +117,18 @@ steps:
     next: two
   two:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     next: ask2
   ask2:
     type: person
     next: three
   three:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     EXTRA
 "#;
 
@@ -154,6 +162,9 @@ steps:
     next: ask
   repair:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     max_tries: 3
     next: ask
   ask:
@@ -162,23 +173,14 @@ steps:
     let error = "build error\n".repeat(200_000);
     for provider in ["claude", "codex"] {
         let dir = project();
+        let graph = graph.replace("provider: claude", &format!("provider: {provider}"));
         fs::write(dir.join(".codeumbrella/graph.yaml"), graph).unwrap();
         fs::write(dir.join("bin/check.log"), &error).unwrap();
         tool(&dir, "supervisor-check", "cat bin/check.log >&2\nexit 1");
         let reply = if provider == "claude" { CLAUDE } else { CODEX };
         let script = format!("cat > \"$PWD/bin/repair-prompt\"\n{reply}");
         tool(&dir, provider, &script);
-        let run = cu(
-            &dir,
-            &[
-                "--min-free-gb",
-                "0",
-                "--tool",
-                provider,
-                "run",
-                "repair a build",
-            ],
-        );
+        let run = cu(&dir, &["--min-free-gb", "0", "run", "repair a build"]);
         assert!(run.status.success(), "{}", out(&run));
         says(&run, "Status:   Waiting");
         let prompt = fs::read_to_string(dir.join("bin/repair-prompt")).unwrap();
@@ -187,42 +189,6 @@ steps:
             "{provider} lost part of the error"
         );
     }
-}
-
-/// How many times a simulated tool started.
-fn count(dir: &Path, name: &str) -> usize {
-    let prefix = format!("{name}.");
-    let files = fs::read_dir(dir.join("bin")).unwrap();
-    files
-        .filter(|e| {
-            let file = e.as_ref().unwrap().file_name();
-            file.to_string_lossy().starts_with(&prefix)
-        })
-        .count()
-}
-
-fn notebook_path(dir: &Path, id: &str) -> PathBuf {
-    dir.join(".codeumbrella/runs").join(id).join("state.json")
-}
-
-/// The bytes of the notebook.
-fn bytes(dir: &Path, id: &str) -> Vec<u8> {
-    fs::read(notebook_path(dir, id)).unwrap()
-}
-
-/// The tool in the notebook, or `None` if the notebook has no tool.
-fn saved_tool(dir: &Path, id: &str) -> Option<String> {
-    let value: Value = serde_json::from_slice(&bytes(dir, id)).unwrap();
-    value.get("tool")?.as_str().map(str::to_owned)
-}
-
-/// Makes the notebook look like one of an older version: no tool.
-fn forget_tool(dir: &Path, id: &str) {
-    let mut value: Value = serde_json::from_slice(&bytes(dir, id)).unwrap();
-    value.as_object_mut().unwrap().remove("tool");
-    let text = serde_json::to_vec_pretty(&value).unwrap();
-    fs::write(notebook_path(dir, id), text).unwrap();
-    assert_eq!(saved_tool(dir, id), None);
 }
 
 /// The output of the command must say that `needle` is in it.
@@ -284,10 +250,10 @@ fn has_stop_lines(o: &Output, id: &str) {
 #[test]
 fn a_stopped_run_prints_the_two_lines_also_in_status_and_after_resume() {
     let dir = setup(CODEX_FAILS);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
+    let text = THREE.replace("EXTRA", "");
+    let text = text.replace("provider: claude", "provider: codex");
+    fs::write(dir.join(".codeumbrella/graph.yaml"), text).unwrap();
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Stopped");
     let id = id(&run);
     has_stop_lines(&run, &id);
@@ -327,237 +293,4 @@ fn a_run_that_is_not_stopped_prints_neither_line() {
         assert!(!text.contains("To continue:"), "{text}");
         assert!(!text.contains("Resume only after"), "{text}");
     }
-}
-
-#[test]
-fn run_writes_its_tool_into_the_notebook() {
-    let dir = setup(CODEX);
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    assert_eq!(saved_tool(&dir, &id(&run)).as_deref(), Some("claude"));
-    let dir = setup(CODEX);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    assert_eq!(saved_tool(&dir, &id(&run)).as_deref(), Some("codex"));
-}
-
-#[test]
-fn answer_with_no_tool_uses_the_tool_of_the_run() {
-    let dir = setup(CODEX);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    let id = id(&run);
-    assert_eq!((count(&dir, "codex"), count(&dir, "claude")), (1, 0));
-    let answer = cu(&dir, &["answer", &id, "ask1", "yes"]);
-    says(&answer, "Status:   Waiting");
-    assert_eq!((count(&dir, "codex"), count(&dir, "claude")), (2, 0));
-    let answer = cu(&dir, &["answer", &id, "ask2", "yes"]);
-    says(&answer, "Status:   Done");
-    assert_eq!((count(&dir, "codex"), count(&dir, "claude")), (3, 0));
-}
-
-#[test]
-fn resume_with_no_tool_uses_the_tool_of_the_run() {
-    let dir = setup(CODEX_FAILS);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    says(&run, "Status:   Stopped");
-    let id = id(&run);
-    let before = count(&dir, "codex");
-    assert!(before >= 1);
-    fs::write(dir.join("bin/ok"), "").unwrap();
-    let resume = cu(&dir, &["resume", &id]);
-    says(&resume, "Status:   Waiting");
-    assert!(count(&dir, "codex") > before);
-    assert_eq!(count(&dir, "claude"), 0, "claude started");
-}
-
-#[test]
-fn answer_with_a_different_tool_is_an_error_and_changes_nothing() {
-    let dir = setup(CODEX);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    let id = id(&run);
-    let before = bytes(&dir, &id);
-    let calls = (count(&dir, "codex"), count(&dir, "claude"));
-    let wrong = cu(&dir, &["--tool", "claude", "answer", &id, "ask1", "yes"]);
-    assert!(!wrong.status.success(), "{}", out(&wrong));
-    says(
-        &wrong,
-        "this run uses the tool codex. Send the command again with no --tool.",
-    );
-    assert_eq!(bytes(&dir, &id), before, "the notebook changed");
-    assert_eq!((count(&dir, "codex"), count(&dir, "claude")), calls);
-    // The same tool, said out loud, is good.
-    let same = cu(&dir, &["--tool", "codex", "answer", &id, "ask1", "yes"]);
-    says(&same, "Status:   Waiting");
-    assert_eq!(count(&dir, "codex"), calls.0 + 1);
-}
-
-#[test]
-fn resume_with_a_different_tool_is_an_error_and_changes_nothing() {
-    let dir = setup(CODEX_FAILS);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    says(&run, "Status:   Stopped");
-    let id = id(&run);
-    fs::write(dir.join("bin/ok"), "").unwrap();
-    let before = bytes(&dir, &id);
-    let calls = count(&dir, "codex");
-    let wrong = cu(&dir, &["--tool", "claude", "resume", &id]);
-    assert!(!wrong.status.success(), "{}", out(&wrong));
-    says(
-        &wrong,
-        "this run uses the tool codex. Send the command again with no --tool.",
-    );
-    assert_eq!(bytes(&dir, &id), before, "the notebook changed");
-    assert_eq!(count(&dir, "codex"), calls, "codex started");
-    assert_eq!(count(&dir, "claude"), 0, "claude started");
-}
-
-/// A simulated `claude` that ends with an error code until the file `ok` is there.
-const CLAUDE_FAILS: &str = r#"echo called > "$PWD/bin/claude.$$"
-[ -f "$PWD/bin/ok" ] || exit 3
-echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
-
-#[test]
-fn a_run_of_the_claude_tool_gives_the_error_for_tool_codex() {
-    let message = "this run uses the tool claude. Send the command again with no --tool.";
-    // `answer`, on a run that waits.
-    let dir = setup(CODEX);
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    let first = id(&run);
-    let before = bytes(&dir, &first);
-    let calls = (count(&dir, "claude"), count(&dir, "codex"));
-    let wrong = cu(&dir, &["--tool", "codex", "answer", &first, "ask1", "yes"]);
-    assert!(!wrong.status.success(), "{}", out(&wrong));
-    says(&wrong, message);
-    assert_eq!(bytes(&dir, &first), before, "the notebook changed");
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), calls);
-    // `resume`, on a run that stopped.
-    let dir = project();
-    tool(&dir, "claude", CLAUDE_FAILS);
-    tool(&dir, "codex", CODEX);
-    sheet(&dir, "");
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    says(&run, "Status:   Stopped");
-    let id = id(&run);
-    fs::write(dir.join("bin/ok"), "").unwrap();
-    let before = bytes(&dir, &id);
-    let calls = (count(&dir, "claude"), count(&dir, "codex"));
-    let wrong = cu(&dir, &["--tool", "codex", "resume", &id]);
-    assert!(!wrong.status.success(), "{}", out(&wrong));
-    says(&wrong, message);
-    assert_eq!(bytes(&dir, &id), before, "the notebook changed");
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), calls);
-}
-
-#[test]
-fn resume_with_a_tool_writes_it_into_a_notebook_with_no_tool() {
-    let dir = setup(CODEX_FAILS);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    says(&run, "Status:   Stopped");
-    let id = id(&run);
-    forget_tool(&dir, &id);
-    fs::write(dir.join("bin/ok"), "").unwrap();
-    let resume = cu(&dir, &["--tool", "codex", "resume", &id]);
-    says(&resume, "Status:   Waiting");
-    assert_eq!(saved_tool(&dir, &id).as_deref(), Some("codex"));
-    assert_eq!(count(&dir, "claude"), 0, "claude started");
-    // A command after that, with no `--tool`, uses the tool in the notebook.
-    let last = cu(&dir, &["answer", &id, "ask1", "yes"]);
-    says(&last, "Status:   Waiting");
-    assert_eq!(count(&dir, "claude"), 0, "claude started");
-}
-
-#[test]
-fn a_notebook_with_no_tool_loads_and_a_command_with_no_tool_writes_none() {
-    let dir = setup(CODEX);
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    let id = id(&run);
-    forget_tool(&dir, &id);
-    assert_eq!(count(&dir, "claude"), 1);
-    // No `--tool`: Claude, for this command only.
-    let answer = cu(&dir, &["answer", &id, "ask1", "yes"]);
-    says(&answer, "Status:   Waiting");
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), (2, 0));
-    assert_eq!(saved_tool(&dir, &id), None, "a tool was written");
-    // A command with `--tool codex` then works.
-    let last = cu(&dir, &["--tool", "codex", "answer", &id, "ask2", "yes"]);
-    says(&last, "Status:   Done");
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), (2, 1));
-}
-
-#[test]
-fn a_command_with_a_tool_writes_it_into_a_notebook_with_no_tool() {
-    let dir = setup(CODEX);
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    let id = id(&run);
-    forget_tool(&dir, &id);
-    let answer = cu(&dir, &["--tool", "codex", "answer", &id, "ask1", "yes"]);
-    says(&answer, "Status:   Waiting");
-    assert_eq!(saved_tool(&dir, &id).as_deref(), Some("codex"));
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), (1, 1));
-    // A command after that, with no `--tool`, starts codex.
-    let last = cu(&dir, &["answer", &id, "ask2", "yes"]);
-    says(&last, "Status:   Done");
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), (1, 2));
-}
-
-#[test]
-fn status_reads_the_notebook_and_does_not_change_it() {
-    let dir = setup(CODEX);
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    let id = id(&run);
-    let before = bytes(&dir, &id);
-    let all: [&[&str]; 3] = [
-        &["status", &id],
-        &["--tool", "claude", "status", &id],
-        &["--tool", "codex", "status", &id],
-    ];
-    for args in all {
-        let status = cu(&dir, args);
-        assert!(status.status.success(), "{}", out(&status));
-        says(&status, "Status:   Waiting");
-        assert_eq!(bytes(&dir, &id), before, "{args:?} changed the notebook");
-    }
-    // A notebook with no tool stays as it is, also with `--tool`.
-    forget_tool(&dir, &id);
-    let before = bytes(&dir, &id);
-    let status = cu(&dir, &["--tool", "codex", "status", &id]);
-    assert!(status.status.success(), "{}", out(&status));
-    assert_eq!(bytes(&dir, &id), before);
-    assert_eq!(saved_tool(&dir, &id), None);
-}
-
-#[test]
-fn a_step_with_its_own_tool_keeps_it_in_a_run_of_the_claude_tool() {
-    let dir = project();
-    tool(&dir, "claude", CLAUDE);
-    tool(&dir, "codex", CODEX);
-    sheet(&dir, "tool: codex");
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    let id = id(&run);
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), (1, 0));
-    cu(&dir, &["answer", &id, "ask1", "yes"]);
-    let last = cu(&dir, &["answer", &id, "ask2", "yes"]);
-    says(&last, "Status:   Done");
-    // Steps `one` and `two` used claude. Step `three` used codex.
-    assert_eq!((count(&dir, "claude"), count(&dir, "codex")), (2, 1));
-    assert_eq!(saved_tool(&dir, &id).as_deref(), Some("claude"));
 }

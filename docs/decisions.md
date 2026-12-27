@@ -844,7 +844,7 @@ Set by: the person, 9 December 2026
 - The line `inspector` gets `model` and `effort`, as a worker step. The default sheet sets `sonnet` and `medium`.
 - The inspector reads a small number of files and gives a short summary. So a usual model is sufficient for it.
 
-Rule: docs/rules/sheet.md, part with the line `inspector`: "`model` and `effort` are optional"
+Rule: docs/rules/sheet.md, part with the line `inspector`: "The line `inspector` gives `provider`, `model` and `effort` to the inspector worker"
 
 ## D99. A Claude role can connect to `api.anthropic.com`
 
@@ -1641,3 +1641,20 @@ Set by: the person, 27 December 2026, as a part of issue #149
 - The limit: only the chat shows the list and holds the yes. The sheet and the supervisor do not change, so an answer in a terminal has no such stop.
 
 Rule: rules 10 and 11 of `roles/user.md`, rule 4 of `roles/writer.md`, and the part `## After each command` of `skills/codeumbrella/SKILL.md`
+
+## D137. The sheet alone sets the provider, the model and the effort of each worker
+
+Set by: the person, 27 December 2026
+
+- The cause: the sheet, the option `--tool` and a default in the code set these values. The sheet did not show which provider and model did a step.
+- The design: each worker step and the line `inspector` have `provider:`, `model:` and `effort:`. The line `provider:` replaces `tool:`. The option `--tool` and the default provider are gone.
+- The optional block `global_override` sets the three values for all workers.
+- A run has no provider of its own. A new notebook and a new event `started` have no field for it.
+- The person raised the limit of the supervisor from 2400 to 3000 lines of code.
+- The entry D98 said that the inspector gets `model` and `effort`. The line `inspector` also gets `provider`, and all three lines are necessary.
+
+Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.md, the lines with the mark D137. They replace these rule lines:
+
+- "With no line, the step uses the tool of the run."
+- "`model` and `effort` are optional" (D98)
+- "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."

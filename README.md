@@ -204,7 +204,7 @@ To turn the access off, remove the entry. For a Codex role with a local network,
 
 A role can have one path, and no internet host. With a bad entry, no worker starts, and the run stops. The note names the file, the bad value and the repair. If the service is off, the worker starts, and its summary starts with `Not complete:`.
 
-Some services have no socket, only a local `TCP` address, such as `localhost:5432`. The tools have no setting for one such address. `allowLocalBinding` (Claude) and `allow_local_binding` (Codex) open each local address. The Claude roles with that setting have this access today, and the attacker is one of them. A Codex attacker does not have it.
+Some services have no socket, only a local `TCP` address, such as `localhost:5432`. Claude and Codex have no setting for one such address. `allowLocalBinding` (Claude) and `allow_local_binding` (Codex) open each local address. The Claude roles with that setting have this access today, and the attacker is one of them. A Codex attacker does not have it.
 
 ### Run each required test with a good and a bad input
 
@@ -291,6 +291,8 @@ The update prints one line for each file that it changed. `Updated` means that y
 
 After `Kept as .before`, the file has the new default, and your file has `.before` at the end, for example `graph.yaml.before`. It does not touch your runs or the `.gitignore` of your project.
 
+The update also prints three lines that start with `Sheet change:`. Then it names each step of your sheet that has a missing line or a line `tool:`. It also tells where your values are: in the sheet or in its `.before` file.
+
 ## Your two answers
 
 | Stop | Yes | No, with your text |
@@ -300,12 +302,25 @@ After `Kept as .before`, the file has the new default, and your file has `.befor
 
 A point of your task can have two meanings. Then the planner makes a decision and lists it at the top of the spec. At the tests stop, the chat tells you each such decision. In a terminal, read the top of `.codeumbrella/runs/<run-id>/papers/spec/spec.md`.
 
-## Codex workers
+## Provider, model and effort
 
-Add `--tool codex` after the word `codeumbrella` in the command `run` only:
-`codeumbrella --tool codex run "<task>"`
+A provider is `claude` or `codex`. Each worker step and the line `inspector` of `graph.yaml` must have three lines:
 
-The run keeps the tool of the run in its notebook. `answer` and `resume` use it. A different `--tool` gives an error.
+```yaml
+    provider: codex
+    model: gpt-6.2-sol
+    effort: medium
+```
+
+The code has no default. With a missing line, no run starts, and the error names each step and each line.
+
+To use one provider, model and `effort` for all workers, set the block `global_override`:
+
+```yaml
+global_override: {enabled: true, provider: codex, model: gpt-6.2-sol, effort: medium}
+```
+
+With `enabled: true`, each of the three values is necessary. The lines of the steps stay necessary. With `enabled: false` or no block, each step uses its own lines.
 
 ## When a run stops
 
