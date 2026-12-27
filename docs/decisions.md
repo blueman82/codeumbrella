@@ -1658,3 +1658,13 @@ Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.m
 - "With no line, the step uses the tool of the run."
 - "`model` and `effort` are optional" (D98)
 - "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."
+
+## D138. Each change that a user can see gets an entry in `CHANGELOG.md`
+
+Set by: the person, 27 December 2026
+
+- The cause: no rule told an agent to add an entry to `CHANGELOG.md`. Thus the file did not show new changes.
+- The step `set_version` sets the version after the build. Thus a builder cannot know the version of its own change. The builder puts the new entry below `Unreleased`.
+- The next change with an entry moves the earlier entries below their version. Without this, no user sees their version. This needs no new code.
+
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md`
