@@ -86,7 +86,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - `copy_tests` writes the mode, the object and the path of each approved test into `approved-tests` in the run folder. (D134)
-- An added line in an approved test is permitted if it has the name of a lesson test. It is also permitted if the default branch added it to that file. `copy_tests` keeps these lines. (D134)
+- An approved test can have an added line with the name of a lesson test. It can also have a line that the default branch added to that file. `copy_tests` keeps these lines. (D134)
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
@@ -119,7 +119,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - `mark` stops the run if `good` or `hashes` is not there. It also stops for a changed file of the person or a changed paper `tests`.
   - The person then writes `required_checks` as the value of `at` in `state.json`, and uses `resume`. The checks and the question come again. For a changed file, the person first removes `hashes`.
 - `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
-- The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`. A good result writes the tested commit into `tested`. (D134)
+- The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
+  - A good result writes the tested commit into `tested`. (D134)
 - The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
   - A UTF-8 `BOM` at the start of the file makes no difference. (D123)

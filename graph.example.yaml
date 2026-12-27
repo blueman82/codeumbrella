@@ -966,12 +966,12 @@ steps:
   # after a bad result there is none.
   #
   # The object in the list is the one that git makes from the paper file. The
-  # step makes it with a temporary index, because a worker can set a flag such
-  # as `--assume-unchanged` in the index of the work copy. Then the commit does
-  # not get the paper file, and the result is bad.
+  # step makes it with a temporary index. The cause: a worker can set a flag
+  # such as `--assume-unchanged` in the index of the work copy. Then the commit
+  # does not get the paper file, and the result is bad.
   #
-  # The folder `approved-text` in the run folder has the text of each object,
-  # the list of the last good copy and the temporary files.
+  # The folder `approved-text` in the run folder has the text of each object.
+  # It also has the list of the last good copy and the temporary files.
   copy_tests:
     type: command
     run:
@@ -1055,12 +1055,12 @@ steps:
           mv "$now/list" "$r/approved-tests"
         - sh
         # The steps `copy_tests` and `push` get this text as `$1`. It tells
-        # which new line in an approved test is permitted. It needs `r`, the
+        # which new line an approved test can have. It uses `r`, the
         # run folder, and `g`, the call of git for one copy. The names and the
         # lines are data. Each function works in its own shell, so it changes
         # no word of the step.
         #
-        # Two types of new lines are permitted:
+        # An approved test can have two types of new lines:
         #   - The line has the name of a lesson test, as a full word. The name
         #     comes from `tests.txt` of the paper `lessons`. It is the last part
         #     of the path of that test, with no file ending.
@@ -1068,8 +1068,8 @@ steps:
         #     first yes for the tests.
         #
         # A line of `tests.txt` is a path or the name of a test function. For a
-        # function name, each file that the run branch adds and that has this
-        # name counts as a lesson test.
+        # function name, the step looks at each file that the run branch adds.
+        # Each such file with this name counts as a lesson test.
         - &approved_shell |
           text=$r/approved-text
           now=$text/now
@@ -1131,7 +1131,8 @@ steps:
               $0 != "" && !($0 in approved)' "$now/approved" "$now/paths" > "$now/names"
           )
           # Good if the file `$2` is the approved text `$1` with one or more new
-          # lines, and each of them is permitted. `$3` is the path of the test.
+          # lines. Each new line must be of one of the two types above. `$3` is
+          # the path of the test.
           permitted() (
             export LC_ALL=C
             # A file with a NUL byte is a binary file.
@@ -1163,9 +1164,9 @@ steps:
               }
               END { exit bad || !new || at < count }' "$now/default" "$now/names" "$1" "$2"
           )
-          # Good if the tree entry `$1` (mode, type and object) is a plain file
-          # with the approved object `$2`, or with permitted new lines. `$3` is
-          # the path.
+          # Good if the tree entry `$1` is a plain file with the approved object
+          # `$2`. It is also good if `permitted` accepts its new lines. The entry
+          # has the mode, the type and the object. `$3` is the path.
           same_text() {
             case $1 in
               "100"*" blob $2") return 0 ;;
@@ -1817,8 +1818,8 @@ steps:
   #
   # The last command finds the commit of the run branch one time, and it reads
   # only that commit. A good result writes the full SHA into `tested` in the
-  # run folder. This is the one record of the tested commit for all checks,
-  # because the other checks come between this step and the push. `push` and
+  # run folder. This is the one record of the tested commit for all checks. The
+  # cause: the other checks come between this step and the push. `push` and
   # `merge` refuse a different commit. The record does not show a change of the
   # work copy with no commit.
   size_check:
@@ -2331,8 +2332,8 @@ steps:
   # No worker can write them. After a difference, nothing goes to GitHub.
   #   - `tested` must have the same commit. `size_check` writes it.
   #   - Each test of the list `approved-tests` must be there with the same mode
-  #     and object. `copy_tests` writes that list. A new line can be permitted,
-  #     and the text `approved_shell` of `copy_tests` tells which one.
+  #     and object. `copy_tests` writes that list. The text `approved_shell` of
+  #     `copy_tests` tells which new lines a test can have.
   # The note names each test with a difference and gives the next step.
   #
   # After a good push, the third command writes the full SHA of that commit
@@ -2381,7 +2382,7 @@ steps:
             e=${e%%"$tab"*}
             [ "${e%% *}" = "${l%% *}" ] && same_text "$e" "${l#* }" "$f" || bad="$bad${bad:+, }$f"
           done < "$list"
-          [ -z "$bad" ] || no "changed approved tests: $bad. $(next repair) The builder puts the approved lines and the mode back. It keeps the permitted new lines: a line with the name of a lesson test, or a line that the default branch added."
+          [ -z "$bad" ] || no "changed approved tests: $bad. $(next repair) The builder puts the approved lines and the mode back. It keeps each new line with the name of a lesson test. It also keeps each new line that the default branch added."
         - sh
         - *approved_shell
       - [git, -C, ".codeumbrella/runs/{run}/clean", push, --quiet, --no-follow-tags, origin, "refs/heads/codeumbrella/{run}:refs/heads/codeumbrella/{run}"]
@@ -2533,13 +2534,15 @@ steps:
   #     new check can start after the first ones, for example from a workflow
   #     that waits for a different one.
   #
-  # The step also looks for a missing check. Such a check is not on the PR, but
+  # The step also looks for a missing check. Such a check is not on the PR. But
   # the project has it, or an earlier commit of the run had it. The text
   # `checks_shell` tells which checks the project has. The question and the PR
-  # text name each missing check. With a missing check, the step waits for 5
-  # minutes with no change, not 120 seconds. So a late check is not missing.
-  # With an error of `gh` in the list of the merged PRs, the step shows no
-  # missing check, and the question tells the error.
+  # text name each missing check.
+  #
+  # With a missing check, the step waits for 5 minutes with no change, not 120
+  # seconds. So a late check is not missing. `gh` can give an error for the list
+  # of the merged PRs. Then the step shows no missing check, and the question
+  # tells the error.
   #
   # The step writes the file `github-checks` into the run folder, for `merge`.
   # It has one JSON line for each commit, with the checks and the missing
@@ -2729,8 +2732,8 @@ steps:
         - &checks_shell |
           # Each name of a check goes through this `jq` function before a step
           # prints it. A control character or a change of the direction becomes
-          # a space. Then no part of a name closes an issue, names a person or
-          # stops the GitHub checks in a commit message.
+          # a space. Then no part of a name closes an issue or names a person.
+          # Also, no part stops the GitHub checks in a commit message.
           clean='
             def clean:
               (explode
@@ -2745,8 +2748,8 @@ steps:
               | .[:100]
               | if test("\\S") then . else "no name" end;'
           # Gives the checks that the project has, as a JSON list. Such a check
-          # is on one of the last five merged PRs, and on each PR that merged
-          # after that one. So it is always on the newest of them, and each
+          # is on one of the last five merged PRs. It is also on each PR that
+          # merged after that one. So it is always on the newest of them, and each
           # check of the newest one counts. The list of `gh` is not in the
           # sequence of the merges. With no clean copy, the branch is empty, and
           # `gh` then gives the PRs of each branch.
@@ -2761,7 +2764,7 @@ steps:
     next: approval
 
   # You look at the PR on GitHub and answer yes or no. The note shows the
-  # count of the good and bad GitHub checks, and it names each bad check and
+  # count of the good and bad GitHub checks. It also names each bad check and
   # each missing check. Then come the commit that the checkers saw and the PR
   # link. Your yes is for that commit only, and also for the missing checks that
   # the note shows. If the branch gets a different commit, you get the question
@@ -2863,19 +2866,21 @@ steps:
   #
   # Only one run of the project merges at a time. Before it reads the PR, the
   # step takes the lock `.codeumbrella/merge.lock`. The text `lock_shell` tells
-  # how. After a good result, the lock stays for `wait_for_merge`. After a bad
-  # result, the step removes its lock if this run started no merge that GitHub
-  # can still do. After an error of the merge, it reads the PR and the queue
-  # again to know this. With no answer, the lock stays.
+  # how. After a good result, the lock stays for `wait_for_merge`.
+  #
+  # After a bad result, the step removes its lock if GitHub can do no merge
+  # of this run after that. After an error of the merge, it reads the PR and
+  # the queue again to know this. With no answer, the lock stays.
   #
   # Before it starts a merge, the step examines these things in this sequence:
   #   - The commit in `tested` is the commit in `pushed`.
   #   - The title of the PR, as told below.
   #   - The GitHub checks of the commit in `pushed`. A bad check stops the run
-  #     immediately. The step waits 10 minutes for a check with no result, for
-  #     a check of the project that did not come, and after an error of `gh`.
-  #     Then the run stops. The step does not wait for a missing check that the
-  #     PR question showed. The file `github-checks` has these checks.
+  #     immediately. The step waits 10 minutes for a check with no result, or
+  #     for a check of the project that did not come. It waits the same time
+  #     after an error of `gh`, and then the run stops. It does not wait for a
+  #     missing check that the PR question showed. The file `github-checks` has
+  #     these checks.
   #   - The newest default branch, from a new fetch. The commit in `pushed`
   #     must have it.
   #
