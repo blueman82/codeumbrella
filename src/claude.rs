@@ -1,10 +1,13 @@
 //! The tool part for Claude: it starts one `claude -p` worker for one step.
 
 use crate::codex::{ONE_PATH, bad_socket, check_socket};
-use crate::engine::{Hidden, Job, Numbers, Outcome, Shell, Worker, with_record};
+use crate::engine::{
+    Act, HOOK, HOOK_SECONDS, Hidden, Job, Numbers, Outcome, Shell, Stop, Worker, hook_env,
+    is_builder, with_record,
+};
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant};
 use std::{env, fmt::Write as _, fs, fs::File, path::Path, path::PathBuf, thread};
@@ -23,6 +26,18 @@ const RENAME: &str = "Rename the folder or move the project.";
 
 /// The one internet host that a project can give a Claude role.
 const API_HOST: &str = "api.anthropic.com";
+
+/// The tools of Claude that change a file.
+pub(crate) const EDITS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+
+/// The maximum time limit of one Bash command, in milliseconds.
+const MAX_TIMEOUT: u64 = 1_200_000;
+
+/// The second line of the result of a command that Claude stopped.
+const TIMED_OUT: &str = "Command timed out after";
+
+/// The end of that line for a stop at `MAX_TIMEOUT`.
+const MAX_TIME: &str = " 20m 0s";
 
 /// Starts Claude workers.
 #[derive(Debug)]
@@ -85,7 +100,12 @@ impl Claude {
             .replace("{project}", settings_path(&project)?)
             .replace("{run}", &run);
         check_network(&settings, &path)?;
-        let (out, err) = files(job);
+        let settings = if is_builder(job.rules) {
+            with_hook(settings)
+        } else {
+            settings
+        };
+        let (out, err) = files(job.dir, job.step);
         let child = Command::new("claude")
             .args(["-p", "--append-system-prompt", &rules])
             .args(["--output-format", "stream-json", "--verbose"])
@@ -100,6 +120,7 @@ impl Claude {
             // The worker does not get the GitHub token of the person.
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
+            .envs(hook_env(job.rules, &out))
             .current_dir(job.dir.join("work"))
             .stdout(File::create(&out)?)
             .stderr(File::create(&err)?)
@@ -125,6 +146,22 @@ impl Claude {
         );
         result
     }
+}
+
+/// Puts the hook of the builder into the settings text, and removes each
+/// other hook. A text that is not a JSON object stays as it is, so `claude`
+/// reports its error.
+fn with_hook(settings: String) -> String {
+    let Ok(Value::Object(mut map)) = serde_json::from_str(&settings) else {
+        return settings;
+    };
+    let entry = json!({"type": "command", "command": HOOK, "timeout": HOOK_SECONDS});
+    let all = json!([{"hooks": [entry]}]);
+    let end = json!([{"matcher": "StructuredOutput", "hooks": [entry]}]);
+    let hooks = json!({"PostToolUse": all, "PostToolUseFailure": all, "PreToolUse": end});
+    map.insert("hooks".to_owned(), hooks);
+    map.insert("disableAllHooks".to_owned(), Value::Bool(false));
+    Value::Object(map).to_string()
 }
 
 /// Gives back the project path as text for the settings of a role.
@@ -221,10 +258,15 @@ pub fn read_reply(text: &str, numbers: &mut Numbers) -> Result<Outcome> {
     reply.structured_output.context(NO_FORMAT)
 }
 
-/// The Bash commands of a Claude `trace`, in their sequence, with the exit
-/// code and the hidden failure of each result. A line that is not JSON does
-/// not count.
+/// The Bash commands of a Claude `trace`, in their sequence.
 fn read_shells(text: &str) -> Vec<Shell> {
+    acts(text).into_iter().filter_map(Act::shell).collect()
+}
+
+/// The Bash commands and the good edits of a Claude `trace`, in their
+/// sequence. An edit with no result counts as good. A line that is not JSON
+/// does not count.
+pub(crate) fn acts(text: &str) -> Vec<Act> {
     let lines: Vec<Value> = text
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
@@ -239,23 +281,52 @@ fn read_shells(text: &str) -> Vec<Shell> {
                 .map(move |i| (l, i))
         })
     };
-    let calls = items("assistant", "tool_use").filter(|(_, i)| i["name"] == "Bash");
-    let shell = |(_, call): (&Value, &Value)| {
+    let act = |(_, call): (&Value, &Value)| {
         let id = &call["id"];
         let mut results = items("user", "tool_result");
         let found = results.find(|(_, r)| !id.is_null() && r["tool_use_id"] == *id);
+        let name = call["name"].as_str().unwrap_or_default();
+        if EDITS.contains(&name) {
+            let bad = found.is_some_and(|(_, r)| r["is_error"] == true);
+            return (!bad).then_some(Act::Edit);
+        }
+        if name != "Bash" {
+            return None;
+        }
         let (exit, hidden) = found.map_or((None, None), |(line, r)| ended(call, line, r));
-        let command = call["input"]["command"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        Shell {
-            command,
+        let command = call["input"]["command"].as_str().unwrap_or_default();
+        let shell = Shell {
+            command: command.to_owned(),
             exit,
             hidden,
-        }
+        };
+        let stop = match (exit, found) {
+            (Some(143), Some((_, r))) => stopped(call, r),
+            _ => Stop::No,
+        };
+        let id = id.as_str().map(str::to_owned);
+        Some(Act::Run { shell, id, stop })
     };
-    calls.map(shell).collect()
+    items("assistant", "tool_use").filter_map(act).collect()
+}
+
+/// Tells if Claude stopped the Bash command `call`, which has the exit code
+/// 143. The second line of its result item `result` shows it.
+fn stopped(call: &Value, result: &Value) -> Stop {
+    let second = result_text(result).lines().nth(1).unwrap_or_default();
+    let limit = call["input"]["timeout"].as_u64();
+    match second.strip_prefix(TIMED_OUT) {
+        Some(MAX_TIME) if limit.is_some_and(|l| l >= MAX_TIMEOUT) => Stop::AtMaximum,
+        Some(_) => Stop::Other,
+        None => Stop::No,
+    }
+}
+
+/// The text of a result item of the `trace`.
+fn result_text(result: &Value) -> &str {
+    let content = &result["content"];
+    let text = content.as_str().or_else(|| content[0]["text"].as_str());
+    text.unwrap_or_default()
 }
 
 /// The exit code and the hidden failure of the Bash command `call`, from its
@@ -269,9 +340,7 @@ fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hid
         Value::String(s) if s == "tests" => Some(Hidden::Tests),
         _ => Some(Hidden::Other),
     };
-    let content = &result["content"];
-    let text = content.as_str().or_else(|| content[0]["text"].as_str());
-    let text = text.unwrap_or_default();
+    let text = result_text(result);
     let error = result["is_error"] == true;
     let moved = !error && text.contains("was moved to the background");
     if call["input"]["run_in_background"] == true || !tool["backgroundTaskId"].is_null() || moved {
@@ -291,9 +360,10 @@ fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hid
     (exit, hidden)
 }
 
-/// The trace file and the error file of this try. A new try gets a new number.
-pub(crate) fn files(job: &Job) -> (PathBuf, PathBuf) {
-    let name = |n: u32, end: &str| job.dir.join(format!("{}.{n}.{end}", job.step));
+/// The trace file and the error file of the next try of the step `step` in
+/// the run folder `dir`. A new try gets a new number.
+pub(crate) fn files(dir: &Path, step: &str) -> (PathBuf, PathBuf) {
+    let name = |n: u32, end: &str| dir.join(format!("{step}.{n}.{end}"));
     let n = (1..10_000)
         .find(|n| !name(*n, "trace.jsonl").exists())
         .unwrap_or(1);

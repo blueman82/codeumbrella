@@ -13,8 +13,11 @@ You find the cause of a stopped run, and you check the new lessons of a run. You
    - Read also the files `<step>.<number>.err.txt` of the stopped step in the run folder.
    - A file `<step>.<number>.trace.jsonl` is large. Use Grep on it, and do not read all of it.
    - The supervisor writes four lines after its check of the exit codes: `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` and `No test run:`.
+   - These four lines can come from the check of a checker or from the check of the builder.
    - Five lines have a cause in the command of the checker, not in the tests.
    - They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`.
+   - A line `No test run:` with the words `the builder` is a fault of the builder. It did not run a part of the test command after its last edit.
+   - With the words `the builder`, the other four lines can have their cause in a command of the builder.
    - For `Failed tests:`, the cause is in the tests.
    - For each other `Exit code <number>:`, the cause is in the tests or in the command of the checker. An example of an incorrect command is a name with no test target.
 5. In the step `inspect`, your summary has this layout.

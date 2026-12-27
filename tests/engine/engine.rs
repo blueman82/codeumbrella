@@ -599,6 +599,39 @@ fn the_parts_of_a_fan_run_at_the_same_time() {
     assert_eq!(run.state.status, Status::Done);
 }
 
+/// Each worker makes a `trace` file with no command, and says good.
+struct NoCommand;
+
+impl Worker for NoCommand {
+    fn run(&self, job: &Job) -> Result<Outcome> {
+        // A second check of a fan part is a new try, with a new file.
+        let file = |n: u32| job.dir.join(format!("{}.{n}.trace.jsonl", job.step));
+        let new = (1..100).map(file).find(|f| !f.exists()).unwrap();
+        fs::write(new, "")?;
+        let summary = "done".to_owned();
+        Ok(Outcome { ok: true, summary })
+    }
+}
+
+#[test]
+fn a_builder_in_a_fan_needs_its_test_run() {
+    // The work copy has no git folder, so the check needs a test run.
+    let text = "start: check\nsteps:\n  check: {type: fan, fan: [a, b]}\n  \
+                a: {role: builder}\n  b: {role: safety}\n";
+    let graph: Graph = yaml_serde::from_str(text).unwrap();
+    let dir = folder();
+    let task = "a task\nTest command: cargo test";
+    let mut run = Run::start(dir.to_path_buf(), task, &graph).unwrap();
+    fs::write(run.dir.join("work/file"), "x").unwrap();
+    run.go(&graph, &root().join("roles"), &NoCommand).unwrap();
+    let result = &run.state.results;
+    assert_eq!(run.state.status, Status::Stopped, "{result:?}");
+    let note = &run.state.note;
+    assert!(note.contains("a (bad): No test run:"), "{note}");
+    assert!(note.contains("b (good): done"), "{note}");
+    assert!(run.state.untested);
+}
+
 #[test]
 fn the_sheet_check_refuses_a_fan_part_that_is_not_a_plain_worker_step() {
     assert!(fan_sheet("").is_ok());

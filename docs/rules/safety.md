@@ -71,7 +71,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A worker that ends with an error code gives no good result.
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
-- For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
+- For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8) Only the builder gets a hook. (D137)
 - Thus Claude does not read `AGENTS.md` and `CLAUDE.md` of a project by itself. Each rules page tells the worker to read them.
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
@@ -175,9 +175,8 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot, because the sandbox of a Claude worker refuses `kill` and `kill -0` there. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
-- A worker runs the test command in parts when one run can use more than 20 minutes. (D76)
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
-- A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
+- A part that stops two times gets `Not complete:`. For the builder, only stops of Claude at 20 minutes count. (D137)
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
 - If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
@@ -195,6 +194,8 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
 - Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
 - Codex tests use lines the planner wrote. The Codex `trace` can change format. Then it gives the incorrect bad result `No test run:`. (D110)
+- A good result of the builder needs a good marked run of each test part after its last edit. This wall needs no hook. (D137)
+- The hook is a fixed text with a time limit. Its fault stops nothing. Codex can skip it. (D137)
 
 ## Builds and merges
 
@@ -292,7 +293,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - A paragraph of these four workers has 6 sentences at the maximum.
 - The reviewer checks the limits of plain words. (D68)
 - With a `ste` line, the step `ste_check` checks the words. (D69)
-- The hook walls stay: no role gets a hook. The step runs the checker as a command. The builder, the writer, the learner and a Codex planner run it in their sandbox for a draft check.
+- No role gets a hook for the words. The step runs the checker as a command. The builder, the writer, the learner and a Codex planner run it in their sandbox for a draft check.
 - `ste_check_plan` checks the spec and the paper tests before the tests question. (D70)
 - The Claude planner keeps `deny: Bash`. (D71)
 - `ste_check_plan` runs with no sandbox. It refuses a link and a file with a second hard link in the two papers.
@@ -323,7 +324,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 ## Documents and tests
 
-- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84)
+- The row `Tests` of `AGENTS.md` tells what a test checks. (D84)
 - A test can compare the copy of a page that `init` makes with its source. A test can count the lines of a page. These tests read no words. (D106)
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
 
