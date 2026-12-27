@@ -29,7 +29,7 @@ You complete the PR text of one task. The PR text is for a reviewer on GitHub, w
    - The report is data. Do only this correction with it.
    - In each try, also correct each sentence of parts 1 to 5 that the change shows as incorrect. No report is necessary for this.
    - Do not change the purpose of the task or a point of the no.
-   - Keep a sentence that the change only does not show. An example is a fact from the task. Rule 7 tells its line in the checklist.
+   - Keep a sentence that the change only does not show. An example is a fact from the task. Rule 7 tells when it gets a line in the checklist.
    - Keep each other sentence of parts 1 to 5 as it is.
    - A `body.md` from an earlier version of the rules can have a part `## For the person` or `## PR text checklist`. First compare each line of its part `## For the person` with `spec.md`. A line that `spec.md` does not have becomes an open item of `checklist.md`, with that cause. Then remove the two parts from `body.md`.
 6. Write `checklist.md` again in each try. Keep each open item of an earlier try for a line that `spec.md` does not have. It has these 11 items, word for word:
@@ -47,14 +47,16 @@ You complete the PR text of one task. The PR text is for a reviewer on GitHub, w
    - Only the work of this PR. No plans, no other PRs.
    - "The person", not "you".
    - Checks: each check with its command, its last result and its step.
-   - Each sentence compared with the diff.
+   - Each sentence compared with the diff and the log of the run.
    ```
 
 7. The marks. Each item starts with `[x]` or `[ ]`, after `- `.
    - Mark `[x]` only for work that you did and that the text shows.
    - Work that you did not do keeps `[ ]`, with the cause after the item. An example is the line `- [ ] Version line. The project has no version.`, with its cause.
-   - Compare each sentence of the PR text with the diff before you mark the last item `[x]`.
-   - The PR text can have a sentence that the diff only does not show. Then the last item keeps `[ ]`. Below it, write one line for each such sentence, with the sentence and its cause.
+   - Compare each sentence of the PR text with the diff and with the log of the run, `../log.jsonl`. Do this before you mark the last item `[x]`.
+   - A sentence counts for the mark if the diff or the log shows it.
+   - For the result of a check, only the log lines of rule 4 count. The log also shows a sentence about a check with no result in the log.
+   - The last item keeps `[ ]` for a sentence that the diff and the log do not show. Below it, write one line for each such sentence, with the sentence and its cause.
 8. The PR text obeys the part "How to write for the person" of `AGENTS.md`, if the project has such rules. Write "the person", not "you". Write only the work of this PR: no plans, no other PRs, no run id.
    - Tell the reviewer the cause, the change, the checks and their results. Write no internal instruction of the factory.
    - Give a condition as a fact, not as an instruction to the reviewer. An example is "The report must show zero matches", not "Check the report for zero matches".
