@@ -1647,3 +1647,21 @@ The size of the pages:
 - `AGENTS.md` and `docs/rules/safety.md` were near their limits. Five lines and one sentence went out, because a different line has the same rule.
 
 Rule: docs/rules/safety.md, part Builds and merges, and docs/rules/sheet.md: the lines with the mark D134
+
+## D135. Better first plans: uses, designs, callers and limits
+
+Set by: the person, 27 December 2026
+
+- The cause: a bad first plan must show before the build. This work is a part of issue 149.
+- The four new rules:
+  - The planner looks for things that a user can do and for unclear points. It lists only those that change the result, each with its decision.
+  - For a change of behaviour or of structure, the planner compares two designs at the minimum. A very small change can have one design, with the cause.
+  - The attacker examines the callers of the changed code and the dependency limits. It names them in the line `Examined:`.
+  - Each limit that a command can measure gets a paper test, a `Limit check:` or a cause. The cause is in the spec.
+- A cause can replace a test only for a limit. For some limits, no test can measure them, or a different check does it. Each other spec point for code keeps its test.
+- The person said no to an earlier plan. These decisions came from that no:
+  - The list has only the things and points that change the result. If not, it becomes too long to read.
+  - The line `Examined:` does not count in the 100 words of the summary. Thus the problems keep their room.
+  - Only a limit of the task or of the spec needs a test or a cause. A goal is not a limit.
+
+Rule: rules 7 and 15 of `roles/planner.md`, and rules 4, 5 and 10 of `roles/attacker.md`
