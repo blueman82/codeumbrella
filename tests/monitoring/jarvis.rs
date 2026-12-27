@@ -29,12 +29,19 @@ assert not re.search(r'/(Users|home)/\w', page), 'a path of a person is in the p
 def project(name, task):
     run = f'{home}/{name}/.codeumbrella/runs/run-1764583200-0001'
     os.makedirs(run)
-    open(run + '/state.json', 'w').write(json.dumps(dict(task=task, status='Stopped', at='build', note=f'Step approval gave a bad result: {name}-reason', since='2025-12-01T10:10:00Z', total=dict(dollars=2.5, workers=1, seconds=60))))
+    open(run + '/state.json', 'w').write(json.dumps(dict(task=task, status='Stopped', at='build', note=f'The command of the run ended at the step attack_plan_2 with no result: {name}-reason', since='2025-12-01T10:10:00Z', total=dict(dollars=2.5, workers=1, seconds=60))))
     open(run + '/log.jsonl', 'w').write(json.dumps(dict(step='a_new_step', ok=False, time='2025-12-01T10:10:00Z', seconds=60, worker_seconds=60, dollars=2.5, summary=f'{name}-report: `src/engine.rs:12` is bad')) + '\n')
     open(run + '/events.jsonl', 'w').write(json.dumps(dict(event='asked', step='a_new_question', time='2025-12-01T10:11:00Z', seq=1)) + '\n' + '{"half a li')
     use = dict(type='tool_use', id='a', name='Read', input=dict(file_path=f'/x/{name}_plan_page.md'))
     open(run + '/a_new_step.1.trace.jsonl', 'w').write(json.dumps(dict(type='assistant', timestamp='2025-12-01T10:09:30Z', message=dict(id='m', content=[use]))) + '\n')
     return f'{home}/{name}'
+def waits(place):
+    run = place + '/.codeumbrella/runs/run-1764586800-0002'
+    os.makedirs(run)
+    open(run + '/state.json', 'w').write(json.dumps(dict(task='Wait for a person', status='Waiting', at='look_at_tests', note='Look', since='2025-12-01T11:10:00Z')))
+    open(run + '/log.jsonl', 'w').write(json.dumps(dict(step='look_at_tests', ok=False, time='2025-12-01T11:05:00Z', seconds=0, summary='The person said no.')) + '\n')
+    ask = [dict(event='asked', time='2025-12-01T11:04:00Z'), dict(event='answered', ok=False, time='2025-12-01T11:05:00Z'), dict(event='asked', time='2025-12-01T11:10:00Z')]
+    open(run + '/events.jsonl', 'w').write(''.join(json.dumps(dict(e, step='look_at_tests', seq=n)) + '\n' for n, e in enumerate(ask)))
 places = [project('open', 'Make `src/engine.rs` faster'), project('secret', 'A secret task')]
 os.makedirs(home + '/config/codeumbrella')
 open(home + '/config/codeumbrella/projects', 'w').write('/\n'.join(places) + '/\n')
@@ -62,7 +69,7 @@ try:
     assert code == 200 and len(data['factory']['projects']) == 2, text[:300]
     run = next(r for r in data['runs'] if r['project'] == 'open')
     assert run['items'][0]['bad'] and 'engine.rs' not in run['items'][0]['text'] and '/' not in run['name'], run
-    assert 'open-reason' in run['ended'], run
+    assert 'open-reason' in run['ended'] and '“Attack the plan, round 2”' in run['ended'], run['ended']
     # A hidden project gives no text, on no path.
     assert 'secret-reason' not in text
     shown = next(r for r in data['runs'] if r['project'] == 'secret')
@@ -84,6 +91,7 @@ try:
     open(base, 'w').write('not a database, only some text that is long enough')
     assert [p['hidden'] for p in facts.projects()] == [False, True], 'the last good setting counts'
     os.remove(base)
+    assert [p['hidden'] for p in facts.projects()] == [False, True], 'also after the database goes away'
     assert ask('GET', '/record.json?secret/run-1764583200-0001')[0] == 404
     assert ask('GET', '/record.json?open/run-1764583200-0001')[0] == 200
     for path in ('/server.py', '/../server.py', '/record.json?../../etc/passwd'):
@@ -101,6 +109,11 @@ finally:
     server.kill()
 after = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
 assert before == after, 'Jarvis changed a run folder'
+
+# A question that waits comes first. An earlier answer of the same step shows one time.
+waits(places[0])
+first = facts.data(facts.Known)['runs'][0]
+assert first['status'] == 'Waiting' and [(i['kind'], bool(i['end'])) for i in first['items']] == [('gate', True), ('gate', False)], first['items']
 
 import words
 command = words.claude('opus', 'rules')

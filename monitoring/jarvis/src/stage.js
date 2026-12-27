@@ -28,7 +28,7 @@ float sn(vec3 v){const vec2 C=vec2(1./6.,1./3.);vec3 i=floor(v+dot(v,C.yyy)),x0=
 vec4 p=pm(pm(pm(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));vec4 j=p-49.*floor(p/49.),x_=floor(j/7.),y_=floor(j-7.*x_),x=x_*(2./7.)+.5/7.-1.,y=y_*(2./7.)+.5/7.-1.,h=1.-abs(x)-abs(y),b0=vec4(x.xy,y.xy),b1=vec4(x.zw,y.zw),s0=floor(b0)*2.+1.,s1=floor(b1)*2.+1.,sh=-step(h,vec4(0.)),a0=b0.xzyw+s0.xzyw*sh.xxyy,a1=b1.xzyw+s1.xzyw*sh.zzww;
 vec3 p0=vec3(a0.xy,h.x),p1=vec3(a0.zw,h.y),p2=vec3(a1.xy,h.z),p3=vec3(a1.zw,h.w);vec4 n=1.79284-.85373*vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3));vec4 m=max(.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);m*=m;return 42.*dot(m*m,vec4(dot(p0*n.x,x0),dot(p1*n.y,x1),dot(p2*n.z,x2),dot(p3*n.w,x3)));}`;
 
-// ---------- The brain: 60,000 points that lie on folds, a dark core, a web, and turning shells.
+// ---------- The brain: 60,000 points that lie on folds, a dark core, a web, and rings that turn round it.
 export const orb = new THREE.Group(), shells = []; root.add(orb);
 const ball = (n, k) => { const y = 1 - 2 * (k + .5) / n, a = k * 2.399963, r = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); };
 export const ear = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.45, 160, 1), new THREE.MeshBasicMaterial({ ...add, color: '#59f0ff', side: 2, opacity: 0 })); root.add(ear);
@@ -37,7 +37,7 @@ export const ear = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.45, 160, 1), ne
   for (let i = 0; i < n; i++) { ball(n, i).multiplyScalar(i % 6 === 0 ? .62 + .3 * Math.random() : 1).toArray(p, i * 3); s[i] = Math.random(); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('s', new THREE.BufferAttribute(s, 1));
   const move = `uniform float uC,uV,uK,uBoot;uniform vec4 uHot[3];float hot(vec3 p){float s=0.;for(int i=0;i<3;i++)s+=uHot[i].w*smoothstep(.62,.0,distance(normalize(p),uHot[i].xyz));return s*(.8+.2*sin(uC*4.));}float fold(vec3 p){return 1.-abs(sn(p*2.1+vec3(0.,uC*.05,0.))+.45*sn(p*4.7-uC*.06));}
-  vec3 wob(vec3 p){float f=fold(p);return p*(.93+.10*f*f+sn(p*1.6+uC*.25)*(.035+uV*.2)+sn(p*5.-uC*1.3)*uV*.13)*mix(3.5,1.,uBoot);}`;
+  vec3 wob(vec3 p){float f=fold(p);return p*(.93+.10*f*f+sn(p*1.6+uC*.25)*(.035+uV*.2)+sn(p*5.-uC*1.3)*uV*.13)*mix(1.8,1.,uBoot);}`;
   orb.add(new THREE.Points(g, new THREE.ShaderMaterial({ ...add, uniforms: U,
     vertexShader: NOISE + move + `attribute float s;uniform float uPx;varying float a,w;void main(){vec3 q=wob(position);vec4 m=modelViewMatrix*vec4(q,1.);float f=pow(clamp(fold(position),0.,1.),5.);
     float sig=pow(max(0.,1.-abs(sn(position*1.3+vec3(0.,0.,uC*(.35+uK*1.6))))*3.),3.);vec3 n=normalize(normalMatrix*position);float rim=pow(1.-abs(n.z),2.);float gap=smoothstep(.015,.075,abs(position.x));
@@ -48,9 +48,23 @@ export const ear = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.45, 160, 1), ne
   orb.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(L), new THREE.ShaderMaterial({ ...add, uniforms: U,
     vertexShader: NOISE + move + `varying float a;void main(){vec3 n=normalize(normalMatrix*position);a=pow(max(0.,1.-abs(sn(position*1.7+vec3(uC*(.2+uK*.9),0.,0.)))*2.2),2.)*(.55+uV+uK*.6)*uBoot*(n.z>0.?1.:.3)+hot(position)*1.1;gl_Position=projectionMatrix*modelViewMatrix*vec4(wob(position)*1.015,1.);}`,
     fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(vec3(1.,.66,.26)*a,1.);}' })));
-  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let i = 0; i < 26; i++) { const r = 1.13 + rnd() * .27, thick = rnd() < .3 ? .04 : .01, q = new THREE.Mesh(new THREE.RingGeometry(r, r + thick, 100, 1, rnd() * TAU, .3 + rnd() * 2.2), new THREE.MeshBasicMaterial({ ...add, color: new THREE.Color('#ff9a2e').multiplyScalar(thick > .02 ? .26 : .6), side: 2 })), h = new THREE.Group();
-    h.rotation.set(rnd() * TAU, rnd() * TAU, 0); q.userData.v = (rnd() - .5) * .9; h.add(q); orb.add(h); shells.push(q); }
+  // The instrument round the brain: rings of light on the axes of a gyroscope. One shader draws a comet, a scale, a band of data or a hairline.
+  // [kind, radius, half width, tilt x, tilt y, turns in a second, brightness]
+  const RINGS = [[3, 1.235, .004, 1.32, .0, .0, .5], [0, 1.235, .02, 1.32, .0, .085, 1.5], [1, 1.29, .022, 1.32, .0, -.012, .8], [3, 1.33, .004, .5, 1.05, .0, .35], [0, 1.33, .022, .5, 1.05, -.06, 1.5], [2, 1.375, .016, .5, 1.05, .018, .75],
+    [3, 1.42, .004, -.62, -.85, .0, .3], [0, 1.42, .018, -.62, -.85, .11, 1.3], [1, 1.46, .013, -.62, -.85, .02, .55]];
+  for (const [kind, r, w, x, y, v, b] of RINGS) {
+    const h = new THREE.Group(), q = new THREE.Mesh(new THREE.RingGeometry(r - w, r + w, 256, 1), new THREE.ShaderMaterial({ ...add, side: 2, uniforms: { uBoot: U.uBoot, uC: U.uC, uK: U.uK, uV: U.uV, k: { value: kind }, r: { value: r }, w: { value: w }, b: { value: b } },
+      vertexShader: `uniform float uBoot;varying vec2 p;varying float z,d;void main(){p=position.xy;vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.),m=modelViewMatrix*vec4(position*mix(1.8,1.,uBoot),1.);float R=length(modelViewMatrix[0].xyz)*mix(1.8,1.,uBoot);z=(m.z-c.z)/R;d=length(m.xy/m.z*c.z-c.xy)/R;gl_Position=projectionMatrix*m;}`,
+      fragmentShader: `uniform float uC,uK,uV,k,r,w,b,uBoot;varying vec2 p;varying float z,d;float h1(float n){return fract(sin(n*91.7)*43758.5);}
+        void main(){float a=fract(atan(p.y,p.x)/6.2831853+1.),e=(length(p)-r)/w,px=max(fwidth(e),.001),line=1.-smoothstep(0.,px*1.4+.04,abs(e)),l=0.,hot=0.;
+        if(k<.5){float t=pow(a,5.),u=pow(a,60.);l=line*(t+.05)*1.1+exp(-e*e*9.)*t*.35+exp(-e*e*3.)*u*1.3;hot=u+t*.3;}
+        else if(k<1.5){float n=a*240.,i=floor(n),f=abs(fract(n)-.5),big=step(mod(i,10.),.5),win=smoothstep(0.,.08,a)*(1.-smoothstep(.3,.42,a))+.55*smoothstep(.56,.6,a)*(1.-smoothstep(.72,.8,a));l=(1.-smoothstep(.1,.1+fwidth(n)*1.2,f))*step(e,mix(-.1,1.,big))*win*mix(.55,1.,big);}
+        else if(k<2.5){float n=a*150.,i=floor(n),f=fract(n),on=step(.42,h1(i+floor(uC*(.6+uK*5.)+h1(i)*7.)*3.)),win=smoothstep(.05,.2,a)*(1.-smoothstep(.45,.62,a));l=on*win*smoothstep(.0,.14,f)*(1.-smoothstep(.62,.78,f))*(1.-smoothstep(.7,1.,abs(e)))*(.35+.65*h1(i));}
+        else l=line*.5;
+        float back=smoothstep(-.25,.3,z),veil=mix(mix(.07,.34,smoothstep(.96,1.1,d)),1.,back);
+        gl_FragColor=vec4(mix(vec3(1.,.47,.10),vec3(1.,.9,.7),clamp(hot,0.,1.))*l*veil*b*(1.+uV*1.2+uK*.5)*(.45+.55*uBoot),1.);}` }));
+    h.rotation.set(x, y, 0); q.rotation.z = r * 9 + kind; q.userData.v = v * TAU; h.add(q); orb.add(h); shells.push(q);
+  }
 }
 
 // ---------- The floor under it. Its circles have the same centre as the brain.

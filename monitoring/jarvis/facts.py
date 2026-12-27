@@ -60,9 +60,15 @@ def projects(hidden=()):
         paths = [p.strip().rstrip('/') for p in open(CONFIG + '/codeumbrella/projects') if p.strip()]
     except OSError:
         paths = []
-    flags = query('select path, name from projects where hide_text', None) if os.path.exists(DATABASE) else []
-    if flags is not None:
-        HIDDEN['known'] = {x.rstrip('/') for f in flags for x in f if x}
+    try:
+        os.stat(DATABASE)
+        flags = query('select path, name from projects where hide_text', None)
+        if flags is not None:
+            HIDDEN['known'] = {x.rstrip('/') for f in flags for x in f if x}
+    except FileNotFoundError:
+        HIDDEN.setdefault('known', set())  # a database that goes away does not show a hidden project
+    except OSError:
+        pass
     # If the database is there but does not tell its settings, each project stays hidden.
     known = HIDDEN.get('known')
     return [dict(name=os.path.basename(p), runs=p + '/.codeumbrella/runs/', hidden=known is None or bool({p, os.path.basename(p)} & (known | set(hidden)))) for p in dict.fromkeys(paths) if os.path.isdir(p + '/.codeumbrella/runs')]
@@ -194,7 +200,7 @@ def read_run(project, rid, state, plain):
     whole = ' '.join(re.split(r'\n\s*\n|\n(?=[A-Z][\w ]*:)', state['task'].strip())[0].split())
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
-    r = dict(id=key, project=project['name'], name='', task=words.clean(whole)[:600], ended=state.get('note') or '' if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
+    r = dict(id=key, project=project['name'], name='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
              since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items)
     if state['status'] == 'Running':
         try:
@@ -221,6 +227,14 @@ def read_run(project, rid, state, plain):
             if a[2] == 'say' and a[4]:
                 a[3] = plain.get(a[4], first=live and not i['end']) or a[3]
     return r
+
+
+def reason(note):
+    """Why a run stopped, as the supervisor wrote it, with the names of the steps for a person."""
+    note = re.sub(r'^Step approval gave a bad result: ', '', re.sub(r'^Step look_at_tests gave a bad result: ', '', note))
+    note = re.sub(r'\b[Ss]tep ([a-z]\w*)(?= gave | reached |: )', lambda m: f'“{words.step(m[1])[1]}”', note)
+    note = re.sub(r'\bat the (step|question) ([a-z]\w*)', lambda m: f'at “{words.step(m[2])[1]}”', note)
+    return note.replace('The command of the run ended', 'The factory command itself ended')
 
 
 def short(task):

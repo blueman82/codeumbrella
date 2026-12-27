@@ -141,7 +141,8 @@ A package is code from other persons. Each package is a risk, so the list is sho
 | `clap` | Reads the words after the command, and shows the help text. |
 | `anyhow` | Makes clear error messages. |
 | `time` | Writes the date and the time in the log. It comes with 5 small packages of the same makers. |
-| `libfuzzer-sys` | Connects a fuzz target to the fuzzer libFuzzer. It is in `fuzz/` only. The code cannot do this work without it, because the standard library has no fuzzer. |
+| `libfuzzer-sys` | Connects a fuzz target to the fuzzer libFuzzer. It is in `fuzz/` only. The standard library has no fuzzer. |
+| `three`, `esbuild` | Make the holograms and the one page file of Jarvis. In `monitoring/jarvis/` only. |
 
 A new package gets into this list only when all of these are correct:
 

@@ -233,7 +233,7 @@ def handler(o):
         def ask(self, body):
             q, d = json.loads(body), o.facts()
             event, note = 'event' in q, q.get('stopped')
-            what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{o.mind.you} says: {str(q['text'])[:600]}")
+            what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{o.mind.you} says: {str(q['text'])[:2400]}")
             begun = False
             for part in self.words(what, d, event):
                 if not begun:

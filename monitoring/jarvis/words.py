@@ -188,6 +188,7 @@ def clean(text, names=()):
     text = re.sub(r'\b[\w-]+\.(rs|py|md|json|jsonl|yaml|yml|toml|lock|txt|sh|js|ts|log)\b(:\d+(-\d+)?)?', lambda m: file(re.sub(r':\d+(-\d+)?$', '', m[0])), text)
     text = re.sub(r'[“"][^”"\n]* --?[a-z][^”"\n]*[”"]|[“"]--?[a-z][\w-]*[”"]', 'a command', text)
     text = re.sub(r' --[a-z][\w-]*', '', re.sub(r'(a command)(, | and )(a command)((, | and )a command)*', 'some commands', text))
+    text = re.sub(r'(\b(on|the) )?(branch )?`?\bcodeumbrella/run-\d+(-\d+)?\b`?', lambda m: ('on ' if m[2] == 'on' else '') + 'the branch of the run', text)
     text = re.sub(r'\brun-\d+(-\d+)?\b', 'a run', text)
     text = re.sub(r'\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b', 'a commit', text)
     text = re.sub(r'\b\w+_\w+\b', lambda m: step(m[0])[1].lower() if m[0] in STEP else spaced(m[0]), text)
