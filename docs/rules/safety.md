@@ -17,7 +17,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
 - The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
-- An error of the sheet stops `run`, `answer` and `resume` before a worker starts. The command does not change the run or the queue. `status` changes the notebook only in the repair. (D134)
+- An error of the sheet stops `run`, `answer` and `resume` before a worker starts. They then change no run and no queue. `status` changes the notebook only in the repair. (D134)
 
 ## Pushes and the clean copy
 
@@ -102,7 +102,7 @@ These are the current rules. A mark such as (D12) points to the entry in `docs/d
 
 - `init` and `init --update` keep a copy of each default that they write in `.codeumbrella/defaults`. That copy is the default of before for the next update.
 - `init --update` merges three texts with `git merge-file`: the copy, the file of the project and the new default. It prints one line for each changed file. (D13)
-- For the sheet, it names each missing worker line. If it cannot read the merged sheet, the file gets the new default. The sheet of before stays as `.before`. (D134)
+- For the sheet, it names each missing worker line. A merged sheet that it cannot read is `Kept as .before`. (D134)
 - `Kept as .before` means that the file has the new default, and the file of before is `<name>.before`. This comes after two changes of the same lines, a failed merge, or a file that is not UTF-8.
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
