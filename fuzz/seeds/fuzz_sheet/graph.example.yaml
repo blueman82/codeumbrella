@@ -2941,18 +2941,16 @@ steps:
           $pr
           END
             # Each stop here has a known end, so the lock goes away.
-            known=$free
-            free=yes
-            [ "$base" = "$default" ] || no "the PR goes into the branch $base, not into the default branch $default. Look at the PR."
+            [ "$base" = "$default" ] || { unlock; no "the PR goes into the branch $base, not into the default branch $default. Look at the PR."; }
             if [ "$state" = MERGED ]; then
-              [ "$head" = "$sha" ] || no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR."
+              [ "$head" = "$sha" ] || { unlock; no "GitHub merged the commit $head, not the pushed commit $sha. Look at the PR."; }
               exit 0
             fi
             [ "$head" = "$sha" ] || {
+              unlock
               echo "the PR is at the commit $head, not at the pushed commit $sha" >&2
               exit 3
             }
-            free=$known
           }
           # Good if the PR is at the pushed commit. An error of `gh` is bad.
           same_commit() {
