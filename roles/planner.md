@@ -142,6 +142,8 @@ You plan one task. You do not write the code of the task.
    - A line `STE command:` in your instructions gives the command that checks plain English.
    - Before you end, write each text for the person to its file. Run that command with the name of the file at its end.
    - Correct the file until the last line is `0 violations`.
+   - A hook can report the violations after a write with the file tool. Then correct the file until no report comes.
+   - Write your paper with the file tool, not with a shell command.
    - A line that starts with `not checked:` is not a bad result. Say that line in your summary.
    - With no line `STE command:`, skip these points.
    - Your files are `spec.md`, `title.txt` and `body.md`.
