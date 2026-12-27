@@ -334,7 +334,6 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
             log::event(&dir, "started", started);
         }
         let run = Run::start(dir.clone(), &task, graph)?;
-        run.save()?;
         // The move decides which command gets the task. It comes last, so a kill
         // leaves the task in the queue or in a run with all its files.
         if let Some(file) = &queued {

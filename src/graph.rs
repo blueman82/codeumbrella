@@ -5,6 +5,9 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, de::IgnoredAny};
 use std::{collections::BTreeMap, fs, path::Path};
 
+/// The first line of an error about lines that the sheet must get or change.
+const CHANGES: &str = "the sheet needs these changes:";
+
 /// Who does a step.
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -327,11 +330,7 @@ impl Graph {
             }
         }
         let problems = self.line_problems();
-        ensure!(
-            problems.is_empty(),
-            "the sheet needs these changes:\n{}",
-            problems.join("\n")
-        );
+        ensure!(problems.is_empty(), "{CHANGES}\n{}", problems.join("\n"));
         Ok(())
     }
 
@@ -342,11 +341,15 @@ impl Graph {
         };
         let fine = good_words([&all.model, &all.effort]);
         ensure!(fine, "global_override: a bad model or effort line");
-        let set = [&all.model, &all.effort].map(Option::is_some);
-        if let Some(lines) = missing([all.provider.is_some(), set[0], set[1]])
+        let set = [
+            all.provider.is_some(),
+            all.model.is_some(),
+            all.effort.is_some(),
+        ];
+        if let Some(lines) = missing(set)
             && all.enabled
         {
-            bail!("the sheet needs these changes:\nglobal_override: add {lines}");
+            bail!("{CHANGES}\nglobal_override: add {lines}");
         }
         Ok(())
     }
