@@ -140,3 +140,21 @@ pub fn simulated_ps(folder: &Path) {
     let mode = fs::Permissions::from_mode(0o755);
     fs::set_permissions(&file, mode).expect("chmod");
 }
+
+/// Turns on the block `global_override` of the default sheet of the project
+/// `dir`, so each worker uses `provider`.
+///
+/// # Panics
+///
+/// Panics if the sheet cannot be read or written, or has no such block.
+pub fn override_provider(dir: &Path, provider: &str) {
+    let path = dir.join(".codeumbrella/graph.yaml");
+    let text = fs::read_to_string(&path).unwrap();
+    let is_block = |l: &str| l.starts_with("global_override:");
+    assert!(text.lines().any(is_block), "no block global_override");
+    let values = format!("provider: {provider}, model: sonnet, effort: medium");
+    let block = format!("global_override: {{enabled: true, {values}}}");
+    let lines = text.lines().map(|l| if is_block(l) { &block } else { l });
+    let text = lines.collect::<Vec<_>>().join("\n") + "\n";
+    fs::write(&path, text).unwrap();
+}

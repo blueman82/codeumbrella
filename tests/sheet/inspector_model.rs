@@ -1,4 +1,4 @@
-//! Tests of the lines `model` and `effort` of the sheet line
+//! Tests of the lines `provider`, `model` and `effort` of the sheet line
 //! `inspector`. They use a simulated worker. No AI, no network.
 
 #![deny(clippy::let_underscore_must_use)]
@@ -7,14 +7,14 @@ use crate::common;
 
 use anyhow::{Result, anyhow};
 use codeumbrella::engine::{Job, Numbers, Outcome, Run, Status, Worker};
-use codeumbrella::graph::{Graph, Tool};
+use codeumbrella::graph::{Graph, Provider};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::{env, fs};
 
-/// What one job of the worker got: the step, the tool, the model and
+/// What one job of the worker got: the step, the provider, the model and
 /// the effort.
-type Seen = (String, Option<Tool>, Option<String>, Option<String>);
+type Seen = (String, Option<Provider>, Option<String>, Option<String>);
 
 /// The summary of the inspector.
 const PERSON: &str = "For the person: the disk is full.";
@@ -23,7 +23,10 @@ const PERSON: &str = "For the person: the disk is full.";
 const ID: &str = "run-1796000000-0002";
 
 /// One worker step.
-const ONE: &str = "start: w\nsteps:\n  w: {role: builder}\n";
+const ONE: &str = r"start: w
+steps:
+  w: {role: builder, provider: claude, model: opus, effort: high}
+";
 
 /// The copy of the default sheet for the fuzzer.
 const SEED: &str = "fuzz/seeds/fuzz_sheet/graph.example.yaml";
@@ -57,7 +60,7 @@ impl Worker for Sim {
     fn run_counted(&self, job: &Job) -> (Result<Outcome>, Numbers) {
         let model = job.model.map(str::to_owned);
         let effort = job.effort.map(str::to_owned);
-        let one = (job.step.to_owned(), job.tool, model, effort);
+        let one = (job.step.to_owned(), job.provider, model, effort);
         self.seen.lock().unwrap().push(one);
         let result = if job.step == "inspect" {
             let summary = PERSON.to_owned();
@@ -82,22 +85,27 @@ fn folder() -> common::TempDir {
     common::temp_folder("inspector-model")
 }
 
-/// What a job of the step `step` gets, with no tool.
-fn job(step: &str, model: Option<&str>, effort: Option<&str>) -> Seen {
-    let own = |v: Option<&str>| v.map(str::to_owned);
-    (step.to_owned(), None, own(model), own(effort))
+/// What a job of the step `step` gets.
+fn job(step: &str, provider: Provider, model: &str, effort: &str) -> Seen {
+    let own = |v: &str| Some(v.to_owned());
+    (step.to_owned(), Some(provider), own(model), own(effort))
+}
+
+/// The three lines, with these values for `model` and `effort`.
+fn lines(model: &str, effort: &str) -> String {
+    format!("provider: codex, model: {model}, effort: {effort}")
 }
 
 /// A sheet with one worker step and an `inspector` line. The text
 /// `extra` comes right after the role.
 fn sheet(extra: &str) -> String {
-    let line = format!("role: inspector, {extra}max_starts: 3, max_dollars: 2");
+    let line = format!("role: inspector, {extra}, max_starts: 3, max_dollars: 2");
     format!("inspector: {{{line}}}\n{ONE}")
 }
 
-/// A sheet with one worker step that also has the line `one`.
-fn step_sheet(one: &str) -> String {
-    format!("start: w\nsteps:\n  w: {{role: builder, {one}}}\n")
+/// A sheet with one worker step that has the lines `extra`.
+fn step_sheet(extra: &str) -> String {
+    format!("start: w\nsteps:\n  w: {{role: builder, {extra}}}\n")
 }
 
 /// The error of the check for the sheet `text`. `None`: a good sheet.
@@ -119,37 +127,21 @@ fn go(text: &str) -> (Run, Sim, common::TempDir) {
 }
 
 #[test]
-fn the_inspect_job_gets_the_model_and_the_effort_of_the_line() {
-    let (run, sim, _dir) = go(&sheet("model: sonnet, effort: medium, "));
+fn the_inspect_job_gets_the_three_values_of_the_line() {
+    let (run, sim, _dir) = go(&sheet(&lines("sonnet", "medium")));
     assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
-    let want = job("inspect", Some("sonnet"), Some("medium"));
+    let want = job("inspect", Provider::Codex, "sonnet", "medium");
     assert_eq!(sim.of("inspect"), [want]);
-    // The step `w` keeps the default of the tool.
-    assert_eq!(sim.of("w"), [job("w", None, None)]);
-}
-
-#[test]
-fn each_line_goes_to_the_inspect_job_alone() {
-    let (_, sim, _dir) = go(&sheet("model: haiku, "));
-    let want = job("inspect", Some("haiku"), None);
-    assert_eq!(sim.of("inspect"), [want]);
-    let (_, sim, _dir) = go(&sheet("effort: low, "));
-    let want = job("inspect", None, Some("low"));
-    assert_eq!(sim.of("inspect"), [want]);
-}
-
-#[test]
-fn with_no_such_lines_the_inspect_job_has_no_model_and_no_effort() {
-    let (run, sim, _dir) = go(&sheet(""));
-    assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
-    assert_eq!(sim.of("inspect"), [job("inspect", None, None)]);
+    // The step `w` keeps its own values.
+    let want = job("w", Provider::Claude, "opus", "high");
+    assert_eq!(sim.of("w"), [want]);
 }
 
 #[test]
 fn the_check_refuses_a_bad_model_or_effort_of_the_inspector() {
     for value in BAD {
-        for key in ["model", "effort"] {
-            let text = sheet(&format!("{key}: {value}, "));
+        for extra in [lines(value, "low"), lines("opus", value)] {
+            let text = sheet(&extra);
             let found = error(&text);
             let said = found.unwrap_or_else(|| panic!("not refused: {text}"));
             assert!(said.contains("inspector"), "{said}");
@@ -160,31 +152,30 @@ fn the_check_refuses_a_bad_model_or_effort_of_the_inspector() {
 #[test]
 fn the_check_accepts_a_good_model_and_effort_of_the_inspector() {
     for value in GOOD {
-        let both = format!("model: {value}, effort: {value}, ");
-        assert_eq!(error(&sheet(&both)), None, "{value}");
+        let text = sheet(&lines(value, value));
+        assert_eq!(error(&text), None, "{value}");
     }
-    assert_eq!(error(&sheet("")), None);
 }
 
 #[test]
 fn the_inspector_line_and_a_step_use_the_same_check() {
     for value in BAD.into_iter().chain(GOOD) {
-        for key in ["model", "effort"] {
-            let one = format!("{key}: {value}");
-            let by_line = error(&sheet(&format!("{one}, "))).is_some();
-            let by_step = error(&step_sheet(&one)).is_some();
-            assert_eq!(by_line, by_step, "{key}: {value}");
+        for extra in [lines(value, "low"), lines("opus", value)] {
+            let by_line = error(&sheet(&extra)).is_some();
+            let by_step = error(&step_sheet(&extra)).is_some();
+            assert_eq!(by_line, by_step, "{extra}");
         }
     }
 }
 
 #[test]
-fn the_default_sheet_sets_sonnet_and_medium_for_the_inspector() {
+fn the_default_sheet_sets_claude_sonnet_and_medium_for_the_inspector() {
     for rel in ["graph.example.yaml", SEED] {
         let path = root().join(rel);
         let graph = Graph::load(&path, &roles()).unwrap();
         let line = graph.inspector.as_ref().expect("no inspector line");
         assert_eq!(line.role, "inspector", "{rel}");
+        assert_eq!(line.provider, Some(Provider::Claude), "{rel}");
         assert_eq!(line.model.as_deref(), Some("sonnet"), "{rel}");
         assert_eq!(line.effort.as_deref(), Some("medium"), "{rel}");
         assert_eq!(line.max_starts, 3, "{rel}");

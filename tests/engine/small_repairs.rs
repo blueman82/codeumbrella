@@ -113,6 +113,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
     next: ask1
   ask1:
@@ -120,12 +123,18 @@ steps:
     next: two
   two:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     next: ask2
   ask2:
     type: person
     next: three
   three:
     role: builder
+    provider: claude
+    model: m
+    effort: low
 "#;
 
 fn setup() -> common::TempDir {
@@ -161,18 +170,6 @@ fn set_status(dir: &Path, id: &str, status: &str) {
     let mut value = load(dir, id);
     value["status"] = Value::String(status.to_owned());
     save(dir, id, &value);
-}
-
-fn saved_tool(dir: &Path, id: &str) -> Option<String> {
-    let value = load(dir, id);
-    value.get("tool")?.as_str().map(str::to_owned)
-}
-
-fn forget_tool(dir: &Path, id: &str) {
-    let mut value = load(dir, id);
-    value.as_object_mut().unwrap().remove("tool");
-    save(dir, id, &value);
-    assert_eq!(saved_tool(dir, id), None);
 }
 
 fn count(dir: &Path, name: &str) -> usize {
@@ -632,6 +629,9 @@ const ONE_WORKER: &str = r"start: one
 steps:
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
 ";
 
@@ -644,6 +644,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
 "#;
 
@@ -726,23 +729,6 @@ fn run_stops_with_a_message_when_it_cannot_make_the_run_folder() {
     assert!(out(&run).to_lowercase().contains("permission denied"));
 }
 
-// Point 5: the tool goes into the notebook only after the sheet is good.
-
-#[test]
-fn a_bad_sheet_does_not_write_the_tool_into_a_notebook_with_no_tool() {
-    let dir = setup();
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    let id = id(&run);
-    forget_tool(&dir, &id);
-    write_sheet(&dir, "this: [is: not a sheet");
-    let answer = cu(&dir, &["--tool", "codex", "answer", &id, "ask1", "yes"]);
-    assert!(!answer.status.success(), "{}", out(&answer));
-    assert_eq!(saved_tool(&dir, &id), None, "the tool was written");
-    let resume = cu(&dir, &["--tool", "codex", "resume", &id]);
-    assert!(!resume.status.success(), "{}", out(&resume));
-    assert_eq!(saved_tool(&dir, &id), None, "the tool was written");
-}
-
 // Point 6: a role file that is not there.
 
 #[test]
@@ -754,26 +740,24 @@ fn a_missing_rules_page_says_to_run_init_update() {
     says(&run, "codeumbrella init --update");
 }
 
-fn missing_settings(args: &[&str], file: &str) {
+fn missing_settings(provider: &str, file: &str) {
     let dir = setup();
+    let sheet = THREE.replace("provider: claude", &format!("provider: {provider}"));
+    write_sheet(&dir, &sheet);
     fs::remove_file(dir.join(".codeumbrella/roles").join(file)).unwrap();
-    let run = cu(&dir, args);
+    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     says(&run, "Status:   Stopped");
     says(&run, "codeumbrella init --update");
 }
 
 #[test]
 fn a_missing_settings_file_says_to_run_init_update_for_claude() {
-    missing_settings(
-        &["--min-free-gb", "0", "run", "a task"],
-        "planner.claude.json",
-    );
+    missing_settings("claude", "planner.claude.json");
 }
 
 #[test]
 fn a_missing_settings_file_says_to_run_init_update_for_codex() {
-    let args = ["--min-free-gb", "0", "--tool", "codex", "run", "a task"];
-    missing_settings(&args, "planner.codex.txt");
+    missing_settings("codex", "planner.codex.txt");
 }
 
 // Point 7: the stop for a changed paper.
@@ -788,6 +772,9 @@ steps:
     next: one
   one:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec]
     next: tamper
   tamper:
@@ -797,6 +784,9 @@ steps:
     next: two
   two:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     reads: [spec]
 "#;
 
@@ -845,56 +835,7 @@ fn a_stop_for_a_different_cause_keeps_the_two_resume_lines() {
 
 // Point 8: a notebook with no tool and a command that uses Claude.
 
-const NO_TOOL_LINE: &str = "This run has no tool, so the command uses Claude.";
-
-#[test]
-fn a_command_that_uses_claude_on_a_notebook_with_no_tool_says_so_in_one_line() {
-    let dir = setup();
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    let id = id(&run);
-    lacks(&run, NO_TOOL_LINE);
-    forget_tool(&dir, &id);
-    let answer = cu(&dir, &["answer", &id, "ask1", "yes"]);
-    says(&answer, "Status:   Waiting");
-    let text = out(&answer);
-    let lines = text.lines().filter(|l| *l == NO_TOOL_LINE).count();
-    assert_eq!(lines, 1, "{text}");
-    // The tool of the notebook is still not set by this command.
-    forget_tool(&dir, &id);
-    // A command with `--tool` writes the tool, so it says nothing.
-    let answer = cu(&dir, &["--tool", "codex", "answer", &id, "ask2", "yes"]);
-    lacks(&answer, NO_TOOL_LINE);
-    assert_eq!(saved_tool(&dir, &id).as_deref(), Some("codex"));
-}
-
-#[test]
-fn status_and_a_notebook_with_a_tool_print_no_line_about_the_tool() {
-    let dir = setup();
-    let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
-    let id = id(&run);
-    let answer = cu(&dir, &["answer", &id, "ask1", "yes"]);
-    lacks(&answer, NO_TOOL_LINE);
-    forget_tool(&dir, &id);
-    lacks(&cu(&dir, &["status", &id]), NO_TOOL_LINE);
-}
-
 // Point 10: tests that must be there.
-
-#[test]
-fn status_with_a_different_tool_shows_the_run_and_does_not_change_the_notebook() {
-    // Decision 1 in `spec.md`: `status` ignores `--tool`. It gives no error.
-    let dir = setup();
-    let run = cu(
-        &dir,
-        &["--min-free-gb", "0", "--tool", "codex", "run", "a task"],
-    );
-    let id = id(&run);
-    let before = bytes(&dir, &id);
-    let status = cu(&dir, &["--tool", "claude", "status", &id]);
-    assert!(status.status.success(), "{}", out(&status));
-    says(&status, "Status:   Waiting");
-    assert_eq!(bytes(&dir, &id), before);
-}
 
 /// A worker that gives a bad result for the step `simplify`.
 struct BadSimplify;

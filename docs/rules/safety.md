@@ -12,12 +12,12 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - An answer names its step. An answer for a different step is an error. Thus a yes for the tests cannot become a yes for the merge.
 - The chat tells the person about a run that is not complete before it starts a new run.
 - A stopped step runs again only after one of three things. They are a yes of the person, a `known cause`, or `Start again:` of the inspector.
-- The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. It adds `--tool codex` to `run` only. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
+- The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
 - The chat runs `resume` only after the person says yes. The chat does not get the right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
 - The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
-- `answer` and `resume` with a `--tool` that is different from the tool of the run give an error. They give it before a step starts and before the answer is written. A notebook with no tool uses Claude, and `--tool` writes it. `status` changes the notebook only in the repair.
+- An error of the sheet stops `run`, `answer` and `resume` before a worker starts. They then change no run and no queue. `status` changes the notebook only in the repair. (D137)
 
 ## Pushes and the clean copy
 
@@ -69,7 +69,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Workers, settings and the sandbox
 
-- `model` and `effort` have only letters, digits, `.`, `-` and `_`. Thus no quote or brace can get to the tool command. They cannot start with `-`, so the tool reads no option there.
+- `model` and `effort` have only letters, digits, `.`, `-` and `_`. Thus no quote or brace can get to the provider command. They cannot start with `-`. Thus the provider does not read them as an option.
 - A worker that ends with an error code gives no good result.
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
@@ -85,7 +85,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - Workers have no internet. The packages of a project must be on the computer before a run. With internet, a worker can use the GitHub key of the person. (D11)
 - One opening: a project can give a Claude role the host `api.anthropic.com`. (D99)
   - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write a settings file.
-  - The tool part for Claude refuses each other value of `allowedDomains`, and no worker starts.
+  - The provider part for Claude refuses each other value of `allowedDomains`, and no worker starts.
   - The risks: a live session uses the Claude login and the money of the person. Its reply is data from a worker.
   - The sandbox checks only the host. So a worker can send text of the project or that login to the account of a stranger. Only the person can stop these risks, with the decision to turn the right on.
 - A second opening: the person can give a role the socket of one local service. It is off by default. (D132)
@@ -104,6 +104,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - `init` and `init --update` keep a copy of each default that they write in `.codeumbrella/defaults`. That copy is the default of before for the next update.
 - `init --update` merges three texts with `git merge-file`: the copy, the file of the project and the new default. It prints one line for each changed file. (D13)
+- For the sheet, it names each missing worker line. A merged sheet that it cannot read is `Kept as .before`. (D137)
 - `Kept as .before` means that the file has the new default, and the file of before is `<name>.before`. This comes after two changes of the same lines, a failed merge, or a file that is not UTF-8.
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.

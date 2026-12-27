@@ -1038,6 +1038,9 @@ steps:
     next: plan
   plan:
     role: planner
+    provider: claude
+    model: m
+    effort: low
     writes: [spec, tests]
     max_tries: 3
     next: look
@@ -1046,6 +1049,9 @@ steps:
     next: build
   build:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     reads: [spec]
     next: check
   check:
@@ -1054,6 +1060,9 @@ steps:
     next: ok
   check_a:
     role: checker
+    provider: claude
+    model: m
+    effort: low
     reads: [spec]
   ok:
     type: person

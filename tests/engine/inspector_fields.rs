@@ -134,24 +134,25 @@ fn folder() -> common::TempDir {
 }
 
 /// The `inspector` line of the test sheets.
-const LINE: &str = "inspector: {role: inspector, max_starts: 3, max_dollars: 2}\n";
+const LINE: &str = "inspector: {role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 2}\n";
 
 /// One worker step.
-const ONE: &str = "start: w\nsteps:\n  w: {role: builder}\n";
+const ONE: &str =
+    "start: w\nsteps:\n  w: {role: builder, provider: claude, model: m, effort: low}\n";
 
 /// A worker step, then a command that gives a bad result.
 const LOCKED: &str = r"start: w
 steps:
-  w: {role: builder, next: locked}
+  w: {role: builder, provider: claude, model: m, effort: low, next: locked}
   locked: {type: command, run: [[false]]}
 ";
 
 /// A planner writes the paper `spec`. A command then adds a file to it.
 const CHANGED: &str = r"start: a
 steps:
-  a: {role: planner, writes: [spec], next: c}
+  a: {role: planner, provider: claude, model: m, effort: low, writes: [spec], next: c}
   c: {type: command, run: [[touch, 'FILE']], next: b}
-  b: {role: builder}
+  b: {role: builder, provider: claude, model: m, effort: low}
 ";
 
 /// A summary of the inspector with the result "Start again".

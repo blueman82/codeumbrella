@@ -13,6 +13,7 @@ mod inspector;
 mod inspector_cli;
 mod inspector_fields;
 mod kept_results;
+mod providers;
 mod remove_alive;
 mod reset_tries;
 mod run_total;
