@@ -89,6 +89,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
+- The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.

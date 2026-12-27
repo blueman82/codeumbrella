@@ -1591,6 +1591,21 @@ Set by: the person, 26 December 2026, after two runs in a different project
 
 Rule: docs/rules/sheet.md, the lines with the mark D133, and rule 16 of `roles/checker.md`
 
+## D134. A worker corrects its paper while it writes
+
+Date: 27 December 2026. The person selected the design.
+
+- The cause: the supervisor checked a paper only after its worker ended. A second worker then corrected the words, which cost money and time. No hook ran the check in a worker, and most roles have no shell for it. In one run, the step `correct_words` cost 0.20 dollars.
+- The design: with a `ste` line, a Claude worker that writes a paper gets one hook of the factory. The hook event is `PostToolUse`. The settings of the role keep `disableAllHooks`. The tool part changes only the settings of one start, and it replaces the full key `hooks`.
+- The hook is the script `scripts/paper-hook`. The command contains its text, so no worker can change it.
+- The sandbox result: a Claude hook runs out of the sandbox of the worker (D8). Thus the hook follows no link and gives the checker only a copy.
+- The limits: 10 reports for each start of a worker, and 20 seconds for the checker. A check with no result does not stop the worker. The command steps `ste_check_plan` and `ste_check` stay.
+- The known limit: the hook does not see a file that a shell command writes. The command steps find it.
+- The Codex result: Codex has a `PostToolUse` hook, but it runs only after the person trusts it. The option that skips this trust also starts the hooks of the person or of a project. Thus a Codex worker gets no hook. The source is the help text of version 0.180.0 and the file of the `codex` command. No live test ran.
+- The tool parts keep their limit of lines. The functions that wait for a worker and name its `trace` moved to `src/engine.rs`.
+
+Rule: docs/rules/safety.md and docs/rules/sheet.md, the lines with the mark D134
+
 ## D135. Better first plans: uses, designs, callers and limits
 
 Set by: the person, 27 December 2026
