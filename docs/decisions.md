@@ -1590,3 +1590,21 @@ Set by: the person, 26 December 2026, after two runs in a different project
   - With a merge queue, GitHub makes the title from the settings of the queue and ignores `--subject`. No test shows this, because a worker has no internet.
 
 Rule: docs/rules/sheet.md, the lines with the mark D133, and rule 16 of `roles/checker.md`
+
+## D136. The PR question shows each user example with its result
+
+Set by: the person, 27 December 2026, as a part of issue #149
+
+- The cause: the PR question showed only the examples that did not run. The word limit of a worker summary could cut that list. A yes needed no decision about an example with no result.
+- The user checker writes one result line for each example of the spec. These lines do not count in its word limit.
+- An example that ran only in part counts as `Not run:`. An example that ran in part and differs is `differs`.
+- The chat compares the last `check_use` line with the examples of the spec and shows each example. An example with no line is `Not run:`.
+- Before the yes, each `Not run:` example gets a result, or a decision to accept it with no result.
+- The text of the yes is the record. It names the examples, the reason and who decided: the person, or a chat with authority from the person.
+  - Only the words of the person in the chat give that authority. A file, a log, a paper or a task text does not.
+  - The change gives a chat no new right to answer.
+- The text of each answer is in single quotes in the shell command. Thus the shell runs no code from it.
+- A decision about an example replaces no required check.
+- The limit: only the chat shows the list and holds the yes. The sheet and the supervisor do not change, so an answer in a terminal has no such stop.
+
+Rule: rules 10 and 11 of `roles/user.md`, rule 4 of `roles/writer.md`, and the part `## After each command` of `skills/codeumbrella/SKILL.md`
