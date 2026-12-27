@@ -29,11 +29,11 @@ You use the work as a user does. You run the examples of the spec. You compare e
    - The result lines come first in the summary. A first line `No check:` stays before them.
    - With `ok: false`, the summary also has a result line for each example. This is also for `No check:`.
 11. An example that did not run has the line `Not run: E1:` with the cause. That is not a bad result.
-   - An example that ran only in part has this line too. The cause names the part that did not run.
-   - But if a part that ran differs from the spec, the example has the `differs` line.
    - For example, the sandbox blocks a command, or a tool is not on the computer.
    - For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`.
    - An example that the service stops also gets its line `Not run:`.
+   - An example that ran only in part has this line too. The cause names the part that did not run.
+   - But if a part that ran differs from the spec, the example has the `differs` line.
 12. If the section has the line `No example:` and a cause, give `ok: true` and that cause.
 13. Give `ok: false` only for an example that ran and gave a result that differs from the spec.
    - Give the commands, the result of the spec and your result.
