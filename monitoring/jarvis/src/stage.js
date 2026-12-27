@@ -1,0 +1,111 @@
+// The stage: camera, light, the brain of Jarvis, and the two kinds of hologram.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+export { THREE };
+export const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+export const canvas = document.querySelector('#c'), renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.NoToneMapping;
+export const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, .1, 400), root = new THREE.Group();
+scene.background = new THREE.Color('#02070c'); scene.add(root);
+export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .7, .42);
+
+// uT: seconds since the first run. uC: the clock of the page. uV: the level of the voice. uK: 1 while Jarvis thinks.
+export const U = { uT: { value: 5e8 }, uC: { value: 0 }, uV: { value: 0 }, uK: { value: 0 }, uPx: { value: 1 }, uBoot: { value: 0 }, uHot: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 1, 0, 0)) } };
+export const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uC: U.uC, uG: { value: 0 } },
+  vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float uC,uG;varying vec2 v;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.2)))*43758.5);}
+  void main(){vec2 d=v-.5;float r=dot(d,d);vec2 u=v;float band=step(.985,h(vec2(floor(v.y*70.),floor(uC*24.))));u.x+=band*uG*.035;vec2 s=d*(r*.008+uG*.006);
+  vec3 c=vec3(texture2D(tDiffuse,u+s).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-s).b);c=1.-exp(-c*1.4);c*=1.-r*1.05;c+=(h(v*913.+fract(uC))-.5)*.006;gl_FragColor=vec4(pow(max(c,0.),vec3(.4545*1.12)),1.);}` });
+composer.addPass(new RenderPass(scene, cam)); composer.addPass(bloom); composer.addPass(lens);
+
+export const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+const NOISE = `vec3 m3(vec3 x){return x-floor(x/289.)*289.;}vec4 m4(vec4 x){return x-floor(x/289.)*289.;}vec4 pm(vec4 x){return m4((x*34.+1.)*x);}
+float sn(vec3 v){const vec2 C=vec2(1./6.,1./3.);vec3 i=floor(v+dot(v,C.yyy)),x0=v-i+dot(i,C.xxx),g=step(x0.yzx,x0.xyz),l=1.-g,i1=min(g,l.zxy),i2=max(g,l.zxy),x1=x0-i1+C.xxx,x2=x0-i2+C.yyy,x3=x0-.5;i=m3(i);
+vec4 p=pm(pm(pm(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));vec4 j=p-49.*floor(p/49.),x_=floor(j/7.),y_=floor(j-7.*x_),x=x_*(2./7.)+.5/7.-1.,y=y_*(2./7.)+.5/7.-1.,h=1.-abs(x)-abs(y),b0=vec4(x.xy,y.xy),b1=vec4(x.zw,y.zw),s0=floor(b0)*2.+1.,s1=floor(b1)*2.+1.,sh=-step(h,vec4(0.)),a0=b0.xzyw+s0.xzyw*sh.xxyy,a1=b1.xzyw+s1.xzyw*sh.zzww;
+vec3 p0=vec3(a0.xy,h.x),p1=vec3(a0.zw,h.y),p2=vec3(a1.xy,h.z),p3=vec3(a1.zw,h.w);vec4 n=1.79284-.85373*vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3));vec4 m=max(.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);m*=m;return 42.*dot(m*m,vec4(dot(p0*n.x,x0),dot(p1*n.y,x1),dot(p2*n.z,x2),dot(p3*n.w,x3)));}`;
+
+// ---------- The brain: 60,000 points that lie on folds, a dark core, a web, and turning shells.
+export const orb = new THREE.Group(), shells = []; root.add(orb);
+const ball = (n, k) => { const y = 1 - 2 * (k + .5) / n, a = k * 2.399963, r = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); };
+export const ear = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.45, 160, 1), new THREE.MeshBasicMaterial({ ...add, color: '#59f0ff', side: 2, opacity: 0 })); root.add(ear);
+{
+  const n = 60000, p = new Float32Array(n * 3), s = new Float32Array(n);
+  for (let i = 0; i < n; i++) { ball(n, i).multiplyScalar(i % 6 === 0 ? .62 + .3 * Math.random() : 1).toArray(p, i * 3); s[i] = Math.random(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('s', new THREE.BufferAttribute(s, 1));
+  const move = `uniform float uC,uV,uK,uBoot;uniform vec4 uHot[3];float hot(vec3 p){float s=0.;for(int i=0;i<3;i++)s+=uHot[i].w*smoothstep(.62,.0,distance(normalize(p),uHot[i].xyz));return s*(.8+.2*sin(uC*4.));}float fold(vec3 p){return 1.-abs(sn(p*2.1+vec3(0.,uC*.05,0.))+.45*sn(p*4.7-uC*.06));}
+  vec3 wob(vec3 p){float f=fold(p);return p*(.93+.10*f*f+sn(p*1.6+uC*.25)*(.035+uV*.2)+sn(p*5.-uC*1.3)*uV*.13)*mix(3.5,1.,uBoot);}`;
+  orb.add(new THREE.Points(g, new THREE.ShaderMaterial({ ...add, uniforms: U,
+    vertexShader: NOISE + move + `attribute float s;uniform float uPx;varying float a,w;void main(){vec3 q=wob(position);vec4 m=modelViewMatrix*vec4(q,1.);float f=pow(clamp(fold(position),0.,1.),5.);
+    float sig=pow(max(0.,1.-abs(sn(position*1.3+vec3(0.,0.,uC*(.35+uK*1.6))))*3.),3.);vec3 n=normalize(normalMatrix*position);float rim=pow(1.-abs(n.z),2.);float gap=smoothstep(.015,.075,abs(position.x));
+    a=(.05+f*.75+rim*.35)*(.45+s*.55)*gap*(n.z>0.?1.:.35)*(1.+uV*1.3)*uBoot;float H=hot(position);w=sig*(.25+uK*.6+uV*.5)+H*2.4;a+=H*1.3;gl_PointSize=uPx*(16.+s*22.)*(1.+w*.7)/-m.z*2.2;gl_Position=projectionMatrix*m;}`,
+    fragmentShader: `varying float a,w;void main(){float d=length(gl_PointCoord-.5);vec3 c=mix(vec3(1.,.30,.04),vec3(1.,.62,.20),clamp(a,0.,1.))+vec3(.0,.25,.3)*w;gl_FragColor=vec4(c*(1.-smoothstep(.1,.5,d))*min(a*(1.+w),1.1)*.5,1.);}` })));
+  const L = [], m = 760, w = Array.from({ length: m }, (_, i) => ball(m, i));
+  for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) { const d = w[i].distanceTo(w[j]); if (d < .165 || d > .5 && d < .54 && (i * 7 + j) % 9 === 0) L.push(w[i], w[j]); }
+  orb.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(L), new THREE.ShaderMaterial({ ...add, uniforms: U,
+    vertexShader: NOISE + move + `varying float a;void main(){vec3 n=normalize(normalMatrix*position);a=pow(max(0.,1.-abs(sn(position*1.7+vec3(uC*(.2+uK*.9),0.,0.)))*2.2),2.)*(.55+uV+uK*.6)*uBoot*(n.z>0.?1.:.3)+hot(position)*1.1;gl_Position=projectionMatrix*modelViewMatrix*vec4(wob(position)*1.015,1.);}`,
+    fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(vec3(1.,.66,.26)*a,1.);}' })));
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) { const r = 1.13 + rnd() * .27, thick = rnd() < .3 ? .04 : .01, q = new THREE.Mesh(new THREE.RingGeometry(r, r + thick, 100, 1, rnd() * TAU, .3 + rnd() * 2.2), new THREE.MeshBasicMaterial({ ...add, color: new THREE.Color('#ff9a2e').multiplyScalar(thick > .02 ? .26 : .6), side: 2 })), h = new THREE.Group();
+    h.rotation.set(rnd() * TAU, rnd() * TAU, 0); q.userData.v = (rnd() - .5) * .9; h.add(q); orb.add(h); shells.push(q); }
+}
+
+// ---------- The floor under it. Its circles have the same centre as the brain.
+export const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 128).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ ...add, uniforms: { ...U, uA: { value: 1 } },
+  vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `varying vec3 p;uniform float uC,uBoot,uA;float ln(float x,float w){float f=abs(fract(x-.5)-.5)/max(fwidth(x),1e-5);return 1.-smoothstep(w,w+1.,f);}
+  void main(){float r=length(p.xz),a=atan(p.z,p.x);vec2 g=p.xz*.5;float grid=max(ln(g.x,.2),ln(g.y,.2))*.09;float rings=ln(r*.5,.4)*.22*step(r,16.);float tick=ln(a*57.2958/3.,.4)*step(.86,fract(r*.5))*.3*step(r,16.);float w=exp(-abs(r-mod(uC*4.,46.))*.8)*.4;
+  gl_FragColor=vec4(vec3(.16,.66,.9)*(grid+rings+tick)*(1.+w*3.)*exp(-r*.085)*uBoot*uA,1.);}` })); floor.position.y = -6.8; root.add(floor);
+
+// ---------- Hologram 1: blocks of light on a ring. One block is one step or one action.
+const block = new THREE.BoxGeometry(1, 1, 1, 10, 1, 1);
+const HOLO = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;
+  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,1.),0.,1.);vCell=(position.x+.5)*g*aR.w;float a=aA.x+(aA.y-aA.x)*g*(position.x+.5);float r=mix(aR.x,aR.y,position.y+.5);vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,position.z*aR.z+aA.z)*step(aT.x,uT);vOn=aOn;p.z+=(1.-uIn)*sin(a*9.)*.9;vec2 t=vec2(d.y,-d.x);
+  vec4 m=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*vec3(t*normal.x+d*normal.y,normal.z));vE=normalize(-m.xyz);vC=aCol;vB=position;vNow=step(aT.x,uT)*step(uT,aT.y+1.);vY=m.y;gl_Position=projectionMatrix*m;}`,
+f: `uniform float uC,uA,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;float h1(float x){return fract(sin(x*91.7)*4375.5);}
+  void main(){float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vE))),0.,1.),2.);vec3 q=abs(vB)*2.;vec2 fw=max(fwidth(q.xy),1e-4);float ed=max(smoothstep(1.-fw.y*2.,1.,q.y),smoothstep(1.-fw.x*2.,1.,q.x));float scan=.8+.2*sin(vY*46.-uC*5.);
+  float cw=max(fwidth(vCell),1e-4),cf=fract(vCell),id=floor(vCell);float lineC=(1.-smoothstep(cw,cw*2.2,min(cf,1.-cf)))*step(cw,.4)*step(1.5,vCell+1.);float lit=mix(.45,1.5,h1(id+vC.r*7.))*(.8+.2*sin(uC*1.3+id*2.1));float hatch=.55+.45*step(.5,fract(q.y*3.+vCell*2.))*step(cw,.12);
+  float b=(.055*lit*hatch+f*.22+min(ed,1.)*.62+lineC*.30)*scan;b*=1.+vNow*(.8+.4*sin(uC*5.));b*=vOn>1.5?2.6:vOn;gl_FragColor=vec4(min(vC*b*.8,vec3(vOn>1.5?1.3:.95))*uA*uIn,1.);}` };
+
+// ---------- Hologram 2: panes of glass on the wall of a drum. Each pane has a thin bright edge and a calm inside.
+const pane = new THREE.PlaneGeometry(1, 1, 40, 1);
+const DRUM = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
+  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,.5),0.,1.);float w=(aA.y-aA.x)*g,a=aA.x+w*(position.x+.5);float r=aR.x+aOn*.0+step(1.5,aOn)*.16;vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,aA.z+position.y*aR.y+(1.-uIn)*sin(aA.x*5.)*3.)*step(aT.x,uT);
+  vS=vec2(abs(w)*r,aR.y);vP=position.xy*vS;vC=aCol;vOn=aOn;vThink=aR.z;vF=normalize(normalMatrix*vec3(d,0.)).z;vNow=step(aT.x,uT)*step(uT,aT.y+1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+f: `uniform float uC,uA,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
+  void main(){vec2 h=vS*.5;float c=min(.07,min(h.x,h.y));vec2 q=abs(vP)-h+c;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-c,px=max(fwidth(d),1e-4);if(d>px)discard;
+  float edge=1.-smoothstep(px*.8,px*2.4,abs(d+px)),inside=smoothstep(0.,-.35,d);float line=.5+.5*sin((vP.y+h.y)*70.);float t=vP.x+h.x;float beat=1.-smoothstep(0.,max(fwidth(t)*1.5,.01),abs(fract(t*2.)-.5)*.5);
+  float wave=.5+.5*sin(vP.x*7.-uC*1.6+sin(vP.y*9.+uC)*1.5);float fill=mix(.20+.07*line+beat*.08,.05+.09*wave*wave,vThink);float b=mix(fill*(1.-inside*.25)+edge*.75,fill+edge*.22,vThink);
+  b*=vF>0.?1.:.22;b*=vOn>1.5?1.75:vOn;b*=1.+vNow*(.5+.4*sin(uC*5.));gl_FragColor=vec4(min(vC*b,vec3(1.1))*uA*uIn,1.);}` };
+
+export function hologram(list, drum) {
+  const base = drum ? pane : block, g = new THREE.InstancedBufferGeometry(), c = new THREE.Color(); g.index = base.index; g.setAttribute('position', base.attributes.position); if (!drum) g.setAttribute('normal', base.attributes.normal); g.instanceCount = list.length;
+  const at = (n, s, f) => { const a = new Float32Array(list.length * s); list.forEach((b, k) => a.set(f(b), k * s)); const q = new THREE.InstancedBufferAttribute(a, s); g.setAttribute(n, q); return q; };
+  at('aA', 4, b => [b.a0, b.a1, b.z || 0, 0]); at('aR', 4, b => drum ? [b.r, b.h, b.think ? 1 : 0, 0] : [b.r0, b.r1, b.h, b.n || 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => { c.set(b.c).multiplyScalar(b.b ?? 1); return [c.r, c.g, c.b]; });
+  const on = at('aOn', 1, () => [1]), u = { uT: U.uT, uC: U.uC, uA: { value: 1 }, uIn: { value: 1 } }, k = drum ? DRUM : HOLO, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...add, side: 2, uniforms: u, vertexShader: k.v, fragmentShader: k.f }));
+  m.frustumCulled = false; m.userData = { list, on, u }; return m;
+}
+
+// ---------- The memory: a town of glass round the brain. One block is one task of the past, and a higher block cost more.
+// One slice is one project. One street is one week: the first week is near the brain. A longer street had more tasks.
+const IN = 3.7, OUT = 8.6, WEEK = 6048e5;
+export const MEMORY = { IN, OUT };
+export function memory(P) {
+  const first = Math.min(...P.map(p => p.runs[0][0])), last = Math.max(...P.map(p => p.runs.at(-1)[0])), d0 = new Date(first); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - (d0.getDay() + 6) % 7);
+  const each = Math.ceil(((last - d0) / WEEK + .01) / 8), rows = Math.floor((last - d0) / WEEK / each) + 1, high = (OUT - IN) / Math.max(rows, 4), street = t => Math.floor((t - d0) / WEEK / each), gap = P.length > 1 ? .1 : 0, least = Math.min(.3, 4 / P.length), wide = TAU - P.length * (gap + least) - .16, inner = k => OUT - (rows - k) * high; let a = -.55, w = .62;
+  // The project with the fullest street gets the widest slice, so the blocks fill the circle.
+  const need = P.map(p => { const c = {}; p.runs.forEach(r => { const k = street(r[0]); c[k] = (c[k] || 0) + 1 / (inner(k) + high / 2); }); return Math.max(...Object.values(c)); }), sum = need.reduce((s, x) => s + x, 0);
+  const slices = P.map((p, i) => { const s = { p, a0: a, a1: a + least + wide * need[i] / sum, streets: {} }; s.mid = (s.a0 + s.a1) / 2; a = s.a1 + gap; p.runs.forEach(run => (s.streets[street(run[0])] ??= []).push(run)); return s; });
+  slices.forEach(s => Object.entries(s.streets).forEach(([k, l]) => { w = Math.min(w, (s.a1 - s.a0) * (inner(+k) + high / 2) / l.length); }));
+  const all = [], list = []; slices.forEach(s => Object.entries(s.streets).forEach(([k, l]) => { const r0 = inner(+k) + high * .1, r1 = r0 + high * .72, r = (r0 + r1) / 2; l.forEach((run, q) => { const a = s.a0 + (q + .5) * w / r, h = .07 + .17 * Math.sqrt(run[2]), stopped = run[1] === 'Stopped', live = !stopped && run[1] !== 'Done';
+    all.push({ p: s.p, run, h, at: new THREE.Vector3(Math.sin(a) * r, h, -Math.cos(a) * r) }); list.push({ a0: a - w * .43 / r, a1: a + w * .43 / r, r0, r1, z: h / 2, h, t0: -1e9, t1: live ? 1e9 : -1e8, c: stopped ? '#ff3d55' : live ? '#ffb547' : '#5fc9ff', b: stopped ? .45 + .55 * Math.exp((run[0] - Date.now()) / 2592e5) : live ? .8 : .5 }); }); }));
+  const g = new THREE.Group(), m = hologram(list), deco = new THREE.Group(); m.rotation.x = deco.rotation.x = -Math.PI / 2; g.add(m, deco); const weeks = [];
+  for (let k = 0; k < rows; k++) { weeks.push([+d0 + k * each * WEEK, inner(k) + high / 2]); slices.forEach(s => deco.add(circle(inner(k) + high * .02, '#4fd6ff', .3, 0, s.a0, s.a1))); } slices.forEach(s => deco.add(circle(OUT + .12, '#8fe9ff', .8, 0, s.a0, s.a1)));
+  return { g, m, all, slices, weeks, deco, on: m.userData.on, u: m.userData.u, open: 0 };
+}
+export const circle = (r, c, b, z = 0, a0 = 0, a1 = TAU, seg = 220) => { const p = []; for (let i = 0; i <= seg; i++) { const a = a0 + (a1 - a0) * i / seg; p.push(new THREE.Vector3(Math.sin(a) * r, Math.cos(a) * r, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ ...add, color: new THREE.Color(c).multiplyScalar(b) })); };
+export const strokes = (p, c, b) => new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ ...add, color: new THREE.Color(c).multiplyScalar(b) }));
+export function free(o) { o.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); }); o.removeFromParent(); }

@@ -1,5 +1,16 @@
 # Changelog
 
+## Jarvis
+
+### New
+
+- `monitoring/jarvis/` is Jarvis, a page that shows the tasks of all projects and speaks with you. It only reads.
+- `monitoring/README.md` tells how to install and start it.
+
+### What you must do
+
+Nothing. Jarvis starts only if you start it.
+
 ## The sheet sets the provider, the model and the `effort`
 
 ### New

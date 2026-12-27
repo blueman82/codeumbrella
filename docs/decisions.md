@@ -1658,3 +1658,17 @@ Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.m
 - "With no line, the step uses the tool of the run."
 - "`model` and `effort` are optional" (D98)
 - "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."
+
+## D138. Jarvis shows and tells the runs, and it only reads
+
+Set by: the person, 27 December 2026
+
+- The cause: Grafana shows numbers. The person wanted to see the work of each worker, in plain words, and to speak with the factory.
+- The design: `monitoring/jarvis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
+- Jarvis has no command and no button for an answer, a start or a stop. Its AI has no tools. So the two answers of the person stay with the person.
+- The code decides when there is news. The AI only writes the words.
+- The page shows the tasks of all projects as one memory of Jarvis. The person did not like one ball for each project.
+- The page uses the package `three` for the graphics. `esbuild` puts it into `jarvis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
+- The full page is in the repository, so a user needs no Node.
+
+Rule: `monitoring/README.md`, the part `## Jarvis`. `tests/monitoring/jarvis.rs` tests the walls.

@@ -10,6 +10,7 @@ This folder holds a local monitoring stack for the factory. Prometheus keeps the
 - `grafana/dashboards/codeumbrella.json` is the dashboard. It has seven rows.
 - `codeumbrella.metrics-exporter.plist` starts `scripts/metrics-exporter` and keeps it on.
 - `codeumbrella.monitoring.plist` starts the stack and keeps it on.
+- `jarvis/` is Jarvis, a page that shows the tasks of all projects and answers your questions. `codeumbrella.jarvis.plist` keeps it on.
 
 ## 1. Make the password file
 
@@ -72,6 +73,26 @@ The compose file does not let Grafana load a plugin with no signature. So an uns
 ```sh
 docker compose logs grafana | grep -i signature
 ```
+
+## Jarvis
+
+Jarvis shows the tasks of all projects as holograms. It tells you the news aloud, and it answers your questions. It only reads and tells. It cannot approve, start, stop or change a task.
+
+1. Install its ears and its voice one time: `monitoring/jarvis/setup`. This gets about 1.5 GB. You can use Jarvis without them. You then type to it, and the voice of the computer speaks.
+2. Start Jarvis: `python3 monitoring/jarvis/server.py`.
+3. Open `http://127.0.0.1:8851`, and click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
+4. To keep Jarvis on, copy `codeumbrella.jarvis.plist` to `~/Library/LaunchAgents/`. Replace `{home}` and `{project}`, and give the file to `launchctl load`.
+
+What goes where:
+
+- Your voice stays on this computer. Whisper changes it into words here, and Kokoro speaks the answers here.
+- Your words and the records of the tasks go to Claude, with your account. Jarvis uses the model Opus for the answers and Haiku for the plain words. This uses your Claude limit. `--model sonnet` changes the model of the answers.
+- Jarvis starts Claude with no tools. So a text of a worker cannot make Jarvis do something.
+- Only this computer can open the page. A different website in your browser gets no data.
+- A project that hides its task text in the exporter is hidden here too. `--hide-text <name>` hides one more project.
+- Jarvis uses no AI while no page is open. After 15 minutes with no use, it gives its memory back.
+
+To change the page, edit `jarvis/src/`. Then run `npm ci && npm run build` in `monitoring/jarvis`. A test fails if `jarvis.html` is older than its sources.
 
 ## Hidden task text
 

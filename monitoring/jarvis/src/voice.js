@@ -1,0 +1,73 @@
+// The mind, the mouth and the ears of Jarvis, from the side of the page.
+export const V = { state: 'off', level: 0, mic: 0, muted: false, open: false, heard: '', ac: null, on: {} }; // state: off, listens, hears, thinks, speaks
+const set = s => { V.state = s; V.on.state?.(s); }, wait = t => new Promise(r => setTimeout(r, t));
+const post = (path, body, more = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
+
+// ---------- sound
+let meter = null, hum = null, turn = 0, stopNow = null, cut = null; const bars = new Uint8Array(256);
+export function wakeSound() {
+  if (V.ac) return; const ac = V.ac = new AudioContext(); meter = ac.createAnalyser(); meter.fftSize = 512; meter.connect(ac.destination);
+  hum = ac.createGain(); hum.gain.value = .01; hum.connect(ac.destination); [55, 82.6, 110.4].forEach(f => { const o = ac.createOscillator(); o.frequency.value = f; o.connect(hum); o.start(); });
+}
+export const tone = (f, g, d, type = 'sine', to = f) => { const ac = V.ac; if (!ac || V.muted || V.open) return; const o = ac.createOscillator(), v = ac.createGain(), t = ac.currentTime; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + d); v.gain.setValueAtTime(g, t); v.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(v).connect(ac.destination); o.start(); o.stop(t + d); };
+export const blip = (f, g) => tone(f, g, .07), whoosh = () => { tone(180, .05, .5, 'triangle', 620); tone(900, .015, .35, 'sine', 2100); };
+export function mute(m) { V.muted = m; if (m) stop(); quiet(); }
+const quiet = () => { if (hum) hum.gain.value = V.muted || V.open ? 0 : .01; };
+export function level() { if (V.state !== 'speaks' || !meter) return 0; meter.getByteTimeDomainData(bars); let s = 0; for (const b of bars) s += (b - 128) ** 2; return Math.min(1, Math.sqrt(s / bars.length) / 34); }
+
+// ---------- the mouth
+async function sound(text) { try { if (V.muted || !V.ac || !V.on.mouth?.()) return null; const p = await post('say', { text }); return p.ok ? await V.ac.decodeAudioData(await p.arrayBuffer()) : null; } catch { return null; } }
+function play(buffer, text, id, from) {
+  return new Promise(done => {
+    const end = () => { stopNow = null; done(); }, follow = (now, all) => V.on.word?.(from + Math.round(text.length * Math.min(1, now / all)));
+    if (buffer) { const s = V.ac.createBufferSource(), t0 = V.ac.currentTime; s.buffer = buffer; s.connect(meter); s.onended = end; s.start(); stopNow = () => { s.onended = null; s.stop(); end(); }; const tick = () => { if (id === turn && stopNow) { follow(V.ac.currentTime - t0, buffer.duration); setTimeout(tick, 60); } }; tick(); return; }
+    if (V.muted || !window.speechSynthesis) { V.on.word?.(1e9); return done(); } // the voice of the computer, if Kokoro is not there
+    const u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices(); u.voice = v.find(v => /^Daniel/.test(v.name)) || v.find(v => v.lang === 'en-GB') || null; u.lang = 'en-GB'; let begun = false; u.onstart = () => { begun = true; }; u.onboundary = e => V.on.word?.(from + e.charIndex + 1); u.onend = u.onerror = end; stopNow = () => { speechSynthesis.cancel(); end(); }; speechSynthesis.speak(u); setTimeout(() => { if (!begun) end(); }, 1500);
+  });
+}
+
+// Speaks a text, or a text that still comes. Each sentence starts when it is complete.
+async function speak(parts, id) {
+  let all = '', left = '', from = 0, chain = Promise.resolve(); const line = t => { const at = from, b = sound(t.trim()); from += t.length; chain = chain.then(async () => { const x = await b; if (id !== turn) return; if (V.state !== 'speaks') set('speaks'); await play(x, t, id, at); if (id === turn) { V.on.word?.(at + t.length); V.heard = all.slice(0, at + t.length); } }); };
+  for await (const p of parts) { if (id !== turn) return; all += p; left += p; V.on.text?.(all); let m; while ((m = left.match(/^[\s\S]*?[.!?](?=\s+\S)\s+/))) { line(m[0]); left = left.slice(m[0].length); } }
+  if (left.trim()) line(left); await chain; return all;
+}
+export function stop() { turn++; cut?.abort(); cut = null; stopNow?.(); if (V.state === 'speaks' || V.state === 'thinks') set(V.open ? 'listens' : 'off'); V.on.word?.(1e9); }
+
+// ---------- the mind
+let unheard = null;
+async function* lines(p) { const r = p.body.getReader(), d = new TextDecoder(); let s = ''; for (;;) { const { done, value } = await r.read(); s += d.decode(value, { stream: !done }); const a = s.split('\n'); s = a.pop(); for (const l of a) if (l) yield JSON.parse(l); if (done) return; } }
+// Gives a question or an event to the AI. `plain` is a line of facts for the moment when the AI does not answer.
+export async function ask(q, plain, wait_ = 35000) {
+  stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.('');
+  const parts = async function* () {
+    let any = false;
+    try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
+    catch { clearTimeout(late); if (!any && id === turn && plain) yield plain; }
+  };
+  V.heard = ''; const all = await speak(parts(), id); if (id !== turn) { unheard = V.heard; return; } cut = null; if (V.state !== 'off') set(V.open ? 'listens' : 'off'); return all;
+}
+export async function say(text) { stop(); const id = turn; await speak((async function* () { yield text; })(), id); if (id === turn) set(V.open ? 'listens' : 'off'); }
+// Gets the words for an event before they are necessary.
+export async function prepare(q) { try { const p = await post('ask', q); if (!p.ok) return ''; let s = ''; for await (const x of lines(p)) s += x.say || ''; return s.trim(); } catch { return ''; } }
+export const warm = () => post('warm', {}).catch(() => {});
+
+// ---------- the ears: they open with one press, and hear when you start and when you stop
+let mic = null, quietSince = 0;
+const wav = a => { const b = new ArrayBuffer(44 + a.length * 2), d = new DataView(b), s = (o, t) => [...t].forEach((c, k) => d.setUint8(o + k, c.charCodeAt(0))); s(0, 'RIFF'); d.setUint32(4, 36 + a.length * 2, true); s(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); s(36, 'data'); d.setUint32(40, a.length * 2, true); a.forEach((x, k) => d.setInt16(44 + k * 2, Math.max(-1, Math.min(1, x)) * 32767, true)); return b; };
+function slower(frames, rate) { const n = frames.reduce((s, f) => s + f.length, 0), a = new Float32Array(n); let o = 0; frames.forEach(f => { a.set(f, o); o += f.length; }); const step = rate / 16000, out = new Float32Array(Math.floor(n / step)); for (let k = 0; k < out.length; k++) { let s = 0, c = 0; for (let j = Math.floor(k * step); j < Math.min(n, Math.floor((k + 1) * step)); j++) { s += a[j]; c++; } out[k] = c ? s / c : 0; } return out; }
+export async function openEars() {
+  if (V.open) return closeEars(); wakeSound(); stop(); V.open = true; let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { V.open = false; return V.on.trouble?.(e.name === 'NotAllowedError' ? 'The browser blocks the microphone for this page. Allow it beside the address, and press again.' : 'I find no microphone. You can type to me.'); }
+  if (!V.open) return stream.getTracks().forEach(t => t.stop()); // pressed again before the browser gave an answer
+  quiet(); const ac = V.ac; await ac.resume(); const code = URL.createObjectURL(new Blob(["registerProcessor('ear',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})"], { type: 'text/javascript' })); if (!V.worklet) { await ac.audioWorklet.addModule(code); V.worklet = true; } URL.revokeObjectURL(code);
+  const src = ac.createMediaStreamSource(stream), node = new AudioWorkletNode(ac, 'ear'); src.connect(node); let floor = -60, loud = 0, soft = 0, before = [], take = null, ms = 128 / ac.sampleRate * 1000, acc = 0, sum = 0, n = 0; quietSince = performance.now(); mic = { stream, src, node }; set('listens');
+  node.port.onmessage = ({ data }) => {
+    if (V.state !== 'listens' && V.state !== 'hears') { take = null; before = []; loud = 0; quietSince = performance.now(); V.mic = 0; return; } // deaf while Jarvis thinks or speaks
+    for (const x of data) sum += x * x; n += data.length; acc += ms; (take || before).push(data); if (!take && before.length * ms > 450) before.shift(); if (acc < 20) return;
+    const db = 10 * Math.log10(sum / n + 1e-9); sum = n = 0; const talk = db > Math.max(floor + 10, -52); V.mic = Math.max(0, Math.min(1, (db + 55) / 40)); if (!talk) floor += (db - floor) * .03; if (!take) { loud = talk ? loud + acc : Math.max(0, loud - acc); if (loud > 140) { take = before; before = []; soft = 0; set('hears'); } else if (performance.now() - quietSince > 12000) closeEars(); }
+    else { soft = talk ? 0 : soft + acc; if (soft > 850 || take.length * ms > 30000) { const a = slower(take, ac.sampleRate); take = null; loud = 0; quietSince = performance.now(); got(a); } } acc = 0;
+  };
+}
+async function got(a) { set('thinks'); const id = turn; try { const p = await fetch('hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }); if (!p.ok) throw 0; const { text } = await p.json(); if (id !== turn) return; if (/[a-z]{2}/i.test(text)) V.on.heard?.(text); else set(V.open ? 'listens' : 'off'); } catch { if (id === turn) { set(V.open ? 'listens' : 'off'); V.on.trouble?.('I could not hear that. My ears gave an error.'); } } }
+export function closeEars() { if (mic) { mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); mic.node.port.onmessage = null; mic.node.disconnect(); mic = null; } V.open = false; V.mic = 0; quiet(); if (V.state === 'listens' || V.state === 'hears') set('off'); V.on.state?.(V.state); }

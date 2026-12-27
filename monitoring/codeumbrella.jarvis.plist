@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts Jarvis and keeps it on. At the install, replace two words. Use the
+     full path of the project folder for {project}. Use the full path of your
+     home folder for {home}. See monitoring/README.md. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>codeumbrella.jarvis</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>python3</string>
+    <string>-B</string>
+    <string>{project}/monitoring/jarvis/server.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{project}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>{home}</string>
+    <key>PATH</key>
+    <string>{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>{home}/Library/Logs/codeumbrella.jarvis.log</string>
+  <key>StandardErrorPath</key>
+  <string>{home}/Library/Logs/codeumbrella.jarvis.log</string>
+</dict>
+</plist>
