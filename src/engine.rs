@@ -8,7 +8,7 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Write as _};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -386,6 +386,40 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
         remove_or_print(&file);
     }
     result
+}
+
+/// The trace file and the error file of this try. A new try gets a new number.
+pub(crate) fn try_files(job: &Job) -> (PathBuf, PathBuf) {
+    let name = |n: u32, end: &str| job.dir.join(format!("{}.{n}.{end}", job.step));
+    let n = (1..10_000)
+        .find(|n| !name(*n, "trace.jsonl").exists())
+        .unwrap_or(1);
+    (name(n, "trace.jsonl"), name(n, "err.txt"))
+}
+
+/// Waits until a worker ends, and gives its exit status and its time. The time
+/// is in seconds, from the start of the command to its end. Stops the worker at
+/// the time limit. While it waits, the worker has its record in `dir`.
+pub(crate) fn wait(child: Child, limit: Duration, dir: &Path) -> Result<(ExitStatus, f64)> {
+    let begin = Instant::now();
+    let status = with_record(child.id(), dir, || wait_until(child, limit));
+    Ok((status?, begin.elapsed().as_secs_f64()))
+}
+
+/// Waits for the worker, with the time limit.
+fn wait_until(mut child: Child, limit: Duration) -> Result<ExitStatus> {
+    let end = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        if Instant::now() > end {
+            child.kill()?;
+            child.wait()?;
+            bail!("the worker did not end in {} minutes", limit.as_secs() / 60);
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
 }
 
 /// Removes the file `alive` of the run folder `dir`.

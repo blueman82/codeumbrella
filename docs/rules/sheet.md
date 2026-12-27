@@ -11,9 +11,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
 - A step in a `fan` line has only `role`, `reads`, `provider`, `model`, `effort` and `exit_codes`. It writes no paper.
 - Only a worker step can have `provider`, `model` and `effort`. `provider` is `claude` or `codex`.
-- Each worker step, each fan part and the line `inspector` must have all three lines. The code has no default. (D134)
-- A missing line or a line `tool:` stops the command before a worker starts. One error names each step and each line. (D134)
-- The block `global_override` has `enabled`, `provider`, `model` and `effort`. With `enabled: true`, each worker and the inspector use its three values, and each is necessary. The lines of the steps stay necessary. (D134)
+- Each worker step, each fan part and the line `inspector` must have all three lines. The code has no default. (D137)
+- A missing line or a line `tool:` stops the command before a worker starts. One error names each step and each line. (D137)
+- The block `global_override` has `enabled`, `provider`, `model` and `effort`. With `enabled: true`, each worker and the inspector use its three values, and each is necessary. The lines of the steps stay necessary. (D137)
 - The step gives `model` and `effort` to its provider. The role needs the settings file of that provider.
 - A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
 - `next` is the step after a good result. `on_bad` is the step after a bad result. A command step with `on_bad` can use `on_bad_exit` to set the nonzero exit status that goes there. Other errors stop the run.
@@ -51,7 +51,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The limit is a change of the code by hand between a stop and a new start. The supervisor does not see it. After such a change, the person writes a step before the fan as the value of `at` in `state.json`. Then the person uses `resume`. In the default sheet, that step is `write_pr`. All parts then work again.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `provider`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
-- The line `inspector` gives `provider`, `model` and `effort` to the inspector worker, as a worker step does. (D98, D134)
+- The line `inspector` gives `provider`, `model` and `effort` to the inspector worker, as a worker step does. (D98, D137)
 - `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
@@ -92,6 +92,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
+- The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.

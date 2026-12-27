@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Checks a paper while a Claude worker writes it.
+
+`src/claude.rs` puts this text into the one hook of a worker. The hook runs
+with no sandbox, so it trusts nothing that the worker wrote. The words are the
+run folder and the file that counts the reports. Then come the papers that the
+step writes and the words of the checker. Exit 2 gives the error output to the worker.
+"""
+
+import fcntl
+import json
+import os
+import re
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+
+# The maximum of one start of a worker.
+REPORTS = 10
+# The seconds that the checker has. The hook itself has 30 seconds.
+SECONDS = 20
+# The bytes of a paper file, and of one report.
+FILE_BYTES = 1 << 20
+REPORT_BYTES = 10_000
+
+
+def paper_parts(path, run, writes):
+    """Gives the parts of `path` from the folder `papers`, or None for no check."""
+    papers = os.path.join(run, "papers", "")
+    if not path.startswith(papers):
+        return None
+    parts = path[len(papers):].split("/")
+    if len(parts) < 2 or any(p in ("", ".", "..") for p in parts) or parts[0] not in writes:
+        return None
+    paper, rest = parts[0], "/".join(parts[1:])
+    checked = {
+        "spec": rest == "spec.md",
+        "tests": rest.endswith(".md"),
+        "pr": rest in ("title.txt", "body.md"),
+        "lessons": rest == "lessons.md",
+    }
+    return parts if checked.get(paper) else None
+
+
+def read_plain(run, parts):
+    """Reads a plain file with one link, and follows no link below `run`."""
+    folder = os.open(run, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in ["papers", *parts[:-1]]:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            inner = os.open(part, flags, dir_fd=folder)
+            os.close(folder)
+            folder = inner
+        # With `O_NONBLOCK`, a pipe does not stop the open.
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        last = os.open(parts[-1], flags, dir_fd=folder)
+    finally:
+        os.close(folder)
+    with open(last, "rb") as file:
+        found = os.fstat(file.fileno())
+        if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
+            return None
+        data = file.read(FILE_BYTES + 1)
+    return data if len(data) <= FILE_BYTES else None
+
+
+def new_lines(data, run):
+    """Gives the new lines of the lessons, as the step `ste_check` does."""
+    try:
+        with open(os.path.join(run, "lessons.before.md"), "rb") as file:
+            before = set(file.read().split(b"\n"))
+    except FileNotFoundError:
+        before = set()
+    skip = (b"Runs read to:", b"- ~~")
+    lines = data.removesuffix(b"\n").split(b"\n")
+    return b"".join(x + b"\n" for x in lines if not x.startswith(skip) and x not in before)
+
+
+def check(words, run, name, data):
+    """Gives the output of the checker for a copy of `data`, or nothing."""
+    with tempfile.TemporaryDirectory(dir=run, prefix="paper-hook-") as folder:
+        copy = os.path.join(folder, name)
+        with open(copy, "wb") as file:
+            file.write(data)
+        # A file, not a pipe: a child of the checker cannot keep the hook open.
+        with tempfile.TemporaryFile(dir=folder) as out:
+            checker = subprocess.Popen(
+                [*words, copy],
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            try:
+                checker.wait(SECONDS)
+            except subprocess.TimeoutExpired:
+                os.killpg(checker.pid, signal.SIGKILL)
+                checker.wait()
+                return b""
+            out.seek(0)
+            return out.read()
+
+
+def reports(count, add):
+    """Gives the count of reports before this one. With `add`, counts one more."""
+    with open(count, "a+b") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.seek(0)
+        done = len(file.read())
+        if add and done < REPORTS:
+            file.write(b".")
+    return done
+
+
+def main():
+    """Checks the paper of the hook data, and gives the exit code of the hook."""
+    run, count, writes, *words = sys.argv[1:]
+    path = json.load(sys.stdin.buffer)["tool_input"]["file_path"]
+    parts = paper_parts(path, run, writes.split(","))
+    if parts is None or reports(count, add=False) >= REPORTS:
+        return 0
+    data = read_plain(run, parts)
+    if data is not None and parts[0] == "lessons":
+        data = new_lines(data, run)
+    if not data:
+        return 0
+    output = check(words, run, parts[-1], data).rstrip(b"\n")
+    body, _, last = output.rpartition(b"\n")
+    if not re.fullmatch(rb"[0-9]*[1-9][0-9]* violations", last):
+        return 0
+    done = reports(count, add=True)
+    if done >= REPORTS:
+        return 0
+    head = os.fsencode("/".join(parts)) + b"\n"
+    tail = last + b"\n"
+    if done == REPORTS - 1:
+        tail += b"This is the last report.\n"
+    room = REPORT_BYTES - len(head) - len(tail) - 1
+    if body:
+        body = body[: max(room, 0)] + b"\n"
+    sys.stderr.buffer.write(head + body + tail)
+    return 2
+
+
+try:
+    code = main()
+# A check with no result does not stop the worker.
+except Exception:
+    code = 0
+sys.exit(code)

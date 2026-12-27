@@ -7,3 +7,4 @@
 mod common;
 mod exit_codes;
 mod project_path;
+mod ste_hook;
