@@ -739,19 +739,13 @@ fn prompt(dir: &Path, tool: &str, line: &str) -> String {
     next: plan
   plan:
     role: planner
+    provider: {tool}
+    model: m
+    effort: low
 "
     );
     fs::write(dir.join("sheet.yaml"), sheet).unwrap();
-    let args = [
-        "--min-free-gb",
-        "0",
-        "--sheet",
-        "sheet.yaml",
-        "--tool",
-        tool,
-        "run",
-        "t",
-    ];
+    let args = ["--min-free-gb", "0", "--sheet", "sheet.yaml", "run", "t"];
     let out = cu(dir, &args);
     assert!(all(&out).contains("Status:   Done"), "{}", all(&out));
     fs::read_to_string(bin.join("prompt.txt")).unwrap()

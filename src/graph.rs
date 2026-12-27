@@ -2,7 +2,7 @@
 
 use crate::claude::INIT;
 use anyhow::{Context, Result, bail, ensure};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, de::IgnoredAny};
 use std::{collections::BTreeMap, fs, path::Path};
 
 /// Who does a step.
@@ -20,10 +20,10 @@ pub enum Kind {
     Fan,
 }
 
-/// The tool that does a worker step.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+/// The provider that does a worker step.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Tool {
+pub enum Provider {
     /// The `claude` command.
     Claude,
     /// The `codex` command.
@@ -59,11 +59,13 @@ pub struct Step {
     pub on_bad_exit: Option<u8>,
     /// The maximum number of times that the run can do this step.
     pub max_tries: Option<u32>,
-    /// The tool of a worker step. Without it, the tool of the run.
-    pub tool: Option<Tool>,
-    /// The model of the tool. Without it, the tool uses its default.
+    /// The provider of a worker step.
+    pub provider: Option<Provider>,
+    /// The line `tool:` of an earlier sheet. The check refuses it.
+    tool: Option<IgnoredAny>,
+    /// The model of the provider.
     pub model: Option<String>,
-    /// How much the AI thinks. The tool knows the values.
+    /// How much the AI thinks. The provider knows the values.
     pub effort: Option<String>,
     /// `true`: the supervisor compares a good result of the worker with the
     /// exit codes of its marked test commands. Only for a worker step.
@@ -76,9 +78,13 @@ pub struct Step {
 pub struct Inspector {
     /// The role of the worker. Its rules page is `roles/<role>.md`.
     pub role: String,
-    /// The model of the tool. Without it, the tool uses its default.
+    /// The provider of the inspector.
+    pub provider: Option<Provider>,
+    /// The line `tool:` of an earlier sheet. The check refuses it.
+    tool: Option<IgnoredAny>,
+    /// The model of the provider.
     pub model: Option<String>,
-    /// How much the AI thinks. Without it, the tool uses its default.
+    /// How much the AI thinks. The provider knows the values.
     pub effort: Option<String>,
     /// How many times the inspector can start one run again.
     pub max_starts: u32,
@@ -87,6 +93,20 @@ pub struct Inspector {
     /// The steps with a stop that always goes to the person.
     #[serde(default)]
     pub no_start: Vec<String>,
+}
+
+/// The sheet block `global_override`: three values for all workers.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Override {
+    /// `true`: each worker step and the inspector use the values of the block.
+    pub enabled: bool,
+    /// The provider for all workers.
+    pub provider: Option<Provider>,
+    /// The model for all workers.
+    pub model: Option<String>,
+    /// The effort for all workers.
+    pub effort: Option<String>,
 }
 
 /// The full instruction sheet.
@@ -101,12 +121,16 @@ pub struct Graph {
     /// The line `inspector`. `None`: no worker looks at a stop.
     #[serde(default)]
     pub inspector: Option<Inspector>,
+    /// The block `global_override`, if the sheet has it.
+    #[serde(default)]
+    pub global_override: Option<Override>,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
 }
 
 impl Graph {
     /// Reads a sheet and checks it. `roles` is the folder with the rules pages.
+    /// An enabled `global_override` then gives its values to each worker.
     ///
     /// # Errors
     /// Gives an error if the file is not readable, is not a correct sheet, or
@@ -114,10 +138,80 @@ impl Graph {
     pub fn load(path: &Path, roles: &Path) -> Result<Self> {
         let text = fs::read_to_string(path)
             .with_context(|| format!("cannot read the sheet {}", path.display()))?;
-        let graph: Self = yaml_serde::from_str(&text)
+        let mut graph = Self::parse(&text)
             .with_context(|| format!("the sheet {} has an error", path.display()))?;
         graph.check(roles)?;
+        graph.apply_override();
         Ok(graph)
+    }
+
+    /// Reads the text of a sheet, with no check of its rules.
+    ///
+    /// # Errors
+    /// Gives an error if the text is not a sheet.
+    pub fn parse(text: &str) -> Result<Self> {
+        Ok(yaml_serde::from_str(text)?)
+    }
+
+    /// Writes the values of an enabled `global_override` into each worker.
+    fn apply_override(&mut self) {
+        let Some(all) = self.global_override.as_ref().filter(|o| o.enabled) else {
+            return;
+        };
+        let workers = self.steps.values_mut().filter(|s| s.kind == Kind::Worker);
+        for step in workers {
+            step.provider = all.provider;
+            step.model.clone_from(&all.model);
+            step.effort.clone_from(&all.effort);
+        }
+        if let Some(line) = &mut self.inspector {
+            line.provider = all.provider;
+            line.model.clone_from(&all.model);
+            line.effort.clone_from(&all.effort);
+        }
+    }
+
+    /// Lists each line `provider:`, `model:` or `effort:` that a worker step
+    /// or the line `inspector` does not have, and each line `tool:` there.
+    #[must_use]
+    pub fn line_problems(&self) -> Vec<String> {
+        let workers = self.steps.iter().filter(|(_, s)| s.kind == Kind::Worker);
+        let steps = workers.map(|(name, s)| {
+            let set = [s.provider.is_some(), s.model.is_some(), s.effort.is_some()];
+            (format!("step {name}"), s.tool.is_some(), set)
+        });
+        let inspector = self.inspector.iter().map(|l| {
+            let set = [l.provider.is_some(), l.model.is_some(), l.effort.is_some()];
+            ("the inspector line".to_owned(), l.tool.is_some(), set)
+        });
+        let mut found = Vec::new();
+        for (who, tool, [provider, model, effort]) in steps.chain(inspector) {
+            if tool {
+                found.push(format!("{who}: write `provider:`, not `tool:`"));
+            }
+            // The line about `tool:` already asks for the provider.
+            let add = missing([provider || tool, model, effort]);
+            found.extend(add.map(|lines| format!("{who}: add {lines}")));
+        }
+        found
+    }
+
+    /// Checks the line `inspector`.
+    fn check_inspector(&self, roles: &Path) -> Result<()> {
+        let Some(line) = &self.inspector else {
+            return Ok(());
+        };
+        let role = &line.role;
+        ensure!(
+            !is_path(role) && roles.join(format!("{role}.md")).is_file(),
+            "the inspector line: there is no rules page for the role {role}. {INIT}"
+        );
+        for name in &line.no_start {
+            self.step(name).context("the inspector line: no_start")?;
+        }
+        let fine = good_words([&line.model, &line.effort]);
+        ensure!(fine, "the inspector line: a bad model or effort line");
+        Ok(())
     }
 
     /// Finds errors in the sheet before the work starts.
@@ -127,9 +221,13 @@ impl Graph {
     /// no rules page. A command step with no commands gives an error. So do a
     /// way back with no maximum, a maximum of 0 and a name that is a path.
     /// A fan part that is not a plain worker step gives an error. So do a bad
-    /// `model` or `effort`, and a bad `skip_if` line. `tool`, `model`,
+    /// `model` or `effort`, and a bad `skip_if` line. `provider`, `model`,
     /// `effort` and `exit_codes: true` give an error on a step that is not a
     /// worker step.
+    ///
+    /// A worker step or an `inspector` line with no `provider`, `model` or
+    /// `effort` gives an error, and so does a line `tool:` there. An enabled
+    /// `global_override` needs its three values.
     ///
     /// An empty word in the `ste` line and `next` lines with no end also give
     /// an error.
@@ -142,18 +240,8 @@ impl Graph {
     /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
         self.step(&self.start).context("the start line")?;
-        if let Some(line) = &self.inspector {
-            let role = &line.role;
-            ensure!(
-                !is_path(role) && roles.join(format!("{role}.md")).is_file(),
-                "the inspector line: there is no rules page for the role {role}. {INIT}"
-            );
-            for name in &line.no_start {
-                self.step(name).context("the inspector line: no_start")?;
-            }
-            let fine = good_words([&line.model, &line.effort]);
-            ensure!(fine, "the inspector line: a bad model or effort line");
-        }
+        self.check_inspector(roles)?;
+        self.check_override()?;
         let ste_words = !self.ste.iter().any(String::is_empty);
         ensure!(ste_words, "the ste line has an empty word");
         for (name, step) in &self.steps {
@@ -181,10 +269,13 @@ impl Graph {
                 _ => {}
             }
             let own = [&step.model, &step.effort];
-            let set = step.tool.is_some() || step.exit_codes || own.iter().any(|o| o.is_some());
+            let set = step.provider.is_some()
+                || step.tool.is_some()
+                || step.exit_codes
+                || own.iter().any(|o| o.is_some());
             ensure!(
                 good_words(own) && !(set && step.kind != Kind::Worker),
-                "step {name}: a bad tool, model, effort or exit_codes line"
+                "step {name}: a bad provider, model, effort or exit_codes line"
             );
             if (step.kind == Kind::Command) == step.run.is_empty() {
                 bail!("step {name}: a command step, and only a command step, has run lines");
@@ -235,6 +326,28 @@ impl Graph {
                 at = self.step(here)?.next.as_ref();
             }
         }
+        let problems = self.line_problems();
+        ensure!(
+            problems.is_empty(),
+            "the sheet needs these changes:\n{}",
+            problems.join("\n")
+        );
+        Ok(())
+    }
+
+    /// Checks the block `global_override`.
+    fn check_override(&self) -> Result<()> {
+        let Some(all) = &self.global_override else {
+            return Ok(());
+        };
+        let fine = good_words([&all.model, &all.effort]);
+        ensure!(fine, "global_override: a bad model or effort line");
+        let set = [&all.model, &all.effort].map(Option::is_some);
+        if let Some(lines) = missing([all.provider.is_some(), set[0], set[1]])
+            && all.enabled
+        {
+            bail!("the sheet needs these changes:\nglobal_override: add {lines}");
+        }
         Ok(())
     }
 
@@ -249,9 +362,18 @@ impl Graph {
     }
 }
 
-/// Tells if each set `model` or `effort` value is safe to give to a tool.
+/// The names of the lines `provider:`, `model:` and `effort:` that are not
+/// set, in this sequence. `None`: each one is set.
+fn missing(set: [bool; 3]) -> Option<String> {
+    let names = ["`provider:`", "`model:`", "`effort:`"];
+    let gone = names.into_iter().zip(set).filter(|(_, set)| !set);
+    let gone: Vec<&str> = gone.map(|(name, _)| name).collect();
+    (!gone.is_empty()).then(|| gone.join(", "))
+}
+
+/// Tells if each set `model` or `effort` value is safe to give to a provider.
 ///
-/// A good value is not empty and does not start with `-`, so the tool
+/// A good value is not empty and does not start with `-`, so the provider
 /// cannot read it as a flag. Each character is an ASCII letter, a digit,
 /// `.`, `-` or `_`.
 fn good_words(values: [&Option<String>; 2]) -> bool {

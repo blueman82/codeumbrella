@@ -36,13 +36,14 @@ const TASK: &str = "Add a flag.\nA second line.";
 const BASE: [&str; 3] = ["seq", "time", "event"];
 
 /// The `inspector` line of the test sheets.
-const LINE: &str = "inspector: {role: inspector, max_starts: 3, max_dollars: 200}\n";
+const LINE: &str = "inspector: {role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 200}\n";
 
 /// One worker step.
-const ONE: &str = "start: w\nsteps:\n  w: {role: builder}\n";
+const ONE: &str =
+    "start: w\nsteps:\n  w: {role: builder, provider: claude, model: m, effort: low}\n";
 
 /// One worker step with 2 tries. A bad result goes to the same step.
-const TWICE: &str = "start: w\nsteps:\n  w: {role: builder, max_tries: 2, on_bad: w}\n";
+const TWICE: &str = "start: w\nsteps:\n  w: {role: builder, provider: claude, model: m, effort: low, max_tries: 2, on_bad: w}\n";
 
 /// One question.
 const ASK: &str = "start: ask\nsteps:\n  ask: {type: person}\n";
@@ -53,16 +54,16 @@ const SKIP: &str = "start: ask\nsteps:\n  ask: {type: person, skip_if: [[true]]}
 /// A worker, then a question.
 const WORK_ASK: &str = r"start: w
 steps:
-  w: {role: builder, next: ask}
+  w: {role: builder, provider: claude, model: m, effort: low, next: ask}
   ask: {type: person}
 ";
 
 /// A planner writes the paper `spec`. A command then adds a file to it.
 const CHANGED: &str = r"start: a
 steps:
-  a: {role: planner, writes: [spec], next: c}
+  a: {role: planner, provider: claude, model: m, effort: low, writes: [spec], next: c}
   c: {type: command, run: [[touch, 'FILE']], next: b}
-  b: {role: builder}
+  b: {role: builder, provider: claude, model: m, effort: low}
 ";
 
 /// A summary of the inspector with the result "Start again".
@@ -669,12 +670,18 @@ steps:
     next: first
   first:
     role: builder
+    provider: claude
+    model: m
+    effort: low
     next: ask
   ask:
     type: person
     next: second
   second:
     role: builder
+    provider: claude
+    model: m
+    effort: low
 ";
 
 /// The words of `run` with no check of the free disk space.

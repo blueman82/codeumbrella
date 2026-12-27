@@ -1590,3 +1590,20 @@ Set by: the person, 26 December 2026, after two runs in a different project
   - With a merge queue, GitHub makes the title from the settings of the queue and ignores `--subject`. No test shows this, because a worker has no internet.
 
 Rule: docs/rules/sheet.md, the lines with the mark D133, and rule 16 of `roles/checker.md`
+
+## D134. The sheet alone sets the provider, the model and the effort of each worker
+
+Set by: the person, 27 December 2026
+
+- The cause: the sheet, the option `--tool` and a default in the code set these values. The sheet did not show which provider and model did a step.
+- The design: each worker step and the line `inspector` have `provider:`, `model:` and `effort:`. The line `provider:` replaces `tool:`. The option `--tool` and the default provider are gone.
+- The optional block `global_override` sets the three values for all workers.
+- A run has no provider of its own. A new notebook and a new event `started` have no field for it.
+- The person raised the limit of the supervisor from 2400 to 3000 lines of code.
+- The entry D98 said that the inspector gets `model` and `effort`. The line `inspector` also gets `provider`, and all three lines are necessary.
+
+Rule: docs/rules/sheet.md, the lines with the mark D134, and docs/rules/safety.md, the lines with the mark D134. They replace these rule lines:
+
+- "With no line, the step uses the tool of the run."
+- "`model` and `effort` are optional" (D98)
+- "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."

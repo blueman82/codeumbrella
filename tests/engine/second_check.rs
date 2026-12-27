@@ -47,11 +47,11 @@ steps:
     fan: [check_tests, check_safety, check_review]
     on_bad: repair
     next: done
-  check_tests: {role: checker, exit_codes: true}
-  check_safety: {role: safety}
-  check_review: {role: reviewer}
-  repair: {role: builder, max_tries: 3, next: check}
-  done: {role: writer}
+  check_tests: {role: checker, provider: claude, model: m, effort: low, exit_codes: true}
+  check_safety: {role: safety, provider: claude, model: m, effort: low}
+  check_review: {role: reviewer, provider: claude, model: m, effort: low}
+  repair: {role: builder, provider: claude, model: m, effort: low, max_tries: 3, next: check}
+  done: {role: writer, provider: claude, model: m, effort: low}
 ";
 
 /// What a simulated worker does in one try.
@@ -374,8 +374,9 @@ fn each_line_of_the_supervisor_gives_a_second_check() {
 
 #[test]
 fn two_parts_with_a_bad_exit_code_get_a_second_check() {
-    let plain = "check_review: {role: reviewer}";
-    let marked = "check_review: {role: reviewer, exit_codes: true}";
+    let plain = "check_review: {role: reviewer, provider: claude, model: m, effort: low}";
+    let marked =
+        "check_review: {role: reviewer, provider: claude, model: m, effort: low, exit_codes: true}";
     let text = SHEET.replace(plain, marked);
     let twice = [Try::Code(101), Try::Good];
     let sim = tests(&twice).with(REVIEW, &twice);

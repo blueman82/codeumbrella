@@ -1,4 +1,4 @@
-//! The tool part for Codex: it starts one `codex exec` worker for one step.
+//! The provider part for Codex: it starts one `codex exec` worker for one step.
 
 use crate::claude::{INIT, SCHEMA, files, prompt, wait};
 use crate::engine::{Job, Numbers, Outcome, Shell, Worker, is_shell};

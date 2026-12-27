@@ -1,4 +1,4 @@
-//! The tool part for Claude: it starts one `claude -p` worker for one step.
+//! The provider part for Claude: it starts one `claude -p` worker for one step.
 
 use crate::codex::{ONE_PATH, bad_socket, check_socket};
 use crate::engine::{Hidden, Job, Numbers, Outcome, Shell, Worker, with_record};

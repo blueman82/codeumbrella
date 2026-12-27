@@ -568,6 +568,9 @@ steps:
     next: one
   one:
     role: builder
+    provider: claude
+    model: m
+    effort: low
 ";
 
 /// The summary of the worker, with control characters.

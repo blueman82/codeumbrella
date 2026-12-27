@@ -110,7 +110,7 @@ cat "BIN/$n.reply""#;
 
 /// A sheet with the `inspector` line: copy, then one worker.
 const SHEET: &str = r"start: copy
-inspector: {role: inspector, max_starts: 3, max_dollars: 200}
+inspector: {role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 200}
 steps:
   copy:
     type: command
@@ -119,6 +119,9 @@ steps:
     next: one
   one:
     role: builder
+    provider: claude
+    model: m
+    effort: low
 ";
 
 /// A new project with the factory files, the sheet and the simulated tool.

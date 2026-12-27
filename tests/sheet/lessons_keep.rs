@@ -978,6 +978,9 @@ steps:
     next: learn
   learn:
     role: learner
+    provider: claude
+    model: m
+    effort: low
     writes: [lessons]
     next: approval
   approval:

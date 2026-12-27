@@ -24,6 +24,9 @@ steps:
     next: check
   check:
     role: checker
+    provider: claude
+    model: m
+    effort: low
     exit_codes: true
 "#;
 
@@ -37,6 +40,9 @@ steps:
     next: test_before
   test_before:
     role: checker
+    provider: claude
+    model: m
+    effort: low
     exit_codes: true
     on_bad: test_before
     max_tries: 2
@@ -181,7 +187,11 @@ struct Ran {
 
 /// Runs `TASK` with the tool `name`.
 fn run_task(top: &Path, name: &str) -> Ran {
-    let args = ["--min-free-gb", "0", "--tool", name, "run", TASK];
+    let sheet = top.join("p/.codeumbrella/graph.yaml");
+    let text = fs::read_to_string(&sheet).expect("the sheet");
+    let text = text.replace("provider: claude", &format!("provider: {name}"));
+    fs::write(sheet, text).expect("write the sheet");
+    let args = ["--min-free-gb", "0", "run", TASK];
     let output = cu(top, &args);
     let said = out(&output);
     let runs = top.join("p/.codeumbrella/runs");
@@ -273,7 +283,7 @@ fn exit_code_1_at_test_before_two_times_shows_the_baseline() {
     let sheet = top.join("p/.codeumbrella/graph.yaml");
     fs::write(sheet, BEFORE).unwrap();
     claude(&top, &[CALL, FAILED, BASELINE]);
-    let args = ["--min-free-gb", "0", "--tool", "claude", "run", TASK];
+    let args = ["--min-free-gb", "0", "run", TASK];
     let said = out(&cu(&top, &args));
     let runs = top.join("p/.codeumbrella/runs");
     let mut found = fs::read_dir(&runs).expect("a folder of runs");
