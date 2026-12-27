@@ -192,9 +192,9 @@ fn check_sockets(network: &Value, file: &Path) -> Result<()> {
     }
 }
 
-/// With a `ste` line and a paper to write, writes the settings of the role with
-/// the one hook of the factory into a new file of the run folder, and gives its
-/// path. Each other start gets the text of the role settings.
+/// With a `ste` line and a paper to write, adds the one hook of the factory to
+/// the role settings. Writes them into a new file of the run folder and gives
+/// its path. Each other start gets the text of the role settings.
 fn with_hook(settings: String, job: &Job, project: &Path, trace: &Path) -> Result<String> {
     if job.ste.is_empty() || job.writes.is_empty() {
         return Ok(settings);

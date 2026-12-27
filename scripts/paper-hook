@@ -3,8 +3,8 @@
 
 `src/claude.rs` puts this text into the one hook of a worker. The hook runs
 with no sandbox, so it trusts nothing that the worker wrote. The words are the
-run folder, the file that counts the reports, the papers that the step writes
-and the words of the checker. Exit 2 gives the error output to the worker.
+run folder and the file that counts the reports. Then come the papers that the
+step writes and the words of the checker. Exit 2 gives the error output to the worker.
 """
 
 import fcntl
@@ -47,11 +47,18 @@ def paper_parts(path, run, writes):
 def read_plain(run, parts):
     """Reads a plain file with one link, and follows no link below `run`."""
     folder = os.open(run, os.O_RDONLY | os.O_DIRECTORY)
-    for part in ["papers", *parts[:-1]]:
-        folder = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=folder)
-    # With `O_NONBLOCK`, a pipe does not stop the open.
-    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-    with os.fdopen(os.open(parts[-1], flags, dir_fd=folder), "rb") as file:
+    try:
+        for part in ["papers", *parts[:-1]]:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            inner = os.open(part, flags, dir_fd=folder)
+            os.close(folder)
+            folder = inner
+        # With `O_NONBLOCK`, a pipe does not stop the open.
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        last = os.open(parts[-1], flags, dir_fd=folder)
+    finally:
+        os.close(folder)
+    with open(last, "rb") as file:
         found = os.fstat(file.fileno())
         if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
             return None
@@ -108,6 +115,7 @@ def reports(count, add):
 
 
 def main():
+    """Checks the paper of the hook data, and gives the exit code of the hook."""
     run, count, writes, *words = sys.argv[1:]
     path = json.load(sys.stdin.buffer)["tool_input"]["file_path"]
     parts = paper_parts(path, run, writes.split(","))

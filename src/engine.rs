@@ -400,8 +400,8 @@ pub(crate) fn try_files(job: &Job) -> (PathBuf, PathBuf) {
     (name(n, "trace.jsonl"), name(n, "err.txt"))
 }
 
-/// Waits until a worker ends, and gives its exit status and its time in
-/// seconds, from the start of the command to its end. Stops the worker at
+/// Waits until a worker ends, and gives its exit status and its time. The time
+/// is in seconds, from the start of the command to its end. Stops the worker at
 /// the time limit. While it waits, the worker has its record in `dir`.
 pub(crate) fn wait(child: Child, limit: Duration, dir: &Path) -> Result<(ExitStatus, f64)> {
     let begin = Instant::now();

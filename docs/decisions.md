@@ -1595,7 +1595,7 @@ Rule: docs/rules/sheet.md, the lines with the mark D133, and rule 16 of `roles/c
 
 Date: 27 December 2026. The person selected the design.
 
-- The cause: the supervisor checked a paper only after its worker ended. A second worker then corrected the words, which cost money and time. A worker cannot run the check, because its hooks are off and most roles have no shell. In one run, the step `correct_words` cost 0.20 dollars.
+- The cause: the supervisor checked a paper only after its worker ended. A second worker then corrected the words, which cost money and time. No hook ran the check in a worker, and most roles have no shell for it. In one run, the step `correct_words` cost 0.20 dollars.
 - The design: with a `ste` line, a Claude worker that writes a paper gets one hook of the factory. The hook event is `PostToolUse`. The settings of the role keep `disableAllHooks`. The tool part changes only the settings of one start, and it replaces the full key `hooks`.
 - The hook is the script `scripts/paper-hook`. The command contains its text, so no worker can change it.
 - The sandbox result: a Claude hook runs out of the sandbox of the worker (D8). Thus the hook follows no link and gives the checker only a copy.

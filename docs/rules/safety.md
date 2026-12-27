@@ -21,8 +21,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Pushes and the clean copy
 
-- No worker can push, open a PR or merge. In a run, only the command steps `push`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes only the text of the open PR. Before the first run, the chat can also push the branch of the links and open its PR. It does this only after a yes of the person. The chat does not merge that PR.
-- The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write. So the diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. Each git call of the script also has `-c core.fsmonitor=false`. The script stops if the config of the work copy has a name that a clean clone does not have. `set_version` does not push.
+- No worker can push, open a PR or merge. In a run, only the command steps `push`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes only the text of the open PR.
+- Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
+- The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
+- So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - The step `test_before` runs the `Test command:` in the work copy before `plan`. A project test can change files in that clone, and the role `checker` writes no file by rule. (D101)
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
@@ -293,9 +295,9 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The reviewer checks the limits of plain words. (D68)
 - With a `ste` line, the command step `ste_check` checks the words. (D69)
 - No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper gets one hook of the factory. A Codex worker gets none. (D134)
-- That hook runs with no sandbox. It checks only a paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
+- That hook runs with no sandbox. It checks only a regular paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
-- The builder, the writer, the learner and a Codex planner run it in their sandbox for a draft check.
+- The builder, the writer, the learner and a Codex planner run the checker in their sandbox for drafts.
 - `ste_check_plan` checks the spec and the paper tests before the tests question. (D70)
 - The Claude planner keeps `deny: Bash`. (D71)
 - `ste_check_plan` runs with no sandbox. It refuses a link and a file with a second hard link in the two papers.
