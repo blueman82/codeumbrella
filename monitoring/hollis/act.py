@@ -254,10 +254,11 @@ class Acts:
                     files = self.queue(c['project'])
                     if not files:
                         raise Refused('No task waits in the queue.')
-                    if any(map(os.path.islink, [os.path.dirname(files[0]), *files])):
-                        raise Refused('The queue has a link in it, so I start nothing from it. Remove the link first.')
-                    first = words.clean(task_file(files[0]).split('\n')[0])[:140]
-                    c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], folder_print(os.path.dirname(files[0]))], more=[['The task', task_file(files[0])]])
+                    task = task_file(files[0])
+                    if any(map(os.path.islink, [os.path.dirname(files[0]), *files])) or not task.strip():
+                        raise Refused('The queue has a link or a task that I cannot read, so I start nothing from it. Look at its files first.')
+                    first = words.clean(task.split('\n')[0])[:140]
+                    c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], folder_print(os.path.dirname(files[0]))], more=[['The task', task]])
                 else:
                     task = self.task_text(p, str(q.get('text') or ''))
                     c.update(title=f'{"Start this task" if do == "start" else "Put this task into the queue"} in {p["name"]}?', text=task, press=read or do == 'start', args=['run', '--', task] if do == 'start' else None, task_text=task)

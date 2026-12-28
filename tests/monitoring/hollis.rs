@@ -604,6 +604,12 @@ open(home + '/private', 'w').write('PRIVATE TEXT')
 told = '\n'.join(acts.lines())
 assert 'PRIVATE' not in told and 'Task a' in told, told
 assert 'link' in refused(card, dict(do='next', project='shop')), 'a card for a link'
+os.rename(shop + '/.codeumbrella/queue/0.txt', home + '/link')
+os.link(home + '/private', shop + '/.codeumbrella/queue/0.txt')
+assert 'PRIVATE' not in '\\n'.join(acts.lines())
+assert 'cannot read' in refused(card, dict(do='next', project='shop')), 'a card for a hard link'
+os.remove(shop + '/.codeumbrella/queue/0.txt')
+os.rename(home + '/link', shop + '/.codeumbrella/queue/0.txt')
 open(home + '/private', 'w').write(private)
 os.rename(shop + '/.codeumbrella/queue/0.txt', shop + '/.codeumbrella/queue/c.txt')
 json.dump(dict(json.load(open(d + '/state.json')), status='Done'), open(d + '/state.json', 'w'))
