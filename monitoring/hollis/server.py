@@ -430,7 +430,7 @@ def handler(o):
             if path == '/data.json':
                 o.plain.last = time.time()
                 d = o.facts()
-                d.update(you=o.mind.you, ears=o.ears.ready(), mouth=o.mouth.ready(), order=o.acts.view())
+                d.update(you=o.mind.you, ears=o.ears.ready(), mouth=o.mouth.ready(), order=o.acts.view(), speaks=self.speaks())
                 return self.reply(200, 'application/json', json.dumps(d).encode())
             if path == '/numbers.json':
                 charts = facts.numbers(o.hide_text)
@@ -463,7 +463,17 @@ def handler(o):
                 fresh = nonce not in o.nonces
                 o.nonces[nonce] = time.time()
                 o.seen = time.time() if fresh and not away else o.seen
-                return fresh
+            if fresh:
+                self.speaks()
+            return fresh
+
+        def speaks(self):
+            """Only one open page has the voice: the one that the person used last. If it is quiet for ten seconds, a different page gets the voice."""
+            page, _, touch = (self.headers.get('X-Hollis-Page') or '').partition(' ')
+            with o.nonces_lock:
+                if page and (touch or page == o.speaker[0] or time.time() - o.speaker[1] > 10):
+                    o.speaker = page, time.time()
+                return page == o.speaker[0]
 
         def do_POST(self):
             # Only this page may use the AI and the voice. A different site in the same browser gets an error.
@@ -737,6 +747,7 @@ def main():
     o.phone = phone.Phone(HOME, o.port)
     threading.Thread(target=lambda: (sys.stdin.read(), o.phone.hang_up(), os._exit(0)), daemon=True).start()  # no guard, no server, and no path for the phone
     threading.Thread(target=o.phone.rest, daemon=True).start()
+    o.speaker = '', 0  # the page with the voice, and its last request
     o.said = []  # the last questions of the person
     o.acts = act.Acts(HOME, o.hide_text, o.model)
     threading.Thread(target=o.acts.work, daemon=True).start()

@@ -3,7 +3,7 @@ import { THREE, TAU, U, mind, clamp, canvas, renderer, cam, composer, bloom, len
 import * as Drum from './drum.js';
 import * as Permit from './permit.js';
 import { numbers, BALL } from './numbers.js';
-import { V, away, join, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
+import { V, away, begin, touch, speaker, join, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
 const $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const hm = t => new Date(t).toTimeString().slice(0, 5), many = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`, usd = n => '$' + (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(2)), low = s => s[0].toLowerCase() + s.slice(1), up1 = s => s[0].toUpperCase() + s.slice(1);
@@ -22,7 +22,7 @@ const nameWanted = v => { try { if (v) localStorage.setItem('hollis-name', v); r
 const nameText = document.createElement('span'), nameButton = document.createElement('button'); nameText.setAttribute('role', 'status'); name.append(nameText, nameButton); // the two stay, so the focus stays and a screen reader hears each change
 const nameTold = s => { name.dataset.on = s; const t = { listens: 'Say “Wake up, Hollis”', asks: 'Allow the microphone, and then say “Wake up, Hollis”', blocked: 'The browser blocks the microphone for this page. Allow it beside the address.', none: 'I find no microphone.', click: 'I heard you. Click anywhere, and I can speak.', open: 'I am open in a different tab.', bad: 'My ears do not work at this moment. Click to wake me.', off: '' }[s], stops = ['off', 'blocked', 'none', 'bad'].includes(s); if (t !== undefined && nameText.textContent !== t) nameText.textContent = t; nameText.hidden = t === ''; nameButton.hidden = s === 'asks'; nameButton.textContent = s === 'off' ? 'Wake me with your voice' : stops ? 'Try again' : 'Stop listening'; nameButton.onclick = () => { nameWanted(stops ? 'on' : 'off'); listenName(); }; };
 // A voice woke him, and no hand touched the page since then. The voice can be a video or a different person, so the server gives no tool, and each card needs the press.
-let far = false; for (const k of ['pointerdown', 'keydown']) addEventListener(k, e => { if (e.isTrusted) far = false; }, true);
+let far = false; for (const k of ['pointerdown', 'keydown']) addEventListener(k, e => { if (e.isTrusted) { far = false; touch(); } }, true);
 function listenName(f = onName, now) { onName = f; const m = document.querySelector('meta[name=wake]')?.content; name.hidden = !m || !f || away; deafen(); if (name.hidden || document.hidden) return; if ((nameWanted() || m) !== 'on') return nameTold('off'); nameTold('asks'); listenForName(nameTold, () => { listenName(null); f(); }, now); }
 document.addEventListener('visibilitychange', () => { if (onName) listenName(); });
 // The first visit of a phone. The code is on the page of the computer.
@@ -393,7 +393,7 @@ function news(first) {
   const tell = (k, t) => { if (!told_.has(k)) { told_.add(k); if (!first) queue.push(t); } };
   R.forEach(r => { if (r.hidden) return; if (r.status === 'Done') tell(r.id + 'done', `${r.name} is merged.`); else if (!['Running', 'Waiting'].includes(r.status)) tell(r.id + r.status + r.items.length, `${r.name}: ${r.status.toLowerCase()}.`); const o = r.open; if (o?.kind === 'gate') { tell(o.id, `${r.name} has a question for you: ${low(question(o))}`); if (now() - o.start > 9e5) tell(o.id + 'late', `${r.name} still waits for your answer: ${low(question(o))} It has waited ${hour(now() - o.start)}.`); } if (o?.kind === 'worker') { const n = usualOf(o); if (n && now() - o.start > Math.max(3e5, n[1] * 2000)) tell(o.id + 'slow', `${r.name} is slow. ${o.name} has taken ${hour(now() - o.start)}, and it usually takes ${hour(n[1] * 1000)}.`); } if (r.quiet) tell(r.id + 'quiet', `${r.name} gives no sign of life.`); });
 }
-function tellNews() { if (!awake || tour || !queue.length || at != null || V.muted || !['off', 'listens'].includes(V.state) || document.activeElement === $('#q') && $('#q').value) return; const t = queue.splice(0, 4).join(' '); you(''); V.at = 0; tone(660, .03, .4, 'sine', 880); ask({ event: t }, t, 8000); }
+function tellNews() { if (V.other) queue.length = 0; if (!awake || tour || !queue.length || at != null || V.muted || !['off', 'listens'].includes(V.state) || document.activeElement === $('#q') && $('#q').value) return; const t = queue.splice(0, 4).join(' '); you(''); V.at = 0; tone(660, .03, .4, 'sine', 880); ask({ event: t }, t, 8000); }
 
 // ---------- time
 function setTime(t) { at = t == null || t >= T1 - 3000 ? null : t; U.uT.value = at == null ? 5e8 : rel(at); $('#t').value = at == null ? 1000 : (at - T0) / (T1 - T0) * 1000; line(); if (at != null && view.task && view.item && view.item.start > at) return go(view.task); if (at == null || Math.abs(at - (shown || 0)) > (T1 - T0) / 160) { panels(); tags(); } }
@@ -432,7 +432,7 @@ function tick(t) {
 for (const n of ['bar', 'card']) new ResizeObserver(() => document.body.style.setProperty('--' + n, $('#' + n).offsetHeight + 'px')).observe($('#' + n));
 model(); buildRings(); buildMemory(); news(true); panels(); size(); addEventListener('resize', () => { size(); panels(); if (!noTo) $('#q').placeholder = hint(); }); { const W = want(); px = W.px * .8; cy = W.a.cy; } requestAnimationFrame(tick); warm();
 const HELLO = 'The person woke you just now. Greet them for this time of day, and tell the one thing that they must know first: a question that waits for them, or else a problem, or else that all is well. Then name the projects at work, in a few words.'; let hello = prepare({ event: HELLO }), born = Date.now();
-const wakeUp = async (byName, ears = byName) => { if (awake) return; awake = true; far = !!byName; if (byName) { document.body.dataset.voice = 'thinks'; $('#q').placeholder = 'One moment.'; } listenName(null); try { wakeSound(); } catch { mute(true); } $('#wake').classList.add('off'); document.body.classList.remove('sleep'); fresh = true; panels(); tone(70, .12, 1.8, 'sawtooth', 340); if (Date.now() - born > 12e4) hello = prepare({ event: HELLO }); if (seen()) await greet(); else await offerTour(); if (ears && V.state === 'off' && !V.open) openEars(); }; // a person who called him has no hand on the keys, so he listens after his first words
+const wakeUp = async (byName, ears = byName) => { if (awake) return; awake = true; begin(); far = !!byName; if (byName) { document.body.dataset.voice = 'thinks'; $('#q').placeholder = 'One moment.'; } listenName(null); try { wakeSound(); } catch { mute(true); } $('#wake').classList.add('off'); document.body.classList.remove('sleep'); fresh = true; panels(); tone(70, .12, 1.8, 'sawtooth', 340); if (Date.now() - born > 12e4) hello = prepare({ event: HELLO }); if (seen()) await greet(); else await offerTour(); if (ears && V.state === 'off' && !V.open) openEars(); }; // a person who called him has no hand on the keys, so he listens after his first words
 $('#wake').onclick = () => wakeUp();
 async function greet() { const t = await Promise.race([hello, new Promise(r => setTimeout(r, 7000))]); if (V.state === 'off' && !tour && !V.open) { V.at = 0; await say(t || plainGreeting()); } }
 
@@ -440,7 +440,7 @@ if (window.early) $('#wake').click(); else listenName(() => wakeUp(true, !called
 
 // ---------- live
 let fresh_; setInterval(fresh_ = async () => {
-  if (down) return; let N; try { const p = await call('data.json'); if (p.status === 401) return V.on.locked?.(); if (!p.ok) throw 0; N = await p.json(); } catch { if (++lost === 8) V.on.trouble('I get no new facts. My server gives no answer.'); return; } lost = 0; if (at != null) return;
+  if (down) return; let N; const sent = performance.now(); try { const p = await call('data.json'); if (p.status === 401) return V.on.locked?.(); if (!p.ok) throw 0; N = await p.json(); } catch { if (++lost === 8) V.on.trouble('I get no new facts. My server gives no answer.'); return; } lost = 0; speaker(N.speaks, sent); if (at != null) return;
   const same = JSON.stringify(N.runs) === JSON.stringify(D.runs), v = view; D = N; buildMemory(); if (!same) { model(); buildRings(); view = { ...v, task: v.task && R.find(r => r.id === v.task.id) || null, item: v.item && (v.old ? v.item : byId.get(v.item.id)) || null }; if (v.item && !view.item) { Drum.close(); } if (view.item && !v.old && (!view.item.end || !v.item.end)) inside(true); else if (Drum.drum) Drum.drum.i = view.item; news(); line(); }
   if (!story && view.page !== 'numbers') panels(); tags(); tellNews();
 }, 4000);

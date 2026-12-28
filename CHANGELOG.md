@@ -6,6 +6,10 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Fixed
+
+- With two open pages of Hollis, only the page that you used last speaks. Before, you heard two voices.
+
 ### Security
 
 - No other command can get the address of Hollis during an update or after an error. macOS holds it.
