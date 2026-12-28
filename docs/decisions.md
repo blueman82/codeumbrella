@@ -1903,11 +1903,11 @@ Date: 28 December 2026. Cause: the person wanted Hollis on the phone, and said y
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point with a simulated Tailscale.
 ## D146. Faster reruns and test commands
 
-Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of lost time, and a fifth came from a live run.
+Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of unwanted time, and a fifth came from a live run.
 
 - A run of one test target counted as the full `cargo test`. With `full_tests`, each part of the test command needs a full good run. The script `test-cover` counts runs in parts. The supervisor keeps no knowledge of a language.
-- A bad run of only some tests of the builder, such as a wrong target name, goes away after a full good run. A bad run of a checker stays.
+- The builder can have a bad run of only some tests, for example with an incorrect target name. A full good run removes it. A bad run of a checker stays.
 - `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
 - A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
-- The attacker ran the full tests at each attack. Now it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause was lost. It now writes the output to a file.
+- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
+- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
