@@ -6,7 +6,7 @@
 
 use crate::common;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::Value;
@@ -28,6 +28,9 @@ const HEADS: &str = "refs/heads/codeumbrella/run-1";
 /// The name of that branch in a copy that fetched it.
 const TRACK: &str = "refs/remotes/origin/codeumbrella/run-1";
 
+/// The full name of the default branch on the server.
+const MASTER: &str = "refs/heads/master";
+
 /// The PR link of the simulated `gh`.
 pub const LINK: &str = "https://github.com/o/r/pull/7";
 
@@ -37,8 +40,21 @@ pub const MERGE_COMMIT: &str = "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0de";
 /// The text of the paper `lessons`.
 const LESSONS: &str = "Runs read to: run-1\n\n- A lesson. (25 December 2026)\n";
 
+/// The file with the history of the project.
+pub const HISTORY_FILE: &str = "docs/decisions.md";
+
+/// The text of that file on the first master.
+pub const HISTORY: &str = "# Decisions\n\n## D1. One\n\nThe first text.\n";
+
+/// The entry that the run adds at the end of that file.
+pub const RUN_ENTRY: &str = "\n## D2. The run\n\nA text of the run.\n";
+
+/// One line of `AGENTS.md` and of `docs/rules/page.md`. On the first master,
+/// each of the two files has it 100 times.
+pub const RULES: &str = "A rule of the project.\n";
+
 /// The fan parts. They run at the same time, so their sequence is not set.
-const PARTS: [&str; 5] = [
+pub const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
     "check_review",
@@ -47,14 +63,18 @@ const PARTS: [&str; 5] = [
 ];
 
 /// The steps of the default sheet that run their own commands here.
-const REAL: [&str; 13] = [
+const REAL: [&str; 17] = [
+    "copy_tests",
     "take_master",
+    "size_check",
     "no_locked_files",
     "push",
     "find_pr",
     "open_pr",
     "show_github_checks",
     "same_master",
+    "join_master",
+    "wait_for_joined_checks",
     "merge",
     "wait_for_merge",
     "save_lessons",
@@ -63,8 +83,8 @@ const REAL: [&str; 13] = [
     "clean_up",
 ];
 
-/// The steps from a bad `same_master` to the next PR question.
-const AGAIN: [&str; 14] = [
+/// The steps from a good `take_master` to the next PR question.
+pub const AGAIN: [&str; 14] = [
     "take_master",
     "learn",
     "look_for_stops",
@@ -99,6 +119,9 @@ rm "$2/swap"; }"#;
 /// - `title` is the title of the PR on GitHub.
 /// - `title-error` is the error text of each read that names the title.
 /// - `base` is the branch that the PR goes into.
+/// - `body` is the text of the PR, and `bodies` has each text of the PR.
+/// - `gh-checks` is the answer of `pr checks`: a JSON list, `NONE` or
+///   `ERROR`. With no such file, the PR has one good check.
 /// - `refuse` is the error text of a merge.
 /// - `late-error` is the error text of a merge that GitHub did.
 /// - `refuse-edit` and `refuse-create` are the same for these two calls.
@@ -158,6 +181,11 @@ deny() {
   cat "$d/refuse-$1" >&2
   exit 1
 }
+keep() {
+  [ -n "$body" ] || return 0
+  cat "$body" > "$d/body"
+  cat "$body" >> "$d/bodies"
+}
 fail() {
   [ ! -f "$d/break-later" ] || mv "$d/break-later" "$d/broken"
   cat "$d/$1" >&2
@@ -188,6 +216,7 @@ subject=
 query=
 given=
 from=
+body=
 want=open
 while [ $# -gt 0 ]; do
   case $1 in
@@ -203,6 +232,8 @@ while [ $# -gt 0 ]; do
     --match-head-commit=*) match=${1#--match-head-commit=} ;;
     --subject | -t) subject=$2; shift ;;
     --subject=*) subject=${1#--subject=} ;;
+    --body-file) body=$2; shift ;;
+    --body-file=*) body=${1#--body-file=} ;;
     -f | -F | --raw-field | --field)
       case $2 in
         query=*) query=${2#query=} ;;
@@ -216,14 +247,20 @@ while [ $# -gt 0 ]; do
 done
 tick
 case $verb in
-  "pr create") deny create; touch "$d/pr"; echo "$link" ;;
-  "pr edit") deny edit; echo "$link" ;;
+  "pr create") deny create; keep; touch "$d/pr"; echo "$link" ;;
+  "pr edit") deny edit; keep; echo "$link" ;;
   "pr checks")
-    echo '[{"name": "build", "bucket": "pass", "link": "https://github.com/o/r/actions/runs/1"}]' |
-      jq -rc "$expr"
+    answer='[{"name": "build", "bucket": "pass", "link": "https://github.com/o/r/actions/runs/1"}]'
+    if [ -f "$d/gh-checks" ]; then answer=$(cat "$d/gh-checks"); fi
+    case $answer in
+      NONE) echo "no checks reported on the 'codeumbrella/run-1' branch" >&2; exit 1 ;;
+      ERROR) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;;
+    esac
+    printf '%s\n' "$answer" | jq -rc "$expr"
     ;;
   "pr list")
     if [ "$want" = merged ]; then
+      if [ "$fields" = mergedAt,statusCheckRollup ]; then echo '[]' | jq -rc "$expr"; exit; fi
       if [ "$fields" != number ]; then echo "unknown fields" >&2; exit 1; fi
       echo '[{"number": 7}]' | jq -r "$expr"
       exit
@@ -507,7 +544,7 @@ fn default_sheet() -> Graph {
 }
 
 /// Runs `git` in a folder with no settings of the computer. Gives its text.
-fn git(dir: &Path, args: &[&str]) -> String {
+pub fn git(dir: &Path, args: &[&str]) -> String {
     let mut command = Command::new("git");
     command.env("GIT_CONFIG_GLOBAL", "/dev/null");
     command.env("GIT_CONFIG_SYSTEM", "/dev/null");
@@ -520,7 +557,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 /// Makes a commit with this file in a git folder. Gives the commit.
-fn commit(dir: &Path, name: &str, body: &str) -> String {
+pub fn commit(dir: &Path, name: &str, body: &str) -> String {
     fs::write(dir.join(name), body).unwrap();
     git(dir, &["add", "-A"]);
     git(dir, &["commit", "--quiet", "-m", name]);
@@ -528,9 +565,38 @@ fn commit(dir: &Path, name: &str, body: &str) -> String {
 }
 
 /// The two parents of a merge commit in a folder.
-fn parents(dir: &Path, sha: &str) -> Vec<String> {
+pub fn parents(dir: &Path, sha: &str) -> Vec<String> {
     let line = git(dir, &["rev-list", "--parents", "-n", "1", sha]);
     line.split(' ').skip(1).map(str::to_owned).collect()
+}
+
+/// An answer of the simulated checker of `check_joined`.
+pub enum Answer {
+    /// A bad result with this summary.
+    Problem(String),
+    /// An error of the worker, with no result.
+    NoResult,
+}
+
+/// The error of [`Answer::NoResult`].
+pub const NO_RESULT: &str = "the worker used all its minutes";
+
+/// What the simulated checker of `check_joined` saw.
+pub struct Joined {
+    /// The result before the step.
+    pub before: String,
+    /// The commit of the run branch on the server at that time.
+    pub on_server: String,
+    /// The commit in the file `tested` at that time.
+    pub tested: String,
+    /// Tells if the lock of the merge was there at that time.
+    pub locked: bool,
+}
+
+/// The commit in the file `tested` of a run folder. Empty with no such file.
+fn tested_in(run: &Path) -> String {
+    let text = fs::read_to_string(run.join("tested"));
+    text.unwrap_or_default().trim_end().to_owned()
 }
 
 /// A simulated worker. It writes its papers and gives a good result. The
@@ -538,11 +604,48 @@ fn parents(dir: &Path, sha: &str) -> Vec<String> {
 #[derive(Default)]
 struct Sim {
     calls: Mutex<Vec<String>>,
+    server: PathBuf,
+    /// The answers of `check_joined`, last one first. With none, it is good.
+    answers: Mutex<Vec<Answer>>,
+    /// The commits that master gets while `check_joined` works.
+    masters: Mutex<Vec<String>>,
+    joined: Mutex<Vec<Joined>>,
+}
+
+impl Sim {
+    /// The checker of the merged code.
+    fn check_joined(&self, job: &Job) -> Result<Outcome> {
+        let before = job.before.map_or_else(String::new, |o| o.summary.clone());
+        let on_server = git(&self.server, &["rev-parse", HEADS]);
+        let home = job.dir.ancestors().nth(2).unwrap();
+        let seen = Joined {
+            before,
+            on_server,
+            tested: tested_in(job.dir),
+            locked: home.join("merge.lock").exists(),
+        };
+        self.joined.lock().unwrap().push(seen);
+        let mut masters = self.masters.lock().unwrap();
+        if !masters.is_empty() {
+            let next = masters.remove(0);
+            git(&self.server, &["update-ref", MASTER, &next]);
+        }
+        let answer = self.answers.lock().unwrap().pop();
+        let (ok, summary) = match answer {
+            Some(Answer::Problem(text)) => (false, text),
+            Some(Answer::NoResult) => bail!(NO_RESULT),
+            None => (true, "check_joined ran".to_owned()),
+        };
+        Ok(Outcome { ok, summary })
+    }
 }
 
 impl Worker for Sim {
     fn run(&self, job: &Job) -> Result<Outcome> {
         self.calls.lock().unwrap().push(job.step.to_owned());
+        if job.step == "check_joined" {
+            return self.check_joined(job);
+        }
         for paper in job.writes {
             let path = job.dir.join("papers").join(paper);
             match paper.as_str() {
@@ -556,7 +659,11 @@ impl Worker for Sim {
             }
         }
         if job.step == "build" {
-            commit(&job.dir.join("work"), "built.txt", "built\n");
+            let work = job.dir.join("work");
+            let path = work.join(HISTORY_FILE);
+            let text = fs::read_to_string(&path)? + RUN_ENTRY;
+            fs::write(path, text)?;
+            commit(&work, "built.txt", "built\n");
         }
         Ok(Outcome {
             ok: true,
@@ -569,7 +676,8 @@ impl Worker for Sim {
 /// tools. The sheet is the default sheet with the commands of `REAL`.
 pub struct Flow {
     base: common::TempDir,
-    server: PathBuf,
+    /// The bare git folder that is the server.
+    pub server: PathBuf,
     project: PathBuf,
     data: PathBuf,
     graph: Graph,
@@ -598,6 +706,9 @@ impl Flow {
         let branch = "--initial-branch=master";
         git(&server, &["init", "--quiet", "--bare", branch]);
         git(&project, &["init", "--quiet", branch]);
+        git(&project, &["config", "user.name", "t"]);
+        git(&project, &["config", "user.email", "t@t"]);
+        first_files(&project);
         commit(&project, "file", "one\n");
         let url = server.display().to_string();
         git(&project, &["remote", "add", "origin", &url]);
@@ -611,17 +722,27 @@ impl Flow {
         git(&work, &["config", "user.name", "t"]);
         git(&work, &["config", "user.email", "t@t"]);
         git(&work, &["checkout", "--quiet", "-b", BRANCH]);
+        let sim = Sim {
+            server: server.clone(),
+            ..Sim::default()
+        };
         let mut flow = Self {
             base,
             server,
             project,
             data,
             graph,
-            sim: Sim::default(),
+            sim,
             run,
         };
+        flow.set_version("exit 0\n");
         flow.graph = flow.sheet();
         flow
+    }
+
+    /// Writes the version script of the project.
+    pub fn set_version(&self, text: &str) {
+        fs::write(self.home().join("set-version"), text).unwrap();
     }
 
     /// The words of a command that runs in the project with the simulated
@@ -689,7 +810,8 @@ impl Flow {
         flow
     }
 
-    fn waits_at_approval(&self) {
+    /// Checks that the run waits at the PR question.
+    pub fn waits_at_approval(&self) {
         let state = &self.run.state;
         assert_eq!(state.status, Status::Waiting, "{}", state.note);
         assert_eq!(state.at.as_deref(), Some("approval"), "{}", state.note);
@@ -751,8 +873,13 @@ impl Flow {
         text.trim_end().to_owned()
     }
 
+    /// The commit in the file `tested` of the run folder, if it is there.
+    pub fn tested(&self) -> String {
+        tested_in(&self.run.dir)
+    }
+
     /// The commit of the run branch on the server.
-    fn tip(&self) -> String {
+    pub fn tip(&self) -> String {
         git(&self.server, &["rev-parse", HEADS])
     }
 
@@ -812,8 +939,51 @@ impl Flow {
     }
 
     /// Moves the run branch of the server to a commit.
-    fn move_branch(&self, sha: &str) {
+    pub fn move_branch(&self, sha: &str) {
         git(&self.server, &["update-ref", HEADS, sha]);
+    }
+
+    /// A new clone of master of the server, in its own folder.
+    fn master_copy(&self) -> PathBuf {
+        let mut paths = (0..).map(|n| self.base.join(format!("master-{n}")));
+        let path = paths.find(|p| !p.exists()).unwrap();
+        let from = self.server.display().to_string();
+        let to = path.display().to_string();
+        git(&self.project, &["clone", "--quiet", &from, &to]);
+        path
+    }
+
+    /// A different run merges this file into master. Gives the commit.
+    pub fn new_master(&self, name: &str, text: &str) -> String {
+        let copy = self.master_copy();
+        let made = commit(&copy, name, text);
+        let to = format!("HEAD:{MASTER}");
+        git(&copy, &["push", "--quiet", "origin", &to]);
+        made
+    }
+
+    /// Master gets one more commit in each of the next calls of
+    /// `check_joined`. Each commit has one new file with that name.
+    pub fn later_masters(&self, names: &[&str]) -> Vec<String> {
+        let copy = self.master_copy();
+        let mut made = Vec::new();
+        for name in names {
+            made.push(commit(&copy, name, "later\n"));
+            let to = format!("HEAD:refs/keep/{name}");
+            git(&copy, &["push", "--quiet", "origin", &to]);
+        }
+        self.sim.masters.lock().unwrap().clone_from(&made);
+        made
+    }
+
+    /// The next call of `check_joined` gives this answer.
+    pub fn answer_joined(&self, answer: Answer) {
+        self.sim.answers.lock().unwrap().push(answer);
+    }
+
+    /// Takes what each call of `check_joined` saw, in sequence.
+    pub fn joined(&self) -> Vec<Joined> {
+        self.sim.joined.lock().unwrap().drain(..).collect()
     }
 
     /// Checks that the project got no lesson and no follow-up task.
@@ -838,7 +1008,7 @@ impl Flow {
     }
 
     /// How many times the worker did the step.
-    fn count(&self, step: &str) -> usize {
+    pub fn count(&self, step: &str) -> usize {
         let calls = self.sim.calls.lock().unwrap();
         calls.iter().filter(|c| *c == step).count()
     }
@@ -860,13 +1030,27 @@ impl Flow {
     }
 
     /// Checks the last two lines of the note: the commit, then the link.
-    fn note_shows(&self, sha: &str) {
+    pub fn note_shows(&self, sha: &str) {
         let note = &self.run.state.note;
         let mut lines = note.trim_end().lines().rev();
         assert_eq!(lines.next(), Some(LINK), "{note}");
         let line = lines.next().unwrap_or_default();
         assert!(line.contains(sha), "no {sha} before the link: {note}");
     }
+}
+
+/// Writes the history and the `.gitattributes` of this project into a new
+/// project. Before the work, the second file is empty. The new project also
+/// has an `AGENTS.md` and a page in `docs/rules/`. The two are not near their
+/// limits.
+fn first_files(project: &Path) {
+    fs::create_dir_all(project.join("docs/rules")).unwrap();
+    for name in ["AGENTS.md", "docs/rules/page.md"] {
+        fs::write(project.join(name), RULES.repeat(100)).unwrap();
+    }
+    fs::write(project.join(HISTORY_FILE), HISTORY).unwrap();
+    let rules = fs::read(root().join(".gitattributes")).unwrap_or_default();
+    fs::write(project.join(".gitattributes"), rules).unwrap();
 }
 
 /// Writes a simulated tool into the folder `bin`. Gives its path.
@@ -879,12 +1063,20 @@ fn write_tool(bin: &Path, name: &str, text: &str) -> PathBuf {
 }
 
 /// The log lines of a list of steps with a good result.
-fn good(names: &[&str]) -> Vec<(String, bool)> {
+pub fn good(names: &[&str]) -> Vec<(String, bool)> {
     names.iter().map(|n| ((*n).to_owned(), true)).collect()
 }
 
-fn pair(name: &str, ok: bool) -> (String, bool) {
+/// One log line: a step and its result.
+pub fn pair(name: &str, ok: bool) -> (String, bool) {
     (name.to_owned(), ok)
+}
+
+/// The path of today after a bad `same_master` and a bad `join_master`.
+fn path_of_today() -> Vec<(String, bool)> {
+    let mut path = vec![pair("same_master", false), pair("join_master", false)];
+    path.extend(good(&AGAIN));
+    path
 }
 
 #[test]
@@ -953,8 +1145,7 @@ fn a_new_commit_after_the_push_gets_all_checks_and_a_new_question() {
     let other = flow.stranger("stranger.txt", "x\n");
     flow.move_branch(&other);
     flow.yes();
-    let mut path = vec![pair("same_master", false)];
-    path.extend(good(&AGAIN));
+    let path = path_of_today();
     assert_eq!(flow.after_yes(), path, "{}", flow.run.state.note);
     assert_eq!(flow.merge_calls(), 0);
     flow.came_back(&first, &other);
@@ -991,12 +1182,8 @@ fn moves_after_same_master(name: &str) {
     let other = flow.stranger("stranger.txt", "x\n");
     flow.put(name, &other);
     flow.yes();
-    let mut path = vec![
-        pair("same_master", true),
-        pair("merge", false),
-        pair("same_master", false),
-    ];
-    path.extend(good(&AGAIN));
+    let mut path = vec![pair("same_master", true), pair("merge", false)];
+    path.extend(path_of_today());
     assert_eq!(flow.after_yes(), path, "{}", flow.run.state.note);
     flow.came_back(&first, &other);
 }
@@ -1304,8 +1491,7 @@ fn a_run_branch_that_is_not_on_the_server_does_not_merge() {
     git(&flow.server, &["update-ref", "-d", HEADS]);
     flow.yes();
     // `take_master` is good with no such branch.
-    let mut path = vec![pair("same_master", false)];
-    path.extend(good(&AGAIN));
+    let path = path_of_today();
     assert_eq!(flow.after_yes(), path, "{}", flow.run.state.note);
     flow.waits_at_approval();
     assert_eq!(flow.merge_calls(), 0);
@@ -1342,6 +1528,7 @@ fn each_command_that_names_gh_reads_the_clean_copy() {
         "open_pr",
         "show_github_checks",
         "tidy_lessons",
+        "wait_for_joined_checks",
         "wait_for_merge",
     ];
     assert_eq!(found, want);
