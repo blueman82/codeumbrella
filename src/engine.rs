@@ -5,6 +5,7 @@ use crate::{claude, codex, log};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -60,6 +61,12 @@ const ERRORS: &str = "The `trace` of the step has the errors.";
 
 /// The role that gets the hook and the check of its test run.
 const BUILDER: &str = "builder";
+
+/// The exit status of `test-cover` for a no. A different status is an error.
+const SAYS_NO: i32 = 3;
+
+/// The start of the cause when `test-cover` did not work.
+const BROKEN: &str = "The script `.codeumbrella/test-cover` did not work, so it cannot count the runs. Repair or remove it.";
 
 /// The hook command of the builder. It is one fixed text for each task and
 /// each run. It always ends with exit code 0, so a fault stops no worker.
@@ -1044,7 +1051,11 @@ impl Run {
             }
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }
-        if step.kind == Kind::Worker && !step.skip_if.is_empty() {
+        // A step with a try or a bad result does not skip: a different run can
+        // be good while this one is not.
+        let ran_before = self.state.tries.get(name).is_some_and(|t| *t > 0)
+            || self.state.results.get(name).is_some_and(|r| !r.ok);
+        if step.kind == Kind::Worker && !step.skip_if.is_empty() && !ran_before {
             // All commands of `skip_if` are good: no worker.
             let skip = self.commands(step, &graph.ste)?;
             if skip.ok {
@@ -1240,7 +1251,7 @@ impl Run {
     ) -> Result<Outcome> {
         if self.state.kept.is_empty() && !step.keep_if_only.is_empty() {
             self.state.fan_mark = self.mark();
-            self.reuse(step, graph);
+            self.reuse(step, graph)?;
         }
         // First the parts with no result work, and then the second checks.
         while self.parts(step, graph, roles, worker, before)? {}
@@ -1279,9 +1290,12 @@ impl Run {
 
     /// Keeps the good results of the last fan if it was bad, and after it only
     /// papers of `keep_if_only` changed. A part that reads such a paper runs.
-    fn reuse(&mut self, step: &Step, graph: &Graph) {
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the log.
+    fn reuse(&mut self, step: &Step, graph: &Graph) -> Result<()> {
         let (Some((old, results)), Some(now)) = (&self.state.last_fan, &self.state.fan_mark) else {
-            return;
+            return Ok(());
         };
         let names = old.prints.keys().chain(now.prints.keys());
         let changed: Vec<&String> = names
@@ -1290,7 +1304,7 @@ impl Run {
         let only = !changed.is_empty() && changed.iter().all(|p| step.keep_if_only.contains(p));
         let same = old.head == now.head && old.work == now.work;
         if !only || !same || results.values().all(|o| o.ok) {
-            return;
+            return Ok(());
         }
         let reads = |n: &String| {
             let part = graph.steps.get(n);
@@ -1298,9 +1312,12 @@ impl Run {
         };
         for name in step.fan.iter().filter(|n| !reads(n)) {
             if let Some(good) = results.get(name).filter(|o| o.ok) {
+                let text = format!("Kept from the check before: {}", good.summary);
+                log::record(&self.dir, name, true, &text, Instant::now(), None)?;
                 self.state.kept.insert(name.clone(), good.clone());
             }
         }
+        Ok(())
     }
 
     /// Does the fan parts with no kept result at the same time, and waits for
@@ -1496,10 +1513,13 @@ fn exit_check(
         }
     } else if find(&|_, s| s.exit == Some(0)).is_none() {
         format!("No test run: the checker ran no command with the mark `{MARK}`. {FAULT}")
-    } else if let Some(part) = cover.and_then(|c| not_covered(c, dir, given, &marked)) {
-        format!(
-            "No test run: the checker has no good run of the whole part `{part}`. A run of some test targets does not count. {FAULT}"
-        )
+    } else if let Some((part, miss)) = cover.and_then(|c| not_covered(c, dir, given, &marked)) {
+        match miss {
+            Miss::No(cause) => format!(
+                "No test run: the checker has no good run of the whole part `{part}`. A run of some test targets does not count. {cause} {FAULT}"
+            ),
+            Miss::Broken(cause) => format!("No test run: {BROKEN} {cause}"),
+        }
     } else {
         return outcome;
     };
@@ -1509,7 +1529,12 @@ fn exit_check(
 
 /// The first part of the test command that the good marked commands do not
 /// run in full.
-fn not_covered(cover: &Path, dir: &Path, given: &str, marked: &[(&str, &Shell)]) -> Option<String> {
+fn not_covered(
+    cover: &Path,
+    dir: &Path,
+    given: &str,
+    marked: &[(&str, &Shell)],
+) -> Option<(String, Miss)> {
     let good: Vec<String> = marked
         .iter()
         .filter(|(_, s)| s.exit == Some(0))
@@ -1517,10 +1542,10 @@ fn not_covered(cover: &Path, dir: &Path, given: &str, marked: &[(&str, &Shell)])
         .map(|p| words(p).join(" "))
         .collect();
     let clean = given.replace('`', "");
-    let missing = needed(&clean)
-        .into_iter()
-        .find(|(_, need)| !covers(cover, dir, &need.join(" "), "", &good));
-    missing.map(|(part, _)| shown(part, COMMAND_CHARS))
+    needed(&clean).into_iter().find_map(|(part, need)| {
+        let miss = covers(cover, dir, &need.join(" "), "", &good).err()?;
+        Some((shown(part, COMMAND_CHARS), miss))
+    })
 }
 
 /// The script of the project that knows the test tool, if the project has it.
@@ -1529,23 +1554,38 @@ fn cover_script(dir: &Path) -> Option<PathBuf> {
     fs::canonicalize(dir.join("../../test-cover")).ok()
 }
 
+/// Why the script of the project gave no yes.
+enum Miss {
+    /// The script says no, with its cause.
+    No(String),
+    /// The script did not work, so it says nothing about the runs.
+    Broken(String),
+}
+
 /// Asks the script `cover` if the commands `good` together run the whole part
 /// `need`. With `bad`, it also asks if `bad` runs only some tests of `need`.
-/// An error of the script is a no.
-fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> bool {
-    let child = Command::new(cover)
+/// The script gives the exit status 0 for yes and `SAYS_NO` for no.
+fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> Result<(), Miss> {
+    let broken = |e: std::io::Error| Miss::Broken(shown(&e.to_string(), ERROR_CHARS));
+    let mut child = Command::new(cover)
         .args([need, bad])
         .current_dir(dir.join("work"))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    let Ok(mut child) = child else { return false };
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(broken)?;
     // A script that ends before it reads gives a write error. The exit counts.
     if let Some(mut pipe) = child.stdin.take() {
         pipe.write_all(good.join("\n").as_bytes()).ok();
     }
-    child.wait().is_ok_and(|s| s.success())
+    let out = child.wait_with_output().map_err(broken)?;
+    let said = shown(String::from_utf8_lossy(&out.stderr).trim(), ERROR_CHARS);
+    match out.status.code() {
+        Some(0) => Ok(()),
+        Some(SAYS_NO) => Err(Miss::No(said)),
+        _ => Err(Miss::Broken(format!("{}: {said}", out.status))),
+    }
 }
 
 /// The parts of the test command that need a run, each with its words.
@@ -1604,11 +1644,18 @@ impl Guard {
         let records = records.collect::<Vec<Record>>();
         let dir = self.trace.parent().unwrap_or(Path::new("."));
         let script = cover_script(dir);
+        let broken = RefCell::new(None);
         let cover = |need: &str, bad: &str, good: &[String]| {
-            let script = script.as_deref()?;
-            Some(covers(script, dir, need, bad, good))
+            let answer = covers(script.as_deref()?, dir, need, bad, good);
+            if let Err(Miss::Broken(cause)) = &answer {
+                broken.replace(Some(cause.clone()));
+            }
+            Some(answer.is_ok())
         };
-        run_check(&self.test, &acts, &records, now, &cover)
+        run_check(&self.test, &acts, &records, now, &cover).map_err(|line| match broken.take() {
+            Some(cause) => format!("{line} {BROKEN} {cause}"),
+            None => line,
+        })
     }
 }
 

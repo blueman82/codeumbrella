@@ -1383,3 +1383,23 @@ fn a_whole_good_run_removes_a_command_with_a_wrong_target() {
         run_covered(tool, &ignored).bad("Exit code 101:");
     }
 }
+
+#[test]
+fn a_broken_script_gives_its_own_cause_to_the_builder() {
+    if skip() {
+        return;
+    }
+    let top = project("builder");
+    let script = top.join("p/.codeumbrella/test-cover");
+    fs::write(&script, "#!/bin/sh\necho boom-cause >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let items = [
+        edit(),
+        small("--test nope", 101),
+        shell(MARKED, 0),
+        end(true),
+    ];
+    let ran = run_in(&top, "claude", TASK, &json!({ "items": items }));
+    ran.bad("Exit code 101:");
+    assert!(ran.summary.contains("boom-cause"), "{}", ran.summary);
+}

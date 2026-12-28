@@ -5,6 +5,7 @@ Copy it to `.codeumbrella/test-cover`. The supervisor runs it in the work copy:
 `test-cover <part> <bad command or empty>`, with the good commands on stdin, one
 on each line. Exit 0: the good commands run the whole part. With a bad command,
 exit 0 also needs that the bad command ran only some tests of that part.
+Exit 3: no, and the error output tells why. Each other exit is an error.
 It knows `cargo test`. Each other part needs one run with the same words.
 """
 import sys
@@ -56,14 +57,13 @@ def selected(words):
 
 
 def targets():
-    """Each test target of the work copy, or None if this script cannot know them all."""
+    """Each test target of the work copy, and why this script cannot know them all."""
     manifest = Path("Cargo.toml")
     if not manifest.is_file():
-        return None
-    text = manifest.read_text()
-    lines = [line.strip() for line in text.splitlines()]
-    if any(l.startswith(("[[", "[workspace", "[lib")) or l.startswith("auto") for l in lines):
-        return None
+        return None, "The work copy has no `Cargo.toml` at its root."
+    for line in (l.strip() for l in manifest.read_text().splitlines()):
+        if line.startswith(("[[", "[workspace", "[lib", "auto")):
+            return None, f"`Cargo.toml` has the line `{line}`."
     found = {"--test " + p.stem for p in Path("tests").glob("*.rs")}
     found |= {"--test " + p.parent.name for p in Path("tests").glob("*/main.rs")}
     if Path("src/lib.rs").is_file():
@@ -72,25 +72,27 @@ def targets():
         found.add("--bins")
     if Path("examples").is_dir():
         found.add("--examples")
-    return found
+    return found, ""
 
 
-def whole(need, good):
-    """Tells if the good commands run the whole part."""
+def missing(need, good):
+    """Why the good commands do not run the whole part. Empty: they run it."""
     runs = [rest for rest in (extra(command, need) for command in good) if rest is not None]
     if [] in runs:
-        return True
+        return ""
     if need[:2] != ["cargo", "test"]:
-        return False
+        return "Run it with the same words."
     ran = set()
     for rest in runs:
         ran |= selected(rest) or set()
-    wanted = targets()
+    wanted, cause = targets()
     if not wanted:
-        return False
+        cause = cause or "The work copy has no test target."
+        return f"{cause} So runs in parts cannot count. Run the part in one command."
     if "--tests" in ran:
         ran |= {t for t in wanted if t in ("--lib", "--bins") or t.startswith("--test ")}
-    return wanted <= ran
+    lack = ", ".join(sorted(wanted - ran))
+    return f"No run of: {lack}." if lack else ""
 
 
 def some(bad, need):
@@ -113,7 +115,11 @@ def main():
     need, bad = sys.argv[1].split(), sys.argv[2]
     need = [word for word in need if word != "2>&1"]
     good = sys.stdin.read().splitlines()
-    return 0 if whole(need, good) and (not bad or some(bad, need)) else 1
+    cause = missing(need, good)
+    if not cause and bad and not some(bad, need):
+        cause = "The bad command adds tests."
+    print(cause, file=sys.stderr, end="")
+    return 3 if cause else 0
 
 
 if __name__ == "__main__":

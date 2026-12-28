@@ -10,6 +10,7 @@ use anyhow::Result;
 use codeumbrella::engine::{Job, Numbers, Outcome, Run, Shell, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -53,6 +54,8 @@ struct Sim {
     /// The marked commands of a checker, each with its exit code.
     commands: Vec<(&'static str, i64)>,
     steps: Mutex<Vec<String>>,
+    /// A file that the step `tests` writes, as a parallel run can.
+    marker: Option<PathBuf>,
 }
 
 impl Sim {
@@ -61,6 +64,7 @@ impl Sim {
             change,
             commands: commands.to_vec(),
             steps: Mutex::default(),
+            marker: None,
         }
     }
 }
@@ -117,6 +121,9 @@ impl Worker for Sim {
                 );
             }
         }
+        if let Some(marker) = self.marker.as_ref().filter(|_| job.step == "tests") {
+            fs::write(marker, "")?;
+        }
         // `tests` is bad one time.
         Ok(Outcome {
             ok: !(job.step == "tests" && count == 1),
@@ -149,6 +156,16 @@ fn graph(text: &str) -> Graph {
 /// Runs `sheet` in a project with two test targets. `script`: the project has
 /// the script `test-cover`.
 fn go(sheet: &str, sim: &Sim, script: bool) -> (Run, common::TempDir) {
+    go_with(sheet, sim, script, |_| {})
+}
+
+/// As `go`. `change` gets the project folder before the run.
+fn go_with(
+    sheet: &str,
+    sim: &Sim,
+    script: bool,
+    change: impl FnOnce(&Path),
+) -> (Run, common::TempDir) {
     let top = common::temp_folder("speed");
     let graph = graph(sheet);
     let project = top.join(".codeumbrella");
@@ -169,6 +186,7 @@ fn go(sheet: &str, sim: &Sim, script: bool) -> (Run, common::TempDir) {
     git(&work, &["init", "--quiet"]);
     git(&work, &["add", "-A"]);
     git(&work, &["commit", "--quiet", "-m", "x"]);
+    change(&top);
     run.go(&graph, &root().join("roles"), sim).unwrap();
     (run, top)
 }
@@ -239,4 +257,82 @@ fn a_worker_step_with_a_good_skip_if_starts_no_worker() {
         assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
         assert_eq!(sim.steps.lock().unwrap().len(), starts, "{command}");
     }
+}
+
+/// The summary of the checker in the log of the run.
+fn summary(run: &Run) -> String {
+    let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
+    let line: serde_json::Value = serde_json::from_str(log.lines().next_back().unwrap()).unwrap();
+    line["summary"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_broken_script_is_not_read_as_a_partial_run() {
+    let crash = "#!/bin/sh\necho boom-cause >&2\nexit 1\n";
+    // The first script cannot start: it has no `x` mode.
+    for (text, mode, cause) in [(crash, 0o644, "ermission"), (crash, 0o755, "boom-cause")] {
+        let sim = Sim::new(Change::Nothing, &[FMT, A, B]);
+        let (run, _top) = go_with(CHECK, &sim, false, |top| {
+            let script = top.join(".codeumbrella/test-cover");
+            fs::write(&script, text).unwrap();
+            fs::set_permissions(&script, fs::Permissions::from_mode(mode)).unwrap();
+        });
+        assert_eq!(run.state.status, Status::Stopped);
+        let said = summary(&run);
+        assert!(said.contains("test-cover` did not work"), "{said}");
+        assert!(said.contains(cause), "{said}");
+        assert!(!said.contains("does not count"), "{said}");
+    }
+}
+
+#[test]
+fn the_message_tells_why_runs_in_parts_cannot_count() {
+    let sim = Sim::new(Change::Nothing, &[FMT, A, B]);
+    let (run, _top) = go_with(CHECK, &sim, true, |top| {
+        let manifest = top
+            .join(".codeumbrella/runs")
+            .join(ID)
+            .join("work/Cargo.toml");
+        fs::write(manifest, "[workspace]\n").unwrap();
+    });
+    let said = summary(&run);
+    assert!(said.contains("[workspace]"), "{said}");
+}
+
+#[test]
+fn a_run_out_of_the_root_does_not_count() {
+    for part in [
+        "cd sub && cargo test --offline",
+        "(cd sub && cargo test --offline)",
+        "pushd sub; cargo test --offline",
+        "cargo test --offline --manifest-path sub/Cargo.toml",
+    ] {
+        assert_eq!(check(&[FMT, (part, 0)], true), Status::Stopped, "{part}");
+    }
+}
+
+#[test]
+fn a_step_with_a_bad_try_does_not_skip() {
+    let kept = common::temp_folder("speed-marker");
+    let marker = kept.join("marker");
+    let sheet = format!(
+        "start: tests\nsteps:\n  tests: {{role: checker, provider: claude, model: m, effort: low, on_bad: tests, max_tries: 2, skip_if: [[test, -e, '{}']]}}\n",
+        marker.display()
+    );
+    let mut sim = Sim::new(Change::Nothing, &[]);
+    sim.marker = Some(marker);
+    let (run, _top) = go(&sheet, &sim, false);
+    assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
+    assert_eq!(sim.steps.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn a_kept_result_has_a_line_in_the_log() {
+    let sim = Sim::new(Change::Text, &[]);
+    let (run, _top) = go(FAN, &sim, false);
+    let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
+    let lines = log.lines().filter(|l| l.contains("\"safety\""));
+    let lines: Vec<&str> = lines.collect();
+    assert_eq!(lines.len(), 2, "{log}");
+    assert!(lines[1].contains("Kept from the check before"), "{log}");
 }

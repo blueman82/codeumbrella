@@ -5,8 +5,10 @@
 use crate::common;
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 fn git(dir: &Path, args: &[&str]) {
     let done = Command::new("git")
@@ -40,9 +42,15 @@ fn new_run(top: &Path, id: &str, task: &str) -> PathBuf {
 
 /// `true`: the script lets the run `id` go past `test_before`.
 fn kept(top: &Path, id: &str) -> bool {
+    kept_with(top, id, &std::env::var("PATH").unwrap())
+}
+
+/// As `kept`, with the search path `path` for the script.
+fn kept_with(top: &Path, id: &str, path: &str) -> bool {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/test-kept");
-    let done = Command::new(script).arg(id).current_dir(top).output();
-    done.unwrap().status.success()
+    let mut command = Command::new(script);
+    command.arg(id).current_dir(top).env("PATH", path);
+    command.output().unwrap().status.success()
 }
 
 fn log(run: &Path, ok: bool) {
@@ -80,4 +88,48 @@ fn only_a_good_result_of_the_same_commit_and_command_is_used_one_time_removed() 
     git(&code, &["commit", "--quiet", "--allow-empty", "-m", "y"]);
     new_run(&top, "run-7", task);
     assert!(!kept(&top, "run-7"), "a different commit");
+}
+
+/// A code folder with one commit, and a first run with a good result.
+fn good_first(top: &Path, task: &str) -> PathBuf {
+    let code = top.join("code");
+    fs::create_dir_all(&code).unwrap();
+    git(&code, &["init", "--quiet"]);
+    git(&code, &["commit", "--quiet", "--allow-empty", "-m", "x"]);
+    let first = new_run(top, "run-1", task);
+    assert!(!kept(top, "run-1"));
+    log(&first, true);
+    first
+}
+
+#[test]
+fn a_result_older_than_24_hours_is_not_used() {
+    let top = common::temp_folder("test-kept-old");
+    let task = "A.\nTest command: cargo test";
+    let first = good_first(&top, task);
+    let key = fs::File::options()
+        .write(true)
+        .open(first.join("test-kept.key"))
+        .unwrap();
+    let hours = |n: u64| SystemTime::now() - Duration::from_secs(n * 3600);
+    key.set_modified(hours(25)).unwrap();
+    new_run(&top, "run-2", task);
+    assert!(!kept(&top, "run-2"), "25 hours");
+    key.set_modified(hours(23)).unwrap();
+    new_run(&top, "run-3", task);
+    assert!(kept(&top, "run-3"), "23 hours");
+}
+
+#[test]
+fn a_result_of_a_different_rust_version_is_not_used() {
+    let top = common::temp_folder("test-kept-rust");
+    let task = "A.\nTest command: cargo test";
+    good_first(&top, task);
+    let bin = top.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(bin.join("rustc"), "#!/bin/sh\necho rustc 0.0.1\n").unwrap();
+    fs::set_permissions(bin.join("rustc"), fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    new_run(&top, "run-2", task);
+    assert!(!kept_with(&top, "run-2", &path));
 }
