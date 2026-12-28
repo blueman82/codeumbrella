@@ -354,7 +354,7 @@ fn the_step_is_between_the_pr_and_the_question() {
     let step = graph.step(STEP).unwrap();
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.next.as_deref(), Some("approval"));
-    assert!(step.on_bad.is_none(), "{:?}", step.on_bad);
+    assert_eq!(step.on_bad.as_deref(), Some("repair"));
     for name in ["find_pr", "open_pr"] {
         let before = graph.step(name).unwrap();
         assert_eq!(before.next.as_deref(), Some(STEP), "{name}");

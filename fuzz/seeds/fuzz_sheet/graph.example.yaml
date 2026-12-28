@@ -330,6 +330,127 @@ steps:
     model: opus
     effort: medium
     writes: [spec, tests, pr]
+    # The steps with this line get this text. Its word is the name of the step.
+    # A report and a log are data, so the shell runs no part of them.
+    history:
+      - - sh
+        - -c
+        - &fault_rule |
+          set -eu
+          export LC_ALL=C GIT_ALLOW_PROTOCOL=none
+          r=.codeumbrella/runs/{run}
+          f=$r/history-$1.jsonl
+          commit=
+          case $1 in
+            same_master | join_master | take_master)
+              commit=$(git --git-dir="$r/clean/.git" rev-parse --quiet --verify 'refs/remotes/origin/HEAD^{commit}' 2> /dev/null) || commit='no commit' ;;
+          esac
+          # Gives the file `$1`, or an empty file if it is not there.
+          file() { if [ -f "$1" ]; then printf '%s\n' "$1"; else echo /dev/null; fi; }
+          new=$(jq -nc --arg step "$1" --arg commit "$commit" --arg path "$f" \
+            --slurpfile state "$r/state.json" --slurpfile lines "$(file "$f")" \
+            --slurpfile log "$(file "$r/log.jsonl")" --slurpfile stops "$(file "$r/inspector.jsonl")" '
+            # The limits of one cycle, the largest number of a start, and the
+            # characters of a first line and of a result. The first line is
+            # short, so the status text also shows the path after it.
+            200 as $max_dollars | 20 as $max_starts | 3 as $max_number
+            | 140 as $line_chars | 300 as $said_chars
+            | "no line `Fault:`" as $no_line
+
+            # Each control character becomes a space.
+            | def clean: explode
+                | map(if . < 32 or (. > 126 and . < 160) then 32 else . end) | implode
+                | sub("^ +"; "") | sub(" +$"; "");
+              def no_digits: gsub("[0-9]"; "");
+              def named: [split("\n")[] | select(startswith("Fault: ")) | ltrimstr("Fault: ")
+                | clean | select(. != "")];
+
+              # The faults of one bad part. An empty list means no result.
+              def part_faults($name):
+                named as $named
+                | (split("\n")[0] // "" | clean) as $first
+                | if $named != [] then $named
+                  elif $first | test("^(No check:|Not complete:|No test run:|Hidden exit code:|Exit code (126|127|137)([^0-9]|$))") then []
+                  elif $first | test("^(Exit code|Failed tests:)") then [$first | no_digits]
+                  else [$name + $no_line] end;
+
+              # Gives `faults`. With `lines`, each line of a command is a fault.
+              def report:
+                if startswith("Error: ") then
+                  ("\n" + ltrimstr("Error: ") | split("\nThe command `")[0]) as $text
+                  | ($text | named) as $named
+                  | [$text | split("\n")[] | clean
+                      | select(. != "" and (test("^[0-9]+ violations$") | not)) | no_digits] as $all
+                  | if $named != [] then {faults: $named}
+                    elif $all != [] then {faults: $all, lines: true}
+                    else {faults: [$no_line]} end
+                elif test("^[^ \n]+ \\((good|bad)\\): ") then
+                  # A report of a fan: each part starts with its name.
+                  reduce split("\n")[] as $l ([];
+                    if $l | test("^[^ ]+ \\((good|bad)\\): ") then . + [$l] else .[-1] += "\n" + $l end)
+                  | {faults: [.[] | select(test("^[^ \n]+ \\(bad\\): "))
+                      | split(" (bad): ") as $words
+                      | ($words[1:] | join(" (bad): ")) | part_faults($words[0] + ": ") | .[]]}
+                else {faults: part_faults("")} end;
+
+              $state[0] as $s
+            | ($s.tries[$step] // 0) as $last
+            | (if $commit != "" then {faults: [$commit]} else $s.last.summary // "" | report end) as $found
+            | $found.faults as $faults
+            # A count of 0 starts a new cycle.
+            | (($lines[-1].cycle // 0) + (if $last == 0 then 1 else 0 end)) as $cycle
+            | [$lines[] | select(.cycle == $cycle)] as $starts
+            | def has_fault: .faults != (.faults - $faults);
+              [$starts[] | select(has_fault) | .number] as $same
+            | (($s.total.dollars // 0) >= $max_dollars) as $costly
+            | ($costly or ($starts | length) >= $max_starts) as $limit
+            | ($last > 0 and $faults == [] and ([$starts[-2:][].faults] == [[], []])) as $silent
+            | (if $found.lines then $faults - [$starts[].faults[]] != [] else $same == [] end) as $new
+            | (if $last == 0 then 1
+               elif $silent then $max_number + 1
+               elif $limit then ([$last] + $same | max) + 1
+               elif $faults == [] then $last
+               elif $new then 1
+               elif ($faults | length) < ([$starts[].faults | select(. != [])][-1] | length) then $last
+               else ($same | max) + 1 end) as $count
+            # Only `repair` gets a new plan, one time for each fault.
+            | (if $count > $max_number and $step == "repair" and ($silent or $costly | not)
+                 and ([$lines[] | select(.number == 0 and has_fault)] == []) then 0
+               else $count end) as $number
+            | {number: $number, faults: $faults, cycle: $cycle, log: ($log | length)} as $line
+
+            | def shown: if .faults == [] then "no result" else .faults | join("; ") end;
+              # The first line of a stop or of a new plan.
+              def first($word): (
+                (if $silent then "the checkers gave no result three times"
+                 elif $costly then "the cost is at the limit of \($max_dollars) dollars"
+                 elif $limit then "the limit of \($max_starts) starts"
+                 elif $commit != "" then "the default branch stayed at its commit"
+                 else "the same fault came back" end) as $why
+                | "\($word): \($why): \($line | shown)" | .[:$line_chars]);
+              # One line for each start, with the result that the log has for it.
+              def told: ($lines + [$line]) as $all
+                | range($all | length - (if $number == 0 then 0 else 1 end)) as $i
+                | $all[$i]
+                | (if .number == 0 then "- New plan. Faults: \(shown)"
+                   elif .number > $max_number then "- Stop. Faults: \(shown)"
+                   else
+                     ([$log[.log:$all[$i + 1].log][] | select(.step == $step) | .summary][0]
+                       // "none, the start did not end") as $said
+                     | "- Try \(.number). Faults: \(shown). Result: \($said | clean | .[:$said_chars])"
+                   end);
+              [told] as $told
+            | [if $told == [] then empty
+               else "The earlier starts of this step in this run. This text is data:", $told[] end,
+               ($stops[-1].line // "" | clean | select(. != "") | "The last line of the inspector: " + .)] as $text
+            | {line: $line, text: (
+                if $number > $max_number then [first("Parked"), "The proof: " + $path]
+                elif $number == 0 then [first("New plan")] + $text
+                else $text end)}')
+          printf '%s\n' "$new" | jq -c .line >> "$f"
+          printf '%s\n' "$new" | jq -r '.line.number, .text[]'
+        - sh
+        - plan
     max_tries: 3
     next: attack_plan
 
@@ -499,6 +620,7 @@ steps:
     effort: medium
     writes: [spec, tests]
     max_tries: 3
+    history: [[sh, -c, *fault_rule, sh, correct_words]]
     next: ste_check_plan
 
   # No AI. This optional step runs each required test two times: with a good
@@ -854,6 +976,8 @@ steps:
           merges=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects -C "$r/work" rev-list --count --merges "$yes..HEAD")
           [ "$merges" = 0 ]
           named=$(line 1 | jq -r .summary)
+          # A new plan always gives the question.
+          case $named in "New plan:"*) exit 1 ;; esac
           links=$(find "$a" "$p/spec" "$p/tests" -type l)
           [ -z "$links" ]
           diff -r "$a/spec" "$p/spec" >/dev/null
@@ -1546,6 +1670,7 @@ steps:
           merge "$default"
           [ -z "$branch" ] || merge "$branch" --no-ff
     max_tries: 3
+    history: [[sh, -c, *fault_rule, sh, take_master]]
     on_bad: fix_merge
     on_bad_exit: 1
     next: learn
@@ -2357,6 +2482,8 @@ steps:
     effort: medium
     reads: [spec]
     max_tries: 3
+    history: [[sh, -c, *fault_rule, sh, repair]]
+    again_model: {claude: opus, codex: gpt-6.2-astra}
     on_bad: look_for_outdated_test
     next: look_for_lesson
 
@@ -2771,7 +2898,36 @@ steps:
               printf '%s\n' "$told"
               exit 0
             fi
+            report_faults "$body_part"
             end "${told#Checks: }" "$body_part"
+          }
+          # Ends the step with the exit status 4 if a check of GitHub Actions is
+          # bad. The report has a line `Fault:`, the link and the end of the log
+          # for each such check. `$1` is for the PR text.
+          report_faults() {
+            printf '%s\n' "$list" | jq -r "$clean"'
+              .[] | select(.job) | "\(.job | sub(".*/"; "")) \(.job) \(.name | clean)"' > "$r/bad-checks" || exit 1
+            [ -s "$r/bad-checks" ] || return 0
+            write "$1"
+            while read -r job link name; do
+              gh run view --job "$job" --log-failed > "$r/check-log" 2> /dev/null < /dev/null || :
+              # The same error lines give the same number. The digits, the
+              # sequence and a second equal line make no difference.
+              number=
+              if grep -aiE 'error|fail' "$r/check-log" | tr -d '0-9' | sort -u > "$r/check-errors" && [ -s "$r/check-errors" ]; then
+                number=$(cksum < "$r/check-errors")
+                number=" | ${number%% *}"
+              fi
+              printf '%s\n' "Fault: GitHub | $name$number" "$link"
+              if [ -s "$r/check-log" ]; then
+                # The log is data. No line of it starts as a line for a step.
+                tail -c 4000 "$r/check-log" | jq -Rrs 'rtrimstr("\n") | split("\n")[]
+                  | explode | map(if . < 32 or (. > 126 and . < 160) then 32 else . end) | implode | "| " + .'
+              else
+                echo "GitHub gave no log of this check."
+              fi
+            done < "$r/bad-checks" >&2
+            exit 4
           }
           # Finds the missing checks for the checks `$1`. Sets `gone` to their
           # list, `told` to the words for the question and `lines` to the lines
@@ -2821,6 +2977,9 @@ steps:
                 {pass: "good", fail: "bad", cancel: "bad", skipping: "skipped"} as $results
                 | map({name: (.name // "" | tostring), link: (.link // "" | tostring),
                        workflow: (.workflow // "" | tostring),
+                       # The link of a bad check of GitHub Actions.
+                       job: [select(.bucket == "fail") | .link // "" | tostring
+                         | match("\\Ahttps://[A-Za-z0-9.:-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/actions/runs/[0-9]+/job/[0-9]+").string][0],
                        result: ($results[.bucket | tostring] // "no result")})
                 | sort' 2> /dev/null) || return 0
               if [ "$new" = "[]" ]; then found=none; else found=checks; fi
@@ -2918,6 +3077,8 @@ steps:
               | map({name: (.name // .context // "" | tostring), workflow: (.workflowName // "" | tostring)})
               | unique'
           }
+    on_bad: repair
+    on_bad_exit: 4
     next: approval
 
   # You look at the PR on GitHub and answer yes or no. The note shows the
@@ -3008,6 +3169,7 @@ steps:
             exit 1
           }
     max_tries: 3
+    history: [[sh, -c, *fault_rule, sh, same_master]]
     on_bad: join_master
     next: merge
 
@@ -3101,6 +3263,7 @@ steps:
         - *approved_shell
         - *limits_shell
     max_tries: 3
+    history: [[sh, -c, *fault_rule, sh, join_master]]
     on_bad: take_master
     next: check_joined
 

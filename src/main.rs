@@ -207,20 +207,10 @@ enum Cmd {
 }
 
 /// Who ran `resume`. The inspector is not a value: only the supervisor writes it.
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum By {
     Person,
     Chat,
-}
-
-impl By {
-    /// The value of `by` in the event `resumed`.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Person => "person",
-            Self::Chat => "chat",
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -351,8 +341,10 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
     } else if queued.is_some() {
         // The task is still in the queue, or a different command has it.
         if let Err(e) = fs::remove_dir_all(&dir) {
-            let line = format!("cannot remove the run folder {}: {e}", dir.display());
-            print_line(&mut io::stderr(), &line).ok();
+            log::note(&format!(
+                "cannot remove the run folder {}: {e}",
+                dir.display()
+            ));
         }
     }
     made
@@ -362,8 +354,7 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
 /// and the command goes on.
 fn add_project() {
     if let Err(e) = list_project() {
-        let line = format!("cannot add the project to the list: {e:#}");
-        print_line(&mut io::stderr(), &line).ok();
+        log::note(&format!("cannot add the project to the list: {e:#}"));
     }
 }
 
@@ -442,7 +433,8 @@ fn check_owner(dir: &Path, id: &str) -> Result<()> {
 fn resume(run: &mut Run, by: By) {
     if let Some(at) = &run.state.at {
         run.state.tries.remove(at);
-        log::event(&run.dir, "resumed", json!({"step": at, "by": by.name()}));
+        let by = format!("{by:?}").to_lowercase();
+        log::event(&run.dir, "resumed", json!({"step": at, "by": by}));
     }
 }
 
@@ -692,7 +684,7 @@ fn changed_at(path: &Path) -> Value {
     };
     text.map_or_else(
         |line| {
-            print_line(&mut io::stderr(), &line).ok();
+            log::note(&line);
             Value::Null
         },
         Value::from,

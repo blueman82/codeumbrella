@@ -538,8 +538,7 @@ impl Drop for FolderLock {
         // unlock releases the lock for all copies. After an error here, the
         // lock still goes when the last copy closes.
         if let Err(e) = self.0.unlock() {
-            let line = format!("cannot unlock the run folder: {e}");
-            log::print_line(&mut std::io::stderr(), &line).ok();
+            log::note(&format!("cannot unlock the run folder: {e}"));
         }
     }
 }
@@ -566,8 +565,7 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
     // record. No start time is usual in a sandbox, so only the error gets a line.
     let made = start_time(id, &[]).is_some_and(|start| {
         let written = fs::write(&file, start).inspect_err(|e| {
-            let line = format!("cannot write the record {}: {e}", file.display());
-            log::print_line(&mut std::io::stderr(), &line).ok();
+            log::note(&format!("cannot write the record {}: {e}", file.display()));
         });
         written.is_ok()
     });
@@ -627,8 +625,7 @@ fn remove_or_print(path: &Path) {
     if let Err(e) = fs::remove_file(path)
         && e.kind() != std::io::ErrorKind::NotFound
     {
-        let line = format!("cannot remove the file {}: {e}", path.display());
-        log::print_line(&mut std::io::stderr(), &line).ok();
+        log::note(&format!("cannot remove the file {}: {e}", path.display()));
     }
 }
 
@@ -670,7 +667,7 @@ impl Heartbeat {
                 // It prints the first line of each type only.
                 for (line, told) in [early, failed.err()].iter().zip(&mut told) {
                     if let (Some(line), false) = (line, *told) {
-                        log::print_line(&mut std::io::stderr(), line).ok();
+                        log::note(line);
                         *told = true;
                     }
                 }
@@ -690,8 +687,8 @@ impl Drop for Heartbeat {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            let note = format!("the heartbeat thread of the file {ALIVE} ended with a panic");
-            log::print_line(&mut std::io::stderr(), &note).ok();
+            let line = format!("the heartbeat thread of the file {ALIVE} ended with a panic");
+            log::note(&line);
         }
     }
 }
@@ -816,10 +813,7 @@ impl Run {
                     let note = format!("Step {name} gave a bad result: {}", outcome.summary);
                     if step.kind == Kind::Person {
                         // A no of the person is not a problem for the inspector.
-                        self.halt(Status::Stopped, note)?;
-                        let why = json!({"step": name, "why": "person_no"});
-                        log::event(&self.dir, "stopped", why);
-                        return Ok(());
+                        return self.stop(&name, note, "person_no").map(|_| ());
                     }
                     note
                 }
@@ -852,7 +846,7 @@ impl Run {
         worker: &dyn Worker,
     ) -> Result<bool> {
         let Some(sheet) = &graph.inspector else {
-            return self.stop_for_problem(name, note);
+            return self.stop(name, note, "problem");
         };
         let before = Outcome {
             ok: false,
@@ -901,31 +895,19 @@ impl Run {
         };
         if kind == AGAIN {
             let (starts, dollars) = (sheet.max_starts, sheet.max_dollars);
+            let paper = "a person must put the paper back first.".to_owned();
+            let step = format!("the sheet gives a stop at the step {name} to the person.");
+            let limit = format!("the inspector reached its limit of {starts} starts for this run.");
+            let cost = format!("the cost of the run is at the limit of {dollars} dollars.");
+            let costly = self.state.total.dollars >= f64::from(dollars);
+            let walls = [
+                (note.contains(CHANGED), "changed_paper", paper),
+                (sheet.no_start.iter().any(|s| s == name), "no_start", step),
+                (self.state.starts >= starts, "max_starts", limit),
+                (costly, "max_dollars", cost),
+            ];
             // The first wall that holds gives the stop to the person.
-            let found = if note.contains(CHANGED) {
-                Some((
-                    "changed_paper",
-                    "a person must put the paper back first.".to_owned(),
-                ))
-            } else if sheet.no_start.iter().any(|s| s == name) {
-                Some((
-                    "no_start",
-                    format!("the sheet gives a stop at the step {name} to the person."),
-                ))
-            } else if self.state.starts >= starts {
-                Some((
-                    "max_starts",
-                    format!("the inspector reached its limit of {starts} starts for this run."),
-                ))
-            } else if self.state.total.dollars >= f64::from(dollars) {
-                Some((
-                    "max_dollars",
-                    format!("the cost of the run is at the limit of {dollars} dollars."),
-                ))
-            } else {
-                None
-            };
-            if let Some((name, text)) = found {
+            if let Some((_, name, text)) = walls.into_iter().find(|w| w.0) {
                 wall = name;
                 (kind, line) = (PERSON, format!("{PERSON} {text} {line}"));
             } else {
@@ -950,15 +932,14 @@ impl Run {
             return Ok(true);
         }
         self.state.inspector = line;
-        self.stop_for_problem(name, note)
+        self.stop(name, note, "problem")
     }
 
-    /// Stops the run at the step `name` for a problem, with the stop note
-    /// `note`. It gives `false`: the run does not go on.
-    fn stop_for_problem(&mut self, name: &str, note: String) -> Result<bool> {
+    /// Stops the run at the step `name` with the stop note `note`. `why` is
+    /// the cause for the event. It gives `false`: the run does not go on.
+    fn stop(&mut self, name: &str, note: String, why: &str) -> Result<bool> {
         self.halt(Status::Stopped, note)?;
-        let why = json!({"step": name, "why": "problem"});
-        log::event(&self.dir, "stopped", why);
+        log::event(&self.dir, "stopped", json!({"step": name, "why": why}));
         Ok(false)
     }
 
@@ -983,7 +964,7 @@ impl Run {
         roles: &Path,
         worker: &dyn Worker,
     ) -> Result<Did> {
-        let before = self.state.last.clone();
+        let mut before = self.state.last.clone();
         if step.kind != Kind::Fan {
             // This step can change the code, so the kept results do not count.
             self.state.kept.clear();
@@ -1002,7 +983,7 @@ impl Run {
             if answer.is_none() {
                 // All commands of `skip_if` are good: no question.
                 if !step.skip_if.is_empty() {
-                    let skip = self.commands(step, &graph.ste)?;
+                    let skip = self.commands(&step.skip_if, None, &graph.ste)?;
                     if skip.ok {
                         log::event(&self.dir, "skipped", json!({"step": name}));
                         return Ok(Did::Result(skip));
@@ -1027,32 +1008,46 @@ impl Run {
             }
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }
+        let mut step = step.clone();
         if let Some(max) = step.max_tries {
-            let tries = self.state.tries.entry(name.to_owned()).or_default();
-            if *tries >= max {
-                let note = format!("Step {name} reached its maximum of {max} tries.");
-                let last = self.state.results.get(name).map(|r| {
-                    let last: String = r.summary.chars().take(LAST_CHARS).collect();
-                    format!(" Its last result: {last}")
-                });
-                return Ok(Did::Stop(note + &last.unwrap_or_default()));
+            let (number, text) = self.next_try(name, &step, &graph.ste);
+            if number > max {
+                let last = self.state.results.get(name).filter(|_| text.is_empty());
+                let last = last.map_or(text, |r| r.summary.chars().take(LAST_CHARS).collect());
+                let mut note = format!("Step {name} reached its maximum of {max} tries.");
+                if !last.is_empty() {
+                    let _ = write!(note, " Its last result: {last}");
+                }
+                return Ok(Did::Stop(note));
             }
-            *tries += 1;
+            self.state.tries.insert(name.to_owned(), number);
+            if number == 0 {
+                let (ok, summary) = (false, text);
+                return Ok(Did::Result(Outcome { ok, summary }));
+            }
+            if let Some(before) = before.as_mut().filter(|_| !text.is_empty()) {
+                let _ = write!(before.summary, "\n{text}");
+            }
+            let again = step.provider.and_then(|p| step.again_model.get(&p));
+            if let Some(model) = again.filter(|_| number > 1) {
+                step.model = Some(model.clone());
+            }
         }
         if step.kind == Kind::Command {
-            return self.commands(step, &graph.ste).map(Did::Result);
+            let done = self.commands(&step.run, step.on_bad_exit, &graph.ste);
+            return done.map(Did::Result);
         }
         if step.kind == Kind::Fan {
             return self
-                .fan(step, graph, roles, worker, before.as_ref())
+                .fan(&step, graph, roles, worker, before.as_ref())
                 .map(Did::Result);
         }
         for paper in &step.writes {
             fs::create_dir_all(self.paper(paper))?;
         }
-        let guard = self.guard(name, step, self.state.untested)?;
+        let guard = self.guard(name, &step, self.state.untested)?;
         let before = before.as_ref();
-        let reply = self.work(name, step, graph, roles, worker, before, guard.as_ref());
+        let reply = self.work(name, &step, graph, roles, worker, before, guard.as_ref());
         self.settle(slice::from_ref(&reply));
         self.state.total.add(&reply.numbers);
         self.numbers = Some(reply.numbers);
@@ -1069,6 +1064,30 @@ impl Run {
         }
         self.state.seen.insert(name.to_owned(), self.snapshot());
         Ok(Did::Result(outcome))
+    }
+
+    /// Gives the number of this try of the step `name`, and the text of its
+    /// line `history`. With no such line, or with an error of its commands,
+    /// the number is 1 above the count of before, and there is no text.
+    fn next_try(&self, name: &str, step: &Step, ste: &[String]) -> (u32, String) {
+        let count = self.state.tries.get(name).copied().unwrap_or_default();
+        let counted = (count.saturating_add(1), String::new());
+        if step.history.is_empty() {
+            return counted;
+        }
+        let told = self.commands(&step.history, None, ste).and_then(|said| {
+            let text = said.summary;
+            ensure!(said.ok, "{text}");
+            let (first, others) = text.split_once('\n').unwrap_or((&text, ""));
+            let number = first.parse().context("the first line is not a number")?;
+            Ok((number, others.to_owned()))
+        });
+        told.unwrap_or_else(|e| {
+            // The error can have the full text of a command.
+            let cause = shown(&format!("{e:#}"), LAST_CHARS);
+            log::note(&format!("step {name}: no number from history: {cause}"));
+            counted
+        })
     }
 
     /// Makes the `Guard` of the step `name` before its worker starts. A role
@@ -1093,8 +1112,8 @@ impl Run {
         // Only the hook reads this file. The check works without it.
         let file = guard.trace.with_extension(GUARD_FILE);
         if let Err(e) = fs::write(&file, serde_json::to_string(&guard)?) {
-            let line = format!("cannot write the hook file {}: {e}", file.display());
-            log::print_line(&mut std::io::stderr(), &line).ok();
+            let shown = file.display();
+            log::note(&format!("cannot write the hook file {shown}: {e}"));
         }
         self.state.untested = true;
         self.save()?;
@@ -1320,14 +1339,15 @@ impl Run {
         }
     }
 
-    /// Runs the commands of a command step, with no shell. It stops at the
-    /// first command that gives an error. `{run}` in a word is the run id.
-    /// The word `{ste}` becomes the words `ste`, one argument for each.
+    /// Runs the commands `all` with no shell. It stops at the first command
+    /// that gives an error. `{run}` in a word is the run id. The word `{ste}`
+    /// becomes the words `ste`, one argument for each. With `exit`, each
+    /// other exit status is an error and not a bad result.
     // ponytail: a command has no time limit. Add one if a command hangs.
-    fn commands(&self, step: &Step, ste: &[String]) -> Result<Outcome> {
+    fn commands(&self, all: &[Vec<String>], exit: Option<u8>, ste: &[String]) -> Result<Outcome> {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
         let mut summary = String::new();
-        for words in step.run.iter().chain(&step.skip_if) {
+        for words in all {
             let fill = |w: &String| match w.as_str() {
                 "{ste}" => ste.to_vec(),
                 _ => vec![w.replace("{run}", &id)],
@@ -1347,7 +1367,7 @@ impl Run {
                 // The error comes first: `status` shows only the start of a note.
                 let (error, words) = (error.trim(), words.join(" "));
                 let summary = format!("Error: {error}\nThe command `{words}` gave it.");
-                let exit = step.on_bad_exit.map(i32::from);
+                let exit = exit.map(i32::from);
                 if exit.is_some() && out.status.code() != exit {
                     bail!("{summary}");
                 }
@@ -1750,21 +1770,9 @@ fn warning(trace: &Path, input: &Value, event: &str) -> Option<String> {
     } else {
         // The tool `apply_patch` of Codex is an edit, not a command.
         let command = command.filter(|_| tool != "apply_patch")?;
-        let answer = &input["tool_response"];
-        let text = answer
-            .as_str()
-            .map_or_else(|| answer.to_string(), str::to_owned);
-        let code = text.lines().find_map(exit_line).or_else(|| {
-            let trace = fs::read(trace).ok()?;
-            let shells = codex::read_shells(&String::from_utf8_lossy(&trace));
-            shells.iter().rfind(|s| s.command == command)?.exit
-        });
-        if code.is_none_or(|c| c == 0) {
-            return None;
-        }
-        text
+        codex::bad_output(trace, command, &input["tool_response"])?
     };
-    let error = error_line(&text).or(command).unwrap_or(tool);
+    let error = codex::error_line(&text).or(command).unwrap_or(tool);
     let key: String = error.chars().filter(|c| !c.is_ascii_digit()).collect();
     let line = Value::from(key).to_string();
     let file = trace.with_extension(ERRORS_FILE);
@@ -1778,29 +1786,6 @@ fn warning(trace: &Path, input: &Value, event: &str) -> Option<String> {
     Some(format!(
         "The same error came {count} times in this try. Stop your edits and look for its cause first. The error: {error}"
     ))
-}
-
-/// The exit code of a line `Exit code: <number>` of Codex, or of a line
-/// `Exit code <number>` of Claude.
-fn exit_line(line: &str) -> Option<i64> {
-    let rest = line.strip_prefix("Exit code")?;
-    rest.strip_prefix(':').unwrap_or(rest).trim().parse().ok()
-}
-
-/// The line that names the error in the output `text` of a command. It is
-/// the first line with `error` or `failed`, or the first line with text.
-fn error_line(text: &str) -> Option<&str> {
-    // Codex can put lines about the command before its output.
-    let head = text.split_once("\nOutput:");
-    let head = head.filter(|(h, _)| h.lines().any(|l| exit_line(l).is_some()));
-    let body = head.map_or(text, |(_, body)| body);
-    let lines = body.lines().map(str::trim);
-    let lines = lines.filter(|l| !l.is_empty() && exit_line(l).is_none());
-    let named = |l: &&str| {
-        let l = l.to_lowercase();
-        l.contains("error") || l.contains("failed")
-    };
-    lines.clone().find(named).or_else(|| lines.clone().next())
 }
 
 /// Gives the part of a marked command before the end
