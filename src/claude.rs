@@ -209,11 +209,13 @@ fn check_sockets(network: &Value, file: &Path) -> Result<()> {
     }
 }
 
-/// Adds the hooks of the factory to the role settings. The builder gets its
-/// hook. A job with a `ste` line and a paper to write gets the paper hook. No
-/// hook of the role file stays. A start with no hook gets the text of the role
-/// settings. Settings that are not a JSON object give an error with the paper
-/// hook. With only the builder hook, `claude` gets that text and reports it.
+/// Adds the hooks of the factory to the role settings.
+///
+/// The builder gets its hook. A job with a `ste` line and a paper to write gets
+/// the paper hook. No hook of the role file stays. A start with no hook gets the
+/// text of the role settings. Settings that are not a JSON object give an error
+/// with the paper hook. With only the builder hook, `claude` gets that text and
+/// reports it.
 fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Result<String> {
     let paper = !job.ste.is_empty() && !job.writes.is_empty();
     let builder = is_builder(job.rules);
