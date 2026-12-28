@@ -8,6 +8,26 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
+- `./install.sh` on a Mac shows the ball of Hollis and each step, in a terminal. It puts two questions to you before the work: Hollis, and the Grafana charts.
+- A yes to Hollis also starts the history of all runs, with the task texts. The default answer of each question is no.
+- `monitoring/hollis/switch history` and `monitoring/hollis/switch charts` start these parts at a subsequent time.
+
+### Fixed
+
+- Hollis says each answer one time, also when a hook sends the answer back to the AI.
+
+### Security
+
+- Hollis reads no file through a link in the queue. His card always shows the task that the factory starts.
+
+### What you must do
+
+1. Run `./install.sh` in a terminal. On a Mac, it puts two questions to you: Hollis and the charts. With no yes, the two stay off. A yes keeps the task texts of all runs.
+
+## 0.1.149 - 2026-12-28
+
+### Added
+
 - `monitoring/hollis/` is Hollis, a page that shows the tasks of all projects and speaks with you.
 - Hollis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
 - The first screen of Hollis shows each project: its tasks at work, its queue, and if your answer is necessary. A click shows only that project.
