@@ -16,7 +16,7 @@ The supervisor knows one thing about software work: the exit code of a marked te
 
 - The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. The merge comes only after these two answers.
 - No worker, no inspector and no chat answers these two questions for the person.
-- No worker can push, open a PR or merge. In a run, only the command steps `push`, `find_pr`, `open_pr` and `merge` can.
+- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can.
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.
 - The chat runs `resume` only after a yes of the person, or for a `known cause`. It runs `stop` only after the person says stop.
 - No PR text and no commit message has a link to an AI chat transcript, or a line `Claude-Session:`. This is for each AI.
@@ -32,24 +32,24 @@ The supervisor knows one thing about software work: the exit code of a marked te
 ## Commands
 
 ```sh
-cargo fmt --check                              # layout
-cargo clippy --all-targets -- -D warnings      # usual errors, and a warning stops the code
-cargo test                                     # tests, with a simulated worker
-cargo build --locked                           # build
-cargo deny check && cargo audit                # look for bad packages, after a package change
+cargo fmt --check                          # layout
+cargo clippy --all-targets -- -D warnings  # usual errors, and a warning stops the code
+cargo test                                 # tests, with a simulated worker
+cargo build --locked                       # build
+cargo deny check && cargo audit            # look for bad packages, after a package change
 cargo +nightly fuzz run <target> --sanitizer none   # fuzz one target, with nightly Rust
 
-codeumbrella init                              # put the default sheet and rules pages into a project
-codeumbrella init --update                     # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
-codeumbrella run "<task>"                      # start a run for a task
-codeumbrella run --next                        # start the first task of the queue `.codeumbrella/queue/`. An error if the queue is empty. It starts also while a different run is `Running` or `Waiting`
-codeumbrella clean [run-id]                    # remove `work`, `clean` and the marked temp folders of each Done or Stopped run, or of one
+codeumbrella init                          # put the default sheet and rules pages into a project
+codeumbrella init --update                 # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
+codeumbrella run "<task>"                  # start a run for a task
+codeumbrella run --next                    # start the first task of the queue `.codeumbrella/queue/`. An error if the queue is empty. It starts also while a different run is `Running` or `Waiting`
+codeumbrella clean [run-id]                # remove `work`, `clean` and the marked temp folders of each Done or Stopped run, or of one
 codeumbrella --min-free-gb <number> run "<task>"  # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
-codeumbrella queue                             # show the tasks that wait: the file name, its `Files:` line and its `Purpose:` line
-codeumbrella status [run-id]                   # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. With no run id and two or more questions, it shows the oldest question
-codeumbrella status --wait <run-id>            # wait until the run is not `Running`, then show it
+codeumbrella queue                         # show the tasks that wait: the file name, its `Files:` line and its `Purpose:` line
+codeumbrella status [run-id]               # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. With no run id and two or more questions, it shows the oldest question
+codeumbrella status --wait <run-id>        # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
-codeumbrella stop <run-id>                     # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
+codeumbrella stop <run-id>                 # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
 codeumbrella resume <run-id> [--by person|chat]  # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`
 codeumbrella requeue <run-id> [--not-merged]   # put the task of a stopped queue run back, with its first file name. An error after a merge of its PR
 ```
@@ -170,7 +170,7 @@ The status text has one fact on each line. Each value starts at character 11. Th
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run.
 - A question note starts with the first line of the task, then the run id in brackets, then `: `. The supervisor uses 80 characters of that line at the maximum.
-- The line `Note:` shows that start in full, and then 300 characters. Thus the PR link at the end of the note at `approval` is usually in the text. Many names of bad checks can cut it. Each other note has 300 characters at the maximum. Each terminal code of the note goes away in full. Each other control character shows as a space.
+- The line `Note:` shows that start in full, and then 300 characters. A long path, the line `Joined code:` or many bad checks can cut the PR link at `approval`. `state.json` has the full text. Each other note has 300 characters at the maximum. Each terminal code goes away. Each other control character is a space.
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock.
 - `Cost:` is the sum of the dollars that Claude writes.

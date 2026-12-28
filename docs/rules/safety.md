@@ -7,7 +7,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text sends the work back to the planner. The person then sees the tests again.
 - After a bad build or a bad repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
-- A yes at `approval` is for the commit in the file `pushed`. Only that commit can merge. (D112)
+- A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master and the version files added. (D112, D140)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error. Thus a yes for the tests cannot become a yes for the merge.
 - The chat tells the person about a run that is not complete before it starts a new run.
@@ -21,7 +21,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Pushes and the clean copy
 
-- No worker can push, open a PR or merge. In a run, only the command steps `push`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes only the text of the open PR.
+- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes only the text of the open PR.
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
@@ -128,7 +128,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - At a cost of 200 dollars or above for one run, the inspector starts nothing and tells the person. The cost is the number of the line `Cost:`, with the cost of the inspector. (D19)
 - The inspector changes only things in the run. For a cause in the computer, it tells the person what to look at. Its line gives no advice to stop system software or to start the computer again. It gives no advice to remove a file that is not in the run folder. (D20)
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. (D21)
-- The supervisor does not start a run again after a stop at a step of the sheet line `no_start`. The default list has `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` and `required_checks`. It also does not start a run again after a stop for a changed paper. (D22)
+- The supervisor does not start a run again after a stop at a `no_start` step or for a changed paper. `docs/rules/sheet.md` has the default list. (D22)
 - `stop`, a no of the person and the repair after a kill start no inspector. Only a problem that stopped the run in `run`, `answer` or `resume` does.
 - The supervisor writes each decision of the inspector, with cause and proof, into `inspector.jsonl` in the run folder. The line also has `wall`, `seconds`, `dollars` and `starts`. `status` gives its path. (D23)
 - The inspector does not answer `look_at_tests` or `approval`, and it does not merge. (D24)
@@ -169,7 +169,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
 - The reviewer and the `security` checker have the same settings as the safety checker. The simplifier has the same settings as the builder.
 - The safety checker also reads the files that use the changed lines, for example settings files. (D38)
-- Four checkers work in the same copy. No checker writes a file of the project. `check_use` clones the run branch into its scratch folder.
+- No checker writes a file of the project.
 - The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47)
 - For Claude, the settings of `user` are those of the attacker, character for character.
 - For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`. Thus the software can start a server on the same computer.
@@ -186,8 +186,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
 - If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
 - The build and the checks then run again. This uses a try of the plan and of `repair`. An error that stays stops the run after the third try.
-- The attacker checks the comments and texts of the paper tests for the sentence limits. (D78)
-- Such a problem gives a bad result of the attacker. The step `correct_plan` corrects it before the tests question.
+- The attacker checks the comments and texts of the paper tests for the sentence limits. `correct_plan` corrects a bad result before the tests question. (D78)
 - The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into that part of `spec.md`. The chat shows it at the question `approval`. (D79)
 - The reviewer does not compare that part with the change.
 
@@ -217,13 +216,16 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
-- `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. (D42)
-- `take_master` also merges the run branch from GitHub. So it gets all checks. (D112)
+- `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. Only the clean copy fetches GitHub. A `filter.` entry or merge driver in the work copy config is bad. (D42)
+- `take_master` also merges the run branch from GitHub, so it gets all checks. (D112)
 - A merge with a `conflict` stays open for `fix_merge`. (D113)
-- A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try, with no open merge. (D113)
+- In `.github`, `.claude` or `.codeumbrella`, it stops the run at the first try, with no open merge. (D113)
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
-- `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only `same_master` goes to `merge`. (D44, D112)
-- Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries. (D45, D102)
+- `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only it and `wait_for_joined_checks` go to `merge`. (D44, D112, D140)
+- Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries, and `join_master` too. (D45, D102)
+- `join_master` stops if the run branch on GitHub is not at `pushed`. Its copy `clean/joined` gets commits only from the clean copy. Its push is plain. (D140)
+- After its merge commit, only version files can change. It checks the approved tests as `push` does, and the limits of `size_check`. (D140)
+- `wait_for_joined_checks` needs one good check, and no bad, open or missing one. It refuses a bad paper `pr`. Only then does it write `tested`. (D140)
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
 - After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
@@ -275,9 +277,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The writer has a deny rule for the work copy, not for the full project folder.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show gives a bad result.
 - A file in part 7 that the change does not have gives a bad result. So does a file of the change that no part 7 names.
-- A worker can write the paper `pr`, but `find_pr` and `open_pr` run with no sandbox.
-- So their script refuses the paper `pr` if its folder or one of its two files is a symbolic link.
-- It also refuses a file with two or more hard links. Thus no file of the person goes to GitHub.
+- `find_pr` and `open_pr` run with no sandbox. They refuse a linked folder `pr`, and a symbolic or hard link for its two files.
 - `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. They also refuse an HTML comment out of code. `checklist.md` does not go to GitHub. (D120, D127)
 - `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. A check name starts nothing in a commit message. (D122, D124)
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
@@ -292,17 +292,15 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Plain words and STE
 
-- The planner, the writer, the learner and the builder write 20 words at the maximum in a sentence. (D67)
-- A paragraph of these four workers has 6 sentences at the maximum.
+- The planner, the writer, the learner and the builder write 20 words and 6 sentences at most. (D67)
 - The reviewer checks the limits of plain words. (D68)
 - With a `ste` line, the step `ste_check` checks the words. (D69)
 - No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper gets one hook of the factory. A Codex worker gets none. (D134)
 - That hook runs with no sandbox. It checks only a regular paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
 - The builder, the writer, the learner and a Codex planner run the checker in their sandbox for drafts.
-- `ste_check_plan` checks the spec and the paper tests before the tests question. (D70)
+- `ste_check_plan` checks the spec and the paper tests before the tests question, with no sandbox. It refuses a link and a second hard link there. (D70)
 - The Claude planner keeps `deny: Bash`. (D71)
-- `ste_check_plan` runs with no sandbox. It refuses a link and a file with a second hard link in the two papers.
 - `ste_check` runs with no sandbox. It reads each changed file from the commit of the run branch and follows no link there.
 - It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
 - A violation in the paper `lessons` gives only a line `STE note:`. A checker that cannot run gives a line `not checked:`.

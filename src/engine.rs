@@ -892,7 +892,13 @@ impl Run {
         let reply = self.work(name, step, graph, roles, worker, before.as_ref());
         self.state.total.add(&reply.numbers);
         self.numbers = Some(reply.numbers);
-        let outcome = reply.result?;
+        let outcome = match reply.result {
+            Err(error) if step.error_is_bad => Outcome {
+                ok: false,
+                summary: format!("No result: {error:#}"),
+            },
+            result => result?,
+        };
         for paper in &step.writes {
             let print = fingerprint(&self.paper(paper))?;
             self.state.prints.insert(paper.clone(), print);

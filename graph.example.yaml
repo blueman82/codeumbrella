@@ -47,6 +47,9 @@
 #              You can change a paper while the run waits for your answer.
 #   next       The step after a good result. With no `next`, the run ends.
 #              The next worker gets the short result of the step before.
+#   error_is_bad  Only for a worker step with `on_bad`. `true` or `false` (the
+#              default). With `true`, an error of the worker is a bad result,
+#              not a stop. The summary starts with `No result: `.
 #   on_bad     The step after a bad result. With no `on_bad`, a bad result
 #              stops the run. The step that `on_bad` goes to must have `max_tries`.
 #              For a person step, a no is a bad result. The text that you give
@@ -810,6 +813,7 @@ steps:
       - do_work
       - take_master
       - same_master
+      - join_master
       - fix_merge
       - look_for_outdated_test
       - check_limit
@@ -1091,8 +1095,8 @@ steps:
           cp "$now/list" "$text/list"
           mv "$now/list" "$r/approved-tests"
         - sh
-        # The steps `copy_tests` and `push` get this text as `$1`. It tells
-        # which new line an approved test can have. It uses `r`, the
+        # The steps `copy_tests`, `push` and `join_master` get this text. It
+        # tells which new line an approved test can have. It uses `r`, the
         # run folder, and `g`, the call of git for one copy. The names and the
         # lines are data. Each function works in its own shell, so it changes
         # no word of the step.
@@ -1211,6 +1215,21 @@ steps:
               *) return 1 ;;
             esac
           }
+          # Prints each approved test of the list `approved-tests` that has a
+          # different difference in the commit `$1`.
+          changed_tests() (
+            list=$r/approved-tests
+            [ -f "$list" ] || exit 1
+            rm -rf "$now" && mkdir -p "$now" && cut -f 2- "$list" > "$now/approved" && find_names "$1" || exit 1
+            bad=
+            while IFS= read -r l; do
+              f=${l#*"$tab"} l=${l%%"$tab"*}
+              e=$(g ls-tree "$1" -- "$f") || exit 1
+              e=${e%%"$tab"*}
+              [ "${e%% *}" = "${l%% *}" ] && same_text "$e" "${l#* }" "$f" || bad="$bad${bad:+, }$f"
+            done < "$list"
+            printf '%s' "$bad"
+          )
     next: build
 
   # A builder writes the code and commits it.
@@ -1508,7 +1527,7 @@ steps:
           printf "%s\\n" "$tip" > .codeumbrella/runs/{run}/default-commit.txt || exit 2
           # merge <ref> [<option>]
           merge() {
-            $g -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
+            $g -c merge.conflictStyle=diff3 -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
             files=$(conflicts) || exit 2
             locked=$(conflicts ":(icase).github" ":(icase).claude" ":(icase).codeumbrella") || exit 2
             if [ -n "$files" ] && [ -z "$locked" ]; then
@@ -2015,6 +2034,15 @@ steps:
           rm -f "$r/tested"
           sha=$(g -C "$w" rev-parse --quiet --verify "$h^{commit}") || { echo "size_check: no branch $h." >&2; exit 1; }
           h=$sha
+          eval "$1"
+          printf '%s\n' "$sha" > "$r/tested"
+          cat "$d/out"
+        - sh
+        # The steps `size_check` and `join_master` get this text. It checks the
+        # limits of the commit `$h` of the copy `$w`. It uses `r`, the run
+        # folder, and `g`, the call of git. A file above its limit that the run
+        # changed ends the shell with an error.
+        - &limits_shell |
           d=$r/size
           rm -rf "$d"
           mkdir "$d"
@@ -2076,8 +2104,6 @@ steps:
             *) say "docs/rules: not a folder, not checked." ;;
           esac
           [ "$bad" -eq 0 ] || { cat "$d/out" >&2; exit 1; }
-          printf '%s\n' "$sha" > "$r/tested"
-          cat "$d/out"
     next: ste_check
     on_bad: repair
 
@@ -2427,7 +2453,8 @@ steps:
   # After a good push, the third command writes the full SHA of that commit
   # into `pushed` in the run folder. A SHA is the name that git gives to a
   # commit. No worker can write that file. Your yes at `approval` is for
-  # this commit, and `merge` merges no different commit.
+  # this commit. `merge` merges it, or it with only master and the version
+  # files added by `join_master`.
   #
   # The steps `push`, `find_pr`, `open_pr`, `show_github_checks`,
   # `same_master`, `merge` and `wait_for_merge` use GitHub. If your project
@@ -2436,7 +2463,8 @@ steps:
   #   - `next` of `check_follow_ups` becomes `approval`.
   #   - `next` of `approval` becomes `save_lessons`, with no check of the
   #     record. The comment of `save_lessons` tells how to remove that check.
-  #   - The `reset_tries` lines do not have `same_master`.
+  #   - The `reset_tries` lines do not have `same_master` or `join_master`.
+  #   - Remove `join_master`, `check_joined` and `wait_for_joined_checks`.
   #
   # To remove only the results of the GitHub checks, remove the step
   # `show_github_checks`. Then `next` of `find_pr` and `open_pr` becomes
@@ -2462,14 +2490,7 @@ steps:
           list=$r/approved-tests
           [ -f "$list" ] || no "no list of the approved tests: $list. $(next copy_tests)"
           eval "$1"
-          rm -rf "$now" && mkdir -p "$now" && cut -f 2- "$list" > "$now/approved" && find_names "$sha" || exit 1
-          bad=
-          while IFS= read -r l; do
-            f=${l#*"$tab"} l=${l%%"$tab"*}
-            e=$(g ls-tree "$sha" -- "$f") || exit 1
-            e=${e%%"$tab"*}
-            [ "${e%% *}" = "${l%% *}" ] && same_text "$e" "${l#* }" "$f" || bad="$bad${bad:+, }$f"
-          done < "$list"
+          bad=$(changed_tests "$sha") || exit 1
           [ -z "$bad" ] || no "changed approved tests: $bad. $(next repair) The builder puts the approved lines and the mode back. It keeps each new line with the name of a lesson test. It also keeps each new line that the default branch added."
         - sh
         - *approved_shell
@@ -2678,7 +2699,7 @@ steps:
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
         - -c
-        - |
+        - &wait_shell |
           export LC_ALL=C
           r=.codeumbrella/runs/{run}
           pr=codeumbrella/{run}
@@ -2686,6 +2707,17 @@ steps:
           eval "$1"
           # A bad `find_pr` goes to `open_pr`, so one of the two made the lines.
           before=$(jq -er '.results | if .find_pr.ok then .find_pr else .open_pr end | .summary' "$r/state.json") || exit 1
+          # With the word `joined` as `$2`, the step is `wait_for_joined_checks`.
+          mode=${2-}
+          # The line of a bad `check_joined` after the last answer at `approval`.
+          joined=
+          if [ -z "$mode" ] && [ -f "$r/log.jsonl" ]; then
+            joined=$(jq -rn 'reduce inputs as $l (null;
+                if $l.step == "approval" then null elif $l.step == "check_joined" then $l else . end)
+              | select(. != null and .ok == false)
+              | "Joined code: " + (.summary | explode
+                  | map(if . < 32 or (. > 126 and . < 160) then 32 else . end) | implode) | .[:160]' "$r/log.jsonl") || exit 1
+          fi
           # The one read of `body.md`, right after its checks. The file can change
           # in the wait, and then nothing checks it again.
           body=$(cat "$r/papers/pr/body.md") || exit 1
@@ -2698,8 +2730,13 @@ steps:
           # Ends the step. `$1` is for the question, `$2` is for the PR text.
           end() {
             write "$2"
+            [ -z "$joined" ] || printf '%s\n' "$joined"
             printf '%s\n' "Checks: $1$missing" "$before"
             exit 0
+          }
+          # Ends the step with a bad result, but only for `joined`.
+          refuse() {
+            [ -z "$mode" ] || { printf '%s\n' "$1" >&2; exit 1; }
           }
           # Ends the step with a line for each check. `$1` tells a time limit.
           show() {
@@ -2720,7 +2757,22 @@ steps:
                 (if $lines == "" then empty else $lines end),
                 (if $ended == "" then empty else "", $ended end)') || exit 1
             told=$(printf '%s\n' "$text" | sed -n 1p)
-            end "${told#Checks: }" "$commit$(printf '%s\n' "$text" | sed 1d)"
+            body_part="$commit$(printf '%s\n' "$text" | sed 1d)"
+            if [ -n "$mode" ]; then
+              write "$body_part"
+              # One good check is necessary, and no bad, open or missing check.
+              [ -z "$1" ] && [ "$gone" = "[]" ] && [ -n "$project" ] &&
+                printf '%s\n' "$list" | jq -e 'any(.[]; .result == "good") and all(.[]; .result == "good" or .result == "skipped")' > /dev/null ||
+                refuse "$told"
+              good
+            fi
+            end "${told#Checks: }" "$body_part"
+          }
+          # The record of the tested commit of `wait_for_joined_checks`.
+          good() {
+            printf '%s\n' "$sha" > "$r/tested" || exit 1
+            printf '%s\n' "$told"
+            exit 0
           }
           # Finds the missing checks for the checks `$1`. Sets `gone` to their
           # list, `told` to the words for the question and `lines` to the lines
@@ -2755,6 +2807,7 @@ steps:
               "$sha") return 0 ;;
               '' | *[!0-9a-f]*) return 1 ;;
             esac
+            refuse "different commit in the PR"
             end "different commit in the PR." "${commit}There is no result, because the PR is at a different commit."
           }
           # Sets `found` to `checks`, `none` or `error`, and `new` to the checks.
@@ -2776,6 +2829,7 @@ steps:
               found=none
             fi
           }
+          [ -s "$r/pushed" ] || refuse "no file pushed, so there is no result."
           [ -s "$r/pushed" ] || end "no file pushed, so there is no result." "There is no result, because the run has no file pushed with the commit."
           sha=$(cat "$r/pushed") || exit 1
           commit="Commit: $sha
@@ -2809,14 +2863,17 @@ steps:
                 changed=$now
                 # An error of this read is no `conflict`.
                 if [ "$(gh pr view "$pr" --json mergeable --jq .mergeable 2> /dev/null)" = CONFLICTING ]; then
+                  refuse 'merge `conflict` in the PR'
                   end 'merge `conflict` in the PR, so GitHub starts no checks. A yes goes to `take_master`.' "${commit}"'The PR has a merge `conflict`. GitHub starts no checks for such a PR.'
                 fi
                 look_for_gone '[]'
                 ;;
             esac
             if [ $((now - seen)) -ge "$first" ]; then
+              [ "$found" = none ] || refuse "error of gh, so there is no result."
               [ "$found" = none ] || end "error of gh, so there is no result." "${commit}There is no result, because an error of gh stopped the read of the checks."
               save '[]'
+              refuse "none on GitHub.$told"
               end "none on GitHub.$told" "${commit}GitHub shows no check for this commit.${lines:+
 
           $lines}"
@@ -2863,9 +2920,10 @@ steps:
   # You look at the PR on GitHub and answer yes or no. The note shows the
   # count of the good and bad GitHub checks. It also names each bad check and
   # each missing check. Then come the commit that the checkers saw and the PR
-  # link. Your yes is for that commit only, and also for the missing checks that
-  # the note shows. If the branch gets a different commit, you get the question
-  # again.
+  # link. Your yes is for that commit, or for that commit with only master and
+  # the version files added. It is also for the missing checks that the note
+  # shows. A missing check on the joined commit gives the question again. So
+  # does a commit of a different person on the branch.
   #
   # A no with your text sends the work to the planner. The planner corrects
   # the spec and the tests. You then see the tests again.
@@ -2884,6 +2942,7 @@ steps:
       - do_work
       - take_master
       - same_master
+      - join_master
       - fix_merge
       - look_for_outdated_test
       - check_limit
@@ -2905,7 +2964,9 @@ steps:
   # A branch that is not on GitHub gives a bad result. With no file `pushed`,
   # the step looks only at master, and then `merge` stops the run.
   #
-  # A bad result goes to `take_master`. The run then does `learn`,
+  # A bad result goes to `join_master`. With a clean merge there, the run gets
+  # to `merge` with no second question. In each other condition, it goes to
+  # `take_master`. The run then does `learn`,
   # `look_for_stops`, `set_version`, `write_pr`, `size_check`, `ste_check`,
   # `check`, `no_locked_files`, `push`, `follow_up`, `check_follow_ups`,
   # `find_pr` and `show_github_checks` again. After a stop in the run, the
@@ -2940,11 +3001,141 @@ steps:
             exit 1
           }
     max_tries: 3
+    on_bad: join_master
+    next: merge
+
+  # No AI. Master changed after your yes. This step merges the new master into
+  # the commit in `pushed`, in a new copy in `clean/joined` of the run folder.
+  # A merge with a `conflict` is a bad result, and the run goes to
+  # `take_master`. There all checkers look, and you get the question again.
+  #
+  # The copy gets its commits only from the clean copy, and no `include.path`.
+  # So no commit that is only in `work` gets into it. Then the step runs
+  # `.codeumbrella/set-version` on it. A second new copy, with only the default
+  # branch, shows the version files. After the merge commit, only those files
+  # can change. A change with no commit is bad too.
+  #
+  # The step checks the approved tests as `push` does, and the limits as
+  # `size_check` does. Then it pushes the new commit with a plain push and
+  # writes it into `pushed`. It does not write `tested`. Only
+  # `wait_for_joined_checks` does that.
+  #
+  # To remove the short path, remove the three steps `join_master`,
+  # `check_joined` and `wait_for_joined_checks`. Then `on_bad` of `same_master`
+  # becomes `take_master`, and the `reset_tries` lines do not have
+  # `join_master`.
+  join_master:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          c=$r/clean
+          j=$c/joined
+          v=$c/versions
+          h=refs/heads/codeumbrella/{run}
+          track=refs/remotes/origin/codeumbrella/{run}
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false "$@"; }
+          no() { printf '%s\n' "$1" >&2; exit 1; }
+          g init --quiet "$c" || exit 1
+          g -C "$c" config include.path ../../../../../.git/config || exit 1
+          g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 1
+          g -C "$c" remote set-head origin --auto || exit 1
+          old=$(cat "$r/pushed") || exit 1
+          head=$(g -C "$c" rev-parse --verify --quiet "$track") || no "the branch codeumbrella/{run} is not on GitHub"
+          [ "$head" = "$old" ] || no "the branch codeumbrella/{run} on GitHub is at $head, not at the pushed commit $old"
+          default=$(g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          tip=$(g -C "$c" rev-parse --verify "$default^{commit}") || exit 1
+          # copy <folder> <commit>: a new copy at that commit, on the run branch.
+          copy() {
+            rm -rf "$1" && g init --quiet "$1" || exit 1
+            for key in user.name user.email; do
+              value=$(g -C "$c" config "$key") || continue
+              g -C "$1" config "$key" "$value" || exit 1
+            done
+            g -C "$1" fetch --quiet --recurse-submodules=no "$PWD/$c" "+$default:$default" "+$track:$track" || exit 1
+            g -C "$1" checkout --quiet -B codeumbrella/{run} "$2" || exit 1
+          }
+          copy "$j" "$old"
+          g -C "$j" -c merge.conflictStyle=diff3 merge --quiet --no-ff --no-edit --no-verify "$tip" >&2 ||
+            no "cannot merge $default into the commit $old with no conflict"
+          merged=$(g -C "$j" rev-parse HEAD) || exit 1
+          sh .codeumbrella/set-version "$j" >&2 || no "set-version gave an error"
+          new=$(g -C "$j" rev-parse HEAD) || exit 1
+          copy "$v" "$tip"
+          sh .codeumbrella/set-version "$v" >&2 || no "set-version gave an error"
+          g -C "$v" diff --name-only --no-renames --no-ext-diff --no-textconv "$tip" HEAD > "$c/version-files" || exit 1
+          g -C "$j" diff --name-only --no-renames --no-ext-diff --no-textconv "$merged" "$new" > "$c/changed-files" || exit 1
+          bad=$(grep -Fvx -f "$c/version-files" "$c/changed-files")
+          [ $? -le 1 ] || exit 1
+          [ -z "$bad" ] || no "set-version changed files that are not version files: $bad"
+          open=$(g -C "$j" status --porcelain) || exit 1
+          [ -z "$open" ] || no "set-version left changes with no commit: $open"
+          printf '%s\n' "$tip" > "$r/default-commit.txt" || exit 1
+          bad=$(g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs -C "$j" "$@"; }
+            eval "$1"
+            changed_tests "$new") || exit 1
+          [ -z "$bad" ] || no "changed approved tests: $bad"
+          (
+            set -euf
+            w=$j h=$new
+            g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs "$@"; }
+            eval "$2"
+          )
+          [ $? -eq 0 ] || exit 1
+          g -C "$c" fetch --quiet --recurse-submodules=no "$PWD/$j" "$h" || exit 1
+          g -C "$c" update-ref "$h" "$new" || exit 1
+          g -C "$c" push --quiet --no-follow-tags origin "$h:$h" || exit 1
+          printf '%s\n' "$new" > "$r/pushed" || exit 1
+          echo "Commit before: $old. Commit of the default branch: $tip. New commit: $new. The merged code is in ../clean/joined."
+        - sh
+        - *approved_shell
+        - *limits_shell
+    max_tries: 3
+    on_bad: take_master
+    next: check_joined
+
+  # A reviewer looks at how the change of the run and the new changes of master
+  # work together, while GitHub runs its checks. A problem is a bad result.
+  # With `error_is_bad`, an error of the worker is a bad result too, and not a
+  # stop. A bad result goes to `take_master`, and then you get the question.
+  # The question shows the problem.
+  check_joined:
+    role: reviewer
+    provider: claude
+    model: sonnet
+    effort: medium
+    reads: [spec]
+    error_is_bad: true
+    on_bad: take_master
+    next: wait_for_joined_checks
+
+  # No AI. This step waits for the GitHub checks of the commit in `pushed`, as
+  # `show_github_checks` does. The result is good only if one check is good,
+  # and no check is bad, without a result or missing. A missing check that you
+  # accepted before is also bad here. An error of `gh` is bad. With a good
+  # result, the step writes `tested`, and `merge` can merge the commit.
+  wait_for_joined_checks:
+    type: command
+    run:
+      - *check_pr
+      - *check_headings
+      - - env
+        - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
+        - sh
+        - -c
+        - *wait_shell
+        - sh
+        - *checks_shell
+        - joined
     on_bad: take_master
     next: merge
 
-  # No AI. This step merges only the commit in the file `pushed`, because your
-  # yes is for that commit. It gives the SHA to GitHub with
+  # No AI. This step merges only the commit in the file `pushed`. Your yes is
+  # for that commit, or `join_master` added only master and the version files
+  # to it. The step gives the SHA to GitHub with
   # `--match-head-commit`, so GitHub refuses a different commit.
   #
   # With no file `pushed`, the run stops and nothing merges. A run from an

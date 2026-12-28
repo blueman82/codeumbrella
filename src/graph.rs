@@ -73,6 +73,9 @@ pub struct Step {
     /// `true`: the supervisor compares a good result of the worker with the
     /// exit codes of its marked test commands. Only for a worker step.
     pub exit_codes: bool,
+    /// `true`: an error of the worker is a bad result, and the run goes to
+    /// `on_bad`. Only for a worker step with `on_bad`.
+    pub error_is_bad: bool,
 }
 
 /// The sheet line `inspector`: the worker that looks at each stop of a run.
@@ -279,6 +282,10 @@ impl Graph {
             ensure!(
                 good_words(own) && !(set && step.kind != Kind::Worker),
                 "step {name}: a bad provider, model, effort or exit_codes line"
+            );
+            ensure!(
+                !step.error_is_bad || (step.kind == Kind::Worker && step.on_bad.is_some()),
+                "step {name}: only a worker step with on_bad has error_is_bad"
             );
             if (step.kind == Kind::Command) == step.run.is_empty() {
                 bail!("step {name}: a command step, and only a command step, has run lines");
