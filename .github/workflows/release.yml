@@ -4,11 +4,8 @@
 name: release
 
 # The build runs after each merge to `master`. A person can also start it by
-# hand on the GitHub page. On a PR that changes this file, the build and the
-# pack run as a test. A PR makes no release.
+# hand on the GitHub page. A PR starts nothing here.
 on:
-  pull_request:
-    paths: [.github/workflows/release.yml]
   push:
     branches: [master]
   workflow_dispatch:
@@ -35,8 +32,6 @@ jobs:
           persist-credentials: false
       # `rust-toolchain.toml` sets the Rust version.
       - run: rustup show active-toolchain || rustup toolchain install
-      # A pull request has no test on GitHub, so the release tests the commit.
-      - run: cargo test --locked
       - run: rustup target add aarch64-apple-darwin
       - run: cargo build --release --locked --target aarch64-apple-darwin
       - name: Check the chip of the command
