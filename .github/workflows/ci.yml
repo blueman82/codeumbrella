@@ -40,11 +40,15 @@ jobs:
           set -euo pipefail
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[]' > "$RUNNER_TEMP/files.json"
           jq -rs '
-            def document: test("^(docs/.*|(README|ARCHITECTURE|CHANGELOG|AGENTS|CLAUDE)[.]md)$");
+            def document:
+              (.filename | startswith("docs/")) and ((.previous_filename // .filename) | startswith("docs/"));
+            def page:
+              .status == "modified" and (.filename | endswith(".md"))
+              and (.filename | test("^(roles/languages|tests|fuzz)/") | not);
             def versions: test("^(Cargo[.](toml|lock)|fuzz/Cargo[.]lock|[.](claude|codex)-plugin/plugin[.]json)$");
             def number: test("^[+-] *\"?version\"?( =|:) \"[0-9]+[.][0-9]+[.][0-9]+\",?$");
             def harmless:
-              ((.filename | document) and ((.previous_filename // .filename) | document))
+              document or page
               or ((.filename | versions) and .status == "modified" and has("patch")
                   and ([.patch | split("\n")[] | select(test("^[+-]"))] | all(number)));
             "documents=\(length > 0 and length < 3000 and all(harmless))"
