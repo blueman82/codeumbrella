@@ -15,7 +15,7 @@ The supervisor knows three things about software work. They are the exit code of
 ## What only the person does
 
 - The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. The merge comes only after these two answers.
-- No worker, no inspector and no chat answers these two questions for the person.
+- No worker, no inspector and no chat answers these two questions for the person. Only Hollis can, with an `order` of the person for named tasks. (D143)
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can.
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.
 - The chat runs `resume` only after a yes of the person, or for a `known cause`. It runs `stop` only after the person says stop.
@@ -100,7 +100,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
 | `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. `scripts/paper-hook` checks a paper while a Claude worker writes it. |
 | `tests/` | The tests, one folder for each area of the code, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. `tests/sheet/walls.rs` tests each wall. A test that needs `ps` gets a simulated `ps` on `PATH` (`simulated_ps`). |
-| `monitoring/` | The local monitoring stack: the Docker Compose file of Prometheus and Grafana, the Grafana dashboards, and two launchd files. `monitoring/README.md` tells how to start it. |
+| `monitoring/` | Prometheus, Grafana and its dashboards, and `hollis/`, a page that tells and drives the runs. See its `README.md`. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
 | `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls. |
@@ -141,7 +141,8 @@ A package is code from other persons. Each package is a risk, so the list is sho
 | `clap` | Reads the words after the command, and shows the help text. |
 | `anyhow` | Makes clear error messages. |
 | `time` | Writes the date and the time in the log. It comes with 5 small packages of the same makers. |
-| `libfuzzer-sys` | Connects a fuzz target to the fuzzer libFuzzer. It is in `fuzz/` only. The code cannot do this work without it, because the standard library has no fuzzer. |
+| `libfuzzer-sys` | Connects a fuzz target to the fuzzer libFuzzer. It is in `fuzz/` only. The standard library has no fuzzer. |
+| `three`, `esbuild`, `openai-whisper`, `kokoro-onnx`, `soundfile` | Page and voice of Hollis. |
 
 A new package gets into this list only when all of these are correct:
 
