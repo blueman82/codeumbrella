@@ -370,6 +370,8 @@ fn what_is_on_already_is_not_changed_and_not_asked() {
     }
     let lists = || [HOLLIS, EXPORTER, CHARTS].map(|l| fs::read_to_string(p.list(l)).ok());
     let before = lists();
+    // Hollis starts one time with his changed list. After that, nothing changes.
+    assert_eq!(p.sh("\"$S\" on").1, 0);
     p.calls();
     let text = p.install("");
     assert!(
@@ -518,6 +520,20 @@ fn an_update_starts_hollis_again_only_after_a_change() {
     assert_eq!(p.calls(), "setup, kickstart codeumbrella.hollis");
     assert_eq!(p.page(), "two\n");
     assert!(p.data().join("events").exists());
+    // A change of the person in the list counts, also with no new version.
+    let list = fs::read_to_string(p.list(HOLLIS)).expect("read the list");
+    let hides = list.replace(
+        "app/server.py</string>",
+        "app/server.py</string><string>--hide-text=a</string>",
+    );
+    fs::write(p.list(HOLLIS), hides).expect("write the list");
+    assert_eq!(p.sh("\"$S\" on").1, 0);
+    assert_eq!(
+        p.calls(),
+        "setup, bootout codeumbrella.hollis, bootstrap codeumbrella.hollis"
+    );
+    assert_eq!(p.sh("\"$S\" on").1, 0);
+    assert_eq!(p.calls(), "");
     // The list of an earlier version gets the address. Its other lines stay.
     let new = fs::read_to_string(p.list(HOLLIS)).expect("read the list");
     let (start, rest) = new.split_once("<key>Sockets</key>").expect("no address");

@@ -34,13 +34,16 @@ stop() {  # label, port
   done
 }
 holds() { grep -q '<key>Sockets</key>' "$list" 2> /dev/null; }  # macOS holds the address of Hollis
+# macOS reads the list only at a full start. So a list with a change, for example `--hide-text`, needs one.
+same() { loaded && holds && cmp -s "$list" "$data/list"; }
 # True after an answer of the address. Each answer is good, also a refusal: the page wants its key.
 answers() {  # property list, address, seconds
   # A Hollis that is on starts again with no stop between, so its address is never free.
-  if [ "$1" = "$list" ] && holds && loaded; then
+  if [ "$1" = "$list" ] && same; then
     launchctl kickstart -k "gui/$(id -u)/$name" > /dev/null || return 1
   else
     launchctl bootstrap "gui/$(id -u)" "$1" > /dev/null || return 1
+    [ "$1" != "$list" ] || cp "$list" "$data/list"
   fi
   left=$3
   while [ "$left" -gt 0 ]; do
@@ -71,7 +74,7 @@ turn_on() {
   drop "$app.new"
   mkdir "$app.new"
   cp "$here"/*.py "$here/hollis.html" "$here/setup" "$here/../grafana/dashboards/codeumbrella.json" "$app.new/"
-  if loaded && diff -r "$app" "$app.new" > /dev/null 2>&1; then
+  if same && diff -r "$app" "$app.new" > /dev/null 2>&1; then
     drop "$app.new"
     echo 'Hollis is on. It has the newest version.'
     return 0
@@ -88,7 +91,7 @@ turn_on() {
   new=
   [ -f "$list" ] || new=yes
   trap 'back; exit 130' INT TERM HUP
-  if ! holds || ! loaded; then stop; fi
+  same || stop
   if ! loaded && [ -n "$(listener)" ]; then
     echo "Hollis is off: a different command (process $(listener)) uses its address, 127.0.0.1:8851." >&2
     echo "  Stop that command, then run: $here/switch on" >&2
