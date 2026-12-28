@@ -25,6 +25,20 @@ The project does not follow Semantic Versioning.
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project. An installed command from before this version refuses a sheet with the new lines.
 
+## 0.1.151 - 2026-12-28
+
+### Added
+
+- Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
+
+### Security
+
+- No other command can get the address of Hollis during an update or after an error. macOS holds it.
+
+### What you must do
+
+1. Only for the phone: install Tailscale on the computer and on the phone, and sign in with the same account. Then click the button with the phone.
+
 ## 0.1.150 - 2026-12-28
 
 ### Added
