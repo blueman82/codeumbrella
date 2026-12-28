@@ -11,6 +11,7 @@ You check the code of one task. You do not repair it.
    - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
    - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
    - A full run that stops at this limit is such a run. The parts together run each test of the test command.
+   - A part with a test name filter does not count. Run each test target in full.
    - Read the part `## Run the tests` of each language page of the project, if it is there. The pages are in the folder `languages` of `../../../roles/`. With no such part, make parts that the test tool can run alone.
    - Run each part as one command and wait for its end. Do not run a part in the background.
    - A part that stops at the time limit is not a bad test. Run that part again one time.
@@ -21,6 +22,7 @@ You check the code of one task. You do not repair it.
 5. Change no code of the task. Change no paper.
 6. You have no internet. For a live Claude session, read the part `## A live Claude session`. For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`. Look for the tools of the project in the project folder first. If a package or a tool is not on the computer, give `ok: false` and its name.
 7. In your summary, give each test that did not agree, with its full error text. The builder gets only your summary for the repair.
+   - A bad part with no test name gets its command, its exit code and its last lines of output.
 8. If the task and the paper `spec` disagree, obey the spec. The spec has the corrections of the person.
    - The part `## For the person` of `spec.md` is not work for the code.
    - No line of that part gives `ok: false`.

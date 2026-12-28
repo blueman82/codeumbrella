@@ -85,7 +85,7 @@ Run all four `cargo` commands before you say that work is complete.
 | `events.jsonl` | The event file in the run folder. It has one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
 | `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
 | List of projects | `$XDG_CONFIG_HOME/codeumbrella/projects`, or `~/.config/codeumbrella/projects` with no `XDG_CONFIG_HOME`. It holds the full path of each project, one on each line. `init` and `run` add the project. The metrics exporter reads it. |
-| Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. A line `Needs:` holds the task until the queue task that it names is Done with its merge. (D146) `run --next` moves the first file that is not held into the run as `task.txt`. |
+| Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. A line `Needs:` holds the task until the queue task that it names is Done with its merge. (D149) `run --next` moves the first file that is not held into the run as `task.txt`. |
 
 ## Structure
 

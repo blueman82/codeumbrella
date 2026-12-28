@@ -286,3 +286,30 @@ fn a_bad_test_before_uses_no_try_of_the_plan() {
     assert!(!log.contains("\"step\":\"plan\""), "{log}");
     assert!(log.contains("\"step\":\"test_before\""), "{log}");
 }
+
+#[test]
+fn the_skip_command_of_the_sheet_runs_the_script_of_the_project_only() {
+    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let step = graph.step("test_before").unwrap();
+    let [words] = step.skip_if.as_slice() else {
+        panic!("{:?}", step.skip_if)
+    };
+    let dir = folder();
+    let skips = || {
+        let words = words.iter().map(|w| w.replace("{run}", "run-7"));
+        let words: Vec<String> = words.collect();
+        let mut command = std::process::Command::new(&words[0]);
+        command.args(&words[1..]).current_dir(&*dir);
+        command.status().unwrap().success()
+    };
+    assert!(!skips(), "no script");
+    fs::create_dir_all(dir.join(".codeumbrella")).unwrap();
+    let script = dir.join(".codeumbrella/test-kept");
+    for (exit, want) in [(0, true), (1, false)] {
+        let text = format!("#!/bin/sh\n[ \"$1\" = run-7 ] && exit {exit}\nexit 9\n");
+        fs::write(&script, text).unwrap();
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        fs::set_permissions(&script, mode).unwrap();
+        assert_eq!(skips(), want, "exit {exit}");
+    }
+}

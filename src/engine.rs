@@ -5,6 +5,7 @@ use crate::{claude, codex, log};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -60,6 +61,12 @@ const ERRORS: &str = "The `trace` of the step has the errors.";
 
 /// The role that gets the hook and the check of its test run.
 const BUILDER: &str = "builder";
+
+/// The exit status of `test-cover` for a no. A different status is an error.
+const SAYS_NO: i32 = 3;
+
+/// The start of the cause when `test-cover` did not work.
+const BROKEN: &str = "The script `.codeumbrella/test-cover` did not work, so it cannot count the runs. Repair or remove it.";
 
 /// The hook command of the builder. It is one fixed text for each task and
 /// each run. It always ends with exit code 0, so a fault stops no worker.
@@ -296,6 +303,8 @@ struct Marked<'a> {
     runs: Vec<usize>,
     /// What the command tells about the tests.
     end: End,
+    /// `true`: the command ended with a bad exit code.
+    failed: bool,
 }
 
 /// What a marked command of the builder tells about the tests.
@@ -386,6 +395,17 @@ pub enum Status {
     Stopped,
 }
 
+/// The commit, the work files and the papers at one moment.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Mark {
+    /// The commit of the work copy.
+    head: String,
+    /// The fingerprint of the work files.
+    work: u64,
+    /// The fingerprint of each paper.
+    prints: BTreeMap<String, u64>,
+}
+
 /// The notebook of one run. The supervisor saves it after each step.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct State {
@@ -417,6 +437,12 @@ pub struct State {
     /// part waits for its second check, also in an older notebook.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub no_second_check: BTreeSet<String>,
+    /// The state of the work at the start of the fan of this moment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fan_mark: Option<Mark>,
+    /// The last results of a fan with `keep_if_only`, and their state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_fan: Option<(Mark, BTreeMap<String, Outcome>)>,
     /// The result of the last step that ended.
     pub last: Option<Outcome>,
     /// The start time of the step of this moment. An older notebook has none.
@@ -1020,6 +1046,18 @@ impl Run {
             }
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }
+        // A step with a try or a bad result does not skip: a different run can
+        // be good while this one is not.
+        let ran_before = self.state.tries.get(name).is_some_and(|t| *t > 0)
+            || self.state.results.get(name).is_some_and(|r| !r.ok);
+        if step.kind == Kind::Worker && !step.skip_if.is_empty() && !ran_before {
+            // All commands of `skip_if` are good: no worker.
+            let skip = self.commands(step, &graph.ste)?;
+            if skip.ok {
+                log::event(&self.dir, "skipped", json!({"step": name}));
+                return Ok(Did::Result(skip));
+            }
+        }
         if let Some(max) = step.max_tries {
             let tries = self.state.tries.entry(name.to_owned()).or_default();
             if *tries >= max {
@@ -1138,7 +1176,9 @@ impl Run {
         });
         let shells = numbers.shells.as_deref().filter(|_| step.exit_codes);
         let said_good = result.as_ref().is_ok_and(|o| o.ok);
-        let mut result = result.map(|o| exit_check(&self.state.task, o, shells));
+        let cover = step.full_tests.then(|| cover_script(&self.dir)).flatten();
+        let mut result =
+            result.map(|o| exit_check(&self.state.task, o, shells, cover.as_deref(), &self.dir));
         let untested = guard.map(|guard| {
             // Each actual provider part makes this file before its provider starts.
             if !guard.trace.exists() {
@@ -1204,10 +1244,16 @@ impl Run {
         worker: &dyn Worker,
         before: Option<&Outcome>,
     ) -> Result<Outcome> {
+        if self.state.kept.is_empty() && !step.keep_if_only.is_empty() {
+            self.state.fan_mark = self.mark();
+            self.reuse(step, graph)?;
+        }
         // First the parts with no result work, and then the second checks.
         while self.parts(step, graph, roles, worker, before)? {}
         self.state.no_second_check.clear();
         let results = std::mem::take(&mut self.state.kept);
+        let mark = self.state.fan_mark.take();
+        self.state.last_fan = mark.map(|m| (m, results.clone()));
         let (mut ok, mut summary) = (true, String::new());
         for name in &step.fan {
             let outcome = results.get(name);
@@ -1217,6 +1263,56 @@ impl Run {
             let _ = writeln!(summary, "{name} ({word}): {}", outcome.summary);
         }
         Ok(Outcome { ok, summary })
+    }
+
+    /// The state of the work at this moment. With an error there is none, so
+    /// each fan part runs.
+    fn mark(&self) -> Option<Mark> {
+        let work = self.dir.join("work");
+        let head = Command::new("git")
+            .args(["--git-dir=.git", "rev-parse", "--verify", "HEAD"])
+            .env("GIT_ALLOW_PROTOCOL", "none")
+            .current_dir(&work)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        Some(Mark {
+            head: String::from_utf8_lossy(&head.stdout).into_owned(),
+            work: work_print(&work).ok()?,
+            prints: self.state.prints.clone(),
+        })
+    }
+
+    /// Keeps the good results of the last fan if it was bad, and after it only
+    /// papers of `keep_if_only` changed. A part that reads such a paper runs.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the log.
+    fn reuse(&mut self, step: &Step, graph: &Graph) -> Result<()> {
+        let (Some((old, results)), Some(now)) = (&self.state.last_fan, &self.state.fan_mark) else {
+            return Ok(());
+        };
+        let names = old.prints.keys().chain(now.prints.keys());
+        let changed: Vec<&String> = names
+            .filter(|p| old.prints.get(*p) != now.prints.get(*p))
+            .collect();
+        let only = !changed.is_empty() && changed.iter().all(|p| step.keep_if_only.contains(p));
+        let same = old.head == now.head && old.work == now.work;
+        if !only || !same || results.values().all(|o| o.ok) {
+            return Ok(());
+        }
+        let reads = |n: &String| {
+            let part = graph.steps.get(n);
+            part.is_none_or(|s| s.reads.iter().any(|r| changed.contains(&r)))
+        };
+        for name in step.fan.iter().filter(|n| !reads(n)) {
+            if let Some(good) = results.get(name).filter(|o| o.ok) {
+                let text = format!("Kept from the check before: {}", good.summary);
+                log::record(&self.dir, name, true, &text, Instant::now(), None)?;
+                self.state.kept.insert(name.clone(), good.clone());
+            }
+        }
+        Ok(())
     }
 
     /// Does the fan parts with no kept result at the same time, and waits for
@@ -1372,7 +1468,13 @@ impl Run {
 /// commands. A bad result, no list `shells` or a task with no line
 /// `Test command:` gives the result as it is. A bad check puts its line
 /// before the summary of the worker.
-fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome {
+fn exit_check(
+    task: &str,
+    outcome: Outcome,
+    shells: Option<&[Shell]>,
+    cover: Option<&Path>,
+    dir: &Path,
+) -> Outcome {
     let (Some(given), Some(shells), true) = (test_line(task), shells, outcome.ok) else {
         return outcome;
     };
@@ -1406,11 +1508,88 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
         }
     } else if find(&|_, s| s.exit == Some(0)).is_none() {
         format!("No test run: the checker ran no command with the mark `{MARK}`. {FAULT}")
+    } else if let Some((part, miss)) = cover.and_then(|c| not_covered(c, dir, given, &marked)) {
+        match miss {
+            Miss::No(cause) => format!(
+                "No test run: the checker has no good run of the whole part `{part}`. A run of some test targets does not count. {cause} {FAULT}"
+            ),
+            Miss::Broken(cause) => format!("No test run: {BROKEN} {cause}"),
+        }
     } else {
         return outcome;
     };
     let summary = format!("{line}\n{}", outcome.summary);
     Outcome { ok: false, summary }
+}
+
+/// The first part of the test command that the good marked commands do not
+/// run in full.
+fn not_covered(
+    cover: &Path,
+    dir: &Path,
+    given: &str,
+    marked: &[(&str, &Shell)],
+) -> Option<(String, Miss)> {
+    let good: Vec<String> = marked
+        .iter()
+        .filter(|(_, s)| s.exit == Some(0))
+        .flat_map(|(t, _)| parts(without_log(t.trim()).unwrap_or(t)))
+        .map(|p| words(p).join(" "))
+        .collect();
+    let clean = given.replace('`', "");
+    needed(&clean).into_iter().find_map(|(part, need)| {
+        let miss = covers(cover, dir, &need.join(" "), "", &good).err()?;
+        Some((shown(part, COMMAND_CHARS), miss))
+    })
+}
+
+/// The script of the project that knows the test tool, if the project has it.
+/// No worker can write it. `dir` is the run folder.
+fn cover_script(dir: &Path) -> Option<PathBuf> {
+    fs::canonicalize(dir.join("../../test-cover")).ok()
+}
+
+/// Why the script of the project gave no yes.
+enum Miss {
+    /// The script says no, with its cause.
+    No(String),
+    /// The script did not work, so it says nothing about the runs.
+    Broken(String),
+}
+
+/// Asks the script `cover` if the commands `good` together run the whole part
+/// `need`. With `bad`, it also asks if `bad` runs only some tests of `need`.
+/// The script gives the exit status 0 for yes and `SAYS_NO` for no.
+fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> Result<(), Miss> {
+    let broken = |e: std::io::Error| Miss::Broken(shown(&e.to_string(), ERROR_CHARS));
+    let mut child = Command::new(cover)
+        .args([need, bad])
+        .current_dir(dir.join("work"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(broken)?;
+    // A script that ends before it reads gives a write error. The exit counts.
+    if let Some(mut pipe) = child.stdin.take() {
+        pipe.write_all(good.join("\n").as_bytes()).ok();
+    }
+    let out = child.wait_with_output().map_err(broken)?;
+    let said = shown(String::from_utf8_lossy(&out.stderr).trim(), ERROR_CHARS);
+    match out.status.code() {
+        Some(0) => Ok(()),
+        Some(SAYS_NO) => Err(Miss::No(said)),
+        _ => Err(Miss::Broken(format!("{}: {said}", out.status))),
+    }
+}
+
+/// The parts of the test command that need a run, each with its words.
+fn needed(clean: &str) -> Vec<(&str, Vec<&str>)> {
+    parts(clean)
+        .into_iter()
+        .map(|p| (p, words(p)))
+        .filter(|(_, w)| w.first().is_some_and(|f| *f != "cd"))
+        .collect()
 }
 
 /// The text of the line `Test command:` of a task.
@@ -1457,7 +1636,21 @@ impl Guard {
         let records = fs::read_to_string(self.trace.with_extension(RUNS_FILE));
         let records = records.unwrap_or_default();
         let records = records.lines().filter_map(|l| serde_json::from_str(l).ok());
-        run_check(&self.test, &acts, &records.collect::<Vec<Record>>(), now)
+        let records = records.collect::<Vec<Record>>();
+        let dir = self.trace.parent().unwrap_or(Path::new("."));
+        let script = cover_script(dir);
+        let broken = RefCell::new(None);
+        let cover = |need: &str, bad: &str, good: &[String]| {
+            let answer = covers(script.as_deref()?, dir, need, bad, good);
+            if let Err(Miss::Broken(cause)) = &answer {
+                broken.replace(Some(cause.clone()));
+            }
+            Some(answer.is_ok())
+        };
+        run_check(&self.test, &acts, &records, now, &cover).map_err(|line| match broken.take() {
+            Some(cause) => format!("{line} {BROKEN} {cause}"),
+            None => line,
+        })
     }
 }
 
@@ -1466,13 +1659,15 @@ impl Guard {
 ///
 /// # Errors
 /// Gives the line for the summary of a bad result.
-fn run_check(given: &str, acts: &[Act], records: &[Record], now: u64) -> Result<(), String> {
+fn run_check(
+    given: &str,
+    acts: &[Act],
+    records: &[Record],
+    now: u64,
+    cover: Cover,
+) -> Result<(), String> {
     let clean = given.replace('`', "");
-    let needed: Vec<(&str, Vec<&str>)> = parts(&clean)
-        .into_iter()
-        .map(|p| (p, words(p)))
-        .filter(|(_, w)| w.first().is_some_and(|f| *f != "cd"))
-        .collect();
+    let needed = needed(&clean);
     let commands: Vec<String> = acts
         .iter()
         .map(|a| match a {
@@ -1523,17 +1718,21 @@ fn run_check(given: &str, acts: &[Act], records: &[Record], now: u64) -> Result<
             runs: numbers.map(|(i, _)| i).collect(),
             words,
             end,
+            failed: shell.exit.is_some_and(|e| e != 0),
         });
     }
-    stays_bad(&needed, &runs)
+    stays_bad(&needed, &runs, cover)
 }
+
+/// Asks the script of the project, as `covers`. `None`: there is no script.
+type Cover<'a> = &'a dyn Fn(&str, &str, &[String]) -> Option<bool>;
 
 /// Looks for a bad run in `runs` that no good run after it removes. It also
 /// looks for a part in `needed` with no run.
 ///
 /// # Errors
 /// Gives the line for the summary of a bad result.
-fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String> {
+fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked], cover: Cover) -> Result<(), String> {
     // The good runs after the run with the number `i`.
     let after = |i: usize| runs.iter().skip(i + 1).filter(|r| r.end == End::Good);
     let good_after = |i: usize, part: &usize| after(i).any(|r| r.runs.contains(part));
@@ -1556,8 +1755,30 @@ fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String
             "Failed tests: the tool found failing tests behind a pipe in a marked command of the builder. {ERRORS} Next: repair the code or the test. Then run the same tests with no pipe. The command: `{t}`"
         ));
     }
+    // The words of each part of the good runs from the run with the number `i`.
+    let good_from = |i: usize| {
+        let good = runs.iter().skip(i).filter(|r| r.end == End::Good);
+        let each = good.flat_map(|r| &r.words);
+        each.map(|w| w.join(" ")).collect::<Vec<String>>()
+    };
+    // Each part of the bad run has a good run after it: with the same words, or
+    // the whole part of the test command that it runs some tests of.
+    let whole_after = |i: usize, r: &Marked| {
+        let good = good_from(i + 1);
+        r.words.iter().all(|w| {
+            let text = w.join(" ");
+            good.contains(&text)
+                || needed.iter().any(|(_, need)| {
+                    let whole = need.join(" ");
+                    runs_part(w, need) && cover(&whole, &text, &good) == Some(true)
+                })
+        })
+    };
     // A hidden command with no part needs a good run of one part after it.
-    let removed = |i: usize, r: &Marked| each_good(i, r) && after(i).any(|g| !g.runs.is_empty());
+    // With a bad exit code, a part with no tests can be the one that failed.
+    let removed = |i: usize, r: &Marked| {
+        each_good(i, r) && after(i).any(|g| !g.runs.is_empty()) && (!r.failed || whole_after(i, r))
+    };
     if let Some((t, _)) = find(&|i, r| r.end == End::Hidden && !removed(i, r)) {
         return Err(format!(
             "Hidden exit code: a marked command of the builder can hide the exit code of the tests. Next: run that part again, with no sign that hides the exit code. The command: `{t}`"
@@ -1565,7 +1786,9 @@ fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String
     }
     let bad_exit = |i: usize, r: &Marked| match r.end {
         End::Bad(code) if SHELL_CODES.contains(&code) => !each_good(i, r),
-        End::Bad(_) => !r.runs.is_empty() && !after(i).any(|g| g.words == r.words),
+        End::Bad(_) => {
+            !r.runs.is_empty() && !after(i).any(|g| g.words == r.words) && !whole_after(i, r)
+        }
         _ => false,
     };
     if let Some((t, r)) = find(&bad_exit)

@@ -1901,8 +1901,18 @@ Date: 28 December 2026. Cause: the person wanted Hollis on the phone, and said y
 - The phone opens no tab on the computer, has no wake words, and lets no other phone in.
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point with a simulated Tailscale.
+## D146. Faster reruns and test commands
 
-## D146. A queue task can wait for an earlier queue task
+Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of lost time, and a fifth came from a live run.
+
+- A run of one test target counted as the full `cargo test`. With `full_tests`, each part of the test command needs a full good run. The script `test-cover` counts runs in parts. The supervisor keeps no knowledge of a language.
+- A bad run of only some tests of the builder, such as a wrong target name, goes away after a full good run. A bad run of a checker stays.
+- `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
+- A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
+- The attacker ran the full tests at each attack. Now it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
+- A worker cut the output of a test run with a pipe, and the cause was lost. It now writes the output to a file.
+
+## D149. A queue task can wait for an earlier queue task
 
 Date: 28 December 2026, as a part of issue #149
 
@@ -1934,4 +1944,4 @@ Date: 28 December 2026, as a part of issue #149
   - `save_lessons` refuses links. Thus only a file of the paper goes into the lessons file.
   - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
 
-Rule: docs/rules/safety.md, the line with the mark D146
+Rule: docs/rules/safety.md, the line with the mark D149

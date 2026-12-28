@@ -94,8 +94,6 @@ Files: src/pr.rs
 Needs: 01-clean-up.txt
 ```
 
-A new task needs a new file name. The check uses the newest run that had that name, so a name that you use again can free a task by error. `codeumbrella queue` and `run --next` show the run that freed a task.
-
 This task is held until `01-clean-up.txt` is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. These are the causes:
 
 - The earlier task is in the queue, or no task has that name.
@@ -103,6 +101,8 @@ This task is held until `01-clean-up.txt` is done with its merge. `codeumbrella 
 - That run has no record of a merge.
 - Your project folder does not have the merge commit. Run `git pull`.
 - The command cannot do the check. The line `Held:` then shows the error.
+
+A new task needs a new file name. The check uses the newest run that had that name, so a name that you use again can free a task by error. `codeumbrella queue` and `run --next` show the run that freed a task.
 
 To free a task, correct the cause. If it can start without the earlier task, remove the line `Needs:` from its file. The command does the check again at each `run --next`, so a new change counts.
 
