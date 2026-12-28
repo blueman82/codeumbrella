@@ -64,7 +64,7 @@ The merge can also add a part that the corrected tests use. So the attacker then
 The plugin brings only the chat command `/codeumbrella`. The `codeumbrella` command is a different part. Install it in step 1.
 
 1. Install the command. In this folder, run one of these:
-   - `./install.sh`. It also puts the chat command into `~/.claude` and `~/.codex`. The plugin is for a person who does not run `./install.sh`.
+   - `./install.sh`. It also puts the chat command into `~/.claude` and `~/.codex`. The plugin is for a person who does not run `./install.sh`. On a Mac, it can also set up Hollis and the charts. It puts a question to you first: see [monitoring/README.md](monitoring/README.md#hollis).
    - `cargo install --path . --locked`
 2. Install the plugin for the chat command.
    - Claude Code:

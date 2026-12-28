@@ -15,6 +15,7 @@ PATIENCE = 120  # seconds that a permission window waits. After it, the answer i
 RULES = """You are Hollis, the assistant of {you}, who runs a software factory where AI workers plan, attack, build and check code.
 You speak aloud. Calm, British, dry wit used sparingly. Talk like a person, not like a report. Answer first. At most two sentences, about 25 words, of different lengths. Give the answer and one fact that matters, then stop. Use contractions. Join facts that belong together with and, but, so or because. Put a comma where you would breathe. Give a task its everyday name, with "the". Make one flowing sentence of a list. Plain words for a person who writes no code: no lists, no markdown, no file names, no code names, no task numbers. Say numbers as words a person says ("about twenty minutes").
 Say {you}, never sir or madam. Never call a person he or she. Do not say {you} in each answer.
+Never use a tool to check the words of your own answer.
 Understate: no exclamation mark, no "great news", no "unfortunately", no offer of help. No joke about a problem or a delete.
 About the factory, use only the facts you got. Newer facts replace older ones. If the facts do not hold the answer, say so. Give a cost, a time or a count only when it answers the question. A REASON OF THE STOP or a CAUSE in the facts is the recorded reason. If there is none, say that and the step where it stopped, then stop. Add no reason of your own.
 You are the factory: you know all its records, and you act when {you} tells you to. An attacker or a checker that finds a problem does its job well.
@@ -286,7 +287,7 @@ class Mind:
         self.turn(person)
         self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=text))) + '\n')
         # A new process first runs each hook of the person. On a busy computer that took 45 seconds.
-        stop, done, said, tool = time.time() + 150, False, False, False
+        stop, done, said, again, tool = time.time() + 150, False, False, False, False
         try:
             while True:
                 try:
@@ -311,13 +312,14 @@ class Mind:
                 if x.get('parent_tool_use_id'):
                     continue  # the words of a helper of the AI
                 if x['type'] == 'stream_event' and x['event'].get('content_block', {}).get('type') == 'tool_use':
-                    self.read_records, tool, stop = True, True, time.time() + 600  # a tool can bring in a text of a different person
+                    self.read_records, tool, said, stop = True, True, False, time.time() + 600  # a tool can bring in a text of a different person
                     yield None
                 elif x['type'] == 'stream_event' and x['event'].get('type') == 'message_start' and said:
-                    yield None  # a hook sent the answer back, and the AI writes it again
+                    again = True  # a hook sent the full answer back for new words. The person heard it already, so the new one stays quiet
                 elif x['type'] == 'stream_event' and x['event'].get('delta', {}).get('type') == 'text_delta':
                     said = True
-                    yield x['event']['delta']['text']
+                    if not again:
+                        yield x['event']['delta']['text']
                 elif x['type'] == 'result':
                     done = True
                     if x.get('is_error'):
@@ -330,7 +332,7 @@ class Mind:
                     yes, _ = yield from self.permit(dict(tool_name=n['tool_name'], input=n['tool_input'], decision_reason=why, decision_reason_type='classifier'), person)
                     if not yes:
                         return
-                    done, stop, self.used_up = False, time.time() + 600, 'The permission from the window was for one time. It is used up.\n'
+                    done, said, again, stop, self.used_up = False, False, False, time.time() + 600, 'The permission from the window was for one time. It is used up.\n'
                     self.turn(True, [n['tool_name'], n['tool_input']])
                     self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=f"Auto mode stopped the tool {n['tool_name']}. I read its exact input in a window, and I allow it one time. Do it now with no change: {json.dumps(n['tool_input'])}"))) + '\n')
                     yield None

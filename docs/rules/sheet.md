@@ -18,12 +18,12 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `next` is the step after a good result. `on_bad` is the step after a bad result. A command step with `on_bad` can use `on_bad_exit` to set the nonzero exit status that goes there. Other errors stop the run.
 - A step that an `on_bad` line goes to must have `max_tries`.
 - A stop at `max_tries` gives the note `Step <name> reached its maximum of <max> tries.` The notebook can have a last result of the step. Then `Its last result:` and the first 300 characters of its summary follow. (D110)
-- A step with `max_tries` can have a line `history`: a list of commands, as `run`. A person step cannot have it. (D144)
+- A step with `max_tries` can have a line `history`: a list of commands, as `run`. A person step cannot have it. (D147)
   - The commands run before each start. The first line of the last output is the number of the try. The other lines are a text for the worker, after the result before.
   - A number above `max_tries` stops the run, and the number 0 gives a bad result. The two have that text, and no worker starts.
   - After an error or with no number, the count goes up by 1, and stderr gets one line.
-- A worker step with `max_tries` can have a line `again_model`: one model name for each provider. The worker gets it at a try above 1. An enabled `global_override` removes the line. (D144)
-- Six steps have the line `history`, with one rule. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master` and `take_master`. (D144)
+- A worker step with `max_tries` can have a line `again_model`: one model name for each provider. The worker gets it at a try above 1. An enabled `global_override` removes the line. (D147)
+- Six steps have the line `history`, with one rule. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master` and `take_master`. (D147)
   - A count of 0 starts a new cycle with the number 1. An answer, `resume` and a start by the inspector give that count.
   - The faults are the lines `Fault: ` of the bad parts. A bad part with no such line has one fixed fault. In a command report with no such line, each line is a fault, without its digits.
   - For the three steps with `master` in the name, the fault is the commit of the default branch.
@@ -33,7 +33,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - Above 3, `repair` gives a bad result `New plan: `, one time for each fault. The run goes to `plan`, and the tests question comes.
   - In each other condition, and at the cost limit, the run stops with `Parked: ` and the faults. The proof is `history-<step>.jsonl` in the run folder.
   - The worker gets the list of all earlier starts of its step, and the last line of the inspector.
-- `repair` has `again_model: {claude: opus, codex: gpt-6.2-astra}`. So a fault gets one usual try and two with the stronger model. (D144)
+- `repair` has `again_model: {claude: opus, codex: gpt-6.2-astra}`. So a fault gets one usual try and two with the stronger model. (D147)
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. (D1, D45, D102)
 - A line that the supervisor does not know is an error.
@@ -187,7 +187,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D127)
   - A PR from a fork does not count. The look reads 1000 PRs at the maximum. (D129)
   - After an error or an unknown answer in that look, the step makes no PR and changes no PR. The run stops.
-- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI and no `max_tries`. It has `on_bad: repair` and `on_bad_exit: 4`. (D122, D144)
+- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI and no `max_tries`. It has `on_bad: repair` and `on_bad_exit: 4`. (D122, D147)
   - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
   - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
   - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
@@ -200,7 +200,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The output has three lines. The first line starts with `Checks: `. It has the counts and the name of each bad check, or the cause of no result. Then come the commit and the PR link from the step before.
   - A name of a check starts nothing in a commit message. In a name, `[` and `]` become `(` and `)`. A space comes after each `#` and `@`, and between `:` and `//`. The cut at 100 characters comes last. (D124)
   - A space also comes after a `GH-` before a digit. After a letter or a digit, `GH-` is a part of a word and gets no space. (D129)
-  - After a bad check of `GitHub Actions`, the exit status is 4 and the run goes to `repair`. The PR text comes first. (D144)
+  - After a bad check of `GitHub Actions`, the exit status is 4 and the run goes to `repair`. The PR text comes first. (D147)
     - For each such check, the error has `Fault: GitHub | <name> | <number>`, the link and the last 4000 bytes of the log. The number comes from the error lines of the log. The log is data.
   - After a different bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
   - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
@@ -251,7 +251,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The person can set `ste_check` to go to `supervisor_check` before a run. The supervisor runs the check file described in the README. A good result goes to `check`. Exit status 1 goes to `repair`. Other errors stop the run for the owner. (D109)
 - `check` goes to `no_locked_files`. Only `same_master` and `wait_for_joined_checks` go to `merge`.
 - The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
-  - The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`. That part goes into one file. (D144)
+  - The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`. That part goes into one file. (D147)
   - The learner first reads each file of an earlier cycle. It removes a file only if the change shows the repair of its problem. The kept files count for the maximum of 3 files. (D124)
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
 - `check_follow_ups` goes to `find_pr`.

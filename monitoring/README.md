@@ -80,7 +80,20 @@ Hollis shows the tasks of all projects as holograms. It tells you the news aloud
 
 It also controls the factory on your word: it starts, stops and answers tasks.
 
-On a Mac, `./install.sh` puts one question about Hollis to you. With no yes, Hollis stays off. You can also use these commands:
+On a Mac, `./install.sh` can set up Hollis and the charts for you. It does this in a terminal window of 60 columns and 24 lines or more.
+
+- It puts its questions to you before all work. The default answer is no, and it keeps a no.
+- A yes to Hollis also starts the history: the metrics exporter, with launchd. The history keeps the numbers and task texts of all runs.
+- A yes to the charts starts Prometheus and Grafana. This needs Docker. You make the password file of step 1. With no file, the script tells you, and you then run `monitoring/hollis/switch charts`.
+- It does not change a launchd file that is there. A part that is on gets no question.
+- With a pipe, `NO_COLOR`, `TERM=dumb`, `CI` or a small window, you get no question. A part that you said yes to before can then start.
+
+The history reads which projects hide their task text from `metrics.db` and from the Hollis launchd file. A new computer has none of the two. Then the history keeps the task text of each project. To hide one, see "Hidden task text".
+
+You can also use these commands:
+
+- `monitoring/hollis/switch history` starts the history.
+- `monitoring/hollis/switch charts` starts the charts.
 
 - `monitoring/hollis/switch on` copies Hollis into `~/.local/share/codeumbrella/hollis/app`, starts it, and starts it at each login. It also gets the ears and the voice, about 1.5 GB. You can use Hollis without them. You then type to it, and the voice of the computer speaks.
 - To open Hollis, go to `http://127.0.0.1:8851` in your usual browser. Make a bookmark of this address. After each start of Hollis, click `Open Hollis` on the page one time. No terminal is necessary. On your first visit, Hollis offers a tour. The question mark starts the tour again.

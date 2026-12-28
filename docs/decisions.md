@@ -1887,7 +1887,21 @@ Set by: the person, 28 December 2026
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point.
 
-## D144. A try counts only for the same fault, and a failed check gets its repair with no question
+## D144. The install shows Hollis and asks for the history and the charts
+
+Date: 28 December 2026. Cause: the person approved four pictures of a new install.
+
+- `install.sh` shows the ball of Hollis on a Mac in a terminal. With no such terminal, you see the plain lines.
+- All its questions come before the work, so that the person can then go away. The default answer is no, and a no stays in a file.
+- A yes to Hollis also starts the metrics exporter. It keeps the numbers and task texts of a run after its folder is removed.
+- The charts are a second question, because Docker and a password that only the person makes are necessary.
+- The install does not change a launchd file that is there.
+- An error of Hollis, of the history or of the charts does not stop the install. All its lines are shown.
+- The pictures of the ball are one file of 84 KB, so that the install needs no package.
+
+Tests: `tests/install/hollis_switch.rs`.
+
+## D147. A try counts only for the same fault, and a failed check gets its repair with no question
 
 Set by: the person, 28 December 2026
 
@@ -1976,4 +1990,4 @@ The merge of master with Hollis put `docs/rules/safety.md` and `AGENTS.md` above
 
 These sentences went out of `AGENTS.md`, because `docs/rules/safety.md` has them: "A run cannot change these files.", "Git does not see it." and "It only reads."
 
-Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D144
+Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D147
