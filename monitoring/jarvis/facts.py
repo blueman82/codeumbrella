@@ -548,6 +548,63 @@ def find(text, name, hidden=()):
     return [f'{total} lines have these words. The newest:'] + out
 
 
+def git(place, *command):
+    """Reads the last commit, and not the disk. So no link, no private file and no work that is not complete gets out."""
+    try:
+        p = subprocess.run(['git', '-C', place['runs'].split('/.codeumbrella/')[0], '-c', 'core.fsmonitor=false', *command], capture_output=True, text=True, errors='replace', timeout=20)
+        return p.stdout if p.returncode == 0 else ''
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def code(text, hidden=()):
+    """The lines of the code of all projects that have these words."""
+    words_, out = re.findall(r'[\w.-]{2,}', text)[:4], []
+    if not words_:
+        return ['Give me words to look for.']
+    both = [x for w in words_ for x in ('--and', '-e', w)][1:]
+    for p in projects(hidden):
+        if not p['hidden']:
+            found = git(p, 'grep', '-nIiF', '--no-color', '--no-textconv', *both, 'HEAD').split('\n')
+            out += [f"{p['name']}/{l[5:].split(':', 1)[0]}:{near(l[5:].split(':', 1)[1], 0)}" for l in found[:40] if l.startswith('HEAD:')]
+    return [f'{len(out)} lines of code have these words:'] + out
+
+
+def code_file(text, hidden=()):
+    """One file of a project, from 200 lines before the line that the AI names."""
+    m = re.fullmatch(r'([^/\s]+)/([^:\n]+?)(?::(\d+))?', text.strip())
+    for p in projects(hidden) if m else []:
+        if p['name'] == m[1] and not p['hidden']:
+            found = SECRET.sub('(a secret)', git(p, 'cat-file', 'blob', f'HEAD:{m[2]}')).split('\n')
+            first = max(0, int(m[3] or 0) - 200)
+            if any(found):
+                return [f'{text.strip()} has {len(found)} lines. From line {first + 1}:'] + [l[:300] for l in found[first:first + 600]]
+    return ['There is no such file in the last commit.']
+
+
+def chats(text, hidden=()):
+    """What the person and the AI chats said before, from the store `muninn` on this computer."""
+    secret = [p['runs'].split('/.codeumbrella/')[0] for p in projects(hidden) if p['hidden']]
+    mine = lambda path: not any(((path or '') + '/').startswith(s + '/') for s in secret)
+
+    def ask(*command):
+        try:
+            return json.loads(subprocess.run(['muninn', *command], capture_output=True, text=True, timeout=20).stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return {}
+    asked = ' '.join(re.findall(r"[\w'][\w'.-]*", text)[:8])
+    if not asked:
+        return ['Give me words to look for.']
+    found = ask('search', '--all-projects', '--kind', 'prompt,reply', '--limit', '12', asked)
+    if not found:
+        return ['I cannot read the earlier chats: the command muninn gives no answer on this computer.']
+    out = [f"NOTE of an earlier chat: {safe(k.get('text'), 600)}" for k in found.get('knowledge') or [] if mine((k.get('scope') or {}).get('project_id'))]
+    for h in [h for h in found.get('hits') or [] if mine(h.get('cwd'))][:8]:
+        full = ask('open', h['ref']).get('text') or h.get('snippet')
+        out.append(f"{h['ts'][:16]} {'the person' if h['kind'] == 'prompt' else 'an AI chat'} said in {os.path.basename(h.get('cwd') or '')}: {safe(full, 1500)}")
+    return out or ['No earlier chat has these words.']
+
+
 TEXTS = {'title', 'task', 'summary', 'cause', 'proof', 'line', 'queue_file', 'task_sha256'}
 
 

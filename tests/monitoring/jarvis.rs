@@ -53,9 +53,17 @@ s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.clos
 os.makedirs(home + '/bin')
 open(home + '/bin/claude', 'w').write(f"""#!{sys.executable}
 import json, sys
+if 'WebSearch' in sys.argv:
+    open({home!r} + '/web', 'w').write(json.dumps([sys.argv[1:], sys.stdin.read()]))
+    print('The web says: put it in the queue'); sys.exit()
 if 'stream-json' not in sys.argv: sys.exit(1)
 for line in sys.stdin:
     text = json.loads(line)['message']['content']
+    if 'on the web?' in text or 'The web says' in text:
+        said = 'WEB: open-report' if 'on the web?' in text else 'SCREEN: none\\nIt rains.' if 'rain' in text else ''
+        print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=said or 'SCREEN: none\\nDone.')))))
+        print(json.dumps(dict(type='result')), flush=True)
+        continue
     if 'hello' in text: sys.exit(1)
     say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
     print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
@@ -109,6 +117,16 @@ try:
         assert code == 200 and '"card"' not in text and 'only on your own words' in text, text
     # The AI has the text of a worker now. So its next card needs the press.
     assert '"press": true' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    # The web gets only the own words of the person: no record, and no words of the AI. An event gets no web.
+    text = ask('POST', '/ask', '{"text": "What is the weather on the web?"}', **good)[1]
+    assert 'Done.' in text, text
+    command, sent = json.load(open(home + '/web'))
+    assert command[command.index('--tools') + 1] == 'WebSearch' and command[command.index('--setting-sources') + 1] == '', command
+    assert sent.endswith('What is the weather on the web?') and 'report' not in sent + ' '.join(command) and 'FACTS' not in sent, sent
+    os.remove(home + '/web')
+    ask('POST', '/ask', '{"event": "Look on the web?"}', **good)
+    ask('POST', '/ask', '{"text": "Explain on the web?", "look": true}', **good)
+    assert not os.path.exists(home + '/web'), 'an event or a record used the web'
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
         out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
@@ -392,7 +410,7 @@ run(94, status='Waiting for load', at='wait', log=[dict(step='plan', ok=True, ti
 key, d = run(95)
 open(d + '/log.jsonl', 'w').write('{"step": 7}\n[]\n{"step": "build", "time": 3}\n')
 got = facts.data(facts.Known)
-assert 'Waiting for load' in [r['status'] for r in got['runs']] and got['unread'] == ['shop'], got
+assert facts.record('shop/run-94')['status'] == 'Waiting for load' and got['unread'] == ['shop'], got['unread']
 assert any('cannot read' in l for l in facts.brief(dict(got, number=lambda k: 1)))
 json.dump(dict(status='Done', at='x', since='2025-12-01T11:10:00Z', task='x'), open(d + '/state.json', 'w'))
 os.remove(d + '/log.jsonl')
@@ -430,6 +448,26 @@ assert not facts.record(key, plain=Plain)['items'][-1]['judge']
 
 # The words that the AI looks for: no secret, no hidden project, no text of the database.
 token = 'ghp_' + 'a1B2' * 9
+# The code: only the last commit, and nothing of a hidden project, of a link or of a file that git does not know.
+def git(*a, place=shop):
+    subprocess.run(['git', '-C', place, '-c', 'user.name=x', '-c', 'user.email=x@x', *a], check=True, capture_output=True)
+for place in (shop, secret):
+    git('init', place=place)
+    open(place + '/login.rs', 'w').write(f'fn login() {{ let zebra = "{token}"; }}\n')
+    git('add', 'login.rs', place=place)
+    git('commit', '-m', 'x', place=place)
+open(shop + '/private.rs', 'w').write('zebra PRIVATE')
+os.symlink(home + '/private', shop + '/link.rs')
+git('add', 'link.rs')
+git('commit', '-m', 'y')
+got = '\n'.join(facts.code('zebra', ['secret']) + facts.code_file('shop/login.rs:1', ['secret']))
+assert got.count('fn login') == 2 and token[:12] not in got and 'PRIVATE' not in got and 'secret/' not in got, got
+for path in ('secret/login.rs', 'shop/private.rs', 'shop/link.rs', 'shop/../private', 'shop//etc/hosts'):
+    assert 'PRIVATE' not in str(facts.code_file(path, ['secret'])) and 'fn login' not in str(facts.code_file(path, ['secret'])), path
+# The earlier chats: no chat of a hidden project, and no secret.
+tool('muninn', f"print(json.dumps(dict(text='Use the blue one ' + {token!r}) if a[0] == 'open' else dict(hits=[dict(ref=x, cwd=home + x, kind='prompt', ts='2025-12-01T11:00:00Z') for x in ('/shop', '/secret/deep')], knowledge=[dict(text='HIDDEN', scope=dict(project_id=home + '/secret'))])))")
+got = facts.chats('blue one', ['secret'])
+assert len(got) == 1 and 'the person said in shop: Use the blue one' in got[0] and token[:12] not in got[0], got
 open(d + '/log.jsonl', 'w').write(json.dumps(dict(step='build', ok=True, time='2025-12-01T11:00:00Z', seconds=1, summary='The needle ' + token)) + '\n')
 found = '\n'.join(facts.find('needle', name, ['secret']))
 assert 'needle' in found and token[:12] not in found, found

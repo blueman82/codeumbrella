@@ -53,7 +53,7 @@ export async function ask(q, plain, wait_ = 35000) {
   stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.('');
   const parts = async function* () {
     let any = false;
-    try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.looks && id === turn) V.on.looks?.(); if (x.card && id === turn) V.on.card?.(x.card); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
+    try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.looks && id === turn) V.on.looks?.(x.looks); if (x.card && id === turn) V.on.card?.(x.card); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
     catch { clearTimeout(late); if (!any && id === turn && plain) yield plain; }
   };
   V.heard = ''; const all = await speak(parts(), id); if (id !== turn) { unheard = V.heard; return; } cut = null; if (V.state !== 'off') set(V.open ? 'listens' : 'off'); return all;
