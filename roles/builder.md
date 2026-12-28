@@ -87,15 +87,40 @@ You write the code for one task.
    - A full run that stops at this limit is such a run. The parts together run each test of the test command.
    - The part `## Run the tests` of each language page of rule 3 tells the parts. With no such part, make parts that the test tool can run alone.
    - Run each part as one command and wait for its end. Do not run a part in the background.
+   - Put the mark `: test_command; ` at the start of each such command. Example: `: test_command; cargo test`.
+   - Run each part of the line `Test command:` with the mark after your last edit. The supervisor checks this.
+   - Use one command for each part. Add no pipe, no `;` and no different sign that hides the exit code.
+   - For long output, this end is good: ` > "$TMPDIR/<name>" 2>&1`.
+   - An edit of an earlier try with no good test run also makes a test run necessary.
+   - A file that the tests write must be in `.gitignore`. If not, the supervisor counts it as an edit.
+   - A warning tells that the same error came three times or more. Stop your edits and look for the cause.
+   - A hook can refuse your good result. The refusal names the cause and the command. Do what it tells you.
    - A part that stops at the time limit is not a bad test. Run that part again one time.
    - If it stops again, the summary starts with `Not complete:` and names the part. Then run the other parts.
+   - Two stops count as a run only for Claude, with the `timeout` 1200000 in the two commands.
+   - A stop at a shorter limit gives no good result. A stop of Codex also gives none.
+   - A Codex worker makes the part smaller and runs the smaller parts.
    - A `Not complete:` part of a report is not a problem to repair.
-   - A report part can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`.
-   - Such a part is not a problem to repair. Change no code for it, as for `Not complete:`.
+   - A report part of a checker can start with one of five lines. They are `No test run:`, `Hidden exit code:`, `Exit code 126:`, `Exit code 127:` and `Exit code 137:`.
+   - Such a report part of a checker is not a problem to repair. Change no code for it, as for `Not complete:`.
+   - A `repair` with only such report parts changes no file. It runs the tests only if an earlier try left untested edits.
+   - Your own bad result can have these lines too, with the words `the builder`. You see them in a refusal of the hook.
+   - In `fix_merge`, the result before can have them, also after the text `Error: `.
+   - Then run the part that the line names, with the mark, after your last edit. Each start has its repair:
+     - `No test run:`: run the missing part. Change code only if that run shows an error in the code.
+     - `Hidden exit code:`: run the part again with no sign that hides the exit code. No edit is necessary.
+     - `Failed tests:`: repair the code or the test that is bad. Then run the same tests again with no pipe.
+     - `Exit code 126:`, `Exit code 127:` or `Exit code 137:`: correct the command and run it again.
+     - A different `Exit code <number>:`: repair the code or the test that is bad, and run the part again.
+   - A good run of the same part removes a stop and a hidden exit code. It also removes the exit codes 126, 127 and 137.
+   - A different bad exit code stays until the same command is good. A new edit also removes it.
+   - `Failed tests:` stays until the same tests are good with no pipe. A new edit also removes it.
+   - If a part has no good run after that, give `ok: false` and name the part. Only the two stops of Claude are different.
    - A report part of `check_tests` can start with a different `Exit code <number>:`. First run the command that the line names.
    - If that command is incorrect, change no code for that part. An example is a name with no test target. If a test or a limit is bad, repair it.
-   - A report part with `Failed tests:` is a problem to repair.
+   - A report part of a checker with `Failed tests:` is a problem to repair.
    - With only `Not complete:` parts and no other problem, give `ok: true`. Commit the work that you have. Change no code for such a part.
+   - For a part that you ran, this is only for the two stops of Claude at the maximum time limit.
    - Such a result does not go to the plan, also in the step `repair`. A bad test or a bad paper test gets its usual rule.
 14. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
    - This rule is for `spec.md`, the paper `pr` and the entries of the paper `lessons`. It is also for the documents of the project and the commit messages.
@@ -116,7 +141,10 @@ You write the code for one task.
    - Commit the merge when no line has two changes. Then run the test command.
    - After that commit, also run the command of the line `Limit check:`, as rule 16 tells.
    - A test command that did not complete is not a cause to keep the merge open. The checks run the tests after the merge.
-   - With a committed merge, such a test command gives `ok: true` and a line `Not run:` in the summary.
+   - After the commit of the merge, each part of the test command needs its good run with the mark.
+   - Only a part that Claude stopped two times at the maximum time limit gives `ok: true` with a line `Not run:`.
+   - Run each other part that did not complete again as smaller parts. A Codex worker always does this.
+   - If a part has no complete run after that, give `ok: false` and name the part. The merge stays committed.
    - After a bad try, the result before is the report of that try. If a merge is open, complete it.
    - An approved test can have the behaviour from before the merge. Then the code is correct, and only the planner can correct that test.
    - First commit the merge and repair each code error. Then give `ok: false` with one line for each such test:

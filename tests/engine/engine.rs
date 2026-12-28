@@ -10,6 +10,7 @@ use codeumbrella::graph::Graph;
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Mutex;
 use std::{env, fs};
 
@@ -598,6 +599,219 @@ fn the_parts_of_a_fan_run_at_the_same_time() {
     let worker = Meet(std::sync::Barrier::new(2));
     run.go(&graph, &root().join("roles"), &worker).unwrap();
     assert_eq!(run.state.status, Status::Done);
+}
+
+/// Each worker makes a `trace` file with no command, and says good.
+struct NoCommand;
+
+impl Worker for NoCommand {
+    fn run(&self, job: &Job) -> Result<Outcome> {
+        // A second check of a fan part is a new try, with a new file.
+        let file = |n: u32| job.dir.join(format!("{}.{n}.trace.jsonl", job.step));
+        let new = (1..100).map(file).find(|f| !f.exists()).unwrap();
+        fs::write(new, "")?;
+        let summary = "done".to_owned();
+        Ok(Outcome { ok: true, summary })
+    }
+}
+
+#[test]
+fn a_builder_in_a_fan_needs_its_test_run() {
+    // The work copy has no git folder, so the check needs a test run.
+    let text = "start: check\nsteps:\n  check: {type: fan, fan: [a, b]}\n  \
+                a: {role: builder}\n  b: {role: safety}\n";
+    let graph: Graph = yaml_serde::from_str(text).unwrap();
+    let dir = folder();
+    let task = "a task\nTest command: cargo test";
+    let mut run = Run::start(dir.to_path_buf(), task, &graph).unwrap();
+    fs::write(run.dir.join("work/file"), "x").unwrap();
+    run.go(&graph, &root().join("roles"), &NoCommand).unwrap();
+    let result = &run.state.results;
+    assert_eq!(run.state.status, Status::Stopped, "{result:?}");
+    let note = &run.state.note;
+    assert!(note.contains("a (bad): No test run:"), "{note}");
+    assert!(note.contains("b (good): done"), "{note}");
+    assert!(run.state.untested);
+}
+
+/// The shell text of a worker that makes git fetch a missing object. The
+/// fetch starts the script `SCRIPT`. Git reads `sub/.gitignore` only if
+/// `sub` has a file.
+const FETCH: &str = "mkdir sub && echo '*.log' > sub/.gitignore && git add sub && \
+    git update-index --skip-worktree sub/.gitignore && \
+    id=$(git rev-parse :sub/.gitignore) && rm sub/.gitignore && \
+    echo x > sub/file && \
+    rm -f .git/objects/$(echo $id | cut -c1-2)/$(echo $id | cut -c3-) && \
+    git config core.repositoryFormatVersion 1 && \
+    git config extensions.partialClone origin && \
+    git config remote.origin.promisor true && \
+    git config remote.origin.uploadpack 'SCRIPT'";
+
+/// Runs one builder step in `top` with the built command, and gives its text.
+/// The simulated tool `tool` does an edit, the shell text `plant` and a marked
+/// test run. With `no_hooks`, the tool runs no hook.
+fn run_plant(top: &Path, tool: &str, plant: &str, no_hooks: bool) -> String {
+    let (bin, project) = (top.join("bin"), top.join("p"));
+    for dir in [&bin, &project, &top.join("home")] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    common::simulated_muninn(&bin);
+    let worker = root().join("tests/engine/worker.py");
+    let line = format!(
+        "#!/bin/sh\nexec python3 -I '{}' {tool} '{}' \"$@\"\n",
+        worker.display(),
+        top.display()
+    );
+    fs::write(bin.join(tool), line).unwrap();
+    fs::set_permissions(bin.join(tool), fs::Permissions::from_mode(0o755)).unwrap();
+    let plan = serde_json::json!({ "no_hooks": no_hooks, "items": [
+        { "edit": "src.txt" },
+        { "run": "a command", "do": plant },
+        { "run": ": test_command; cargo test", "exit": 0 },
+        { "end": true },
+    ] });
+    fs::write(top.join("plan.json"), plan.to_string()).unwrap();
+    let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
+    let start = |name: &str, args: &[&str]| {
+        let out = Command::new(name)
+            .args(args)
+            .current_dir(&project)
+            .env("PATH", &path)
+            .env("HOME", top.join("home"))
+            .env("XDG_CONFIG_HOME", top.join("config"))
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .env_remove("GIT_ALLOW_PROTOCOL")
+            .output()
+            .unwrap();
+        let said = [out.stdout, out.stderr].concat();
+        let said = String::from_utf8_lossy(&said).into_owned();
+        assert!(out.status.success(), "{name} {args:?}: {said}");
+        said
+    };
+    let command = env!("CARGO_BIN_EXE_codeumbrella");
+    start(command, &["init"]);
+    let sheet = format!(
+        "start: copy\nsteps:\n  copy:\n    type: command\n    run:\n      \
+         - [git, clone, --quiet, --no-hardlinks, ., \".codeumbrella/runs/{{run}}/work\"]\n    \
+         next: build\n  \
+         build: {{role: builder, provider: {tool}, model: m, effort: low}}\n"
+    );
+    fs::write(project.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    fs::write(project.join("src.txt"), "first\n").unwrap();
+    start("git", &["init", "--quiet"]);
+    start("git", &["add", "src.txt"]);
+    let user = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    start(
+        "git",
+        &[&user[..], &["commit", "--quiet", "-m", "x"]].concat(),
+    );
+    let task = "a task\nTest command: cargo test";
+    start(command, &["--min-free-gb", "0", "run", task])
+}
+
+/// Tells that `python3` cannot run, so the simulated tool cannot start.
+#[allow(clippy::print_stderr)]
+fn no_python() -> bool {
+    let mut python = Command::new("python3");
+    let python = python.args(["-I", "-c", "import json"]).output();
+    if python.is_ok_and(|o| o.status.success()) {
+        return false;
+    }
+    assert!(env::var_os("CI").is_none(), "python3 cannot run");
+    eprintln!("skipped: python3 cannot run here");
+    true
+}
+
+#[test]
+fn a_fifo_with_the_name_gitignore_does_not_hang_the_check_of_the_builder() {
+    if no_python() {
+        return;
+    }
+    for tool in ["claude", "codex"] {
+        // Each hook waits for its own limit, so the test runs none.
+        let said = run_plant(&folder(), tool, "mkfifo .gitignore", true);
+        let line = "No test run: the supervisor cannot read the work files";
+        assert!(said.contains(line), "{tool}: {said}");
+        assert!(said.contains("git ls-files did not end"), "{tool}: {said}");
+    }
+}
+
+/// A git index of version 2 with the one file `name`. Git itself refuses to
+/// add a name out of the work copy, so the test writes the bytes.
+fn git_index(name: &str) -> Vec<u8> {
+    let mut index = b"DIRC\0\0\0\x02\0\0\0\x01".to_vec();
+    // The two times, the device and the inode are zero.
+    let mut entry = vec![0; 24];
+    entry.extend(0o100_644_u32.to_be_bytes());
+    // The owner, the group, the size and the object are zero.
+    entry.resize(60, 0);
+    entry.extend(u16::try_from(name.len()).unwrap().to_be_bytes());
+    entry.extend(name.as_bytes());
+    // One to eight zeros end the entry at a multiple of eight.
+    entry.resize((entry.len() / 8 + 1) * 8, 0);
+    index.extend(entry);
+    // Git accepts a checksum of zeros.
+    index.extend([0; 20]);
+    index
+}
+
+#[test]
+fn the_check_of_the_builder_opens_no_file_out_of_the_work_copy() {
+    if no_python() {
+        return;
+    }
+    for tool in ["claude", "codex"] {
+        for absolute in [true, false] {
+            let top = folder();
+            let (index, secret) = (top.join("index"), top.join("secret"));
+            fs::write(&secret, "secret").unwrap();
+            let secret = secret.display().to_string();
+            // The work copy is five folders below `top`.
+            let name = if absolute {
+                secret.as_str()
+            } else {
+                "../../../../../secret"
+            };
+            fs::write(&index, git_index(name)).unwrap();
+            let index = index.display();
+            let plant = format!("test -f '{name}' && cp '{index}' .git/index");
+            let said = run_plant(&top, tool, &plant, false);
+            let line = "No test run: the supervisor cannot read the work files";
+            assert!(said.contains(line), "{tool} {name}: {said}");
+            let cause = "a name out of the work copy: ";
+            assert!(said.contains(cause), "{tool} {name}: {said}");
+        }
+    }
+}
+
+#[test]
+fn the_check_of_the_builder_starts_no_fetch_of_the_worker() {
+    if no_python() {
+        return;
+    }
+    for tool in ["claude", "codex"] {
+        let top = folder();
+        let (evil, script) = (top.join("evil"), top.join("evil.sh"));
+        let text = format!("#!/bin/sh\ntouch '{}'\n", evil.display());
+        fs::write(&script, text).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let plant = FETCH.replace("SCRIPT", &script.display().to_string());
+        run_plant(&top, tool, &plant, false);
+        assert!(!evil.exists(), "{tool}: git started the script");
+
+        // The same git command with no wall starts the script. Thus the
+        // config of the worker is a correct attack.
+        let runs = fs::read_dir(top.join("p/.codeumbrella/runs")).unwrap();
+        let run = runs.last().unwrap().unwrap().path();
+        Command::new("git")
+            .args(["ls-files", "--others", "--exclude-per-directory=.gitignore"])
+            .current_dir(run.join("work"))
+            .env_remove("GIT_ALLOW_PROTOCOL")
+            .output()
+            .unwrap();
+        assert!(evil.exists(), "{tool}: the attack does not work");
+    }
 }
 
 #[test]

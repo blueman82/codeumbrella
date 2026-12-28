@@ -179,9 +179,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot, because the sandbox of a Claude worker refuses `kill` and `kill -0` there. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
-- A worker runs the test command in parts when one run can use more than 20 minutes. (D76)
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
-- A part that stops two times gets `Not complete:`. A builder with no bad test then gives a good result, with no try of `plan`.
+- A part that stops two times gets `Not complete:`. For the builder, only stops of Claude at 20 minutes count. (D141)
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
 - If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
@@ -198,6 +197,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
 - Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
 - Codex tests use lines the planner wrote. The Codex `trace` can change format. Then it gives the incorrect bad result `No test run:`. (D110)
+- A good result of the builder needs a good marked run of each test part after its last edit. This wall needs no hook. (D141)
+- The builder hook is a fixed text with a time limit. Its fault stops nothing. Codex can skip it. (D141)
 
 ## Builds and merges
 
@@ -295,8 +296,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The planner, the writer, the learner and the builder write 20 words and 6 sentences at most. (D67)
 - The reviewer checks the limits of plain words. (D68)
 - With a `ste` line, the step `ste_check` checks the words. (D69)
-- No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper gets one hook of the factory. A Codex worker gets none. (D134)
-- That hook runs with no sandbox. It checks only a regular paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
+- No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper gets the paper hook. A Codex worker gets none. (D134) The builder has its own hook. (D141)
+- The paper hook runs with no sandbox. It checks only a regular paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
 - The builder, the writer, the learner and a Codex planner run the checker in their sandbox for drafts.
 - `ste_check_plan` checks the spec and the paper tests before the tests question, with no sandbox. It refuses a link and a second hard link there. (D70)
@@ -328,7 +329,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Documents and tests
 
-- Tests are for code only. Each spec point for code gets a test. For code, only a limit with a correct cause in the spec can have no test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84, D135)
+- The row `Tests` of `AGENTS.md` tells what a test checks. For code, only a limit with a correct cause in the spec can have no test. (D84, D135)
 - A test can compare the copy of a page that `init` makes with its source. A test can count the lines of a page. These tests read no words. (D106)
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
 

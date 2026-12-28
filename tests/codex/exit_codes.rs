@@ -29,6 +29,25 @@ const KEPT: [&str; 3] = [
     "bash -lc : test_command; cargo test",
 ];
 
+/// A test command with the mark first and the two quotation marks.
+const QUOTED: &str = r#": test_command; echo 'a' "b""#;
+
+/// Shell words that all have the text `QUOTED`.
+const WORDS: [&str; 3] = [
+    r#"': test_command; echo '\''a'\'' "b"'"#,
+    r#"': test_command; echo '"'"'a'"'"' "b"'"#,
+    r#"": test_command; echo 'a' \"b\"""#,
+];
+
+/// Texts after `-lc` that are not one shell word with a fixed text.
+const NOT_ONE_WORD: [&str; 5] = [
+    "'cargo' 'test'",
+    "'cargo test",
+    r#""cargo test"#,
+    r#""cargo $HOME""#,
+    r#""cargo `id`""#,
+];
+
 /// A Codex line of the type `kind` with a command item.
 fn item_line(kind: &str, command: &str, exit: &Value) -> String {
     let item = json!({
@@ -86,10 +105,31 @@ fn an_unknown_outer_shell_command_stays() {
 }
 
 #[test]
-fn an_inner_text_with_the_character_quote_stays_as_it_is() {
-    let text = r"bash -lc ': test_command; echo '\''a'\'''";
+fn an_inner_text_with_a_quotation_mark_gets_its_actual_text() {
+    for outer in OUTER {
+        for word in WORDS {
+            let text = format!("{outer} {word}");
+            let lines = [done(&text, &json!(0))];
+            assert_eq!(read(&lines), [shell(QUOTED, Some(0))], "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_backslash_goes_away_only_before_a_special_character() {
+    let text = r#"bash -lc "a \$b \`c\` \\ \d""#;
     let lines = [done(text, &json!(0))];
-    assert_eq!(read(&lines), [shell(text, Some(0))]);
+    let want = r"a $b `c` \ \d";
+    assert_eq!(read(&lines), [shell(want, Some(0))]);
+}
+
+#[test]
+fn an_inner_text_that_is_not_one_word_stays() {
+    for word in NOT_ONE_WORD {
+        let text = format!("bash -lc {word}");
+        let lines = [done(&text, &json!(0))];
+        assert_eq!(read(&lines), [shell(&text, Some(0))], "{text}");
+    }
 }
 
 #[test]

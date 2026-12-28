@@ -4,7 +4,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
     ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, SAME_FORMAT, Status,
-    Worker, remove_alive,
+    Worker, hook, remove_alive,
 };
 use codeumbrella::log::{self, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Provider};
@@ -201,6 +201,9 @@ enum Cmd {
         #[arg(long)]
         not_merged: bool,
     },
+    /// The hook of the builder. Only the tool of a worker starts it.
+    #[command(hide = true)]
+    Hook,
 }
 
 /// Who ran `resume`. The inspector is not a value: only the supervisor writes it.
@@ -236,6 +239,7 @@ fn main() -> Result<()> {
     );
     let mut out = Out { keep, error: None };
     let target = match &cli.command {
+        Cmd::Hook => return hook().map_or(Ok(()), |text| out.line(&text)),
         Cmd::Queue => return queue(&runs, &mut out),
         Cmd::Stop { run } => return stop(&run_folder(&runs, run)?, run, &mut out),
         Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),

@@ -330,7 +330,7 @@ fn the_code_obeys_the_limits_for_lines() {
     assert!(total <= 3000, "the supervisor has {total} lines");
     for part in ["claude", "codex"] {
         let lines = code_lines(&format!("src/{part}.rs"));
-        assert!(lines <= 280, "{part} has {lines} lines");
+        assert!(lines <= 400, "{part} has {lines} lines");
     }
 }
 

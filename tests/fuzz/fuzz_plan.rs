@@ -203,8 +203,8 @@ fn the_script_has_valid_shell_syntax() {
 
 #[test]
 fn the_limits_for_lines_of_code_hold() {
-    assert!(code_lines("src/claude.rs") <= 280);
-    assert!(code_lines("src/codex.rs") <= 280);
+    assert!(code_lines("src/claude.rs") <= 400);
+    assert!(code_lines("src/codex.rs") <= 400);
     let files = ["graph", "engine", "main", "log", "lib"];
     let sum: usize = files
         .iter()

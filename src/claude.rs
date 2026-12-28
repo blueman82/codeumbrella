@@ -1,10 +1,13 @@
 //! The provider part for Claude: it starts one `claude -p` worker for one step.
 
 use crate::codex::{ONE_PATH, bad_socket, check_socket};
-use crate::engine::{Hidden, Job, Numbers, Outcome, Shell, Worker, try_files, wait};
+use crate::engine::{
+    AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Hidden, Job, Numbers,
+    Outcome, Shell, Stop, Worker, hook_env, is_builder, try_files, wait,
+};
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use std::process::Command;
 use std::time::Duration;
 use std::{env, fmt::Write as _, fs, fs::File, path::Path};
@@ -24,8 +27,21 @@ const RENAME: &str = "Rename the folder or move the project.";
 /// The one internet host that a project can give a Claude role.
 const API_HOST: &str = "api.anthropic.com";
 
+/// The tools of Claude that change a file.
+pub(crate) const EDITS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+
+/// The default settings of the builder. They hold the maximum time limit of
+/// one Bash command.
+const BUILDER_SETTINGS: &str = include_str!("../roles/builder.claude.json");
+
+/// The exit code of a command that Claude stopped.
+const STOPPED: i64 = 143;
+
+/// The start of the second line of the result of such a command.
+const TIMED_OUT: &str = "Command timed out after ";
+
 /// The script of the paper hook. It is a part of the factory.
-const HOOK: &str = include_str!("../scripts/paper-hook");
+const PAPER_HOOK: &str = include_str!("../scripts/paper-hook");
 
 /// Starts Claude workers.
 #[derive(Debug)]
@@ -88,8 +104,8 @@ impl Claude {
             .replace("{project}", settings_path(&project)?)
             .replace("{run}", &run);
         check_network(&settings, &path)?;
-        let (out, err) = try_files(job);
-        let settings = with_hook(settings, job, &project, &out)?;
+        let (out, err) = try_files(job.dir, job.step);
+        let settings = with_hooks(settings, job, &project, &out)?;
         let child = Command::new("claude")
             .args(["-p", "--append-system-prompt", &rules])
             .args(["--output-format", "stream-json", "--verbose"])
@@ -104,6 +120,7 @@ impl Claude {
             // The worker does not get the GitHub token of the person.
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
+            .envs(hook_env(job.rules, &out))
             .current_dir(job.dir.join("work"))
             .stdout(File::create(&out)?)
             .stderr(File::create(&err)?)
@@ -192,33 +209,64 @@ fn check_sockets(network: &Value, file: &Path) -> Result<()> {
     }
 }
 
-/// With a `ste` line and a paper to write, adds the one hook of the factory to
-/// the role settings. Writes them into a new file of the run folder and gives
-/// its path. Each other start gets the text of the role settings.
-fn with_hook(settings: String, job: &Job, project: &Path, trace: &Path) -> Result<String> {
-    if job.ste.is_empty() || job.writes.is_empty() {
+/// Adds the hooks of the factory to the role settings.
+///
+/// The builder gets its hook. A job with a `ste` line and a paper to write gets
+/// the paper hook. No hook of the role file stays. A start with no hook gets the
+/// text of the role settings. Settings that are not a JSON object give an error
+/// with the paper hook. With only the builder hook, `claude` gets that text and
+/// reports it.
+fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Result<String> {
+    let paper = !job.ste.is_empty() && !job.writes.is_empty();
+    let builder = is_builder(job.rules);
+    if !paper && !builder {
         return Ok(settings);
     }
-    let mut file: serde_json::Map<String, Value> =
-        serde_json::from_str(&settings).context("cannot read the settings of the role as JSON")?;
+    let mut file: Map<String, Value> = match serde_json::from_str(&settings) {
+        Err(e) if paper => return Err(e).context("cannot read the settings of the role as JSON"),
+        Err(_) => return Ok(settings),
+        Ok(file) => file,
+    };
+    let mut after = Vec::new();
+    let mut hooks = Map::new();
+    if builder {
+        let entry = json!({"type": "command", "command": HOOK, "timeout": HOOK_SECONDS});
+        let all = json!({"hooks": [entry]});
+        let end = json!([{"matcher": "StructuredOutput", "hooks": [entry]}]);
+        hooks.insert(AFTER_BAD_TOOL.into(), json!([all]));
+        hooks.insert(BEFORE_TOOL.into(), end);
+        after.push(all);
+    }
+    if paper {
+        after.push(paper_hook(job, project, trace));
+    }
+    hooks.insert(AFTER_TOOL.into(), after.into());
+    file.insert("hooks".into(), hooks.into());
+    file.insert("disableAllHooks".into(), false.into());
+    let text = serde_json::to_string(&file)?;
+    if !paper {
+        return Ok(text);
+    }
+    // The script is long, so these settings go into a file of the run folder.
+    let path = project.join(trace).with_extension("settings.json");
+    fs::write(&path, text).context("cannot write the hook settings")?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// The entry of the paper hook for the event `PostToolUse`.
+fn paper_hook(job: &Job, project: &Path, trace: &Path) -> Value {
     let run = project.join(job.dir);
     let count = project.join(trace).with_extension("reports");
-    let path = count.with_extension("settings.json");
     let (project, run) = (project.to_string_lossy(), run.to_string_lossy());
     let (count, writes) = (count.to_string_lossy(), job.writes.join(","));
-    let words = [HOOK, &run, &count, &writes].into_iter();
+    let words = [PAPER_HOOK, &run, &count, &writes].into_iter();
     let command = format!(
         "cd {} && exec python3 -I -B -c {}",
         quoted([&*project]),
         quoted(words.chain(job.ste.iter().map(String::as_str)))
     );
-    let hook = serde_json::json!({"type": "command", "command": command, "timeout": 30});
-    let group = serde_json::json!([{"matcher": "Write|Edit", "hooks": [hook]}]);
-    file.remove("disableAllHooks");
-    // The full key goes, so no hook of the role file runs.
-    file.insert("hooks".into(), serde_json::json!({"PostToolUse": group}));
-    fs::write(&path, serde_json::to_string(&file)?).context("cannot write the hook settings")?;
-    Ok(path.to_string_lossy().into_owned())
+    let hook = json!({"type": "command", "command": command, "timeout": 30});
+    json!({"matcher": "Write|Edit", "hooks": [hook]})
 }
 
 /// The words as text for a shell, which reads each word as one word.
@@ -261,10 +309,15 @@ pub fn read_reply(text: &str, numbers: &mut Numbers) -> Result<Outcome> {
     reply.structured_output.context(NO_FORMAT)
 }
 
-/// The Bash commands of a Claude `trace`, in their sequence, with the exit
-/// code and the hidden failure of each result. A line that is not JSON does
-/// not count.
+/// The Bash commands of a Claude `trace`, in their sequence.
 fn read_shells(text: &str) -> Vec<Shell> {
+    acts(text).into_iter().filter_map(Act::shell).collect()
+}
+
+/// The Bash commands and the good edits of a Claude `trace`, in their
+/// sequence. An edit with no result counts as good. A line that is not JSON
+/// does not count.
+pub(crate) fn acts(text: &str) -> Vec<Act> {
     let lines: Vec<Value> = text
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
@@ -279,23 +332,66 @@ fn read_shells(text: &str) -> Vec<Shell> {
                 .map(move |i| (l, i))
         })
     };
-    let calls = items("assistant", "tool_use").filter(|(_, i)| i["name"] == "Bash");
-    let shell = |(_, call): (&Value, &Value)| {
+    let act = |(_, call): (&Value, &Value)| {
         let id = &call["id"];
         let mut results = items("user", "tool_result");
         let found = results.find(|(_, r)| !id.is_null() && r["tool_use_id"] == *id);
+        let name = call["name"].as_str().unwrap_or_default();
+        if EDITS.contains(&name) {
+            let bad = found.is_some_and(|(_, r)| r["is_error"] == true);
+            return (!bad).then_some(Act::Edit);
+        }
+        if name != "Bash" {
+            return None;
+        }
         let (exit, hidden) = found.map_or((None, None), |(line, r)| ended(call, line, r));
-        let command = call["input"]["command"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        Shell {
-            command,
+        let command = call["input"]["command"].as_str().unwrap_or_default();
+        let shell = Shell {
+            command: command.to_owned(),
             exit,
             hidden,
-        }
+        };
+        let stop = match (exit, found) {
+            (Some(STOPPED), Some((_, r))) => stopped(call, r),
+            _ => Stop::No,
+        };
+        let id = id.as_str().map(str::to_owned);
+        Some(Act::Run { shell, id, stop })
     };
-    calls.map(shell).collect()
+    items("assistant", "tool_use").filter_map(act).collect()
+}
+
+/// The maximum time limit of one Bash command, in milliseconds.
+fn max_timeout() -> Option<u64> {
+    let file: Value = serde_json::from_str(BUILDER_SETTINGS).ok()?;
+    file["env"]["BASH_MAX_TIMEOUT_MS"].as_str()?.parse().ok()
+}
+
+/// Tells if Claude stopped the Bash command `call`, which has the exit code
+/// `STOPPED`. The second line of its result item `result` shows it.
+fn stopped(call: &Value, result: &Value) -> Stop {
+    let second = result_text(result).lines().nth(1).unwrap_or_default();
+    let Some(time) = second.strip_prefix(TIMED_OUT) else {
+        return Stop::No;
+    };
+    let limit = call["input"]["timeout"].as_u64();
+    // Claude writes the maximum of 20 minutes as `20m 0s`.
+    let at_maximum = |max| {
+        let text = format!("{}m {}s", max / 60_000, max / 1000 % 60);
+        limit.is_some_and(|l| l >= max) && time == text
+    };
+    if max_timeout().is_some_and(at_maximum) {
+        Stop::AtMaximum
+    } else {
+        Stop::Other
+    }
+}
+
+/// The text of a result item of the `trace`.
+fn result_text(result: &Value) -> &str {
+    let content = &result["content"];
+    let text = content.as_str().or_else(|| content[0]["text"].as_str());
+    text.unwrap_or_default()
 }
 
 /// The exit code and the hidden failure of the Bash command `call`, from its
@@ -309,9 +405,7 @@ fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hid
         Value::String(s) if s == "tests" => Some(Hidden::Tests),
         _ => Some(Hidden::Other),
     };
-    let content = &result["content"];
-    let text = content.as_str().or_else(|| content[0]["text"].as_str());
-    let text = text.unwrap_or_default();
+    let text = result_text(result);
     let error = result["is_error"] == true;
     let moved = !error && text.contains("was moved to the background");
     if call["input"]["run_in_background"] == true || !tool["backgroundTaskId"].is_null() || moved {
