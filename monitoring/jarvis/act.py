@@ -96,7 +96,7 @@ class Acts:
         s = r['state']
         if s['status'] == 'Running':
             return ['Running']  # a stop is good at each step
-        return [s['status'], s.get('at'), s.get('since'), folder_print(r['dir'] + 'papers') if s['status'] == 'Waiting' else '']
+        return [s['status'], s.get('at'), s.get('since'), hashlib.sha256(repr(facts.papers(r['dir'])).encode()).hexdigest() if s['status'] == 'Waiting' else '']
 
     def others(self):
         """The tasks that a chat takes care of. `others.txt` has one run id, or one path of a file with run ids, on each line."""
@@ -132,20 +132,20 @@ class Acts:
     def question(self, r):
         """What the person must know at a question, in the words of the files. And each reason to wait for the person."""
         d, state, step = r['dir'], r['state'], r['state']['at']
-        links = facts.linked(d + 'papers')
-        papers = '/dev/null/' if links else d + 'papers/'  # with a link in it, Jarvis reads no paper
-        spec, log = text_of(papers + 'spec/spec.md'), facts.lines(d + 'log.jsonl')
+        found = facts.papers(d)
+        paper = lambda name: (found or {}).get(name, '')
+        spec, log = paper('spec/spec.md'), facts.lines(d + 'log.jsonl')
         last = lambda name: next((x.get('summary') or '' for x in reversed(log) if x['step'] == name), '')
         person = part(spec, 'For the person')
         more, wait = [['For you', person]], [f'{len(person.split())} words in the plan are for you to read'] if person else []
-        if links:
+        if found is None:
             wait.append('a paper of this task is a link to a different file, so I read none of them')
-        if any(os.path.getsize(os.path.join(root, f)) >= LONG for x in ('spec', 'tests', 'pr') for root, _, files in os.walk(papers + x) for f in files):
+        if any(len(x) >= LONG for name, x in (found or {}).items() if name.split('/')[0] in ('spec', 'tests', 'pr')):
             wait.append('a text of this task is too long for me to read in full')
         note = state.get('note') or ''
         if step == 'approval':
             checks = re.search(r'Checks: (\d+) good, (\d+) bad', last('show_github_checks') or note)
-            opened = re.findall(r'^\s*- \[ \].*', text_of(papers + 'pr/checklist.md'), re.M)
+            opened = re.findall(r'^\s*- \[ \].*', paper('pr/checklist.md'), re.M)
             link = re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', note + last('open_pr'))
             r['link'] = link and link[0]
             r['checks'] = f'{checks[1]} good and {checks[2]} bad checks on GitHub.' if checks else 'No result of the checks on GitHub.'
@@ -155,9 +155,9 @@ class Acts:
                 wait.append('there is no link to the change')
             if opened:
                 wait.append(f'{len(opened)} points of the checklist are open')
-            more += [['The change', text_of(papers + 'pr/title.txt') + '\n\n' + text_of(papers + 'pr/body.md')], ['Open points', '\n'.join(opened)], ['The checks of the examples', last('check_use')]]
+            more += [['The change', paper('pr/title.txt') + '\n\n' + paper('pr/body.md')], ['Open points', '\n'.join(opened)], ['The checks of the examples', last('check_use')]]
         elif step == 'look_at_tests':
-            tests = '\n\n'.join(f'{f}\n{text_of(os.path.join(root, f))}' for root, _, files in os.walk(papers + 'tests') for f in sorted(files))
+            tests = '\n\n'.join(f'{x[6:]}\n{found[x]}' for x in found or {} if x.startswith('tests/'))
             more += [['Decisions', part(spec, 'Decisions')], ['The tests', tests], ['The plan', spec]]
         else:
             wait.append('it is a question that I do not know')

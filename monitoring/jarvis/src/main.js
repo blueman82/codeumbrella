@@ -329,7 +329,7 @@ function news(first) {
 function tellNews() { if (!awake || tour || !queue.length || at != null || V.muted || !['off', 'listens'].includes(V.state) || document.activeElement === $('#q') && $('#q').value) return; const t = queue.splice(0, 4).join(' '); you(''); V.at = 0; tone(660, .03, .4, 'sine', 880); ask({ event: t }, t, 8000); }
 
 // ---------- time
-function setTime(t) { at = t == null || t >= T1 - 3000 ? null : t; U.uT.value = at == null ? 5e8 : rel(at); $('#t').value = at == null ? 1000 : (at - T0) / (T1 - T0) * 1000; line(); if (at == null || Math.abs(at - (shown || 0)) > (T1 - T0) / 160) { panels(); tags(); } }
+function setTime(t) { at = t == null || t >= T1 - 3000 ? null : t; U.uT.value = at == null ? 5e8 : rel(at); $('#t').value = at == null ? 1000 : (at - T0) / (T1 - T0) * 1000; line(); if (at != null && view.task && view.item && view.item.start > at) return go(view.task); if (at == null || Math.abs(at - (shown || 0)) > (T1 - T0) / 160) { panels(); tags(); } }
 function line() { const c = $('#tl canvas'), w = c.clientWidth, h = c.clientHeight, d = devicePixelRatio; if (!w) return; c.width = w * d; c.height = h * d; const g = c.getContext('2d'); g.scale(d, d); const X = t => (t - T0) / (T1 - T0) * w; R.forEach(r => r.items.forEach(i => (i.acts || []).forEach(a => { g.fillStyle = a[0] <= (at ?? 1e15) ? '#8fe9ff66' : '#8fe9ff1a'; g.fillRect(X(a[0]), 3, 1, 5); }))); g.fillStyle = '#ff5468'; R.forEach(r => r.bad.forEach(i => g.fillRect(X(i.stop) - 1, 0, 2, 9))); g.font = '500 11.5px "Avenir Next"'; g.fillStyle = '#8fb9c8'; const step = 36e5 * Math.ceil((T1 - T0) / 36e5 * 60 / w); for (let t = Math.ceil(T0 / 36e5) * 36e5; t < T1; t += step) if (X(t) < w - 60) g.fillText(hm(t), clamp(X(t) - 14, 0, w), 20); g.fillStyle = '#ffb54a'; g.fillRect(clamp(X(at ?? T1) - 1, 0, w - 2), 0, 2, 11); g.textAlign = 'right'; g.fillText(at == null ? 'Live' : hm(at), w, 20); }
 $('#t').oninput = e => { playing = false; setTime(T0 + e.target.value / 1000 * (T1 - T0)); };
 
@@ -361,7 +361,7 @@ function tick(t) {
 
 // ---------- start
 for (const n of ['bar', 'card']) new ResizeObserver(() => document.body.style.setProperty('--' + n, $('#' + n).offsetHeight + 'px')).observe($('#' + n));
-model(); buildRings(); buildMemory(); news(true); panels(); size(); addEventListener('resize', () => { size(); panels(); }); { const W = want(); px = W.px * .8; cy = W.a.cy; } requestAnimationFrame(tick); warm();
+model(); buildRings(); buildMemory(); news(true); panels(); size(); addEventListener('resize', () => { size(); panels(); if (!noTo) $('#q').placeholder = hint(); }); { const W = want(); px = W.px * .8; cy = W.a.cy; } requestAnimationFrame(tick); warm();
 const HELLO = 'The person woke you just now. Greet them for this time of day, and tell the one thing that they must know first: a question that waits for them, or else a problem, or else that all is well.'; let hello = prepare({ event: HELLO }), born = Date.now();
 $('#wake').onclick = async () => { if (awake) return; awake = true; try { wakeSound(); } catch { mute(true); } $('#wake').classList.add('off'); document.body.classList.remove('sleep'); fresh = true; panels(); tone(70, .12, 1.8, 'sawtooth', 340); if (Date.now() - born > 12e4) hello = prepare({ event: HELLO }); if (seen()) greet(); else offerTour(); };
 async function greet() { const t = await Promise.race([hello, new Promise(r => setTimeout(r, 7000))]); if (V.state === 'off' && !tour && !V.open) { V.at = 0; say(t || plainGreeting()); } }

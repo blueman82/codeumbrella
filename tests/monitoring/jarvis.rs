@@ -290,13 +290,14 @@ assert order('yes') == [] and 'too long' in acts.view()['log'][-1][2]
 run = short
 # A worker writes the papers. A link to a private file gets no yes, and no reader and no card gets its text.
 open(home + '/private', 'w').write('PRIVATE WORDS')
-def run(*a, **k):
-    out = short(*a, **k)
-    os.makedirs(out[1] + '/papers/tests', exist_ok=True)
-    os.symlink(home + '/private', out[1] + '/papers/tests/a.rs')
-    return out
-assert order('yes') == [] and 'is a link' in acts.view()['log'][-1][2]
-assert 'PRIVATE WORDS' not in json.dumps(acts.question(acts.find(key)))
+for link in (os.symlink, os.link):
+    def run(*a, **k):
+        out = short(*a, **k)
+        os.makedirs(out[1] + '/papers/tests', exist_ok=True)
+        link(home + '/private', out[1] + '/papers/tests/a.rs')
+        return out
+    assert order('yes') == [] and 'is a link' in acts.view()['log'][-1][2]
+    assert 'PRIVATE WORDS' not in json.dumps(acts.question(acts.find(key)))
 run = short
 # The merge: only with good checks of this same commit, a link, and no part that is not complete.
 def checks(bad=0, commit='abc123', more=''):
