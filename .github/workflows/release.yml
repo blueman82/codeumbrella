@@ -4,10 +4,11 @@
 name: release
 
 # The build runs after each merge to `master`. A person can also start it by
-# hand on the GitHub page. On a PR, the build and the pack run as a test, so a
-# change of this file runs before the merge. A PR makes no release.
+# hand on the GitHub page. On a PR that changes this file, the build and the
+# pack run as a test. A PR makes no release.
 on:
   pull_request:
+    paths: [.github/workflows/release.yml]
   push:
     branches: [master]
   workflow_dispatch:
@@ -23,8 +24,9 @@ jobs:
     if: >-
       github.repository == 'blueman82/codeumbrella' &&
       (github.ref == 'refs/heads/master' || github.event_name == 'pull_request')
-    # This machine has an Apple chip. The command does not run on an Intel Mac.
-    runs-on: macos-26
+    # The command is for a Mac with an Apple chip. An Intel Mac builds it,
+    # because GitHub often has no free Apple-chip machine.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       # actions/checkout v7.0.1, by its commit, so a moved tag changes nothing.
@@ -33,14 +35,17 @@ jobs:
           persist-credentials: false
       # `rust-toolchain.toml` sets the Rust version.
       - run: rustup show active-toolchain || rustup toolchain install
-      - run: cargo build --release --locked
+      - run: rustup target add aarch64-apple-darwin
+      - run: cargo build --release --locked --target aarch64-apple-darwin
+      - name: Check the chip of the command
+        run: test "$(lipo -archs target/aarch64-apple-darwin/release/codeumbrella)" = arm64
       # The file has the name of its commit. The second machine gives it the
       # name of the version.
       - name: Pack the command
         run: |
           set -euo pipefail
           file="codeumbrella-$GITHUB_SHA-aarch64-apple-darwin.tar.gz"
-          tar -czf "$file" -C target/release codeumbrella
+          tar -czf "$file" -C target/aarch64-apple-darwin/release codeumbrella
           shasum -a 256 "$file" > "$file.sha256"
       # The second machine gets the two files from here.
       # actions/upload-artifact v7.0.2, by its commit.
@@ -60,7 +65,8 @@ jobs:
   # is not `master`, so a PR gets no release.
   github-release:
     needs: macos
-    if: ${{ github.repository == 'blueman82/codeumbrella' && github.ref == 'refs/heads/master' }}
+    if: >-
+      github.repository == 'blueman82/codeumbrella' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
