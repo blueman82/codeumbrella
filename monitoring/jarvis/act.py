@@ -380,7 +380,7 @@ class Acts:
             self.told(*sent[:2])
             self.done_with('sent')
         if time.time() > o['until']:
-            return self.end('The time of the order is over.')
+            return self.end('The time that you gave me is over.')
         if not self.awake and os.path.exists('/usr/bin/caffeinate'):
             self.awake = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())])
         done = 0

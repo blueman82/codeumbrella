@@ -76,7 +76,7 @@ export const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 128).rotateX(-M
   gl_FragColor=vec4(vec3(.16,.66,.9)*(grid+rings+tick)*(1.+w*3.)*exp(-r*.085)*uBoot*uA,1.);}` })); floor.position.y = -6.8; root.add(floor);
 
 // ---------- Hologram 1: blocks of light on a ring. One block is one step or one action.
-const block = new THREE.BoxGeometry(1, 1, 1, 10, 1, 1);
+const block = new THREE.BoxGeometry(1, 1, 1, 96, 1, 1);
 const HOLO = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;
   void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,1.),0.,1.);vCell=(position.x+.5)*g*aR.w;float a=aA.x+(aA.y-aA.x)*g*(position.x+.5);float r=mix(aR.x,aR.y,position.y+.5);vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,position.z*aR.z+aA.z)*step(aT.x,uT);vOn=aOn;p.z+=(1.-uIn)*sin(a*9.)*.9;vec2 t=vec2(d.y,-d.x);
   vec4 m=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*vec3(t*normal.x+d*normal.y,normal.z));vE=normalize(-m.xyz);vC=aCol;vB=position;vNow=step(aT.x,uT)*step(uT,aT.y+1.);vY=m.y;gl_Position=projectionMatrix*m;}`,
