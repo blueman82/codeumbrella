@@ -15,7 +15,7 @@ use std::process::Command;
 
 /// Starts the server in a clean home folder and checks its walls.
 const CHECK: &str = r##"
-import ctypes, hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
+import hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
 root, home = sys.argv[1], sys.argv[2]
 hollis = root + '/monitoring/hollis/'
 sys.path.insert(0, hollis)
@@ -276,11 +276,6 @@ try:
     assert told('ls a', 'other') == ('unknown', [''])
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
-        # The sandbox of a worker on a Mac refuses pgrep, but not this call.
-        if sys.platform == 'darwin':
-            pids = (ctypes.c_int * 64)()
-            found = ctypes.CDLL(None).proc_listchildpids(server.pid, pids, ctypes.sizeof(pids))
-            return pids[0] if found > 0 else None
         out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
         return int(out[0]) if out else None
     old, sent = child(), None

@@ -175,7 +175,7 @@ Set by: the person, 1 December 2026
 
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. The person decided this on 1 December 2026, because a log of this project is data from a worker.
 
-Rule: docs/rules/safety.md, part The inspector: "The inspector cannot change `.codeumbrella` files of the"
+Rule: docs/rules/safety.md, part The inspector: "The inspector cannot change its own rules."
 
 ## D22. Stops with no start
 
@@ -201,7 +201,7 @@ Set by: the person, 1 December 2026
 - The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. The person decided this on 1 December 2026.
 - The cause: these three decisions are the two walls of the factory. The stops of 29 November 2026 in this project gave no cause to change them.
 
-Rule: docs/rules/safety.md, part The inspector: "The inspector does not answer `look_at_tests` or `approval`,"
+Rule: docs/rules/safety.md, part The inspector: "The inspector does not answer `look_at_tests` or `approval`."
 
 ## D25. Check of new lessons
 
@@ -283,7 +283,7 @@ Set by: the person, 27 November 2026
 
 - For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
 
-Rule: docs/rules/safety.md, part The person and the merge: "For a known cause only, the chat starts"
+Rule: docs/rules/safety.md, part The person and the merge: "A stopped step runs again only after one"
 
 ## D35. Copy of the paper tests
 
@@ -562,7 +562,7 @@ Set by: no one named, 19 November 2026
 
 - The reviewer checks the limits of plain words, from 19 November 2026.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks the limits of plain words."
+Rule: docs/rules/safety.md, part Plain words and STE: "In a first check, a plain words problem"
 
 ## D69. The STE check after the PR text
 
@@ -571,7 +571,7 @@ Set by: an incident, 28 November 2026
 - With a `ste` line, the step `ste_check` checks the words, from 28 November 2026.
 - The cause: on 28 November 2026 the STE hook of the chat refused four words. The learner of this project wrote them. The reviewer let them through.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "With a `ste` line, the step `ste_check` checks"
+Rule: docs/rules/safety.md, part Documents and tests: "With a `ste` line, the step `ste_check` checks"
 
 ## D70. The STE check of the plan
 
@@ -588,7 +588,7 @@ Set by: the person, 30 November 2026
 
 - The Claude planner keeps `deny: Bash`. The person decided this on 30 November 2026.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "The Claude planner keeps `deny: Bash`."
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The Claude planner has no shell."
 
 ## D72. Word points in a later check
 
@@ -708,7 +708,7 @@ Set by: the person, 1 December 2026
 - The cause: PR 77, PR 80, PR 82, PR 84 and PR 87 changed sentences for plain words. Each one also changed test lines of this project that held those sentences.
 - The person made this decision on 1 December 2026. The step `ste_check` checks the words of each changed `.md` file, so no test does that.
 
-Rule: docs/rules/safety.md, part Documents and tests: "The step `ste_check` checks the words of each"
+Rule: docs/rules/safety.md, part Documents and tests: "With a `ste` line, the step `ste_check` checks"
 
 ## D86. The fuzzer came with no run
 
@@ -732,7 +732,7 @@ Set by: an incident, December 2026
 
 - The cause: in a different project, a spec point needed a measurement of about 20 minutes. One shell command stops after 10 minutes, and the run stopped 2 times.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "A spec point out of the worker limits goes to the person"
+Rule: docs/rules/safety.md, part Planning and the attacker: "A spec point out of the worker limits goes into"
 
 ## D89. The attacker finds each demand of the task
 
@@ -1933,33 +1933,47 @@ Two pages were near their size limit. These texts went out of `docs/rules/safety
 
 The sub-points about `codeumbrella init --update` went from `docs/rules/sheet.md` into D120 and D122. Other short texts there went out too. D121, D140, `AGENTS.md` and `roles/planner.md` have their facts, or a different line does.
 
-The merge of master with Hollis put `docs/rules/safety.md` and `AGENTS.md` above their size limits. No rule and no wall went out. These causes went out of `docs/rules/safety.md`, and this entry keeps them:
+The merge of master with Hollis put `docs/rules/safety.md` and `AGENTS.md` above their size limits. No rule and no wall went out. These texts went out of `docs/rules/safety.md`, because a different line of the page has them:
 
-- "A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it."
-- "A worker can write in `.git` of its work copy. `work_was_done` finds a worker that did nothing by error."
-- "With `.git/commondir` or `.git/config.worktree`, a worker can give git its own settings. Then git runs a script of the worker with no sandbox."
-- "With internet, a worker can use the GitHub key of the person."
-- "A chat with no sandbox reads a permission that a worker added through a link. So the link makes the lock weaker for that one file."
-- "Without the proxy, a Codex role that has network settings gets the full internet."
-- "Such a test shows nothing."
-- "Thus no commit of the learner goes to GitHub before a new check."
-- "A correction makes no rule, check, test or wall weaker."
-- "The checkers after it are the guard for missing code."
-- "Thus a yes for the tests cannot become a yes for the merge."
-- "Thus it cannot go to a different `branch`."
-- "Thus no quote or brace can get to the provider command."
-- "Thus the provider does not read them as an option."
-- "So these lines cannot change what the terminal of the person shows."
-- "Thus no second command answers an active run."
+- About files that no worker can write. The first line of the part `Events and metrics` says that no worker can write `.codeumbrella`:
+  - "No worker can write that copy.", about the copy of `mark`
+  - ", which no worker can write to", about the clean copy
+  - "A worker cannot write these files.", about `first-yes.txt`
+  - "No worker can write", about `pushed`, `default-commit.txt`, `merge-queue` and `merged`
+  - "No worker can write a settings file."
+- About the chat and the person:
+  - "For a known cause only, the chat starts `resume` with no question."
+  - "That command repairs a dead run and shows Stopped."
+  - "Thus no second command answers an active run."
+  - "Only the person can stop these risks, with the decision to turn the right on."
+- About the walls and the clean copy:
+  - "The script stops if the work copy config has a name that a clean clone does not have."
+  - "`set_version` does not push."
+  - "The clean copy fetches from GitHub."
+  - "A worker can write in `.git` of its work copy."
+  - "run in the Claude sandbox", about four roles
+  - "The Claude planner keeps `deny: Bash`."
+  - "`tests/sheet/walls.rs` tests this."
+  - "`tests/monitoring/hollis.rs` tests this.", two times
+- About the inspector:
+  - "it checks each new lesson before the factory keeps it"
+  - "The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`."
+  - "and it does not merge"
+- About the plan and the checkers:
+  - "A stopped run refuses a changed paper."
+  - "There it builds the paper tests and runs the checks."
+  - "goes to the person", about a spec point out of the worker limits
+  - "The run goes to the plan."
+  - "Then the person sees the tests."
+  - "`check_use` runs the examples of the spec as a user does."
+  - "That is not a bad result.", about `Not run:`
+- About other subjects:
+  - "It also has one write entry", about the learner
+  - "It writes no file of the work copy", about the writer
+  - "The reviewer checks the limits of plain words."
+  - "With a `ste` line, the step `ste_check` checks the words."
+  - "it does not change a run", about the metrics exporter
 
-These short texts went out too, because a different line has the fact or the cause is clear:
-
-- "No AI stops a run by its own decision."
-- "A stopped run refuses a changed paper."
-- "There it builds the paper tests and runs the checks."
-- "Thus only a file of the paper goes into the lessons file."
-- `AGENTS.md`: "A run cannot change these files.", "Git does not see it." and "It only reads."
-
-The lines about Hollis, and the risks of `api.anthropic.com` (D99), became shorter.
+These sentences went out of `AGENTS.md`, because `docs/rules/safety.md` has them: "A run cannot change these files.", "Git does not see it." and "It only reads."
 
 Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D144
