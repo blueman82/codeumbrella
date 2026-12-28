@@ -3,7 +3,7 @@
 import argparse, base64, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
-import act, facts, words
+import act, facts, phone, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = facts.SHARE + '/codeumbrella/hollis'
@@ -411,7 +411,7 @@ def handler(o):
 
         def get(self):
             # A different site can give its own name to this address. So only the two local names get data.
-            if self.headers.get('Host') not in here:
+            if self.headers.get('Host') not in here and not o.phone.here(self.headers):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
@@ -440,14 +440,16 @@ def handler(o):
             The signature has the word of this start, the time and a number for one use. Thus a copied request does nothing."""
             at, nonce, sign = ((self.headers.get('X-Hollis-Sign') or '').split(' ') + ['', '', ''])[:3]
             text = '\n'.join([o.boot, self.command, self.path, at, nonce, hashlib.sha256(body).hexdigest()])
-            if not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(o.key.encode(), text.encode(), 'sha256').hexdigest().encode()):
+            away = self.headers.get('Host') not in here
+            key = o.phone.key if away else o.key
+            if not key or not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(key.encode(), text.encode(), 'sha256').hexdigest().encode()):
                 return False
             with o.nonces_lock:
                 for n in [n for n, t in o.nonces.items() if time.time() - t > 130]:
                     del o.nonces[n]
                 fresh = nonce not in o.nonces
                 o.nonces[nonce] = time.time()
-                o.seen = time.time() if fresh else o.seen
+                o.seen = time.time() if fresh and not away else o.seen
                 return fresh
 
         def do_POST(self):
@@ -455,13 +457,16 @@ def handler(o):
             size, kind = int(self.headers.get('Content-Length') or 0), self.headers.get('Content-Type')
             sound = self.path in ('/hear', '/wake')
             most = 3_000_000 if self.path == '/hear' else 200_000 if sound else 20_000
-            if self.headers.get('Host') not in here or self.headers.get('Origin') not in {'http://' + h for h in here} or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
+            away = o.phone.here(self.headers)
+            if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and self.headers.get('Host') not in here or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
                 return self.send_error(403)
+            if away and self.path in ('/knock', '/wake', '/phone'):
+                return self.send_error(403)  # these open a page on this computer, or let a phone in
             body = self.rfile.read(size)
             if self.path not in ('/pair', '/knock', '/wake') and not self.known(body):
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit}[self.path](body)
+                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
@@ -492,6 +497,10 @@ def handler(o):
 
         def pair(self, body):
             """Gives the key for the code of `--open`. The code works one time."""
+            if self.headers.get('Host') not in here:
+                with o.phone.lock:  # one try at a time, so that the count of the tries is correct
+                    key = o.phone.enter(json.loads(body), o.boot)
+                return self.reply(200, 'application/json', json.dumps(dict(key=key)).encode()) if key else self.send_error(403)
             code, path = '', HOME + '/open.code'
             if os.path.exists(path) and time.time() - os.path.getmtime(path) < 120:
                 code = open(path).read()
@@ -525,6 +534,12 @@ def handler(o):
                 q['yes'] = a.get('yes') is True
                 q['done'].set()
             self.reply(200, 'application/json', json.dumps(dict(good=good)).encode())
+
+        def phone(self, body):
+            """The button for the phone, only on this computer."""
+            with o.phone.lock:
+                out = o.phone.close() if json.loads(body).get('off') else o.phone.open()
+            self.reply(200, 'application/json', json.dumps(dict(out, on=bool(o.phone.held.get('public')))).encode())
 
         def drop(self, body):
             o.acts.card = None
@@ -705,6 +720,7 @@ def main():
     Mind.turn(False)  # a talk that a kill ended can leave a yes for tools
     o.ears, o.mouth = Helper(HOME + '/ears/bin/python', HERE + '/ears.py'), Helper(HOME + '/voice/bin/python', HERE + '/mouth.py')
 
+    o.phone = phone.Phone(HOME, o.port)
     o.said = []  # the last questions of the person
     o.acts = act.Acts(HOME, o.hide_text, o.model)
     threading.Thread(target=o.acts.work, daemon=True).start()

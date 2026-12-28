@@ -5,14 +5,20 @@ const set = s => { V.state = s; V.on.state?.(s); }, wait = t => new Promise(r =>
 // Thus a different program at this address, while Hollis is off, gets nothing that it can use.
 let key = null, boot = document.querySelector('meta[name=boot]')?.content || ''; const bytes = s => new TextEncoder().encode(s), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const store = (mode, f) => new Promise((good, bad) => { const o = indexedDB.open('hollis', 1); o.onupgradeneeded = () => o.result.createObjectStore('keys'); o.onerror = bad; o.onsuccess = () => { const r = f(o.result.transaction('keys', mode).objectStore('keys')); r.onsuccess = () => good(r.result); r.onerror = bad; }; });
+// On the phone, the page makes its own pair of keys. No page can read the secret half, and it never goes out. It signs the word of this start, and so the phone gets the key of this start with no new code.
+export const away = location.hostname !== '127.0.0.1';
+async function enter(body) { const p = await fetch('pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null); if (!p?.ok) return false; key = await crypto.subtle.importKey('raw', bytes((await p.json()).key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return true; }
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), EC = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' };
+async function returns() { const own = await store('readonly', s => s.get('phone')).catch(() => null); return !!own && enter({ sign: b64(await crypto.subtle.sign(EC, own, bytes(`phone\n${boot}`))) }); }
+export async function join(code) { const pair = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']); if (!await enter({ code, public: b64(await crypto.subtle.exportKey('spki', pair.publicKey)) })) return false; await store('readwrite', s => s.put(pair.privateKey, 'phone')); return true; }
 export async function call(path, o = {}, again = true) {
   const body = o.body == null ? new Uint8Array() : typeof o.body === 'string' ? bytes(o.body) : new Uint8Array(o.body), nonce = crypto.randomUUID(), at = Math.floor(Date.now() / 1000);
   const sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, hex(await crypto.subtle.digest('SHA-256', body))].join('\n')))) : '';
-  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}` } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
+  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}` } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && away && again) { boot = now || boot; return await returns() ? call(path, o, false) : p; } if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
 }
 export const post = (path, body, more = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
 // The code after # in the address gives the key one time.
-export async function pair() { let called = false; key = await store('readonly', s => s.get('key')).catch(() => null) || null; const code = location.hash.slice(1); if (!code) return called; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { const got = await p.json(); called = got.called; key = await crypto.subtle.importKey('raw', bytes(got.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); await store('readwrite', s => s.put(key, 'key')).catch(() => {}); } return called; }
+export async function pair() { let called = false; if (away) return called; key = await store('readonly', s => s.get('key')).catch(() => null) || null; const code = location.hash.slice(1); if (!code) return called; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { const got = await p.json(); called = got.called; key = await crypto.subtle.importKey('raw', bytes(got.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); await store('readwrite', s => s.put(key, 'key')).catch(() => {}); } return called; }
 
 // ---------- sound
 let meter = null, hum = null, turn = 0, stopNow = null, cut = null; const bars = new Uint8Array(256);
