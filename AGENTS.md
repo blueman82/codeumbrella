@@ -107,7 +107,7 @@ Run all four `cargo` commands before you say that work is complete.
 | `docs/diagrams/` | The diagrams of `ARCHITECTURE.md`. Each one has an `.html` source and the `.svg` image that the page shows. |
 | `CHANGELOG.md` | The changes of each version, and what the person must do. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | The plugin files for Claude Code and Codex: `plugin.json` and `marketplace.json`. |
-| `.github/workflows/` | `ci.yml` runs the checks. `fuzz.yml` runs `fuzz_pr` on each PR and `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A run cannot change these files. A chat session adds them. |
+| `.github/workflows/` | `ci.yml` looks for bad packages each night, and no GitHub machine runs the tests. `fuzz.yml` runs `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A run cannot change these files. A chat session adds them. |
 | `install.sh`, `deny.toml`, `LICENSE` | The install script, the settings of `cargo deny`, and the MIT licence. Do not change the text of the licence. |
 
 ## Rust rules
