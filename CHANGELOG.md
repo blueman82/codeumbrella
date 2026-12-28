@@ -8,12 +8,25 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
-- A worker step of the sheet can have the line `error_is_bad`. With it, an error of the worker goes to `on_bad`.
 - The builder gets a warning when the same error comes three times in one try. An installed Codex can skip this warning.
 
 ### Changed
 
 - A good result of the builder needs a good test run after its last edit. This applies to a task with a line `Test command:`. With no such run, the step is bad, and its summary starts with a line such as `No test run:`.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
+## 0.1.147 - 2026-12-28
+
+### Added
+
+- A worker step of the sheet can have the line `error_is_bad`. With it, an error of the worker goes to `on_bad`.
+
+### Changed
+
 - After a clean merge of master, the run merges with no second question.
 - The question comes again after a `conflict`, a problem in the merged code, or no good GitHub check.
 
