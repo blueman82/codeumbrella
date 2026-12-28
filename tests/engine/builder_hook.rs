@@ -32,7 +32,8 @@ const MARKED: &str = ": test_command; cargo test";
 /// The summary of the simulated worker.
 const SAID: &str = "I am done.";
 
-/// A sheet with a copy and one worker step. `ROLE` is its role.
+/// A sheet with a copy and one worker step. `ROLE` is its role, and `TOOL`
+/// is its provider.
 const SHEET: &str = r#"start: copy
 steps:
   copy:
@@ -42,6 +43,9 @@ steps:
     next: build
   build:
     role: ROLE
+    provider: TOOL
+    model: m
+    effort: low
 "#;
 
 /// A sheet with two steps of the builder. A bad `build` goes to `repair`,
@@ -55,10 +59,16 @@ steps:
     next: build
   build:
     role: builder
+    provider: TOOL
+    model: m
+    effort: low
     max_tries: 1
     on_bad: repair
   repair:
     role: builder
+    provider: TOOL
+    model: m
+    effort: low
     max_tries: 2
     on_bad: repair
 "#;
@@ -226,11 +236,14 @@ impl Ran {
     }
 }
 
-/// Runs `task` in `top` with the tool `tool`. The worker does `plan`.
+/// Runs `task` in `top` with the tool `tool`, which the sheet gets as its
+/// provider. The worker does `plan`.
 fn run_in(top: &Path, tool: &str, task: &str, plan: &Value) -> Ran {
     fs::write(top.join("plan.json"), plan.to_string()).unwrap();
-    let args = ["--min-free-gb", "0", "--tool", tool, "run", task];
-    let said = out(&cu(top, &args));
+    let path = top.join("p/.codeumbrella/graph.yaml");
+    let sheet = fs::read_to_string(&path).unwrap();
+    fs::write(&path, sheet.replace("TOOL", tool)).unwrap();
+    let said = out(&cu(top, &["--min-free-gb", "0", "run", task]));
     read_run(top, &said)
 }
 
