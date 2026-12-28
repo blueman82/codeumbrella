@@ -35,6 +35,12 @@ def step(name):
     return STEP.get(name, ('build', name.replace('_', ' ').capitalize()))
 
 
+def model(name):
+    """`claude-opus-5-6` as `Opus 5.6`."""
+    m = re.fullmatch(r'claude-([a-z]+)-(\d+)(?:-(\d))?(?:-\d+)?', name or '')
+    return f"{m[1].capitalize()} {m[2]}{'.' + m[3] if m[3] else ''}" if m else name or ''
+
+
 FILE = [(r'(^|/)(AGENTS|CLAUDE)\.md$', 'the project rules'), (r'papers/spec(/|$)|(^|/)spec\.md$', 'the plan'), (r'papers/pr(/|$)|(^|/)(body|title|checklist)\.(md|txt)$', 'the PR text'),
         (r'papers/tests(/|$)', 'the planned tests'), (r'papers/lessons|(^|/)lessons[\w.]*\.(md|txt)$', 'the lessons'), (r'papers/follow_ups', 'the follow-up tasks'),
         (r'(^|/)task\.txt$', 'the task'), (r'(^|/)recall\.txt$', 'notes from earlier work'), (r'(^|/)decisions\.md$', 'the decision history'),

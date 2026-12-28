@@ -539,6 +539,21 @@ assert any('cannot read' in l for l in facts.brief(dict(got, number=lambda k: 1)
 json.dump(dict(status='Done', at='x', since='2025-12-01T11:10:00Z', task='x'), open(d + '/state.json', 'w'))
 os.remove(d + '/log.jsonl')
 
+# The page tells the queue in its sequence, the model of a step, and the checks also when GitHub skipped none.
+key, d = run(96, status='Parked', at='x', log=[dict(step='plan', ok=True, time='2025-12-01T11:00:00Z', seconds=9, worker_seconds=9, model='claude-opus-5-6', summary='Checks: 5 good, 1 bad. More')])
+os.makedirs(shop + '/.codeumbrella/queue', exist_ok=True)
+for x in ('b', 'a'):
+    open(f'{shop}/.codeumbrella/queue/{x}.txt', 'w').write(f'Task {x} for the shop\nPurpose: x')
+os.symlink(home + '/private', shop + '/.codeumbrella/queue/c.txt')
+item = facts.record(key)['items'][0]
+assert (item['model'], item['checks']) == ('Opus 5.6', [5, 1, 0]), item
+got = {p['name']: p for p in facts.data(facts.Known, ['secret'])['factory']['projects']}
+assert [x[:6] for x in got['shop']['queue']] == ['Task a', 'Task b'], got['shop']['queue']
+assert not got.get('secret', {}).get('queue')
+json.dump(dict(json.load(open(d + '/state.json')), status='Done'), open(d + '/state.json', 'w'))
+for x in 'abc':
+    os.remove(f'{shop}/.codeumbrella/queue/{x}.txt')
+
 # The person judges the tests. So they come before a long plan, and a cut text tells it.
 import facts, words
 class Plain:

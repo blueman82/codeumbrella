@@ -198,7 +198,7 @@ def read_run(project, rid, state, plain):
         if kind == 'gate' and not name.startswith('Question'):
             name = 'Question: ' + name[0].lower() + name[1:]
         items.append(dict(id=f'{key}/{step}/{count[step]}', step=step, kind=kind, job=job, name=name, start=start, end=end,
-                          bad=bool(bad and job != 'attack'), own=text or '', dollars=x.get('dollars'), note=''))
+                          bad=bool(bad and job != 'attack'), own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note=''))
 
     # Each step with a question. A new sheet can have questions that this code does not know.
     gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
@@ -274,8 +274,8 @@ def read_run(project, rid, state, plain):
     r['ended'] = words.clean(r['ended'])
     live = state['status'] in ('Running', 'Waiting')
     for k, i in enumerate(items):
-        checks, link = re.search(r'(\d+) good, (\d+) bad, (\d+) skipped', i['own']), re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', i['own'])
-        i['checks'], i['link'] = checks and [int(n) for n in checks.groups()], link and link[0]
+        checks, link = re.search(r'(\d+) good, (\d+) bad(?:, (\d+) skipped)?', i['own']), re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', i['own'])
+        i['checks'], i['link'] = checks and [int(n or 0) for n in checks.groups()], link and link[0]
         if i['kind'] == 'gate' and not i['end']:
             i['text'], i['own'] = r['purpose'], purpose
             # What the person must judge, in plain words: the tests, or the change.
@@ -357,6 +357,11 @@ def port(number):
         return s.connect_ex(('127.0.0.1', number)) == 0
 
 
+def queue(place):
+    """The files of the tasks that wait, in their sequence. `place` is the folder `.codeumbrella/` of the project."""
+    return [f for f in sorted(glob.glob(glob.escape(place + 'queue') + '/*.txt')) if not os.path.islink(f)]
+
+
 def factory(places, runs, plain):
     """All projects: each run as [start, status, dollars, worker seconds, name, task, id], and the totals."""
     out = {p['name']: dict(name=p['name'], hidden=p['hidden'], runs=[]) for p in places}
@@ -370,6 +375,9 @@ def factory(places, runs, plain):
     for p in out.values():
         p['runs'].sort()
         p['waits'], p['wait'] = waits.get(p['name'], (0, None))
+    for p in places:
+        first = [] if p['hidden'] else [(plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])]
+        out[p['name']]['queue'] = [plain.get(x, 'name') or short(words.clean(x)) for x in first if x]
     age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
@@ -473,7 +481,7 @@ def steps(r, t, d):
     out.append(f"T{t} TASK \"{r['name']}\" in project {r['project']}. Status {r['status']}{', but it gives no sign of life' if r.get('quiet') else ''}. {r['total']['dollars']:.2f} dollars, {r['total']['workers']} workers. Task: {r['task']} Purpose: {r['purpose']}" + (f" REASON OF THE STOP: {r['ended'][:900]}" if r.get('ended') else ''))
     for n, i in enumerate(r['items'], 1):
         took, usual = ((i['end'] or d['read']) - i['start']) / 6e4, d['normal'].get(i['step'])
-        out.append(f"T{t}.{n} {clock(i['start'])}-{clock(i['end'])} {i['name']}, {took:.0f} min" + (f", usually {usual[1] / 60:.0f}" if usual else '') + (f", ${i['dollars']:.2f}" if i['dollars'] else '')
+        out.append(f"T{t}.{n} {clock(i['start'])}-{clock(i['end'])} {i['name']}, {took:.0f} min" + (f", usually {usual[1] / 60:.0f}" if usual else '') + (f", ${i['dollars']:.2f}" if i['dollars'] else '') + (f", by {i['model']}" if i.get('model') else '')
                    + (', PROBLEM' if i['bad'] else '') + (', STILL OPEN' if not i['end'] else '') + '. ' + ' '.join(i.get('text', '').split())[:700] + (' CAUSE: ' + i['cause'][:300] if i.get('cause') else ''))
         if i['kind'] == 'gate' and i.get('checks'):
             out.append(f"T{t}.{n} GitHub checks: {i['checks'][0]} good, {i['checks'][1]} bad, {i['checks'][2]} skipped.")
