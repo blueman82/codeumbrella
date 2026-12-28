@@ -33,6 +33,11 @@ def cached(path, read):
     return CACHE[path][1]
 
 
+def linked(papers):
+    """True if a paper is a link or no usual file. A worker writes the papers, so a link can point at a private file of the person."""
+    return os.path.islink(papers.rstrip('/')) or any(os.path.islink(p) or not (os.path.isfile(p) or os.path.isdir(p)) for root, dirs, files in os.walk(papers) for p in (os.path.join(root, x) for x in dirs + files))
+
+
 def read_lines(path):
     out = []
     for line in open(path, errors='replace'):
@@ -238,6 +243,7 @@ def read_run(project, rid, state, plain):
             # What the person must judge, in plain words: the tests, or the change.
             # The tests come first: a plan can be very long, and the AI gets only the first part of a long text.
             paper = [d + 'papers/pr/body.md'] if i['step'] == 'approval' else sorted(glob.glob(d + 'papers/tests/**/*', recursive=True)) + [d + 'papers/spec/spec.md']
+            paper = [] if linked(d + 'papers') else paper
             text = '\n\n'.join(f'{os.path.basename(x)}:\n' + ''.join(cached(x, lambda x: [open(x, errors='replace').read()]) or []) for x in paper if os.path.isfile(x))
             i['judge'] = plain.get(text, 'change' if i['step'] == 'approval' else 'tests', first=True) or ''
             if i['judge'] and len(text) > words.LONG:

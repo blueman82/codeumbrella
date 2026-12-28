@@ -41,14 +41,19 @@ def person():
         return 'friend'
 
 
-def secret(path):
-    """A new random word in a file that only the person can read. No role of the factory can read this folder."""
-    word = secrets.token_urlsafe(32)
+def secret(path, word):
+    """Writes a secret into a new file that only the person can read. No role of the factory can read this folder."""
     if os.path.exists(path):
         os.remove(path)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
         f.write(word)
-    return word
+
+
+def forget():
+    """Removes the one-time code, and the page that holds it."""
+    for name in ('/open.code', '/open.html'):
+        if os.path.exists(HOME + name):
+            os.remove(HOME + name)
 
 
 def path_of(shell):
@@ -290,7 +295,7 @@ def handler(o):
                 code = open(path).read()
             if not code or not secrets.compare_digest(str(json.loads(body).get('code')).encode(), code.encode()):
                 return self.send_error(403)
-            os.remove(path)
+            forget()
             self.reply(200, 'application/json', json.dumps(dict(key=o.key)).encode())
 
         def act(self, body):
@@ -428,12 +433,14 @@ def main():
     o = a.parse_args()
     os.makedirs(HOME, exist_ok=True)
     if o.open:
-        code = secret(HOME + '/open.code')
-        return subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', f'http://127.0.0.1:{o.port}/#{code}'], check=True)
+        code = secrets.token_urlsafe(32)
+        secret(HOME + '/open.code', code)
+        # Other commands can see the words of a command. So the code goes to the browser in a file.
+        secret(HOME + '/open.html', f'<script>location.replace("http://127.0.0.1:{o.port}/#{code}")</script>')
+        return subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', HOME + '/open.html'], check=True)
     # The key is only in the memory, and only for this start. A different command that gets this address later can do nothing with it.
     o.key, o.boot, o.nonces, o.nonces_lock = secrets.token_urlsafe(32), secrets.token_urlsafe(16), {}, threading.Lock()
-    if os.path.exists(HOME + '/open.code'):
-        os.remove(HOME + '/open.code')
+    forget()
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name
     os.environ['PATH'] = path_of(me.pw_shell)
