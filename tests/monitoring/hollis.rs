@@ -15,7 +15,7 @@ use std::process::Command;
 
 /// Starts the server in a clean home folder and checks its walls.
 const CHECK: &str = r##"
-import base64, hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
+import base64, hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, threading, time
 root, home = sys.argv[1], sys.argv[2]
 hollis = root + '/monitoring/hollis/'
 sys.path.insert(0, hollis)
@@ -87,6 +87,9 @@ for line in sys.stdin:
         print(json.dumps(dict(type='result')), flush=True)
         continue
     if 'hello' in text: sys.exit(1)
+    if 'Take a long time' in text:
+        import time
+        open({home!r} + '/long', 'w').write(str(os.getpid())); time.sleep(60)
     say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
     print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
     print(json.dumps(dict(type='result')), flush=True)
@@ -183,7 +186,7 @@ try:
     assert out['link'] == 'https://login.tailscale.com/f/serve?node=a' and 'code' not in out and ask('GET', '/', **away)[0] == 403, out
     open(home + '/https', 'w').close()
     out = json.loads(ask('POST', '/phone', '{}', **good)[1])
-    assert out['address'] == away['Origin'] and re.fullmatch(r'\d{8}', out['code']) and f'serve --yes --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
+    assert out['address'] == away['Origin'] and re.fullmatch(r'[2-9A-Z]{8}', out['code']) and f'serve --yes --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
     assert ask('GET', '/', **away)[0] == 200 and out['code'] not in ask('GET', '/', **away)[1]
     for bad in (dict(Tailscale_User_Login='other@example'), dict(Tailscale_User_Login=''), dict(Tailscale_Funnel_Request='?1'), dict(Host='bad.example'), dict(Host=f'127.0.0.1:{port}')):
         assert ask('GET', '/', **{**away, **bad})[0] == 403 and ask('POST', '/pair', json.dumps(dict(code=out['code'])), **{**away, **bad})[0] == 403, bad
@@ -197,12 +200,15 @@ try:
         x = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', secret], input=text.encode(), check=True, capture_output=True).stdout
         a = x[4:4 + x[3]]; b = x[6 + x[3]:]
         return base64.b64encode(a[-32:].rjust(32, b'\0') + b[-32:].rjust(32, b'\0')).decode()
+    def ends(f):
+        try: f()
+        except (OSError, http.client.HTTPException): return True
     def enters(**q):
         code, text = ask('POST', '/pair', json.dumps(q), **away)
         return json.loads(text)['key'] if code == 200 else code
     (mine, public), (other, wrong) = pair_of_keys('mine'), pair_of_keys('other')
     assert enters(code='', public=public) == 403 and enters(sign=signs(mine, f'phone\n{boot}')) == 403, 'a phone came in with no code'
-    phone_key = enters(code=out['code'][:4] + ' ' + out['code'][4:], public=public)
+    phone_key = enters(code=out['code'][:4].lower() + ' ' + out['code'][4:], public=public)
     assert len(phone_key) > 30 and phone_key != key and enters(code=out['code'], public=wrong) == 403, 'the code works two times'
     # A new visit needs no code: the secret half of the phone signs the word of this start.
     for _ in range(12):
@@ -216,12 +222,21 @@ try:
     # The phone opens no tab on the computer, and lets no phone in.
     assert [ask('POST', p, '{}', **away)[0] for p in ('/knock', '/phone')] == [403, 403] and ask('POST', '/wake', 'Wake up, Hollis.', **{**away, 'Content_Type': 'audio/wav'})[0] == 403
     key = computer
-    # Five bad codes end a code, also for the correct one after them.
+    # Bad codes do not use up a code, and do not put the phone out. A second phone takes the place of the first one.
     out = json.loads(ask('POST', '/phone', '{}', **good)[1])
-    assert out['on'] and [enters(code='x', public=wrong) for _ in range(5)] == [403] * 5 and enters(code=out['code'], public=wrong) == 403, 'a code can be guessed'
-    assert enters(sign=signs(mine, f'phone\n{boot}')) == phone_key, 'bad codes put the phone out'
+    assert out['on'] and [enters(code='x', public=wrong) for _ in range(9)] == [403] * 9 and enters(sign=signs(mine, f'phone\n{boot}')) == phone_key
+    assert enters(code=out['code'], public=wrong) not in (403, phone_key) and enters(sign=signs(mine, f'phone\n{boot}')) == 403, 'two phones are in'
+    phone_key = enters(sign=signs(other, f'phone\n{boot}'))
+    # The off button also stops an answer that the phone started, with its AI.
+    key, long = phone_key, threading.Thread(target=lambda: ends(lambda: ask('POST', '/ask', '{"text": "Take a long time"}', **away)))
+    long.start()
+    while not os.path.exists(home + '/long') or not open(home + '/long').read(): time.sleep(.1)
+    key = computer
     # The off button puts the phone out at once.
     assert ask('POST', '/phone', '{"off": true}', **good)[0] == 200 and not os.path.exists(folder + '/phone.json')
+    long.join(12)
+    assert not long.is_alive(), 'the answer for the phone goes on'
+    assert ends(lambda: os.kill(int(open(home + '/long').read()), 0)), 'its AI goes on'
     key = phone_key
     assert ask('GET', '/data.json', **away)[0] == 403 and ask('GET', '/data.json')[0] == 401 and enters(sign=signs(mine, f'phone\n{boot}')) == 403
     key = computer

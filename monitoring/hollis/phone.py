@@ -6,10 +6,10 @@ APP = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
 
 class Phone:
     """The phone makes a pair of keys, and its secret half never leaves it. The file holds the name of this computer, its owner and the public half.
-    Thus the file lets nobody in. A code of eight digits from the page on this computer lets the phone in one time."""
+    Thus the file lets nobody in. A code of eight letters and digits from the page on this computer lets the phone in one time."""
 
     def __init__(self, home, port):
-        self.file, self.port, self.code, self.until, self.tries, self.key = home + '/phone.json', port, '', 0, 0, ''
+        self.file, self.port, self.code, self.until, self.key = home + '/phone.json', port, '', 0, ''
         self.lock, self.link = threading.Lock(), None
         try:
             self.held = json.load(open(self.file))
@@ -95,7 +95,7 @@ class Phone:
             return dict(say='Tailscale must first permit a safe address for this computer. Open the link and agree. Then try again.', link=link[0]) if link else dict(say='Tailscale gave an error: ' + ' '.join(text.split())[:200])
         host = f'{name}:{self.port}'
         self.save(host=host, owner=owner, public=self.held.get('public') if self.held.get('host') == host and self.held.get('owner') == owner else None)
-        self.code, self.until, self.tries = f'{secrets.randbelow(10 ** 8):08}', time.time() + 600, 0
+        self.code, self.until = ''.join(secrets.choice('23456789ABCDEFGHJKMNPQRSTUVWXYZ') for _ in range(8)), time.time() + 600
         return dict(address='https://' + host, code=self.code)
 
     def close(self):
@@ -109,9 +109,9 @@ class Phone:
     def enter(self, q, boot):
         """The key of this start of the server, for a phone with the code or with a good signature. None for each other."""
         if q.get('code'):
-            self.tries += 1
-            code, public = re.sub(r'\D', '', str(q['code'])), str(q.get('public'))
-            if self.tries > 5 or time.time() > self.until or not self.code or not hmac.compare_digest(code, self.code) or not re.fullmatch(r'[A-Za-z0-9+/=]{80,200}', public):
+            # No limit for the tries: a worker could use them up. Ten minutes are too short to guess one of 800 thousand million codes.
+            code, public = re.sub(r'[^A-Z0-9]', '', str(q['code']).upper()), str(q.get('public'))
+            if time.time() > self.until or not self.code or not hmac.compare_digest(code, self.code) or not re.fullmatch(r'[A-Za-z0-9+/=]{80,200}', public):
                 return None
             self.code, self.key = '', ''  # one phone: the one before it is out
             self.save(**{**self.held, 'public': public})
@@ -136,4 +136,4 @@ class Phone:
         with tempfile.TemporaryDirectory(dir=os.path.dirname(self.file)) as place:  # not the shared temp folder: a worker can write there
             open(place + '/public', 'w').write('-----BEGIN PUBLIC KEY-----\n' + '\n'.join(re.findall('.{1,64}', self.held['public'])) + '\n-----END PUBLIC KEY-----\n')
             open(place + '/sign', 'wb').write(bytes([48, len(two)]) + two)
-            return subprocess.run(['openssl', 'dgst', '-sha256', '-verify', place + '/public', '-signature', place + '/sign'], input=text, capture_output=True).returncode == 0
+            return subprocess.run(['openssl', 'dgst', '-sha256', '-verify', place + '/public', '-signature', place + '/sign'], input=text, capture_output=True, timeout=5).returncode == 0

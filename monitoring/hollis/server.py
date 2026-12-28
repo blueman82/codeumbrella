@@ -445,7 +445,7 @@ def handler(o):
             at, nonce, sign = ((self.headers.get('X-Hollis-Sign') or '').split(' ') + ['', '', ''])[:3]
             text = '\n'.join([o.boot, self.command, self.path, at, nonce, hashlib.sha256(body).hexdigest()])
             away = not self.local()
-            key = o.phone.key if away else o.key
+            key = self.key = o.phone.key if away else o.key
             if not key or not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(key.encode(), text.encode(), 'sha256').hexdigest().encode()):
                 return False
             with o.nonces_lock:
@@ -567,6 +567,8 @@ def handler(o):
             begun = False
             # Only the own words of the person can start an action: no event, and no text of a worker that the page adds.
             for part in self.words(what, d, event, None if event or q.get('look') else str(q['text']), bool(q.get('look')), far=far):
+                if not self.local() and self.key != o.phone.key:
+                    return  # the person put this phone out. The end of this loop also ends the AI and its tools
                 if not begun:
                     self.reply(200, 'application/x-ndjson')
                     begun = True

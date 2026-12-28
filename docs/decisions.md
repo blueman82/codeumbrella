@@ -1886,3 +1886,17 @@ Date: 28 December 2026. Cause: the person approved four pictures of a new instal
 - The pictures of the ball are one file of 84 KB, so that the install needs no package.
 
 Tests: `tests/install/hollis_switch.rs`.
+
+## D145. Hollis on the phone goes through Tailscale
+
+Date: 28 December 2026. Cause: the person wanted Hollis on the phone, and said yes to Tailscale.
+
+- The server stays on the address of the computer only. Tailscale sends the requests of the phone to it. Without Tailscale, each device in the home network could try to come in.
+- Hollis accepts only the account that owns the computer. Funnel, the public path of Tailscale, gets an error.
+- The page on the computer shows a code of eight letters and digits. It works one time, for ten minutes. There is no limit for the tries, because a worker could use them up.
+- The phone makes a pair of keys. The secret half does not go out of the phone. The computer keeps the public half, which lets nobody in. Thus the phone needs no new code after a start of Hollis.
+- The Tailscale path starts and ends together with the server. A review found the cause: while Hollis is off, a worker can take his address.
+- One phone at a time. A new phone, or the button `Turn off the phone`, puts the phone before it out. It also stops an answer that this phone started.
+- The phone opens no tab on the computer, has no wake words, and lets no other phone in.
+
+Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point with a simulated Tailscale.
