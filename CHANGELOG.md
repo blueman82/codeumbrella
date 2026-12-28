@@ -6,6 +6,16 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Changed
+
+- A run sees the end of a worker sooner. The supervisor looks for it after 10 milliseconds, and not only each 500 milliseconds. Each next pause is two times as long, up to 500 milliseconds.
+
+### What you must do
+
+1. Run `./install.sh`.
+
+## 0.1.154 - 2026-12-28
+
 ### Added
 
 - The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before. A bad local check goes to `repair`, as a bad check of `GitHub Actions` does.
