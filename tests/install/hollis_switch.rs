@@ -75,10 +75,12 @@ echo "docker $*" >> "$T/calls"
 /// Runs `install.sh` in a simulated terminal. It sends one answer for each
 /// question. With the answer `^C`, or when the file `waits` comes, it sends
 /// Ctrl-C. The last line of its output has the exit code.
-const TERMINAL: &str = r"import fcntl, os, pty, re, select, struct, sys, termios
+const TERMINAL: &str = r"import fcntl, os, pty, re, select, signal, struct, sys, termios
 script, folder, columns, answers = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
 pid, fd = pty.fork()
 if not pid:
+    # A test in the background gets a Ctrl-C that does nothing, and `bash` keeps that.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 24, columns, 0, 0))
     os.execv('/bin/bash', ['bash', script])
 out, sent, stopped = b'', 0, False
@@ -103,6 +105,23 @@ print('questions', out.count(b'[y/N]'))
 print('cursor', out.rfind(b'\x1b[?25h') >= out.rfind(b'\x1b[?25l'))
 print('exit', code)
 ";
+
+/// The sandbox of the workers refuses a new terminal, and the picture and the
+/// questions need one. So these tests end there with a line. GitHub has a
+/// terminal, so there it is an error.
+#[allow(clippy::print_stderr)]
+fn no_terminal() -> bool {
+    let code = "import os, pty\npid, _ = pty.fork()\nif not pid: os._exit(0)\nos.waitpid(pid, 0)";
+    let out = Command::new("python3").args(["-c", code]).output();
+    let out = out.expect("start python3");
+    if out.status.success() {
+        return false;
+    }
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert!(std::env::var_os("CI").is_none(), "no terminal: {text}");
+    eprintln!("skipped: this sandbox gives no terminal");
+    true
+}
 
 /// A copy of the project with the install script, the monitoring files, a
 /// small Hollis and the simulated commands. The home has a space and the
@@ -238,6 +257,9 @@ impl Place {
 
 #[test]
 fn with_no_picture_there_is_no_question_and_no_start() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-plain");
     let (text, code) = p.sh("\"$R/install.sh\" < /dev/null");
     assert_eq!(code, 0, "{text}");
@@ -267,6 +289,9 @@ fn with_no_picture_there_is_no_question_and_no_start() {
 
 #[test]
 fn a_yes_and_a_yes_start_history_charts_and_hollis() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-yes-yes");
     p.password();
     let text = p.install("y y");
@@ -304,6 +329,9 @@ fn a_yes_and_a_yes_start_history_charts_and_hollis() {
 
 #[test]
 fn a_no_is_kept_and_only_a_yes_starts() {
+    if no_terminal() {
+        return;
+    }
     for word in ["n", "yess", "''"] {
         let p = Place::new("hollis-no");
         let text = p.install(&format!("{word} n"));
@@ -329,6 +357,9 @@ fn a_no_is_kept_and_only_a_yes_starts() {
 
 #[test]
 fn what_is_on_already_is_not_changed_and_not_asked() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-already");
     p.password();
     let (text, code) = p.sh("\"$S\" on && \"$S\" charts");
@@ -370,6 +401,9 @@ c.commit()' && \"$S\" history",
 
 #[test]
 fn an_error_of_a_part_is_shown_and_does_not_stop_the_install() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-exporter-error");
     p.write("bad.codeumbrella.metrics-exporter", "");
     let text = p.install("y n");
@@ -417,6 +451,9 @@ fn an_error_of_a_part_is_shown_and_does_not_stop_the_install() {
 
 #[test]
 fn charts_wait_for_the_password_of_the_person() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-password");
     let text = p.install("n y");
     assert!(
@@ -438,6 +475,9 @@ fn charts_wait_for_the_password_of_the_person() {
 
 #[test]
 fn ctrl_c_leaves_the_terminal_and_no_half_install() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-ctrl-c");
     let text = p.install("'^C'");
     assert!(
@@ -501,6 +541,9 @@ fn a_bad_new_version_brings_the_version_from_before_back() {
 
 #[test]
 fn a_used_address_or_a_bad_download_is_told() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-busy");
     p.write("busy.8851", "");
     let (text, code) = p.sh("\"$S\" on");
@@ -522,6 +565,9 @@ fn a_used_address_or_a_bad_download_is_told() {
 
 #[test]
 fn off_keeps_the_data_and_no_other_system_gets_hollis() {
+    if no_terminal() {
+        return;
+    }
     let p = Place::new("hollis-off");
     assert_eq!(p.sh("\"$S\" on").1, 0);
     fs::write(p.data().join("events"), "data").expect("write data");
