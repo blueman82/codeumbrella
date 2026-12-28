@@ -1868,8 +1868,8 @@ fn fingerprint(dir: &Path) -> Result<u64> {
 /// follows no link, and it opens only usual files.
 ///
 /// # Errors
-/// Gives an error if git cannot give the list in `GIT_LIMIT`, for a name out
-/// of the work copy, or for a file that is not readable.
+/// Gives an error if git cannot give the list in `GIT_LIMIT`. A name out of
+/// the work copy or a file that is not readable also gives an error.
 fn work_print(work: &Path) -> Result<u64> {
     let mut git = Command::new("git")
         // These two settings start no command that a worker wrote. The two
