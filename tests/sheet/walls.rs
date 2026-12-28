@@ -232,7 +232,7 @@ fn the_push_sends_only_the_checked_commit_to_the_branch_of_the_run() {
     let both = format!("{name}:{name}");
     let push = &graph.step("push").unwrap().run;
     assert_eq!(
-        push[0],
+        push[1],
         [
             "git",
             "-C",
@@ -244,14 +244,17 @@ fn the_push_sends_only_the_checked_commit_to_the_branch_of_the_run() {
             &both
         ]
     );
-    // The second command writes the commit of the clean copy into `pushed`.
-    assert_eq!(push.len(), 2, "{push:?}");
-    let last = push[1].join(" ");
+    // The first command examines the commit. The third command writes the
+    // commit of the clean copy into `pushed`.
+    assert_eq!(push.len(), 3, "{push:?}");
+    let last = push[2].join(" ");
     for part in [clean, name, "/pushed"] {
         assert!(last.contains(part), "{part}: {last}");
     }
-    let again = last.split_whitespace().any(|w| w == "push");
-    assert!(!again, "a second push: {last}");
+    for text in [push[0].join(" "), last] {
+        let again = text.split_whitespace().any(|w| w == "push");
+        assert!(!again, "a second push: {text}");
+    }
     // The step before gets GitHub and the run branch into the clean copy, then compares.
     let guard = &graph.step("no_locked_files").unwrap().run;
     assert_eq!(guard.len(), 6);
