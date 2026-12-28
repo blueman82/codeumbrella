@@ -1,18 +1,18 @@
-// The mind, the mouth and the ears of Jarvis, from the side of the page.
+// The mind, the mouth and the ears of Hollis, from the side of the page.
 export const V = { state: 'off', level: 0, mic: 0, muted: false, open: false, heard: '', ac: null, on: {} }; // state: off, listens, hears, thinks, speaks
 const set = s => { V.state = s; V.on.state?.(s); }, wait = t => new Promise(r => setTimeout(r, t));
 // The key of the person signs each request, and never goes out. The browser keeps it so that no page can read it.
-// Thus a different program at this address, while Jarvis is off, gets nothing that it can use.
+// Thus a different program at this address, while Hollis is off, gets nothing that it can use.
 let key = null, boot = document.querySelector('meta[name=boot]')?.content || ''; const bytes = s => new TextEncoder().encode(s), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-const store = (mode, f) => new Promise((good, bad) => { const o = indexedDB.open('jarvis', 1); o.onupgradeneeded = () => o.result.createObjectStore('keys'); o.onerror = bad; o.onsuccess = () => { const r = f(o.result.transaction('keys', mode).objectStore('keys')); r.onsuccess = () => good(r.result); r.onerror = bad; }; });
+const store = (mode, f) => new Promise((good, bad) => { const o = indexedDB.open('hollis', 1); o.onupgradeneeded = () => o.result.createObjectStore('keys'); o.onerror = bad; o.onsuccess = () => { const r = f(o.result.transaction('keys', mode).objectStore('keys')); r.onsuccess = () => good(r.result); r.onerror = bad; }; });
 export async function call(path, o = {}, again = true) {
   const body = o.body == null ? new Uint8Array() : typeof o.body === 'string' ? bytes(o.body) : new Uint8Array(o.body), nonce = crypto.randomUUID(), at = Math.floor(Date.now() / 1000);
   const sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, hex(await crypto.subtle.digest('SHA-256', body))].join('\n')))) : '';
-  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Jarvis-Sign': `${at} ${nonce} ${sign}` } }), now = p.headers.get('X-Jarvis-Boot'); if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
+  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}` } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
 }
 export const post = (path, body, more = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
 // The code after # in the address gives the key one time.
-export async function pair() { key = await store('readonly', s => s.get('key')).catch(() => null) || null; const code = location.hash.slice(1); if (!code) return; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { key = await crypto.subtle.importKey('raw', bytes((await p.json()).key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); await store('readwrite', s => s.put(key, 'key')).catch(() => {}); } }
+export async function pair() { let called = false; key = await store('readonly', s => s.get('key')).catch(() => null) || null; const code = location.hash.slice(1); if (!code) return called; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { const got = await p.json(); called = got.called; key = await crypto.subtle.importKey('raw', bytes(got.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); await store('readwrite', s => s.put(key, 'key')).catch(() => {}); } return called; }
 
 // ---------- sound
 let meter = null, hum = null, turn = 0, stopNow = null, cut = null; const bars = new Uint8Array(256);
@@ -67,25 +67,49 @@ export async function ask(q, plain, wait_ = 35000) {
 }
 export async function say(text) { stop(); const id = turn; await speak((async function* () { yield text; })(), id); if (id === turn) set(V.open ? 'listens' : 'off'); }
 // Gets the words for an event before they are necessary.
-export async function prepare(q) { try { const p = await post('ask', q); if (!p.ok) return ''; let s = ''; for await (const x of lines(p)) s += x.say || ''; return s.trim(); } catch { return ''; } }
+export async function prepare(q) { try { const p = await post('ask', q); if (!p.ok) return ''; let s = ''; for await (const x of lines(p)) s = x.looks ? '' : s + (x.say || ''); // after `looks` the answer starts again
+    return s.trim(); } catch { return ''; } }
 export const warm = () => post('warm', {}).catch(() => {});
 
 // ---------- the ears: they open with one press, and hear when you start and when you stop
 let mic = null, quietSince = 0;
 const wav = a => { const b = new ArrayBuffer(44 + a.length * 2), d = new DataView(b), s = (o, t) => [...t].forEach((c, k) => d.setUint8(o + k, c.charCodeAt(0))); s(0, 'RIFF'); d.setUint32(4, 36 + a.length * 2, true); s(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); s(36, 'data'); d.setUint32(40, a.length * 2, true); a.forEach((x, k) => d.setInt16(44 + k * 2, Math.max(-1, Math.min(1, x)) * 32767, true)); return b; };
 function slower(frames, rate) { const n = frames.reduce((s, f) => s + f.length, 0), a = new Float32Array(n); let o = 0; frames.forEach(f => { a.set(f, o); o += f.length; }); const step = rate / 16000, out = new Float32Array(Math.floor(n / step)); for (let k = 0; k < out.length; k++) { let s = 0, c = 0; for (let j = Math.floor(k * step); j < Math.min(n, Math.floor((k + 1) * step)); j++) { s += a[j]; c++; } out[k] = c ? s / c : 0; } return out; }
-export async function openEars() {
-  if (V.open) return closeEars(); wakeSound(); stop(); V.open = true; let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { V.open = false; return V.on.trouble?.(e.name === 'NotAllowedError' ? 'The browser blocks the microphone for this page. Allow it beside the address, and press again.' : 'I find no microphone. You can type to me.'); }
-  if (!V.open) return stream.getTracks().forEach(t => t.stop()); // pressed again before the browser gave an answer
-  quiet(); const ac = V.ac; await ac.resume(); const code = URL.createObjectURL(new Blob(["registerProcessor('ear',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})"], { type: 'text/javascript' })); if (!V.worklet) { await ac.audioWorklet.addModule(code); V.worklet = true; } URL.revokeObjectURL(code);
-  const src = ac.createMediaStreamSource(stream), node = new AudioWorkletNode(ac, 'ear'); src.connect(node); let floor = -60, loud = 0, soft = 0, before = [], take = null, ms = 128 / ac.sampleRate * 1000, acc = 0, sum = 0, n = 0; quietSince = performance.now(); mic = { stream, src, node }; set('listens');
+const microphone = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+// Cuts the sound of the microphone into the parts where somebody talks. `deaf` stops it for a time.
+async function cutter(ac, stream, { deaf, begins, idle, got }) {
+  await ac.resume(); const code = URL.createObjectURL(new Blob(["registerProcessor('ear',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})"], { type: 'text/javascript' })); if (!ac.ear) { await ac.audioWorklet.addModule(code); ac.ear = true; } URL.revokeObjectURL(code);
+  const src = ac.createMediaStreamSource(stream), node = new AudioWorkletNode(ac, 'ear'); src.connect(node); let floor = -60, loud = 0, soft = 0, before = [], take = null, ms = 128 / ac.sampleRate * 1000, acc = 0, sum = 0, n = 0; quietSince = performance.now();
   node.port.onmessage = ({ data }) => {
-    if (V.state !== 'listens' && V.state !== 'hears') { take = null; before = []; loud = 0; quietSince = performance.now(); V.mic = 0; return; } // deaf while Jarvis thinks or speaks
+    if (deaf()) { take = null; before = []; loud = 0; quietSince = performance.now(); V.mic = 0; return; }
     for (const x of data) sum += x * x; n += data.length; acc += ms; (take || before).push(data); if (!take && before.length * ms > 450) before.shift(); if (acc < 20) return;
-    const db = 10 * Math.log10(sum / n + 1e-9); sum = n = 0; const talk = db > Math.max(floor + 10, -52); V.mic = Math.max(0, Math.min(1, (db + 55) / 40)); if (!talk) floor += (db - floor) * .03; if (!take) { loud = talk ? loud + acc : Math.max(0, loud - acc); if (loud > 140) { take = before; before = []; soft = 0; set('hears'); } else if (performance.now() - quietSince > 12000) closeEars(); }
+    const db = 10 * Math.log10(sum / n + 1e-9); sum = n = 0; const talk = db > Math.max(floor + 10, -52); V.mic = Math.max(0, Math.min(1, (db + 55) / 40)); if (!talk) floor += (db - floor) * .03; if (!take) { loud = talk ? loud + acc : Math.max(0, loud - acc); if (loud > 140) { take = before; before = []; soft = 0; begins(); } else if (performance.now() - quietSince > 12000) idle(); }
     else { soft = talk ? 0 : soft + acc; if (soft > 850 || take.length * ms > 30000) { const a = slower(take, ac.sampleRate); take = null; loud = 0; quietSince = performance.now(); got(a); } } acc = 0;
   };
+  return { stream, end() { stream.getTracks().forEach(t => t.stop()); src.disconnect(); node.port.onmessage = null; node.disconnect(); V.mic = 0; } };
+}
+export async function openEars() {
+  if (V.open) return closeEars(); wakeSound(); stop(); V.open = true; let stream;
+  try { stream = await microphone(); } catch (e) { V.open = false; return V.on.trouble?.(e.name === 'NotAllowedError' ? 'The browser blocks the microphone for this page. Allow it beside the address, and press again.' : 'I find no microphone. You can type to me.'); }
+  if (!V.open) return stream.getTracks().forEach(t => t.stop()); // pressed again before the browser gave an answer
+  quiet(); mic = await cutter(V.ac, stream, { deaf: () => V.state !== 'listens' && V.state !== 'hears', begins: () => set('hears'), idle: closeEars, got }); set('listens'); // deaf while Hollis thinks or speaks
 }
 async function got(a) { set('thinks'); const id = turn; try { const p = await call('hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }); if (!p.ok) throw 0; const { text } = await p.json(); if (id !== turn) return; if (/[a-z]{2}/i.test(text)) V.on.heard?.(text); else set(V.open ? 'listens' : 'off'); } catch { if (id === turn) { set(V.open ? 'listens' : 'off'); V.on.trouble?.('I could not hear that. My ears gave an error.'); } } }
-export function closeEars() { if (mic) { mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); mic.node.port.onmessage = null; mic.node.disconnect(); mic = null; } V.open = false; V.mic = 0; quiet(); if (V.state === 'listens' || V.state === 'hears') set('off'); V.on.state?.(V.state); }
+export function closeEars() { mic?.end(); mic = null; V.open = false; V.mic = 0; quiet(); if (V.state === 'listens' || V.state === 'hears') set('off'); V.on.state?.(V.state); }
+
+// ---------- the wake words: the page listens for its name while it sleeps, only while the person can see it. The ears on this computer read each short sound, and nothing else gets it.
+let word = null, calls = 0;
+export const deafen = () => { calls++; word?.end(); word?.ac.close(); word = null; };
+// `tell` gets the state: listens, thinks, hears (a sound comes, only the light changes), blocked and none (no microphone), open (a different tab has him), bad (the ears failed), click (it gives no sound). `woke` comes one time, and at once with `now`.
+export async function listenForName(tell, woke, now) {
+  deafen(); const id = calls; let stream, busy = false;
+  // A browser gives sound to a page with no click only while its microphone is open.
+  const wakes = async () => { if (key) { wakeSound(); await Promise.race([V.ac.resume(), wait(600)]); if (V.ac.state !== 'running') return tell('click'); } deafen(); woke(); };
+  try { stream = await microphone(); } catch (e) { if (id === calls) tell(e.name === 'NotAllowedError' ? 'blocked' : 'none'); return; }
+  if (id !== calls) return stream.getTracks().forEach(t => t.stop());
+  if (now) { word = { ac: { close() { } }, end: () => stream.getTracks().forEach(t => t.stop()) }; return wakes(); }
+  const ac = new AudioContext(), send = a => call('wake', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }).then(p => p.status, () => 0), first = send(new Float32Array(1600)); // the first sound is empty: it starts the ears
+  const got = async a => { busy = true; await first; const x = a.slice(0, 5 * 16000); let s = await send(x); if (s === 429) { await wait(700); s = await send(x); } busy = false; if (id !== calls) return; if (s === 200) wakes(); else tell(s === 409 ? 'open' : s === 204 || s === 400 || s === 429 ? 'listens' : 'bad'); };
+  const w = await cutter(ac, stream, { deaf: () => busy, begins() { tell('hears'); }, idle() { }, got }); if (id !== calls) { w.end(); return ac.close(); }
+  word = { ac, end: w.end }; tell('listens');
+}

@@ -69,7 +69,7 @@ const KEYS: [&str; 5] = [
 
 /// The keys of the person, and then the folders of the password file
 /// and the database of the metrics. Then the folders of the browsers:
-/// a browser keeps the key of Jarvis, and that key gives the answers
+/// a browser keeps the key of Hollis, and that key gives the answers
 /// of the person.
 const DENY_READ: [&str; 18] = [
     "~/.ssh",

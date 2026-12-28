@@ -122,7 +122,7 @@ if [ "$links" -eq 0 ]; then
   echo "Start Claude or Codex one time, then run ./install.sh again."
   exit 1
 fi
-# Jarvis is optional. An error of Jarvis does not stop the install.
-if [ -x monitoring/jarvis/switch ]; then monitoring/jarvis/switch ask || true; fi
+# Hollis is optional. An error of Hollis does not stop the install.
+if [ -x monitoring/hollis/switch ]; then monitoring/hollis/switch ask || true; fi
 echo "Complete. In a project, type /codeumbrella and your task."
 echo "Keep this folder where it is: the chat command is a link to it."

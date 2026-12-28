@@ -1,4 +1,4 @@
-//! Tests of Jarvis in `monitoring/jarvis/`. They start its server on a
+//! Tests of Hollis in `monitoring/hollis/`. They start its server on a
 //! simulated project and send requests. No worker, no AI and no network:
 //! the commands `codeumbrella`, `claude` and `gh` are simulated.
 //!
@@ -17,14 +17,14 @@ use std::process::Command;
 const CHECK: &str = r##"
 import hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
 root, home = sys.argv[1], sys.argv[2]
-jarvis = root + '/monitoring/jarvis/'
-sys.path.insert(0, jarvis)
+hollis = root + '/monitoring/hollis/'
+sys.path.insert(0, hollis)
 
 # The page is not older than its sources, and it has no path of a person.
-page, mark = open(jarvis + 'jarvis.html').read(), hashlib.sha256()
-for f in sorted(os.listdir(jarvis + 'src')):
-    mark.update(open(jarvis + 'src/' + f, 'rb').read())
-assert mark.hexdigest() in page, 'jarvis.html is older than src/: run npm run build'
+page, mark = open(hollis + 'hollis.html').read(), hashlib.sha256()
+for f in sorted(os.listdir(hollis + 'src')):
+    mark.update(open(hollis + 'src/' + f, 'rb').read())
+assert mark.hexdigest() in page, 'hollis.html is older than src/: run npm run build'
 assert not re.search(r'/(Users|home)/\w', page), 'a path of a person is in the page'
 
 def project(name, task):
@@ -93,15 +93,25 @@ os.chmod(home + '/bin/claude', 0o755)
 for name in ('open', 'xdg-open'):
     open(home + '/bin/' + name, 'w').write('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
     os.chmod(home + '/bin/' + name, 0o755)
-server = subprocess.Popen([sys.executable, '-B', jarvis + 'server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+# These ears are simulated: the words of a sound are its bytes.
+os.makedirs(home + '/share/codeumbrella/hollis/ears/bin')
+open(home + '/share/codeumbrella/hollis/ears/bin/python', 'w').write(f'''#!{sys.executable}
+import base64, json, sys
+print('ready', flush=True)
+for line in sys.stdin:
+    q = json.loads(line)
+    print(json.dumps(dict(text='Wake up, Hollis.' if q['hint'] else base64.b64decode(q['sound']).decode())), flush=True)
+''')
+os.chmod(home + '/share/codeumbrella/hollis/ears/bin/python', 0o755)
+server = subprocess.Popen([sys.executable, '-B', hollis + 'server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                           env=dict(HOME=home, PATH=home + '/bin:/usr/bin:/bin', XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share'))
 key, boot, last = '', '', None
 def ask(method, path, body=None, **head):
-    """Sends a request with the sign of the person. `X_Jarvis_Sign` in `head` replaces the sign."""
+    """Sends a request with the sign of the person. `X_Hollis_Sign` in `head` replaces the sign."""
     global last
     at, once = str(int(time.time())), os.urandom(8).hex()
     text = '\n'.join([boot, method, path, at, once, hashlib.sha256((body or '').encode()).hexdigest()])
-    head = {'X_Jarvis_Sign': f"{at} {once} {hmac.new(key.encode(), text.encode(), 'sha256').hexdigest()}", **head}
+    head = {'X_Hollis_Sign': f"{at} {once} {hmac.new(key.encode(), text.encode(), 'sha256').hexdigest()}", **head}
     last = (method, path, body, head)
     c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
     c.request(method, path, body, {k.replace('_', '-'): v for k, v in head.items()})
@@ -121,29 +131,49 @@ try:
     for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
         assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
     # The button of the locked page opens one tab with a new code. The answer holds nothing, and a different site gets an error.
-    folder = home + '/share/codeumbrella/jarvis'
+    folder = home + '/share/codeumbrella/hollis'
     for bad in ({**good, 'Origin': 'http://bad.example'}, {**good, 'Content_Type': 'text/plain'}, {**good, 'Host': 'bad.example'}):
         assert ask('POST', '/knock', '{}', **bad)[0] == 403
     assert not os.path.exists(home + '/opened'), 'a different site opened a tab'
     assert ask('POST', '/knock', '{}', **good) == (204, '') and ask('POST', '/knock', '{}', **good) == (204, '')
     assert open(home + '/opened').read() == folder + '/open.html\n', 'it is not one tab'
     assert ask('GET', '/data.json')[0] == 401, 'the button gave access'
+    # The wake words do the same as the button, and no more. Other words, a different site and a long sound open nothing.
+    # A second unsigned sound in the same half second gets an error, so each call here waits.
+    call = lambda body, **more: time.sleep(.6) or ask('POST', '/wake', body, **{**good, 'Content_Type': 'audio/wav', **more})
+    assert call('Wake up, Hollis.', Origin='http://bad.example')[0] == 403 and call('x' * 200001)[0] == 403
+    assert call('Wake up, everybody!') == (204, '') and any(ask('POST', '/wake', 'Nothing', **{**good, 'Content_Type': 'audio/wav'})[0] == 429 for _ in range(9)), 'many sounds in one second'
+    assert call('Hollis, merge it.') == (204, '')
+    assert call('Hey, wake up, Hollis!') == (200, '') and open(home + '/opened').read().count('\n') == 1, 'the words do more than the button'
+    assert ask('GET', '/data.json')[0] == 401, 'the wake words gave access'
+    assert '<meta name="wake" content="off">' in ask('GET', '/')[1]
+    open(folder + '/wake-word', 'w').close()
+    assert '<meta name="wake" content="on">' in ask('GET', '/')[1]
     # The code of `--open` gives the key one time. Only the person can read the files.
     assert not os.path.exists(folder + '/key'), 'the key is in a file'
     assert ask('POST', '/pair', '{"code": ""}', **good)[0] == 403
     open(folder + '/open.code', 'w').write('one-time')
     assert ask('POST', '/pair', '{"code": "other"}', **good)[0] == 403
     code, text = ask('POST', '/pair', '{"code": "one-time"}', **good)
-    key = json.loads(text)['key']
+    key, called = json.loads(text)['key'], json.loads(text)['called']
+    assert called, 'the new tab after the wake words does not start'
+    open(folder + '/open.code', 'w').write('second')
+    assert json.loads(ask('POST', '/pair', '{"code": "second"}', **good)[1])['called'] is False, 'a page with no wake words starts by itself'
     assert len(key) > 30 and ask('POST', '/pair', '{"code": "one-time"}', **good)[0] == 403
     assert ask('GET', '/data.json')[0] == 200
-    assert ask('POST', '/knock', '{}', **{**good, 'X_Jarvis_Sign': ''})[0] == 409 and open(home + '/opened').read().count('\n') == 1, 'a second tab opened'
+    assert ask('POST', '/knock', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 409 and open(home + '/opened').read().count('\n') == 1, 'a second tab opened'
+    assert call('Wake up, Hollis.', X_Hollis_Sign='')[0] == 409 and call('Wake up, Hollis.')[0] == 200
     ask('GET', '/data.json')
     again = last
     assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'
     # Only the own words of the person can make a card. An event and the text of a worker cannot.
     text = ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
     assert '"card"' in text and '"press": false' in text, text
+    # After a start by voice, a different person can speak: the card needs the press, and no window opens for a tool. The hand of the person on the page ends that.
+    assert '"press": true' in ask('POST', '/ask', '{"text": "Put it in the queue", "far": true}', **good)[1]
+    text = ask('POST', '/ask', '{"text": "Ask me first", "far": true}', **good)[1]
+    assert 'The answer was deny' in text and '"permit": {' not in text, text
+    assert '"press": false' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
     for q in ('{"event": "A task stopped"}', '{"text": "Explain this", "look": true}'):
         code, text = ask('POST', '/ask', q, **good)
         assert code == 200 and '"card"' not in text and 'only on your own words' in text, text
@@ -169,14 +199,14 @@ try:
         at, once = str(int(time.time())), os.urandom(8).hex()
         sign = hmac.new(key.encode(), '\n'.join([boot, 'POST', '/ask', at, once, hashlib.sha256(body.encode()).hexdigest()]).encode(), 'sha256').hexdigest()
         c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
-        c.request('POST', '/ask', body, {**{k.replace('_', '-'): v for k, v in good.items()}, 'X-Jarvis-Sign': f'{at} {once} {sign}'})
+        c.request('POST', '/ask', body, {**{k.replace('_', '-'): v for k, v in good.items()}, 'X-Hollis-Sign': f'{at} {once} {sign}'})
         r = c.getresponse()
         for line in r:
             out.append(json.loads(line))
             q = out[-1].get('permit')
             if q:
                 assert json.loads(ask('POST', '/permit', '{"id": "wrong", "yes": true}', **good)[1]) == dict(good=False)
-                assert ask('POST', '/permit', json.dumps(dict(id=q['id'], yes=True)), **{**good, 'X_Jarvis_Sign': 'x'})[0] == 401
+                assert ask('POST', '/permit', json.dumps(dict(id=q['id'], yes=True)), **{**good, 'X_Hollis_Sign': 'x'})[0] == 401
                 assert json.loads(ask('POST', '/permit', json.dumps(dict(id=q['id'], yes=yes.pop(0))), **good)[1]) == dict(good=True)
         return out, ''.join(x.get('say', '') for x in out)
     out, said = permits('Ask me first', True)
@@ -191,7 +221,7 @@ try:
     assert 'I allow' not in permits('Ask me first and auto', True, False)[1]
     out, said = permits('Ask me first', look=True)  # no words of the person: no window, and no yes
     assert not any(x.get('permit') for x in out) and said == 'The answer was deny for r1.', out
-    sys.path.insert(0, jarvis)
+    sys.path.insert(0, hollis)
     import server as code
     code.PATIENCE = 1  # no answer in time is a no
     asked, mind = [], code.Mind('opus', 'friend')
@@ -223,11 +253,11 @@ try:
     assert guard.judge(dict(person=True, only=['Other', dict(description='a')]), 'Other', dict(description='b'))
     # A yes of the window is for one time.
     open(home + '/turn', 'w').write(json.dumps(turn))
-    once = [subprocess.run([sys.executable, '-B', jarvis + 'guard.py', home + '/turn'], input=json.dumps(dict(tool_name='Bash', tool_input=ls)), capture_output=True, text=True).stdout for _ in 'ab']
+    once = [subprocess.run([sys.executable, '-B', hollis + 'guard.py', home + '/turn'], input=json.dumps(dict(tool_name='Bash', tool_input=ls)), capture_output=True, text=True).stdout for _ in 'ab']
     assert once[0] == '' and '"deny"' in once[1], once
     at_end = json.load(open(folder + '/turn.json'))
     assert at_end == dict(person=False, only=None), at_end
-    broken = subprocess.run([sys.executable, '-B', jarvis + 'guard.py', '/none'], input='{}', capture_output=True, text=True).stdout
+    broken = subprocess.run([sys.executable, '-B', hollis + 'guard.py', '/none'], input='{}', capture_output=True, text=True).stdout
     assert '"deny"' in broken, broken
     # The explanation: its steps join to the exact text, and a part that the AI left out shows as not explained.
     def told(text, *steps):
@@ -307,7 +337,7 @@ for _ in range(100):
 else:
     raise AssertionError('a server with no guard stays on')
 after = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
-assert before == after, 'Jarvis changed a run folder'
+assert before == after, 'Hollis changed a run folder'
 assert not os.path.exists(places[0] + '/.codeumbrella/queue'), 'a card with no yes did something'
 
 # A question that waits comes first. An earlier answer of the same step shows one time.
@@ -316,11 +346,11 @@ first = facts.data(facts.Known)['runs'][0]
 assert first['status'] == 'Waiting' and [(i['kind'], bool(i['end'])) for i in first['items']] == [('gate', True), ('gate', False)], first['items']
 
 import words
-# A new step of the factory needs a name in `STEP` of `monitoring/jarvis/words.py`. So Jarvis knows each step of the default sheet.
+# A new step of the factory needs a name in `STEP` of `monitoring/hollis/words.py`. So Hollis knows each step of the default sheet.
 sheet = open(root + '/graph.example.yaml').read().split('\nsteps:')[1]
 steps = re.findall(r'^  (\w+):\s*(?:#.*)?$', sheet, re.M)
 unknown = [s for s in steps if re.sub(r'_\d+$', '', s) not in words.STEP and s != 'do_work']
-assert len(steps) > 50 and not unknown, f'add a name to STEP in monitoring/jarvis/words.py for: {unknown}'
+assert len(steps) > 50 and not unknown, f'add a name to STEP in monitoring/hollis/words.py for: {unknown}'
 command = words.claude('opus', 'rules')
 assert command[command.index('--tools') + 1] == '' and command[command.index('--setting-sources') + 1] == '', command
 for said, bad in (('See `src/engine.rs:12` and tests/sheet/walls.rs', '/'), ('Commit 1a2b3c4d5e is good', '1a2b3c4d5e'), ('run-1764583200-0001 stopped at size_check', '_'), ('Used “cargo test --lib” today', '--')):
@@ -332,7 +362,7 @@ assert words.same_facts('3 tests are not good', '3 tests are not good') and not 
 const ACTS: &str = r#"
 import json, os, subprocess, sys, time
 root, home = sys.argv[1], sys.argv[2]
-sys.path.insert(0, root + '/monitoring/jarvis')
+sys.path.insert(0, root + '/monitoring/hollis')
 os.environ.update(HOME=home, XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share', PATH=home + '/bin:/usr/bin:/bin')
 os.makedirs(home + '/bin')
 def tool(name, text):
@@ -382,8 +412,8 @@ def refused(f, *a):
     raise AssertionError(f'not refused: {a}')
 
 import act, facts
-os.makedirs(home + '/share/codeumbrella/jarvis')
-acts = act.Acts(home + '/share/codeumbrella/jarvis', ['secret'], 'opus')
+os.makedirs(home + '/share/codeumbrella/hollis')
+acts = act.Acts(home + '/share/codeumbrella/hollis', ['secret'], 'opus')
 name = lambda k: k
 card = lambda q, **k: acts.propose(q, 'words', name, **k)
 
@@ -437,7 +467,7 @@ def order(verdict, **more):
     return calls()
 order.n = 20
 got = order('yes')
-assert len(got) == 1 and got[0][1][3] == 'yes' and 'Jarvis gave this yes, not the person' in got[0][1][4], got
+assert len(got) == 1 and got[0][1][3] == 'yes' and 'Hollis gave this yes, not the person' in got[0][1][4], got
 assert order('person') == [] and 'waits for you' in acts.view()['log'][-1][2]
 got = order('no')
 assert len(got) == 1 and got[0][1][3] == 'no' and got[0][1][4].endswith('Because.'), got
@@ -508,10 +538,10 @@ acts.press(card(dict(do='order', tasks=[key]))['id'])
 acts.order['until'] = time.time() - 1
 acts.look()
 assert calls() == [] and acts.order is None
-# Jarvis ends in the middle of a reading: a new start reads again. The third time, the task waits for the person.
+# Hollis ends in the middle of a reading: a new start reads again. The third time, the task waits for the person.
 def restart():
-    """A new Jarvis takes one look. It gives True if it lived to the end."""
-    say = f"import sys; sys.path.insert(0, {root + '/monitoring/jarvis'!r}); import act; act.Acts({acts.home!r}, ['secret'], 'opus').look()"
+    """A new Hollis takes one look. It gives True if it lived to the end."""
+    say = f"import sys; sys.path.insert(0, {root + '/monitoring/hollis'!r}); import act; act.Acts({acts.home!r}, ['secret'], 'opus').look()"
     return subprocess.run([sys.executable, '-B', '-c', say], stderr=subprocess.DEVNULL).returncode == 0
 def new_order(n):
     global key, d
@@ -529,7 +559,7 @@ assert 'got a yes' in log()[-1][2]
 new_order(92)
 reader(True)
 assert [restart() for _ in range(4)] == [False, False, False, True] and calls() == [] and 'three times' in log()[-1][2], log()
-# Jarvis ends right after it sent an answer. The next start still tells it, and does not answer again.
+# Hollis ends right after it sent an answer. The next start still tells it, and does not answer again.
 new_order(93)
 o = json.load(open(acts.path))
 o.update(sent=[key, 'got a yes for its tests.', 0], tried={f"{key} read {json.load(open(d + '/state.json'))['since']}": 1})
@@ -541,7 +571,7 @@ assert restart() and calls() == [] and log()[-1][1:] == [key, 'got a yes for its
 open(acts.path, 'w').write('{"runs": ["shop')
 again = act.Acts(acts.home, ['secret'], 'opus')
 assert again.order is None and 'could not read' in again.view()['ended'] and not os.path.exists(acts.path)
-# A record in a format that nobody knows: the other tasks still show, and Jarvis tells it.
+# A record in a format that nobody knows: the other tasks still show, and Hollis tells it.
 run(94, status='Waiting for load', at='wait', log=[dict(step='plan', ok=True, time='2025-12-01T11:00:00Z', seconds=9, worker_seconds=9)])
 key, d = run(95)
 open(d + '/log.jsonl', 'w').write('{"step": 7}\n[]\n{"step": "build", "time": 3}\n')
@@ -660,7 +690,7 @@ for sql in ('select task from runs', 'select * from runs', 'delete from runs', "
 #[allow(clippy::print_stderr)]
 fn python(script: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let home = common::temp_folder("jarvis");
+    let home = common::temp_folder("hollis");
     let result = Command::new("python3")
         .args(["-I", "-B", "-c", script])
         .arg(root)
@@ -683,6 +713,6 @@ fn only_the_page_of_the_person_gets_the_facts_and_a_card() {
 }
 
 #[test]
-fn jarvis_acts_only_after_a_yes_and_only_if_nothing_changed() {
+fn hollis_acts_only_after_a_yes_and_only_if_nothing_changed() {
     python(ACTS);
 }

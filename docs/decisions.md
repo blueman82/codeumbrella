@@ -1825,30 +1825,32 @@ Not proved with the actual tool:
 
 Rule: docs/rules/safety.md, the lines with the mark D141, and rules 13 and 15 of `roles/builder.md`
 
-## D142. Jarvis shows and tells the runs
+## D142. Hollis shows and tells the runs
 
 Set by: the person, 27 December 2026
 
 - The cause: Grafana shows numbers. The person wanted to see the work of each worker, in plain words, and to speak with the factory.
-- The design: `monitoring/jarvis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
-- D143 tells how Jarvis acts, and which tools its AI has.
+- The design: `monitoring/hollis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
+- D143 tells how Hollis acts, and which tools its AI has.
 - The code decides when there is news. The AI only writes the words.
-- The page shows the tasks of all projects as one memory of Jarvis. The person did not like one ball for each project.
-- The page uses the package `three` for the graphics. `esbuild` puts it into `jarvis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
+- The page shows the tasks of all projects as one memory of Hollis. The person did not like one ball for each project.
+- The page uses the package `three` for the graphics. `esbuild` puts it into `hollis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
 - The full page is in the repository, so a user needs no Node.
+- The person wanted all numbers of Grafana in Hollis. `facts.py` reads the questions from the dashboard file, so the two always give the same number.
+- The person gave the name Hollis on 28 December 2026.
 
-Rule: `monitoring/README.md`, the part `## Jarvis`. `tests/monitoring/jarvis.rs` tests the walls.
+Rule: `monitoring/README.md`, the part `## Hollis`. `tests/monitoring/hollis.rs` tests the walls.
 
-## D143. Jarvis acts on the word of the person, and an `order` lets it answer
+## D143. Hollis acts on the word of the person, and an `order` lets it answer
 
 Set by: the person, 28 December 2026
 
-- The cause: the person wants to control the factory from Jarvis, and not only look at it. The person also wants the work to go on at night, and gave Jarvis the authority for the two answers.
+- The cause: the person wants to control the factory from Hollis, and not only look at it. The person also wants the work to go on at night, and gave Hollis the authority for the two answers.
 - Each command has one card. The AI can only suggest a card. The code makes the text of the card from the records.
 - The code does nothing before the yes of the person.
 - The card is for one condition of the run. If the question, a paper or the pushed commit changes, the card does nothing.
 - An `order` names its tasks and has an end time in the next 24 hours. A new AI with no tools reads the spec, the tests or the change before each answer. It says yes, no with its corrections, or the question waits for the person.
-- An `order` does not touch a task of a different chat. The file `others.txt` in the data folder of Jarvis names these tasks.
+- An `order` does not touch a task of a different chat. The file `others.txt` in the data folder of Hollis names these tasks.
 - An `order` starts a stopped run again only for a network problem, and only one time.
 - The page signs each request with a key. The key is only for one start of the server. So a different command that gets the address after that can do nothing with it.
 - The person removed the limits of the AI that speaks with the person. It has the tools, the settings and the services of Claude Code, and it keeps its conversations.
@@ -1862,10 +1864,11 @@ Set by: the person, 28 December 2026
 - The reader of an `order`, the web helper and the rewriter have no settings and no other tools. The reader can send a merge, so it only reads text.
 - After the AI uses a tool, each card needs a press.
 - A small guard command keeps the address and the key, and starts the server again after an error. The key is not on the disk, because a worker can use a free address.
-- After each start, the person clicks `Open Jarvis` on the page. The server then opens a new tab and gives it a one-time code from a file of the person. The click itself gets no code and no key. A worker that sends the same request only opens a tab. A PIN, Touch ID and a key on the disk were not safer, or were larger.
-- `install.sh` puts one question about Jarvis to the person, only in a terminal. The default answer is no. A chat cannot turn Jarvis on by accident.
-- Jarvis runs from a copy in `~/.local/share/codeumbrella/jarvis/app`, because the project folder can move or go away. If a new copy does not start, the copy from before starts again.
-- The settings of each role close the folders of 11 browser locations. A review found that a worker can read the key of Jarvis there. The person said yes to this wall.
-- Not done: Jarvis has no card for a push, a new sheet or a change of the settings.
+- After each start, the person clicks `Open Hollis` on the page. The server then opens a new tab and gives it a one-time code from a file of the person. The click itself gets no code and no key. A worker that sends the same request only opens a tab. A PIN, Touch ID and a key on the disk were not safer, or were larger.
+- The person wanted the wake words `Wake up, Hollis`, on for the person and off for each other user. The words do the same as the button and no more. A sound is no proof of who speaks. The sound goes only to Whisper on this computer. Whisper gets no hint, because with a hint it hears the wake words in silence.
+- `install.sh` puts one question about Hollis to the person, only in a terminal. The default answer is no. A chat cannot turn Hollis on by accident.
+- Hollis runs from a copy in `~/.local/share/codeumbrella/hollis/app`, because the project folder can move or go away. If a new copy does not start, the copy from before starts again.
+- The settings of each role close the folders of 11 browser locations. A review found that a worker can read the key of Hollis there. The person said yes to this wall.
+- Not done: Hollis has no card for a push, a new sheet or a change of the settings.
 
-Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/jarvis.rs` tests each point.
+Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point.

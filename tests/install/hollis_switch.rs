@@ -1,5 +1,5 @@
-//! Tests of `monitoring/jarvis/switch`, the part of `install.sh` that turns
-//! Jarvis on or off. Each command that touches the computer is simulated:
+//! Tests of `monitoring/hollis/switch`, the part of `install.sh` that turns
+//! Hollis on or off. Each command that touches the computer is simulated:
 //! a home folder of the test does not stop the real `launchctl`.
 
 #![cfg(target_os = "macos")]
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The simulated commands: the name and the lines. `$T/loaded` is there if
-/// the simulated launchd has Jarvis. `$T/bad` makes the start bad one time.
+/// the simulated launchd has Hollis. `$T/bad` makes the start bad one time.
 const TOOLS: [(&str, &str); 7] = [
     (
         "launchctl",
@@ -32,7 +32,7 @@ esac"#,
     ("uname", "cat \"$T/system\""),
 ];
 
-/// A folder with the switch, a small Jarvis and the simulated commands. The
+/// A folder with the switch, a small Hollis and the simulated commands. The
 /// home has a space and the character `&` in its name.
 struct Place {
     dir: common::TempDir,
@@ -42,21 +42,23 @@ impl Place {
     fn new(label: &str) -> Self {
         let dir = common::temp_folder(label);
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("monitoring");
-        fs::create_dir_all(dir.join("m/jarvis")).expect("make a folder");
+        fs::create_dir_all(dir.join("m/hollis")).expect("make a folder");
         fs::create_dir_all(dir.join("bin")).expect("make a folder");
         fs::create_dir_all(dir.join("a & b")).expect("make a folder");
-        let list = "codeumbrella.jarvis.plist";
+        let list = "codeumbrella.hollis.plist";
         fs::copy(here.join(list), dir.join("m").join(list)).expect("copy the list");
-        fs::copy(here.join("jarvis/switch"), dir.join("m/jarvis/switch")).expect("copy");
+        fs::copy(here.join("hollis/switch"), dir.join("m/hollis/switch")).expect("copy");
+        fs::create_dir_all(dir.join("m/grafana/dashboards")).expect("make a folder");
         let place = Self { dir };
         place.write("system", "Darwin\n");
         place.write(
-            "m/jarvis/server.py",
+            "m/hollis/server.py",
             "import sys\nopen(sys.argv[0] + '.opened', 'w')\n",
         );
-        place.write("m/jarvis/jarvis.html", "one\n");
-        place.write("m/jarvis/setup", "#!/bin/sh\necho setup >> \"$T/calls\"\n");
-        place.runs("m/jarvis/setup");
+        place.write("m/hollis/hollis.html", "one\n");
+        place.write("m/grafana/dashboards/codeumbrella.json", "{}\n");
+        place.write("m/hollis/setup", "#!/bin/sh\necho setup >> \"$T/calls\"\n");
+        place.runs("m/hollis/setup");
         for (name, lines) in TOOLS {
             place.write(&format!("bin/{name}"), &format!("#!/bin/sh\n{lines}\n"));
             place.runs(&format!("bin/{name}"));
@@ -74,17 +76,17 @@ impl Place {
     }
 
     fn list(&self) -> PathBuf {
-        let name = "a & b/Library/LaunchAgents/codeumbrella.jarvis.plist";
+        let name = "a & b/Library/LaunchAgents/codeumbrella.hollis.plist";
         self.dir.join(name)
     }
 
     fn data(&self) -> PathBuf {
-        self.dir.join("a & b/.local/share/codeumbrella/jarvis")
+        self.dir.join("a & b/.local/share/codeumbrella/hollis")
     }
 
     /// The page of the copy that runs.
     fn page(&self) -> String {
-        fs::read_to_string(self.data().join("app/jarvis.html")).unwrap_or_default()
+        fs::read_to_string(self.data().join("app/hollis.html")).unwrap_or_default()
     }
 
     /// The calls since the last look.
@@ -100,7 +102,7 @@ impl Place {
     fn sh(&self, lines: &str) -> (String, i32) {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", lines]).env("T", &*self.dir);
-        command.env("S", self.dir.join("m/jarvis/switch"));
+        command.env("S", self.dir.join("m/hollis/switch"));
         command.env("HOME", self.dir.join("a & b"));
         let path = std::env::var("PATH").unwrap_or_default();
         command.env("PATH", format!("{}:{path}", self.dir.join("bin").display()));
@@ -132,7 +134,7 @@ print(out.decode())";
 
 #[test]
 fn with_no_terminal_there_is_no_question_and_no_start() {
-    let p = Place::new("jarvis-no-terminal");
+    let p = Place::new("hollis-no-terminal");
     let (text, code) = p.sh("\"$S\" ask < /dev/null");
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("is off") && !text.contains("[y/N]"), "{text}");
@@ -141,9 +143,9 @@ fn with_no_terminal_there_is_no_question_and_no_start() {
 }
 
 #[test]
-fn only_a_yes_turns_jarvis_on() {
+fn only_a_yes_turns_hollis_on() {
     for word in ["", "n", "yess", "what"] {
-        let p = Place::new("jarvis-no");
+        let p = Place::new("hollis-no");
         let text = p.answer(word);
         assert!(
             text.contains("[y/N]") && text.contains("stays off"),
@@ -155,24 +157,24 @@ fn only_a_yes_turns_jarvis_on() {
         assert!(!p.answer("y").contains("[y/N]"));
         assert_eq!(p.calls(), "");
     }
-    let p = Place::new("jarvis-yes");
+    let p = Place::new("hollis-yes");
     let text = p.answer("y");
-    assert!(text.contains("Jarvis is on"), "{text}");
+    assert!(text.contains("Hollis is on"), "{text}");
     assert_eq!(p.calls(), "setup bootout bootstrap");
     assert_eq!(p.page(), "one\n");
     assert!(
         p.data().join("app/server.py.opened").exists(),
         "the page opens"
     );
-    let (home, code) = p.sh("plutil -extract ProgramArguments.3 raw \"$HOME/Library/LaunchAgents/codeumbrella.jarvis.plist\"");
+    let (home, code) = p.sh("plutil -extract ProgramArguments.3 raw \"$HOME/Library/LaunchAgents/codeumbrella.hollis.plist\"");
     assert_eq!(code, 0, "{home}");
     let server = p.data().join("app/server.py");
     assert_eq!(home.trim(), server.display().to_string());
 }
 
 #[test]
-fn an_update_starts_jarvis_again_only_after_a_change() {
-    let p = Place::new("jarvis-update");
+fn an_update_starts_hollis_again_only_after_a_change() {
+    let p = Place::new("hollis-update");
     assert_eq!(p.sh("\"$S\" on").1, 0);
     fs::write(p.data().join("events"), "data").expect("write data");
     p.calls();
@@ -182,7 +184,7 @@ fn an_update_starts_jarvis_again_only_after_a_change() {
     let more = "<!-- a line of the person -->\n";
     let list = fs::read_to_string(p.list()).expect("read the list") + more;
     fs::write(p.list(), &list).expect("write the list");
-    p.write("m/jarvis/jarvis.html", "two\n");
+    p.write("m/hollis/hollis.html", "two\n");
     assert_eq!(p.sh("\"$S\" ask < /dev/null").1, 0);
     assert_eq!(p.calls(), "setup bootout bootstrap");
     assert_eq!(p.page(), "two\n");
@@ -192,13 +194,13 @@ fn an_update_starts_jarvis_again_only_after_a_change() {
 
 #[test]
 fn a_bad_new_version_brings_the_version_from_before_back() {
-    let p = Place::new("jarvis-bad");
+    let p = Place::new("hollis-bad");
     p.write("bad", "");
     let (text, code) = p.sh("\"$S\" on");
     assert_eq!(code, 1, "{text}");
     assert!(!p.list().exists() && !p.data().join("app").exists());
     assert_eq!(p.sh("\"$S\" on").1, 0);
-    p.write("m/jarvis/jarvis.html", "two\n");
+    p.write("m/hollis/hollis.html", "two\n");
     p.write("bad", "");
     let (text, code) = p.sh("\"$S\" on");
     assert_eq!(code, 1, "{text}");
@@ -209,24 +211,24 @@ fn a_bad_new_version_brings_the_version_from_before_back() {
 
 #[test]
 fn a_used_address_or_a_bad_download_is_told() {
-    let p = Place::new("jarvis-busy");
+    let p = Place::new("hollis-busy");
     p.write("busy", "");
     let (text, code) = p.sh("\"$S\" on");
     assert!(code == 1 && text.contains("process 4242"), "{text}");
     assert!(!p.list().exists() && !p.calls().contains("bootstrap"));
     fs::remove_file(p.dir.join("busy")).expect("remove a file");
-    p.write("m/jarvis/setup", "#!/bin/sh\nexit 1\n");
+    p.write("m/hollis/setup", "#!/bin/sh\nexit 1\n");
     let (text, code) = p.sh("\"$S\" on");
     assert!(
-        code == 0 && text.contains("You can type to Jarvis"),
+        code == 0 && text.contains("You can type to Hollis"),
         "{text}"
     );
-    assert!(text.contains("Jarvis is on"), "{text}");
+    assert!(text.contains("Hollis is on"), "{text}");
 }
 
 #[test]
-fn off_keeps_the_data_and_no_other_system_gets_jarvis() {
-    let p = Place::new("jarvis-off");
+fn off_keeps_the_data_and_no_other_system_gets_hollis() {
+    let p = Place::new("hollis-off");
     assert_eq!(p.sh("\"$S\" on").1, 0);
     fs::write(p.data().join("events"), "data").expect("write data");
     assert_eq!(p.sh("\"$S\" off").1, 0);

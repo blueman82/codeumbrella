@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Jarvis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
-import argparse, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+"""Hollis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
+import argparse, base64, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
 import act, facts, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOME = facts.SHARE + '/codeumbrella/jarvis'
-LOOKS = ('LOOK', 'FIND', 'COUNT', 'CODE', 'FILE', 'CHATS', 'WEB')
+HOME = facts.SHARE + '/codeumbrella/hollis'
+LOOKS = ('LOOK', 'FIND', 'NUMBERS', 'COUNT', 'CODE', 'FILE', 'CHATS', 'WEB')
 ASKS = (*(x + ':' for x in LOOKS), 'DO:')  # what the AI can ask of this server
 IDLE = 15 * 60  # seconds with no use before a helper ends and gives its memory back
 PATIENCE = 120  # seconds that a permission window waits. After it, the answer is no
 
-RULES = """You are Jarvis, the assistant of {you}, who runs a software factory where AI workers plan, attack, build and check code.
+RULES = """You are Hollis, the assistant of {you}, who runs a software factory where AI workers plan, attack, build and check code.
 You speak aloud. Calm, British, dry wit used sparingly. Talk like a person, not like a report. Answer first. At most two sentences, about 25 words, of different lengths. Give the answer and one fact that matters, then stop. Use contractions. Join facts that belong together with and, but, so or because. Put a comma where you would breathe. Give a task its everyday name, with "the". Make one flowing sentence of a list. Plain words for a person who writes no code: no lists, no markdown, no file names, no code names, no task numbers. Say numbers as words a person says ("about twenty minutes").
 Say {you}, never sir or madam. Never call a person he or she. Do not say {you} in each answer.
 Understate: no exclamation mark, no "great news", no "unfortunately", no offer of help. No joke about a problem or a delete.
@@ -25,7 +25,8 @@ You get FACTS, and then one line: "{you} says:" or "EVENT:". For an event, tell 
 You know every task of every project. An OLDER TASK line holds only its start, result and cost. When the facts are not enough, answer with only one of these lines, and you get more, and then you answer:
 LOOK: and at most three tasks or steps, for example LOOK: T57 T81.4. A task gives its steps. A step gives all that its worker thought, said, did and got back.
 FIND: and one to four words that stand in one line, for example FIND: sandbox port. It looks through each record, plan, test, rule and document of the factory. It gives lines, so then LOOK at the task.
-COUNT: and one SQLite SELECT on the monitoring numbers, for sums, trends and comparisons. Tables: runs(project, run_id, started, status, step, dollars, tokens_in, tokens_out, worker_seconds, workers), steps(project, run_id, time, step, ok, worker_seconds, dollars, turns, model, tokens_in, tokens_out), waits(project, run_id, step, asked, answered, seconds), stops(project, run_id, step, stopped, why, ended, how, loss_seconds), events(project, run_id, time, event, step, why, ok). A project is a full path. Times are UTC text such as 2026-12-27T21:30:00Z.
+NUMBERS: and nothing more. It gives all the charts of the monitoring (Grafana) with their values of now: costs for each project, step, role and model, Claude against Codex, waits, stops and who closed them, the inspector, first good results, the noes of {you}, walls, kills, sleep, the disk and the queue. Look here first for a question about cost, quality or health.
+COUNT: and one SQLite SELECT on the monitoring numbers, for sums, trends and comparisons. Tables: runs(project, run_id, started, status, step, dollars, tokens_in, tokens_out, worker_seconds, workers), steps(project, run_id, time, step, ok, worker_seconds, dollars, turns, model, tokens_in, tokens_out), waits(project, run_id, step, asked, answered, seconds), stops(project, run_id, step, stopped, why, ended, how, by, cause_class, loss_seconds), events(project, run_id, time, event, step, why, by, ok), inspector(project, run_id, time, step, result, wall, seconds, dollars, starts), clock_steps(time, seconds). Write "by" in quotes. A project is a full path. Times are UTC text such as 2026-12-27T21:30:00Z.
 CODE: and one to four words that stand in one line of the code of a project, for example CODE: fn retry. It gives lines with their file.
 FILE: and a project, a path and maybe a line, for example FILE: shop/src/login.rs:120. It gives that part of the file. Read the code before you tell how it works.
 CHATS: and two to eight words, for what {you} or an AI chat said or decided before, in all projects.
@@ -39,7 +40,7 @@ DO: {"do":"start","project":"name","text":"the task"} or "queue" in place of "st
 DO: {"do":"next","project":"name"} starts the first task of the queue.
 DO: {"do":"order","tasks":["T3","T4"],"until":"07:00"} when {you} goes away and wants tasks to go on with no wait. You then answer their questions. Name the open tasks that {you} means. DO: {"do":"end"} ends that order.
 If you do not know which task or what {you} wants, ask in one short sentence. You also have the tools of Claude Code on this computer. Use them when {you} asks for something that they can do, and say in plain words what you did. For the factory, always use DO, and never a command or a file: {you} agrees on the card.
-If your answer is not one of these lines, its first line is always SCREEN: and one of: none, home, memory (all projects and their whole history), replay, tour (a short guide for a new user), T1 (a task), T1.4 (a step), 14:30 (a time). Use something other than none only when {you} asks to see or open something, or asks about one task or step. An older task shows in your memory. For an event it is always none. Then a new line, and then only the words you speak."""
+If your answer is not one of these lines, its first line is always SCREEN: and one of: none, home, memory (all projects and their whole history), numbers (all costs, times and results as light), replay, tour (a short guide for a new user), T1 (a task), T1.4 (a step), 14:30 (a time). Use something other than none only when {you} asks to see or open something, or asks about one task or step. An older task shows in your memory. For an event it is always none. Then a new line, and then only the words you speak."""
 
 
 def person():
@@ -56,6 +57,15 @@ def secret(path, word):
         os.remove(path)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
         f.write(word)
+
+
+# How the ears write "Wake up, Hollis", also in a quick or a loud voice.
+CALLED = re.compile(r'(?:(?:hey|ok|okay) )?wake up (?:[hfw]|th)?ol+[aeiuy]+(?:s+|ce)\b')
+
+
+def wake_words(o):
+    """on or off at the start: the file `wake-word` in the data folder turns them on. Empty if there are no ears."""
+    return '' if not o.ears.ready() else 'on' if os.path.exists(HOME + '/wake-word') else 'off'
 
 
 def forget():
@@ -85,7 +95,7 @@ def alive(port):
 
 
 def guard(o):
-    """Keeps Jarvis on. It holds the address and the key, and starts the server again after an error or after 60 seconds with no answer.
+    """Keeps Hollis on. It holds the address and the key, and starts the server again after an error or after 60 seconds with no answer.
     The address stays taken between two servers, so no worker can take it and use the key in the browser. The key never goes to the disk."""
     door, key, shown = socket.create_server(('127.0.0.1', o.port), backlog=64), secrets.token_urlsafe(32), not o.show
     forget()
@@ -346,7 +356,7 @@ class Mind:
     def screen(self, line, d):
         """The screen move of the answer, only if it is on the list and its target exists."""
         move = line.partition(':')[2].strip()
-        if move in ('home', 'memory', 'replay', 'tour'):
+        if move in ('home', 'memory', 'numbers', 'replay', 'tour'):
             return dict(go=move)
         key, k = self.key(move)
         r = key and next((r for r in d['runs'] if r['id'] == key), None)
@@ -398,14 +408,18 @@ def handler(o):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
-                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/jarvis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/hollis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><meta name="wake" content="{wake_words(o)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
             if not self.known():
-                return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
+                return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             if path == '/data.json':
                 o.plain.last = time.time()
                 d = o.facts()
                 d.update(you=o.mind.you, ears=o.ears.ready(), mouth=o.mouth.ready(), order=o.acts.view())
                 return self.reply(200, 'application/json', json.dumps(d).encode())
+            if path == '/numbers.json':
+                charts = facts.numbers(o.hide_text)
+                steps = {r[x['columns'].index(k)] for x in charts for k in ('step', 'checker') if k in x['columns'] for r in x['rows']}
+                return self.reply(200, 'application/json', json.dumps(dict(charts=charts, steps={k: words.step(k)[1] for k in steps if k})).encode())
             if path == '/record.json':
                 r = facts.record(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text, o.plain)
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
@@ -417,7 +431,7 @@ def handler(o):
         def known(self, body=b''):
             """A worker of the factory can reach this address, but it cannot read the key. The page of the person signs each request.
             The signature has the word of this start, the time and a number for one use. Thus a copied request does nothing."""
-            at, nonce, sign = ((self.headers.get('X-Jarvis-Sign') or '').split(' ') + ['', '', ''])[:3]
+            at, nonce, sign = ((self.headers.get('X-Hollis-Sign') or '').split(' ') + ['', '', ''])[:3]
             text = '\n'.join([o.boot, self.command, self.path, at, nonce, hashlib.sha256(body).hexdigest()])
             if not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(o.key.encode(), text.encode(), 'sha256').hexdigest().encode()):
                 return False
@@ -432,18 +446,19 @@ def handler(o):
         def do_POST(self):
             # Only this page may use the AI and the voice. A different site in the same browser gets an error.
             size, kind = int(self.headers.get('Content-Length') or 0), self.headers.get('Content-Type')
-            most = 3_000_000 if self.path == '/hear' else 20_000
-            if self.headers.get('Host') not in here or self.headers.get('Origin') not in {'http://' + h for h in here} or not 0 < size <= most or kind != ('audio/wav' if self.path == '/hear' else 'application/json'):
+            sound = self.path in ('/hear', '/wake')
+            most = 3_000_000 if self.path == '/hear' else 200_000 if sound else 20_000
+            if self.headers.get('Host') not in here or self.headers.get('Origin') not in {'http://' + h for h in here} or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
                 return self.send_error(403)
             body = self.rfile.read(size)
-            if self.path not in ('/pair', '/knock') and not self.known(body):
-                return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
+            if self.path not in ('/pair', '/knock', '/wake') and not self.known(body):
+                return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit}[self.path](body)
+                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
-                pass  # the person stopped Jarvis
+                pass  # the person stopped Hollis
             except Exception as e:
                 if self.path == '/ask' and re.search('authenticat|log ?in', str(e), re.I):
                     e = 'no login'
@@ -455,7 +470,7 @@ def handler(o):
                 except OSError:
                     pass
 
-        def knock(self, _):
+        def knock(self, _, good=204):
             """The button of the locked page. It does the same as `--open`: a new tab gets the one-time code from a file of the person.
             The answer holds nothing. Thus a worker that sends this gets no key, and only opens a tab. It cannot open more: with a page that is open, the button does nothing. A hidden page asks one time in a minute."""
             if time.time() - o.seen < 90:
@@ -466,7 +481,7 @@ def handler(o):
                     o.knocked = time.time()
             if not early:
                 show(o.port)
-            self.reply(204, 'text/plain')
+            self.reply(good, 'text/plain')
 
         def pair(self, body):
             """Gives the key for the code of `--open`. The code works one time."""
@@ -476,7 +491,8 @@ def handler(o):
             if not code or not secrets.compare_digest(str(json.loads(body).get('code')).encode(), code.encode()):
                 return self.send_error(403)
             forget()
-            self.reply(200, 'application/json', json.dumps(dict(key=o.key)).encode())
+            called, o.woken = time.time() - o.woken < 60, 0  # only the wake words start the page with no click, and one time
+            self.reply(200, 'application/json', json.dumps(dict(key=o.key, called=called)).encode())
 
         def act(self, body):
             try:
@@ -516,13 +532,15 @@ def handler(o):
         def ask(self, body):
             q, d = json.loads(body), o.facts()
             d['acts'] = o.acts.lines()
-            event, note = 'event' in q, q.get('stopped')
+            event, note, far = 'event' in q, q.get('stopped'), bool(q.get('far'))
             what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{o.mind.you} says: {str(q['text'])[:2400]}")
             if not event and not q.get('look'):
                 o.said = (o.said + [str(q['text'])[:1000]])[-3:]
+            if far:  # a voice opened the page, and no hand touched it since then. It can be a different person or a video. So: no tool, and each card needs the press.
+                what = f'(A voice opened the page. You have no tool of Claude Code before {o.mind.you} touches the page. Tell that if you need one.)\n' + what
             begun = False
             # Only the own words of the person can start an action: no event, and no text of a worker that the page adds.
-            for part in self.words(what, d, event, None if event or q.get('look') else str(q['text']), bool(q.get('look'))):
+            for part in self.words(what, d, event, None if event or q.get('look') else str(q['text']), bool(q.get('look')), far=far):
                 if not begun:
                     self.reply(200, 'application/x-ndjson')
                     begun = True
@@ -531,10 +549,10 @@ def handler(o):
             if not begun:
                 raise RuntimeError('no words')
 
-        def words(self, what, d, event, heard, records=False, looks=6):
+        def words(self, what, d, event, heard, records=False, looks=6, far=False):
             """The parts of one answer: {'screen': …}, {'recall': …}, {'card': …} or {'say': …}. The AI can first ask for records."""
             head, begun = '', False
-            for part in o.mind.talk(what, d, records, heard is not None):
+            for part in o.mind.talk(what, d, records, heard is not None and not far):
                 if isinstance(part, dict):
                     yield part
                     continue
@@ -561,9 +579,9 @@ def handler(o):
             if verb in LOOKS:
                 yield dict(looks=verb)
             if verb in LOOKS and looks:
-                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d, heard)))[:60000] + '\n\nNow answer.', d, event, heard, True, looks - 1)
+                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d, heard)))[:60000] + '\n\nNow answer.', d, event, heard, True, looks - 1, far)
             elif verb == 'DO':
-                yield from self.propose(rest, heard, records or o.mind.read_records)
+                yield from self.propose(rest, heard, far or records or o.mind.read_records)
             elif line:
                 yield dict(screen=None if event else o.mind.screen(line, d))
 
@@ -579,6 +597,8 @@ def handler(o):
                 return facts.chats(rest, o.hide_text)
             if verb == 'FIND':
                 return facts.find(rest, lambda k: f'T{o.mind.number(k)}', o.hide_text)
+            if verb == 'NUMBERS':
+                return facts.told(facts.numbers(o.hide_text))
             if verb == 'COUNT':
                 return facts.count(rest)
             asked = [o.mind.key(t) for t in re.findall(r'T\d+(?:\.\d+)?', rest)[:3]]
@@ -613,17 +633,38 @@ def handler(o):
             return next((r['name'] for r in d['runs'] if r['id'] == key), None) or next((r[4] for p in d['factory']['projects'] for r in p['runs'] if r[6] == key), 'that task')
 
         def say(self, body):
-            with tempfile.TemporaryDirectory() as t:
-                o.mouth.ask(dict(text=str(json.loads(body)['text'])[:600], path=t + '/say.wav'))
-                self.reply(200, 'audio/wav', open(t + '/say.wav', 'rb').read())
+            self.reply(200, 'audio/wav', base64.b64decode(o.mouth.ask(dict(text=str(json.loads(body)['text'])[:600]))['sound']))
 
         def hear(self, body):
             names = [r['name'] for r in o.facts()['runs'] if not r.get('hidden')]
-            with tempfile.TemporaryDirectory() as t:
-                with open(t + '/hear.wav', 'wb') as f:
-                    f.write(body)
-                out = o.ears.ask(dict(path=t + '/hear.wav', hint='Jarvis, ' + ', '.join(names) + '.'))
-            self.reply(200, 'application/json', json.dumps(out).encode())
+            self.reply(200, 'application/json', json.dumps(self.words_of(body, 'Hollis, ' + ', '.join(names) + '.')).encode())
+
+        def words_of(self, body, hint):
+            # Not in a file: a worker can write in the shared temp folder, and change the words of the person.
+            return o.ears.ask(dict(sound=base64.b64encode(body).decode(), hint=hint))
+
+        def wake(self, body):
+            """The wake words. They only open the page: a sound is no proof of who speaks, so they give no key, no answer and no command.
+            The page that is locked cannot sign. A worker that sends this can thus do the same as with `/knock`, and no more."""
+            locked = not self.known(body)
+            if locked and time.time() - o.seen < 90:
+                return self.reply(409, 'text/plain')
+            if locked and time.time() - o.called < .5 or not o.waking.acquire(blocking=False):
+                return self.reply(429, 'text/plain')
+            o.called = time.time() if locked else o.called
+            try:
+                # No hint for the ears: with one, they write the wake words also for silence.
+                heard = CALLED.match(re.sub(r'[^a-z ]', '', self.words_of(body, '')['text'].lower()))
+            except RuntimeError:  # not a sound. No line in the log, because a worker can send many.
+                return self.reply(400, 'text/plain')
+            finally:
+                o.waking.release()
+            if not heard:
+                return self.reply(204, 'text/plain')
+            if not locked:
+                return self.reply(200, 'text/plain')
+            o.woken = time.time()
+            self.knock(body, 200)
 
         def log_message(self, *a):
             pass
@@ -646,7 +687,7 @@ def main():
     if o.door is None:
         return guard(o)
     # The key is only in the memory of the guard and of this server. A different command that gets this address later can do nothing with it.
-    o.key, o.boot, o.nonces, o.knocked, o.seen, o.nonces_lock = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, 0, 0, threading.Lock()
+    o.key, o.boot, o.nonces, o.knocked, o.seen, o.called, o.woken, o.nonces_lock, o.waking = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, 0, 0, 0, 0, threading.Lock(), threading.Lock()
     threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()  # no guard, no server
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name

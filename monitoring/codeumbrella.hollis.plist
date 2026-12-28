@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Starts Jarvis and keeps it on. `jarvis/switch on` puts it into
+<!-- Starts Hollis and keeps it on. `hollis/switch on` puts it into
      ~/Library/LaunchAgents, with the path of the home folder for {home}. -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>codeumbrella.jarvis</string>
+  <string>codeumbrella.hollis</string>
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/env</string>
     <string>python3</string>
     <string>-B</string>
-    <string>{home}/.local/share/codeumbrella/jarvis/app/server.py</string>
+    <string>{home}/.local/share/codeumbrella/hollis/app/server.py</string>
   </array>
   <key>WorkingDirectory</key>
   <string>{home}</string>
@@ -30,8 +30,8 @@
   <key>KeepAlive</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>{home}/Library/Logs/codeumbrella.jarvis.log</string>
+  <string>{home}/Library/Logs/codeumbrella.hollis.log</string>
   <key>StandardErrorPath</key>
-  <string>{home}/Library/Logs/codeumbrella.jarvis.log</string>
+  <string>{home}/Library/Logs/codeumbrella.hollis.log</string>
 </dict>
 </plist>

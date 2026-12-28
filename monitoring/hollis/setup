@@ -1,11 +1,11 @@
 #!/bin/sh
-# Puts the ears and the voice of Jarvis on this computer, in ~/.local/share/codeumbrella/jarvis.
+# Puts the ears and the voice of Hollis on this computer, in ~/.local/share/codeumbrella/hollis.
 # It gets about 1.5 GB from the internet. After that, both work with no internet.
 #   ./setup [folder of a copy of the Whisper repository]
 # With no folder, Whisper comes from the Python package list.
 set -eu
-command -v uv > /dev/null || { echo 'Jarvis needs `uv`: brew install uv' >&2; exit 1; }
-home="${XDG_DATA_HOME:-$HOME/.local/share}/codeumbrella/jarvis"
+command -v uv > /dev/null || { echo 'Hollis needs `uv`: brew install uv' >&2; exit 1; }
+home="${XDG_DATA_HOME:-$HOME/.local/share}/codeumbrella/hollis"
 mkdir -p "$home"
 scratch=$(mktemp -d)
 trap 'rm -r "$scratch"' EXIT
@@ -29,10 +29,10 @@ echo '3 of 3: the voice files'
 get() { # name, SHA-256
   if ! echo "$2  $home/$1" | shasum -a 256 -c - > /dev/null 2>&1; then
     curl -fsSL -o "$scratch/$1" "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$3"
-    echo "$2  $scratch/$1" | shasum -a 256 -c - > /dev/null || { echo "$1 is not the file that Jarvis knows. It stays out." >&2; exit 1; }
+    echo "$2  $scratch/$1" | shasum -a 256 -c - > /dev/null || { echo "$1 is not the file that Hollis knows. It stays out." >&2; exit 1; }
     mv "$scratch/$1" "$home/$1"
   fi
 }
 get kokoro.onnx 7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5 kokoro-v1.0.onnx
 get voices.bin bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d voices-v1.0.bin
-echo 'Jarvis can hear and speak.'
+echo 'Hollis can hear and speak.'

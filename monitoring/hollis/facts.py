@@ -1,5 +1,5 @@
 """Reads the run folders of all projects, and the monitoring database if it is there. It writes nothing."""
-import glob, json, os, re, socket, sqlite3, stat, statistics, subprocess, sys, time
+import contextlib, glob, json, os, re, socket, sqlite3, stat, statistics, subprocess, sys, time, urllib.request
 from datetime import datetime
 
 import words
@@ -7,6 +7,7 @@ import words
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
 SHARE = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
 DATABASE = SHARE + '/codeumbrella/metrics.db'
+EXPORTER = 'http://127.0.0.1:9477/metrics'  # the numbers of this moment, which Prometheus also reads
 LIMIT = 30  # minutes: the time limit of one worker
 RINGS = 6   # active runs come first, and then the newest ones
 # Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
@@ -410,7 +411,7 @@ def unique(runs):
 
 
 class Known:
-    """Plain words without the AI, for a record that Jarvis looks up one time."""
+    """Plain words without the AI, for a record that Hollis looks up one time."""
     get = staticmethod(lambda *a, **k: None)
 
 
@@ -660,3 +661,63 @@ def week():
     a = query(f"select sum(status = 'Done'), sum(case when status = 'Done' then dollars end), sum(status = 'Stopped') from runs where started > {since}")
     b = query(f'select count(*), avg(seconds), max(seconds) from waits where answered is not null and asked > {since}')
     return dict(merged=a[0][0] or 0, dollars=a[0][1] or 0, stopped=a[0][2] or 0, questions=b[0][0], wait=b[0][1], longest=b[0][2]) if a and b else None
+
+
+# ---------- the numbers of Grafana. Its own dashboard file has each question, so the page and the AI always tell the same as Grafana.
+def numbers(hidden=()):
+    """Each chart of the dashboard: its group, title, note, unit, columns and rows. The part for one run stays out, because the page shows each task."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = next(p for p in (here + '/codeumbrella.json', here + '/../grafana/dashboards/codeumbrella.json') if os.path.exists(p))
+    try:
+        with urllib.request.urlopen(EXPORTER, timeout=2) as p:
+            live = re.findall(r'^(\w+)(?:\{.*\})? (\S+)$', p.read().decode(), re.M)
+    except OSError:
+        live = []
+    out, group, secret = [], '', {}
+    for p in json.load(open(path))['panels']:
+        if p['type'] == 'row':
+            group = p['title']
+        if p['type'] == 'row' or group == 'Run browser':
+            continue
+        t, columns, rows = p['targets'][0], [], []
+        if t.get('expr'):
+            found = [float(v) for n, v in live if n == re.search(r'codeumbrella_\w+', t['expr'])[0]]
+            if found:
+                columns, rows = ['value'], [[time.time() - max(found) if t['expr'].startswith('time()') else sum(found)]]
+        elif os.path.exists(DATABASE):
+            columns, rows = ask(t['queryText'])
+        if 'project' in columns:
+            at = columns.index('project')
+            for r in rows:
+                full, r[at] = r[at], os.path.basename(r[at] or '')
+                if full not in secret:
+                    secret[full] = private(full, hidden)
+                if secret[full] and 'title' in columns:
+                    r[columns.index('title')] = 'Hidden task'
+        out.append(dict(group=group, title=p['title'], note=p.get('description', ''), unit=p['fieldConfig']['defaults'].get('unit', ''), columns=columns, rows=rows))
+    return out
+
+
+def ask(sql, again=True):
+    """The column names and the rows. The exporter puts a new file there each 15 seconds, and that can break a reading, so it reads again one time."""
+    try:
+        with contextlib.closing(sqlite3.connect(f'file:{DATABASE}?mode=ro', uri=True, timeout=1)) as c:
+            q = c.execute(sql)
+            return [d[0] for d in q.description], [list(r) for r in q.fetchall()]
+    except sqlite3.Error:
+        if not again:
+            raise
+        return ask(sql, False)
+
+
+def told(charts):
+    """The numbers as lines for the AI."""
+    cell = lambda v: f'{v:.2f}'.rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
+    out = []
+    for x in charts:
+        unit = '' if x['unit'] in ('', 'none') else f" ({x['unit']})"
+        out.append(f"{x['group'].upper()}: {x['title']}{unit}. {x['note']}".strip())
+        out += ['  ' + ', '.join(f'{c} {safe(cell(v), 160)}' for c, v in zip(x['columns'], r) if v is not None) for r in x['rows'][:25]] or ['  no data']
+        if len(x['rows']) > 25:
+            out.append(f"  and {len(x['rows']) - 25} more rows. Use COUNT for them.")
+    return out

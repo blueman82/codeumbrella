@@ -25,6 +25,6 @@ if __name__ == '__main__':
     except FileNotFoundError:
         no = 'The yes of the person was for one time, and it is used up.'
     except Exception as e:
-        no = 'The guard of Jarvis has an error: ' + repr(e)
+        no = 'The guard of Hollis has an error: ' + repr(e)
     if no:
         print(json.dumps(dict(hookSpecificOutput=dict(hookEventName='PreToolUse', permissionDecision='deny', permissionDecisionReason=no))))

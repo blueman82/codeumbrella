@@ -1,4 +1,4 @@
-// Jarvis orb: a burning heart inside nested layers of data. Same interface as brain.js.
+// Hollis orb: a burning heart inside nested layers of data. Same interface as brain.js.
 import * as THREE from 'three/webgpu';
 import { Fn, uniform, float, vec2, vec3, vec4, uv, attribute, instancedBufferAttribute, instanceIndex, hash, atan, sin, cos, abs, pow, mix, smoothstep, step, normalize, cross, dot, max, exp, fract, fwidth, length, dFdx, dFdy, positionWorld, positionLocal, cameraPosition, screenUV, pass, select, vertexStage, mx_noise_float } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';

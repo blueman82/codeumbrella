@@ -8,20 +8,27 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
-- `monitoring/jarvis/` is Jarvis, a page that shows the tasks of all projects and speaks with you.
-- Jarvis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
-- Jarvis shows the queue of each project and the AI model of each step.
-- With an `order`, Jarvis answers the two questions of the tasks that you name. It ends at the time that you give.
-- Jarvis can use the tools of Claude Code. When your guard or auto mode stops a tool, a window shows the command and tells what it does. Only your button is a yes.
-- After an error or a restart of the computer, Jarvis starts again and continues its `order`.
+- `monitoring/hollis/` is Hollis, a page that shows the tasks of all projects and speaks with you.
+- Hollis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
+- The first screen of Hollis shows each project: its tasks at work, its queue, and if your answer is necessary. A click shows only that project.
+- Hollis shows the queue of each project and the AI model of each step.
+- With an `order`, Hollis answers the two questions of the tasks that you name. It ends at the time that you give.
+- Hollis can use the tools of Claude Code. When your guard or auto mode stops a tool, a window shows the command and tells what it does. Only your button is a yes.
+- Hollis shows and tells each number of the Grafana dashboard. Click `The numbers`, or ask him.
+- The words `Wake up, Hollis` open and start the page. They are off until you turn them on. The page listens only while it sleeps and you can see it.
+- After an error or a restart of the computer, Hollis starts again and continues its `order`.
+
+### Fixed
+
+- The dashboard table `Sleep time of each run` answers in much less than one second. Before, it read all sleep samples for each run.
 
 ### Security
 
-- No worker can read the folders of the usual browsers on a Mac. A browser keeps the key of Jarvis there.
+- No worker can read the folders of the usual browsers on a Mac. A browser keeps the key of Hollis there.
 
 ### What you must do
 
-1. Run `./install.sh` in a terminal. On a Mac, it puts one question about Jarvis to you. With no yes, Jarvis stays off.
+1. Run `./install.sh` in a terminal. On a Mac, it puts one question about Hollis to you. With no yes, Hollis stays off.
 2. Run `codeumbrella init --update` in each project.
 
 ## 0.1.148 - 2026-12-28

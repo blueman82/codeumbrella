@@ -1,5 +1,5 @@
-"""The mouth of Jarvis: Kokoro, a British voice. One JSON line in: `text`, and the `path` of the WAV file to write. One JSON line out."""
-import json, os, re, sys
+"""The mouth of Hollis: Kokoro, a British voice. One JSON line in: `text`. One JSON line out: `sound`, a WAV file as base64."""
+import base64, io, json, os, re, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import soundfile
@@ -54,8 +54,9 @@ if __name__ == '__main__':
         try:
             q = json.loads(line)
             sound, rate = speak(voice, q['text'])
-            soundfile.write(q['path'], sound, rate, subtype='PCM_16')
-            out = dict(ok=True)
+            f = io.BytesIO()
+            soundfile.write(f, sound, rate, format='WAV', subtype='PCM_16')
+            out = dict(sound=base64.b64encode(f.getvalue()).decode())
         except Exception as e:
             out = dict(error=repr(e))
         print(json.dumps(out), flush=True)

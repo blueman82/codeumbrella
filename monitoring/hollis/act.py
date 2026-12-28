@@ -1,4 +1,4 @@
-"""What Jarvis can do with the factory: one card for one action, and one order for the time when the person is away.
+"""What Hollis can do with the factory: one card for one action, and one order for the time when the person is away.
 The AI only proposes. This code makes the card from the files, and starts the command only after the person agrees."""
 import hashlib, json, os, re, secrets, shlex, subprocess, threading, time
 from datetime import datetime, timedelta
@@ -18,7 +18,7 @@ class Refused(Exception):
     """The reason, in words for the person."""
 
 
-LONG = 200_000  # a longer text is not read in full, so Jarvis then says no yes
+LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 
 
 def text_of(path, most=LONG):
@@ -55,7 +55,7 @@ class Acts:
             self.order = dict(runs=[], until=time.time(), day='', log=[], tried={})
             self.end('I could not read it after a restart, so I keep nothing going. Please give it again.')
         half = self.order and self.order.pop('reading', None)
-        if half:  # Jarvis ended in the middle of a reading. It reads again, but a text that ends it three times waits for the person.
+        if half:  # Hollis ended in the middle of a reading. It reads again, but a text that ends it three times waits for the person.
             lost = self.order['lost'] = self.order.get('lost', {})
             lost[half[1]] = lost.get(half[1], 0) + 1
             if lost[half[1]] < 3:
@@ -111,7 +111,7 @@ class Acts:
         s = r['state']
         if s['status'] == 'Running':
             return ['Running']  # a stop is good at each step
-        # Papers that Jarvis cannot read are never the same as before, so a yes to them does not go out.
+        # Papers that Hollis cannot read are never the same as before, so a yes to them does not go out.
         found = facts.papers(r['dir']) if s['status'] == 'Waiting' else {}
         return [s['status'], s.get('at'), s.get('since'), hashlib.sha256(repr(found).encode()).hexdigest() if found is not None else secrets.token_hex()]
 
@@ -124,7 +124,7 @@ class Acts:
         return out
 
     def settings(self, r):
-        """The options of the run, for example its sheet. The run does not record them, so Jarvis notes them while a command works on the run."""
+        """The options of the run, for example its sheet. The run does not record them, so Hollis notes them while a command works on the run."""
         if r['id'] in self.options:
             return self.options[r['id']]
         folder = r['project'] + '/.codeumbrella'
@@ -331,7 +331,7 @@ class Acts:
             return dict(answer='The factory has your answer.', stop='It is stopped.', resume='It goes on.').get(c['do'], 'It has started.')
 
     def start(self, args, project, task=None):
-        """Starts one factory command. It lives on without Jarvis. The files tell if it did its work."""
+        """Starts one factory command. It lives on without Hollis. The files tell if it did its work."""
         log, before = f'{self.home}/acts/{datetime.now():%Y%m%d-%H%M%S-%f}.txt', self.answers(task)
         with open(log, 'w') as f:
             try:
@@ -388,7 +388,7 @@ class Acts:
         if not o:
             return
         sent = o.get('sent')
-        if sent and self.answers(sent[0]) > sent[2]:  # the answer came through, but Jarvis ended before it could tell so
+        if sent and self.answers(sent[0]) > sent[2]:  # the answer came through, but Hollis ended before it could tell so
             self.told(*sent[:2])
             self.done_with('sent')
         if time.time() > o['until']:
@@ -484,7 +484,7 @@ class Acts:
                 return self.told(r['id'], 'waits for you: I could not read all of the change.')
         v = self.read(r, more, diff)
         what = 'tests' if step == 'look_at_tests' else 'change'
-        said = f"Jarvis gave this {v['verdict']}, not the person, with the authority the person gave on {self.order['day'] if self.order else ''}. A new reader checked the {'plan' if what == 'tests' else 'change'} first."
+        said = f"Hollis gave this {v['verdict']}, not the person, with the authority the person gave on {self.order['day'] if self.order else ''}. A new reader checked the {'plan' if what == 'tests' else 'change'} first."
         if v['verdict'] == 'person' or v['verdict'] == 'no' and not self.once(r, f'no {step}', 2):
             return self.told(r['id'], 'waits for you: ' + words.clean(v['reason'])[:1500])
         if self.mark(self.find(r['id'])) != mark:

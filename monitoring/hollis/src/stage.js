@@ -1,4 +1,4 @@
-// The stage: camera, light, the brain of Jarvis, and the two kinds of hologram.
+// The stage: camera, light, the brain of Hollis, and the two kinds of hologram.
 import { start } from './orb.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -14,7 +14,7 @@ export const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1,
 scene.background = new THREE.Color('#02070c'); scene.add(root);
 export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .7, .42);
 
-// uT: seconds since the first run. uC: the clock of the page. uV: the level of the voice. uK: 1 while Jarvis thinks.
+// uT: seconds since the first run. uC: the clock of the page. uV: the level of the voice. uK: 1 while Hollis thinks.
 export const U = { uT: { value: 5e8 }, uC: { value: 0 }, uV: { value: 0 }, uK: { value: 0 }, uPx: { value: 1 }, uBoot: { value: 0 }, uHot: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 1, 0, 0)) } };
 export const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uC: U.uC, uG: { value: 0 } },
   vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -88,13 +88,13 @@ f: `uniform float uC,uA,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell
 // ---------- Hologram 2: panes of glass on the wall of a drum. Each pane has a thin bright edge and a calm inside.
 const pane = new THREE.PlaneGeometry(1, 1, 40, 1);
 const DRUM = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
-  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,.5),0.,1.);float w=(aA.y-aA.x)*g,a=aA.x+w*(position.x+.5);float r=aR.x+aOn*.0+step(1.5,aOn)*.16;vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,aA.z+position.y*aR.y+(1.-uIn)*sin(aA.x*5.)*3.)*step(aT.x,uT);
+  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,.5),0.,1.);float w=(aA.y-aA.x)*g;if(aOn>1.5)w=min(w,-.05);float a=aA.x+w*(position.x+.5);float r=aR.x+aOn*.0+step(1.5,aOn)*.16;vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,aA.z+position.y*aR.y+(1.-uIn)*sin(aA.x*5.)*3.)*step(aT.x,uT);
   vS=vec2(abs(w)*r,aR.y);vP=position.xy*vS;vC=aCol;vOn=aOn;vThink=aR.z;vF=normalize(normalMatrix*vec3(d,0.)).z;vNow=step(aT.x,uT)*step(uT,aT.y+1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
 f: `uniform float uC,uA,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
   void main(){vec2 h=vS*.5;float c=min(.07,min(h.x,h.y));vec2 q=abs(vP)-h+c;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-c,px=max(fwidth(d),1e-4);if(d>px)discard;
   float edge=1.-smoothstep(px*.8,px*2.4,abs(d+px)),inside=smoothstep(0.,-.35,d);float line=.5+.5*sin((vP.y+h.y)*70.);float t=vP.x+h.x;float beat=1.-smoothstep(0.,max(fwidth(t)*1.5,.01),abs(fract(t*2.)-.5)*.5);
-  float wave=.5+.5*sin(vP.x*7.-uC*1.6+sin(vP.y*9.+uC)*1.5);float fill=mix(.20+.07*line+beat*.08,.05+.09*wave*wave,vThink);float b=mix(fill*(1.-inside*.25)+edge*.75,fill+edge*.22,vThink);
-  b*=vF>0.?1.:.22;b*=vOn>1.5?1.75:vOn;b*=1.+vNow*(.5+.4*sin(uC*5.));gl_FragColor=vec4(min(vC*b,vec3(1.1))*uA*uIn,1.);}` };
+  float wave=.5+.5*sin(vP.x*7.-uC*1.6+sin(vP.y*9.+uC)*1.5);float fill=mix(.20+.07*line+beat*.08,.05+.09*wave*wave,vThink);float b=mix(fill*(1.-inside*.25)+edge*.75,fill+edge*.22,vThink*step(vOn,1.5));
+  b*=vF>0.?1.:.12;b*=vOn>1.5?1.75:vOn;b*=1.+vNow*(.5+.4*sin(uC*5.));gl_FragColor=vec4(min(vC*b,vec3(1.1))*uA*uIn,1.);}` };
 
 export function hologram(list, drum) {
   const base = drum ? pane : block, g = new THREE.InstancedBufferGeometry(), c = new THREE.Color(); g.index = base.index; g.setAttribute('position', base.attributes.position); if (!drum) g.setAttribute('normal', base.attributes.normal); g.instanceCount = list.length;
