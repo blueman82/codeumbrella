@@ -51,19 +51,20 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
 - With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
-- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is not an answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
-- A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it, and the repair starts. (D128)
+- A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it. The repair starts. (D128)
 - For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
-- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. The repair works as for a dead command, with `why` `kill`. (D102, D126)
-- An empty `lock` is not repaired, because an earlier version makes it before its text. (D130)
-- The repair reads `lock` again after it opens the notebook. A new text means a new command: the repair does nothing.
-- The file `worker.<number>` has the start time of a worker, or of a step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none, and a write error prints one line. (D128, D130)
+- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. The repair works as for a dead command (`why` `kill`). (D102, D126)
+- An empty `lock` gets no repair. (D130)
+- The repair reads `lock` again after it opens the notebook. A new text means a new command: no repair.
+- The file `worker.<number>` has the start time of a worker, or of a step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
 - The repair ends such a worker or command only if its start time is the one in the file. (D128)
 - A live command can have a name or a start time that `ps` cannot give. Then `stop` and the repair give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
-- The chat runs `stop` only after the person says stop. An AI does not stop a run by its own decision.
-- An answer and a resume get the lock before they read the notebook. Thus a second command cannot answer an active run.
+- The chat runs `stop` only after the person says stop. No AI stops a run by its own decision.
+- An answer and a resume get the lock before they read the notebook. Thus no second command answers an active run.
+- A command unlocks the run folder itself, so a child cannot keep that lock. (D138)
 - The id of a new run is `run-<Unix seconds>-<four digits>`.
 - The end of the workers first looks at each file `worker.<number>`. Thus an error of `ps` changes no file.
 
@@ -201,10 +202,13 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Builds and merges
 
-- The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The builder in `repair` then copies the paper file again.
+- The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The builder in `repair` then copies the paper file again. A permitted added line is no difference.
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. (D35)
-- A build after a bad `check_no` does not go through `copy_tests`.
-- The paper test always wins, also when master changed or removed it. (D36)
+- The paper test wins, also when master changed or removed it. Permitted added lines stay. (D36)
+- `push` refuses a changed approved test. Only some added lines are permitted. (D134)
+- `push` and `merge` refuse a commit that the checks did not test. (D134)
+- Only one run of a project merges at a time, with `.codeumbrella/merge.lock`. (D134)
+- `merge` stops at a bad GitHub check, or at a missing one that the PR question did not show. (D134)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - The step `mark` keeps the commit of the tests yes. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
@@ -220,7 +224,6 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
 - `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only `same_master` goes to `merge`. (D44, D112)
 - Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries. (D45, D102)
-- The wall against a circle of `take_master` and `fix_merge` with no person stays. Three tries with no answer stop the run.
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
 - After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
@@ -246,7 +249,6 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The builder does not change a lesson test. The file `tests.txt` of the paper `lessons` names each lesson test.
 - Each lesson test goes into a new file of its own. A file of the paper `tests` is not a lesson test, also if `tests.txt` names it.
 - A checker can find a problem in a lesson test itself. Then the builder in `repair` writes a line `Lesson test:` in its summary.
-- The step `look_for_lesson` finds that line, and the learner corrects the lesson test in the step `correct_lesson`.
 - The learner keeps what the lesson test checks. It can remove a lesson test of this run that it cannot correct. That lesson then becomes an entry.
 - In the step `learn`, the learner checks each lesson test against the rules of the project before the commit. (D55)
 - A checker can also find a problem in a new entry of the paper `lessons`. Then the builder in `repair` writes a line `Lesson entry:` in its summary. (D56)
@@ -277,7 +279,6 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - So their script refuses the paper `pr` if its folder or one of its two files is a symbolic link.
 - It also refuses a file with two or more hard links. Thus no file of the person goes to GitHub.
 - `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. They also refuse an HTML comment out of code. `checklist.md` does not go to GitHub. (D120, D127)
-- A refused paper gives a bad result. `find_pr` goes to `open_pr`, which refuses too, and the run stops.
 - `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. A check name starts nothing in a commit message. (D122, D124)
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
 

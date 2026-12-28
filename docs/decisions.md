@@ -299,7 +299,7 @@ Set by: the person, no date
 
 - The paper test always wins, also when master changed or removed that test. The person decided this for this project.
 
-Rule: docs/rules/safety.md, part Builds and merges: "The paper test always wins, also when master"
+Rule: docs/rules/safety.md, part Builds and merges: "The paper test wins, also when master changed"
 
 ## D37. Safe copy_tests
 
@@ -1606,6 +1606,64 @@ Date: 27 December 2026. The person selected the design.
 
 Rule: docs/rules/safety.md and docs/rules/sheet.md, the lines with the mark D134
 
+## D134. A safe merge: approved tests, the tested commit, one merge at a time, and the GitHub checks
+
+Set by: the person, 27 December 2026, as a part of issues #149 and #161
+
+- The first cause: only workers compared the approved tests with the branch. A worker can make an error there.
+- The second cause: no record showed which commit the checks tested.
+- The third cause: two runs can work at the same time. The default branch can change between `same_master` and the merge.
+- The fourth cause: `merge` did not look at the GitHub checks. It stopped only if GitHub refused the merge.
+- The method: the work changes the commands of steps that are there. It adds no step, no `on_bad` and no line of the supervisor.
+
+The approved tests:
+
+- `copy_tests` writes the list `approved-tests`, because it runs after each yes and after each accepted `skip_if`. So the list is always for the last approval.
+- `push` compares the list with the clean copy, because no worker can write there.
+- The object in the list is the one that git makes from the paper file. So a change of the line ends by git is no difference.
+- The mode is the mode in the commit of `copy_tests`. The cause: that step keeps the mode of a file that is there.
+- The person decided: some added lines are good, but a removed or changed approved line is not.
+  - The first type of added line has the name of a lesson test. The second type came with the default branch.
+  - An added line of the builder stays a difference, because one line can turn a test off.
+- The person decided: the lines of `tests.txt` are names of test functions. The steps also accept a path there, because a different rules page speaks of files.
+- The known limits, with the checkers as the guard:
+  - A learner can write an incorrect name into `tests.txt`.
+  - A builder can write the function name of a lesson test into a new file. Then the line of that file is permitted.
+  - A lesson test file can have a general name, such as `mod.rs`. Then each added line with the word `mod` is good.
+  - The compare does not look at the position of a permitted added line.
+  - It looks only for the name in the line. So `#[cfg(no)] // lesson_b` is permitted, and it can turn a test off.
+
+The tested commit:
+
+- One record, `tested`, is for all checks. `size_check` writes it, and the other checks come between that record and the push.
+- The record does not show a change of the work copy with no commit. A strict check would stop each project with tests that change files.
+
+The lock:
+
+- `same_master` stays the first look at the base, with no lock. `merge` examines the base again with the lock.
+- The lock goes from the start of `merge` to the end of `wait_for_merge`. A run at the PR question has no lock.
+- A run waits for the lock of a working run, because a merge can use an hour. It stops after two looks at the lock of a run that does not work.
+- The person decided: a refused merge gives the lock back. This is only for an open PR that is not in the queue.
+- A lock can come from an earlier try of the same run. It stays until `merge` reads the end of that try.
+- The known limit: after a network error, GitHub can merge the PR some seconds after that look. Then the lock is not there in that time.
+
+The GitHub checks:
+
+- A project has a check if one of its last five merged PRs shows it. The check must also be on each PR that merged after that one. So a new check counts, and a removed check does not.
+- The known limit: a check can come only for some paths. It does not count if the newest merged PR does not show it.
+- The person decided: a yes is also for a missing check that the PR question shows. The yes can be from the person or from the chat.
+  - That yes is only for the commit in `pushed`. It is not for a bad result of that check.
+- A result for an earlier commit is a missing check too.
+- A skipped check is not a bad check. GitHub gives the same meaning to it.
+- `merge` waits 10 minutes for a check with no result, because `show_github_checks` waited before the question.
+
+The size of the pages:
+
+- `AGENTS.md` and `docs/rules/safety.md` were near their limits. Five lines and one sentence went out, because a different line has the same rule.
+- `docs/rules/sheet.md` was above its limit after a merge of the default branch, so its text is shorter. One cause moved here: the locks use `set -C`, because macOS has no `flock`.
+
+Rule: docs/rules/safety.md, part Builds and merges, and docs/rules/sheet.md: the lines with the mark D134
+
 ## D135. Better first plans: uses, designs, callers and limits
 
 Set by: the person, 27 December 2026
@@ -1658,3 +1716,36 @@ Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.m
 - "With no line, the step uses the tool of the run."
 - "`model` and `effort` are optional" (D98)
 - "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."
+
+## D138. A command unlocks the run folder itself
+
+Date: 28 December 2026
+
+- The cause: one resume test failed one time with the text `another command works on this run`. `answer`, `resume`, `stop` and the repair lock the open run folder.
+- A child command has a copy of that open folder until it starts or ends. The command closed the folder, and the copy kept the lock. The sandbox of a worker blocks `ps`, which `Lock::take` starts.
+- Selected: the type `FolderLock` unlocks the folder at its end. An unlock releases the lock for all copies at the same time.
+- Refused: the next command waits or tries again. It hides the cause, and a correct refusal becomes slow.
+- Refused: the command starts `ps` before the lock. The repair and `stop` also start `ps` while they have the lock.
+
+The bad results of 10 runs of `cargo test --test main folder_lock`, before and after the change:
+
+| Test | Before | After |
+|---|---|---|
+| `a_held_lock_of_the_run_folder_refuses_each_command` | 0 | 0 |
+| `a_ps_that_cannot_start_keeps_no_lock_after_the_command` | 9 | 0 |
+| `a_repair_that_cannot_start_ps_keeps_no_lock` | 10 | 0 |
+| `a_stop_that_cannot_start_ps_keeps_no_lock` | 10 | 0 |
+
+No run of the first test showed the cause. It checks that the lock of the run stays.
+
+Rule: docs/rules/safety.md, the line with the mark D138
+
+## D139. Each change that a user can see gets an entry in `CHANGELOG.md`
+
+Set by: the person, 27 December 2026
+
+- The cause: no rule told an agent to add an entry to `CHANGELOG.md`. Thus the file did not show new changes.
+- The step `set_version` sets the version after the build. Thus a builder cannot know the version of its own change. The builder puts the new entry below `Unreleased`.
+- The next change with an entry moves the earlier entries below their version. Without this, no user sees their version. This needs no new code.
+
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md`

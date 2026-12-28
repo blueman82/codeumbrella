@@ -1,6 +1,6 @@
 # Codeumbrella
 
-This file holds the current rules for all agents. `CLAUDE.md` imports it. Do not copy its text into a second file. The causes of the rules and their history are in `docs/decisions.md`, not here.
+This file holds the current rules for all agents. `CLAUDE.md` imports it. Do not copy its text into a second file.
 
 ## What this project is
 
@@ -81,7 +81,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
 | Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checks to `body.md` of the paper `pr`. It writes `checklist.md` and corrects incorrect sentences. |
 | Paper `follow_ups` | The follow-up tasks of a run: one text file for each unrepaired note of a checker. The learner writes it in the steps `follow_up` and `correct_follow_ups`. The step `queue_follow_ups` copies it into the queue after the merge. |
-| Attacker | The role `attacker`. It attacks the plan with four methods, and the fourth is `Expert views`. Rule 3 of `roles/attacker.md` gives them. D97 of `docs/decisions.md` gives the cause. |
+| Attacker | The role `attacker`. It attacks the plan with four methods, and the fourth is `Expert views`. Rule 3 of `roles/attacker.md` gives them. (D97) |
 | Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. It only reads. |
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. A line has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. A new line also has four fields. `wall` is the wall that refused a start: `changed_paper`, `no_start`, `max_starts`, `max_dollars` or `none`. `seconds` and `dollars` are the numbers of the inspector worker, or null. `starts` is the count of starts after the decision. |
 | `events.jsonl` | The event file in the run folder. It has one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
@@ -107,7 +107,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
 | `ARCHITECTURE.md`, `README.md` | The diagrams of the factory with their notes, and the guide for a new person. |
 | `docs/diagrams/` | The diagrams of `ARCHITECTURE.md`. Each one has an `.html` source and the `.svg` image that the page shows. |
-| `CHANGELOG.md` | What is new, what is gone and what the person must do. |
+| `CHANGELOG.md` | The changes of each version, and what the person must do. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | The plugin files for Claude Code and Codex: `plugin.json` and `marketplace.json`. |
 | `.github/workflows/` | `ci.yml` runs the checks. `fuzz.yml` runs `fuzz_pr` on each PR and `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A run cannot change these files. A chat session adds them. |
 | `install.sh`, `deny.toml`, `LICENSE` | The install script, the settings of `cargo deny`, and the MIT licence. Do not change the text of the licence. |
@@ -124,7 +124,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
-| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, the comments of `graph.example.yaml`, the `.md` pages of `roles/` and `SKILL.md`. A test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test, as `tests/main/registry.rs` tests. |
+| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, the comments of `graph.example.yaml`, `.md` pages of `roles/` and `SKILL.md`. A test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test, as `tests/main/registry.rs` tests. |
 | Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D104) |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in version control. Builds use `--locked`. |
@@ -174,7 +174,7 @@ The status text has one fact on each line. Each value starts at character 11. Th
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock.
 - `Cost:` is the sum of the dollars that Claude writes.
-- `No cost:` is the count of the workers with no cost. A Codex worker gives tokens and no cost.
+- `No cost:` is the count of the workers with no cost.
 
 ### Limits of the numbers
 
@@ -183,7 +183,6 @@ The factory keeps each number that a provider gives. The documents tell each lim
 - A Codex worker has no cost, no turns and no model, because Codex writes none.
 - The dollars of a Claude worker are the number of Claude. With a subscription they are not the money that the person pays.
 - The factory calculates no cost from tokens, because it has no price list.
-- Worker minutes are a sum. The workers of a fan work at the same time.
 - A worker that a kill or the time limit ended can have no numbers.
 - A run from before version 0.1.24 has no total.
 - The time that a run waits for the person is not in the numbers.
@@ -196,12 +195,13 @@ The factory keeps each number that a provider gives. The documents tell each lim
 4. If a rule is too complex for the sheet, the worker makes that decision, not the supervisor.
 5. Copy no part from a different project until a run shows that it is necessary.
 6. One source for Claude and Codex. Only the provider parts and the settings files of the roles are different for each provider.
+7. Each change that a user can see gets an entry in `CHANGELOG.md`, below `Unreleased`. Before that, move each earlier entry there below its version and date. The git history gives the version and the date. (D139)
 
 The fuzzer in `fuzz/` is the one part with no run (D86 in `docs/decisions.md`).
 
 ## Not in version 1
 
-- Two runs of a project can work at the same time, each with its own builder. A fan of builders in one run stays out of version 1. The fan of today is only for workers that write no file.
+- Two runs of a project can work at the same time, each with its own builder. A fan of builders in one run stays out of version 1. The fan of today is only for workers that write no file. Only one of them merges at a time, with the lock `.codeumbrella/merge.lock`.
 - A different worker that writes the tests. The learner writes only lesson tests, not tests for the task.
 - Custom hooks.
 
