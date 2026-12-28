@@ -275,24 +275,19 @@ try:
     assert told('ls a; wipe; ls b; send', 'ls a', 'ls b') == ('unknown', ['fine', '', 'fine', ''])
     assert told('ls a', 'other') == ('unknown', [''])
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
-    def children():
-        return subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True)
     def child():
-        out = children().stdout.split()
+        out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
         return int(out[0]) if out else None
-    if children().returncode > 1:  # 1 means no child, and more means an error
-        print('skipped: pgrep cannot run here')
-    else:
-        old, sent = child(), None
-        ask('GET', '/data.json')
-        sent = last
-        os.kill(old, 9)
-        code, text = ask('GET', '/')  # it waits at the door until the new server opens it
-        assert code == 200 and child() != old
-        assert ask('GET', '/data.json')[0] == 401
-        boot = re.search('name="boot" content="([^"]+)"', text)[1]
-        assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
-        assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
+    old, sent = child(), None
+    ask('GET', '/data.json')
+    sent = last
+    os.kill(old, 9)
+    code, text = ask('GET', '/')  # it waits at the door until the new server opens it
+    assert code == 200 and child() != old
+    assert ask('GET', '/data.json')[0] == 401
+    boot = re.search('name="boot" content="([^"]+)"', text)[1]
+    assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
+    assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
     code, text = ask('GET', '/data.json')
     data = json.loads(text)
     assert code == 200 and len(data['factory']['projects']) == 2, text[:300]
@@ -706,15 +701,11 @@ fn python(script: &str) {
         .arg(&*home)
         .output();
     match result {
-        Ok(out) => {
-            assert!(
-                out.status.success(),
-                "{}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-            // The script tells a part that it skipped.
-            eprint!("{}", String::from_utf8_lossy(&out.stdout));
-        }
+        Ok(out) => assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        ),
         Err(error) if env::var_os("CI").is_none() => eprintln!("skipped: no python3: {error}"),
         Err(error) => panic!("no python3: {error}"),
     }

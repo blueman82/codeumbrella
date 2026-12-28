@@ -8,6 +8,18 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
+- The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+3. To use local checks, write your checks into `.codeumbrella/local-checks`. Then add the line `checks: local` to `.codeumbrella/graph.yaml`. The part `Run the checks before a merge on this computer` of `README.md` shows how.
+
+## 0.1.149 - 2026-12-28
+
+### Added
+
 - `monitoring/hollis/` is Hollis, a page that shows the tasks of all projects and speaks with you.
 - Hollis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
 - The first screen of Hollis shows each project: its tasks at work, its queue, and if your answer is necessary. A click shows only that project.
@@ -36,7 +48,6 @@ The project does not follow Semantic Versioning.
 ### Added
 
 - The builder gets a warning when the same error comes three times in one try. An installed Codex can skip this warning.
-- The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before.
 
 ### Changed
 
@@ -46,7 +57,6 @@ The project does not follow Semantic Versioning.
 
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project.
-3. To use local checks, write your checks into `.codeumbrella/local-checks`. Then add the line `checks: local` to `.codeumbrella/graph.yaml`. The part `Run the checks before a merge on this computer` of `README.md` shows how.
 
 ## 0.1.147 - 2026-12-28
 

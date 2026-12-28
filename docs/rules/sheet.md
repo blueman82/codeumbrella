@@ -92,7 +92,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
-- The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D142)
+- The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D144)
   - With `local`, `show_github_checks` and `wait_for_joined_checks` run each folder of `.codeumbrella/local-checks` as a check, on the commit in `pushed`. No step reads the GitHub checks.
   - The folder has the name of the required check, and a file `command` with shell commands. With a file `image`, the check runs in Docker. Then a file `network` with the word `open` gives it a network. With no `image`, it runs in `sandbox-exec`.
   - `local-checks` in the run folder has the commit and `good`, `bad` or `late` for each check. `late` is bad: the check ran for more than 3600 seconds. `local-output/<name>.log` has the last 1000000 bytes of output.
