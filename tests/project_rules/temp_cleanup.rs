@@ -35,7 +35,7 @@ const SMALL: [(&str, &str); 4] = [
 ];
 
 /// The time limit of the child `cargo test` of the small run.
-const LIMIT: Duration = Duration::from_secs(1200);
+const LIMIT: Duration = Duration::from_mins(20);
 
 /// The maximum of kept folder names in a message.
 const SHOWN: usize = 10;
