@@ -25,6 +25,10 @@ The project does not follow Semantic Versioning.
 
 - Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
 
+### Fixed
+
+- With two open pages of Hollis, only the page that you touched last hears you and speaks. Before, each page gave an answer.
+
 ### Security
 
 - No other command can get the address of Hollis during an update or after an error. macOS holds it.
