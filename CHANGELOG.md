@@ -20,6 +20,15 @@ The project does not follow Semantic Versioning.
 
 - The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before. A bad local check goes to `repair`, as a bad check of `GitHub Actions` does.
 
+### Changed
+
+- Hollis has the logo of codeumbrella. Orange, with the two lines of the "u", shows a task that waits for you.
+- Hollis shows a problem in pink, with the sign × or with white ends. A merged task is always green.
+
+### Fixed
+
+- When you look at an earlier time, the project list of Hollis tells which project waited for you. Before, it said `quiet`.
+
 ### What you must do
 
 1. Run `./install.sh`.

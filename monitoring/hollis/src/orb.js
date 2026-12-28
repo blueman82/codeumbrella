@@ -10,7 +10,7 @@ const TONES = {
   gold: { work: ['#ffa526', '#fff0c8', '#b03c04', '#48b4ff'], waits: ['#ff7a08', '#ffeac4', '#c02400', '#48b4ff'] },
   blue: { work: ['#46b9ff', '#e4fbff', '#0a34b8', '#ffb347'], waits: ['#ffa526', '#fff0c8', '#b03c04', '#48b4ff'] },
 };
-const FAULT = '#ff2038', BEAT = 2.4;          // seconds of one slow pulse while a question waits
+const FAULT = '#ff1766', BEAT = 2.4;          // seconds of one slow pulse while a question waits
 const MOODS = { work: 1, waits: 1, problem: 1 };
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const unit = v => Math.min(1, Math.max(0, +v || 0));
