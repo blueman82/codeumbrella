@@ -99,6 +99,7 @@ You can also use these commands:
 - To open Hollis, go to `http://127.0.0.1:8851` in your usual browser. Make a bookmark of this address. After each start of Hollis, click `Open Hollis` on the page one time. No terminal is necessary. On your first visit, Hollis offers a tour. The question mark starts the tour again.
 - To wake Hollis with your voice, click `Wake me with your voice` on his first screen and allow the microphone. Then say `Wake up, Hollis`. After his greeting, he listens for your answer. The words also open Hollis after he starts again. Then he greets you, and he listens after you click the microphone. To have this on in each browser from the start, make the empty file `~/.local/share/codeumbrella/hollis/wake-word`. It uses the ears, so `switch on` must get them first.
 - To use Hollis on your phone, install Tailscale on the two devices, and sign in with the same account. Then click the button with the phone, near the question mark. It shows an address and a code. Open the address on the phone, and type the code one time. The address works only while the computer and Hollis are on.
+- With two open pages of Hollis, only the page that you touched last hears you and speaks.
 - The same button has `Turn off the phone`. Use it immediately if the phone goes away. A person with your open phone can do there all that you can do.
 - `monitoring/hollis/switch off` stops Hollis and removes the copy. Its data and its voice stay.
 
