@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{env, fs, thread};
 
-/// The line of the sheet in most of these tests.
-pub const LOCAL: &str = "checks: local\n";
+/// The lines of the sheet in most of these tests. The second line lets a check
+/// run with no image.
+pub const LOCAL: &str = "checks: local\nmacos_checks_let_worker_code_read_tokens: true\n";
 
 /// The text of the paper `lessons`, as `Flow` checks it.
 const LESSONS: &str = "Runs read to: run-1\n\n- A lesson. (25 December 2026)\n";
@@ -61,7 +62,7 @@ const REAL: [&str; 17] = [
 /// folder `$2` come first on the `PATH`. The home folder is `$3`. The key in
 /// `GH_TOKEN` must not get to a check.
 const WRAP: &str = r#"cd "$1" && PATH="$2:$PATH" && HOME="$3" && GH_TOKEN=a-key &&
-export PATH HOME GH_TOKEN &&
+XDG_DATA_HOME="$3/xdg-data" && export PATH HOME GH_TOKEN XDG_DATA_HOME &&
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null &&
 shift 3 && exec "$@""#;
 
@@ -137,7 +138,9 @@ fi
 verb=$1
 [ $# -eq 0 ] || shift
 case $verb in
-  run) ;;
+  run)
+    [ ! -f "$d/no-image" ] || { echo "Unable to find the image" >&2; exit 125; }
+    ;;
   kill | rm | stop | container) echo "$verb $*" >> "$d/ends"; exit 0 ;;
   version | info | ps | image | images | pull) exit 0 ;;
   *) echo "the simulated docker does not know: $verb" >&2; exit 1 ;;
@@ -485,6 +488,8 @@ fn the_sandbox_refuses_by_default_and_names_the_secrets() {
         let path = path.as_str().unwrap().replacen('~', &home, 1);
         assert!(rules.contains(&path), "no {path}: {rules}");
     }
+    let data = format!("{home}/xdg-data/codeumbrella");
+    assert!(rules.contains(&data), "no {data}: {rules}");
 }
 
 /// The rules of the sandbox with no comments.
@@ -933,4 +938,62 @@ fn a_second_start_makes_new_results() {
     assert_eq!(sent, want);
     local.yes();
     local.merged();
+}
+
+#[test]
+fn a_check_with_no_image_needs_the_line_about_tokens() {
+    let mut local = Local::new("checks: local\n");
+    local.check("test", "echo x >> DATA/ran\n");
+    local.ask();
+    let error = local.stop("show_github_checks");
+    for word in ["macos_checks_let_worker_code_read_tokens", "token", "image"] {
+        assert!(error.contains(word), "no {word}: {error}");
+    }
+    assert_eq!(local.flow.data("ran"), "", "the check ran");
+}
+
+#[test]
+fn a_check_with_an_image_needs_no_line_about_tokens() {
+    let mut local = Local::new("checks: local\n");
+    local.linux("test", "true\n");
+    local.ask();
+    let note = local.question();
+    assert!(note.contains("Checks: 1 good, 0 bad,"), "{note}");
+}
+
+#[test]
+fn a_changed_check_after_the_question_stops_the_merge() {
+    for (file, text) in [("command", "true # new\n"), ("image", "tools:2\n")] {
+        let mut local = Local::new(LOCAL);
+        let folder = local.linux("test", "true\n");
+        local.ask();
+        local.question();
+        write(&folder, file, text);
+        local.yes();
+        let error = local.stop("merge");
+        assert!(error.contains("test"), "{file}: {error}");
+    }
+}
+
+#[test]
+fn a_file_with_a_dot_is_not_a_part_of_the_list() {
+    let mut local = Local::new(LOCAL);
+    let folder = local.check("test", "true\n");
+    write(&folder, ".DS_Store", "x");
+    write(&local.list(), ".DS_Store", "x");
+    local.ask();
+    let note = local.question();
+    assert!(note.contains("Checks: 1 good, 0 bad,"), "{note}");
+}
+
+#[test]
+fn a_docker_that_cannot_start_the_check_stops_the_run() {
+    let mut local = Local::new(LOCAL);
+    local.linux("test", "true\n");
+    local.flow.put("no-image", "");
+    local.ask();
+    let error = local.stop("show_github_checks");
+    assert!(error.contains("image"), "{error}");
+    assert_eq!(local.flow.data("statuses"), "");
+    assert!(!local.record().exists(), "a record with no result");
 }

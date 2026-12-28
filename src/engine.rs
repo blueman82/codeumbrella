@@ -1315,7 +1315,9 @@ impl Run {
 
     /// Runs the commands of a command step, with no shell. It stops at the
     /// first command that gives an error. `{run}` in a word is the run id.
-    /// `{checks}` in a word is the value of the sheet line `checks`. The word
+    /// `{checks}` in a word is the value of the sheet line `checks`, and
+    /// `{macos_opt_in}` is `true` with the line
+    /// `macos_checks_let_worker_code_read_tokens: true`. The word
     /// `{ste}` becomes the words of the line `ste`, one argument for each.
     // ponytail: a command has no time limit. Add one if a command hangs.
     fn commands(&self, step: &Step, graph: &Graph) -> Result<Outcome> {
@@ -1324,11 +1326,16 @@ impl Run {
             Checks::Github => "github",
             Checks::Local => "local",
         };
+        let macos = graph.macos_checks_let_worker_code_read_tokens.to_string();
         let mut summary = String::new();
         for words in step.run.iter().chain(&step.skip_if) {
             let fill = |w: &String| match w.as_str() {
                 "{ste}" => graph.ste.clone(),
-                _ => vec![w.replace("{run}", &id).replace("{checks}", checks)],
+                _ => vec![
+                    w.replace("{run}", &id)
+                        .replace("{checks}", checks)
+                        .replace("{macos_opt_in}", &macos),
+                ],
             };
             let words: Vec<String> = words.iter().flat_map(fill).collect();
             let (first, others) = words.split_first().context("a command has no words")?;

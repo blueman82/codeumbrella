@@ -174,6 +174,15 @@ checks: local
 
 With `checks: github` or no line, the run waits for the GitHub checks, as before.
 
+For a check on macOS, a second line is also necessary:
+
+```yaml
+checks: local
+macos_checks_let_worker_code_read_tokens: true
+```
+
+**Be careful:** a check runs code that a worker wrote. On macOS, that code can read the environment of your other commands, also a token there. It can connect to each server on your computer (`localhost`). A command that it starts with `setsid` can continue after the end of the check, in the sandbox. Without this line, a check with no file `image` stops the run. A check in a Docker container cannot read your commands.
+
 You write the checks. Each check is a folder in `.codeumbrella/local-checks`. The name of the folder is the name of the required check on GitHub. No worker can write there.
 
 | File | Contents |
@@ -207,13 +216,17 @@ What occurs in a run:
 - A command step sends each result to GitHub as a commit status, with the name of the check. So the rule of your repository can stay.
 - After a new commit of the default branch, the checks run again on the new commit.
 - A bad check stops the merge. A check that runs for more than 3600 seconds is bad.
-- A fault of the setup stops the run, for example a stopped Docker. Start Docker, and then use `resume`.
+- A fault of the setup stops the run, for example a stopped Docker or an image that Docker cannot get. Correct it, and then use `resume`.
+- `merge` stops if the files of a check changed after its run.
 
 To stop the wait on GitHub, remove the line `pull_request:` from the workflows of your PR checks. Do not turn off a workflow on GitHub: a workflow that is off also does no work at night.
 
 Known limits:
 
-- A check on macOS can read the arguments and the environment of your other commands, also a token there. The macOS sandbox has no rule against this. A check with a file `image` cannot. Keep no token in the environment while a run has `checks: local`.
+- A check on macOS can read the arguments and the environment of your other commands, also a token there. The macOS sandbox has no rule against this. A check with a file `image` cannot. Keep no token in the environment while a run has a check on macOS.
+- A check on macOS can connect to each server on your computer (`localhost`).
+- A command that a check starts with `setsid` can continue after the end of the check. It stays in the sandbox.
+- On macOS, the copy of the commit is in a folder of your project. So a tool such as Node can find the `node_modules` of the project. Then a check with a missing dependency can be good.
 - A check on macOS can read files that are not in the list of the role `checker`. Examples are `~/.aws` and a file with the login of Claude. You can add a path to `sandbox.filesystem.denyRead` of `.codeumbrella/roles/checker.claude.json`.
 - A check on macOS that must have a different system service is bad. An example is a test that uses the keychain.
 - No sandbox can start in the macOS sandbox. So a test that starts one must skip itself in a local check.

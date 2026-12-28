@@ -110,6 +110,19 @@
 #   network   Optional, only with `image`: the word `open`. Without it, the
 #             container has no network.
 #
+# A check with no file `image` runs only with this second line:
+#
+#   macos_checks_let_worker_code_read_tokens: true
+#
+# Without it, such a check stops the run. Read this before you add it. The
+# check runs code that a worker wrote.
+#   - That code can read the environment of your other commands, also tokens.
+#     The macOS sandbox has no rule against this.
+#   - It can connect to each server on this computer (`localhost`).
+#   - A command that it starts with `setsid` can continue after the end of the
+#     check. It stays in the sandbox.
+# A check in a Docker container cannot read your commands.
+#
 # In a word of a command of `run` or `skip_if`, {checks} becomes the value.
 # To stop the local checks, remove the line. To remove the feature from this
 # sheet, make these changes:
@@ -3003,11 +3016,13 @@ steps:
               name=${p##*/}
               case $name in . | ..) continue ;; esac
               [ -e "$p" ] || continue
+              # A file such as `.DS_Store` is not a check.
+              case $name in .*) [ -d "$p" ] || continue ;; esac
               case $name in [.-]* | *[!A-Za-z0-9\ ._\(\),-]*) fault "a local check has a name that is not permitted: $p" ;; esac
               [ -d "$p" ] || fault "a local check must be a folder: $p"
               for f in "$p"/* "$p"/.*; do
                 case ${f##*/} in
-                  . | ..) ;;
+                  .*) ;;
                   command | image | network) [ -f "$f" ] || fault "not a file: $f" ;;
                   *) [ ! -e "$f" ] || fault "a local check has an unknown file: $f" ;;
                 esac
@@ -3020,10 +3035,18 @@ steps:
               if [ -e "$p/network" ]; then
                 [ -e "$p/image" ] && [ "$(cat "$p/network")" = open ] || fault "the file must have the word open, and the check must have a file image: $p/network"
               fi
+              [ -e "$p/image" ] || [ "{macos_opt_in}" = true ] ||
+                fault "the local check $p has no file image, so it would run on macOS. Code that a worker wrote could then read the environment of your other commands, also a token. Add a file image, or add the line macos_checks_let_worker_code_read_tokens: true to the sheet."
               empty=
               printf '%s\n' "$name"
             done
             [ -z "$empty" ] || fault "there is no check in the folder $list"
+          }
+          # Gives the checksum of the files of the check `$1`.
+          sum_of() {
+            for f in command image network; do
+              [ ! -f "$list/$1/$f" ] || printf '%s %s\n' "$f" "$(git hash-object --no-filters "$list/$1/$f")"
+            done | git hash-object --stdin
           }
           # Sends each result to GitHub as a commit status. After an error,
           # `unsent` has its text.
@@ -3067,6 +3090,8 @@ steps:
           set_rules() {
             role=.codeumbrella/roles/checker.claude.json
             paths=$(jq -er '.sandbox.filesystem.denyRead | select(length > 0) | .[]' "$role" 2> /dev/null) || fault "there is no list of secret paths in $role"
+            # Hollis keeps files there.
+            case ${XDG_DATA_HOME-} in /*) paths=$(printf '%s\n' "$paths" "$XDG_DATA_HOME/codeumbrella") ;; esac
             secrets=$(printf '%s\n' "$paths" | secret_rules) || exit 4
             rules='(version 1)
           (deny default)
@@ -3169,6 +3194,8 @@ steps:
                   g -C "$copy" fetch --quiet --recurse-submodules=no "$(pwd -P)/$r/clean" refs/heads/codeumbrella/{run} &&
                   g -C "$copy" checkout --quiet --detach "$sha"
               ) || fault "cannot make a clean copy of the commit $sha"
+              # Before the read of the files, so a later edit gives a new sum.
+              checksum=$(sum_of "$name") || exit 4
               text=$(cat "$list/$name/command") || exit 4
               log=$r/local-output/$name.log
               work=on_macos late=
@@ -3184,8 +3211,11 @@ steps:
               ends "$pid" "$check_limit" || late=yes
               end_check
               tail -c "$output_limit" "$log.all" > "$log" && rm "$log.all" || exit 4
+              # With 125, `docker run` did not start the container.
+              [ "$work" != on_linux ] || [ "$code" != 125 ] ||
+                fault "Docker cannot start the check $name. Look at its file image and at $log. Then use resume."
               if [ -n "$late" ]; then result=late; elif [ "$code" = 0 ]; then result=good; else result=bad; fi
-              printf '%s %s\n' "$result" "$name" >> "$record.new" || exit 4
+              printf '%s %s\nsum %s %s\n' "$result" "$name" "$checksum" "$name" >> "$record.new" || exit 4
             done 3<<END
           $all
           END
@@ -3614,7 +3644,10 @@ steps:
             all=$(names) || exit 1
             bad=$({
               sed -n 's/^bad //p; s/^late //p' "$record"
-              printf '%s\n' "$all" | while IFS= read -r name; do grep -Fxq "good $name" "$record" || printf '%s\n' "$name"; done
+              # A check that changed after its run has a different sum.
+              printf '%s\n' "$all" | while IFS= read -r name; do
+                grep -Fxq "good $name" "$record" && grep -Fxq "sum $(sum_of "$name") $name" "$record" || printf '%s\n' "$name"
+              done
             } | sort -u | one_line)
             [ -z "$bad" ] || no "local checks with no good result: $bad. $again"
           }

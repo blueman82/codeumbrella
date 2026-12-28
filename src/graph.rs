@@ -138,6 +138,10 @@ pub struct Graph {
     /// Where the checks before a merge run.
     #[serde(default)]
     pub checks: Checks,
+    /// Lets a local check run with no Docker image. Code that a worker wrote
+    /// can then read the environment of other commands, also tokens.
+    #[serde(default)]
+    pub macos_checks_let_worker_code_read_tokens: bool,
     /// The line `inspector`. `None`: no worker looks at a stop.
     #[serde(default)]
     pub inspector: Option<Inspector>,

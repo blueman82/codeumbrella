@@ -14,7 +14,7 @@ The project does not follow Semantic Versioning.
 
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project.
-3. To use local checks, write your checks into `.codeumbrella/local-checks`. Then add the line `checks: local` to `.codeumbrella/graph.yaml`. The part `Run the checks before a merge on this computer` of `README.md` shows how.
+3. To use local checks, write your checks into `.codeumbrella/local-checks`. Then add the line `checks: local` to `.codeumbrella/graph.yaml`. For a check on macOS, also add the line `macos_checks_let_worker_code_read_tokens: true`. First read its warning. The part `Run the checks before a merge on this computer` of `README.md` shows how.
 
 ## 0.1.151 - 2026-12-28
 

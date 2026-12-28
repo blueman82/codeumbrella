@@ -1921,6 +1921,8 @@ The compared structures:
 The other decisions:
 
 - The supervisor knows no language. So the person writes each check as files in `.codeumbrella/local-checks`, where no worker can write.
+- A check with no `image` runs only with the line `macos_checks_let_worker_code_read_tokens: true`. A `security` check of the PR showed that such a check reads the environment of other commands.
+- The record has a checksum of the files of each check. So an edited check does not keep its good result.
 - A bad check goes to the PR question. A fault of the setup stops the run, because it tells nothing about the code.
 - The record `local-checks` is for one commit. A new commit of `join_master` gets new checks.
 - `merge` sends the results again, because GitHub possibly did not get the first ones.
