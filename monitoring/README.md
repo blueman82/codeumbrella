@@ -97,7 +97,9 @@ What goes where:
 
 - Your voice stays on this computer. Whisper changes it into words here, and Kokoro speaks the answers here.
 - Your words and the records of the tasks go to Claude, with your account. Jarvis uses the model Opus for the answers and Haiku for the plain words. This uses your Claude limit. `--model sonnet` changes the model of the answers.
-- Jarvis starts Claude with no tools. Only your own words can make a card, so a text of a worker cannot make Jarvis do something.
+- The Claude that speaks with you has the tools and the permissions of your own Claude Code. It also reads texts of workers and web pages. A bad text can make it use a tool, and only your permission mode and your hooks can stop that.
+- When one of them stops a tool, a window opens. A second AI tells what the command does, step by step, and if you can undo it. Nothing runs before you press the button. After 2 minutes, the answer is no.
+- Only your own words can make a card. The Claude that answers for you in an `order` has no tools.
 - Only this computer can open the page, and only a browser with the key gets data. A worker or a different website gets none.
 - A project that hides its task text in the exporter is hidden here too. `--hide-text <name>` hides one more project. With no `metrics.db`, only this option hides a project.
 - Jarvis uses no AI while no page is open. After 15 minutes with no use, it gives its memory back.

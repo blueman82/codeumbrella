@@ -59,6 +59,26 @@ if 'WebSearch' in sys.argv:
 if 'stream-json' not in sys.argv: sys.exit(1)
 for line in sys.stdin:
     text = json.loads(line)['message']['content']
+    if 'Use a tool' in text:
+        delta = lambda t: dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=t)))
+        for x in (delta('SCREEN: none\\nI look.'), dict(type='stream_event', event=dict(type='content_block_start', content_block=dict(type='tool_use'))), dict(delta('of a helper'), parent_tool_use_id='a'), delta('SCREEN: none\\nIt is there.'), dict(type='stream_event', event=dict(type='message_start')), delta('SCREEN: none\\nIt is here.'), dict(type='result')):
+            print(json.dumps(x), flush=True)
+        continue
+    if text.startswith('Auto mode stopped'):
+        print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text='SCREEN: none\\nThen: ' + text)))))
+        print(json.dumps(dict(type='result')), flush=True)
+        continue
+    if 'Ask me first' in text:
+        words = lambda t: print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text='SCREEN: none\\n' + t)))), flush=True)
+        print(json.dumps(dict(type='control_request', request_id='r1', request=dict(subtype='can_use_tool', tool_name='Bash', input=dict(command='toy \\u202e one'), decision_reason='A guard\\nmore', decision_reason_type='hook'))), flush=True)
+        got = json.loads(sys.stdin.readline())['response']
+        words('The answer was ' + got['response']['behavior'] + ' for ' + got['request_id'] + '.')
+        if 'and auto' in text:
+            print(json.dumps(dict(type='system', subtype='permission_denied', tool_use_id='t1', decision_reason_type='classifier', decision_reason='[A rule] Too much')), flush=True)
+            print(json.dumps(dict(type='result', permission_denials=[dict(tool_name='Bash', tool_use_id='t1', tool_input=dict(command='toy two'))])), flush=True)
+            continue
+        print(json.dumps(dict(type='result')), flush=True)
+        continue
     if 'on the web?' in text or 'The web says' in text:
         said = 'WEB: open-report' if 'on the web?' in text else 'SCREEN: none\\nIt rains.' if 'rain' in text else ''
         print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=said or 'SCREEN: none\\nDone.')))))
@@ -127,6 +147,60 @@ try:
     ask('POST', '/ask', '{"event": "Look on the web?"}', **good)
     ask('POST', '/ask', '{"text": "Explain on the web?", "look": true}', **good)
     assert not os.path.exists(home + '/web'), 'an event or a record used the web'
+    # After a tool, the answer starts again: its line for the screen is not spoken, and a card needs the press.
+    text = ask('POST', '/ask', '{"text": "Use a tool"}', **good)[1]
+    assert '"looks": "TOOL"' in text and 'It is there.' in text and 'It is here.' in text and 'SCREEN' not in text and 'of a helper' not in text, text
+    # A permission question waits for the button. A page with no key, a wrong id and a page that went away are no yes.
+    def permits(text, *yes, **more):
+        out, yes = [], list(yes)
+        body = json.dumps(dict(text=text, **more))
+        at, once = str(int(time.time())), os.urandom(8).hex()
+        sign = hmac.new(key.encode(), '\n'.join([boot, 'POST', '/ask', at, once, hashlib.sha256(body.encode()).hexdigest()]).encode(), 'sha256').hexdigest()
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        c.request('POST', '/ask', body, {**{k.replace('_', '-'): v for k, v in good.items()}, 'X-Jarvis-Sign': f'{at} {once} {sign}'})
+        r = c.getresponse()
+        for line in r:
+            out.append(json.loads(line))
+            q = out[-1].get('permit')
+            if q:
+                assert json.loads(ask('POST', '/permit', '{"id": "wrong", "yes": true}', **good)[1]) == dict(good=False)
+                assert ask('POST', '/permit', json.dumps(dict(id=q['id'], yes=True)), **{**good, 'X_Jarvis_Sign': 'x'})[0] == 401
+                assert json.loads(ask('POST', '/permit', json.dumps(dict(id=q['id'], yes=yes.pop(0))), **good)[1]) == dict(good=True)
+        return out, ''.join(x.get('say', '') for x in out)
+    out, said = permits('Ask me first', True)
+    first = next(x['permit'] for x in out if x.get('permit'))
+    assert said == 'The answer was allow for r1.' and first['text'] == 'toy <U+202E> one' and first['why'] == 'Your guard stopped it: A guard', out
+    assert permits('Ask me first', False)[1] == 'The answer was deny for r1.' and permits('Ask me first', 'yes')[1] == 'The answer was deny for r1.'
+    out, said = permits('Ask me first and auto', False, True)
+    assert [x['permit']['why'] for x in out if x.get('permit')] == ['Your guard stopped it: A guard', 'Auto mode stopped it: Too much'], out
+    assert 'I allow it one time' in said and 'toy two' in said, said
+    assert 'I allow' not in permits('Ask me first and auto', True, False)[1]
+    out, said = permits('Ask me first', look=True)  # no words of the person: no window, and no yes
+    assert not any(x.get('permit') for x in out) and said == 'The answer was deny for r1.', out
+    sys.path.insert(0, jarvis)
+    import server as code
+    code.PATIENCE = 1  # no answer in time is a no
+    asked, mind = [], code.Mind('opus', 'friend')
+    def wait():
+        asked.append((yield from mind.permit(dict(tool_name='Bash', input=dict(command='toy')), True)))
+    assert list(wait())[-1] == dict(permit=None, late=True) and asked[0][0] is False and mind.question is None
+    import words
+    # The window shows each field, no sign that hides, and no line of a value that looks like a field.
+    shown = lambda tool, **what: words.permission(dict(tool_name=tool, input=what))['text']
+    assert shown('Bash', command='ls', description='x', dangerouslyDisableSandbox=True) == 'ls\n\ndangerouslyDisableSandbox: true'
+    assert shown('Write', content='a\nfile_path: /good', file_path='/bad') == 'file_path: /bad\ncontent: a\n    file_path: /good'
+    assert shown('Bash', command='a\u3164b\u00a0c\ufe0f\rd') == 'a<U+3164>b<U+00A0>c<U+FE0F><U+000D>d'
+    # The explanation: its steps join to the exact text, and a part that the AI left out shows as not explained.
+    def told(text, *steps):
+        out = dict(structured_output=dict(does='x', kind='reads', undo='x', steps=[dict(code=c, means='fine') for c in steps]))
+        words.subprocess = type('fake', (), dict(run=staticmethod(lambda *a, **k: type('p', (), dict(stdout=json.dumps(out))))))
+        x = words.explain(dict(title='t', text=text))
+        words.subprocess = subprocess
+        assert ''.join(s['code'] for s in x['steps']) == text, x
+        return x['kind'], [s['means'] for s in x['steps']]
+    assert told('ls a && ls b', 'ls a', 'ls b') == ('reads', ['fine', 'fine'])
+    assert told('ls a; wipe; ls b; send', 'ls a', 'ls b') == ('unknown', ['fine', '', 'fine', ''])
+    assert told('ls a', 'other') == ('unknown', [''])
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
         out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()

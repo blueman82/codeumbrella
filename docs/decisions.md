@@ -1772,7 +1772,7 @@ Set by: the person, 27 December 2026
 
 - The cause: Grafana shows numbers. The person wanted to see the work of each worker, in plain words, and to speak with the factory.
 - The design: `monitoring/jarvis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
-- The AI of Jarvis has no tools. D142 tells how Jarvis acts.
+- D142 tells how Jarvis acts, and which tools its AI has.
 - The code decides when there is news. The AI only writes the words.
 - The page shows the tasks of all projects as one memory of Jarvis. The person did not like one ball for each project.
 - The page uses the package `three` for the graphics. `esbuild` puts it into `jarvis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
@@ -1792,6 +1792,15 @@ Set by: the person, 28 December 2026
 - An `order` does not touch a task of a different chat. The file `others.txt` in the data folder of Jarvis names these tasks.
 - An `order` starts a stopped run again only for a network problem, and only one time.
 - The page signs each request with a key. The key is only for one start of the server. So a different command that gets the address after that can do nothing with it.
-- Not done: Jarvis has no command for a push, a new sheet or a change of the settings.
+- The person removed the limits of the AI that speaks with the person. It has the tools, the settings and the services of Claude Code, and it keeps its conversations.
+- The risk: that AI also reads the texts of workers and web pages. A bad text can make it use a tool with no card. The permission mode and the hooks of the person are the wall for that. The person knew this and selected it.
+- A question of a hook or of a permission rule opens a window in the page. It shows each field of the exact input. Only the button is a yes. Escape, a closed page, an error and 120 seconds with no answer are a no.
+- Auto mode refuses with no question. The window then shows the refused input. After a yes, Claude Code gets the words of the person, and auto mode examines the new try again. The server cannot force that the new try is the same text.
+- A second AI with no tools tells what the input does. It can be wrong, and the window says so. A part that it left out shows as not explained.
+- A delete, or a thing that is not clear, needs a hold of the button.
+- The reader of an `order`, the web helper and the rewriter have no settings and no other tools. The reader can send a merge, so it only reads text.
+- After the AI uses a tool, each card needs a press.
+- A small guard command keeps the address and the key, and starts the server again after an error. The key is not on the disk, because a worker can use a free address.
+- Not done: Jarvis has no card for a push, a new sheet or a change of the settings.
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/jarvis.rs` tests each point.

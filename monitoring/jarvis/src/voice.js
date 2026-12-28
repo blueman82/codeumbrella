@@ -37,10 +37,12 @@ function play(buffer, text, id, from) {
   });
 }
 
+// HUSH: the words before it are not important now, so the voice goes on with the words after it.
+const HUSH = Symbol('hush'); let skip = 0;
 // Speaks a text, or a text that still comes. Each sentence starts when it is complete.
 async function speak(parts, id) {
-  let all = '', left = '', from = 0, chain = Promise.resolve(); const line = t => { const at = from, b = sound(t.trim()); from += t.length; chain = chain.then(async () => { const x = await b; if (id !== turn) return; if (V.state !== 'speaks') set('speaks'); await play(x, t, id, at); if (id === turn) { V.on.word?.(at + t.length); V.heard = all.slice(0, at + t.length); } }); };
-  for await (const p of parts) { if (id !== turn) return; all += p; left += p; V.on.text?.(all); let m; while ((m = left.match(/^[\s\S]*?[.!?](?=\s+\S)\s+/))) { line(m[0]); left = left.slice(m[0].length); } }
+  let all = '', left = '', from = 0; skip = 0; let chain = Promise.resolve(); const line = t => { const at = from, b = sound(t.trim()); from += t.length; chain = chain.then(async () => { const x = await b; if (id !== turn || at < skip) return; if (V.state !== 'speaks') set('speaks'); await play(x, t, id, at); if (id === turn) { V.on.word?.(at + t.length); V.heard = all.slice(0, at + t.length); } }); };
+  for await (const p of parts) { if (id !== turn) return; if (p === HUSH) { skip = all.length; stopNow?.(); continue; } all += p; left += p; V.on.text?.(all); let m; while ((m = left.match(/^[\s\S]*?[.!?](?:\s+(?=\S)|\s*\n$)/))) { line(m[0]); left = left.slice(m[0].length); } }
   if (left.trim()) line(left); await chain; return all;
 }
 export function stop() { turn++; cut?.abort(); cut = null; stopNow?.(); if (V.state === 'speaks' || V.state === 'thinks') set(V.open ? 'listens' : 'off'); V.on.word?.(1e9); }
@@ -53,8 +55,9 @@ export async function ask(q, plain, wait_ = 35000) {
   stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.('');
   const parts = async function* () {
     let any = false;
-    try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.looks && id === turn) V.on.looks?.(x.looks); if (x.card && id === turn) V.on.card?.(x.card); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
+    try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.looks && id === turn) V.on.looks?.(x.looks); if ('permit' in x && id === turn) { V.on.permit?.(x.permit, x.late); if (x.permit) { any = true; yield 'I need your permission.\n'; } else yield HUSH; } if ('explain' in x && id === turn) { V.on.explain?.(x.explain); yield x.explain ? `It ${x.explain.does[0].toLowerCase()}${x.explain.does.slice(1)} ${x.explain.undo}\n` : 'I cannot tell what it does.\n'; } if (x.card && id === turn) V.on.card?.(x.card); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
     catch { clearTimeout(late); if (!any && id === turn && plain) yield plain; }
+    finally { if (id === turn) V.on.permit?.(null); }
   };
   V.heard = ''; const all = await speak(parts(), id); if (id !== turn) { unheard = V.heard; return; } cut = null; if (V.state !== 'off') set(V.open ? 'listens' : 'off'); return all;
 }

@@ -10,6 +10,7 @@ HOME = facts.SHARE + '/codeumbrella/jarvis'
 LOOKS = ('LOOK', 'FIND', 'COUNT', 'CODE', 'FILE', 'CHATS', 'WEB')
 ASKS = (*(x + ':' for x in LOOKS), 'DO:')  # what the AI can ask of this server
 IDLE = 15 * 60  # seconds with no use before a helper ends and gives its memory back
+PATIENCE = 120  # seconds that a permission window waits. After it, the answer is no
 
 RULES = """You are Jarvis, the assistant of {you}, who runs a software factory where AI workers plan, attack, build and check code.
 You speak aloud. Calm, British, dry wit used sparingly. Answer first. At most two short sentences and 25 words. Give the answer and one fact that matters, then stop. Plain words for a person who writes no code: no lists, no markdown, no file names, no code names, no task numbers. Say numbers as words a person says ("about twenty minutes").
@@ -36,7 +37,7 @@ DO: {"do":"stop","task":"T3"} or {"do":"resume","task":"T3"} for a stopped task 
 DO: {"do":"start","project":"name","text":"the task"} or "queue" in place of "start" to let it wait in the queue. The text: first line what must change, then an empty line, then Purpose: and what is better after it. Only what {you} said, in clear words.
 DO: {"do":"next","project":"name"} starts the first task of the queue.
 DO: {"do":"order","tasks":["T3","T4"],"until":"07:00"} when {you} goes away and wants tasks to go on with no wait. You then answer their questions. Name the open tasks that {you} means. DO: {"do":"end"} ends that order.
-If you do not know which task or what {you} wants, ask in one short sentence. You cannot change code, settings, money or accounts.
+If you do not know which task or what {you} wants, ask in one short sentence. You also have the tools of Claude Code on this computer. Use them when {you} asks for something that they can do, and say in plain words what you did. For the factory, always use DO, and never a command or a file: {you} agrees on the card.
 If your answer is not one of these lines, its first line is always SCREEN: and one of: none, home, memory (all projects and their whole history), replay, tour (a short guide for a new user), T1 (a task), T1.4 (a step), 14:30 (a time). Use something other than none only when {you} asks to see or open something, or asks about one task or step. An older task shows in your memory. For an event it is always none. Then a new line, and then only the words you speak."""
 
 
@@ -162,13 +163,17 @@ class Mind:
 
     def __init__(self, model, you):
         self.model, self.you, self.p, self.used, self.lock, self.numbers = model, you, None, 0, threading.Lock(), {}
-        self.read_records = False
+        self.read_records, self.question = False, None
 
     def start(self):
         self.end()
-        self.sent, self.size, self.read_records = set(), 0, False
-        self.p = subprocess.Popen(words.claude(self.model, RULES.replace('{you}', self.you)) + ['--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose'],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, cwd=tempfile.gettempdir())
+        self.sent, self.size, self.read_records, self.refused, self.used_up = set(), 0, False, {}, ''
+        # A worker can write in the shared temp folder, and Claude Code reads settings from its folder. So this AI gets a folder of its own.
+        place = HOME + '/talk'
+        os.makedirs(place, exist_ok=True)
+        # The person removed the limits of this AI: it has the tools, the settings and the services of Claude Code. (D142)
+        self.p = subprocess.Popen(['claude', '-p', '--model', self.model, '--system-prompt', RULES.replace('{you}', self.you), '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose'],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, cwd=place)
         self.out = queue.Queue()
         threading.Thread(target=self.read, args=(self.p, self.out), daemon=True).start()
 
@@ -191,33 +196,95 @@ class Mind:
             self.end()
             self.lock.release()
 
-    def talk(self, what, d, records=False):
-        """Yields the words of the answer as they come. `records`: `what` has text of a worker. From there, each card of this talk needs the press."""
+    def permit(self, r, person):
+        """Shows a permission question of Claude Code in the window of the page. Only the button of the person is a yes. Gives the yes or no, and the words for the AI."""
+        if r.get('tool_name') == 'AskUserQuestion':
+            return False, 'Ask it in the words of your answer.'
+        if not person:
+            return False, 'The person did not ask for this, so nobody can agree to it.'
+        q = self.question = dict(id=secrets.token_urlsafe(16), yes=False, done=threading.Event())
+        show, told = words.permission(r), []
+
+        def explain():
+            try:
+                told.append(words.explain(show))
+            except Exception as e:
+                print('explain failed:', repr(e)[:300], file=sys.stderr, flush=True)
+                told.append(None)
+        threading.Thread(target=explain, daemon=True).start()
+        try:
+            yield dict(permit=dict(show, id=q['id'], seconds=PATIENCE))
+            end = time.time() + PATIENCE
+            while not q['done'].wait(.5):
+                if told:
+                    yield dict(explain=told.pop())
+                if time.time() > end:
+                    yield dict(permit=None, late=True)
+                    return False, 'The person gave no answer. Do not try it again.'
+                yield dict(waits=True)  # a page that went away stops the talk here, and that is a no
+        finally:
+            self.question = None
+        return q['yes'], 'The person said no. Do not try it in a different way.'
+
+    def talk(self, what, d, records=False, person=False):
+        """Yields the words of the answer as they come, None when the AI starts a tool, and a dict for the page. `records`: `what` has text of a worker. From there, each card of this talk needs the press."""
         with self.lock:
             self.used = time.time()
-            if self.p is None or self.p.poll() is not None or self.size > 500_000:
+            late = []
+            while self.p and not self.out.empty():
+                late.append(self.out.get())
+            # A tool that started after the last answer belongs to no words of the person.
+            if self.p is None or self.p.poll() is not None or self.size > 500_000 or any('"control_request"' in l for l in late):
                 self.start()
             self.read_records |= records
             d['number'] = self.number
             new = [l for l in facts.brief(d) + d.get('acts', []) if l not in self.sent]
             self.sent.update(new)
-            text = f"FACTS at {datetime.now():%H:%M}, {'only the changes' if self.size else 'all'}:\n" + '\n'.join(new) + '\n\n' + what
+            text = f"FACTS at {datetime.now():%H:%M}, {'only the changes' if self.size else 'all'}:\n" + '\n'.join(new) + '\n\n' + self.used_up + what
+            self.used_up = ''
             self.size += len(text)
             self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=text))) + '\n')
-            stop, done = time.time() + 40, False
+            stop, done, said = time.time() + 40, False, False
             try:
                 while True:
                     line = self.out.get(timeout=max(.1, stop - time.time()))
                     if not line:
                         raise RuntimeError('the AI process ended')
                     x = json.loads(line)
-                    if x['type'] == 'stream_event' and x['event'].get('delta', {}).get('type') == 'text_delta':
+                    if x['type'] == 'control_request':
+                        r = x['request']
+                        yes, why = (yield from self.permit(r, person)) if r.get('subtype') == 'can_use_tool' else (False, 'Not possible here.')
+                        out = dict(behavior='allow', updatedInput=r['input']) if yes else dict(behavior='deny', message=why)
+                        self.p.stdin.write(json.dumps(dict(type='control_response', response=dict(subtype='success', request_id=x['request_id'], response=out))) + '\n')
+                        stop = time.time() + 600
+                        continue
+                    if x.get('subtype') == 'permission_denied' and x.get('decision_reason_type') == 'classifier':
+                        self.refused[x.get('tool_use_id')] = x.get('decision_reason')
+                    if x.get('parent_tool_use_id'):
+                        continue  # the words of a helper of the AI
+                    if x['type'] == 'stream_event' and x['event'].get('content_block', {}).get('type') == 'tool_use':
+                        self.read_records, stop = True, time.time() + 600  # a tool can bring in a text of a different person
+                        yield None
+                    elif x['type'] == 'stream_event' and x['event'].get('type') == 'message_start' and said:
+                        yield None  # a hook sent the answer back, and the AI writes it again
+                    elif x['type'] == 'stream_event' and x['event'].get('delta', {}).get('type') == 'text_delta':
+                        said = True
                         yield x['event']['delta']['text']
                     elif x['type'] == 'result':
                         done = True
                         if x.get('is_error'):
                             raise RuntimeError(str(x.get('result'))[:200])
-                        return
+                        # Auto mode refuses with no question. The person can allow the exact same thing here, one time.
+                        n = next((n for n in x.get('permission_denials') or [] if n.get('tool_use_id') in self.refused), None)
+                        if not n or not person:
+                            return
+                        why, self.refused = self.refused[n['tool_use_id']], {}
+                        yes, _ = yield from self.permit(dict(tool_name=n['tool_name'], input=n['tool_input'], decision_reason=why, decision_reason_type='classifier'), person)
+                        if not yes:
+                            return
+                        done, stop, self.used_up = False, time.time() + 600, 'The permission from the window was for one time. It is used up.\n'
+                        self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=f"Auto mode stopped the tool {n['tool_name']}. I read its exact input in a window, and I allow it one time. Do it now with no change: {json.dumps(n['tool_input'])}"))) + '\n')
+                        yield None
             finally:
                 if not done:  # a stop in the middle: a new process has no half answer
                     self.end()
@@ -322,7 +389,7 @@ def handler(o):
             if self.path != '/pair' and not self.known(body):
                 return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/warm': self.warm, '/pair': self.pair, '/act': self.act, '/drop': self.drop, '/propose': self.button}[self.path](body)
+                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/warm': self.warm, '/pair': self.pair, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
@@ -364,6 +431,15 @@ def handler(o):
                 out = dict(say=str(e))
             self.reply(200, 'application/json', json.dumps(out).encode())
 
+        def permit(self, body):
+            """The answer of the person to the permission window that is open."""
+            a, q = json.loads(body), o.mind.question
+            good = bool(q) and secrets.compare_digest(str(a.get('id')).encode(), q['id'].encode()) and not q['done'].is_set()
+            if good:
+                q['yes'] = a.get('yes') is True
+                q['done'].set()
+            self.reply(200, 'application/json', json.dumps(dict(good=good)).encode())
+
         def drop(self, body):
             o.acts.card = None
             self.reply(200, 'application/json', b'{}')
@@ -395,7 +471,14 @@ def handler(o):
         def words(self, what, d, event, heard, records=False, looks=6):
             """The parts of one answer: {'screen': …}, {'recall': …}, {'card': …} or {'say': …}. The AI can first ask for records."""
             head, begun = '', False
-            for part in o.mind.talk(what, d, records):
+            for part in o.mind.talk(what, d, records, heard is not None):
+                if isinstance(part, dict):
+                    yield part
+                    continue
+                if part is None:
+                    head, begun = '', False  # the answer starts again after the tool
+                    yield dict(looks='TOOL')
+                    continue
                 if begun:
                     yield dict(say=part)
                     continue
