@@ -2021,3 +2021,11 @@ The merge of master with Hollis put `docs/rules/safety.md` and `AGENTS.md` above
 These sentences went out of `AGENTS.md`, because `docs/rules/safety.md` has them: "A run cannot change these files.", "Git does not see it." and "It only reads."
 
 Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D147
+Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of unwanted time, and a fifth came from a live run.
+
+- A run of one test target counted as the full `cargo test`. With `full_tests`, each part of the test command needs a full good run. The script `test-cover` counts runs in parts. The supervisor keeps no knowledge of a language.
+- The builder can have a bad run of only some tests, for example with an incorrect target name. A full good run removes it. A bad run of a checker stays.
+- `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
+- A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
+- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
+- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
