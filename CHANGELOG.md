@@ -8,6 +8,7 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
+- GitHub does not run the tests. Run them on your computer before each merge. GitHub still builds releases, and looks for bad packages each night.
 - A checker must run each part of the test command in full. Runs in parts count, one for each test target. Copy `scripts/test-cover` to `.codeumbrella/test-cover`.
 - A wrong test command of the builder, such as a wrong target name, no longer sends a good repair to a new plan.
 - A good `test_before` counts for 24 hours. Copy `scripts/test-kept` to `.codeumbrella/test-kept`.
