@@ -1897,13 +1897,14 @@ The other decisions:
 - `merge` sends the results again, because GitHub possibly did not get the first ones.
 - `merge` stops at a merge queue. The queue makes a commit that no local check tested.
 - `wait_for_joined_checks` got `on_bad_exit: 1`, so a fault of the setup stops the run there. Each other exit code also stops it.
-- The supervisor had 2998 code lines, and the limit of 3000 stays. Four functions became shorter with the same behaviour.
+- The supervisor had 2998 code lines, and its limit was then 3000. Four functions became shorter with the same behaviour.
 - `docs/rules/sheet.md` and `docs/rules/safety.md` were near their size limit. Shorter words and removed copies of a rule made space. The entries D10, D34, D45, D59, D80, D81, D91, D113 and D125 point to the lines of today.
 
 The limits:
 
 - One check has 3600 seconds, and its kept output has 1000000 bytes. The task gave no limit, so these are values of the plan.
 - A check on macOS can read files that are not in the list of the role `checker`. Examples are `~/.aws` and a file with the login of Claude.
+- A check on macOS can read the environment of other commands of the person. A test on macOS 27.0.1 shows that no rule of `sandbox-exec` stops this, also not with a rule that refuses all.
 - A check on macOS that must have a different system service is bad.
 - A command that moves out of the `process` group of a check can continue after its end.
 - A container with an open network can connect to a server on this computer.

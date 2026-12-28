@@ -216,9 +216,9 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 These lines are for `checks: local`. (D144)
 
 - Only the person writes `.codeumbrella/local-checks`. No worker can write there, or change the results in the run folder. A link in the list stops the run.
-- Each check gets a new clean copy, and no key in its environment. At its end, the step ends its `process` group and its container.
+- Each check gets a new clean copy, and no key in its environment, but on macOS it can read that of your other commands. At its end, the step ends its `process` group and its container.
 - With no `image`, it runs in `sandbox-exec`, which refuses all by default. It writes only into its copy and its temp folder. It cannot read the `denyRead` paths of the role `checker`. It has no internet, only TCP on this computer.
-- That sandbox has only named system services of macOS, and none of the keychain. `tests/sheet/local_checks.rs` tests this.
+- That sandbox has only named macOS services, none of the keychain. `local_checks.rs` tests this.
 - With an `image`, it gets no mount and no environment value of this computer. It has a network only with the file `network`.
 - With no good sandbox or no Docker, no check starts and the run stops.
 

@@ -213,6 +213,7 @@ To stop the wait on GitHub, remove the line `pull_request:` from the workflows o
 
 Known limits:
 
+- A check on macOS can read the arguments and the environment of your other commands, also a token there. The macOS sandbox has no rule against this. A check with a file `image` cannot. Keep no token in the environment while a run has `checks: local`.
 - A check on macOS can read files that are not in the list of the role `checker`. Examples are `~/.aws` and a file with the login of Claude. You can add a path to `sandbox.filesystem.denyRead` of `.codeumbrella/roles/checker.claude.json`.
 - A check on macOS that must have a different system service is bad. An example is a test that uses the keychain.
 - No sandbox can start in the macOS sandbox. So a test that starts one must skip itself in a local check.

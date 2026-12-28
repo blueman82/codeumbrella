@@ -114,8 +114,8 @@
 # To stop the local checks, remove the line. To remove the feature from this
 # sheet, make these changes:
 #   - Remove the text `&local_shell` and its two uses `*local_shell`.
-#   - In the text `&wait_shell`, remove the line `eval "$2"`. Then `${3-}`
-#     becomes `${2-}`, because the word `joined` moves to that position.
+#   - In the text `&wait_shell`, remove the line `eval "$2"`. In the line
+#     `mode=`, `${3-}` then becomes `${2-}`, because the word `joined` moves to that position.
 #   - In `merge`, remove the line `eval "$4"` and the function `look_at_record`.
 #   - Remove each part that starts with a compare of {checks} and `local`. In
 #     `merge`, the command `wait_for_checks` after `else` stays.
