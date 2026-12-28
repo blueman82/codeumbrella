@@ -28,6 +28,14 @@ def text_of(path, most=LONG):
         return ''
 
 
+def task_file(path):
+    """The text of a task in the queue. A link gives no text: it can point at a private file."""
+    try:
+        return facts.plain_text(path) or ''
+    except OSError:
+        return ''
+
+
 def part(text, title):
     """The text below one heading of a paper."""
     m = re.search(rf'^## {re.escape(title)}\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
@@ -82,9 +90,9 @@ class Acts:
         """What the AI knows of the orders and the queues."""
         out = []
         for p in self.places():
-            files = self.queue(p['runs'].split('/.codeumbrella/')[0])
+            files = facts.queue(p['runs'][:-5])
             if files:
-                out.append(f"QUEUE of {p['name']} now: {len(files)} tasks wait. The first: " + ' '.join(text_of(files[0]).split('\n')[0].split())[:200])
+                out.append(f"QUEUE of {p['name']} now: {len(files)} tasks wait. The first: " + facts.safe(task_file(files[0]).split('\n')[0], 200))
         o = self.view()
         if o:
             out.append(('ORDER now, ' if not o['ended'] else f"The last ORDER ended ({o['ended']}), ") + f"until {datetime.fromtimestamp(o['until'] / 1000):%H:%M}, for {', '.join(o['runs'])}. What you did: " + ('; '.join(f"{datetime.fromtimestamp(t / 1000):%H:%M} {k} {x}" for t, k, x in o['log'][-12:]) or 'nothing yet'))
@@ -246,8 +254,12 @@ class Acts:
                     files = self.queue(c['project'])
                     if not files:
                         raise Refused('No task waits in the queue.')
-                    first = words.clean(text_of(files[0]).split('\n')[0])[:140]
-                    c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], folder_print(os.path.dirname(files[0]))], more=[['The task', text_of(files[0])]])
+                    seen = folder_print(os.path.dirname(files[0]))  # before the read: a later change makes the card do nothing
+                    task = task_file(files[0])
+                    if any(map(os.path.islink, [os.path.dirname(files[0]), *files])) or not task.strip():
+                        raise Refused('The queue has a link or a task that I cannot read, so I start nothing from it. Look at its files first.')
+                    first = words.clean(task.split('\n')[0])[:140]
+                    c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], seen], more=[['The task', task]])
                 else:
                     task = self.task_text(p, str(q.get('text') or ''))
                     c.update(title=f'{"Start this task" if do == "start" else "Put this task into the queue"} in {p["name"]}?', text=task, press=read or do == 'start', args=['run', '--', task] if do == 'start' else None, task_text=task)
@@ -279,8 +291,9 @@ class Acts:
 
     @staticmethod
     def queue(project):
+        """Each file, as `run --next` sees them. So the card shows the task that the factory starts."""
         folder = project + '/.codeumbrella/queue'
-        return sorted(folder + '/' + f for f in os.listdir(folder) if f.endswith('.txt')) if os.path.isdir(folder) else []
+        return sorted(folder + '/' + f for f in os.listdir(folder)) if os.path.isdir(folder) else []
 
     def task_text(self, p, text):
         """The task of the person, with the test command that the last task of this project used."""
