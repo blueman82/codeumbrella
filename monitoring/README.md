@@ -10,6 +10,7 @@ This folder holds a local monitoring stack for the factory. Prometheus keeps the
 - `grafana/dashboards/codeumbrella.json` is the dashboard. It has seven rows.
 - `codeumbrella.metrics-exporter.plist` starts `scripts/metrics-exporter` and keeps it on.
 - `codeumbrella.monitoring.plist` starts the stack and keeps it on.
+- `hollis/` is Hollis, a page that shows the tasks of all projects and answers your questions. `codeumbrella.hollis.plist` keeps it on.
 
 ## 1. Make the password file
 
@@ -72,6 +73,47 @@ The compose file does not let Grafana load a plugin with no signature. So an uns
 ```sh
 docker compose logs grafana | grep -i signature
 ```
+
+## Hollis
+
+Hollis shows the tasks of all projects as holograms. It tells you the news aloud, and it answers your questions.
+
+It also controls the factory on your word: it starts, stops and answers tasks.
+
+On a Mac, `./install.sh` puts one question about Hollis to you. With no yes, Hollis stays off. You can also use these commands:
+
+- `monitoring/hollis/switch on` copies Hollis into `~/.local/share/codeumbrella/hollis/app`, starts it, and starts it at each login. It also gets the ears and the voice, about 1.5 GB. You can use Hollis without them. You then type to it, and the voice of the computer speaks.
+- To open Hollis, go to `http://127.0.0.1:8851` in your usual browser. Make a bookmark of this address. After each start of Hollis, click `Open Hollis` on the page one time. No terminal is necessary. On your first visit, Hollis offers a tour. The question mark starts the tour again.
+- To wake Hollis with your voice, click `Wake me with your voice` on his first screen and allow the microphone. Then say `Wake up, Hollis`. After his greeting, he listens for your answer. The words also open Hollis after he starts again. Then he greets you, and he listens after you click the microphone. To have this on in each browser from the start, make the empty file `~/.local/share/codeumbrella/hollis/wake-word`. It uses the ears, so `switch on` must get them first.
+- `monitoring/hollis/switch off` stops Hollis and removes the copy. Its data and its voice stay.
+
+The next `./install.sh` also updates a Hollis that is on. If the new version does not start, the version from before starts again.
+
+To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go to `http://127.0.0.1:8851` and click `Open Hollis`.
+
+The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run.
+
+How Hollis acts:
+
+- Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
+- A merge, a new task and an `order` need the press.
+- An `order` lets Hollis work while you are not there, for example `Keep the search box going until 07:00`. Hollis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good GitHub checks. If it is not sure, the question waits for you.
+- The box of the `order` shows each answer and has the button `End it`.
+- An `order` does not touch the tasks of a different chat. Put their run ids into `~/.local/share/codeumbrella/hollis/others.txt`, one on each line. A line can also be the path of a file with run ids.
+
+What goes where:
+
+- With the wake words on, the first screen listens while you can see it. It stops when you change the tab, start Hollis or click `Stop listening`. The sound opens the page and does nothing more, because a sound does not show who speaks. A different person in the room can thus open the page. After a start by voice, Hollis has no tools and each card needs the button, until you touch the page. He also opens no file, no earlier chat and no web page.
+- Your voice stays on this computer. Whisper changes it into words here, and Kokoro speaks the answers here.
+- Your words and the records of the tasks go to Claude, with your account. Hollis uses the model Opus for the answers and Haiku for the plain words. This uses your Claude limit. `--model sonnet` changes the model of the answers.
+- The Claude that speaks with you has the tools and the permissions of your own Claude Code. It also reads texts of workers and web pages. A bad text can make it use a tool, and only your permission mode and your hooks can stop that.
+- When one of them stops a tool, a window opens. A second AI tells what the command does, step by step, and if you can go back after it. Nothing runs before you push the button. After 2 minutes, the answer is no.
+- Only your own words can make a card. The Claude that answers for you in an `order` has no tools.
+- Only this computer can open the page, and only a browser with the key gets data. A worker or a different website gets none.
+- A project that hides its task text in the exporter is hidden here too. `--hide-text <name>` hides one more project. With no `metrics.db`, only this option hides a project.
+- Hollis uses no AI while no page is open. After 15 minutes with no use, it gives its memory back.
+
+To change the page, edit `hollis/src/`. Then run `npm ci && npm run build` in `monitoring/hollis`. A test fails if `hollis.html` is older than its sources.
 
 ## Hidden task text
 

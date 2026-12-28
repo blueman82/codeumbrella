@@ -5,5 +5,6 @@
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod hollis_switch;
 mod install_temp;
 mod packaging;
