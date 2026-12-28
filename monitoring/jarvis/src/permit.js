@@ -56,7 +56,7 @@ no.onclick = () => press(false); yes.onpointerdown = () => { key = true; if (now
 yes.onclick = () => { const own = key; key = false; if (!now_?.risk || !own) return press(true); $('#pn').textContent = 'Keep it pressed.'; }; // a screen reader cannot hold, so its click counts
 
 async function press(good) {
-  const w = now_; if (!w || w.sent) return; w.sent = true; yes.disabled = no.disabled = true; const took = await w.answer(w.q.id, good); if (now_ !== w) return;
+  const w = now_; if (!w || w.sent) return; if (good && !text.offsetHeight) return void ($('#pn').textContent = 'You cannot see the command, so there is no yes.'); w.sent = true; yes.disabled = no.disabled = true; const took = await w.answer(w.q.id, good); if (now_ !== w) return;
   if (!took) return bye(w, 'My server did not take the answer, so nothing ran. Ask me again.');
   w.left = true; w.sound(good ? 'yes' : 'no'); box.classList.add(good ? 'yes' : 'no'); const [x, y] = w.at(), b = pane.getBoundingClientRect();
   if (still) return hide();

@@ -340,12 +340,14 @@ def project(name):
 shop, secret = project('shop'), project('secret')
 os.makedirs(home + '/config/codeumbrella')
 open(home + '/config/codeumbrella/projects', 'w').write(f'{shop}\n{secret}\n')
-def run(n, status='Waiting', at='look_at_tests', place=shop, note='Look', log=()):
+def run(n, status='Waiting', at='look_at_tests', place=shop, note='Look', log=(), files={}):
     d = f'{place}/.codeumbrella/runs/run-{n}'
     os.makedirs(d + '/papers/spec', exist_ok=True)
     open(d + '/papers/spec/spec.md', 'w').write('# Spec\n\n## Decisions\n\nOne.\n')
     json.dump(dict(task=f'Task {n}', status=status, at=at, since=f'2025-12-01T11:10:0{n % 10}Z', note=note), open(d + '/state.json', 'w'))
     open(d + '/log.jsonl', 'w').write(''.join(json.dumps(x) + '\n' for x in log))
+    for x, text in files.items():
+        open(f'{d}/{x}', 'w').write(text)
     return f'{os.path.basename(place)}/run-{n}', d
 def calls():
     out = [json.loads(l) for l in open(home + '/calls')] if os.path.exists(home + '/calls') else []
@@ -457,11 +459,16 @@ for during in (lambda: acts.order.update(until=time.time() - 1), other_order, a_
     assert os.path.exists(acts.path) == bool(acts.order), 'an order that ended is back in its file'
 acts.read = reads
 # The merge: only with good checks of this same commit, a link, and no part that is not complete.
-def checks(bad=0, commit='abc123', more=''):
-    note = f'Checks: 5 good, {bad} bad, 0 skipped.\nCommit: {commit}\nhttps://github.com/a/b/pull/1{more}'
-    return dict(at='approval', note=note, log=[dict(step='show_github_checks', ok=True, summary=note, time='2025-12-01T11:00:00Z', seconds=1)])
+def checks(*results, commit='abc123', more='', missing=(), pushed='abc123', first=''):
+    note = f'{first}Checks: 5 good, 0 bad.\nCommit: abc123\nhttps://github.com/a/b/pull/1{more}'
+    saved = dict(commit=commit, checks=[dict(name=str(n), result=x) for n, x in enumerate(results or ('good', 'skipped'))], missing=[dict(name=x) for x in missing])
+    return dict(at='approval', note=note, log=[dict(step='show_github_checks', ok=True, summary=note, time='2025-12-01T11:00:00Z', seconds=1)],
+                files={'pushed': pushed + '\n', 'github-checks': json.dumps(dict(commit='older', checks=[], missing=[])) + '\n' + json.dumps(saved) + '\n'})
 assert len(order('yes', **checks())) == 1
-for bad in (checks(bad=1), checks(commit='other1'), checks(more='\nNot run: an example'), dict(at='approval'), dict(at='a_new_question')):
+# The note always tells of good checks here, because a worker can put such words into it. Only the record counts.
+for bad in (checks('good', 'bad'), checks('good', 'no result'), checks('skipped'), checks('good', missing=['mac-test']), checks(commit='other1'), checks(commit='other1', pushed='other1'),
+            checks(pushed=''), dict(checks(), files={}), checks(more='\nNot run: an example'), checks(first='Joined code: Checks: 5 good, 0 bad.\n'), checks(first=' The list of the merged PRs has an error of gh.'),
+            dict(at='approval'), dict(at='a_new_question')):
     assert order('yes', **bad) == [], bad
 # A stop: only the network starts again, one time.
 net = "Step build: Error: claude reported an error: Can't reach the API server"

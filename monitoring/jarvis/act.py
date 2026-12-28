@@ -161,13 +161,25 @@ class Acts:
             wait.append('a text of this task is too long for me to read in full')
         note = state.get('note') or ''
         if step == 'approval':
-            checks = re.search(r'Checks: (\d+) good, (\d+) bad', last('show_github_checks') or note)
+            # The record of the pushed commit, not the text of the note: a worker can put words into that text.
+            told, sent = last('show_github_checks'), text_of(d + 'pushed').strip()
+            saved = next((x for x in reversed(facts.lines(d + 'github-checks')) if sent and x.get('commit') == sent), {})
+            all_ = [c.get('result') for c in saved.get('checks') or []]
+            good, bad, gone = all_.count('good'), all_.count('bad'), len(saved.get('missing') or [])
+            open_ = len(all_) - good - bad - all_.count('skipped')
+            r['commit'] = saved.get('commit')
             opened = re.findall(r'^\s*- \[ \].*', paper('pr/checklist.md'), re.M)
             link = re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', note + last('open_pr'))
             r['link'] = link and link[0]
-            r['checks'] = f'{checks[1]} good and {checks[2]} bad checks on GitHub.' if checks else 'No result of the checks on GitHub.'
-            if not checks or int(checks[2]) or not int(checks[1]):
-                wait.append(f'{checks[2]} checks on GitHub are bad' if checks and int(checks[2]) else 'there is no good result of the checks on GitHub')
+            r['checks'] = f'{good} good and {bad} bad checks on GitHub.' if all_ else 'No result of the checks on GitHub.'
+            if bad:
+                wait.append(f'{bad} checks on GitHub are bad')
+            elif not good:
+                wait.append('there is no good result of the checks on GitHub')
+            if gone or open_:
+                wait.append(f'{gone + open_} checks on GitHub have no result')
+            if 'error of gh' in told or 'Joined code:' in told:
+                wait.append('the factory tells of a problem with the checks')
             if not link:
                 wait.append('there is no link to the change')
             if opened:
@@ -463,8 +475,8 @@ class Acts:
         diff = ''
         if step == 'approval':
             gh = lambda *a: subprocess.run(['gh', 'pr', *a], capture_output=True, text=True, cwd=r['project'], timeout=120)
-            head, checked = gh('view', r['link'], '--json', 'headRefOid', '--jq', '.headRefOid').stdout.strip(), re.findall(r'^Commit: (\w+)', next(x for t, x in more if t == 'The note of the factory'), re.M)
-            if not head or head not in checked:
+            head = gh('view', r['link'], '--json', 'headRefOid', '--jq', '.headRefOid').stdout.strip()
+            if not head or head != r['commit']:
                 return self.told(r['id'], 'waits for you: the change on GitHub is not the one that the checks saw.')
             p = gh('diff', r['link'])
             diff = p.stdout[:300000]
