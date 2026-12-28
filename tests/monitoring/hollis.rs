@@ -276,8 +276,10 @@ try:
     assert told('ls a', 'other') == ('unknown', [''])
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
-        out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
-        return int(out[0]) if out else None
+        found = lambda *a: [int(x) for x in subprocess.run(a, capture_output=True, text=True).stdout.split() if int(x) != server.pid]
+        # The sandbox of a worker blocks pgrep. The guard and its child are the only ones with the address.
+        out = found('pgrep', '-P', str(server.pid)) or found('lsof', '-nP', '-t', f'-iTCP:{port}', '-sTCP:LISTEN')
+        return out[0] if out else None
     old, sent = child(), None
     ask('GET', '/data.json')
     sent = last

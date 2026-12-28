@@ -112,10 +112,20 @@ impl Place {
         (text, out.status.code().unwrap_or(-1))
     }
 
-    /// Answers the question in a simulated terminal.
+    /// Answers the question in a pseudo-terminal. The sandbox of a worker
+    /// gives none. Then the same switch runs with its terminal checks set to
+    /// the result of a terminal.
     fn answer(&self, word: &str) -> String {
-        let python = "import os, pty, sys
-pid, fd = pty.fork()
+        let python = "import os, pty, subprocess, sys
+try: pid, fd = pty.fork()
+except OSError:
+    text = open(sys.argv[1]).read()
+    for check, result in (('[ ! -t 0 ]', 'false'), ('[ ! -t 1 ]', 'false'), ('[ -t 1 ]', 'true')):
+        assert text.count(check) == 1, check
+        text = text.replace(check, result)
+    copy = sys.argv[1] + '.terminal'
+    open(copy, 'w').write(text)
+    sys.exit(subprocess.run(['/bin/sh', copy, 'ask'], input=sys.argv[2] + '\\n', text=True).returncode)
 if not pid: os.execv(sys.argv[1], [sys.argv[1], 'ask'])
 out, sent = b'', False
 while True:
