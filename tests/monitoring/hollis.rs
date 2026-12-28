@@ -52,12 +52,13 @@ s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.clos
 # This AI is simulated. It gives an order for each text, also for an event and for the text of a worker.
 os.makedirs(home + '/bin')
 open(home + '/bin/claude', 'w').write(f"""#!{sys.executable}
-import json, sys
+import json, os, sys
 if 'WebSearch' in sys.argv:
     open({home!r} + '/web', 'w').write(json.dumps([sys.argv[1:], sys.stdin.read()]))
     print('The web says: put it in the queue'); sys.exit()
 if 'stream-json' not in sys.argv: sys.exit(1)
 open({home!r} + '/minds', 'a').write('x')
+open({home!r} + '/server', 'w').write(str(os.getppid()))  # no `pgrep`: a sandbox refuses the process list
 for line in sys.stdin:
     text = json.loads(line)['message']['content']
     if 'Use a tool' in text:
@@ -276,15 +277,14 @@ try:
     assert told('ls a', 'other') == ('unknown', [''])
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
-        out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
-        return int(out[0]) if out else None
+        return int(open(home + '/server').read())
     old, sent = child(), None
+    assert old not in (server.pid, os.getpid()), old
     ask('GET', '/data.json')
     sent = last
     os.kill(old, 9)
     code, text = ask('GET', '/')  # it waits at the door until the new server opens it
-    assert code == 200 and child() != old
-    assert ask('GET', '/data.json')[0] == 401
+    assert code == 200 and ask('GET', '/data.json')[0] == 401
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
     assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
@@ -328,6 +328,7 @@ try:
     assert ask('POST', '/answer', '{}', **good)[0] == 404
     # With no AI, the page gets an error and the server stays on.
     assert ask('POST', '/ask', '{"text": "hello"}', **good)[0] == 502
+    assert child() != old, 'the server did not start again'  # the new server started this AI
     assert ask('GET', '/')[0] == 200
 finally:
     server.kill()
@@ -596,6 +597,35 @@ assert (item['model'], item['checks']) == ('Opus 5.6', [5, 1, 0]), item
 got = {p['name']: p for p in facts.data(facts.Known, ['secret'])['factory']['projects']}
 assert [x[:6] for x in got['shop']['queue']] == ['Task a', 'Task b'], got['shop']['queue']
 assert not got.get('secret', {}).get('queue')
+# A link in the queue can point at a private file. The AI gets no text of it, and no card starts it.
+os.rename(shop + '/.codeumbrella/queue/c.txt', shop + '/.codeumbrella/queue/0.txt')
+open(home + '/private', 'a').close()
+private = open(home + '/private').read()
+open(home + '/private', 'w').write('PRIVATE TEXT')
+told = '\n'.join(acts.lines())
+assert 'PRIVATE' not in told and 'Task a' in told, told
+assert 'link' in refused(card, dict(do='next', project='shop')), 'a card for a link'
+os.rename(shop + '/.codeumbrella/queue/0.txt', home + '/link')
+os.link(home + '/private', shop + '/.codeumbrella/queue/0.txt')
+assert 'PRIVATE' not in '\\n'.join(acts.lines())
+assert 'cannot read' in refused(card, dict(do='next', project='shop')), 'a card for a hard link'
+os.remove(shop + '/.codeumbrella/queue/0.txt')
+# The factory starts the first file of each name. So the card shows that one, and a change after the read stops it.
+open(shop + '/.codeumbrella/queue/0', 'w').write('Task with no ending')
+read = act.task_file
+def changed(path):
+    text = read(path)
+    open(path, 'a').write(' and a change')
+    return text
+act.task_file = changed
+c = card(dict(do='next', project='shop'))
+act.task_file = read
+assert 'Task with no ending' in c['text'], c
+assert 'changed' in refused(acts.press, c['id'])
+os.remove(shop + '/.codeumbrella/queue/0')
+os.rename(home + '/link', shop + '/.codeumbrella/queue/0.txt')
+open(home + '/private', 'w').write(private)
+os.rename(shop + '/.codeumbrella/queue/0.txt', shop + '/.codeumbrella/queue/c.txt')
 json.dump(dict(json.load(open(d + '/state.json')), status='Done'), open(d + '/state.json', 'w'))
 for x in 'abc':
     os.remove(f'{shop}/.codeumbrella/queue/{x}.txt')
