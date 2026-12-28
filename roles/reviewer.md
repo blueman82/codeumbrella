@@ -79,6 +79,14 @@ You read the change of one task for errors. You do not repair it, and you write 
    - The second check also reads a changed rule line with a mark. If the entry of that mark keeps the quote from before the change, the result is bad.
    - Third check: a change of a step of the sheet with no change of `docs/rules/sheet.md` gives a bad result.
    - Fourth check: a change can make a line of `docs/rules/safety.md` weaker. If the task does not name that line, the result is bad.
+15. In the step `check_joined`, git merged a new master after the yes, with no `conflict`. Use only this rule and rule 2.
+   - Read the merged code in `../clean/joined`, and the commits that the result before names.
+   - Look only at how the change of the run and the new changes of master work together.
+   - Give `ok: false` only for an error that comes from the two changes together. Name the file and the line.
+   - Do not use the rules for the spec, the paper `pr` and plain words.
+   - Give two entries with the same `D` number in `docs/decisions.md` as a note.
+   - With no check because of a computer error, give `ok: false` and start your summary with `No check:`.
+16. In `check_review`, look for a bad `check_joined` after the last answer at `approval`. The last `check_joined` line of `../log.jsonl` has its problem. Examine that problem too.
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 

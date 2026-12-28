@@ -1056,7 +1056,13 @@ impl Run {
         self.settle(slice::from_ref(&reply));
         self.state.total.add(&reply.numbers);
         self.numbers = Some(reply.numbers);
-        let outcome = reply.result?;
+        let outcome = match reply.result {
+            Err(error) if step.error_is_bad => Outcome {
+                ok: false,
+                summary: format!("No result: {error:#}"),
+            },
+            result => result?,
+        };
         for paper in &step.writes {
             let print = fingerprint(&self.paper(paper))?;
             self.state.prints.insert(paper.clone(), print);
@@ -1073,12 +1079,10 @@ impl Run {
     /// # Errors
     /// Gives an error if it cannot write the notebook. Then no worker starts.
     fn guard(&mut self, name: &str, step: &Step, untested: bool) -> Result<Option<Guard>> {
-        let Some(test) = test_line(&self.state.task) else {
+        let builder = step.role.as_deref() == Some(BUILDER);
+        let Some(test) = test_line(&self.state.task).filter(|_| builder) else {
             return Ok(None);
         };
-        if step.role.as_deref() != Some(BUILDER) {
-            return Ok(None);
-        }
         let guard = Guard {
             test: test.to_owned(),
             // With no fingerprint, the check needs the test runs.
@@ -1542,34 +1546,26 @@ fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String
     let good_after = |i: usize, part: &usize| after(i).any(|r| r.runs.contains(part));
     let each_good = |i: usize, r: &Marked| r.runs.iter().all(|p| good_after(i, p));
     // The words of the tests, with no text about the output.
-    let tests = |w: &[&str]| -> Vec<String> {
-        let kept = w.iter().filter(|w| **w != "2>&1");
-        kept.map(|w| (*w).to_owned()).collect()
-    };
+    let is_kept = |w: &&&str| **w != "2>&1";
+    let same = |a: &[&str], b: &[&str]| a.iter().filter(is_kept).eq(b.iter().filter(is_kept));
     let same_tests = |i: usize, r: &Marked| {
         let is_test = |w: &&Vec<&str>| needed.iter().any(|(_, need)| runs_part(w, need));
-        let good = |w: &Vec<&str>| after(i).any(|g| g.words.iter().any(|o| tests(o) == tests(w)));
+        let good = |w: &Vec<&str>| after(i).any(|g| g.words.iter().any(|o| same(o, w)));
         !r.runs.is_empty() && r.words.iter().filter(is_test).all(good)
     };
     let find = |bad: &dyn Fn(usize, &Marked) -> bool| {
         let mut all = runs.iter().enumerate();
-        all.find(|(i, r)| bad(*i, r)).map(|(_, r)| r)
+        let found = all.find(|(i, r)| bad(*i, r));
+        found.map(|(_, r)| (shown(r.text, COMMAND_CHARS), r))
     };
-    if let Some(r) = find(&|i, r| r.end == End::FailedTests && !same_tests(i, r)) {
-        let t = shown(r.text, COMMAND_CHARS);
+    if let Some((t, _)) = find(&|i, r| r.end == End::FailedTests && !same_tests(i, r)) {
         return Err(format!(
             "Failed tests: the tool found failing tests behind a pipe in a marked command of the builder. {ERRORS} Next: repair the code or the test. Then run the same tests with no pipe. The command: `{t}`"
         ));
     }
-    if let Some(r) = find(&|i, r| {
-        let removed = if r.runs.is_empty() {
-            after(i).any(|g| !g.runs.is_empty())
-        } else {
-            each_good(i, r)
-        };
-        r.end == End::Hidden && !removed
-    }) {
-        let t = shown(r.text, COMMAND_CHARS);
+    // A hidden command with no part needs a good run of one part after it.
+    let removed = |i: usize, r: &Marked| each_good(i, r) && after(i).any(|g| !g.runs.is_empty());
+    if let Some((t, _)) = find(&|i, r| r.end == End::Hidden && !removed(i, r)) {
         return Err(format!(
             "Hidden exit code: a marked command of the builder can hide the exit code of the tests. Next: run that part again, with no sign that hides the exit code. The command: `{t}`"
         ));
@@ -1579,10 +1575,9 @@ fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String
         End::Bad(_) => !r.runs.is_empty() && !after(i).any(|g| g.words == r.words),
         _ => false,
     };
-    if let Some(r) = find(&bad_exit)
+    if let Some((t, r)) = find(&bad_exit)
         && let End::Bad(code) = r.end
     {
-        let t = shown(r.text, COMMAND_CHARS);
         let next = if SHELL_CODES.contains(&code) {
             "The shell could not start it, or a signal killed it. Next: correct the command and run it again."
         } else {
@@ -1638,8 +1633,7 @@ fn words(part: &str) -> Vec<&str> {
         let found = w.split_once('=');
         found.is_some_and(|(n, _)| !n.is_empty() && n.chars().all(name))
     };
-    let all = ends.filter(|w| !w.is_empty());
-    all.skip_while(value).collect()
+    ends.filter(|w| !w.is_empty()).skip_while(value).collect()
 }
 
 /// Tells if the words `has` run the part with the words `need`. The first

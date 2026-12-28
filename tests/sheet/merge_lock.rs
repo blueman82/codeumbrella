@@ -413,11 +413,58 @@ fn new_master(flow: &Flow) -> String {
     git(&copy, &["rev-parse", "HEAD"])
 }
 
-/// A different run merges after a good `same_master` of this run.
+/// Checks that the pushed commit has this commit of master.
+fn has_master(flow: &Flow, master: &str) {
+    let server = base(flow).join("server.git");
+    let words = ["merge-base", "--is-ancestor", master, &flow.pushed()];
+    git(&server, &words);
+}
+
+/// Log lines, as `after_yes` gives them.
+fn lines(list: &[(&str, bool)]) -> Vec<(String, bool)> {
+    let one = |(name, ok): &(&str, bool)| ((*name).to_owned(), *ok);
+    list.iter().map(one).collect()
+}
+
+/// A different run merges after a good `same_master` of this run. The step
+/// `merge` has the exit code 3 and gives the lock back. Then the run takes
+/// the new master, and it gets the lock again for its merge.
 #[test]
-fn a_new_master_after_same_master_merges_nothing() {
+fn a_new_master_after_same_master_gets_into_the_commit_before_the_merge() {
     for moment in ["master-at-view", "master-at-checks"] {
         let mut flow = ready();
+        let first = flow.pushed();
+        let master = new_master(&flow);
+        flow.put(moment, &master);
+        flow.yes();
+        merged(&flow);
+        had_the_lock(&flow);
+        let want = lines(&[
+            ("same_master", true),
+            ("merge", false),
+            ("same_master", false),
+            ("join_master", true),
+            ("check_joined", true),
+            ("wait_for_joined_checks", true),
+            ("merge", true),
+        ]);
+        assert_eq!(flow.after_yes()[..7], want, "{moment}");
+        assert_ne!(flow.pushed(), first, "{moment}");
+        has_master(&flow, &master);
+        // A different run can merge while the checker works.
+        let seen = flow.joined();
+        assert_eq!(seen.len(), 1, "{moment}");
+        assert!(!seen[0].locked, "{moment}: the lock was there");
+    }
+}
+
+/// As the test before, but the version script gives an error. So the run
+/// goes to all checkers and to the question.
+#[test]
+fn a_new_master_after_same_master_and_a_bad_join_merge_nothing() {
+    for moment in ["master-at-view", "master-at-checks"] {
+        let mut flow = ready();
+        flow.set_version("exit 1\n");
         let first = flow.pushed();
         let master = new_master(&flow);
         flow.put(moment, &master);
@@ -425,21 +472,40 @@ fn a_new_master_after_same_master_merges_nothing() {
         waits(&flow);
         assert_eq!(flow.merge_calls(), 0, "{moment}");
         assert_eq!(lock_text(&flow), None, "{moment}");
-        let steps = flow.after_yes();
-        let want = [("same_master", true), ("merge", false)];
-        let want = want.map(|(name, ok)| (name.to_owned(), ok));
-        assert_eq!(steps[..2], want, "{moment}");
-        let again = ("same_master".to_owned(), false);
-        assert_eq!(steps[2], again, "{moment}");
+        let want = lines(&[
+            ("same_master", true),
+            ("merge", false),
+            ("same_master", false),
+            ("join_master", false),
+        ]);
+        assert_eq!(flow.after_yes()[..4], want, "{moment}");
         // The new commit has the new master, and the next yes merges it.
-        let new = flow.pushed();
-        assert_ne!(new, first, "{moment}");
-        let server = base(&flow).join("server.git");
-        let words = ["merge-base", "--is-ancestor", &master, &new];
-        git(&server, &words);
+        assert_ne!(flow.pushed(), first, "{moment}");
+        has_master(&flow, &master);
         flow.yes();
         merged(&flow);
     }
+}
+
+/// The new commit also waits for the lock of a working run.
+#[test]
+fn after_a_merge_of_master_the_run_also_waits_for_the_lock() {
+    let mut flow = ready();
+    tool(&flow, "sleep", SLEEP);
+    other_run(&flow, "Running");
+    fs::write(lock(&flow), OTHER).unwrap();
+    flow.put("held", "on");
+    let first = flow.pushed();
+    flow.new_master("other.txt", "other\n");
+    flow.yes();
+    merged(&flow);
+    had_the_lock(&flow);
+    assert_ne!(flow.pushed(), first);
+    assert_eq!(flow.count("check_joined"), 1);
+    assert!(clock(&flow) >= 300, "{}", clock(&flow));
+    let then = flow.data("then");
+    assert!(!then.is_empty(), "the other run did not end");
+    assert!(!then.contains("pr merge"), "{then}");
 }
 
 #[test]
