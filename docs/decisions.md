@@ -1739,3 +1739,13 @@ The bad results of 10 runs of `cargo test --test main folder_lock`, before and a
 No run of the first test showed the cause. It checks that the lock of the run stays.
 
 Rule: docs/rules/safety.md, the line with the mark D138
+
+## D139. Each change that a user can see gets an entry in `CHANGELOG.md`
+
+Set by: the person, 27 December 2026
+
+- The cause: no rule told an agent to add an entry to `CHANGELOG.md`. Thus the file did not show new changes.
+- The step `set_version` sets the version after the build. Thus a builder cannot know the version of its own change. The builder puts the new entry below `Unreleased`.
+- The next change with an entry moves the earlier entries below their version. Without this, no user sees their version. This needs no new code.
+
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md`
