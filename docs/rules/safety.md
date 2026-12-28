@@ -13,7 +13,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The chat tells the person about a run that is not complete before it starts a new run.
 - A stopped step runs again only after one of three things. They are a yes of the person, a `known cause`, or `Start again:` of the inspector.
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
-- The chat runs `resume` only after the person says yes. The chat does not get the right of the inspector.
+- The chat does not get the right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
 - The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
@@ -51,7 +51,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
 - With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
-- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
 - A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it. The repair starts. (D128)
@@ -140,9 +140,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Planning and the attacker
 
-- The plan step has 3 tries for one cycle. The first plan uses one. A bad build or a bad repair uses one more. The third bad result stops the run. Each answer of the person sets the count to 0. (D102)
+- The plan step has 3 tries for the same fault in one cycle. After 200 dollars or 20 starts, each start uses a try. Then the run stops. Each answer of the person sets the count to 0. (D102, D142)
+- The commands of `history` run with no sandbox. A report is data for them. (D142)
 - A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. With a line `Limit check:` of the builder, the run stops there first. A stopped run refuses a changed paper. (D28, D114, D115)
-- The builder cannot change a paper test. After the third try of `repair`, the run stops.
+- The builder cannot change a paper test. After 3 tries of `repair` for the same fault, one new plan and the tests question come. After 3 tries more, or at the cost limit, the run stops with `Parked:`. (D142)
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. (D28)
 - The attacker waits until each command ends before it removes its scratch folder. (D29)
 - The attacker runs the test file checks of the project on the paper tests. (D30)
@@ -169,13 +170,12 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
 - The reviewer and the `security` checker have the same settings as the safety checker. The simplifier has the same settings as the builder.
 - The safety checker also reads the files that use the changed lines, for example settings files. (D38)
-- No checker writes a file of the project.
-- The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47)
+- The role `user` does the step `check_use`. (D47)
 - For Claude, the settings of `user` are those of the attacker, character for character.
 - For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`. Thus the software can start a server on the same computer.
 - The user checker makes a scratch folder with `mktemp`. It clones the run branch there and builds it.
 - It runs each example of the part `Examples for a user` of `spec.md`. It sets `HOME` to a folder in the scratch folder for each command of the software.
-- It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
+- At the end, it removes only its scratch folder.
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot, because the sandbox of a Claude worker refuses `kill` and `kill -0` there. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
 - Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
@@ -183,8 +183,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A part that stops two times gets `Not complete:`. For the builder, only stops of Claude at 20 minutes count. (D141)
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
-- If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
-- The build and the checks then run again. This uses a try of the plan and of `repair`. An error that stays stops the run after the third try.
+- If each bad report of the checks starts with `No check:`, `repair` changes no file and gives `ok: true`. A planner changes no paper for it.
+- The checks then run again. This uses no try. The third such report in sequence stops the run. (D142)
 - The attacker checks the comments and texts of the paper tests for the sentence limits. `correct_plan` corrects a bad result before the tests question. (D78)
 - The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into that part of `spec.md`. The chat shows it at the question `approval`. (D79)
 - The reviewer does not compare that part with the change.
@@ -260,8 +260,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The learner gives a bad result for a named entry from before the run. The run then stops at `correct_lesson`.
 - The stop with `no paper to correct` stays for a problem that no step owns. (D56)
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
-- The learner writes the follow-up tasks of a run. (D57)
-- A follow-up task comes only from a note of a checker that the run did not repair. (D57)
+- A follow-up task comes only from two sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. (D57, D142)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
@@ -289,15 +288,15 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. (D63)
 - The attacker names a paper test that reads `git status`. It is bad after the merge. (D64)
 - The chat runs the full check with no sandbox only after the person says yes. (D65)
-- Before `approval`, the step `show_github_checks` reads the GitHub checks. The chat tells the result and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)
+- Before `approval`, the step `show_github_checks` reads the GitHub checks. A bad check of `GitHub Actions` goes to `repair`. (D142) The chat tells the result and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)
 
 ## Plain words and STE
 
 - The planner, the writer, the learner and the builder write 20 words and 6 sentences at most. (D67)
 - The reviewer checks the limits of plain words. (D68)
 - With a `ste` line, the step `ste_check` checks the words. (D69)
-- No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper gets the paper hook. A Codex worker gets none. (D134) The builder has its own hook. (D141)
-- The paper hook runs with no sandbox. It checks only a regular paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
+- No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper and a Claude builder get the paper hook. A Codex worker gets none. (D134, D142)
+- The paper hook runs with no sandbox. It checks only a regular paper file of the step with one hard link and 1 MiB at the maximum. For the builder, it also checks such a `.md` file of the work copy. (D142) It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
 - The builder, the writer, the learner and a Codex planner run the checker in their sandbox for drafts.
 - `ste_check_plan` checks the spec and the paper tests before the tests question, with no sandbox. It refuses a link and a second hard link there. (D70)

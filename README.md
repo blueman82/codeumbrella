@@ -32,7 +32,7 @@ After the build, the role `writer` adds the version line and the files of each a
 
 The writer keeps a checklist in the file `checklist.md`, which does not go to GitHub. Each item has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. The manual steps for you are in the part `## For the person` of `spec.md`. At the PR stop, the chat shows you the title, each open item and each manual step.
 
-The GitHub checks start only after the PR is there. The step `show_github_checks` waits for them, with a time limit. It writes the result and the link of each check at the end of the PR text. Then you get the PR question, with the count of good and bad checks.
+The GitHub checks start only after the PR is there. The step `show_github_checks` waits for them, with a time limit. It writes the result and the link of each check at the end of the PR text. A bad check of `GitHub Actions` goes to `repair` with the end of its log, and you get no question. If not, you get the PR question, with the count of good and bad checks.
 
 Steps with no AI look for work. After your yes for the tests, the step `mark` keeps the commit of that moment. It also records builder work that no check saw, in `new-work.bundle`. It does this only while the run folder has no such file. The step `copy_tests` then commits the paper tests and moves that mark.
 
@@ -40,7 +40,7 @@ After the simplifier, the step `work_was_done` looks for a new commit after the 
 
 Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. While you look at the PR, master can change. After your yes, a merge with no `conflict` gets a reader and the GitHub checks, and no second question. After a `conflict`, a problem or a change of the run branch on GitHub, you get the question again.
 
-Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
+A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and you see the tests again. If the fault stays, the run stops with `Parked:`. Then the chat tells you, and it starts the next task of the queue. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
 
 A `conflict` means that git cannot merge two changes to one file. The merge then stays open, and the builder step `fix_merge` repairs it. For a `conflict` in `.github`, `.claude` or `.codeumbrella`, the run stops for you.
 
@@ -109,7 +109,7 @@ In a chat, these rules apply:
 - For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. If the note names two or more checkers, each of them must have that cause. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
 - The chat first waits until the server answers, or until the GitHub checks end. A bad check goes to you. A second stop of the same step with the same cause comes to you. The chat tells you each such `resume` in one line, at the next question.
 - At the PR question, the chat shows you a problem in the merged code.
-- At the PR question, the chat shows each follow-up task of the run. It shows the first sentence and the line `Purpose:` of each task. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
+- At the PR question, the chat shows each follow-up task of the run. The source is a note of a checker, or a part that the planner put out of the run. It shows the first sentence and the line `Purpose:` of each task. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
 - At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
 - A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
 - At the PR question, the chat shows you each open item of the checklist and each manual step. With none of them, it tells you that in one line.
@@ -338,12 +338,13 @@ After a problem stops a run, the inspector looks for the cause. If a new try can
 
 Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` or `required_checks`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
-Seven stops have their own cause:
+Eight stops have their own cause:
 
 | The note says | What you do |
 |---|---|
 | A paper is not as its writer left it | A worker changed a paper. Put the paper back, or start a new run. `resume` does not help. |
 | The step `no_locked_files` gave a bad result | The work changes `.github`, `.claude` or `.codeumbrella`. If the task must do that, remove the folder from that step in `graph.yaml`. |
+| `Parked:` | The same fault stayed after all its tries, or the cost is at its limit. The file `history-<step>.jsonl` in the run folder has the proof. Change the task text and start a new run, or use `resume` for new tries. |
 | The line `Cause:` starts with `New task:` | No try of the run can do the task as its text is. Change the task text and start a new run. |
 | GitHub removed the PR from the merge queue with no merge | The note gives the reason of GitHub. A usual `resume` stops again. For a new try, write `merge` as the value of `at` in `state.json`, and then use `resume`. |
 | `body.md` has the heading `## For the person` or `## PR text checklist` | That text does not go to GitHub. Write `write_pr` as the value of `at` in `state.json`, and then use `resume`. Do not correct `body.md` by hand. |
@@ -373,7 +374,7 @@ ste: [python3, -B, <folder>/ste/ste_hook.py, --check]
 
 The step `ste_check` then checks the PR text, the new lessons and each changed `.md` file. A violation in the PR text or in a `.md` file goes back to a worker. A violation in the new lessons gives only a note. Each worker also gets the command. The builder, the writer, the learner and a Codex planner can check their drafts with it.
 
-The `ste` line also starts a hook for each Claude worker that writes a paper. A hook is a command that runs after a step of the worker. It checks the paper after each write, and the worker corrects it. A Codex worker does not get this hook.
+The `ste` line also starts a hook for each Claude worker that writes a paper. A hook is a command that runs after a step of the worker. It checks the paper after each write, and the worker corrects it. For the builder, it checks each `.md` file. A Codex worker does not get this hook.
 
 Before the tests question, the step `ste_check_plan` checks `spec.md` and each `.md` file of the paper tests. A violation goes back to the planner, in the step `correct_words`. At the tests question, the chat tells you each line `not checked:` of that step.
 

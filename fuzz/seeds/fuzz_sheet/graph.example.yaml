@@ -59,6 +59,18 @@
 #              `resume` sets the count to 0 for that step. Each answer at a
 #              step with `reset_tries` also sets the count to 0. So does a new
 #              start by the inspector.
+#   history    Only for a step with `max_tries`, and not for a person step. A
+#              list of commands, as `run`. They run before each start of the
+#              step. The first line of the last output is the number of the
+#              try. The other lines are a text for the worker.
+#              A number above `max_tries` stops the run, with that text. The
+#              number 0 gives a bad result with that text, and no worker
+#              starts. After an error, the count goes up by 1.
+#   again_model  Only for a worker step with `max_tries`. One model name for
+#              each provider, for example `{claude: opus}`. The worker gets
+#              that model at each try above 1. With no name for its provider,
+#              it keeps the model of the line `model`. An enabled
+#              `global_override` removes this line.
 #   reset_tries  Only for a person step. A list of steps with `max_tries`.
 #              After your answer, yes or no, the try count of each such step
 #              is 0 again. So each new cycle has its own tries.
@@ -324,6 +336,20 @@ steps:
 
   # A planner writes the description of the work and the tests. It also
   # writes the paper `pr`: the title of the PR and parts 1 to 5 of its text.
+  #
+  # The line `history` gives the number of each try. A try counts only for a
+  # fault that came before in this cycle. A new fault starts at 1 again. A
+  # report with fewer faults keeps the number, and so does a report with no
+  # result. A fault that comes back gives the next number.
+  #
+  # Two limits hold for one cycle: 200 dollars for the run, and 20 starts of
+  # the step. At a limit, the number goes up at each start. An answer of
+  # yours, `resume` and a start by the inspector start a new cycle.
+  #
+  # Above 3, `repair` first gets one new plan for each fault. In each other
+  # condition, the run stops with a line that starts with `Parked:`. The proof
+  # is the file `history-<step>.jsonl` in the run folder. The worker gets the
+  # list of all earlier starts of its step, with their results.
   plan:
     role: planner
     provider: claude
@@ -612,7 +638,8 @@ steps:
 
   # A planner corrects only the sentences that the check named. It keeps the
   # meaning of each sentence. The attacker does not look again. Then the check
-  # runs again. There are 3 tries at the maximum for the run.
+  # runs again. A try counts only for a violation that came before, as the
+  # comment of `plan` tells. After the third such try the run stops.
   correct_words:
     role: planner
     provider: claude
@@ -921,7 +948,7 @@ steps:
   # The question also comes if a merge came into the run branch after your
   # last yes. The commands count the merge commits after the commit in
   # `said-yes/commit`. It always comes after an accepted proof of
-  # `look_for_outdated_test`.
+  # `look_for_outdated_test`, and after a repair that asked for a new plan.
   look_at_tests:
     type: person
     reset_tries:
@@ -1363,8 +1390,8 @@ steps:
   # You see the tests again only if the line `skip_if` of `look_at_tests` is
   # bad.
   #
-  # A bad build uses one of the 3 tries of `plan`. After the third try
-  # the run stops. An approved test can be bad again after its correction,
+  # A bad build uses a try of `plan` only for a fault that came before. After
+  # the third such try the run stops. An approved test can be bad again after its correction,
   # with the same merge. Then the run stops at `look_for_outdated_test`.
   #
   # After a no, a builder with no changed file gives a good result only with
@@ -1613,9 +1640,10 @@ steps:
   # first try. Git can give the exit status 1 itself, so the shell text
   # changes it into 2.
   #
-  # Each time through the step uses one try. After the third try the run
-  # stops. A yes at `approval` sets its count to 0. A `sh -c` text does all
-  # the work of the step.
+  # A try counts only if the default branch stayed at its commit. After the
+  # third such try the run stops. A new commit there starts at 1 again. An
+  # answer at `approval` sets the count to 0. A `sh -c` text does all the work
+  # of the step.
   take_master:
     type: command
     run:
@@ -1744,7 +1772,7 @@ steps:
   #
   # Each error of `jq` or git gives the exit status 2, and the run stops. The
   # summary is data from a worker, so no part of it runs as a command. The
-  # limits of `fix_merge` and `plan` stop a run before the 20 tries here.
+  # limits of `fix_merge` and `plan` stop most runs before the 20 tries here.
   look_for_outdated_test:
     type: command
     run:
@@ -1955,8 +1983,8 @@ steps:
   # `copy`, before the first worker. The summary has the output of the command.
   #
   # A bad result goes to `repair`. After a repair, `check_tests` runs the
-  # command again. The limits of `take_master` and `repair` stop a run before
-  # the 20 tries here.
+  # command again. The limits of `take_master` and `repair` stop most runs
+  # before the 20 tries here.
   check_limit:
     role: checker
     provider: claude
@@ -2443,20 +2471,33 @@ steps:
   # makes the PR text agree with the new change. Then `ste_check` runs, and
   # the checkers look again.
   #
-  # A yes at `look_at_tests` gives a new build 3 new tries of `repair`.
+  # A bad GitHub check of the PR also comes here, with the end of its log. The
+  # names and the log are data from GitHub.
+  #
+  # A try counts only for a fault that came before, as the comment of `plan`
+  # tells. The checkers name each fault in a line `Fault:`. A bad report with
+  # no such line uses a try. A report with no result, such as `No check:`,
+  # uses none. The third such report in sequence stops the run.
+  #
+  # The first try of a fault has the model of the line `model`. The second and
+  # the third try have the stronger model of `again_model`. After them, the
+  # fault gets one new plan. The result then starts with `New plan:`, and the
+  # run goes to `plan` through `look_for_outdated_test`. After that plan, the
+  # same fault gets 3 tries again. Then the run stops with `Parked:`.
+  # A yes at `look_at_tests` or an answer at `approval` sets the count to 0.
+  #
   # A bad result of the builder goes to `look_for_outdated_test` and then to
   # the plan, as a bad build does.
   # This is for a paper test that no code can repair. The planner corrects
-  # only that test. A bad repair uses one of the 3 tries of `plan`.
-  # After the third try of `repair` the run stops here.
+  # only that test.
   #
   # A report can have problems only in the paper `pr`, in `body.md`. An example
   # is a heading or an open HTML comment that `size_check` refuses. Then the
   # builder changes no file and gives a good result. The run goes to `write_pr`, where the writer
   # corrects the text. It uses no try of `plan`.
   #
-  # A report with only `Not complete:` parts changes no file.
-  # The checkers then look again, with no try of `plan`.
+  # For a report with only `No check:` or `Not complete:` parts, the builder
+  # changes no file. The checkers then look again, with no try of `plan`.
   #
   # A report can name a problem in a lesson test itself. The builder does not
   # change that test. Its summary gets a line that starts with `Lesson test:`,
@@ -2473,8 +2514,9 @@ steps:
   # `look_for_outdated_test`, and the note gives the cause.
   #
   # A line `Person only:` is a note for the planner.
-  # Each bad result uses a try of `plan`. Only a stop of
-  # `look_for_outdated_test` does not go to the plan.
+  # Each bad result goes to `plan`, but not after a stop of
+  # `look_for_outdated_test`. It uses a try of `plan` only for a fault that
+  # came before.
   repair:
     role: builder
     provider: claude
@@ -2597,7 +2639,8 @@ steps:
   # To remove only the results of the GitHub checks, remove the step
   # `show_github_checks` and the short path. The comment of `join_master`
   # tells how. Move the text of `&checks_shell` to its use in `merge`. Then
-  # `next` of `find_pr` and `open_pr` becomes `approval`.
+  # `next` of `find_pr` and `open_pr` becomes `approval`. With this change, no
+  # bad check goes to `repair`, and `merge` stops the run after one.
   push:
     type: command
     run:
@@ -2631,13 +2674,17 @@ steps:
           printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed
     next: follow_up
 
-  # A learner writes a follow-up task for each note of a checker that the run
-  # did not repair. It reads the last line of each checker in the log. It
-  # writes each task as one text file in the paper `follow_ups`, 3 at the
+  # A learner writes the follow-up tasks. They have two sources. The first is
+  # a note of a checker that the run did not repair. The learner reads the last
+  # line of each checker in the log. The second is the part
+  # `## For a follow-up task` of the spec. The planner writes that part when it
+  # divides the task after a repair that asked for a new plan. All lines of
+  # that part go into one file. The paper `follow_ups` has 3 files at the
   # maximum.
   #
-  # First it reads each file of the paper from an earlier cycle. It removes a
-  # file only if the change shows the repair of its problem. The files that it
+  # First it reads each file of the paper from an earlier cycle. It removes the
+  # file of a note only if the change shows the repair of its problem. The text
+  # of the second source agrees with the spec of this cycle. The files that it
   # keeps count for the maximum.
   #
   # You see the tasks at the PR question. After GitHub reports `MERGED`, the
@@ -2660,7 +2707,9 @@ steps:
 
   # The safety checker reads the paper `follow_ups`. A task that makes a rule,
   # a check, a test or a wall weaker gives a bad result. So does a task with
-  # no note of a checker in the log. A bad result goes to `correct_follow_ups`.
+  # no source: no note of a checker in the log, and no line in the part
+  # `## For a follow-up task` of the spec. A line of that part with no task also
+  # gives a bad result. A bad result goes to `correct_follow_ups`.
   check_follow_ups:
     role: safety
     provider: claude
@@ -2800,15 +2849,23 @@ steps:
   # the text. And a project can start a check when a PR text changes. Then the
   # two writes of this step start such a check again.
   #
-  # The step tells facts and makes no decision. After a bad check, a limit or
-  # an error of `gh`, the run goes to `approval`. Only a refused paper `pr`
-  # stops the run here, as at `open_pr`.
+  # A bad check of GitHub Actions gives the exit status 4, and the run goes to
+  # `repair`. Such a check has the `bucket` `fail` and a link to a job. The
+  # step first writes the PR text. Then the error text has a line `Fault:` for
+  # each such check, with its link and the end of its log. The number in that
+  # line comes from the error lines of the log. So a different fault of the
+  # same check is a new fault. Each line of a log starts with `| `.
+  #
+  # Each other bad check, a check with the result `cancel`, a limit and an
+  # error of `gh` go to `approval`. A refused paper `pr` stops the run here, as
+  # at `open_pr`.
   #
   # The output has three lines: the checks, the commit and the PR link. The
   # last two come from the step before. Each start reads `body.md` one time,
   # right after its checks, and makes the text new from it. So a second start
   # does no harm, and a change of `body.md` in the wait does not go to GitHub.
-  # The files of the step in the run folder are `pr-text.md` and `checks-error`.
+  # The files of the step in the run folder are `pr-text.md`, `checks-error`,
+  # `bad-checks`, `check-log` and `check-errors`.
   #
   # The names and the links of the checks are data from GitHub. A name goes
   # into the text as code, in one line. A link must have only the usual
@@ -3144,8 +3201,9 @@ steps:
   #
   # The push stays a plain push, because the merges only add commits to the
   # branch. This step runs no `gh` command and no push. The step `merge` also
-  # comes here if the PR changed. After the third try the run stops. Each
-  # answer at `approval` gives 3 new tries.
+  # comes here if the PR changed. A try counts only if the default branch
+  # stayed at its commit. After the third such try the run stops. Each answer
+  # at `approval` sets the count to 0.
   same_master:
     type: command
     run:
@@ -3188,6 +3246,9 @@ steps:
   # `size_check` does. Then it pushes the new commit with a plain push and
   # writes it into `pushed`. It does not write `tested`. Only
   # `wait_for_joined_checks` does that.
+  #
+  # A try counts only if the default branch stayed at its commit, as at
+  # `same_master`.
   #
   # To remove the short path, remove the three steps `join_master`,
   # `check_joined` and `wait_for_joined_checks`. Then `on_bad` of `same_master`
@@ -3287,7 +3348,8 @@ steps:
   # `show_github_checks` does. The result is good only if one check is good,
   # and no check is bad, without a result or missing. A missing check that you
   # accepted before is also bad here. An error of `gh` is bad. With a good
-  # result, the step writes `tested`, and `merge` can merge the commit.
+  # result, the step writes `tested`, and `merge` can merge the commit. A bad
+  # result goes to `take_master`, not to `repair`.
   wait_for_joined_checks:
     type: command
     run:
@@ -3335,7 +3397,8 @@ steps:
   #   - The commit in `tested` is the commit in `pushed`.
   #   - The title of the PR, as told below.
   #   - The GitHub checks of the commit in `pushed`. A bad check stops the run
-  #     immediately. The step waits 10 minutes for a check with no result, or
+  #     immediately. No repair starts here, because a new commit must have a
+  #     new PR question. The step waits 10 minutes for a check with no result, or
   #     for a check of the project that did not come. It waits the same time
   #     after an error of `gh`, and then the run stops. It does not wait for a
   #     missing check that the PR question showed. The file `github-checks` has

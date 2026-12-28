@@ -59,15 +59,17 @@ The path has six parts. Each part has its own diagram below.
 
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
 - The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
-- The plan step has 3 tries for one run, and the first plan uses one. A no, a bad build or a bad repair uses one more. After the third try the run stops.
+- The plan step has 3 tries for the same fault. A new fault starts at 1 again, and so does each answer of yours. The steps `correct_words`, `repair`, `take_master`, `same_master` and `join_master` have the same rule.
+- The line `history` of these steps gives the number of the try. After 200 dollars for the run or 20 starts of the step, each start uses a try.
 - A bad build goes through `look_for_outdated_test` to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
-- A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`. After the third try of `repair`, the run stops.
+- A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`.
+- The second and the third try of `repair` for the same fault use a stronger model. Then the run makes one new plan, and you see the tests again. If the same fault comes back three times more, the run stops with `Parked:`.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The six steps go in one line, with no path back. Thus the two workers cannot go in a circle.
 - The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI.
-- A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries.
+- A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries for the same violation.
 - The optional step `required_checks` can come after `ste_check_plan` and before the tests question. It runs each required test with a good input and a bad input. An incorrect test goes back to `plan`. It has no AI and is off by default, so the pictures do not show it.
 - You can remove the six attack steps for a faster run.
 
@@ -92,8 +94,8 @@ The path has six parts. Each part has its own diagram below.
 
 - The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time.
 - `take_master` also merges the branch of the run from GitHub, if it is there. Thus a new commit of a different person there gets all checks.
-- The step `same_master` comes before `merge`. It sends the run to `join_master` if master or the run branch on GitHub changed. It has 3 tries.
-- The step `take_master` has 3 tries. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
+- The step `same_master` comes before `merge`. It sends the run to `join_master` if master or the run branch on GitHub changed. It has 3 tries for the same commit of master.
+- The step `take_master` has 3 tries for the same commit of master. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
 - A merge can make an approved test incorrect. The builder then gives a line `Outdated test:` with a proof. The step `look_for_outdated_test` reads it after a bad `build`, `repair` or `fix_merge`. It has no AI.
 - With an accepted proof, the run goes to `plan`, and the merge stays in the branch. You always see the new test at `look_at_tests`. Each other bad `fix_merge` goes to `fix_merge` again, with 3 tries.
 - The same test can be bad again with the same commit of the default branch. Then the run stops for you.
@@ -141,11 +143,12 @@ The path has six parts. Each part has its own diagram below.
 - If the run branch has an open PR, `open_pr` uses it and makes no second PR. An example is a PR from a try that got no answer from GitHub.
 - `find_pr` and `open_pr` refuse a paper `pr` with a link. Then only the files of the paper go to GitHub. They also refuse the headings and the HTML comments that `size_check` refuses.
 - Then the step `show_github_checks` waits for the GitHub checks of the PR. It has no AI. It writes the result and the link of each check into the PR text, in the part `## GitHub checks`.
-- The step has its own time limits, and a bad check does not stop the run. The PR question gives the count of good and bad checks and names each bad check.
+- The step has its own time limits. A bad check of `GitHub Actions` goes to `repair`, with the end of its log. Then the writer and all checkers work again. The picture does not show this path.
+- Each other bad check, and one with the result `cancel`, goes to the PR question. That question gives the count of good and bad checks and names each bad check.
 - The question also names each missing check. The project or an earlier commit has such a check, but the PR does not. Your yes is also for these missing checks.
 - The picture does not show the step `show_github_checks`.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
-- The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair.
+- The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair. After a new plan, the spec can have a part `## For a follow-up task`. The learner writes all its lines into one task.
 - The safety checker reads these tasks in the step `check_follow_ups`. A bad result goes to `correct_follow_ups`, which has 3 tries.
 - After the merge, the step `queue_follow_ups` copies them into `.codeumbrella/queue/`.
 
