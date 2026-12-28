@@ -423,7 +423,13 @@ fn the_default_sheet_has_take_master_between_simplify_and_learn() {
     // Each other exit status stops the run and starts no builder.
     assert_eq!(step.on_bad_exit, Some(1));
     assert_eq!(ways_to(&graph, "learn"), ["take_master"]);
-    let into = ["fix_merge", "same_master", "work_was_done"];
+    let into = [
+        "check_joined",
+        "fix_merge",
+        "join_master",
+        "wait_for_joined_checks",
+        "work_was_done",
+    ];
     assert_eq!(ways_to(&graph, "take_master"), into);
 }
 
@@ -458,12 +464,16 @@ fn the_default_sheet_has_same_master_between_approval_and_merge() {
     assert_eq!(next(&graph, "approval"), "same_master");
     assert_eq!(on_bad(&graph, "approval"), "plan");
     assert_eq!(next(&graph, "same_master"), "merge");
-    assert_eq!(on_bad(&graph, "same_master"), "take_master");
+    assert_eq!(on_bad(&graph, "same_master"), "join_master");
+    assert_eq!(on_bad(&graph, "join_master"), "take_master");
     let step = graph.step("same_master").unwrap();
     assert_eq!(step.kind, Kind::Command);
-    assert_eq!(ways_to(&graph, "merge"), ["same_master"]);
-    // `merge` goes back to it if the PR branch on GitHub changed.
-    assert_eq!(ways_to(&graph, "same_master"), ["approval", "merge"]);
+    // The short path ends at `merge`, which looks at master again.
+    let into = ["same_master", "wait_for_joined_checks"];
+    assert_eq!(ways_to(&graph, "merge"), into);
+    // `merge` goes back to `same_master` if the PR branch or master changed.
+    let from = ["approval", "merge"];
+    assert_eq!(ways_to(&graph, "same_master"), from);
     // The wall: only the yes of the person gets to the merge.
     let approval = graph.step("approval").unwrap();
     assert_eq!(approval.kind, Kind::Person);
@@ -626,6 +636,10 @@ fn version_command(runs: &str) -> Vec<String> {
 /// The default sheet for a run in `project`. The steps of `REAL` run their
 /// commands there. `set_version` makes one commit in the work copy. Each
 /// other command step does nothing.
+///
+/// `join_master` always gives a bad result, so these runs go to
+/// `take_master`. The tests of the short path are in
+/// `tests/sheet/join_master.rs`.
 fn sheet(project: &Path) -> Graph {
     let mut graph = default_sheet();
     let runs = format!("{}/{RUNS}", project.display());
@@ -637,6 +651,8 @@ fn sheet(project: &Path) -> Graph {
             }
         } else if name == "set_version" {
             step.run = vec![version_command(&runs)];
+        } else if name == "join_master" {
+            step.run = vec![vec!["false".to_owned()]];
         } else if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
         }
@@ -1279,6 +1295,7 @@ fn a_new_commit_of_master_at_the_approval_sends_the_run_to_take_master() {
     w.run.go(&graph, &roles, &worker).unwrap();
     let path = pairs(&[
         ("same_master", false),
+        ("join_master", false),
         ("take_master", true),
         ("learn", true),
         ("look_for_stops", true),
@@ -1462,7 +1479,8 @@ fn four_new_masters_after_a_yes_each_do_not_stop_the_run() {
         assert_eq!(w.run.state.at.as_deref(), Some("approval"), "{n}");
         let ran = after(&w.run, "approval");
         assert_eq!(ran[0], ("same_master".to_owned(), false), "{n}");
-        assert_eq!(ran[1], ("take_master".to_owned(), true), "{n}");
+        assert_eq!(ran[1], ("join_master".to_owned(), false), "{n}");
+        assert_eq!(ran[2], ("take_master".to_owned(), true), "{n}");
         assert!(has(&w.work, &tip, "HEAD"), "{n}: no merge");
         // A yes at `approval` does not change the count of the plan.
         let now = w.run.state.tries.get("plan").copied();
@@ -1489,6 +1507,7 @@ fn three_bad_merges_after_a_yes_with_no_answer_stop_the_run() {
     w.run.go(&graph, &roles, &worker).unwrap();
     let path = pairs(&[
         ("same_master", false),
+        ("join_master", false),
         ("take_master", false),
         ("fix_merge", true),
         ("take_master", false),
@@ -1578,6 +1597,7 @@ fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
     w.run.go(&graph, &roles, &worker).unwrap();
     let path = pairs(&[
         ("same_master", false),
+        ("join_master", false),
         ("take_master", false),
         ("fix_merge", true),
         ("take_master", true),

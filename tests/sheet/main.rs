@@ -21,6 +21,7 @@ mod follow_ups;
 mod github_checks;
 mod heading_bom;
 mod inspector_model;
+mod join_master;
 mod learner;
 mod lesson_entry_owner;
 mod lesson_test_owner;

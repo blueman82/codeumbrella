@@ -6,6 +6,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod engine;
+mod error_is_bad;
 mod exit_code_run;
 mod exit_codes;
 mod folder_lock;

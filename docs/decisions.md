@@ -1749,3 +1749,19 @@ Set by: the person, 27 December 2026
 - The next change with an entry moves the earlier entries below their version. Without this, no user sees their version. This needs no new code.
 
 Rule: rule 7 of `## Rules for growth` in `AGENTS.md`
+
+## D140. A clean merge of master does not repeat the checkers or the PR question
+
+Set by: the person, 27 December 2026
+
+- The decision: after the yes, master can merge with no `conflict`. Then no AI checker of `check` runs again, and no second question comes. The GitHub checks run on the new commit, and the merge takes only that commit.
+- The cause: in one run, the second pass took approximately 9 minutes before the GitHub checks. In a different run, the only `conflict` was two new entries at the end of this file.
+- A file `.gitattributes` gives this file the union merge. The merges use `merge.conflictStyle=diff3`, so an empty line stays between two entries. Two runs can use the same number, and a person then corrects it. `CHANGELOG.md` gets no union merge, because an entry can then come below an incorrect version.
+- The method: `join_master` merges in a new copy and pushes. `check_joined` reads how the two changes work together while GitHub runs its checks. `wait_for_joined_checks` alone writes `tested`.
+- A command shows that only master and the version files make the new commit different. The version files are those that the version script changes in a clean copy of master.
+- A bad step or no result goes to `take_master`, and then to all checkers and the question. `error_is_bad` makes an error of the checker a bad result.
+- With no GitHub check on the new commit, the run does the same. So the new commit cannot merge with no check and no question.
+- The limits: after two or more other runs merge, the version line of `Cargo.toml` has a `conflict`. If the run and one other run each add an entry to `CHANGELOG.md`, that file has a `conflict`. A task with a line `Limit check:` does not run it again. The version in the PR text can be one behind.
+- A step does not remove the lessons lock of a different run. The cause: two steps at the same time can remove the lock of each other.
+
+Rule: docs/rules/safety.md, the lines with the mark D140

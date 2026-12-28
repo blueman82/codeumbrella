@@ -6,6 +6,20 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- A worker step of the sheet can have the line `error_is_bad`. With it, an error of the worker goes to `on_bad`.
+
+### Changed
+
+- After a clean merge of master, the run merges with no second question.
+- The question comes again after a `conflict`, a problem in the merged code, or no good GitHub check.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
 ## 0.1.141 - 2026-12-27
 
 ### Added

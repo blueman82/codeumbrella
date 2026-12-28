@@ -5,5 +5,6 @@
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod error_is_bad;
 mod exit_codes;
 mod providers;
