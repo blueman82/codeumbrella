@@ -25,6 +25,19 @@
   <!-- A person talks to it, so macOS must not give it less of the processor. -->
   <key>ProcessType</key>
   <string>Interactive</string>
+  <!-- macOS holds the address, also while Hollis starts again. No other command can get it then. -->
+  <key>Sockets</key>
+  <dict>
+    <key>door</key>
+    <dict>
+      <key>SockNodeName</key>
+      <string>127.0.0.1</string>
+      <key>SockServiceName</key>
+      <string>8851</string>
+      <key>SockFamily</key>
+      <string>IPv4</string>
+    </dict>
+  </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>

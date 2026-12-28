@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Hollis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
-import argparse, base64, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import argparse, base64, ctypes, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
 import act, facts, phone, words
@@ -95,10 +95,19 @@ def alive(port):
     return True
 
 
+def address(port):
+    """The address of Hollis. macOS holds it for a Hollis that is always on, so it is not free during an update or after an error."""
+    if port == 8851 and hasattr(ctypes.CDLL(None), 'launch_activate_socket'):
+        doors, count = ctypes.POINTER(ctypes.c_int)(), ctypes.c_size_t()
+        if not ctypes.CDLL(None).launch_activate_socket(b'door', ctypes.byref(doors), ctypes.byref(count)) and count.value:
+            return socket.socket(fileno=doors[0])
+    return socket.create_server(('127.0.0.1', port), backlog=64)
+
+
 def guard(o):
     """Keeps Hollis on. It holds the address and the key, and starts the server again after an error or after 60 seconds with no answer.
     The address stays taken between two servers, so no worker can take it and use the key in the browser. The key never goes to the disk."""
-    door, key, shown = socket.create_server(('127.0.0.1', o.port), backlog=64), secrets.token_urlsafe(32), not o.show
+    door, key, shown = address(o.port), secrets.token_urlsafe(32), not o.show
     forget()
     while True:
         begun, silent = time.time(), 0

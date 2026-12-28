@@ -28,7 +28,7 @@ label=${what##*/}
 label=${label%.plist}
 case "$verb" in
   print) [ -f "$T/loaded.$label" ]; exit ;;
-  bootstrap) echo "bootstrap $label" >> "$T/calls"
+  bootstrap | kickstart) echo "$verb $label" >> "$T/calls"
     [ ! -f "$T/bad.$label" ] || { rm "$T/bad.$label"; echo 'Bootstrap failed: 5: Input/output error' >&2; exit 5; }
     : > "$T/loaded.$label"
     [ ! -f "$T/slow.$label" ] || { rm "$T/slow.$label"; : > "$T/waits"; /bin/sleep 5; } ;;
@@ -370,6 +370,8 @@ fn what_is_on_already_is_not_changed_and_not_asked() {
     }
     let lists = || [HOLLIS, EXPORTER, CHARTS].map(|l| fs::read_to_string(p.list(l)).ok());
     let before = lists();
+    // Hollis starts one time with his changed list. After that, nothing changes.
+    assert_eq!(p.sh("\"$S\" on").1, 0);
     p.calls();
     let text = p.install("");
     assert!(
@@ -514,12 +516,38 @@ fn an_update_starts_hollis_again_only_after_a_change() {
     assert_eq!(p.calls(), "");
     p.write("repo/monitoring/hollis/hollis.html", "two\n");
     assert_eq!(p.sh("\"$S\" on").1, 0);
+    // The address is never free: no stop between the two versions.
+    assert_eq!(p.calls(), "setup, kickstart codeumbrella.hollis");
+    assert_eq!(p.page(), "two\n");
+    assert!(p.data().join("events").exists());
+    // A change of the person in the list counts, also with no new version.
+    let list = fs::read_to_string(p.list(HOLLIS)).expect("read the list");
+    let hides = list.replace(
+        "app/server.py</string>",
+        "app/server.py</string><string>--hide-text=a</string>",
+    );
+    fs::write(p.list(HOLLIS), hides).expect("write the list");
+    assert_eq!(p.sh("\"$S\" on").1, 0);
     assert_eq!(
         p.calls(),
         "setup, bootout codeumbrella.hollis, bootstrap codeumbrella.hollis"
     );
-    assert_eq!(p.page(), "two\n");
-    assert!(p.data().join("events").exists());
+    assert_eq!(p.sh("\"$S\" on").1, 0);
+    assert_eq!(p.calls(), "");
+    // The list of an earlier version gets the address. Its other lines stay.
+    let new = fs::read_to_string(p.list(HOLLIS)).expect("read the list");
+    let (start, rest) = new.split_once("<key>Sockets</key>").expect("no address");
+    let end = rest.split_once("<key>RunAtLoad</key>").expect("no start").1;
+    let old = format!("{start}<key>Mine</key><true/><key>RunAtLoad</key>{end}");
+    fs::write(p.list(HOLLIS), old).expect("write the list");
+    p.write("repo/monitoring/hollis/hollis.html", "three\n");
+    assert_eq!(p.sh("\"$S\" on").1, 0);
+    assert_eq!(
+        p.calls(),
+        "setup, bootout codeumbrella.hollis, bootstrap codeumbrella.hollis"
+    );
+    let new = fs::read_to_string(p.list(HOLLIS)).expect("read the list");
+    assert!(new.contains("8851") && new.contains("Mine"), "{new}");
 }
 
 #[test]
