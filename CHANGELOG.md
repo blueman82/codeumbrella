@@ -14,6 +14,7 @@ The project does not follow Semantic Versioning.
 ### Changed
 
 - `codeumbrella run --next` starts the first task that is not held. If each task is held, it gives an error.
+- Hollis gives no card for the next task of the queue if the first task has a line `Needs:`. Start it in a chat.
 
 ## 0.1.149 - 2026-12-28
 
