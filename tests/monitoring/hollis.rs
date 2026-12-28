@@ -15,7 +15,7 @@ use std::process::Command;
 
 /// Starts the server in a clean home folder and checks its walls.
 const CHECK: &str = r##"
-import hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
+import base64, hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, threading, time
 root, home = sys.argv[1], sys.argv[2]
 hollis = root + '/monitoring/hollis/'
 sys.path.insert(0, hollis)
@@ -87,6 +87,9 @@ for line in sys.stdin:
         print(json.dumps(dict(type='result')), flush=True)
         continue
     if 'hello' in text: sys.exit(1)
+    if 'Take a long time' in text:
+        import time
+        open({home!r} + '/long', 'w').write(str(os.getpid())); time.sleep(60)
     say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
     print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
     print(json.dumps(dict(type='result')), flush=True)
@@ -95,6 +98,17 @@ os.chmod(home + '/bin/claude', 0o755)
 for name in ('open', 'xdg-open'):
     open(home + '/bin/' + name, 'w').write('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
     os.chmod(home + '/bin/' + name, 0o755)
+open(home + '/bin/tailscale', 'w').write(f'''#!{sys.executable}
+import json, os, signal, sys
+open({home!r} + '/tailscale', 'a').write(' '.join(sys.argv[1:]) + chr(10))
+if sys.argv[1] == 'status': print(json.dumps(dict(BackendState='Running', Self=dict(DNSName='mac.net.example.', UserID=7), User={{'7': dict(LoginName='me@example')}})))
+elif not os.path.exists({home!r} + '/https'): print('Serve is not on. Visit: https://login.tailscale.com/f/serve?node=a'); sys.exit(1)
+else:
+    open({home!r} + '/path', 'w').write(str(os.getpid())); signal.signal(signal.SIGTERM, lambda *a: (os.remove({home!r} + '/path'), sys.exit()))
+    print('Available within your tailnet:', flush=True)
+    while True: signal.pause()
+''')
+os.chmod(home + '/bin/tailscale', 0o755)
 # These ears are simulated: the words of a sound are its bytes.
 os.makedirs(home + '/share/codeumbrella/hollis/ears/bin')
 open(home + '/share/codeumbrella/hollis/ears/bin/python', 'w').write(f'''#!{sys.executable}
@@ -165,6 +179,75 @@ try:
     assert ask('GET', '/data.json')[0] == 200
     assert ask('POST', '/knock', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 409 and open(home + '/opened').read().count('\n') == 1, 'a second tab opened'
     assert call('Wake up, Hollis.', X_Hollis_Sign='')[0] == 409 and call('Wake up, Hollis.')[0] == 200
+    # The phone. Before the button on this computer, its name in a request gets nothing.
+    away = dict(Host=f'mac.net.example:{port}', Origin=f'https://mac.net.example:{port}', Content_Type='application/json', Tailscale_User_Login='me@example')
+    assert ask('GET', '/', **away)[0] == 403 and ask('POST', '/phone', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 401, 'the door is open'
+    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    assert out['link'] == 'https://login.tailscale.com/f/serve?node=a' and 'code' not in out and ask('GET', '/', **away)[0] == 403, out
+    open(home + '/https', 'w').close()
+    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    assert out['address'] == away['Origin'] and re.fullmatch(r'[2-9A-Z]{8}', out['code']) and f'serve --yes --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
+    assert ask('GET', '/', **away)[0] == 200 and out['code'] not in ask('GET', '/', **away)[1]
+    for bad in (dict(Tailscale_User_Login='other@example'), dict(Tailscale_User_Login=''), dict(Tailscale_Funnel_Request='?1'), dict(Host='bad.example'), dict(Host=f'127.0.0.1:{port}')):
+        assert ask('GET', '/', **{**away, **bad})[0] == 403 and ask('POST', '/pair', json.dumps(dict(code=out['code'])), **{**away, **bad})[0] == 403, bad
+    assert ask('POST', '/pair', json.dumps(dict(code=out['code'])), **{**away, 'Origin': 'https://bad.example'})[0] == 403
+    assert ask('GET', '/data.json', **away)[0] == 401, 'the key of the computer opens the door of the phone'
+    def pair_of_keys(name):
+        secret = f'{home}/{name}'
+        subprocess.run(['openssl', 'ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', secret], check=True)
+        return secret, base64.b64encode(subprocess.run(['openssl', 'ec', '-in', secret, '-pubout', '-outform', 'DER'], check=True, capture_output=True).stdout).decode()
+    def signs(secret, text):
+        x = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', secret], input=text.encode(), check=True, capture_output=True).stdout
+        a = x[4:4 + x[3]]; b = x[6 + x[3]:]
+        return base64.b64encode(a[-32:].rjust(32, b'\0') + b[-32:].rjust(32, b'\0')).decode()
+    def ends(f):
+        try: f()
+        except (OSError, http.client.HTTPException): return True
+    def enters(**q):
+        code, text = ask('POST', '/pair', json.dumps(q), **away)
+        return json.loads(text)['key'] if code == 200 else code
+    (mine, public), (other, wrong) = pair_of_keys('mine'), pair_of_keys('other')
+    assert enters(code='', public=public) == 403 and enters(sign=signs(mine, f'phone\n{boot}')) == 403, 'a phone came in with no code'
+    phone_key = enters(code=out['code'][:4].lower() + ' ' + out['code'][4:], public=public)
+    assert len(phone_key) > 30 and phone_key != key and enters(code=out['code'], public=wrong) == 403, 'the code works two times'
+    # A new visit needs no code: the secret half of the phone signs the word of this start.
+    for _ in range(12):
+        assert enters(sign=signs(mine, f'phone\n{boot}')) == phone_key
+    for sign in (signs(other, f'phone\n{boot}'), signs(mine, 'phone\nan earlier start'), '', 'AAAA', base64.b64encode(b'\0' * 64).decode()):
+        assert enters(sign=sign) == 403, sign
+    disk = open(folder + '/phone.json').read()
+    assert os.stat(folder + '/phone.json').st_mode & 0o77 == 0 and phone_key not in disk and public in disk
+    computer, key = key, phone_key
+    assert ask('GET', '/data.json', **away)[0] == 200 and ask('GET', '/data.json')[0] == 401, 'the key of the phone opens the door of the computer'
+    # The phone opens no tab on the computer, and lets no phone in.
+    assert [ask('POST', p, '{}', **away)[0] for p in ('/knock', '/phone')] == [403, 403] and ask('POST', '/wake', 'Wake up, Hollis.', **{**away, 'Content_Type': 'audio/wav'})[0] == 403
+    key = computer
+    # Bad codes do not use up a code, and do not put the phone out. A second phone takes the place of the first one.
+    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    assert out['on'] and [enters(code='x', public=wrong) for _ in range(9)] == [403] * 9 and enters(sign=signs(mine, f'phone\n{boot}')) == phone_key
+    assert enters(code=out['code'], public=wrong) not in (403, phone_key) and enters(sign=signs(mine, f'phone\n{boot}')) == 403, 'two phones are in'
+    phone_key = enters(sign=signs(other, f'phone\n{boot}'))
+    # The off button also stops an answer that the phone started, with its AI.
+    key, long = phone_key, threading.Thread(target=lambda: ends(lambda: ask('POST', '/ask', '{"text": "Take a long time"}', **away)))
+    long.start()
+    while not os.path.exists(home + '/long') or not open(home + '/long').read(): time.sleep(.1)
+    key = computer
+    # The off button puts the phone out at once.
+    assert ask('POST', '/phone', '{"off": true}', **good)[0] == 200 and not os.path.exists(folder + '/phone.json')
+    long.join(12)
+    assert not long.is_alive(), 'the answer for the phone goes on'
+    assert ends(lambda: os.kill(int(open(home + '/long').read()), 0)), 'its AI goes on'
+    key = phone_key
+    assert ask('GET', '/data.json', **away)[0] == 403 and ask('GET', '/data.json')[0] == 401 and enters(sign=signs(mine, f'phone\n{boot}')) == 403
+    key = computer
+    def link(there):
+        for _ in range(100):
+            if os.path.exists(home + '/path') == there: return open(home + '/path').read() if there else True
+            time.sleep(.1)
+    assert link(False), 'the path stays after the off button'
+    # The path lives only with the server, so that no worker can take its place for the phone.
+    enters(code=json.loads(ask('POST', '/phone', '{}', **good)[1])['code'], public=public)
+    first_path = link(True)
     ask('GET', '/data.json')
     again = last
     assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'
@@ -287,6 +370,11 @@ try:
     assert code == 200 and ask('GET', '/data.json')[0] == 401
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
+    for _ in range(100):
+        if link(True) != first_path: break
+        time.sleep(.1)
+    assert link(True) not in (None, first_path), 'no new path after an error'
+    assert enters(sign=signs(mine, f'phone\n{boot}')) not in (403, phone_key), 'the phone cannot come back after an error'
     assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
     code, text = ask('GET', '/data.json')
     data = json.loads(text)
@@ -332,6 +420,7 @@ try:
     assert ask('GET', '/')[0] == 200
 finally:
     server.kill()
+assert link(False), 'the path stays after the end of Hollis'
 # The guard is gone. So its server ends too, and the address is free for the next start.
 for _ in range(100):
     try:
