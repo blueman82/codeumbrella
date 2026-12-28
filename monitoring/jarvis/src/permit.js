@@ -14,7 +14,7 @@ const ticks = Array.from({ length: TICKS }, (_, k) => { const a = k / TICKS * Ma
 export function show(q, { at, answer, sound }) {
   hide(); const w = now_ = { q, at, answer, sound, from: performance.now(), end: performance.now() + q.seconds * 1000 };
   $('#pt').textContent = q.title; $('#ps').textContent = q.said ? `I say: ${q.said}` : ''; $('#pw').textContent = q.why; $('#pn').textContent = ''; $('#pd').className = 'waits'; $('#pd').replaceChildren(make('b', '', 'A second AI reads it for you.')); text.replaceChildren(...paint(q.text)); text.scrollTop = 0;
-  yes.textContent = 'Allow once'; yes.disabled = no.disabled = true; box.className = ''; void box.offsetWidth; box.className = 'come'; box.showModal(); pane.focus(); document.body.classList.add('asks'); sound('come');
+  w.risk = true; yes.textContent = 'Hold to allow'; yes.disabled = no.disabled = true; box.className = ''; void box.offsetWidth; box.className = 'come'; box.showModal(); pane.focus(); document.body.classList.add('asks'); sound('come');
   setTimeout(() => { if (now_ === w && !w.sent) no.disabled = false; }, 760); setTimeout(() => ready(w), 8000); more(); requestAnimationFrame(function turn() { if (now_ !== w) return; draw(w); requestAnimationFrame(turn); });
 }
 // Allow opens when the explanation is there, or when it does not come in time.
@@ -37,14 +37,17 @@ function paint(t) {
   let first = true; return [...t.matchAll(PART)].flatMap(m => { const [x, quote, sign, flag, path, word, space] = m; if (space) { if (x.includes('\n')) first = true; return [x]; } if (sign) { first = !/[<>]/.test(x); return [make('i', 'sign', x)]; } const was = first; first = false; if (quote) return [make('i', 'quote', x)]; if (flag) return [make('i', 'flag', x)];
     if (path && !was) { const k = x.replace(/\/$/, '').lastIndexOf('/') + 1; return [make('i', 'dir', x.slice(0, k)), make('i', 'file', x.slice(k))]; } return [make('i', was ? 'verb' : 'word', x)]; });
 }
+// The voice leads a light over the words. All words are readable from the start, so the person never waits for them.
+const lit = t => t.split(/(\s+)/).map(x => x.trim() ? make('span', 'lit', x) : x);
+export function word(n, all) { const w = now_; if (!w?.does) return; const from = all.indexOf(w.does.slice(1)) - 1; let c = 0; if (from < 0) return; for (const s of $('#pd').querySelectorAll('b, .undo')) { for (const e of s.childNodes) { if (e.nodeType === 1) { e.classList.toggle('o', from + c < n); e.classList.toggle('at', from + c < n && from + c + e.textContent.length >= n); } c += e.textContent.length; } c++; } }
 const KIND = { reads: 'It only reads', changes: 'It changes something', deletes: 'It deletes something', sends: 'It uses the network', unknown: 'Not fully clear' };
 // The words of the second AI. The exact text stays in the window, in steps with their meaning.
 export function explain(x) {
-  const w = now_, d = $('#pd'); if (!w || w.sent) return; ready(w); w.risk = !x || x.kind === 'deletes' || x.kind === 'unknown'; box.classList.toggle('risk', w.risk); if (w.risk) yes.textContent = x?.kind === 'deletes' ? 'Hold to delete' : 'Hold to allow'; d.className = x ? x.kind : '';
+  const w = now_, d = $('#pd'); if (!w || w.sent) return; setTimeout(() => ready(w), 420); w.risk = !['reads', 'changes', 'sends'].includes(x?.kind); box.classList.toggle('risk', w.risk); yes.textContent = !w.risk ? 'Allow once' : x?.kind === 'deletes' ? 'Hold to delete' : 'Hold to allow'; d.className = x ? x.kind : '';
   if (!x) return d.replaceChildren(make('b', '', 'I cannot tell what this does.'), make('span', 'undo', 'If you are not sure, press Do not allow.'));
-  w.told = true; box.classList.add('told'); d.replaceChildren(make('b', '', x.does), make('span', 'kind', KIND[x.kind] || KIND.unknown), make('span', 'undo', x.undo), make('small', '', 'A second AI wrote this. It can be wrong.')); $('#ps').textContent = '';
+  w.told = true; w.does = x.does; box.classList.add('told'); const b = make('b', ''), u = make('span', 'undo'); b.append(...lit(x.does)); u.append(...lit(x.undo)); d.replaceChildren(b, make('span', 'kind', KIND[x.kind] || KIND.unknown), u, make('small', '', 'A second AI wrote this. It can be wrong.')); $('#ps').textContent = '';
   const same = x.steps.map(s => s.code).join('') === w.q.text; // never a text that differs from the real one
-  text.replaceChildren(...same ? x.steps.map((s, k) => { const r = make('div', 'step'), c = make('code', ''); r.style.animationDelay = k * 70 + 'ms'; c.append(...paint(s.code)); r.append(make('p', s.means ? '' : 'none', s.means || 'Nobody explained this part.'), c); return r; }) : paint(w.q.text)); more();
+  text.replaceChildren(...same ? x.steps.map((s, k) => { const r = make('div', 'step'), c = make('code', ''); r.style.animationDelay = Math.min(k * 40, 220) + 'ms'; c.append(...paint(s.code)); r.append(make('p', s.means ? '' : 'none', s.means || 'Nobody explained this part.'), c); return r; }) : paint(w.q.text)); more();
 }
 
 // A delete, or a thing that is not clear, needs a hold. A short press does nothing but show how.

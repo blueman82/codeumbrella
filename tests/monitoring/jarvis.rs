@@ -190,6 +190,17 @@ try:
     assert shown('Bash', command='ls', description='x', dangerouslyDisableSandbox=True) == 'ls\n\ndangerouslyDisableSandbox: true'
     assert shown('Write', content='a\nfile_path: /good', file_path='/bad') == 'file_path: /bad\ncontent: a\n    file_path: /good'
     assert shown('Bash', command='a\u3164b\u00a0c\ufe0f\rd') == 'a<U+3164>b<U+00A0>c<U+FE0F><U+000D>d'
+    # The guard of the tools: no tool with no words of the person, no factory command, and after a yes in the window only that exact text.
+    import guard
+    ls, turn = dict(command='ls', description='x'), dict(person=True, only=['Bash', dict(command='ls', description='y')])
+    assert guard.judge(dict(person=False), 'Bash', ls) and not guard.judge(dict(person=True), 'Bash', ls) and not guard.judge(turn, 'Bash', ls)
+    assert guard.judge(turn, 'Bash', dict(command='ls -a')) and guard.judge(turn, 'Read', ls)
+    assert guard.judge(dict(person=True), 'Bash', dict(command='cd x && codeumbrella answer run-1 approval yes'))
+    assert not guard.judge(dict(person=True), 'Bash', dict(command='codeumbrella status; cd /x/codeumbrella && cargo run'))
+    at_end = json.load(open(folder + '/turn.json'))
+    assert at_end == dict(person=False, only=None), at_end
+    broken = subprocess.run([sys.executable, '-B', jarvis + 'guard.py', '/none'], input='{}', capture_output=True, text=True).stdout
+    assert '"deny"' in broken, broken
     # The explanation: its steps join to the exact text, and a part that the AI left out shows as not explained.
     def told(text, *steps):
         out = dict(structured_output=dict(does='x', kind='reads', undo='x', steps=[dict(code=c, means='fine') for c in steps]))

@@ -1,17 +1,51 @@
 """The mouth of Jarvis: Kokoro, a British voice. One JSON line in: `text`, and the `path` of the WAV file to write. One JSON line out."""
 import json, os, sys
+import numpy as np
 import soundfile
 from kokoro_onnx import Kokoro
 
-home = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
-voice = Kokoro(home + '/kokoro.onnx', home + '/voices.bin')
-print('ready', flush=True)
-for line in sys.stdin:
-    try:
-        q = json.loads(line)
-        sound, rate = voice.create(q['text'], voice='bm_george', speed=1.05, lang='en-gb')
-        soundfile.write(q['path'], sound, rate, subtype='PCM_16')
-        out = dict(ok=True)
-    except Exception as e:
-        out = dict(error=repr(e))
-    print(json.dumps(out), flush=True)
+SPEED, DOWN, PAUSE = .92, .5, .2  # the speed, the semitones down, and the seconds of silence after each sentence
+
+
+def polish(x, rate, wet_db=-21.0, target_db=-20.0):
+    """Mono float sentence -> stereo (n, 2): EQ, light compression, equal level, small room. wet_db and target_db are the knobs."""
+    x = np.asarray(x, float); n, h = len(x) + int(.14 * rate), rate // 100; N = 1 << int(np.ceil(np.log2(n + rate // 4)))
+    f = np.maximum(np.fft.rfftfreq(N, 1 / rate), 1); bell = lambda c, w, db: db * np.exp(-.5 * (np.log2(f / c) / w) ** 2)
+    X = np.fft.rfft(x, N) * 10 ** ((bell(300, .7, -1.5) + bell(3200, .8, 2.5) + bell(6500, .45, -1.5)) / 20) / np.sqrt(1 + (65 / f) ** 8)
+    y, s = (np.fft.irfft(X * m, N)[:n] for m in (1, 1 / np.sqrt((1 + (200 / f) ** 4) * (1 + (f / 6000) ** 4))))  # voice, room send
+    r = np.sqrt(np.mean(np.pad(y, (0, -n % h)).reshape(-1, h) ** 2, axis=1)); on = r >= r.max() * .06; ref = np.sqrt(np.mean(r[on] ** 2)) + 1e-9
+    cut = np.clip(.5 * (20 * np.log10(r / ref + 1e-9) - 2), 0, 4)  # 2:1 from 2 dB above the speech level, 4 dB at most
+    g = 10 ** (-np.convolve(np.pad(cut, 2, 'edge'), np.ones(5) / 5, 'valid') / 20); env = np.interp(np.arange(n), np.arange(len(g)) * h + h / 2, g)
+    level = min(10 ** (target_db / 20) / (np.sqrt(np.mean((r * g)[on] ** 2)) + 1e-9), 4.0); y *= env * level; s *= env * level  # +12 dB at most
+    wet = np.zeros((n, 2))
+    for c, taps in enumerate(((11, 17, 26, 37, 53, 71, 97, 122), (13, 21, 31, 43, 59, 79, 103, 131))):  # early reflections, ms
+        for i, ms in enumerate(taps):
+            d = int(ms * rate / 1000); wet[d:, c] += (-1) ** (i // 2) * np.exp(-ms / 45) * s[:n - d]
+    wet *= 10 ** (wet_db / 20) * np.linalg.norm(y) / (np.sqrt(np.mean(np.sum(wet ** 2, axis=0))) + 1e-9)
+    out = y[:, None] + wet; a, b = int(.004 * rate), int(.03 * rate)
+    out[:a] *= np.linspace(0, 1, a)[:, None]; out[-b:] *= np.linspace(1, 0, b)[:, None]
+    return out * min(1.0, .89 / (np.abs(out).max() + 1e-9))  # last guard: -1 dBFS
+
+
+def speak(voice, text):
+    """One sentence. The voice is a mix of two British voices. It is not the voice of a real person."""
+    style = .6 * voice.get_voice_style('bm_daniel') + .4 * voice.get_voice_style('bm_lewis')
+    x, rate = voice.create(text, voice=style, speed=SPEED, lang='en-gb')
+    n = 2 ** (DOWN / 12)
+    x = np.interp(np.arange(0, len(x) * n) / n, np.arange(len(x)), x)
+    return np.concatenate([polish(x, rate), np.zeros((int(PAUSE * rate), 2))]), rate
+
+
+if __name__ == '__main__':
+    home = os.path.dirname(os.path.dirname(os.path.dirname(sys.executable)))
+    voice = Kokoro(home + '/kokoro.onnx', home + '/voices.bin')
+    print('ready', flush=True)
+    for line in sys.stdin:
+        try:
+            q = json.loads(line)
+            sound, rate = speak(voice, q['text'])
+            soundfile.write(q['path'], sound, rate, subtype='PCM_16')
+            out = dict(ok=True)
+        except Exception as e:
+            out = dict(error=repr(e))
+        print(json.dumps(out), flush=True)
