@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Jarvis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
-import argparse, http.server, json, os, pwd, queue, re, secrets, select, subprocess, sys, tempfile, threading, time, urllib.parse
+import argparse, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, subprocess, sys, tempfile, threading, time, urllib.parse
 from datetime import datetime
 
 import act, facts, words
@@ -224,9 +224,9 @@ def handler(o):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
-                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/jarvis.html', 'rb').read(), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/jarvis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
             if not self.known():
-                return self.send_error(401)
+                return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
             if path == '/data.json':
                 o.plain.last = time.time()
                 d = o.facts()
@@ -240,9 +240,19 @@ def handler(o):
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             self.send_error(404)
 
-        def known(self):
-            """A worker of the factory can reach this address, but it cannot read the key. Only the page of the person has it."""
-            return secrets.compare_digest(self.headers.get('X-Jarvis-Key') or '', o.key)
+        def known(self, body=b''):
+            """A worker of the factory can reach this address, but it cannot read the key. The page of the person signs each request.
+            The signature has the word of this start, the time and a number for one use. Thus a copied request does nothing."""
+            at, nonce, sign = ((self.headers.get('X-Jarvis-Sign') or '').split(' ') + ['', '', ''])[:3]
+            text = '\n'.join([o.boot, self.command, self.path, at, nonce, hashlib.sha256(body).hexdigest()])
+            if not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(o.key.encode(), text.encode(), 'sha256').hexdigest().encode()):
+                return False
+            with o.nonces_lock:
+                for n in [n for n, t in o.nonces.items() if time.time() - t > 130]:
+                    del o.nonces[n]
+                fresh = nonce not in o.nonces
+                o.nonces[nonce] = time.time()
+                return fresh
 
         def do_POST(self):
             # Only this page may use the AI and the voice. A different site in the same browser gets an error.
@@ -250,9 +260,9 @@ def handler(o):
             most = 3_000_000 if self.path == '/hear' else 20_000
             if self.headers.get('Host') not in here or self.headers.get('Origin') not in {'http://' + h for h in here} or not 0 < size <= most or kind != ('audio/wav' if self.path == '/hear' else 'application/json'):
                 return self.send_error(403)
-            if self.path != '/pair' and not self.known():
-                return self.send_error(401)
             body = self.rfile.read(size)
+            if self.path != '/pair' and not self.known(body):
+                return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
             try:
                 {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/warm': self.warm, '/pair': self.pair, '/act': self.act, '/drop': self.drop, '/propose': self.button}[self.path](body)
             except KeyError:
@@ -347,7 +357,7 @@ def handler(o):
             if verb in ('LOOK', 'FIND', 'COUNT') and looks:
                 yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d)))[:60000] + '\n\nNow answer.', d, event, heard, looks - 1)
             elif verb == 'DO':
-                yield from self.propose(rest, heard)
+                yield from self.propose(rest, heard, looks < 4)
             elif line:
                 yield dict(screen=None if event else o.mind.screen(line, d))
 
@@ -367,7 +377,7 @@ def handler(o):
                     out += facts.steps(r, o.mind.number(key), d) if r else ['No record of that.']
             return out
 
-        def propose(self, text, heard):
+        def propose(self, text, heard, read):
             """The AI only proposes. The words of the card come from the files."""
             try:
                 if heard is None:
@@ -377,7 +387,7 @@ def handler(o):
                     q = dict(q, task=o.mind.key(q.get('task'))[0], tasks=[o.mind.key(t)[0] for t in q.get('tasks') or []])
                 except (ValueError, TypeError, AttributeError):
                     raise act.Refused('I did not understand what to do. Tell me again, please.')
-                card = o.acts.propose(q, heard, self.name)
+                card = o.acts.propose(q, heard, self.name, read)
                 yield dict(card=card)
                 yield dict(say=card['title'] + (f" But {card['wait'][0]}." if card['wait'] else '') + (' Please press the button.' if card['press'] else ' Say do it, or press the button.'))
             except act.Refused as e:
@@ -417,7 +427,7 @@ def main():
     if o.open:
         code = secret(HOME + '/open.code', new=True)
         return subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', f'http://127.0.0.1:{o.port}/#{code}'], check=True)
-    o.key = secret(HOME + '/key')
+    o.key, o.boot, o.nonces, o.nonces_lock = secret(HOME + '/key'), secrets.token_urlsafe(16), {}, threading.Lock()
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name
     os.environ['PATH'] = path_of(me.pw_shell)

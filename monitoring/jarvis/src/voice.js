@@ -1,11 +1,18 @@
 // The mind, the mouth and the ears of Jarvis, from the side of the page.
 export const V = { state: 'off', level: 0, mic: 0, muted: false, open: false, heard: '', ac: null, on: {} }; // state: off, listens, hears, thinks, speaks
 const set = s => { V.state = s; V.on.state?.(s); }, wait = t => new Promise(r => setTimeout(r, t));
-// The key of the person. The code after # in the address gives it one time. A worker of the factory never gets it.
-let key = null; try { key = localStorage.getItem('jarvis-key'); } catch { }
-export const call = (path, o = {}) => fetch(path, { ...o, headers: { ...o.headers, 'X-Jarvis-Key': key || '' } });
+// The key of the person signs each request, and never goes out. The browser keeps it so that no page can read it.
+// Thus a different program at this address, while Jarvis is off, gets nothing that it can use.
+let key = null, boot = document.querySelector('meta[name=boot]')?.content || ''; const bytes = s => new TextEncoder().encode(s), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const store = (mode, f) => new Promise((good, bad) => { const o = indexedDB.open('jarvis', 1); o.onupgradeneeded = () => o.result.createObjectStore('keys'); o.onerror = bad; o.onsuccess = () => { const r = f(o.result.transaction('keys', mode).objectStore('keys')); r.onsuccess = () => good(r.result); r.onerror = bad; }; });
+export async function call(path, o = {}, again = true) {
+  const body = o.body == null ? new Uint8Array() : typeof o.body === 'string' ? bytes(o.body) : new Uint8Array(o.body), nonce = crypto.randomUUID(), at = Math.floor(Date.now() / 1000);
+  const sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, hex(await crypto.subtle.digest('SHA-256', body))].join('\n')))) : '';
+  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Jarvis-Sign': `${at} ${nonce} ${sign}` } }), now = p.headers.get('X-Jarvis-Boot'); if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
+}
 export const post = (path, body, more = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
-export async function pair() { const code = location.hash.slice(1); if (!code) return; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { key = (await p.json()).key; try { localStorage.setItem('jarvis-key', key); } catch { } } }
+// The code after # in the address gives the key one time.
+export async function pair() { key = await store('readonly', s => s.get('key')).catch(() => null) || null; const code = location.hash.slice(1); if (!code) return; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { key = await crypto.subtle.importKey('raw', bytes((await p.json()).key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); await store('readwrite', s => s.put(key, 'key')).catch(() => {}); } }
 
 // ---------- sound
 let meter = null, hum = null, turn = 0, stopNow = null, cut = null; const bars = new Uint8Array(256);

@@ -111,17 +111,19 @@ def moments(acts):
     for a in acts:
         p = out[-1] if out else None
         small = lambda q: q[2] in ('read', 'change', 'words', 'run') and not q[5] and q[1] and q[1] - q[0] < 20000
-        if p and small(a) and small(p) and p[2] == a[2] and a[0] - p[1] < 60000:
-            p[1], p[6] = max(p[1], a[1]), p[6] + [[a[3], a[4]]]
+        together = p and p[2] == a[2] != 'say' and p[1] and a[1] and not p[5] and not a[5] and a[0] < p[1] - 1000  # at the same time
+        if together or p and small(a) and small(p) and p[2] == a[2] and a[0] - p[1] < 60000:
+            p[1], p[6], p[7] = max(p[1], a[1]), p[6] + [[a[3], a[4]]], p[7] or together
         else:
-            out.append(a[:6] + [[[a[3], a[4]]]])
+            out.append(a[:6] + [[[a[3], a[4]]], False])
     for m in out:
         said = list(dict.fromkeys(s for s, _ in m[6]))
         if len(m[6]) > 1:
             read = [re.sub(r'^\w+ ', '', s) for s in said if re.match(r'(Reads|Changes) the ', s) and ', then' not in s]
-            m[3] = (said[0].split()[0] + ' ' + words.listed(read)) if len(read) == len(said) and len({s.split()[0] for s in said}) == 1 else said[0] + (f', and {len(m[6]) - 1} more small actions' if len(said) > 1 else f', {len(m[6])} times')
+            m[3] = (said[0].split()[0] + ' ' + words.listed(read)) if len(read) == len(said) and len({s.split()[0] for s in said}) == 1 else said[0] + (f', and {len(m[6]) - 1} more ' + ('at the same time' if m[7] else 'small actions') if len(said) > 1 else f', {len(m[6])} times')
         m[4] = '\n\n'.join(x for _, x in m[6] if x)[:4000]
         m[6] = len(m[6])
+        del m[7]
     return out
 
 
@@ -197,8 +199,8 @@ def read_run(project, rid, state, plain):
             items[-1]['cut'] = True
     for i in inspector:
         hit = [x for x in items if x['step'] == i['step'] and x['bad'] and x['end'] <= ms(i['time']) + 1000]
-        if hit:
-            hit[-1]['cause'] = i['line']
+        for x in hit:
+            x['cause'] = x.get('cause') or i['line']
         end = ms(i['time'])
         add('inspector', 'worker', end - round((i.get('seconds') or 0) * 1000), end, False, i['line'] + '\n\nCause: ' + i['cause'], i)
     items.sort(key=lambda x: x['start'])
@@ -228,6 +230,10 @@ def read_run(project, rid, state, plain):
         i['checks'], i['link'] = checks and [int(n) for n in checks.groups()], link and link[0]
         if i['kind'] == 'gate' and not i['end']:
             i['text'], i['own'] = r['purpose'], purpose
+            # What the person must judge, in plain words: the tests, or the change.
+            paper = [d + 'papers/pr/body.md'] if i['step'] == 'approval' else [d + 'papers/spec/spec.md'] + sorted(glob.glob(d + 'papers/tests/*'))
+            text = '\n\n'.join(''.join(cached(x, lambda x: [open(x, errors='replace').read()]) or []) for x in paper if os.path.isfile(x))[:12000]
+            i['judge'] = plain.get(text, 'change' if i['step'] == 'approval' else 'tests', first=True) or ''
             continue
         for a, b in (('text', 'own'), ('cause', 'cause')):
             if i.get(b):
@@ -418,12 +424,17 @@ def steps(r, t, d):
 
 
 # ---------- for the AI: each record of the factory, on its request. Text goes to Claude, so keys and passwords go out first.
-SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,}\.[\w.-]+|-----BEGIN[^-]*PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]*\s*[:= ]\s*["'\\]*)(?=\S*\d)[\w+/.=-]{12,}""", re.S)
+SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,}\.[\w.-]+|-----BEGIN[^-]*PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]*\s*[:= ]\s*["'\\]*)(?=\S*\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
 
 
 def safe(text, most):
     text = SECRET.sub('(a secret)', ' '.join(str(text).split()))
     return text if len(text) <= most else text[:most * 2 // 3] + ' (…) ' + text[-most // 3:]
+
+
+def near(text, at):
+    """The text at one place. The secrets go out before the cut, because a half of a secret has no form that this code knows."""
+    return safe(SECRET.sub('(a secret)', text[:at + 5000])[max(0, at - 50):], 600) if len(text) < 400_000 else safe(text[at:at + 600], 600)
 
 
 def step_record(item, hidden=()):
@@ -473,10 +484,10 @@ def find(text, name, hidden=()):
             low = said.lower()
             if all(w in low for w in parts):
                 run, at = re.search(r'/runs/(run-[\w-]+)/', path), max(0, low.find(parts[0]) - 200)
-                hits.append((start_of(run[1]) if run else 0, p['name'], run and run[1], os.path.basename(path), said[at:at + 600]))
+                hits.append((start_of(run[1]) if run else 0, p['name'], run and run[1], os.path.basename(path), at, said))
         total += len(hits)
         hits = sorted(hits, key=lambda x: -x[0])[:60]
-        out += list(dict.fromkeys(f"{name(p + '/' + run) if run else p}, {file}: {safe(said, 600)}" for _, p, run, file, said in hits))[:20]
+        out += list(dict.fromkeys(f"{name(p + '/' + run) if run else p}, {file}: {near(said, at)}" for _, p, run, file, at, said in hits))[:20]
     return [f'{total} lines have these words. The newest:'] + out
 
 

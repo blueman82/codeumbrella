@@ -118,8 +118,12 @@ class Acts:
                     continue
                 pid = text_of(p['runs'] + rid + '/lock').split('\n')[0].strip()
                 line = subprocess.run(['ps', '-o', 'command=', '-p', pid], capture_output=True, text=True).stdout if pid.isdigit() else ''
-                if 'codeumbrella' in line:
-                    self.options[key] = [x for m in re.finditer(r'(--sheet|--step-minutes|--roles)[ =](\S+)', line) for x in m.groups()]
+                # Only the options before the subcommand are sure. The words of a task can also have the text `--sheet`.
+                m = re.match(r'\S*codeumbrella((?: --(?:sheet|step-minutes)[ =]\S+)*) (?:run|answer|resume)\b', line.strip())
+                if m:
+                    found = [x for o in re.finditer(r'(--sheet|--step-minutes)[ =](\S+)', m[1]) for x in o.groups()]
+                    good = all(re.fullmatch(r'\.codeumbrella/[\w.-]+\.ya?ml|\d+', x) for x in found[1::2])
+                    self.options[key] = found if good else None
                     self.save(self.options_path, self.options)
 
     def question(self, r):
@@ -137,7 +141,7 @@ class Acts:
             r['link'] = link and link[0]
             r['checks'] = f'{checks[1]} good and {checks[2]} bad checks on GitHub.' if checks else 'No result of the checks on GitHub.'
             if not checks or int(checks[2]) or not int(checks[1]):
-                wait.append(r['checks'])
+                wait.append(f'{checks[2]} checks on GitHub are bad' if checks and int(checks[2]) else 'there is no good result of the checks on GitHub')
             if not link:
                 wait.append('there is no link to the change')
             if opened:
@@ -154,12 +158,13 @@ class Acts:
         return [[t, x] for t, x in [*more, ['The note of the factory', note]] if x.strip()], wait
 
     # ---------- the card
-    def propose(self, q, heard, name):
-        """Makes the card for one proposal of the AI. `name` gives the name of a task for a person."""
+    def propose(self, q, heard, name, read=False):
+        """Makes the card for one proposal of the AI. `name` gives the name of a task for a person.
+        `read`: the AI read records before. Their text can try to give an order, so only the press of the person counts then."""
         with self.lock:
             self.card = None
             do = q.get('do')
-            c = dict(id=secrets.token_hex(8), made=time.time(), do=do, press=False, more=[], heard=heard, chat='')
+            c = dict(id=secrets.token_hex(8), made=time.time(), do=do, press=read, more=[], heard=heard, chat='')
             if do in ('answer', 'stop', 'resume'):
                 r = self.find(q.get('task'))
                 status, step = r['state']['status'], r['state'].get('at')
@@ -171,9 +176,9 @@ class Acts:
                     if not yes and not text:
                         raise Refused('Tell me what is wrong, and I send it with the no.')
                     c['more'], wait = self.question(r)
-                    c['press'] = yes and step != 'look_at_tests'
+                    c['press'] = read or yes and step != 'look_at_tests'
                     c['title'] = f'{"Yes" if yes else "No"} to the {"tests" if step == "look_at_tests" else "change" if step == "approval" else "question"} of “{name(r["id"])}”?'
-                    c['text'] = ('The work goes on.' if step == 'look_at_tests' else r.get('checks', '') + ' The change then goes live. I cannot undo it.') if yes else f'It goes back to the plan with: “{text}”'
+                    c['text'] = ('The work goes on.' if step == 'look_at_tests' else ('' if wait else r.get('checks', '') + ' ') + 'The change then goes live. I cannot undo it.') if yes else f'It goes back to the plan with: “{text}”'
                     c['wait'] = wait if yes else []
                     c['link'] = r.get('link')
                     c['args'] = ['answer', r['rid'], step, 'yes' if yes else 'no', *([text] if text else [])]
@@ -195,7 +200,7 @@ class Acts:
                 c['project'] = r['project']
             elif do in ('start', 'queue', 'next'):
                 places = self.places()
-                p = next((p for p in places if p['name'] == q.get('project')), places[0] if len(places) == 1 else None)
+                p = next((p for p in places if p['name'] == q.get('project')), places[0] if len(places) == 1 and not q.get('project') else None)
                 if not p:
                     raise Refused('Tell me the project: ' + ', '.join(p['name'] for p in places) + '.')
                 c['project'] = p['runs'].split('/.codeumbrella/')[0]
@@ -207,7 +212,7 @@ class Acts:
                     c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], folder_print(os.path.dirname(files[0]))], more=[['The task', text_of(files[0])]])
                 else:
                     task = self.task_text(p, str(q.get('text') or ''))
-                    c.update(title=f'{"Start this task" if do == "start" else "Put this task into the queue"} in {p["name"]}?', text='“' + task.split('\n')[0] + '”', more=[['The task', task]], args=['run', '--', task] if do == 'start' else None, task_text=task)
+                    c.update(title=f'{"Start this task" if do == "start" else "Put this task into the queue"} in {p["name"]}?', text=task, press=read or do == 'start', args=['run', '--', task] if do == 'start' else None, task_text=task)
             elif do == 'order':
                 until = self.until(str(q.get('until') or ''))
                 runs = [self.find(k) for k in dict.fromkeys(q.get('tasks') or [])]
@@ -281,7 +286,7 @@ class Acts:
                     f.write(c['task_text'] + '\n')
                 return 'It waits in the queue.'
             if c.get('task') and self.mark(self.find(c['task'])) != c['mark']:
-                raise Refused('That changed after I showed it. A chat or the factory was first. Ask me again for the state of now.')
+                raise Refused('That changed after I showed it. A chat or the factory was first. Please ask me again.')
             if c['do'] == 'next' and [*self.queue(c['project']), ''][0:1] + [folder_print(os.path.dirname(c['mark'][0]))] != c['mark']:
                 raise Refused('The queue changed after I showed it. Ask me again.')
             self.start(c['args'], c['project'], c.get('task'))
@@ -413,12 +418,12 @@ class Acts:
         what = 'tests' if step == 'look_at_tests' else 'change'
         said = f"Jarvis gave this {v['verdict']}, not the person, with the authority the person gave on {self.order['day'] if self.order else ''}. A new reader checked the {'plan' if what == 'tests' else 'change'} first."
         if v['verdict'] == 'person' or v['verdict'] == 'no' and not self.once(r, f'no {step}', 2):
-            return self.told(r['id'], 'waits for you: ' + words.clean(v['reason'])[:300])
+            return self.told(r['id'], 'waits for you: ' + words.clean(v['reason'])[:1500])
         if self.mark(self.find(r['id'])) != mark:
             return  # a chat was first
         text = said + (' ' + ' '.join(v['reason'].split())[:1500] if v['verdict'] == 'no' else '')
         if self.command(r, 'answer', r['rid'], step, v['verdict'], text):
-            self.told(r['id'], f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:300])
+            self.told(r['id'], f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:1500])
 
     def read(self, r, more, diff):
         """A new AI with no tools reads the question. An error is no yes."""

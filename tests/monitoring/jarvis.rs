@@ -1,5 +1,6 @@
 //! Tests of Jarvis in `monitoring/jarvis/`. They start its server on a
-//! simulated project and send requests. No worker, no AI and no network.
+//! simulated project and send requests. No worker, no AI and no network:
+//! the commands `codeumbrella`, `claude` and `gh` are simulated.
 //!
 //! A test that needs `python3` prints one line and ends good if it
 //! cannot run. But with the value `CI` in the environment, it fails.
@@ -13,8 +14,8 @@ use std::path::Path;
 use std::process::Command;
 
 /// Starts the server in a clean home folder and checks its walls.
-const CHECK: &str = r#"
-import hashlib, http.client, json, os, re, socket, subprocess, sys, time
+const CHECK: &str = r##"
+import hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
 root, home = sys.argv[1], sys.argv[2]
 jarvis = root + '/monitoring/jarvis/'
 sys.path.insert(0, jarvis)
@@ -48,10 +49,29 @@ open(home + '/config/codeumbrella/projects', 'w').write('/\n'.join(places) + '/\
 before = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
 
 s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
-# This PATH has no Claude, so the test uses no AI.
+# This AI is simulated. It gives an order for each text, also for an event and for the text of a worker.
+os.makedirs(home + '/bin')
+open(home + '/bin/claude', 'w').write(f"""#!{sys.executable}
+import json, sys
+if 'stream-json' not in sys.argv: sys.exit(1)
+for line in sys.stdin:
+    text = json.loads(line)['message']['content']
+    if 'hello' in text: sys.exit(1)
+    say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
+    print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
+    print(json.dumps(dict(type='result')), flush=True)
+""")
+os.chmod(home + '/bin/claude', 0o755)
 server = subprocess.Popen([sys.executable, '-B', jarvis + 'server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                          env=dict(HOME=home, PATH='/usr/bin:/bin', XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share'))
+                          env=dict(HOME=home, PATH=home + '/bin:/usr/bin:/bin', XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share'))
+key, boot, last = '', '', None
 def ask(method, path, body=None, **head):
+    """Sends a request with the sign of the person. `X_Jarvis_Sign` in `head` replaces the sign."""
+    global last
+    at, once = str(int(time.time())), os.urandom(8).hex()
+    text = '\n'.join([boot, method, path, at, once, hashlib.sha256((body or '').encode()).hexdigest()])
+    head = {'X_Jarvis_Sign': f"{at} {once} {hmac.new(key.encode(), text.encode(), 'sha256').hexdigest()}", **head}
+    last = (method, path, body, head)
     c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
     c.request(method, path, body, {k.replace('_', '-'): v for k, v in head.items()})
     r = c.getresponse()
@@ -63,7 +83,29 @@ try:
         except OSError:
             time.sleep(.1)
     good = dict(Origin=f'http://127.0.0.1:{port}', Content_Type='application/json')
-    assert ask('GET', '/')[0] == 200
+    code, text = ask('GET', '/')
+    assert code == 200
+    boot = re.search('name="boot" content="([^"]+)"', text)[1]
+    # A worker can reach the address. With no key it gets nothing, and it cannot act.
+    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
+        assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
+    # The code of `--open` gives the key one time. Only the person can read the files.
+    folder = home + '/share/codeumbrella/jarvis'
+    assert os.stat(folder + '/key').st_mode & 0o77 == 0
+    assert ask('POST', '/pair', '{"code": ""}', **good)[0] == 403
+    open(folder + '/open.code', 'w').write('one-time')
+    assert ask('POST', '/pair', '{"code": "other"}', **good)[0] == 403
+    code, text = ask('POST', '/pair', '{"code": "one-time"}', **good)
+    key = json.loads(text)['key']
+    assert key == open(folder + '/key').read() and ask('POST', '/pair', '{"code": "one-time"}', **good)[0] == 403
+    assert ask('GET', '/data.json')[0] == 200
+    again = last
+    assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'
+    # Only the own words of the person can make a card. An event and the text of a worker cannot.
+    assert '"card"' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    for q in ('{"event": "A task stopped"}', '{"text": "Explain this", "look": true}'):
+        code, text = ask('POST', '/ask', q, **good)
+        assert code == 200 and '"card"' not in text and 'only on your own words' in text, text
     code, text = ask('GET', '/data.json')
     data = json.loads(text)
     assert code == 200 and len(data['factory']['projects']) == 2, text[:300]
@@ -109,6 +151,7 @@ finally:
     server.kill()
 after = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
 assert before == after, 'Jarvis changed a run folder'
+assert not os.path.exists(places[0] + '/.codeumbrella/queue'), 'a card with no yes did something'
 
 # A question that waits comes first. An earlier answer of the same step shows one time.
 waits(places[0])
@@ -121,15 +164,168 @@ assert command[command.index('--tools') + 1] == '' and command[command.index('--
 for said, bad in (('See `src/engine.rs:12` and tests/sheet/walls.rs', '/'), ('Commit 1a2b3c4d5e is good', '1a2b3c4d5e'), ('run-1764583200-0001 stopped at size_check', '_'), ('Used “cargo test --lib” today', '--')):
     assert bad not in words.clean(said), words.clean(said)
 assert words.same_facts('3 tests are not good', '3 tests are not good') and not words.same_facts('3 tests are not good', '3 tests are good')
+"##;
+
+/// Checks each action and the order for the time when the person is away.
+const ACTS: &str = r#"
+import json, os, sys, time
+root, home = sys.argv[1], sys.argv[2]
+sys.path.insert(0, root + '/monitoring/jarvis')
+os.environ.update(HOME=home, XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share', PATH=home + '/bin:/usr/bin:/bin')
+os.makedirs(home + '/bin')
+def tool(name, text):
+    open(f'{home}/bin/{name}', 'w').write(f'#!{sys.executable}\nimport json, os, sys\nhome, a = {home!r}, sys.argv[1:]\n{text}')
+    os.chmod(f'{home}/bin/{name}', 0o755)
+tool('codeumbrella', """
+open(home + '/calls', 'a').write(json.dumps([os.getcwd(), a]) + '\\n')
+word = next(x for x in a if x in ('run', 'answer', 'stop', 'resume'))
+if word == 'run':
+    print('Run:      run-1')
+else:
+    d = '.codeumbrella/runs/' + a[a.index(word) + 1]
+    s = json.load(open(d + '/state.json'))
+    s.update(status={'stop': 'Stopped'}.get(word, 'Running'))
+    json.dump(s, open(d + '/state.json', 'w'))
+    if word == 'answer':
+        open(d + '/events.jsonl', 'a').write(json.dumps(dict(event='answered', time='2025-12-01T11:20:00Z')) + '\\n')
+""")
+tool('claude', "print(json.dumps(dict(structured_output=json.load(open(home + '/verdict')))))")
+tool('gh', "print('abc123' if a[1] == 'view' else 'the diff')")
+def project(name):
+    os.makedirs(f'{home}/{name}/.codeumbrella/runs')
+    open(f'{home}/{name}/.codeumbrella/graph.yaml', 'w').close()
+    return f'{home}/{name}'
+shop, secret = project('shop'), project('secret')
+os.makedirs(home + '/config/codeumbrella')
+open(home + '/config/codeumbrella/projects', 'w').write(f'{shop}\n{secret}\n')
+def run(n, status='Waiting', at='look_at_tests', place=shop, note='Look', log=()):
+    d = f'{place}/.codeumbrella/runs/run-{n}'
+    os.makedirs(d + '/papers/spec', exist_ok=True)
+    open(d + '/papers/spec/spec.md', 'w').write('# Spec\n\n## Decisions\n\nOne.\n')
+    json.dump(dict(task=f'Task {n}', status=status, at=at, since=f'2025-12-01T11:10:0{n % 10}Z', note=note), open(d + '/state.json', 'w'))
+    open(d + '/log.jsonl', 'w').write(''.join(json.dumps(x) + '\n' for x in log))
+    return f'{os.path.basename(place)}/run-{n}', d
+def calls():
+    out = [json.loads(l) for l in open(home + '/calls')] if os.path.exists(home + '/calls') else []
+    if out:
+        os.remove(home + '/calls')
+    return out
+def refused(f, *a):
+    try:
+        f(*a)
+    except act.Refused as e:
+        return str(e)
+    raise AssertionError(f'not refused: {a}')
+
+import act
+os.makedirs(home + '/share/codeumbrella/jarvis')
+acts = act.Acts(home + '/share/codeumbrella/jarvis', ['secret'], 'opus')
+name = lambda k: k
+card = lambda q, **k: acts.propose(q, 'words', name, **k)
+
+# A yes: nothing starts before the press. The command is a list, in the folder of its project. One card works one time.
+key, d = run(1)
+c = card(dict(do='answer', task=key, yes=True))
+assert calls() == [] and not c['press']
+acts.press(c['id'])
+assert calls() == [[os.path.realpath(shop), ['answer', 'run-1', 'look_at_tests', 'yes']]]
+refused(acts.press, c['id'])
+# The text of the person stays one argument.
+key, d = run(2)
+acts.press(card(dict(do='answer', task=key, yes=False, text='Not good; $(touch x) --sheet y'))['id'])
+assert calls()[0][1] == ['answer', 'run-2', 'look_at_tests', 'no', 'Not good; $(touch x) --sheet y']
+acts.press(card(dict(do='start', project='shop', text='--sheet evil is a task'))['id'])
+assert calls()[0][1] == ['run', '--', '--sheet evil is a task']
+# A change after the card: a new question of the same step, a new paper, or an old card.
+def later():
+    s = dict(json.load(open(d + '/state.json')), since='2025-12-01T12:00:00Z')
+    json.dump(s, open(d + '/state.json', 'w'))
+for change in (later, lambda: open(d + '/papers/spec/spec.md', 'a').write('x'), lambda: acts.card.update(made=0)):
+    key, d = run(3)
+    c = card(dict(do='answer', task=key, yes=True))
+    change()
+    refused(acts.press, c['id'])
+    assert calls() == []
+# The merge, a new task and a card after a look at the records need the press.
+key, d = run(4, at='approval')
+assert card(dict(do='answer', task=key, yes=True))['press'] and card(dict(do='start', project='shop', text='A new small task'))['press']
+key, d = run(5)
+assert card(dict(do='answer', task=key, yes=True), read=True)['press']
+# A hidden project, a wrong name and an unknown action give no card.
+key, d = run(6, place=secret)
+for q in (dict(do='stop', task=key), dict(do='stop', task='../shop/run-1'), dict(do='stop', task=None), dict(do='push', task='shop/run-5'), dict(do='start', project='secret', text='A new small task')):
+    refused(card, q)
+
+# The order. A chat keeps its own tasks.
+open(home + '/theirs', 'w').write('run-5\n')
+open(acts.home + '/others.txt', 'w').write(home + '/theirs\n')
+refused(card, dict(do='order', tasks=['shop/run-5']))
+def order(verdict, **more):
+    global key, d
+    order.n += 1
+    key, d = run(order.n, **more)
+    json.dump(dict(verdict=verdict, reason='Because.'), open(home + '/verdict', 'w'))
+    c = card(dict(do='order', tasks=[key]))
+    assert c['press']
+    acts.press(c['id'])
+    acts.look()
+    acts.look()
+    return calls()
+order.n = 20
+got = order('yes')
+assert len(got) == 1 and got[0][1][3] == 'yes' and 'Jarvis gave this yes, not the person' in got[0][1][4], got
+assert order('person') == [] and 'waits for you' in acts.view()['log'][-1][2]
+got = order('no')
+assert len(got) == 1 and got[0][1][3] == 'no' and got[0][1][4].endswith('Because.'), got
+# The merge: only with good checks of this same commit, a link, and no part that is not complete.
+def checks(bad=0, commit='abc123', more=''):
+    note = f'Checks: 5 good, {bad} bad, 0 skipped.\nCommit: {commit}\nhttps://github.com/a/b/pull/1{more}'
+    return dict(at='approval', note=note, log=[dict(step='show_github_checks', ok=True, summary=note, time='2025-12-01T11:00:00Z', seconds=1)])
+assert len(order('yes', **checks())) == 1
+for bad in (checks(bad=1), checks(commit='other1'), checks(more='\nNot run: an example'), dict(at='approval'), dict(at='a_new_question')):
+    assert order('yes', **bad) == [], bad
+# A stop: only the network starts again, one time.
+net = "Step build: Error: claude reported an error: Can't reach the API server"
+got = order('yes', status='Stopped', at='build', note=net)
+assert [g[1] for g in got] == [['resume', got[0][1][1], '--by', 'chat']], got
+json.dump(dict(json.load(open(d + '/state.json')), status='Stopped'), open(d + '/state.json', 'w'))
+acts.look()
+assert calls() == [] and order('yes', status='Stopped', at='build', note='The person stopped it') == []
+# With an unknown start of the run, the order waits. The end and the time stop it.
+open(shop + '/.codeumbrella/graph.hard.yaml', 'w').close()
+assert order('yes') == []
+acts.press(card(dict(do='end'))['id'])
+assert acts.order is None and acts.view()['ended'] and acts.awake is None
+os.remove(shop + '/.codeumbrella/graph.hard.yaml')
+key, d = run(90)
+acts.press(card(dict(do='order', tasks=[key]))['id'])
+acts.order['until'] = time.time() - 1
+acts.look()
+assert calls() == [] and acts.order is None
+
+# The words that the AI looks for: no secret, no hidden project, no text of the database.
+import facts
+token = 'ghp_' + 'a1B2' * 9
+open(d + '/log.jsonl', 'w').write(json.dumps(dict(step='build', ok=True, time='2025-12-01T11:00:00Z', seconds=1, summary='The needle ' + token)) + '\n')
+found = '\n'.join(facts.find('needle', name, ['secret']))
+assert 'needle' in found and token[:12] not in found, found
+assert 'needle' not in '\n'.join(facts.find('needle', name, ['secret', 'shop']))
+import sqlite3
+with sqlite3.connect(facts.DATABASE) as c:
+    c.execute('create table runs(status, task)')
+    c.execute("insert into runs values ('Done', 'private')")
+assert facts.count('select status, count(*) from runs group by 1')[1] == 'Done | 1'
+for sql in ('select task from runs', 'select * from runs', 'delete from runs', "attach '/x' as y", 'select sql from sqlite_master'):
+    assert 'refused' in facts.count(sql)[0], sql
 "#;
 
-#[test]
+/// Runs a script of this file with `python3`.
 #[allow(clippy::print_stderr)]
-fn jarvis_only_reads_and_only_its_own_page_gets_the_facts() {
+fn python(script: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let home = common::temp_folder("jarvis");
     let result = Command::new("python3")
-        .args(["-I", "-B", "-c", CHECK])
+        .args(["-I", "-B", "-c", script])
         .arg(root)
         .arg(&*home)
         .output();
@@ -142,4 +338,14 @@ fn jarvis_only_reads_and_only_its_own_page_gets_the_facts() {
         Err(error) if env::var_os("CI").is_none() => eprintln!("skipped: no python3: {error}"),
         Err(error) => panic!("no python3: {error}"),
     }
+}
+
+#[test]
+fn only_the_page_of_the_person_gets_the_facts_and_a_card() {
+    python(CHECK);
+}
+
+#[test]
+fn jarvis_acts_only_after_a_yes_and_only_if_nothing_changed() {
+    python(ACTS);
 }

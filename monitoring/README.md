@@ -76,19 +76,27 @@ docker compose logs grafana | grep -i signature
 
 ## Jarvis
 
-Jarvis shows the tasks of all projects as holograms. It tells you the news aloud, and it answers your questions. It only reads and tells. It cannot approve, start, stop or change a task.
+Jarvis shows the tasks of all projects as holograms. It tells you the news aloud, and it answers your questions. It also controls the factory on your word: it starts, stops and answers tasks.
 
 1. Install its ears and its voice one time: `monitoring/jarvis/setup`. This gets about 1.5 GB. You can use Jarvis without them. You then type to it, and the voice of the computer speaks.
 2. Start Jarvis: `python3 monitoring/jarvis/server.py`.
-3. Open `http://127.0.0.1:8851`, and click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
+3. In a second terminal, run `python3 monitoring/jarvis/server.py --open`. This opens the page and gives your browser the key. Do this one time for each browser. Then click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
 4. To keep Jarvis on, copy `codeumbrella.jarvis.plist` to `~/Library/LaunchAgents/`. Replace `{home}` and `{project}`, and give the file to `launchctl load`.
+
+How Jarvis acts:
+
+- Say or type what you want, for example `Say yes to the tests of the search box`. Jarvis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
+- A merge, a new task and an `order` need the press.
+- An `order` lets Jarvis work while you are not there, for example `Keep the search box going until 07:00`. Jarvis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good GitHub checks. If it is not sure, the question waits for you.
+- The box of the `order` shows each answer and has the button `End it`.
+- An `order` does not touch the tasks of a different chat. Put their run ids into `~/.local/share/codeumbrella/jarvis/others.txt`, one on each line. A line can also be the path of a file with run ids.
 
 What goes where:
 
 - Your voice stays on this computer. Whisper changes it into words here, and Kokoro speaks the answers here.
 - Your words and the records of the tasks go to Claude, with your account. Jarvis uses the model Opus for the answers and Haiku for the plain words. This uses your Claude limit. `--model sonnet` changes the model of the answers.
-- Jarvis starts Claude with no tools. So a text of a worker cannot make Jarvis do something.
-- Only this computer can open the page. A different website in your browser gets no data.
+- Jarvis starts Claude with no tools. Only your own words can make a card, so a text of a worker cannot make Jarvis do something.
+- Only this computer can open the page, and only a browser with the key gets data. A worker or a different website gets none.
 - A project that hides its task text in the exporter is hidden here too. `--hide-text <name>` hides one more project. With no `metrics.db`, only this option hides a project.
 - Jarvis uses no AI while no page is open. After 15 minutes with no use, it gives its memory back.
 

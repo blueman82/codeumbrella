@@ -4,7 +4,9 @@
 
 ### New
 
-- `monitoring/jarvis/` is Jarvis, a page that shows the tasks of all projects and speaks with you. It only reads.
+- `monitoring/jarvis/` is Jarvis, a page that shows the tasks of all projects and speaks with you.
+- Jarvis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
+- With an `order`, Jarvis answers the two questions of the tasks that you name. It ends at the time that you give.
 - `monitoring/README.md` tells how to install and start it.
 
 ### What you must do

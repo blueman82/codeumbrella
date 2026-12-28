@@ -222,6 +222,8 @@ Explain a special word in a few simple words, or use a simple word in its place.
 A long report gets at most 90 words: first what the result is, then what is bad or not checked, then the rest.
 kind "name": give a name of 2 to 4 plain words for the task, as a person says it, with no code and no colon. Each name must be different.
 kind "stop": the reason why a task stopped. Give 1 or 2 sentences with at most 30 words: what went wrong, for a person who knows no code. Name no command, no file and no option.
+kind "tests": the plan of a change and its tests. The person must say if the tests are right. In at most 70 words, tell what the tests check, each as a thing that a user sees, and then what they do not check, if the text says so.
+kind "change": the text of a finished change. The person must say if it goes live. In at most 70 words, tell what is different for a user after it, and then what is not complete, if the text says so.
 Give the texts back in the same sequence, one for each input."""
 SHAPE = json.dumps(dict(type='object', properties=dict(texts=dict(type='array', items=dict(type='string'))), required=['texts']))
 
@@ -230,11 +232,11 @@ class Plain:
     """Rewrites each text one time, in the background, and keeps the result on this computer."""
 
     def __init__(self, store, model='haiku'):
-        self.store, self.model, self.known, self.wanted, self.busy, self.last, self.lock = store, model, {}, {}, set(), 0, threading.Lock()
+        self.store, self.model, self.known, self.wanted, self.busy, self.again, self.last, self.lock = store, model, {}, {}, set(), set(), 0, threading.Lock()
         if os.path.exists(store):
             for line in open(store):
                 try:
-                    self.known.update(json.loads(line))
+                    self.known.update({k: v for k, v in json.loads(line).items() if v})  # a refused text gets a new try
                 except ValueError:
                     pass
         for _ in range(3):
@@ -254,24 +256,29 @@ class Plain:
             if time.time() - self.last > 60 or not self.wanted:
                 continue
             with self.lock:
-                batch = sorted(((k, v) for k, v in self.wanted.items() if k not in self.busy), key=lambda x: x[1][0])[:10]
+                batch = sorted(((k, v) for k, v in self.wanted.items() if k not in self.busy), key=lambda x: (x[0] in self.again, x[1][0]))[:10]
+                batch = [b for b in batch if (b[0] in self.again) == (batch[0][0] in self.again)]
                 self.busy.update(k for k, _ in batch)
             if not batch:
                 continue
             done = {}
             try:
-                texts = [dict(kind=k, text=t[:5000]) for _, (_, k, t) in batch]
-                p = subprocess.run(claude(self.model, REWRITE) + ['--output-format', 'json', '--json-schema', SHAPE], input=json.dumps(texts), capture_output=True, text=True, timeout=120, cwd=tempfile.gettempdir())
+                texts = [dict(kind=k, text=t[:12000]) for _, (_, k, t) in batch]
+                # A text that the small model did not get right goes one time to a stronger one.
+                p = subprocess.run(claude('sonnet' if batch[0][0] in self.again else self.model, REWRITE) + ['--output-format', 'json', '--json-schema', SHAPE], input=json.dumps(texts), capture_output=True, text=True, timeout=120, cwd=tempfile.gettempdir())
                 out = json.loads(p.stdout)['structured_output']['texts']
                 if len(out) == len(batch):
                     for (key, (_, kind, text)), new in zip(batch, out):
-                        good = 1 < len(new) < 40 if kind == 'name' else 9 < len(new) < 330 and not CODE.search(new) and not numbers(new) - numbers(text) - {'0', '1', '2'} if kind == 'stop' else same_facts(text, new)
-                        done[key] = new.strip() if good else ''
+                        good = 1 < len(new) < 40 if kind == 'name' else 9 < len(new) < (330 if kind == 'stop' else 900) and not CODE.search(new) and not numbers(new) - numbers(text) - {'0', '1', '2'} if kind in ('stop', 'tests', 'change') else same_facts(text, new)
+                        if good or key in self.again:
+                            done[key] = new.strip() if good else ''
+                        else:
+                            self.again.add(key)
             except Exception as e:
                 print('rewrite failed:', repr(e)[:300], flush=True)
                 time.sleep(20)
             with self.lock:
-                for key, _ in batch if done else []:
+                for key in done:
                     self.wanted.pop(key, None)
                 self.busy.difference_update(k for k, _ in batch)
                 self.known.update(done)

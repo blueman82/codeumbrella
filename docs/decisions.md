@@ -1659,16 +1659,32 @@ Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.m
 - "`model` and `effort` are optional" (D98)
 - "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."
 
-## D138. Jarvis shows and tells the runs, and it only reads
+## D138. Jarvis shows and tells the runs
 
 Set by: the person, 27 December 2026
 
 - The cause: Grafana shows numbers. The person wanted to see the work of each worker, in plain words, and to speak with the factory.
 - The design: `monitoring/jarvis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
-- Jarvis has no command and no button for an answer, a start or a stop. Its AI has no tools. So the two answers of the person stay with the person.
+- The AI of Jarvis has no tools. D139 tells how Jarvis acts.
 - The code decides when there is news. The AI only writes the words.
 - The page shows the tasks of all projects as one memory of Jarvis. The person did not like one ball for each project.
 - The page uses the package `three` for the graphics. `esbuild` puts it into `jarvis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
 - The full page is in the repository, so a user needs no Node.
 
 Rule: `monitoring/README.md`, the part `## Jarvis`. `tests/monitoring/jarvis.rs` tests the walls.
+
+## D139. Jarvis acts on the word of the person, and an `order` lets it answer
+
+Set by: the person, 28 December 2026
+
+- The cause: the person wants to control the factory from Jarvis, and not only look at it. The person also wants the work to go on at night, and gave Jarvis the authority for the two answers.
+- Each command has one card. The AI can only suggest a card. The code makes the text of the card from the records.
+- The code does nothing before the yes of the person.
+- The card is for one condition of the run. If the question, a paper or the pushed commit changes, the card does nothing.
+- An `order` names its tasks and has an end time in the next 24 hours. A new AI with no tools reads the spec, the tests or the change before each answer. It says yes, no with its corrections, or the question waits for the person.
+- An `order` does not touch a task of a different chat. The file `others.txt` in the data folder of Jarvis names these tasks.
+- An `order` starts a stopped run again only for a network problem, and only one time.
+- The page signs each request with a key. The key does not go out, so a different command at the same address gets nothing.
+- Not done: Jarvis has no command for a push, a new sheet or a change of the settings.
+
+Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/jarvis.rs` tests each point.

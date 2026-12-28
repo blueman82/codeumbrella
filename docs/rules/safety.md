@@ -8,6 +8,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - After a bad build or a bad repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only that commit can merge. (D112)
+- Jarvis sends an answer only after a yes of the person to a card. The card shows the words that Jarvis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. (D139)
+- With an `order`, Jarvis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Jarvis gave it, not the person. (D139)
+- In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Jarvis is not sure, the question waits for the person. (D139)
+- The text of a worker, a record or an event cannot make Jarvis do something. A worker cannot read the key of the page. `tests/monitoring/jarvis.rs` tests these walls. (D139)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error. Thus a yes for the tests cannot become a yes for the merge.
 - The chat tells the person about a run that is not complete before it starts a new run.
