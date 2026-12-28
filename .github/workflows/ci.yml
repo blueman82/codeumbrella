@@ -20,9 +20,46 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
+  scope:
+    # Tells if a PR changes only documents and version numbers. Then no macOS
+    # machine is necessary. The list is in the workflow, so a run cannot change
+    # it. Each other event, and each doubt, gives `false`.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      documents: ${{ steps.files.outputs.documents }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[]' > "$RUNNER_TEMP/files.json"
+          jq -rs '
+            def document:
+              (.filename | startswith("docs/")) and ((.previous_filename // .filename) | startswith("docs/"));
+            def page:
+              .status == "modified" and (.filename | endswith(".md"))
+              and (.filename | test("^(roles/languages|tests|fuzz)/") | not);
+            def versions: test("^(Cargo[.](toml|lock)|fuzz/Cargo[.]lock|[.](claude|codex)-plugin/plugin[.]json)$");
+            def number: test("^[+-] *\"?version\"?( =|:) \"[0-9]+[.][0-9]+[.][0-9]+\",?$");
+            def harmless:
+              document or page
+              or ((.filename | versions) and .status == "modified" and has("patch")
+                  and ([.patch | split("\n")[] | select(test("^[+-]"))] | all(number)));
+            "documents=\(length > 0 and length < 3000 and all(harmless))"
+          ' "$RUNNER_TEMP/files.json" | tee -a "$GITHUB_OUTPUT"
+
   test:
     # The README says macOS. The tests use `ps` and `pgrep` of macOS.
-    if: github.event_name != 'schedule'
+    needs: scope
+    if: >-
+      !cancelled() && github.event_name != 'schedule' &&
+      needs.scope.outputs.documents != 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
