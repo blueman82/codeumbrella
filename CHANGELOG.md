@@ -16,7 +16,7 @@ The project does not follow Semantic Versioning.
 
 ### What you must do
 
-Nothing. Jarvis starts only if you start it. `monitoring/README.md` tells how to install and start it.
+Run `./install.sh` in a terminal. On a Mac, it puts one question about Jarvis to you. With no yes, Jarvis stays off.
 
 ## 0.1.148 - 2026-12-28
 

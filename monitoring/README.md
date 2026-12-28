@@ -80,10 +80,15 @@ Jarvis shows the tasks of all projects as holograms. It tells you the news aloud
 
 It also controls the factory on your word: it starts, stops and answers tasks.
 
-1. Install its ears and its voice one time: `monitoring/jarvis/setup`. This gets about 1.5 GB. You can use Jarvis without them. You then type to it, and the voice of the computer speaks.
-2. Start Jarvis: `python3 monitoring/jarvis/server.py`.
-3. In a second terminal, run `python3 monitoring/jarvis/server.py --open`. This opens the page and gives your browser the key. Do this one time after each start of Jarvis. Then click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
-4. To keep Jarvis on, copy `codeumbrella.jarvis.plist` to `~/Library/LaunchAgents/`. Replace `{home}` and `{project}`, and give the file to `launchctl load`.
+On a Mac, `./install.sh` puts one question about Jarvis to you. With no yes, Jarvis stays off. You can also use these commands:
+
+- `monitoring/jarvis/switch on` copies Jarvis into `~/.local/share/codeumbrella/jarvis/app`, starts it, and starts it at each login. It also gets the ears and the voice, about 1.5 GB. You can use Jarvis without them. You then type to it, and the voice of the computer speaks.
+- `python3 ~/.local/share/codeumbrella/jarvis/app/server.py --open` opens the page and gives your browser the key. Do this one time after each start of Jarvis. Then click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
+- `monitoring/jarvis/switch off` stops Jarvis and removes the copy. Its data and its voice stay.
+
+The next `./install.sh` also updates a Jarvis that is on. If the new version does not start, the version from before starts again.
+
+To try Jarvis one time only, run `python3 monitoring/jarvis/server.py`. Then run the same command with `--open` in a second terminal.
 
 How Jarvis acts:
 
@@ -98,7 +103,7 @@ What goes where:
 - Your voice stays on this computer. Whisper changes it into words here, and Kokoro speaks the answers here.
 - Your words and the records of the tasks go to Claude, with your account. Jarvis uses the model Opus for the answers and Haiku for the plain words. This uses your Claude limit. `--model sonnet` changes the model of the answers.
 - The Claude that speaks with you has the tools and the permissions of your own Claude Code. It also reads texts of workers and web pages. A bad text can make it use a tool, and only your permission mode and your hooks can stop that.
-- When one of them stops a tool, a window opens. A second AI tells what the command does, step by step, and if you can undo it. Nothing runs before you press the button. After 2 minutes, the answer is no.
+- When one of them stops a tool, a window opens. A second AI tells what the command does, step by step, and if you can go back after it. Nothing runs before you push the button. After 2 minutes, the answer is no.
 - Only your own words can make a card. The Claude that answers for you in an `order` has no tools.
 - Only this computer can open the page, and only a browser with the key gets data. A worker or a different website gets none.
 - A project that hides its task text in the exporter is hidden here too. `--hide-text <name>` hides one more project. With no `metrics.db`, only this option hides a project.

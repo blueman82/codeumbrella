@@ -6,4 +6,5 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod install_temp;
+mod jarvis_switch;
 mod packaging;

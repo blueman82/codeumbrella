@@ -1,0 +1,128 @@
+#!/bin/sh
+# Turns Jarvis on or off on a Mac.
+#   ./switch on    copy Jarvis into its own folder, start it, and start it at each login
+#   ./switch off   stop it and remove that copy. Its data and its voice stay.
+#   ./switch ask   for install.sh: update a Jarvis that is on, or ask the person one time
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+data="$HOME/.local/share/codeumbrella/jarvis"  # launchd gives Jarvis no XDG_DATA_HOME
+app="$data/app"
+no="$data/no"
+name=codeumbrella.jarvis
+list="$HOME/Library/LaunchAgents/$name.plist"
+service="gui/$(id -u)/$name"
+on_line="  To turn it on: $here/switch on"
+
+loaded() { launchctl print "$service" > /dev/null 2>&1; }
+listener() { lsof -nP -t -iTCP:8851 -sTCP:LISTEN 2> /dev/null | head -1; }
+drop() { [ ! -e "$1" ] || rm -r "$1"; }
+stop() {
+  launchctl bootout "$service" > /dev/null 2>&1 || :
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    loaded || [ -n "$(listener)" ] || return 0
+    sleep 1
+  done
+}
+# True after an answer of the page. Each answer is good, also a refusal: the page wants its key.
+start() {
+  launchctl bootstrap "gui/$(id -u)" "$list" > /dev/null 2>&1 || return 1
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    ! curl -s -o /dev/null --max-time 2 http://127.0.0.1:8851/data.json || return 0
+    sleep 1
+  done
+  return 1
+}
+
+turn_on() {
+  for tool in claude python3; do
+    command -v "$tool" > /dev/null || { echo "Jarvis is off: it needs the command $tool." >&2; exit 1; }
+  done
+  mkdir -p "$data" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+  drop "$no"
+  # A copy: the project folder can move, change its branch or go away.
+  drop "$app.new"
+  mkdir "$app.new"
+  cp "$here"/*.py "$here/jarvis.html" "$here/setup" "$app.new/"
+  if loaded && diff -r "$app" "$app.new" > /dev/null 2>&1; then
+    drop "$app.new"
+    echo 'Jarvis is on. It has the newest version.'
+    return 0
+  fi
+
+  if ! command -v uv > /dev/null; then
+    echo 'Jarvis has no ears and no voice of its own: that needs `uv` (brew install uv).'
+    echo "  After that, run: $here/setup"
+  elif ! env -u XDG_DATA_HOME "$app.new/setup"; then
+    echo 'The download of the ears and the voice stopped. You can type to Jarvis.'
+    echo "  To try again: $here/setup"
+  fi
+
+  stop
+  if [ -n "$(listener)" ]; then
+    echo "Jarvis is off: a different command (process $(listener)) uses its address, 127.0.0.1:8851." >&2
+    echo "  Stop that command, then run: $here/switch on" >&2
+    exit 1
+  fi
+  drop "$app.old"
+  [ ! -d "$app" ] || mv "$app" "$app.old"
+  mv "$app.new" "$app"
+  # A list that is there stays: it can have options of the person.
+  new=
+  if [ ! -f "$list" ]; then
+    new=yes
+    python3 - "$here/../$name.plist" "$HOME" "$list" << 'END'
+import sys, xml.sax.saxutils as x
+open(sys.argv[3], 'w').write(open(sys.argv[1]).read().replace('{home}', x.escape(sys.argv[2])))
+END
+  fi
+  if start; then
+    drop "$app.old"
+  else
+    stop
+    drop "$app"
+    echo "Jarvis did not start. The cause is in $HOME/Library/Logs/$name.log." >&2
+    [ -z "$new" ] || rm "$list"
+    if [ -d "$app.old" ]; then
+      mv "$app.old" "$app"
+      ! start || echo 'The version from before is on again.' >&2
+    fi
+    exit 1
+  fi
+  echo 'Jarvis is on, also after a restart of the computer.'
+  echo "  To open its page: python3 $app/server.py --open"
+  echo "  To turn it off: $here/switch off"
+  if [ -n "$new" ] && [ -t 1 ]; then python3 "$app/server.py" --open; fi
+}
+
+case "${1:-}" in
+  on) [ "$(uname -s)" = Darwin ] || { echo 'This switch is for macOS only.' >&2; exit 1; }; turn_on ;;
+  off)
+    stop
+    drop "$list"
+    drop "$app"
+    mkdir -p "$data" && : > "$no"
+    echo 'Jarvis is off.'
+    echo "$on_line"
+    ;;
+  ask)
+    [ "$(uname -s)" = Darwin ] || exit 0
+    if [ -f "$list" ]; then
+      turn_on
+    elif [ -f "$no" ] || [ ! -t 0 ] || [ ! -t 1 ]; then
+      echo 'Jarvis, the page with a voice, is off.'
+      echo "$on_line"
+    else
+      echo
+      echo 'Jarvis is an optional page with a voice. It shows your tasks and acts on your word.'
+      echo '  It downloads about 1.5 GB, and it starts with your computer.'
+      echo '  It uses your Claude limit. Its AI has the permissions of your Claude Code.'
+      printf 'Turn on Jarvis? [y/N] '
+      read -r answer || answer=
+      case "$answer" in
+        [yY] | [yY][eE][sS]) turn_on ;;
+        *) mkdir -p "$data" && : > "$no"; echo 'Jarvis stays off.'; echo "$on_line" ;;
+      esac
+    fi
+    ;;
+  *) echo "Use: $0 on | off" >&2; exit 2 ;;
+esac

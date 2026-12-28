@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Starts Jarvis and keeps it on. At the install, replace two words. Use the
-     full path of the project folder for {project}. Use the full path of your
-     home folder for {home}. See monitoring/README.md. -->
+<!-- Starts Jarvis and keeps it on. `jarvis/switch on` puts it into
+     ~/Library/LaunchAgents, with the path of the home folder for {home}. -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
@@ -12,10 +11,10 @@
     <string>/usr/bin/env</string>
     <string>python3</string>
     <string>-B</string>
-    <string>{project}/monitoring/jarvis/server.py</string>
+    <string>{home}/.local/share/codeumbrella/jarvis/app/server.py</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>{project}</string>
+  <string>{home}</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>HOME</key>
