@@ -24,7 +24,7 @@ pub enum Kind {
 }
 
 /// The provider that does a worker step.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum Provider {
     /// The `claude` command.
@@ -63,6 +63,10 @@ pub struct Step {
     pub on_bad_exit: Option<u8>,
     /// The maximum number of times that the run can do this step.
     pub max_tries: Option<u32>,
+    /// The commands that tell the number of a try and a text for the worker.
+    pub history: Vec<Vec<String>>,
+    /// For each provider, the model of the worker at a try above 1.
+    pub again_model: BTreeMap<Provider, String>,
     /// The provider of a worker step.
     pub provider: Option<Provider>,
     /// The line `tool:` of an earlier sheet. The check refuses it.
@@ -83,6 +87,18 @@ pub struct Step {
     /// `true`: an error of the worker is a bad result, and the run goes to
     /// `on_bad`. Only for a worker step with `on_bad`.
     pub error_is_bad: bool,
+}
+
+impl Step {
+    /// Tells if the lines `history` and `again_model` obey their rules.
+    fn good_history(&self) -> bool {
+        let (no_history, no_model) = (self.history.is_empty(), self.again_model.is_empty());
+        (self.max_tries.is_some() || (no_history && no_model))
+            && (self.kind != Kind::Person || no_history)
+            && (self.kind == Kind::Worker || no_model)
+            && !self.history.iter().any(Vec::is_empty)
+            && good_words(self.again_model.values())
+    }
 }
 
 /// The sheet line `inspector`: the worker that looks at each stop of a run.
@@ -194,6 +210,7 @@ impl Graph {
             step.provider = all.provider;
             step.model.clone_from(&all.model);
             step.effort.clone_from(&all.effort);
+            step.again_model.clear();
         }
         if let Some(line) = &mut self.inspector {
             line.provider = all.provider;
@@ -240,7 +257,7 @@ impl Graph {
         for name in &line.no_start {
             self.step(name).context("the inspector line: no_start")?;
         }
-        let fine = good_words([&line.model, &line.effort]);
+        let fine = good_words([&line.model, &line.effort].into_iter().flatten());
         ensure!(fine, "the inspector line: a bad model or effort line");
         Ok(())
     }
@@ -260,6 +277,10 @@ impl Graph {
     /// A worker step or an `inspector` line with no `provider`, `model` or
     /// `effort` gives an error, and so does a line `tool:` there. An enabled
     /// `global_override` needs its three values.
+    ///
+    /// A `history` or `again_model` line gives an error on a step with no
+    /// `max_tries`. So do a `history` on a person step, a `history` command
+    /// with no words, and a bad `again_model`.
     ///
     /// An empty word in the `ste` line and `next` lines with no end also give
     /// an error.
@@ -306,7 +327,7 @@ impl Graph {
                 || step.exit_codes
                 || own.iter().any(|o| o.is_some());
             ensure!(
-                good_words(own) && !(set && step.kind != Kind::Worker),
+                good_words(own.into_iter().flatten()) && !(set && step.kind != Kind::Worker),
                 "step {name}: a bad provider, model, effort or exit_codes line"
             );
             ensure!(
@@ -330,6 +351,10 @@ impl Graph {
                     && !step.skip_if.iter().any(Vec::is_empty),
                 "step {name}: only a person or worker step has skip_if, and each command must have words"
             );
+            ensure!(
+                step.good_history(),
+                "step {name}: history and again_model need max_tries. Each command of history must have words, and a person step has no history. Only a worker step has again_model, with one good model name for each provider"
+            );
             let can_reset = step.kind == Kind::Person || step.reset_tries.is_empty();
             ensure!(can_reset, "step {name}: only a person step has reset_tries");
             for reset in &step.reset_tries {
@@ -341,15 +366,7 @@ impl Graph {
                     "step {name}: reset_tries names {reset}, which has no max_tries"
                 );
             }
-            // A part of a fan only gives a result. The fan step has the paths.
-            for part in &step.fan {
-                let s = self.step(part).with_context(|| format!("step {name}"))?;
-                let plain = s.kind == Kind::Worker && s.writes.is_empty() && s.max_tries.is_none();
-                ensure!(
-                    plain && s.next.is_none() && s.on_bad.is_none() && s.skip_if.is_empty(),
-                    "step {name}: the fan part {part} must be a worker step with no writes, next, on_bad or max_tries"
-                );
-            }
+            self.check_fan(name, step)?;
             if step.max_tries == Some(0) || step.run.iter().any(Vec::is_empty) {
                 bail!("step {name}: max_tries must be 1 or more, and a command must have words");
             }
@@ -372,12 +389,26 @@ impl Graph {
         Ok(())
     }
 
+    /// Checks the parts of the fan of the step `name`.
+    fn check_fan(&self, name: &str, step: &Step) -> Result<()> {
+        // A part of a fan only gives a result. The fan step has the paths.
+        for part in &step.fan {
+            let s = self.step(part).with_context(|| format!("step {name}"))?;
+            let plain = s.kind == Kind::Worker && s.writes.is_empty() && s.max_tries.is_none();
+            ensure!(
+                plain && s.next.is_none() && s.on_bad.is_none() && s.skip_if.is_empty(),
+                "step {name}: the fan part {part} must be a worker step with no writes, next, on_bad or max_tries"
+            );
+        }
+        Ok(())
+    }
+
     /// Checks the block `global_override`.
     fn check_override(&self) -> Result<()> {
         let Some(o) = &self.global_override else {
             return Ok(());
         };
-        let fine = good_words([&o.model, &o.effort]);
+        let fine = good_words([&o.model, &o.effort].into_iter().flatten());
         ensure!(fine, "global_override: a bad model or effort line");
         let set = [o.provider.is_some(), o.model.is_some(), o.effort.is_some()];
         if let Some(lines) = missing(set)
@@ -408,15 +439,15 @@ fn missing(set: [bool; 3]) -> Option<String> {
     (!gone.is_empty()).then(|| gone.join(", "))
 }
 
-/// Tells if each set `model` or `effort` value is safe to give to a provider.
+/// Tells if each given `model` or `effort` value is safe to give to a provider.
 ///
 /// A good value is not empty and does not start with `-`, so the provider
 /// cannot read it as a flag. Each character is an ASCII letter, a digit,
 /// `.`, `-` or `_`.
-fn good_words(values: [&Option<String>; 2]) -> bool {
+fn good_words<'a>(mut values: impl Iterator<Item = &'a String>) -> bool {
     let safe = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
     let good = |v: &String| !v.is_empty() && !v.starts_with('-') && v.chars().all(safe);
-    values.into_iter().flatten().all(good)
+    values.all(good)
 }
 
 /// Tells if a name of a paper or a role is a path, not one folder or file name.

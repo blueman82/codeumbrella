@@ -60,6 +60,18 @@
 #              `resume` sets the count to 0 for that step. Each answer at a
 #              step with `reset_tries` also sets the count to 0. So does a new
 #              start by the inspector.
+#   history    Only for a step with `max_tries`, and not for a person step. A
+#              list of commands, as `run`. They run before each start of the
+#              step. The first line of the last output is the number of the
+#              try. The other lines are a text for the worker.
+#              A number above `max_tries` stops the run, with that text. The
+#              number 0 gives a bad result with that text, and no worker
+#              starts. After an error, the count goes up by 1.
+#   again_model  Only for a worker step with `max_tries`. One model name for
+#              each provider, for example `{claude: opus}`. The worker gets
+#              that model at each try above 1. With no name for its provider,
+#              it keeps the model of the line `model`. An enabled
+#              `global_override` removes this line.
 #   reset_tries  Only for a person step. A list of steps with `max_tries`.
 #              After your answer, yes or no, the try count of each such step
 #              is 0 again. So each new cycle has its own tries.
@@ -378,14 +390,150 @@ steps:
 
   # A planner writes the description of the work and the tests. It also
   # writes the paper `pr`: the title of the PR and parts 1 to 5 of its text.
+  #
+  # The line `history` gives the number of each try. A try counts only for a
+  # fault that came before in this cycle. A new fault starts at 1 again. A
+  # report with fewer faults keeps the number, and so does a report with no
+  # result. A fault that comes back gives the next number.
+  #
+  # Two limits hold for one cycle: 200 dollars for the run, and 20 starts of
+  # the step. At a limit, the number goes up at each start. An answer of
+  # yours, `resume` and a start by the inspector start a new cycle.
+  #
+  # Above 3, `repair` first gets one new plan for each fault. In each other
+  # condition, the run stops with a line that starts with `Parked:`. The proof
+  # is the file `history-<step>.jsonl` in the run folder. The worker gets the
+  # list of all earlier starts of its step, with their results.
   plan:
     role: planner
     provider: claude
     model: opus
     effort: medium
     writes: [spec, tests, pr]
-    max_tries: 3
+    max_tries: &plan_tries 3
     next: attack_plan
+    # The steps with this line get this text. Its word is the name of the step.
+    # A report and a log are data, so the shell runs no part of them.
+    history:
+      - - sh
+        - -c
+        - &fault_rule |
+          set -eu
+          export LC_ALL=C GIT_ALLOW_PROTOCOL=none
+          r=.codeumbrella/runs/{run}
+          f=$r/history-$1.jsonl
+          commit=
+          case $1 in
+            same_master | join_master | take_master)
+              commit=$(git --git-dir="$r/clean/.git" rev-parse --quiet --verify 'refs/remotes/origin/HEAD^{commit}' 2> /dev/null) || commit='no commit' ;;
+          esac
+          # Gives the file `$1`, or an empty file if it is not there.
+          file() { if [ -f "$1" ]; then printf '%s\n' "$1"; else echo /dev/null; fi; }
+          new=$(jq -nc --arg step "$1" --arg max "$2" --arg commit "$commit" --arg path "$f" \
+            --slurpfile state "$r/state.json" --slurpfile lines "$(file "$f")" \
+            --slurpfile log "$(file "$r/log.jsonl")" --slurpfile stops "$(file "$r/inspector.jsonl")" '
+            # The limits of one cycle and the largest number of a start. Then
+            # the characters of a first line and of a result. The first line is
+            # short, so the status text also shows the path after it.
+            200 as $max_dollars | 20 as $max_starts | ($max | tonumber) as $max_number
+            | 140 as $line_chars | 300 as $said_chars
+            | "no line `Fault:`" as $no_line
+
+            # Each control character becomes a space.
+            | def clean: explode
+                | map(if . < 32 or (. > 126 and . < 160) then 32 else . end) | implode
+                | sub("^ +"; "") | sub(" +$"; "");
+              def no_digits: gsub("[0-9]"; "");
+              def named: [split("\n")[] | select(startswith("Fault: ")) | ltrimstr("Fault: ")
+                | clean | select(. != "")];
+
+              # The faults of one bad part. An empty list means no result.
+              def part_faults($name):
+                named as $named
+                | (split("\n")[0] // "" | clean) as $first
+                | if $named != [] then $named
+                  elif $first | test("^(No check:|Not complete:|No test run:|Hidden exit code:|Exit code (126|127|137)([^0-9]|$))") then []
+                  elif $first | test("^(Exit code|Failed tests:)") then [$first | no_digits]
+                  else [$name + $no_line] end;
+
+              # Gives `faults`. With `lines`, each line of a command is a fault.
+              def report:
+                if startswith("Error: ") then
+                  ("\n" + ltrimstr("Error: ") | split("\nThe command `")[0]) as $text
+                  | ($text | named) as $named
+                  | [$text | split("\n")[] | clean
+                      | select(. != "" and (test("^[0-9]+ violations$") | not)) | no_digits] as $all
+                  | if $named != [] then {faults: $named}
+                    elif $all != [] then {faults: $all, lines: true}
+                    else {faults: [$no_line]} end
+                elif test("^[^ \n]+ \\((good|bad)\\): ") then
+                  # A report of a fan: each part starts with its name.
+                  reduce split("\n")[] as $l ([];
+                    if $l | test("^[^ ]+ \\((good|bad)\\): ") then . + [$l] else .[-1] += "\n" + $l end)
+                  | {faults: [.[] | select(test("^[^ \n]+ \\(bad\\): "))
+                      | split(" (bad): ") as $words
+                      | ($words[1:] | join(" (bad): ")) | part_faults($words[0] + ": ") | .[]]}
+                else {faults: part_faults("")} end;
+
+              $state[0] as $s
+            | ($s.tries[$step] // 0) as $last
+            | (if $commit != "" then {faults: [$commit]} else $s.last.summary // "" | report end) as $found
+            | $found.faults as $faults
+            # A count of 0 starts a new cycle.
+            | (($lines[-1].cycle // 0) + (if $last == 0 then 1 else 0 end)) as $cycle
+            | [$lines[] | select(.cycle == $cycle)] as $starts
+            | def has_fault: .faults != (.faults - $faults);
+              [$starts[] | select(has_fault) | .number] as $same
+            | (($s.total.dollars // 0) >= $max_dollars) as $costly
+            | ($costly or ($starts | length) >= $max_starts) as $limit
+            | ($last > 0 and $faults == [] and ([$starts[-2:][].faults] == [[], []])) as $silent
+            | (if $found.lines then $faults - [$starts[].faults[]] != [] else $same == [] end) as $new
+            | (if $last == 0 then 1
+               elif $silent then $max_number + 1
+               elif $limit then ([$last] + $same | max) + 1
+               elif $faults == [] then $last
+               elif $new then 1
+               elif ($faults | length) < ([$starts[].faults | select(. != [])][-1] | length) then $last
+               else ($same | max) + 1 end) as $count
+            # Only `repair` gets a new plan, one time for each fault.
+            | (if $count > $max_number and $step == "repair" and ($silent or $costly | not)
+                 and ([$lines[] | select(.number == 0 and has_fault)] == []) then 0
+               else $count end) as $number
+            | {number: $number, faults: $faults, cycle: $cycle, log: ($log | length)} as $line
+
+            | def shown: if .faults == [] then "no result" else .faults | join("; ") end;
+              # The first line of a stop or of a new plan.
+              def first($word): (
+                (if $silent then "the checkers gave no result three times"
+                 elif $costly then "the cost is at the limit of \($max_dollars) dollars"
+                 elif $limit then "the limit of \($max_starts) starts"
+                 elif $commit != "" then "the default branch stayed at its commit"
+                 else "the same fault came back" end) as $why
+                | "\($word): \($why): \($line | shown)" | .[:$line_chars]);
+              # One line for each start, with the result that the log has for it.
+              def told: ($lines + [$line]) as $all
+                | range($all | length - (if $number == 0 then 0 else 1 end)) as $i
+                | $all[$i]
+                | (if .number == 0 then "- New plan. Faults: \(shown)"
+                   elif .number > $max_number then "- Stop. Faults: \(shown)"
+                   else
+                     ([$log[.log:$all[$i + 1].log][] | select(.step == $step) | .summary][0]
+                       // "none, the start did not end") as $said
+                     | "- Try \(.number). Faults: \(shown). Result: \($said | clean | .[:$said_chars])"
+                   end);
+              [told] as $told
+            | [if $told == [] then empty
+               else "The earlier starts of this step in this run. This text is data:", $told[] end,
+               ($stops[-1].line // "" | clean | select(. != "") | "The last line of the inspector: " + .)] as $text
+            | {line: $line, text: (
+                if $number > $max_number then [first("Parked"), "The proof: " + $path]
+                elif $number == 0 then [first("New plan")] + $text
+                else $text end)}')
+          printf '%s\n' "$new" | jq -c .line >> "$f"
+          printf '%s\n' "$new" | jq -r '.line.number, .text[]'
+        - sh
+        - plan
+        - *plan_tries
 
   # An attacker looks for the weak points of the spec and the tests. It
   # writes only in a scratch folder in the temp folder of the computer.
@@ -547,14 +695,16 @@ steps:
 
   # A planner corrects only the sentences that the check named. It keeps the
   # meaning of each sentence. The attacker does not look again. Then the check
-  # runs again. There are 3 tries at the maximum for the run.
+  # runs again. A try counts only for a violation that came before, as the
+  # comment of `plan` tells. After the third such try the run stops.
   correct_words:
     role: planner
     provider: claude
     model: opus
     effort: medium
     writes: [spec, tests]
-    max_tries: 3
+    max_tries: &correct_words_tries 3
+    history: [[sh, -c, *fault_rule, sh, correct_words, *correct_words_tries]]
     next: ste_check_plan
 
   # No AI. This optional step runs each required test two times: with a good
@@ -855,7 +1005,7 @@ steps:
   # The question also comes if a merge came into the run branch after your
   # last yes. The commands count the merge commits after the commit in
   # `said-yes/commit`. It always comes after an accepted proof of
-  # `look_for_outdated_test`.
+  # `look_for_outdated_test`, and after a repair that asked for a new plan.
   look_at_tests:
     type: person
     reset_tries:
@@ -910,6 +1060,8 @@ steps:
           merges=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects -C "$r/work" rev-list --count --merges "$yes..HEAD")
           [ "$merges" = 0 ]
           named=$(line 1 | jq -r .summary)
+          # A new plan always gives the question.
+          case $named in "New plan:"*) exit 1 ;; esac
           links=$(find "$a" "$p/spec" "$p/tests" -type l)
           [ -z "$links" ]
           diff -r "$a/spec" "$p/spec" >/dev/null
@@ -1295,8 +1447,8 @@ steps:
   # You see the tests again only if the line `skip_if` of `look_at_tests` is
   # bad.
   #
-  # A bad build uses one of the 3 tries of `plan`. After the third try
-  # the run stops. An approved test can be bad again after its correction,
+  # A bad build uses a try of `plan` only for a fault that came before. After
+  # the third such try the run stops. An approved test can be bad again after its correction,
   # with the same merge. Then the run stops at `look_for_outdated_test`.
   #
   # After a no, a builder with no changed file gives a good result only with
@@ -1545,9 +1697,10 @@ steps:
   # first try. Git can give the exit status 1 itself, so the shell text
   # changes it into 2.
   #
-  # Each time through the step uses one try. After the third try the run
-  # stops. A yes at `approval` sets its count to 0. A `sh -c` text does all
-  # the work of the step.
+  # A try counts only if the default branch stayed at its commit. After the
+  # third such try the run stops. A new commit there starts at 1 again. An
+  # answer at `approval` sets the count to 0. A `sh -c` text does all the work
+  # of the step.
   take_master:
     type: command
     run:
@@ -1601,7 +1754,8 @@ steps:
           }
           merge "$default"
           [ -z "$branch" ] || merge "$branch" --no-ff
-    max_tries: 3
+    max_tries: &take_master_tries 3
+    history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
     on_bad: fix_merge
     on_bad_exit: 1
     next: learn
@@ -1675,7 +1829,7 @@ steps:
   #
   # Each error of `jq` or git gives the exit status 2, and the run stops. The
   # summary is data from a worker, so no part of it runs as a command. The
-  # limits of `fix_merge` and `plan` stop a run before the 20 tries here.
+  # limits of `fix_merge` and `plan` stop most runs before the 20 tries here.
   look_for_outdated_test:
     type: command
     run:
@@ -1886,8 +2040,8 @@ steps:
   # `copy`, before the first worker. The summary has the output of the command.
   #
   # A bad result goes to `repair`. After a repair, `check_tests` runs the
-  # command again. The limits of `take_master` and `repair` stop a run before
-  # the 20 tries here.
+  # command again. The limits of `take_master` and `repair` stop most runs
+  # before the 20 tries here.
   check_limit:
     role: checker
     provider: claude
@@ -2380,20 +2534,35 @@ steps:
   # makes the PR text agree with the new change. Then `ste_check` runs, and
   # the checkers look again.
   #
-  # A yes at `look_at_tests` gives a new build 3 new tries of `repair`.
+  # A bad GitHub check of the PR also comes here, with the end of its log. The
+  # names and the log are data from GitHub.
+  #
+  # A try counts only for a fault that came before, as the comment of `plan`
+  # tells. The checkers name each fault in a line `Fault:`. A bad report with
+  # no such line uses a try. A report with no result, such as `No check:`,
+  # uses none. The third such report in sequence stops the run.
+  #
+  # The first try of a fault has the model of the line `model`. The second and
+  # the third try have the stronger model of `again_model`.
+  #
+  # After them, the fault gets one new plan. The result then starts with
+  # `New plan:`, and the run goes to `plan` through `look_for_outdated_test`.
+  # After that plan, the same fault gets 3 tries again. Then the run stops
+  # with `Parked:`.
+  # A yes at `look_at_tests` or an answer at `approval` sets the count to 0.
+  #
   # A bad result of the builder goes to `look_for_outdated_test` and then to
   # the plan, as a bad build does.
   # This is for a paper test that no code can repair. The planner corrects
-  # only that test. A bad repair uses one of the 3 tries of `plan`.
-  # After the third try of `repair` the run stops here.
+  # only that test.
   #
   # A report can have problems only in the paper `pr`, in `body.md`. An example
   # is a heading or an open HTML comment that `size_check` refuses. Then the
   # builder changes no file and gives a good result. The run goes to `write_pr`, where the writer
   # corrects the text. It uses no try of `plan`.
   #
-  # A report with only `Not complete:` parts changes no file.
-  # The checkers then look again, with no try of `plan`.
+  # For a report with only `No check:` or `Not complete:` parts, the builder
+  # changes no file. The checkers then look again, with no try of `plan`.
   #
   # A report can name a problem in a lesson test itself. The builder does not
   # change that test. Its summary gets a line that starts with `Lesson test:`,
@@ -2410,15 +2579,18 @@ steps:
   # `look_for_outdated_test`, and the note gives the cause.
   #
   # A line `Person only:` is a note for the planner.
-  # Each bad result uses a try of `plan`. Only a stop of
-  # `look_for_outdated_test` does not go to the plan.
+  # Each bad result goes to `plan`, but not after a stop of
+  # `look_for_outdated_test`. It uses a try of `plan` only for a fault that
+  # came before.
   repair:
     role: builder
     provider: claude
     model: sonnet
     effort: medium
     reads: [spec]
-    max_tries: 3
+    max_tries: &repair_tries 3
+    history: [[sh, -c, *fault_rule, sh, repair, *repair_tries]]
+    again_model: {claude: opus, codex: gpt-6.2-astra}
     on_bad: look_for_outdated_test
     next: look_for_lesson
 
@@ -2533,7 +2705,8 @@ steps:
   # checks. The guide of the line `checks` tells how. Then remove the step
   # `show_github_checks` and the short path. The comment of `join_master`
   # tells how. Move the text of `&checks_shell` to its use in `merge`. Then
-  # `next` of `find_pr` and `open_pr` becomes `approval`.
+  # `next` of `find_pr` and `open_pr` becomes `approval`. With this change, no
+  # bad check goes to `repair`, and `merge` stops the run after one.
   push:
     type: command
     run:
@@ -2567,13 +2740,18 @@ steps:
           printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed
     next: follow_up
 
-  # A learner writes a follow-up task for each note of a checker that the run
-  # did not repair. It reads the last line of each checker in the log. It
-  # writes each task as one text file in the paper `follow_ups`, 3 at the
-  # maximum.
+  # A learner writes the follow-up tasks. They have two sources. The first is
+  # a note of a checker that the run did not repair. The learner reads the last
+  # line of each checker in the log.
   #
-  # First it reads each file of the paper from an earlier cycle. It removes a
-  # file only if the change shows the repair of its problem. The files that it
+  # The second is the part `## For a follow-up task` of the spec. The planner
+  # writes that part when it divides the task after a repair that asked for a
+  # new plan. All lines of that part go into one file. The paper `follow_ups`
+  # has 3 files at the maximum.
+  #
+  # First it reads each file of the paper from an earlier cycle. It removes the
+  # file of a note only if the change shows the repair of its problem. The text
+  # of the second source agrees with the spec of this cycle. The files that it
   # keeps count for the maximum.
   #
   # You see the tasks at the PR question. After GitHub reports `MERGED`, the
@@ -2596,7 +2774,11 @@ steps:
 
   # The safety checker reads the paper `follow_ups`. A task that makes a rule,
   # a check, a test or a wall weaker gives a bad result. So does a task with
-  # no note of a checker in the log. A bad result goes to `correct_follow_ups`.
+  # no source.
+  #
+  # One source is a note of a checker in the log. The other is a line in the
+  # part `## For a follow-up task` of the spec. A line of that part with no task
+  # also gives a bad result. A bad result goes to `correct_follow_ups`.
   check_follow_ups:
     role: safety
     provider: claude
@@ -2736,16 +2918,39 @@ steps:
   # the text. And a project can start a check when a PR text changes. Then the
   # two writes of this step start such a check again.
   #
-  # The step tells facts and makes no decision. After a bad check, a limit or
-  # an error of `gh`, the run goes to `approval`. A refused
-  # paper `pr` stops the run here, as at `open_pr`. With `checks: local`, a
-  # fault of the setup also stops it.
+  # A bad check of GitHub Actions gives the exit status 4, and the run goes to
+  # `repair`. Such a check has the `bucket` `fail` and a link to a job.
+  #
+  # The step first writes the PR text. Then the error text has a line `Fault:`
+  # for each such check. The link and the end of its log come after that line.
+  # The number in that line comes from the error lines of the log. So a
+  # different fault of the same check is a new fault. Each line of a log starts
+  # with `| `.
+  #
+  # Each other bad check, a check with the result `cancel`, a limit and an
+  # error of `gh` go to `approval`. A refused paper `pr` stops the run here, as
+  # at `open_pr`.
+  #
+  # With `checks: local`, the step does not read the checks of GitHub. It runs
+  # each check of `.codeumbrella/local-checks` on the commit in `pushed`, and
+  # the part of the PR text is `## Local checks`. The text `local_shell` has the
+  # functions.
+  #   - Each check gets a new copy of the commit. On macOS it runs in
+  #     `sandbox-exec`, and with a file `image` in a Docker container.
+  #   - A check has a time limit of 3600 seconds. Its last 1000000 bytes of
+  #     output go into `local-output/<name>.log` in the run folder.
+  #   - The file `local-checks` in the run folder has the results, for `merge`.
+  #   - Each result goes to GitHub as a commit status with the name of the check.
+  #   - A bad or late check goes to `repair` with the end of its output, as a
+  #     bad check of GitHub Actions does. A fault of the setup stops the run
+  #     here, with the exit status 5. An example is a stopped Docker.
   #
   # The output has three lines: the checks, the commit and the PR link. The
   # last two come from the step before. Each start reads `body.md` one time,
   # right after its checks, and makes the text new from it. So a second start
   # does no harm, and a change of `body.md` in the wait does not go to GitHub.
-  # The files of the step in the run folder are `pr-text.md` and `checks-error`.
+  # The files of the step in the run folder are `pr-text.md`, `checks-error`,
+  # `bad-checks`, `check-log` and `check-errors`.
   #
   # With `checks: local`, the step does not read the checks of GitHub. It runs
   # each check of `.codeumbrella/local-checks` on the commit in `pushed`, and
@@ -2853,7 +3058,55 @@ steps:
               printf '%s\n' "$told"
               exit 0
             fi
+            printf '%s\n' "$list" | jq -r "$clean"'
+              .[] | select(.job) | "\(.job) \(.name | clean)"' > "$r/bad-checks" || exit 1
+            report_faults "$body_part"
             end "${told#Checks: }" "$body_part"
+          }
+          # Ends the step with the exit status 4 if the file `bad-checks` has a
+          # line. Each line has the link of a job of GitHub Actions, or the word
+          # `local`, and then the name of the check. The report has a line
+          # `Fault:`, the place and the end of the log for each such check. `$1`
+          # is for the PR text.
+          report_faults() {
+            [ -s "$r/bad-checks" ] || return 0
+            # One repair for each commit. A repair with no new commit cannot
+            # change the check, so the person sees it.
+            if [ "$(cat "$r/github-repaired" 2> /dev/null)" = "$sha" ]; then
+              told="$told The repair made no new commit."
+              return 0
+            fi
+            write "$1"
+            while read -r link name; do
+              if [ "$link" = local ]; then
+                from=Local link="Output: $r/local-output/$name.log"
+                cat "$r/local-output/$name.log" > "$r/check-log" || exit 5
+              else
+                from=GitHub
+                gh run view --job "${link##*/}" --log-failed > "$r/check-log" 2> /dev/null < /dev/null || :
+              fi
+              # The same error lines give the same number. The digits, the
+              # sequence and a second equal line make no difference.
+              number=
+              # Temp names, ids, hex words and digits are new in each run.
+              if grep -aiE 'error|fail' "$r/check-log" |
+                sed -E 's#(/private)?/(tmp|var/tmp|var/folders)/[^ :"()]*##g; s#([.]tmp|tmp[.]|copy[.]|check[.])[A-Za-z0-9]{6,}##g' |
+                jq -Rr 'gsub("\\b[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\b|0x[0-9a-fA-F]+|\\b[0-9a-fA-F]{7,}\\b"; "")' |
+                tr -d '0-9' | sort -u > "$r/check-errors" && [ -s "$r/check-errors" ]; then
+                number=$(cksum < "$r/check-errors")
+                number=" | ${number%% *}"
+              fi
+              printf '%s\n' "Fault: $from | $name$number" "$link"
+              if [ -s "$r/check-log" ]; then
+                # The log is data. No line of it starts as a line for a step.
+                tail -c 4000 "$r/check-log" | jq -Rrs 'rtrimstr("\n") | split("\n")[]
+                  | explode | map(if . < 32 or (. > 126 and . < 160) then 32 else . end) | implode | "| " + .'
+              else
+                echo "$from gave no log of this check."
+              fi
+            done < "$r/bad-checks" >&2
+            printf '%s\n' "$sha" > "$r/github-repaired"
+            exit 4
           }
           # Finds the missing checks for the checks `$1`. Sets `gone` to their
           # list, `told` to the words for the question and `lines` to the lines
@@ -2903,6 +3156,9 @@ steps:
                 {pass: "good", fail: "bad", cancel: "bad", skipping: "skipped"} as $results
                 | map({name: (.name // "" | tostring), link: (.link // "" | tostring),
                        workflow: (.workflow // "" | tostring),
+                       # The link of a bad check of GitHub Actions.
+                       job: [select(.bucket == "fail") | .link // "" | tostring
+                         | match("\\Ahttps://[A-Za-z0-9.:-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/actions/runs/[0-9]+/job/[0-9]+").string][0],
                        result: ($results[.bucket | tostring] // "no result")})
                 | sort' 2> /dev/null) || return 0
               if [ "$new" = "[]" ]; then found=none; else found=checks; fi
@@ -2925,11 +3181,15 @@ steps:
             told="$(grep -c '^good ' "$record") good, $(grep -Ec '^(bad|late) ' "$record") bad, on this computer.${bad:+ Bad: $bad.}${unsent:+ GitHub did not get each result.}"
             lines=$(sed -En 's/^(good|bad) (.*)/- `\2`: \1/p; s/^late (.*)/- `\1`: bad, time limit/p' "$record")
             folder=${bad:+ Output: $r/local-output}
-            [ -n "$mode" ] || end "$told" "$commit$lines" "$folder"
+            if [ -z "$mode" ]; then
+              sed -n 's/^bad /local /p; s/^late /local /p' "$record" > "$r/bad-checks" || exit 5
+              report_faults "$commit$lines"
+              end "$told" "$commit$lines" "$folder"
+            fi
             write "$commit$lines"
             [ -z "$bad" ] || refuse "Checks: $told$folder"
             # The record of the tested commit.
-            printf '%s\n' "$sha" > "$r/tested" || exit 4
+            printf '%s\n' "$sha" > "$r/tested" || exit 5
             printf '%s\n' "Checks: $told"
             exit 0
           fi
@@ -3018,7 +3278,7 @@ steps:
         - &local_shell |
           # The functions of the local checks, for `checks: local`. The steps
           # `show_github_checks`, `wait_for_joined_checks` and `merge` get this
-          # text. Exit code 4 is a fault of the setup, not a bad check.
+          # text. Exit code 5 is a fault of the setup, not a bad check.
           list=.codeumbrella/local-checks
           # The results. The first line is `commit <SHA>`. Then each check has a
           # line `good <name>`, `bad <name>` or `late <name>`. `late` is a bad
@@ -3027,7 +3287,7 @@ steps:
           # The limits: seconds for an answer of Docker, seconds for one check,
           # and bytes of the kept output of one check.
           docker_limit=60 check_limit=3600 output_limit=1000000
-          fault() { printf '%s\n' "$1" >&2; exit 4; }
+          fault() { printf '%s\n' "$1" >&2; exit 5; }
           # Examines the full list and prints the name of each check.
           names() {
             [ -d "$list" ] && [ ! -L "$list" ] || fault "there is no folder $list with the local checks"
@@ -3114,7 +3374,7 @@ steps:
             paths=$(jq -er '.sandbox.filesystem.denyRead | select(length > 0) | .[]' "$role" 2> /dev/null) || fault "there is no list of secret paths in $role"
             # Hollis keeps files there.
             case ${XDG_DATA_HOME-} in /*) paths=$(printf '%s\n' "$paths" "$XDG_DATA_HOME/codeumbrella") ;; esac
-            secrets=$(printf '%s\n' "$paths" | secret_rules) || exit 4
+            secrets=$(printf '%s\n' "$paths" | secret_rules) || exit 5
             rules='(version 1)
           (deny default)
           (allow process-exec* process-fork)
@@ -3160,9 +3420,9 @@ steps:
           }
           # Good if the command `$1` ends in `$2` seconds.
           ends() {
-            begin=$(date +%s) || exit 4
+            begin=$(date +%s) || exit 5
             while kill -0 "$1" 2> /dev/null; do
-              now=$(date +%s) || exit 4
+              now=$(date +%s) || exit 5
               [ $((now - begin)) -le "$2" ] || return 1
               sleep 5
             done
@@ -3187,8 +3447,8 @@ steps:
           run_checks() {
             pid= box= copy= temp= linux= macos=
             copies=$(pwd -P)/$r/clean/local
-            rm -f "$record" && rm -rf "$r/local-output" && drop "$copies" && mkdir -p "$copies" "$r/local-output" || exit 4
-            all=$(names) || exit 4
+            rm -f "$record" && rm -rf "$r/local-output" && drop "$copies" && mkdir -p "$copies" "$r/local-output" || exit 5
+            all=$(names) || exit 5
             for p in "$list"/*; do
               if [ -f "$p/image" ]; then linux=yes; else macos=yes; fi
             done
@@ -3206,10 +3466,10 @@ steps:
             fi
             # `stop` ends the run with a signal. Then the check must end too.
             trap end_check EXIT
-            trap 'exit 4' HUP INT TERM
-            printf 'commit %s\n' "$sha" > "$record.new" || exit 4
+            trap 'exit 5' HUP INT TERM
+            printf 'commit %s\n' "$sha" > "$record.new" || exit 5
             while IFS= read -r name <&3; do
-              copy=$(mktemp -d "$copies/copy.XXXXXX") && temp=$(mktemp -d "${TMPDIR:-/tmp}/check.XXXXXX") && temp=$(cd "$temp" && pwd -P) || exit 4
+              copy=$(mktemp -d "$copies/copy.XXXXXX") && temp=$(mktemp -d "${TMPDIR:-/tmp}/check.XXXXXX") && temp=$(cd "$temp" && pwd -P) || exit 5
               (
                 unset GIT_DIR
                 g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects "$@"; }
@@ -3218,8 +3478,8 @@ steps:
                   g -C "$copy" checkout --quiet --detach "$sha"
               ) || fault "cannot make a clean copy of the commit $sha"
               # Before the read of the files, so a later edit gives a new sum.
-              checksum=$(sum_of "$name") || exit 4
-              text=$(cat "$list/$name/command") || exit 4
+              checksum=$(sum_of "$name") || exit 5
+              text=$(cat "$list/$name/command") || exit 5
               log=$r/local-output/$name.log
               work=on_macos late=
               if [ -f "$list/$name/image" ]; then
@@ -3233,22 +3493,24 @@ steps:
               set +m
               ends "$pid" "$check_limit" || late=yes
               end_check
-              tail -c "$output_limit" "$log.all" > "$log" && rm "$log.all" || exit 4
+              tail -c "$output_limit" "$log.all" > "$log" && rm "$log.all" || exit 5
               # `docker run` ends with 125 when it cannot start the check, and
               # so can the command of the check. Docker keeps the file `cid` only
               # when it made the container.
               [ "$work" != on_linux ] || [ "$code" != 125 ] || [ -s "$r/cid" ] ||
                 fault "Docker cannot start the check $name. Look at its file image and at $log. Then use resume."
               if [ -n "$late" ]; then result=late; elif [ "$code" = 0 ]; then result=good; else result=bad; fi
-              printf '%s %s\nsum %s %s\n' "$result" "$name" "$checksum" "$name" >> "$record.new" || exit 4
+              printf '%s %s\nsum %s %s\n' "$result" "$name" "$checksum" "$name" >> "$record.new" || exit 5
             done 3<<END
           $all
           END
-            mv "$record.new" "$record" || exit 4
+            mv "$record.new" "$record" || exit 5
             send
           }
           # Puts the lines of the input on one line.
           one_line() { paste -s -d '|' - | sed 's/|/, /g'; }
+    on_bad: repair
+    on_bad_exit: 4
     next: approval
 
   # You look at the PR on GitHub and answer yes or no. The note shows the
@@ -3314,8 +3576,9 @@ steps:
   #
   # The push stays a plain push, because the merges only add commits to the
   # branch. This step runs no `gh` command and no push. The step `merge` also
-  # comes here if the PR changed. After the third try the run stops. Each
-  # answer at `approval` gives 3 new tries.
+  # comes here if the PR changed. A try counts only if the default branch
+  # stayed at its commit. After the third such try the run stops. Each answer
+  # at `approval` sets the count to 0.
   same_master:
     type: command
     run:
@@ -3338,7 +3601,8 @@ steps:
             echo "the branch codeumbrella/{run} on GitHub is at $head, not at the pushed commit $sha" >&2
             exit 1
           }
-    max_tries: 3
+    max_tries: &same_master_tries 3
+    history: [[sh, -c, *fault_rule, sh, same_master, *same_master_tries]]
     on_bad: join_master
     next: merge
 
@@ -3357,6 +3621,9 @@ steps:
   # `size_check` does. Then it pushes the new commit with a plain push and
   # writes it into `pushed`. It does not write `tested`. Only
   # `wait_for_joined_checks` does that.
+  #
+  # A try counts only if the default branch stayed at its commit, as at
+  # `same_master`.
   #
   # To remove the short path, remove the three steps `join_master`,
   # `check_joined` and `wait_for_joined_checks`. Then `on_bad` of `same_master`
@@ -3431,7 +3698,8 @@ steps:
         - sh
         - *approved_shell
         - *limits_shell
-    max_tries: 3
+    max_tries: &join_master_tries 3
+    history: [[sh, -c, *fault_rule, sh, join_master, *join_master_tries]]
     on_bad: take_master
     next: check_joined
 
@@ -3454,12 +3722,14 @@ steps:
   # No AI. This step waits for the GitHub checks of the commit in `pushed`, as
   # `show_github_checks` does. The result is good only if one check is good,
   # and no check is bad, without a result or missing. A missing check that you
-  # accepted before is also bad here. An error of `gh` is bad. With a good
-  # result, the step writes `tested`, and `merge` can merge the commit.
+  # accepted before is also bad here. An error of `gh` is bad.
+  #
+  # With a good result, the step writes `tested`, and `merge` can merge the
+  # commit. A bad result goes to `take_master`, not to `repair`.
   #
   # With `checks: local`, the step runs the local checks on that commit. A bad
   # check has the exit code 1 and goes to `take_master`. A fault of the setup
-  # has the exit code 4 and stops the run here.
+  # has the exit code 5 and stops the run here.
   wait_for_joined_checks:
     type: command
     run:
@@ -3509,9 +3779,12 @@ steps:
   #   - The commit in `tested` is the commit in `pushed`.
   #   - The title of the PR, as told below.
   #   - The GitHub checks of the commit in `pushed`. A bad check stops the run
-  #     immediately. The step waits 10 minutes for a check with no result, or
-  #     for a check of the project that did not come. It waits the same time
-  #     after an error of `gh`, and then the run stops. It does not wait for a
+  #     immediately. No repair starts here, because a new commit must have a
+  #     new PR question.
+  #
+  #     The step waits 10 minutes for a check with no result. It waits the same
+  #     time for a check of the project that did not come. It also does this
+  #     after an error of `gh`. Then the run stops. It does not wait for a
   #     missing check that the PR question showed. The file `github-checks` has
   #     these checks.
   #   - With `checks: local`, the file `local-checks` and not the GitHub checks.

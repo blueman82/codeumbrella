@@ -16,6 +16,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 use std::{env, fs, thread};
 
@@ -185,11 +186,16 @@ fn roles() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("roles")
 }
 
-/// A simulated worker. It writes its papers and gives a good result.
-struct Hand;
+/// A simulated worker. It writes its papers and gives a good result. It keeps
+/// the result before of each start of `repair`.
+struct Hand<'a>(&'a Mutex<Vec<String>>);
 
-impl Worker for Hand {
+impl Worker for Hand<'_> {
     fn run(&self, job: &Job) -> Result<Outcome> {
+        if job.step == "repair" {
+            let before = job.before.map(|o| o.summary.clone());
+            self.0.lock().unwrap().push(before.unwrap_or_default());
+        }
         for paper in job.writes {
             let files: &[(&str, &str)] = match paper.as_str() {
                 "pr" => &[("title.txt", "A title\n"), ("body.md", "A text\n")],
@@ -231,6 +237,12 @@ fn sheet(flow: &Flow, line: &str, home: &Path) -> Graph {
             step.run = vec![vec!["true".to_owned()]];
         }
     }
+    // The simulated repair makes no commit, and the checks come again. The
+    // tests of the count of tries are in a different file.
+    let repair = graph.steps.get_mut("repair").unwrap();
+    repair.next = Some("show_github_checks".to_owned());
+    repair.reads.clear();
+    repair.history.clear();
     graph
 }
 
@@ -246,6 +258,7 @@ pub struct Local {
     /// The project, its server and the run.
     pub flow: Flow,
     graph: Graph,
+    repairs: Mutex<Vec<String>>,
 }
 
 impl Local {
@@ -277,7 +290,12 @@ impl Local {
         fs::copy(roles().join(name), to.join(name)).unwrap();
         let home = home(&base(&flow));
         let graph = sheet(&flow, line, &home);
-        Self { flow, graph }
+        let repairs = Mutex::default();
+        Self {
+            flow,
+            graph,
+            repairs,
+        }
     }
 
     /// The folder with the list of the checks.
@@ -304,7 +322,8 @@ impl Local {
     /// Does steps until the run ends, stops or waits.
     fn go(&mut self) {
         let run = &mut self.flow.run;
-        run.go(&self.graph, &roles(), &Hand).unwrap();
+        let hand = Hand(&self.repairs);
+        run.go(&self.graph, &roles(), &hand).unwrap();
     }
 
     /// Does the step before the PR question.
@@ -313,6 +332,18 @@ impl Local {
         state.at = Some("show_github_checks".to_owned());
         state.tries.clear();
         self.go();
+    }
+
+    /// The result before of each start of `repair`.
+    fn repairs(&self) -> Vec<String> {
+        self.repairs.lock().unwrap().clone()
+    }
+
+    /// Records that `repair` had its turn for the pushed commit. So a bad
+    /// check goes to the PR question.
+    fn repaired(&self) {
+        let path = self.flow.run.dir.join("github-repaired");
+        fs::write(path, self.flow.pushed()).unwrap();
     }
 
     /// Says yes to the question of the run and goes on.
@@ -580,7 +611,7 @@ fn the_first_bad_command_makes_a_check_bad() {
 }
 
 #[test]
-fn a_bad_check_goes_to_the_question_and_stops_the_merge() {
+fn a_bad_check_goes_to_repair_and_then_to_the_question() {
     let mut local = Local::new(LOCAL);
     local.check("packages", "echo the-cause\nexit 3\n");
     local.check("test", "true\n");
@@ -592,12 +623,57 @@ fn a_bad_check_goes_to_the_question_and_stops_the_merge() {
     assert!(note.contains("local-output"), "{note}");
     let log = local.log("packages");
     assert!(log.contains("the-cause"), "{log}");
+    let repairs = local.repairs();
+    assert_eq!(repairs.len(), 1, "{repairs:?}");
+    for word in [
+        "Fault: Local | packages",
+        "| the-cause",
+        "local-output/packages.log",
+    ] {
+        assert!(repairs[0].contains(word), "{word}: {}", repairs[0]);
+    }
+    assert!(!repairs[0].contains("Local | test"), "{}", repairs[0]);
+    // The repair made no commit, so the question comes and not a second one.
+    assert!(note.contains("The repair made no new commit."), "{note}");
     let sha = local.flow.pushed();
     let sent = format!("{sha} failure packages\n{sha} success test\n");
-    assert_eq!(local.flow.data("statuses"), sent);
+    assert_eq!(local.flow.data("statuses"), sent.repeat(2));
     local.yes();
     let error = local.stop("merge");
     assert!(error.contains("packages"), "{error}");
+}
+
+/// A new number for the same fault would give `repair` new tries with no end.
+#[test]
+fn the_same_fault_of_a_local_check_keeps_its_line() {
+    let mut local = Local::new(LOCAL);
+    // The two names are new in each run.
+    let command = "echo \"error in /p/local/copy.${PWD##*.} and /p/check.${TMPDIR##*.}\"
+exit 1
+";
+    local.check("test", command);
+    local.ask();
+    local.question();
+    let repaired = local.flow.run.dir.join("github-repaired");
+    fs::remove_file(repaired).unwrap();
+    local.ask();
+    local.question();
+    let repairs = local.repairs();
+    assert_eq!(repairs.len(), 2, "{repairs:?}");
+    let fault = |report: &str| {
+        let mut lines = report.lines();
+        let line = lines.find(|l| l.contains("Fault: Local | test | "));
+        line.unwrap_or_else(|| panic!("{report}")).to_owned()
+    };
+    let error = |report: &str| {
+        let mut lines = report.lines();
+        lines
+            .find(|l| l.starts_with("| error in"))
+            .map(str::to_owned)
+    };
+    assert_ne!(error(&repairs[0]), error(&repairs[1]));
+    let first = fault(&repairs[0]).replace("Error: ", "");
+    assert_eq!(first, fault(&repairs[1]).replace("Error: ", ""));
 }
 
 #[test]
@@ -771,6 +847,7 @@ fn the_time_limit_ends_a_check() {
     local.linux("linux", command);
     local.check("macos", command);
     local.flow.put("fast", "");
+    local.repaired();
     local.ask();
     let note = local.question();
     assert!(note.contains("Checks: 0 good, 2 bad,"), "{note}");
@@ -935,6 +1012,7 @@ fn with_a_merge_queue_the_run_stops() {
 fn a_second_start_makes_new_results() {
     let mut local = Local::new(LOCAL);
     local.check("test", "[ -e DATA/good ]\n");
+    local.repaired();
     local.ask();
     let note = local.question();
     assert!(note.contains("Checks: 0 good, 1 bad,"), "{note}");

@@ -283,6 +283,44 @@ pub(crate) fn acts(text: &str) -> Vec<Act> {
     events.filter_map(act).collect()
 }
 
+/// The output `answer` of the shell command `command` after a tool call, if
+/// its exit code is bad. With no exit code in the output, the exit code comes
+/// from the `trace` file.
+pub(crate) fn bad_output(trace: &Path, command: &str, answer: &Value) -> Option<String> {
+    let text = answer
+        .as_str()
+        .map_or_else(|| answer.to_string(), str::to_owned);
+    let code = text.lines().find_map(exit_line).or_else(|| {
+        let trace = fs::read(trace).ok()?;
+        let shells = read_shells(&String::from_utf8_lossy(&trace));
+        shells.iter().rfind(|s| s.command == command)?.exit
+    });
+    code.is_some_and(|c| c != 0).then_some(text)
+}
+
+/// The exit code of a line `Exit code: <number>` of Codex, or of a line
+/// `Exit code <number>` of Claude.
+fn exit_line(line: &str) -> Option<i64> {
+    let rest = line.strip_prefix("Exit code")?;
+    rest.strip_prefix(':').unwrap_or(rest).trim().parse().ok()
+}
+
+/// The line that names the error in the output `text` of a command. It is
+/// the first line with `error` or `failed`, or the first line with text.
+pub(crate) fn error_line(text: &str) -> Option<&str> {
+    // Codex can put lines about the command before its output.
+    let head = text.split_once("\nOutput:");
+    let head = head.filter(|(h, _)| h.lines().any(|l| exit_line(l).is_some()));
+    let body = head.map_or(text, |(_, body)| body);
+    let lines = body.lines().map(str::trim);
+    let lines = lines.filter(|l| !l.is_empty() && exit_line(l).is_none());
+    let named = |l: &&str| {
+        let l = l.to_lowercase();
+        l.contains("error") || l.contains("failed")
+    };
+    lines.clone().find(named).or_else(|| lines.clone().next())
+}
+
 /// Removes the outer shell command that Codex puts around a command, such
 /// as `bash -lc '<inner>'`. An inner text that is not one shell word with a
 /// fixed text stays in the full text.

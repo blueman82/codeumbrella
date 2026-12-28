@@ -16,7 +16,7 @@ use std::process::Command;
 use std::sync::Mutex;
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 33] = [
+const ON_BAD: [(&str, &str); 34] = [
     ("test_before", "test_before"),
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
@@ -39,6 +39,7 @@ const ON_BAD: [(&str, &str); 33] = [
     ("repair", "look_for_outdated_test"),
     ("look_for_lesson", "correct_lesson"),
     ("find_pr", "open_pr"),
+    ("show_github_checks", "repair"),
     ("approval", "plan"),
     ("same_master", "join_master"),
     ("join_master", "take_master"),
@@ -77,6 +78,16 @@ const MAX_TRIES: [(&str, u32); 21] = [
     ("correct_lessons", 3),
 ];
 
+/// Each step of the default sheet with a `history` line.
+const HISTORY: [&str; 6] = [
+    "plan",
+    "correct_words",
+    "take_master",
+    "repair",
+    "same_master",
+    "join_master",
+];
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -107,6 +118,17 @@ fn the_sheet_has_the_expected_repair_paths_and_try_limits() {
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     let build = graph.step("build").unwrap();
     assert_eq!(build.next.as_deref(), Some("look_for_no"));
+}
+
+#[test]
+fn only_the_named_steps_have_the_fault_rule_and_repair_has_a_stronger_model() {
+    let graph = default_sheet();
+    for (name, step) in &graph.steps {
+        let want = HISTORY.contains(&name.as_str());
+        assert_eq!(!step.history.is_empty(), want, "{name}: history");
+        let strong = !step.again_model.is_empty();
+        assert_eq!(strong, name == "repair", "{name}: again_model");
+    }
 }
 
 // ---------------------------------------------------------------------

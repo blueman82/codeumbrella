@@ -148,9 +148,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Planning and the attacker
 
-- The plan step has 3 tries for one cycle. The first plan uses one. A bad build or a bad repair uses one more. The third bad result stops the run. Each answer of the person sets the count to 0. (D102)
+- The plan step has 3 tries for the same fault in one cycle. After 200 dollars or 20 starts, each start uses a try. Then the run stops. Each answer of the person sets the count to 0. (D102, D147)
+- The commands of `history` run with no sandbox. A report is data for them. (D147)
 - A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. With a line `Limit check:` of the builder, the run stops there first. A stopped run refuses a changed paper. (D28, D114, D115)
-- The builder cannot change a paper test. After the third try of `repair`, the run stops.
+- The builder cannot change a paper test. After 3 tries of `repair` for the same fault, one new plan and the tests question come. After 3 tries more, or at the cost limit, the run stops with `Parked:`. (D147)
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. (D28)
 - The attacker waits until each command ends before it removes its scratch folder. (D29)
 - The attacker runs the test file checks of the project on the paper tests. (D30)
@@ -191,8 +192,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A part that stops two times gets `Not complete:`. For the builder, only stops of Claude at 20 minutes count. (D141)
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
 - A checker that cannot run its commands starts its summary with `No check:` and names the error. (D77)
-- If each bad report of the checks starts with `No check:`, the planner changes no paper and gives `ok: true`.
-- The build and the checks then run again. This uses a try of the plan and of `repair`. An error that stays stops the run after the third try.
+- If each bad report of the checks starts with `No check:`, `repair` changes no file and gives `ok: true`. A planner changes no paper for it.
+- The checks then run again. This uses no try. The third such report in sequence stops the run. (D147)
 - The attacker checks the comments and texts of the paper tests for the sentence limits. `correct_plan` corrects a bad result before the tests question. (D78)
 - The spec does not tell the builder to change `.github`, `.claude` or `.codeumbrella`. That work goes into that part of `spec.md`. The chat shows it at the question `approval`. (D79)
 - The reviewer does not compare that part with the change.
@@ -281,7 +282,7 @@ These lines are for `checks: local`. (D148)
 - The stop with `no paper to correct` stays for a problem that no step owns. (D56)
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run. (D57)
-- A follow-up task comes only from a note of a checker that the run did not repair. (D57)
+- A follow-up task comes only from two sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. (D57, D147)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - The steps `follow_up` and `correct_follow_ups` come after the push.
@@ -309,15 +310,15 @@ These lines are for `checks: local`. (D148)
 - A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. (D63)
 - The attacker names a paper test that reads `git status`. It is bad after the merge. (D64)
 - The chat runs the full check with no sandbox only after the person says yes. (D65)
-- Before `approval`, the step `show_github_checks` reads the GitHub checks. The chat tells the result and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)
+- Before `approval`, the step `show_github_checks` reads the GitHub checks. A bad check of `GitHub Actions` goes to `repair`. (D147) The chat tells the result and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)
 
 ## Plain words and STE
 
 - The planner, the writer, the learner and the builder write 20 words and 6 sentences at most. (D67)
 - The reviewer checks the limits of plain words. (D68)
 - With a `ste` line, the step `ste_check` checks the words. (D69)
-- No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper gets the paper hook. A Codex worker gets none. (D134) The builder has its own hook. (D141)
-- The paper hook runs with no sandbox. It checks only a regular paper file of the step, with one hard link and 1 MiB at the maximum. It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
+- No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper and a Claude builder get the paper hook. A Codex worker gets none. (D134, D147)
+- The paper hook runs with no sandbox. It checks only a regular paper file of the step with one hard link and 1 MiB at the maximum. For the builder, it also checks new lines of `.md` work files. (D147) It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
 - The builder, the writer, the learner and a Codex planner run the checker in their sandbox for drafts.
 - `ste_check_plan` checks the spec and the paper tests before the tests question, with no sandbox. It refuses a link and a second hard link there. (D70)
