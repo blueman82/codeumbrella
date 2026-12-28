@@ -6,6 +6,25 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- A queue task can wait for an earlier queue task. The line `Needs: <queue file name>` in its file names that task.
+- `codeumbrella queue` shows the cause for each held task in a line `Held:`.
+- `queue` and `run --next` show the run that freed a task with a line `Needs:`.
+- The cause tells you to use `resume` if a stopped run merged its PR.
+
+### Changed
+
+- `codeumbrella run --next` starts the first task that is not held. If each task is held, it gives an error.
+- `run --next` shows each file that it skips, with the cause.
+- Hollis gives no card for the next task of the queue if the first task has a line `Needs:`. Start it in a chat.
+
+## 0.1.151 - 2026-12-28
+
+### Added
+
+- Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
+
 ### Changed
 
 - GitHub does not run the tests. Run them on your computer before each merge. GitHub continues to build releases, and to look for bad packages each night.
@@ -23,12 +42,6 @@ The project does not follow Semantic Versioning.
 ### Security
 
 - No other command can get the address of Hollis during an update or after an error. macOS holds it.
-
-## 0.1.151 - 2026-12-28
-
-### Added
-
-- Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
 
 ### What you must do
 

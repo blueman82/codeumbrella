@@ -10,6 +10,7 @@ mod disk_space;
 mod folder_lock;
 mod init_update;
 mod kill_repair;
+mod needs;
 mod note_control;
 mod providers;
 mod queue;

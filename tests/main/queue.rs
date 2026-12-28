@@ -277,6 +277,24 @@ fn run_next_after_a_done_run_is_allowed() {
     assert_eq!(queued(&dir).len(), 0);
 }
 
+/// The project folder has no git repository, so git gives an error.
+#[test]
+fn the_error_of_git_is_in_the_cause_of_a_held_task() {
+    let dir = project();
+    put(&dir, "01-first.txt", "First task");
+    let first = id(&cu(&dir, &["--min-free-gb", "0", "run", "--next"]));
+    let answer = cu(&dir, &["answer", &first, "look", "yes"]);
+    assert!(all(&answer).contains("Status:   Done"), "{}", all(&answer));
+    common::merge_record(&run_dir(&dir, &first));
+    put(&dir, "02-second.txt", "Second task\nNeeds: 01-first.txt\n");
+    let shown = cu(&dir, &["queue"]);
+    assert!(shown.status.success(), "{}", all(&shown));
+    let text = all(&shown);
+    let held = text.lines().find(|l| l.starts_with("  Held: "));
+    let held = held.unwrap_or_else(|| panic!("not held: {text}"));
+    assert!(held.contains("not a git repository"), "{held}");
+}
+
 #[test]
 fn run_with_a_text_works_as_before() {
     let dir = project();

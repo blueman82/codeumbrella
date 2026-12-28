@@ -42,10 +42,10 @@ cargo +nightly fuzz run <target> --sanitizer none   # fuzz one target, with nigh
 codeumbrella init                          # put the default sheet and rules pages into a project
 codeumbrella init --update                 # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
 codeumbrella run "<task>"                  # start a run for a task
-codeumbrella run --next                    # start the first task of the queue `.codeumbrella/queue/`. An error if the queue is empty. It starts also while a different run is `Running` or `Waiting`
+codeumbrella run --next                    # start the first task of the queue that is not held, or give an error. Other runs can be active
 codeumbrella clean [run-id]                # remove `work`, `clean` and the marked temp folders of each Done or Stopped run, or of one
 codeumbrella --min-free-gb <number> run "<task>"  # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
-codeumbrella queue                         # show the tasks that wait: the file name, its `Files:` line and its `Purpose:` line
+codeumbrella queue                         # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets a line `Held:` with the cause
 codeumbrella status [run-id]               # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. With no run id and two or more questions, it shows the oldest question
 codeumbrella status --wait <run-id>        # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
@@ -55,8 +55,6 @@ codeumbrella requeue <run-id> [--not-merged]   # put the task of a stopped queue
 ```
 
 Run all four `cargo` commands before you say that work is complete.
-
-To install the command and the chat command on a computer, run `./install.sh`.
 
 ## Words
 
@@ -87,7 +85,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `events.jsonl` | The event file in the run folder. It has one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
 | `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
 | List of projects | `$XDG_CONFIG_HOME/codeumbrella/projects`, or `~/.config/codeumbrella/projects` with no `XDG_CONFIG_HOME`. It holds the full path of each project, one on each line. `init` and `run` add the project. The metrics exporter reads it. |
-| Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. `run --next` moves the first file into the run as `task.txt`. |
+| Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. A line `Needs:` holds the task until the queue task that it names is Done with its merge. (D149) `run --next` moves the first file that is not held into the run as `task.txt`. |
 
 ## Structure
 
@@ -127,7 +125,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, the comments of `graph.example.yaml`, `.md` pages of `roles/` and `SKILL.md`. A test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test, as `tests/main/registry.rs` tests. |
 | Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D104) |
 | Async | No async package. Use the standard library to start workers. |
-| Build | `Cargo.lock` is in version control. Builds use `--locked`. |
+| Build | `Cargo.lock` is in git. Builds use `--locked`. |
 
 ## Packages
 

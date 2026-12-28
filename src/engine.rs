@@ -565,7 +565,7 @@ impl Drop for FolderLock {
         // lock still goes when the last copy closes.
         if let Err(e) = self.0.unlock() {
             let line = format!("cannot unlock the run folder: {e}");
-            log::print_line(&mut std::io::stderr(), &line).ok();
+            log::warn(&line);
         }
     }
 }
@@ -593,7 +593,7 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
     let made = start_time(id, &[]).is_some_and(|start| {
         let written = fs::write(&file, start).inspect_err(|e| {
             let line = format!("cannot write the record {}: {e}", file.display());
-            log::print_line(&mut std::io::stderr(), &line).ok();
+            log::warn(&line);
         });
         written.is_ok()
     });
@@ -654,7 +654,7 @@ fn remove_or_print(path: &Path) {
         && e.kind() != std::io::ErrorKind::NotFound
     {
         let line = format!("cannot remove the file {}: {e}", path.display());
-        log::print_line(&mut std::io::stderr(), &line).ok();
+        log::warn(&line);
     }
 }
 
@@ -696,7 +696,7 @@ impl Heartbeat {
                 // It prints the first line of each type only.
                 for (line, told) in [early, failed.err()].iter().zip(&mut told) {
                     if let (Some(line), false) = (line, *told) {
-                        log::print_line(&mut std::io::stderr(), line).ok();
+                        log::warn(line);
                         *told = true;
                     }
                 }
@@ -717,7 +717,7 @@ impl Drop for Heartbeat {
             && thread.join().is_err()
         {
             let note = format!("the heartbeat thread of the file {ALIVE} ended with a panic");
-            log::print_line(&mut std::io::stderr(), &note).ok();
+            log::warn(&note);
         }
     }
 }
@@ -880,10 +880,8 @@ impl Run {
         let Some(sheet) = &graph.inspector else {
             return self.stop_for_problem(name, note);
         };
-        let before = Outcome {
-            ok: false,
-            summary: note,
-        };
+        let summary = note;
+        let before = Outcome { ok: false, summary };
         let (result, numbers) = worker.run_counted(&Job {
             task: &self.state.task,
             step: "inspect",
@@ -914,8 +912,7 @@ impl Run {
             Ok(said) => {
                 let text = said.summary.trim_start();
                 let first = text.lines().next().unwrap_or_default().trim_end();
-                let known = [AGAIN, NEW_TASK, PERSON];
-                let mut known = known.into_iter();
+                let mut known = [AGAIN, NEW_TASK, PERSON].into_iter();
                 let kind = known.find(|k| said.ok && first.starts_with(k));
                 let line = match kind {
                     Some(_) => first.to_owned(),
@@ -929,34 +926,30 @@ impl Run {
             let (starts, dollars) = (sheet.max_starts, sheet.max_dollars);
             // The first wall that holds gives the stop to the person.
             let found = if note.contains(CHANGED) {
-                Some((
-                    "changed_paper",
-                    "a person must put the paper back first.".to_owned(),
-                ))
+                wall = "changed_paper";
+                Some("a person must put the paper back first.".to_owned())
             } else if sheet.no_start.iter().any(|s| s == name) {
-                Some((
-                    "no_start",
-                    format!("the sheet gives a stop at the step {name} to the person."),
+                wall = "no_start";
+                Some(format!(
+                    "the sheet gives a stop at the step {name} to the person."
                 ))
             } else if self.state.starts >= starts {
-                Some((
-                    "max_starts",
-                    format!("the inspector reached its limit of {starts} starts for this run."),
+                wall = "max_starts";
+                Some(format!(
+                    "the inspector reached its limit of {starts} starts for this run."
                 ))
             } else if self.state.total.dollars >= f64::from(dollars) {
-                Some((
-                    "max_dollars",
-                    format!("the cost of the run is at the limit of {dollars} dollars."),
+                wall = "max_dollars";
+                Some(format!(
+                    "the cost of the run is at the limit of {dollars} dollars."
                 ))
-            } else {
-                None
-            };
-            if let Some((name, text)) = found {
-                wall = name;
-                (kind, line) = (PERSON, format!("{PERSON} {text} {line}"));
             } else {
                 // As `resume`: the stopped step gets new tries.
                 self.state.starts = self.state.starts.saturating_add(1);
+                None
+            };
+            if let Some(text) = found {
+                (kind, line) = (PERSON, format!("{PERSON} {text} {line}"));
             }
         }
         let result = kind.trim_end_matches(':').to_lowercase();
@@ -1132,7 +1125,7 @@ impl Run {
         let file = guard.trace.with_extension(GUARD_FILE);
         if let Err(e) = fs::write(&file, serde_json::to_string(&guard)?) {
             let line = format!("cannot write the hook file {}: {e}", file.display());
-            log::print_line(&mut std::io::stderr(), &line).ok();
+            log::warn(&line);
         }
         self.state.untested = true;
         self.save()?;
@@ -2173,12 +2166,11 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
             .with_context(|| format!("there is no paper folder {}", folder.display()))?;
         for entry in entries {
             let path = entry?.path();
-            let into = if path.is_dir() {
-                &mut folders
+            if path.is_dir() {
+                folders.push(path);
             } else {
-                &mut files
-            };
-            into.push(path);
+                files.push(path);
+            }
         }
     }
     files.sort();

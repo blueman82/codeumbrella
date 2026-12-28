@@ -558,6 +558,15 @@ assert card(dict(do='answer', task=key, yes=True), read=True)['press']
 key, d = run(6, place=secret)
 for q in (dict(do='stop', task=key), dict(do='stop', task='../shop/run-1'), dict(do='stop', task=None), dict(do='push', task='shop/run-5'), dict(do='start', project='secret', text='A new small task')):
     refused(card, q)
+# The next task of the queue. A first task that can be held gives no card, because the factory can start a later one.
+os.makedirs(shop + '/.codeumbrella/queue')
+first = shop + '/.codeumbrella/queue/01-first.txt'
+open(first, 'w').write('Make the first.\n')
+acts.press(card(dict(do='next', project='shop'))['id'])
+assert calls()[0][1] == ['run', '--next']
+open(first, 'a').write('Needs: 00-before.txt\n')
+assert 'cannot check the line `Needs:`' in refused(card, dict(do='next', project='shop'))
+os.remove(first)
 
 # The order. A chat keeps its own tasks.
 open(home + '/theirs', 'w').write('run-5\n')
