@@ -201,7 +201,7 @@ The fuzzer in `fuzz/` is the one part with no run (D86 in `docs/decisions.md`).
 
 ## Not in version 1
 
-- Two runs of a project can work at the same time, each with its own builder. A fan of builders in one run stays out of version 1. The fan of today is only for workers that write no file.
+- Two runs of a project can work at the same time, each with its own builder. A fan of builders in one run stays out of version 1. The fan of today is only for workers that write no file. Only one of them merges at a time, with the lock `.codeumbrella/merge.lock`.
 - A different worker that writes the tests. The learner writes only lesson tests, not tests for the task.
 - Custom hooks.
 

@@ -1,6 +1,6 @@
 # The sheet
 
-These are the current rules of the sheet. A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
+A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
 The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes` and `on_bad_exit`. The sheet also has one `start` line, and can have the block `global_override`.
 
@@ -51,10 +51,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The limit is a change of the code by hand between a stop and a new start. The supervisor does not see it. After such a change, the person writes a step before the fan as the value of `at` in `state.json`. Then the person uses `resume`. In the default sheet, that step is `write_pr`. All parts then work again.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `provider`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
-- The line `inspector` gives `provider`, `model` and `effort` to the inspector worker, as a worker step does. (D98, D137)
-- `Graph::check` refuses a bad `model` or `effort` in the line `inspector`. It uses the same check as for a step.
+- The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker, as before. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
+- With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -88,6 +87,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for the commits of a builder that no check saw. It does this only while the run folder has no `new-work.bundle`.
 - The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
+- `copy_tests` writes the mode, the object and the path of each approved test into `approved-tests` in the run folder. (D134)
+- `copy_tests` keeps an added line of an approved test if it has the name of a lesson test. It also keeps a line that the default branch added to that file. (D134)
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
@@ -122,6 +123,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The person then writes `required_checks` as the value of `at` in `state.json`, and uses `resume`. The checks and the question come again. For a changed file, the person first removes `hashes`.
 - `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
 - The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
+  - A good result writes the tested commit into `tested`. (D134)
 - The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
   - A UTF-8 `BOM` at the start of the file makes no difference. (D123)
@@ -178,6 +180,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
   - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
   - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
+- `push` first compares the commit with `tested` and `approved-tests`. After a difference, nothing goes to GitHub, and the note gives the next step. (D134)
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D127)
 - `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D127)
@@ -187,6 +190,8 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
   - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
   - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
+  - A missing check is not on the PR. But the newest merged PR or an earlier commit of the run has it. The question names it, and a yes is also for it. The step then waits 5 minutes, not 120 seconds. (D134)
+  - The step writes the checks and the missing checks of the commit into `github-checks`. (D134)
   - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
   - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`. (D129)
   - For `UNKNOWN`, the step waits and reads the field again. A different answer or an error of this read changes nothing. (D129)
@@ -203,7 +208,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A run that stopped at `find_pr`, at `open_pr` or before them goes through the new step.
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `take_master`. The person then gets the PR question again. With no file `pushed`, `same_master` examines only master.
-- `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. Only a changed PR head gives the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
+- `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. A changed PR head and a new default branch give the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
   - `merge` reads the PR first, and again after an error of the merge. If the pushed commit merged into the default branch, the step is good and starts no second merge. (D116)
   - A merged PR with a different commit or a different target stops the run. (D116)
   - `merge` reads the title and the number of the PR from GitHub. It gives `<title> (#<number>)` to `gh pr merge` with `--subject`. The title is data, so the shell runs no part of it. (D133)
@@ -215,6 +220,9 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - If the PR is in the queue with the approved commit, `merge` starts no merge and is good. It then writes the file with the line `Entered:`. With a different commit in that answer, it writes no such line, starts no merge and is not good. (D117)
   - `merge` also starts no merge if the PR went out of the queue after a `merge-queue` with the approved commit. A line `Entered:` or a new removal shows that. Then `wait_for_merge` gives the cause. (D117)
   - A line `Stopped:` in `merge-queue` means that the person selected a new try. `merge` then writes a new file and starts one merge. (D117)
+  - From its start to the end of `wait_for_merge`, the run has the lock `.codeumbrella/merge.lock`. It waits 2 hours for a working run. At the lock of a run that does not work, it stops. (D134)
+  - A refused merge gives the lock back if the PR is open and not in the queue. With no known end, the lock stays. (D134)
+  - Before a merge, `tested` must have the commit in `pushed`. The branch must have the newest default branch, and no GitHub check can be bad. A bad check stops the run. A check with no result does so after 10 minutes. (D134)
 - The command step `wait_for_merge` comes after `merge` and before `save_lessons`. It reads the PR each 30 seconds and changes nothing on GitHub. (D112)
   - `MERGED` with the commit in `pushed` and the default branch is good. `MERGED` with a different commit or target stops the run. `CLOSED`, or an open PR with a different commit, also stops it.
   - With an error of `gh`, unknown output or `MERGED` with no merge commit, the step waits and reads again. It does the same for `OPEN`, but not after a removal from the queue.
@@ -231,7 +239,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
   - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.
 - Only one step at a time changes `.codeumbrella/lessons.md`. `save_lessons` and `tidy_lessons` hold the lock `.codeumbrella/lessons.lock` from the read to the end of the write. (D127)
-  - The lock has the run id and the number of the shell command. The shell makes it with `set -C`, so two steps cannot make it at the same time. The cause: macOS has no `flock`.
+  - The lock has the run id and the number of the shell command. The shell makes it with `set -C`, so only one step gets it.
   - The write is one move, so a reader sees the full text of before or the full new text. The mode of the file stays. The step `copy` and the roles only read the file, so they use no lock.
   - After a sudden stop, the lock can stay. At its start, a step removes a lock of its own run if the command with that number ended.
   - A step does not remove the lock of a different run. The cause: two steps that remove it at the same time can remove the lock of each other.

@@ -4,6 +4,7 @@
 
 mod after_merge;
 mod approval_goes_to_planner;
+mod approved_tests;
 mod attack_reads_pr;
 mod attacker;
 mod bad_repair;
@@ -24,7 +25,9 @@ mod learner;
 mod lesson_entry_owner;
 mod lesson_test_owner;
 mod lessons_keep;
+mod merge_checks;
 mod merge_head;
+mod merge_lock;
 mod merge_queue;
 mod merge_record;
 mod new_roles;
