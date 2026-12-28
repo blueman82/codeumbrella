@@ -132,6 +132,25 @@ print(out.decode())";
     }
 }
 
+/// The sandbox of a worker gives no terminal, so the question cannot come
+/// there. With `CI` in the environment, nothing is skipped.
+#[allow(clippy::print_stderr)]
+fn skip() -> bool {
+    let probe = Command::new("python3")
+        .args(["-I", "-c", "import pty; pty.openpty()"])
+        .output()
+        .expect("start python3");
+    if probe.status.success() || std::env::var_os("CI").is_some() {
+        return false;
+    }
+    let error = String::from_utf8_lossy(&probe.stderr);
+    if !error.contains("out of pty devices") {
+        return false;
+    }
+    eprintln!("skipped: no terminal can open here");
+    true
+}
+
 #[test]
 fn with_no_terminal_there_is_no_question_and_no_start() {
     let p = Place::new("hollis-no-terminal");
@@ -144,6 +163,9 @@ fn with_no_terminal_there_is_no_question_and_no_start() {
 
 #[test]
 fn only_a_yes_turns_hollis_on() {
+    if skip() {
+        return;
+    }
     for word in ["", "n", "yess", "what"] {
         let p = Place::new("hollis-no");
         let text = p.answer(word);
