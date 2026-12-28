@@ -426,6 +426,7 @@ def handler(o):
                     del o.nonces[n]
                 fresh = nonce not in o.nonces
                 o.nonces[nonce] = time.time()
+                o.seen = time.time() if fresh else o.seen
                 return fresh
 
         def do_POST(self):
@@ -456,7 +457,9 @@ def handler(o):
 
         def knock(self, _):
             """The button of the locked page. It does the same as `--open`: a new tab gets the one-time code from a file of the person.
-            The answer holds nothing. Thus a worker that sends this gets no key, and only opens a tab. One tab in 10 seconds is the limit."""
+            The answer holds nothing. Thus a worker that sends this gets no key, and only opens a tab. It cannot open more: with a page that is open, the button does nothing. A hidden page asks one time in a minute."""
+            if time.time() - o.seen < 90:
+                return self.reply(409, 'text/plain')
             with o.nonces_lock:
                 early = time.time() - o.knocked < 10
                 if not early:
@@ -643,7 +646,7 @@ def main():
     if o.door is None:
         return guard(o)
     # The key is only in the memory of the guard and of this server. A different command that gets this address later can do nothing with it.
-    o.key, o.boot, o.nonces, o.knocked, o.nonces_lock = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, 0, threading.Lock()
+    o.key, o.boot, o.nonces, o.knocked, o.seen, o.nonces_lock = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, 0, 0, threading.Lock()
     threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()  # no guard, no server
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name

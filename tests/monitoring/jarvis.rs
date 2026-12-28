@@ -137,6 +137,8 @@ try:
     key = json.loads(text)['key']
     assert len(key) > 30 and ask('POST', '/pair', '{"code": "one-time"}', **good)[0] == 403
     assert ask('GET', '/data.json')[0] == 200
+    assert ask('POST', '/knock', '{}', **{**good, 'X_Jarvis_Sign': ''})[0] == 409 and open(home + '/opened').read().count('\n') == 1, 'a second tab opened'
+    ask('GET', '/data.json')
     again = last
     assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'
     # Only the own words of the person can make a card. An event and the text of a worker cannot.
