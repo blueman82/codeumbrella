@@ -3,7 +3,7 @@ import { THREE, TAU, U, mind, clamp, canvas, renderer, cam, composer, bloom, len
 import * as Drum from './drum.js';
 import * as Permit from './permit.js';
 import { numbers, BALL } from './numbers.js';
-import { V, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
+import { V, away, join, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
 const $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const hm = t => new Date(t).toTimeString().slice(0, 5), many = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`, usd = n => '$' + (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(2)), low = s => s[0].toLowerCase() + s.slice(1), up1 = s => s[0].toUpperCase() + s.slice(1);
@@ -23,10 +23,16 @@ const nameText = document.createElement('span'), nameButton = document.createEle
 const nameTold = s => { name.dataset.on = s; const t = { listens: 'Say “Wake up, Hollis”', asks: 'Allow the microphone, and then say “Wake up, Hollis”', blocked: 'The browser blocks the microphone for this page. Allow it beside the address.', none: 'I find no microphone.', click: 'I heard you. Click anywhere, and I can speak.', open: 'I am open in a different tab.', bad: 'My ears do not work at this moment. Click to wake me.', off: '' }[s], stops = ['off', 'blocked', 'none', 'bad'].includes(s); if (t !== undefined && nameText.textContent !== t) nameText.textContent = t; nameText.hidden = t === ''; nameButton.hidden = s === 'asks'; nameButton.textContent = s === 'off' ? 'Wake me with your voice' : stops ? 'Try again' : 'Stop listening'; nameButton.onclick = () => { nameWanted(stops ? 'on' : 'off'); listenName(); }; };
 // A voice woke him, and no hand touched the page since then. The voice can be a video or a different person, so the server gives no tool, and each card needs the press.
 let far = false; for (const k of ['pointerdown', 'keydown']) addEventListener(k, e => { if (e.isTrusted) far = false; }, true);
-function listenName(f = onName, now) { onName = f; const m = document.querySelector('meta[name=wake]')?.content; name.hidden = !m || !f; deafen(); if (name.hidden || document.hidden) return; if ((nameWanted() || m) !== 'on') return nameTold('off'); nameTold('asks'); listenForName(nameTold, () => { listenName(null); f(); }, now); }
+function listenName(f = onName, now) { onName = f; const m = document.querySelector('meta[name=wake]')?.content; name.hidden = !m || !f || away; deafen(); if (name.hidden || document.hidden) return; if ((nameWanted() || m) !== 'on') return nameTold('off'); nameTold('asks'); listenForName(nameTold, () => { listenName(null); f(); }, now); }
 document.addEventListener('visibilitychange', () => { if (onName) listenName(); });
+// The first visit of a phone. The code is on the page of the computer.
+function phoneLock() {
+  const w = $('#wake'), f = el('form', 'lock'), q = el('input'), hint = el('small', '', 'On the computer, open Hollis and click the button with the phone. You type the code one time only.'), go = el('button', 'go', 'Let me in'); w.replaceWith(f); f.id = 'join'; document.body.classList.add('sleep');
+  name.hidden = true; q.autocomplete = 'one-time-code'; q.autocapitalize = 'characters'; q.spellcheck = false; q.maxLength = 11; q.placeholder = 'ABCD 2345'; q.setAttribute('aria-label', 'The code from your computer'); hint.setAttribute('role', 'status'); f.append(el('b', '', 'Type the code from your computer'), q, go, hint);
+  f.onsubmit = async e => { e.preventDefault(); go.disabled = true; go.textContent = 'One moment'; const good = await join(q.value).catch(() => false); if (good) return location.reload(); go.disabled = false; go.textContent = 'Let me in'; q.select(); hint.textContent = 'That code is not correct, or its time is over. Look at the computer for the code.'; };
+}
 V.on.locked = () => {
-  V.on.locked = null; const box = el('div', 'lock'), title = el('b', '', 'Hollis is ready'), say = el('span', '', 'He started again, and he waits for you.'), go = el('i', 'go', 'Open Hollis'), hint = el('small', '', 'He opens in a new tab. Only this computer can open him.'), w = $('#wake');
+  V.on.locked = null; if (away) return phoneLock(); const box = el('div', 'lock'), title = el('b', '', 'Hollis is ready'), say = el('span', '', 'He started again, and he waits for you.'), go = el('i', 'go', 'Open Hollis'), hint = el('small', '', 'He opens in a new tab. Only this computer can open him.'), w = $('#wake');
   box.append(title, say, go, hint); w.replaceChildren(box); w.classList.remove('off'); document.body.classList.add('sleep');
   w.onclick = async () => { go.textContent = 'Opening'; const p = await post('knock', {}).catch(() => null); hint.textContent = p?.ok ? 'Look at the new tab.' : p?.status === 409 ? 'He is open in a different tab. If you closed it, click again in two minutes.' : 'That did not work, and nothing changed. Click again.'; setTimeout(() => { if (go.textContent === 'Opening') go.textContent = 'Open Hollis'; }, 10000); };
   listenName(() => { go.textContent = 'Opening'; hint.textContent = 'I heard you. Look at the new tab.'; });
@@ -371,6 +377,15 @@ function leaveTour() { if (!tour) return; if (tour.n < 0) { seen('no'); tour = n
 function endTour() { if (!tour) return; const offer = tour.n < 0; seen(offer ? 'no' : 'yes'); tour = null; $('#tour').dataset.key = ''; stop(); tourBox(); spotlight(); $('#say').replaceChildren(); if (offer) greet(); else go(); }
 function offerTour() { tour = { n: -1, offer: 'I can show you round. It takes about two minutes, and you can leave at any time.' }; tourBox(); return say(`Hello, ${D.you}. I am Hollis. Are you new here? I can show you round.`); }
 $('#help').onclick = startTour;
+// The door for the phone. Only the page on the computer has this button.
+$('#phone').hidden = away; $('#phone').onclick = async () => {
+  const d = $('#door'), box = el('div', 'lock'), show = (...x) => box.replaceChildren(...x), shut = button('Close', () => d.close(), 'link'); d.replaceChildren(box); d.showModal(); show(el('b', '', 'One moment'), el('span', '', 'I look for Tailscale.'), shut);
+  const off = button('Turn off the phone', async () => { const p = await post('phone', { off: true }).catch(() => null); show(el('b', '', p?.ok ? 'The phone is out' : 'That did not work'), el('span', '', p?.ok ? 'No phone can open Hollis. A new code lets one in again.' : 'My server gives no answer. Try again.'), shut); }, 'link');
+  const r = await post('phone', {}).then(p => p.ok ? p.json() : 0).catch(() => 0);
+  if (!r?.code) { const x = [el('b', '', 'Hollis on your phone'), el('span', '', r?.say || 'My server gives no answer. Try again.')]; if (r?.link) { const a = el('a', 'go', 'Open the link'); a.href = r.link; a.target = '_blank'; a.rel = 'noreferrer'; x.push(a); } return show(...x, ...(r?.on ? [off] : []), shut); }
+  const copy = button('Copy the address', () => navigator.clipboard.writeText(r.address).then(() => { copy.textContent = 'Copied. Paste it on your phone.'; }), 'go');
+  show(el('b', '', 'Hollis on your phone'), el('span', '', 'Open this address on your phone:'), el('code', '', r.address), copy, el('span', '', 'Then type this code there:'), el('strong', '', r.code.slice(0, 4) + ' ' + r.code.slice(4)), el('small', '', 'The code works one time, for ten minutes. Tailscale must be on, on the two devices. Only your own devices can use the address.' + (r.on ? ' A new phone takes the place of the one before.' : '')), ...(r.on ? [off] : []), shut);
+};
 
 // ---------- news: the code decides when, the AI decides the words. Each one comes one time.
 const told_ = new Set(), queue = [], hour = dur;

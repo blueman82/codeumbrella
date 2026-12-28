@@ -8,6 +8,16 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
+- Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
+
+### What you must do
+
+1. Only for the phone: install Tailscale on the computer and on the phone, and sign in with the same account. Then click the button with the phone.
+
+## 0.1.150 - 2026-12-28
+
+### Added
+
 - `./install.sh` on a Mac shows the ball of Hollis and each step, in a terminal. It puts two questions to you before the work: Hollis, and the Grafana charts.
 - A yes to Hollis also starts the history of all runs, with the task texts. The default answer of each question is no.
 - `monitoring/hollis/switch history` and `monitoring/hollis/switch charts` start these parts at a subsequent time.
