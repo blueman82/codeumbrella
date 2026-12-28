@@ -14,11 +14,15 @@ export async function join(code) { const pair = await crypto.subtle.generateKey(
 export async function call(path, o = {}, again = true) {
   const body = o.body == null ? new Uint8Array() : typeof o.body === 'string' ? bytes(o.body) : new Uint8Array(o.body), nonce = crypto.randomUUID(), at = Math.floor(Date.now() / 1000);
   const sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, hex(await crypto.subtle.digest('SHA-256', body))].join('\n')))) : '';
-  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}` } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && away && again) { boot = now || boot; return await returns() ? call(path, o, false) : p; } if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
+  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}`, 'X-Hollis-Page': page + (performance.now() - touched < 5000 ? ' touch' : '') } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && away && again) { boot = now || boot; return await returns() ? call(path, o, false) : p; } if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
 }
 export const post = (path, body, more = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
 // The code after # in the address gives the key one time.
 export async function pair() { let called = false; if (away) return called; key = await store('readonly', s => s.get('key')).catch(() => null) || null; const code = location.hash.slice(1); if (!code) return called; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { const got = await p.json(); called = got.called; key = await crypto.subtle.importKey('raw', bytes(got.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); await store('readwrite', s => s.put(key, 'key')).catch(() => {}); } return called; }
+
+// More than one page can be open, for example on the computer and on the phone. Only the page that the person touched last speaks and listens. The server tells which one. A voice is no touch, because each open page hears it. A page that sleeps has the name `-`.
+let page = '-', touched = -1e9; export const touch = () => { touched = performance.now(); if (V.other !== false && page !== '-') { V.other = false; call('data.json').catch(() => {}); } }, begin = () => { page = crypto.randomUUID(); touch(); }; // the request tells the server at once
+export function speaker(mine, sent) { if (page === '-' || sent < touched || V.other === !mine) return; V.other = !mine; if (V.other) { stop(); if (V.open) closeEars(); } }
 
 // ---------- sound
 let meter = null, hum = null, turn = 0, stopNow = null, cut = null; const bars = new Uint8Array(256);
@@ -33,13 +37,13 @@ const quiet = () => { if (hum) hum.gain.value = V.muted || V.open ? 0 : .01; };
 export function level() { if (V.state !== 'speaks' || !meter) return 0; meter.getByteTimeDomainData(bars); let s = 0; for (const b of bars) s += (b - 128) ** 2; return Math.min(1, Math.sqrt(s / bars.length) / 34); }
 
 // ---------- the mouth
-async function sound(text) { try { if (V.muted || !V.ac || !V.on.mouth?.()) return null; const p = await post('say', { text }); return p.ok ? await V.ac.decodeAudioData(await p.arrayBuffer()) : null; } catch { return null; } }
+async function sound(text) { try { if (V.muted || V.other || !V.ac || !V.on.mouth?.()) return null; const p = await post('say', { text }); return p.ok ? await V.ac.decodeAudioData(await p.arrayBuffer()) : null; } catch { return null; } }
 function play(buffer, text, id, from) {
   return new Promise(done => {
-    const end = () => { stopNow = null; done(); }, follow = (now, all) => V.on.word?.(from + Math.round(text.length * Math.min(1, now / all)));
+    let over = false; const end = () => { if (over) return; over = true; stopNow = null; done(); }, follow = (now, all) => V.on.word?.(from + Math.round(text.length * Math.min(1, now / all)));
     if (buffer) { const s = V.ac.createBufferSource(), t0 = V.ac.currentTime; s.buffer = buffer; s.connect(meter); s.onended = end; s.start(); stopNow = () => { s.onended = null; s.stop(); end(); }; const tick = () => { if (id === turn && stopNow) { follow(V.ac.currentTime - t0, buffer.duration); setTimeout(tick, 60); } }; tick(); return; }
-    if (V.muted || !window.speechSynthesis) { V.on.word?.(1e9); return done(); } // the voice of the computer, if Kokoro is not there
-    const u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices(); u.voice = v.find(v => /^Daniel/.test(v.name)) || v.find(v => v.lang === 'en-GB') || null; u.lang = 'en-GB'; let begun = false; u.onstart = () => { begun = true; }; u.onboundary = e => V.on.word?.(from + e.charIndex + 1); u.onend = u.onerror = end; stopNow = () => { speechSynthesis.cancel(); end(); }; speechSynthesis.speak(u); setTimeout(() => { if (!begun) end(); }, 1500);
+    if (V.muted || V.other || !window.speechSynthesis) { V.on.word?.(1e9); return done(); } // the voice of the computer, if Kokoro is not there
+    const u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices(); u.voice = v.find(v => /^Daniel/.test(v.name)) || v.find(v => v.lang === 'en-GB') || null; u.lang = 'en-GB'; let begun = false; u.onstart = () => { begun = true; }; u.onboundary = e => V.on.word?.(from + e.charIndex + 1); u.onend = u.onerror = end; stopNow = () => { speechSynthesis.cancel(); end(); }; speechSynthesis.speak(u); setTimeout(() => { if (!begun && !over) stopNow(); }, 1500); // a late start must not speak over the next sentence
   });
 }
 
