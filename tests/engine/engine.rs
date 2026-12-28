@@ -737,6 +737,54 @@ fn a_fifo_with_the_name_gitignore_does_not_hang_the_check_of_the_builder() {
     }
 }
 
+/// A git index of version 2 with the one file `name`. Git itself refuses to
+/// add a name out of the work copy, so the test writes the bytes.
+fn git_index(name: &str) -> Vec<u8> {
+    let mut index = b"DIRC\0\0\0\x02\0\0\0\x01".to_vec();
+    // The two times, the device and the inode are zero.
+    let mut entry = vec![0; 24];
+    entry.extend(0o100_644_u32.to_be_bytes());
+    // The owner, the group, the size and the object are zero.
+    entry.resize(60, 0);
+    entry.extend(u16::try_from(name.len()).unwrap().to_be_bytes());
+    entry.extend(name.as_bytes());
+    // One to eight zeros end the entry at a multiple of eight.
+    entry.resize((entry.len() / 8 + 1) * 8, 0);
+    index.extend(entry);
+    // Git accepts a checksum of zeros.
+    index.extend([0; 20]);
+    index
+}
+
+#[test]
+fn the_check_of_the_builder_opens_no_file_out_of_the_work_copy() {
+    if no_python() {
+        return;
+    }
+    for tool in ["claude", "codex"] {
+        for absolute in [true, false] {
+            let top = folder();
+            let (index, secret) = (top.join("index"), top.join("secret"));
+            fs::write(&secret, "secret").unwrap();
+            let secret = secret.display().to_string();
+            // The work copy is five folders below `top`.
+            let name = if absolute {
+                secret.as_str()
+            } else {
+                "../../../../../secret"
+            };
+            fs::write(&index, git_index(name)).unwrap();
+            let index = index.display();
+            let plant = format!("test -f '{name}' && cp '{index}' .git/index");
+            let said = run_plant(&top, tool, &plant, false);
+            let line = "No test run: the supervisor cannot read the work files";
+            assert!(said.contains(line), "{tool} {name}: {said}");
+            let cause = "a name out of the work copy: ";
+            assert!(said.contains(cause), "{tool} {name}: {said}");
+        }
+    }
+}
+
 #[test]
 fn the_check_of_the_builder_starts_no_fetch_of_the_worker() {
     if no_python() {

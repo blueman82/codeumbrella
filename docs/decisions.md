@@ -1775,6 +1775,7 @@ The decisions about the check:
 - The supervisor makes a fingerprint of the work files before and after the builder. A fingerprint is a number that changes when a file changes. It has the files that git tracks and the new files that no `.gitignore` names.
 - The git command of the fingerprint has `GIT_ALLOW_PROTOCOL=none`, as in D119. Thus a git config of a worker cannot start a fetch.
 - That git command has a time limit of 8 seconds. A `.gitignore` that is a FIFO makes git wait with no end. At the limit there is no fingerprint, so the result is bad.
+- A worker can write the git index, and the check runs with no sandbox. Thus an absolute name in the index gives no fingerprint. A name with `..` also gives none. The check opens no such file.
 - After a change, each part of the line `Test command:` needs a good marked run after the last edit. The hook keeps a fingerprint after each marked command, so the supervisor also finds an edit by a shell command.
 - The notebook has the field `untested`. It tells that the work copy can have edits of an earlier try with no good test run.
 - A good run of the same part removes a stop and a hidden exit code. It also removes the exit codes 126, 127 and 137. Each other bad exit code stays until the same command is good. Bad tests behind a pipe stay until the same tests are good. A new edit removes each of them.

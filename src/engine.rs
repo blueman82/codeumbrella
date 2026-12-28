@@ -14,7 +14,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{env, fmt::Write as _, fs, path::Path, path::PathBuf, slice, thread};
+use std::{env, fmt::Write as _, fs, path::Component, path::Path, path::PathBuf, slice, thread};
 
 /// The stop note for a worker folder that is empty or not there.
 const EMPTY: &str = "the work folder is empty or not there. The sheet is from before version 0.1.2. Run `codeumbrella init --update` and start a new run";
@@ -1868,8 +1868,8 @@ fn fingerprint(dir: &Path) -> Result<u64> {
 /// follows no link, and it opens only usual files.
 ///
 /// # Errors
-/// Gives an error if git cannot give the list in `GIT_LIMIT`, or for a file
-/// that is not readable.
+/// Gives an error if git cannot give the list in `GIT_LIMIT`, for a name out
+/// of the work copy, or for a file that is not readable.
 fn work_print(work: &Path) -> Result<u64> {
     let mut git = Command::new("git")
         // These two settings start no command that a worker wrote. The two
@@ -1906,6 +1906,9 @@ fn work_print(work: &Path) -> Result<u64> {
     let mut hasher = DefaultHasher::new();
     for name in names.collect::<BTreeSet<_>>() {
         let file = Path::new(OsStr::from_bytes(name));
+        // A worker can write the git index, and this code has no sandbox.
+        let inside = file.components().all(|c| matches!(c, Component::Normal(_)));
+        ensure!(inside, "a name out of the work copy: {}", file.display());
         let path = work.join(file);
         // A folder that became a link does not have the files of git.
         let mut folders = file.ancestors().skip(1);
