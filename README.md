@@ -24,7 +24,7 @@ Git does not see the file `.codeumbrella/lessons.md`. The workers of the next ru
 
 The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, the attacker finds no problem, and no merge came after your last yes. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
 
-Tests are for code only. Each spec point for code gets a test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
+Tests are for code only. Each spec point for code gets a test. For code, only a limit with a correct cause in the spec can have no test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
 
 Each PR has a set PR text, so a reviewer on GitHub sees what the change is for. The planner writes the title and the purpose, the cause, an example and the fix.
 
