@@ -1143,6 +1143,56 @@ fn each_sql_query_of_the_dashboards_runs_with_no_error() {
     }
 }
 
+/// Asks Hollis for the numbers, and compares each chart with its own question.
+const HOLLIS: &str = r"
+import json, os, sqlite3, sys
+root, db = sys.argv[1:]
+sys.path.insert(0, root + '/monitoring/hollis')
+import facts
+facts.DATABASE, facts.EXPORTER, facts.CONFIG = db, 'http://127.0.0.1:9/', '/nothing'
+# The folder of `alpha` is gone, but the database has its titles.
+facts.projects = lambda hidden: []
+facts.HIDDEN['known'] = set()
+charts = {x['title']: x for x in facts.numbers(['alpha'])}
+c = sqlite3.connect(db)
+panels, group = [], ''
+for p in json.load(open(root + '/monitoring/grafana/dashboards/codeumbrella.json'))['panels']:
+    group = p['title'] if p['type'] == 'row' else group
+    if p['type'] != 'row' and group != 'Run browser':
+        panels.append(p)
+assert [p['title'] for p in panels] == list(charts), list(charts)
+for p in panels:
+    sql, got = p['targets'][0].get('queryText'), charts[p['title']]
+    if not sql:
+        assert got['rows'] == [], got  # no exporter, no number
+        continue
+    want = c.execute(sql).fetchall()
+    assert len(got['rows']) == len(want), p['title']
+    for a, b in zip(got['rows'], want):
+        for name, x, y in zip(got['columns'], a, b):
+            assert x == (os.path.basename(y) if name == 'project' else y) or name == 'title', (p['title'], x, y)
+tasks = {r[0]: r[1] for r in charts['Cost of each task over all its runs']['rows']}
+assert tasks['alpha'] == 'Hidden task' != tasks['beta'], tasks
+assert any('COST' in l for l in facts.told(list(charts.values())))
+facts.DATABASE = db + '.none'
+assert all(x['rows'] == [] for x in facts.numbers())
+";
+
+#[test]
+fn hollis_tells_the_same_numbers_as_the_dashboards() {
+    if skip() {
+        return;
+    }
+    let fix = database(&[]);
+    let out = Command::new("python3")
+        .args(["-I", "-B", "-c", HOLLIS])
+        .arg(root())
+        .arg(&fix.db)
+        .output()
+        .expect("python3");
+    assert!(out.status.success(), "{}", stderr(&out));
+}
+
 #[test]
 fn the_run_browser_shows_the_task_steps_events_and_decisions_of_a_run() {
     if skip() {

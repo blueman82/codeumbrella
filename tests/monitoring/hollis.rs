@@ -1,0 +1,722 @@
+//! Tests of Hollis in `monitoring/hollis/`. They start its server on a
+//! simulated project and send requests. No worker, no AI and no network:
+//! the commands `codeumbrella`, `claude` and `gh` are simulated.
+//!
+//! A test that needs `python3` prints one line and ends good if it
+//! cannot run. But with the value `CI` in the environment, it fails.
+
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
+use std::env;
+use std::path::Path;
+use std::process::Command;
+
+/// Starts the server in a clean home folder and checks its walls.
+const CHECK: &str = r##"
+import hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, time
+root, home = sys.argv[1], sys.argv[2]
+hollis = root + '/monitoring/hollis/'
+sys.path.insert(0, hollis)
+
+# The page is not older than its sources, and it has no path of a person.
+page, mark = open(hollis + 'hollis.html').read(), hashlib.sha256()
+for f in sorted(os.listdir(hollis + 'src')):
+    mark.update(open(hollis + 'src/' + f, 'rb').read())
+assert mark.hexdigest() in page, 'hollis.html is older than src/: run npm run build'
+assert not re.search(r'/(Users|home)/\w', page), 'a path of a person is in the page'
+
+def project(name, task):
+    run = f'{home}/{name}/.codeumbrella/runs/run-1764583200-0001'
+    os.makedirs(run)
+    open(run + '/state.json', 'w').write(json.dumps(dict(task=task, status='Stopped', at='build', note=f'The command of the run ended at the step attack_plan_2 with no result: {name}-reason', since='2025-12-01T10:10:00Z', total=dict(dollars=2.5, workers=1, seconds=60))))
+    open(run + '/log.jsonl', 'w').write(json.dumps(dict(step='a_new_step', ok=False, time='2025-12-01T10:10:00Z', seconds=60, worker_seconds=60, dollars=2.5, summary=f'{name}-report: `src/engine.rs:12` is bad')) + '\n')
+    open(run + '/events.jsonl', 'w').write(json.dumps(dict(event='asked', step='a_new_question', time='2025-12-01T10:11:00Z', seq=1)) + '\n' + '{"half a li')
+    use = dict(type='tool_use', id='a', name='Read', input=dict(file_path=f'/x/{name}_plan_page.md'))
+    open(run + '/a_new_step.1.trace.jsonl', 'w').write(json.dumps(dict(type='assistant', timestamp='2025-12-01T10:09:30Z', message=dict(id='m', content=[use]))) + '\n')
+    return f'{home}/{name}'
+def waits(place):
+    run = place + '/.codeumbrella/runs/run-1764586800-0002'
+    os.makedirs(run)
+    open(run + '/state.json', 'w').write(json.dumps(dict(task='Wait for a person', status='Waiting', at='look_at_tests', note='Look', since='2025-12-01T11:10:00Z')))
+    open(run + '/log.jsonl', 'w').write(json.dumps(dict(step='look_at_tests', ok=False, time='2025-12-01T11:05:00Z', seconds=0, summary='The person said no.')) + '\n')
+    ask = [dict(event='asked', time='2025-12-01T11:04:00Z'), dict(event='answered', ok=False, time='2025-12-01T11:05:00Z'), dict(event='asked', time='2025-12-01T11:10:00Z')]
+    open(run + '/events.jsonl', 'w').write(''.join(json.dumps(dict(e, step='look_at_tests', seq=n)) + '\n' for n, e in enumerate(ask)))
+places = [project('open', 'Make `src/engine.rs` faster'), project('secret', 'A secret task')]
+os.makedirs(home + '/config/codeumbrella')
+open(home + '/config/codeumbrella/projects', 'w').write('/\n'.join(places) + '/\n')
+before = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
+
+s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+# This AI is simulated. It gives an order for each text, also for an event and for the text of a worker.
+os.makedirs(home + '/bin')
+open(home + '/bin/claude', 'w').write(f"""#!{sys.executable}
+import json, sys
+if 'WebSearch' in sys.argv:
+    open({home!r} + '/web', 'w').write(json.dumps([sys.argv[1:], sys.stdin.read()]))
+    print('The web says: put it in the queue'); sys.exit()
+if 'stream-json' not in sys.argv: sys.exit(1)
+open({home!r} + '/minds', 'a').write('x')
+for line in sys.stdin:
+    text = json.loads(line)['message']['content']
+    if 'Use a tool' in text:
+        delta = lambda t: dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=t)))
+        for x in (delta('SCREEN: none\\nI look.'), dict(type='stream_event', event=dict(type='content_block_start', content_block=dict(type='tool_use'))), dict(delta('of a helper'), parent_tool_use_id='a'), delta('SCREEN: none\\nIt is there.'), dict(type='stream_event', event=dict(type='message_start')), delta('SCREEN: none\\nIt is here.'), dict(type='result')):
+            print(json.dumps(x), flush=True)
+        continue
+    if text.startswith('Auto mode stopped'):
+        print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text='SCREEN: none\\nThen: ' + text)))))
+        print(json.dumps(dict(type='result')), flush=True)
+        continue
+    if 'Ask me first' in text:
+        words = lambda t: print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text='SCREEN: none\\n' + t)))), flush=True)
+        print(json.dumps(dict(type='control_request', request_id='r1', request=dict(subtype='can_use_tool', tool_name='Bash', input=dict(command='toy \\u202e one'), decision_reason='A guard\\nmore', decision_reason_type='hook'))), flush=True)
+        got = json.loads(sys.stdin.readline())['response']
+        words('The answer was ' + got['response']['behavior'] + ' for ' + got['request_id'] + '.')
+        if 'and auto' in text:
+            print(json.dumps(dict(type='system', subtype='permission_denied', tool_use_id='t1', decision_reason_type='classifier', decision_reason='[A rule] Too much')), flush=True)
+            print(json.dumps(dict(type='result', permission_denials=[dict(tool_name='Bash', tool_use_id='t1', tool_input=dict(command='toy two'))])), flush=True)
+            continue
+        print(json.dumps(dict(type='result')), flush=True)
+        continue
+    if 'on the web?' in text or 'The web says' in text:
+        said = 'WEB: open-report' if 'on the web?' in text else 'SCREEN: none\\nIt rains.' if 'rain' in text else ''
+        print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=said or 'SCREEN: none\\nDone.')))))
+        print(json.dumps(dict(type='result')), flush=True)
+        continue
+    if 'hello' in text: sys.exit(1)
+    say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
+    print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
+    print(json.dumps(dict(type='result')), flush=True)
+""")
+os.chmod(home + '/bin/claude', 0o755)
+for name in ('open', 'xdg-open'):
+    open(home + '/bin/' + name, 'w').write('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
+    os.chmod(home + '/bin/' + name, 0o755)
+# These ears are simulated: the words of a sound are its bytes.
+os.makedirs(home + '/share/codeumbrella/hollis/ears/bin')
+open(home + '/share/codeumbrella/hollis/ears/bin/python', 'w').write(f'''#!{sys.executable}
+import base64, json, sys
+print('ready', flush=True)
+for line in sys.stdin:
+    q = json.loads(line)
+    print(json.dumps(dict(text='Wake up, Hollis.' if q['hint'] else base64.b64decode(q['sound']).decode())), flush=True)
+''')
+os.chmod(home + '/share/codeumbrella/hollis/ears/bin/python', 0o755)
+server = subprocess.Popen([sys.executable, '-B', hollis + 'server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          env=dict(HOME=home, PATH=home + '/bin:/usr/bin:/bin', XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share'))
+key, boot, last = '', '', None
+def ask(method, path, body=None, **head):
+    """Sends a request with the sign of the person. `X_Hollis_Sign` in `head` replaces the sign."""
+    global last
+    at, once = str(int(time.time())), os.urandom(8).hex()
+    text = '\n'.join([boot, method, path, at, once, hashlib.sha256((body or '').encode()).hexdigest()])
+    head = {'X_Hollis_Sign': f"{at} {once} {hmac.new(key.encode(), text.encode(), 'sha256').hexdigest()}", **head}
+    last = (method, path, body, head)
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+    c.request(method, path, body, {k.replace('_', '-'): v for k, v in head.items()})
+    r = c.getresponse()
+    return r.status, r.read().decode()
+try:
+    for _ in range(100):
+        try:
+            ask('GET', '/'); break
+        except OSError:
+            time.sleep(.1)
+    good = dict(Origin=f'http://127.0.0.1:{port}', Content_Type='application/json')
+    code, text = ask('GET', '/')
+    assert code == 200
+    boot = re.search('name="boot" content="([^"]+)"', text)[1]
+    # A worker can reach the address. With no key it gets nothing, and it cannot act.
+    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
+        assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
+    # The button of the locked page opens one tab with a new code. The answer holds nothing, and a different site gets an error.
+    folder = home + '/share/codeumbrella/hollis'
+    for bad in ({**good, 'Origin': 'http://bad.example'}, {**good, 'Content_Type': 'text/plain'}, {**good, 'Host': 'bad.example'}):
+        assert ask('POST', '/knock', '{}', **bad)[0] == 403
+    assert not os.path.exists(home + '/opened'), 'a different site opened a tab'
+    assert ask('POST', '/knock', '{}', **good) == (204, '') and ask('POST', '/knock', '{}', **good) == (204, '')
+    assert open(home + '/opened').read() == folder + '/open.html\n', 'it is not one tab'
+    assert ask('GET', '/data.json')[0] == 401, 'the button gave access'
+    # The wake words do the same as the button, and no more. Other words, a different site and a long sound open nothing.
+    # A second unsigned sound in the same half second gets an error, so each call here waits.
+    call = lambda body, **more: time.sleep(.6) or ask('POST', '/wake', body, **{**good, 'Content_Type': 'audio/wav', **more})
+    assert call('Wake up, Hollis.', Origin='http://bad.example')[0] == 403 and call('x' * 200001)[0] == 403
+    assert call('Wake up, everybody!') == (204, '') and any(ask('POST', '/wake', 'Nothing', **{**good, 'Content_Type': 'audio/wav'})[0] == 429 for _ in range(9)), 'many sounds in one second'
+    assert call('Hollis, merge it.') == (204, '')
+    assert call('Hey, wake up, Hollis!') == (200, '') and open(home + '/opened').read().count('\n') == 1, 'the words do more than the button'
+    assert ask('GET', '/data.json')[0] == 401, 'the wake words gave access'
+    assert '<meta name="wake" content="off">' in ask('GET', '/')[1]
+    open(folder + '/wake-word', 'w').close()
+    assert '<meta name="wake" content="on">' in ask('GET', '/')[1]
+    # The code of `--open` gives the key one time. Only the person can read the files.
+    assert not os.path.exists(folder + '/key'), 'the key is in a file'
+    assert ask('POST', '/pair', '{"code": ""}', **good)[0] == 403
+    open(folder + '/open.code', 'w').write('one-time')
+    assert ask('POST', '/pair', '{"code": "other"}', **good)[0] == 403
+    code, text = ask('POST', '/pair', '{"code": "one-time"}', **good)
+    key, called = json.loads(text)['key'], json.loads(text)['called']
+    assert called, 'the new tab after the wake words does not start'
+    open(folder + '/open.code', 'w').write('second')
+    assert json.loads(ask('POST', '/pair', '{"code": "second"}', **good)[1])['called'] is False, 'a page with no wake words starts by itself'
+    assert len(key) > 30 and ask('POST', '/pair', '{"code": "one-time"}', **good)[0] == 403
+    assert ask('GET', '/data.json')[0] == 200
+    assert ask('POST', '/knock', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 409 and open(home + '/opened').read().count('\n') == 1, 'a second tab opened'
+    assert call('Wake up, Hollis.', X_Hollis_Sign='')[0] == 409 and call('Wake up, Hollis.')[0] == 200
+    ask('GET', '/data.json')
+    again = last
+    assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'
+    # Only the own words of the person can make a card. An event and the text of a worker cannot.
+    text = ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    assert '"card"' in text and '"press": false' in text, text
+    # After a start by voice, a different person can speak: the card needs the press, and no window opens for a tool. The hand of the person on the page ends that.
+    assert '"press": true' in ask('POST', '/ask', '{"text": "Put it in the queue", "far": true}', **good)[1]
+    text = ask('POST', '/ask', '{"text": "Ask me first", "far": true}', **good)[1]
+    assert 'The answer was deny' in text and '"permit": {' not in text, text
+    minds = len(open(home + '/minds').read())
+    assert '"press": false' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    assert len(open(home + '/minds').read()) == minds + 1, 'the AI keeps the words of a stranger'
+    for q in ('{"event": "A task stopped"}', '{"text": "Explain this", "look": true}'):
+        code, text = ask('POST', '/ask', q, **good)
+        assert code == 200 and '"card"' not in text and 'only on your own words' in text, text
+    # The AI has the text of a worker now. So its next card needs the press.
+    assert '"press": true' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    # The web gets only the own words of the person: no record, and no words of the AI. An event gets no web.
+    text = ask('POST', '/ask', '{"text": "What is the weather on the web?"}', **good)[1]
+    assert 'Done.' in text, text
+    command, sent = json.load(open(home + '/web'))
+    assert command[command.index('--tools') + 1] == 'WebSearch' and command[command.index('--setting-sources') + 1] == '', command
+    assert sent.endswith('What is the weather on the web?') and 'report' not in sent + ' '.join(command) and 'FACTS' not in sent, sent
+    os.remove(home + '/web')
+    ask('POST', '/ask', '{"event": "Look on the web?"}', **good)
+    ask('POST', '/ask', '{"text": "Explain on the web?", "look": true}', **good)
+    ask('POST', '/ask', '{"text": "What is on the web?", "far": true}', **good)
+    assert not os.path.exists(home + '/web'), 'an event, a record or a voice from the room used the web'
+    # After a tool, the answer starts again: its line for the screen is not spoken, and a card needs the press.
+    text = ask('POST', '/ask', '{"text": "Use a tool"}', **good)[1]
+    assert '"looks": "TOOL"' in text and 'It is there.' in text and 'It is here.' in text and 'SCREEN' not in text and 'of a helper' not in text, text
+    # A permission question waits for the button. A page with no key, a wrong id and a page that went away are no yes.
+    def permits(text, *yes, **more):
+        out, yes = [], list(yes)
+        body = json.dumps(dict(text=text, **more))
+        at, once = str(int(time.time())), os.urandom(8).hex()
+        sign = hmac.new(key.encode(), '\n'.join([boot, 'POST', '/ask', at, once, hashlib.sha256(body.encode()).hexdigest()]).encode(), 'sha256').hexdigest()
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        c.request('POST', '/ask', body, {**{k.replace('_', '-'): v for k, v in good.items()}, 'X-Hollis-Sign': f'{at} {once} {sign}'})
+        r = c.getresponse()
+        for line in r:
+            out.append(json.loads(line))
+            q = out[-1].get('permit')
+            if q:
+                assert json.loads(ask('POST', '/permit', '{"id": "wrong", "yes": true}', **good)[1]) == dict(good=False)
+                assert ask('POST', '/permit', json.dumps(dict(id=q['id'], yes=True)), **{**good, 'X_Hollis_Sign': 'x'})[0] == 401
+                assert json.loads(ask('POST', '/permit', json.dumps(dict(id=q['id'], yes=yes.pop(0))), **good)[1]) == dict(good=True)
+        return out, ''.join(x.get('say', '') for x in out)
+    out, said = permits('Ask me first', True)
+    first = next(x['permit'] for x in out if x.get('permit'))
+    # The window opens with its explanation. This AI gives none, so the window says that it has none.
+    assert next(x for x in out if x.get('permit')).get('explain', 0) is None, out
+    assert said == 'The answer was allow for r1.' and first['text'] == 'toy <U+202E> one' and first['why'] == 'Your guard stopped it: A guard', out
+    assert permits('Ask me first', False)[1] == 'The answer was deny for r1.' and permits('Ask me first', 'yes')[1] == 'The answer was deny for r1.'
+    out, said = permits('Ask me first and auto', False, True)
+    assert [x['permit']['why'] for x in out if x.get('permit')] == ['Your guard stopped it: A guard', 'Auto mode stopped it: Too much'], out
+    assert 'I allow it one time' in said and 'toy two' in said, said
+    assert 'I allow' not in permits('Ask me first and auto', True, False)[1]
+    out, said = permits('Ask me first', look=True)  # no words of the person: no window, and no yes
+    assert not any(x.get('permit') for x in out) and said == 'The answer was deny for r1.', out
+    sys.path.insert(0, hollis)
+    import server as code
+    code.PATIENCE = 1  # no answer in time is a no
+    asked, mind = [], code.Mind('opus', 'friend')
+    def wait():
+        asked.append((yield from mind.permit(dict(tool_name='Bash', input=dict(command='toy')), True)))
+    assert list(wait())[-1] == dict(permit=None, late=True) and asked[0][0] is False and mind.question is None
+    # A stop in the middle of an answer keeps the AI process only if it gets quiet with no tool.
+    import queue, threading
+    for answer, quiet in (('{"type": "stream_event"}\n{"type": "result"}', True), ('{"type": "control_request"}\n{"type": "result"}', False), ('', False)):
+        mind.p = subprocess.Popen([sys.executable, '-c', f"print({answer!r}) if 'interrupt' in input() else 0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        mind.out = queue.Queue()
+        threading.Thread(target=mind.read, args=(mind.p, mind.out), daemon=True).start()
+        assert mind.hush() is quiet, answer
+        mind.end()
+    import words
+    # The window shows each field, no sign that hides, and no line of a value that looks like a field.
+    shown = lambda tool, **what: words.permission(dict(tool_name=tool, input=what))['text']
+    assert shown('Bash', command='ls', description='x', dangerouslyDisableSandbox=True) == 'ls\n\ndangerouslyDisableSandbox: true'
+    assert shown('Write', content='a\nfile_path: /good', file_path='/bad') == 'file_path: /bad\ncontent: a\n    file_path: /good'
+    assert shown('Bash', command='a\u3164b\u00a0c\ufe0f\rd') == 'a<U+3164>b<U+00A0>c<U+FE0F><U+000D>d'
+    # The guard of the tools: no tool with no words of the person, no factory command, and after a yes in the window only that exact text.
+    import guard
+    ls, turn = dict(command='ls', description='x'), dict(person=True, only=['Bash', dict(command='ls', description='y')])
+    assert guard.judge(dict(person=False), 'Bash', ls) and not guard.judge(dict(person=True), 'Bash', ls) and not guard.judge(turn, 'Bash', ls)
+    assert guard.judge(turn, 'Bash', dict(command='ls -a')) and guard.judge(turn, 'Read', ls)
+    assert guard.judge(dict(person=True), 'Bash', dict(command='cd x && codeumbrella answer run-1 approval yes'))
+    assert not guard.judge(dict(person=True), 'Bash', dict(command='codeumbrella status; cd /x/codeumbrella && cargo run'))
+    assert guard.judge(dict(person=True), 'Bash', dict(command='"codeumbrella" re\\sume run-1'))
+    assert guard.judge(dict(person=True, only=['Other', dict(description='a')]), 'Other', dict(description='b'))
+    # A yes of the window is for one time.
+    open(home + '/turn', 'w').write(json.dumps(turn))
+    once = [subprocess.run([sys.executable, '-B', hollis + 'guard.py', home + '/turn'], input=json.dumps(dict(tool_name='Bash', tool_input=ls)), capture_output=True, text=True).stdout for _ in 'ab']
+    assert once[0] == '' and '"deny"' in once[1], once
+    at_end = json.load(open(folder + '/turn.json'))
+    assert at_end == dict(person=False, only=None), at_end
+    broken = subprocess.run([sys.executable, '-B', hollis + 'guard.py', '/none'], input='{}', capture_output=True, text=True).stdout
+    assert '"deny"' in broken, broken
+    # The explanation: its steps join to the exact text, and a part that the AI left out shows as not explained.
+    def told(text, *steps):
+        out = dict(structured_output=dict(does='x', kind='reads', undo='x', steps=[dict(code=c, means='fine') for c in steps]))
+        words.subprocess = type('fake', (), dict(run=staticmethod(lambda *a, **k: type('p', (), dict(stdout=json.dumps(out))))))
+        x = words.explain(dict(title='t', text=text))
+        words.subprocess = subprocess
+        assert ''.join(s['code'] for s in x['steps']) == text, x
+        return x['kind'], [s['means'] for s in x['steps']]
+    assert told('ls a && ls b', 'ls a', 'ls b') == ('reads', ['fine', 'fine'])
+    assert told('ls a; wipe; ls b; send', 'ls a', 'ls b') == ('unknown', ['fine', '', 'fine', ''])
+    assert told('ls a', 'other') == ('unknown', [''])
+    # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
+    def child():
+        out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
+        return int(out[0]) if out else None
+    old, sent = child(), None
+    ask('GET', '/data.json')
+    sent = last
+    os.kill(old, 9)
+    code, text = ask('GET', '/')  # it waits at the door until the new server opens it
+    assert code == 200 and child() != old
+    assert ask('GET', '/data.json')[0] == 401
+    boot = re.search('name="boot" content="([^"]+)"', text)[1]
+    assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
+    assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
+    code, text = ask('GET', '/data.json')
+    data = json.loads(text)
+    assert code == 200 and len(data['factory']['projects']) == 2, text[:300]
+    run = next(r for r in data['runs'] if r['project'] == 'open')
+    assert run['items'][0]['bad'] and 'engine.rs' not in run['items'][0]['text'] and '/' not in run['name'], run
+    assert 'open-reason' in run['ended'] and '“Attack the plan, round 2”' in run['ended'], run['ended']
+    # A hidden project gives no text, on no path.
+    assert 'secret-reason' not in text
+    shown = next(r for r in data['runs'] if r['project'] == 'secret')
+    assert 'open plan' in text and 'secret plan' not in text and shown['items'][0]['acts'][0][3] == 'Reads', shown
+    assert 'secret task' not in text and 'secret-report' not in text
+    # If the settings of the exporter cannot be read, each project is hidden. Then the setting of the database counts.
+    os.makedirs(home + '/share/codeumbrella', exist_ok=True)
+    base = home + '/share/codeumbrella/metrics.db'
+    open(base, 'w').write('not a database, only some text that is long enough')
+    sys.modules.pop('facts', None)
+    os.environ.update(XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share')
+    import facts, sqlite3
+    assert [p['hidden'] for p in facts.projects()] == [True, True]
+    os.remove(base)
+    with sqlite3.connect(base) as c:
+        c.execute('create table projects(path, name, hide_text)')
+        c.execute('insert into projects values (?, ?, 1)', (places[1] + '/', 'secret'))
+    assert [p['hidden'] for p in facts.projects()] == [False, True]
+    open(base, 'w').write('not a database, only some text that is long enough')
+    assert [p['hidden'] for p in facts.projects()] == [False, True], 'the last good setting counts'
+    os.remove(base)
+    assert [p['hidden'] for p in facts.projects()] == [False, True], 'also after the database goes away'
+    assert ask('GET', '/record.json?secret/run-1764583200-0001')[0] == 404
+    assert ask('GET', '/record.json?open/run-1764583200-0001')[0] == 200
+    for path in ('/server.py', '/../server.py', '/record.json?../../etc/passwd'):
+        assert ask('GET', path)[0] == 404, path
+    # A different website gets no data, no voice and no AI.
+    assert ask('GET', '/data.json', Host='evil.example')[0] == 403
+    for path in ('/ask', '/say', '/hear', '/warm'):
+        assert ask('POST', path, '{"text": "hello"}', Origin='http://evil.example', Content_Type='application/json')[0] == 403, path
+        assert ask('POST', path, '{"text": "hello"}', Content_Type='application/json')[0] == 403, path
+    assert ask('POST', '/answer', '{}', **good)[0] == 404
+    # With no AI, the page gets an error and the server stays on.
+    assert ask('POST', '/ask', '{"text": "hello"}', **good)[0] == 502
+    assert ask('GET', '/')[0] == 200
+finally:
+    server.kill()
+# The guard is gone. So its server ends too, and the address is free for the next start.
+for _ in range(100):
+    try:
+        ask('GET', '/')
+        time.sleep(.1)
+    except OSError:
+        break
+else:
+    raise AssertionError('a server with no guard stays on')
+after = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
+assert before == after, 'Hollis changed a run folder'
+assert not os.path.exists(places[0] + '/.codeumbrella/queue'), 'a card with no yes did something'
+
+# A question that waits comes first. An earlier answer of the same step shows one time.
+waits(places[0])
+first = facts.data(facts.Known)['runs'][0]
+assert first['status'] == 'Waiting' and [(i['kind'], bool(i['end'])) for i in first['items']] == [('gate', True), ('gate', False)], first['items']
+
+import words
+# A new step of the factory needs a name in `STEP` of `monitoring/hollis/words.py`. So Hollis knows each step of the default sheet.
+sheet = open(root + '/graph.example.yaml').read().split('\nsteps:')[1]
+steps = re.findall(r'^  (\w+):\s*(?:#.*)?$', sheet, re.M)
+unknown = [s for s in steps if re.sub(r'_\d+$', '', s) not in words.STEP and s != 'do_work']
+assert len(steps) > 50 and not unknown, f'add a name to STEP in monitoring/hollis/words.py for: {unknown}'
+command = words.claude('opus', 'rules')
+assert command[command.index('--tools') + 1] == '' and command[command.index('--setting-sources') + 1] == '', command
+for said, bad in (('See `src/engine.rs:12` and tests/sheet/walls.rs', '/'), ('Commit 1a2b3c4d5e is good', '1a2b3c4d5e'), ('run-1764583200-0001 stopped at size_check', '_'), ('Used “cargo test --lib” today', '--')):
+    assert bad not in words.clean(said), words.clean(said)
+assert words.same_facts('3 tests are not good', '3 tests are not good') and not words.same_facts('3 tests are not good', '3 tests are good')
+"##;
+
+/// Checks each action and the order for the time when the person is away.
+const ACTS: &str = r#"
+import json, os, subprocess, sys, time
+root, home = sys.argv[1], sys.argv[2]
+sys.path.insert(0, root + '/monitoring/hollis')
+os.environ.update(HOME=home, XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share', PATH=home + '/bin:/usr/bin:/bin')
+os.makedirs(home + '/bin')
+def tool(name, text):
+    open(f'{home}/bin/{name}', 'w').write(f'#!{sys.executable}\nimport json, os, sys\nhome, a = {home!r}, sys.argv[1:]\n{text}')
+    os.chmod(f'{home}/bin/{name}', 0o755)
+tool('codeumbrella', """
+open(home + '/calls', 'a').write(json.dumps([os.getcwd(), a]) + '\\n')
+word = next(x for x in a if x in ('run', 'answer', 'stop', 'resume'))
+if word == 'run':
+    print('Run:      run-1')
+else:
+    d = '.codeumbrella/runs/' + a[a.index(word) + 1]
+    s = json.load(open(d + '/state.json'))
+    s.update(status={'stop': 'Stopped'}.get(word, 'Running'))
+    json.dump(s, open(d + '/state.json', 'w'))
+    if word == 'answer':
+        open(d + '/events.jsonl', 'a').write(json.dumps(dict(event='answered', time='2025-12-01T11:20:00Z')) + '\\n')
+""")
+tool('claude', "print(json.dumps(dict(structured_output=json.load(open(home + '/verdict')))))")
+tool('gh', "print('abc123' if a[1] == 'view' else 'the diff')")
+def project(name):
+    os.makedirs(f'{home}/{name}/.codeumbrella/runs')
+    open(f'{home}/{name}/.codeumbrella/graph.yaml', 'w').close()
+    return f'{home}/{name}'
+shop, secret = project('shop'), project('secret')
+os.makedirs(home + '/config/codeumbrella')
+open(home + '/config/codeumbrella/projects', 'w').write(f'{shop}\n{secret}\n')
+def run(n, status='Waiting', at='look_at_tests', place=shop, note='Look', log=(), files={}):
+    d = f'{place}/.codeumbrella/runs/run-{n}'
+    os.makedirs(d + '/papers/spec', exist_ok=True)
+    open(d + '/papers/spec/spec.md', 'w').write('# Spec\n\n## Decisions\n\nOne.\n')
+    json.dump(dict(task=f'Task {n}', status=status, at=at, since=f'2025-12-01T11:10:0{n % 10}Z', note=note), open(d + '/state.json', 'w'))
+    open(d + '/log.jsonl', 'w').write(''.join(json.dumps(x) + '\n' for x in log))
+    for x, text in files.items():
+        open(f'{d}/{x}', 'w').write(text)
+    return f'{os.path.basename(place)}/run-{n}', d
+def calls():
+    out = [json.loads(l) for l in open(home + '/calls')] if os.path.exists(home + '/calls') else []
+    if out:
+        os.remove(home + '/calls')
+    return out
+def refused(f, *a):
+    try:
+        f(*a)
+    except act.Refused as e:
+        return str(e)
+    raise AssertionError(f'not refused: {a}')
+
+import act, facts
+os.makedirs(home + '/share/codeumbrella/hollis')
+acts = act.Acts(home + '/share/codeumbrella/hollis', ['secret'], 'opus')
+name = lambda k: k
+card = lambda q, **k: acts.propose(q, 'words', name, **k)
+
+# A yes: nothing starts before the press. The command is a list, in the folder of its project. One card works one time.
+key, d = run(1)
+c = card(dict(do='answer', task=key, yes=True))
+assert calls() == [] and not c['press']
+acts.press(c['id'])
+assert calls() == [[os.path.realpath(shop), ['answer', 'run-1', 'look_at_tests', 'yes']]]
+refused(acts.press, c['id'])
+# The text of the person stays one argument.
+key, d = run(2)
+acts.press(card(dict(do='answer', task=key, yes=False, text='Not good; $(touch x) --sheet y'))['id'])
+assert calls()[0][1] == ['answer', 'run-2', 'look_at_tests', 'no', 'Not good; $(touch x) --sheet y']
+acts.press(card(dict(do='start', project='shop', text='--sheet evil is a task'))['id'])
+assert calls()[0][1] == ['run', '--', '--sheet evil is a task']
+# A change after the card: a new question of the same step, a new paper, or an old card.
+def later():
+    s = dict(json.load(open(d + '/state.json')), since='2025-12-01T12:00:00Z')
+    json.dump(s, open(d + '/state.json', 'w'))
+for change in (later, lambda: open(d + '/papers/spec/spec.md', 'a').write('x'), lambda: acts.card.update(made=0)):
+    key, d = run(3)
+    c = card(dict(do='answer', task=key, yes=True))
+    change()
+    refused(acts.press, c['id'])
+    assert calls() == []
+# The merge, a new task and a card after a look at the records need the press.
+key, d = run(4, at='approval')
+assert card(dict(do='answer', task=key, yes=True))['press'] and card(dict(do='start', project='shop', text='A new small task'))['press']
+key, d = run(5)
+assert card(dict(do='answer', task=key, yes=True), read=True)['press']
+# A hidden project, a wrong name and an unknown action give no card.
+key, d = run(6, place=secret)
+for q in (dict(do='stop', task=key), dict(do='stop', task='../shop/run-1'), dict(do='stop', task=None), dict(do='push', task='shop/run-5'), dict(do='start', project='secret', text='A new small task')):
+    refused(card, q)
+
+# The order. A chat keeps its own tasks.
+open(home + '/theirs', 'w').write('run-5\n')
+open(acts.home + '/others.txt', 'w').write(home + '/theirs\n')
+refused(card, dict(do='order', tasks=['shop/run-5']))
+def order(verdict, **more):
+    global key, d
+    order.n += 1
+    key, d = run(order.n, **more)
+    json.dump(dict(verdict=verdict, reason='Because.'), open(home + '/verdict', 'w'))
+    c = card(dict(do='order', tasks=[key]))
+    assert c['press']
+    acts.press(c['id'])
+    acts.look()
+    acts.look()
+    return calls()
+order.n = 20
+got = order('yes')
+assert len(got) == 1 and got[0][1][3] == 'yes' and 'Hollis gave this yes, not the person' in got[0][1][4], got
+assert order('person') == [] and 'waits for you' in acts.view()['log'][-1][2]
+got = order('no')
+assert len(got) == 1 and got[0][1][3] == 'no' and got[0][1][4].endswith('Because.'), got
+# A text that is too long to read in full gets no yes.
+short = run
+def run(*a, **k):
+    out = short(*a, **k)
+    open(out[1] + '/papers/spec/long.md', 'w').write('x' * act.LONG)
+    return out
+assert order('yes') == [] and 'too long' in acts.view()['log'][-1][2]
+run = short
+# A worker writes the papers. A link to a private file gets no yes, and no reader and no card gets its text.
+open(home + '/private', 'w').write('PRIVATE WORDS')
+for link in (os.symlink, os.link):
+    def run(*a, **k):
+        out = short(*a, **k)
+        os.makedirs(out[1] + '/papers/tests', exist_ok=True)
+        link(home + '/private', out[1] + '/papers/tests/a.rs')
+        return out
+    assert order('yes') == [] and 'is a link' in acts.view()['log'][-1][2]
+    assert 'PRIVATE WORDS' not in json.dumps(acts.question(acts.find(key)))
+    refused(acts.press, card(dict(do='answer', task=key, yes=True))['id'])
+    assert calls() == []
+run = short
+# The read takes minutes. What changes in that time counts: the end of the order, a different order, and a chat that takes the task.
+reads, during = acts.read, None
+def slow(*a):
+    out = reads(*a)
+    during()
+    return out
+acts.read = slow
+def other_order():
+    acts.order = dict(acts.order, runs=['shop/run-5'])
+def a_chat():
+    open(home + '/theirs', 'a').write(key.split('/')[1] + '\n')
+for during in (lambda: acts.order.update(until=time.time() - 1), other_order, a_chat, lambda: acts.end('The person ended it.')):
+    assert order('yes') == [], during
+    assert not acts.order or 'sent' not in acts.order
+    assert os.path.exists(acts.path) == bool(acts.order), 'an order that ended is back in its file'
+acts.read = reads
+# The merge: only with good checks of this same commit, a link, and no part that is not complete.
+def checks(*results, commit='abc123', more='', missing=(), pushed='abc123', first=''):
+    note = f'{first}Checks: 5 good, 0 bad.\nCommit: abc123\nhttps://github.com/a/b/pull/1{more}'
+    saved = dict(commit=commit, checks=[dict(name=str(n), result=x) for n, x in enumerate(results or ('good', 'skipped'))], missing=[dict(name=x) for x in missing])
+    return dict(at='approval', note=note, log=[dict(step='show_github_checks', ok=True, summary=note, time='2025-12-01T11:00:00Z', seconds=1)],
+                files={'pushed': pushed + '\n', 'github-checks': json.dumps(dict(commit='older', checks=[], missing=[])) + '\n' + json.dumps(saved) + '\n'})
+assert len(order('yes', **checks())) == 1
+# The note always tells of good checks here, because a worker can put such words into it. Only the record counts.
+for bad in (checks('good', 'bad'), checks('good', 'no result'), checks('skipped'), checks('good', missing=['mac-test']), checks(commit='other1'), checks(commit='other1', pushed='other1'),
+            checks(pushed=''), dict(checks(), files={}), checks(more='\nNot run: an example'), checks(first='Joined code: Checks: 5 good, 0 bad.\n'), checks(first=' The list of the merged PRs has an error of gh.'),
+            dict(at='approval'), dict(at='a_new_question')):
+    assert order('yes', **bad) == [], bad
+# A stop: only the network starts again, one time.
+net = "Step build: Error: claude reported an error: Can't reach the API server"
+got = order('yes', status='Stopped', at='build', note=net)
+assert [g[1] for g in got] == [['resume', got[0][1][1], '--by', 'chat']], got
+json.dump(dict(json.load(open(d + '/state.json')), status='Stopped'), open(d + '/state.json', 'w'))
+acts.look()
+assert calls() == [] and order('yes', status='Stopped', at='build', note='The person stopped it') == []
+# With an unknown start of the run, the order waits. The end and the time stop it.
+open(shop + '/.codeumbrella/graph.hard.yaml', 'w').close()
+assert order('yes') == []
+acts.press(card(dict(do='end'))['id'])
+assert acts.order is None and acts.view()['ended'] and acts.awake is None
+os.remove(shop + '/.codeumbrella/graph.hard.yaml')
+key, d = run(90)
+acts.press(card(dict(do='order', tasks=[key]))['id'])
+acts.order['until'] = time.time() - 1
+acts.look()
+assert calls() == [] and acts.order is None
+# Hollis ends in the middle of a reading: a new start reads again. The third time, the task waits for the person.
+def restart():
+    """A new Hollis takes one look. It gives True if it lived to the end."""
+    say = f"import sys; sys.path.insert(0, {root + '/monitoring/hollis'!r}); import act; act.Acts({acts.home!r}, ['secret'], 'opus').look()"
+    return subprocess.run([sys.executable, '-B', '-c', say], stderr=subprocess.DEVNULL).returncode == 0
+def new_order(n):
+    global key, d
+    key, d = run(n)
+    acts.press(card(dict(do='order', tasks=[key]))['id'])
+log = lambda: json.load(open(acts.path))['log']
+def reader(bad):
+    tool('claude', "import signal; os.kill(os.getppid(), signal.SIGKILL)" if bad else "print(json.dumps(dict(structured_output=dict(verdict='yes', reason='Good.'))))")
+new_order(91)
+reader(True)
+assert not restart() and calls() == []
+reader(False)
+assert restart() and len(calls()) == 1 and restart() and calls() == [], 'one answer after a crash, and only one'
+assert 'got a yes' in log()[-1][2]
+new_order(92)
+reader(True)
+assert [restart() for _ in range(4)] == [False, False, False, True] and calls() == [] and 'three times' in log()[-1][2], log()
+# Hollis ends right after it sent an answer. The next start still tells it, and does not answer again.
+new_order(93)
+o = json.load(open(acts.path))
+o.update(sent=[key, 'got a yes for its tests.', 0], tried={f"{key} read {json.load(open(d + '/state.json'))['since']}": 1})
+json.dump(o, open(acts.path, 'w'))
+open(d + '/events.jsonl', 'w').write(json.dumps(dict(event='answered', time='2025-12-01T11:20:00Z')) + '\n')
+json.dump(dict(json.load(open(d + '/state.json')), status='Running'), open(d + '/state.json', 'w'))
+assert restart() and calls() == [] and log()[-1][1:] == [key, 'got a yes for its tests.'], log()
+# A damaged order keeps nothing going, and the page tells it.
+open(acts.path, 'w').write('{"runs": ["shop')
+again = act.Acts(acts.home, ['secret'], 'opus')
+assert again.order is None and 'could not read' in again.view()['ended'] and not os.path.exists(acts.path)
+# A record in a format that nobody knows: the other tasks still show, and Hollis tells it.
+run(94, status='Waiting for load', at='wait', log=[dict(step='plan', ok=True, time='2025-12-01T11:00:00Z', seconds=9, worker_seconds=9)])
+key, d = run(95)
+open(d + '/log.jsonl', 'w').write('{"step": 7}\n[]\n{"step": "build", "time": 3}\n')
+got = facts.data(facts.Known)
+assert facts.record('shop/run-94')['status'] == 'Waiting for load' and got['unread'] == ['shop'], got['unread']
+assert any('cannot read' in l for l in facts.brief(dict(got, number=lambda k: 1)))
+json.dump(dict(status='Done', at='x', since='2025-12-01T11:10:00Z', task='x'), open(d + '/state.json', 'w'))
+os.remove(d + '/log.jsonl')
+
+# The page tells the queue in its sequence, the model of a step, and the checks also when GitHub skipped none.
+key, d = run(96, status='Parked', at='x', log=[dict(step='plan', ok=True, time='2025-12-01T11:00:00Z', seconds=9, worker_seconds=9, model='claude-opus-5-6', summary='Checks: 5 good, 1 bad. More')])
+os.makedirs(shop + '/.codeumbrella/queue', exist_ok=True)
+for x in ('b', 'a'):
+    open(f'{shop}/.codeumbrella/queue/{x}.txt', 'w').write(f'Task {x} for the shop\nPurpose: x')
+os.symlink(home + '/private', shop + '/.codeumbrella/queue/c.txt')
+item = facts.record(key)['items'][0]
+assert (item['model'], item['checks']) == ('Opus 5.6', [5, 1, 0]), item
+got = {p['name']: p for p in facts.data(facts.Known, ['secret'])['factory']['projects']}
+assert [x[:6] for x in got['shop']['queue']] == ['Task a', 'Task b'], got['shop']['queue']
+assert not got.get('secret', {}).get('queue')
+json.dump(dict(json.load(open(d + '/state.json')), status='Done'), open(d + '/state.json', 'w'))
+for x in 'abc':
+    os.remove(f'{shop}/.codeumbrella/queue/{x}.txt')
+
+# The person judges the tests. So they come before a long plan, and a cut text tells it.
+import facts, words
+class Plain:
+    get = staticmethod(lambda text, *a, **k: text)
+key, d = run(60)
+os.makedirs(d + '/papers/tests')
+open(d + '/papers/tests/check.rs', 'w').write('THE TEST')
+open(d + '/papers/spec/spec.md', 'w').write('y' * words.LONG)
+open(d + '/events.jsonl', 'w').write(json.dumps(dict(seq=1, time='2025-12-01T11:10:00Z', event='asked', step='look_at_tests')) + '\n')
+judge = facts.record(key, plain=Plain)['items'][-1]['judge']
+assert judge.startswith('check.rs:\nTHE TEST') and judge.endswith('only its first part.'), judge[:80]
+assert 'THE TEST' in str(facts.find('THE TEST', str))
+os.makedirs(d + '/papers/odd\n')
+os.link(home + '/private', d + '/papers/odd\n/a.rs')
+assert 'PRIVATE' not in str(facts.find('PRIVATE WORDS', str))
+# A link in the project itself: a document, and the folder of the documents.
+os.makedirs(home + '/hidden')
+open(home + '/hidden/a.md', 'w').write('PRIVATE WORDS')
+os.symlink(home + '/hidden/a.md', shop + '/x.md')
+os.symlink(home + '/hidden', shop + '/docs')
+assert 'PRIVATE' not in str(facts.find('PRIVATE WORDS', str))
+# A link in the middle of a path also gives no text.
+os.symlink(d + '/papers/tests', home + '/middle')
+assert facts.plain_text(d + '/papers/tests/check.rs') == 'THE TEST'
+try:
+    assert sys.platform != 'darwin' or not facts.plain_text(home + '/middle/check.rs')
+except OSError:
+    pass
+os.symlink(home + '/private', d + '/papers/tests/link.rs')
+assert not facts.record(key, plain=Plain)['items'][-1]['judge']
+
+# The words that the AI looks for: no secret, no hidden project, no text of the database.
+token = 'ghp_' + 'a1B2' * 9
+# The code: only the last commit, and nothing of a hidden project, of a link or of a file that git does not know.
+def git(*a, place=shop):
+    subprocess.run(['git', '-C', place, '-c', 'user.name=x', '-c', 'user.email=x@x', *a], check=True, capture_output=True)
+for place in (shop, secret):
+    git('init', place=place)
+    open(place + '/login.rs', 'w').write(f'fn login() {{ let zebra = "{token}"; }}\n')
+    git('add', 'login.rs', place=place)
+    git('commit', '-m', 'x', place=place)
+open(shop + '/private.rs', 'w').write('zebra PRIVATE')
+os.symlink(home + '/private', shop + '/link.rs')
+git('add', 'link.rs')
+git('commit', '-m', 'y')
+got = '\n'.join(facts.code('zebra', ['secret']) + facts.code_file('shop/login.rs:1', ['secret']))
+assert got.count('fn login') == 2 and token[:12] not in got and 'PRIVATE' not in got and 'secret/' not in got, got
+for path in ('secret/login.rs', 'shop/private.rs', 'shop/link.rs', 'shop/../private', 'shop//etc/hosts'):
+    assert 'PRIVATE' not in str(facts.code_file(path, ['secret'])) and 'fn login' not in str(facts.code_file(path, ['secret'])), path
+# A project in a larger repository gives only its own folder. A hidden project in a project gives nothing.
+both = project('both')
+for part in ('app', 'deep'):
+    os.makedirs(f'{both}/{part}')
+    open(f'{both}/{part}/a.rs', 'w').write(f'fn zebra_{part}() {{}}\n')
+git('init', place=both)
+git('add', 'app', 'deep', place=both)
+git('commit', '-m', 'x', place=both)
+os.makedirs(both + '/app/.codeumbrella/runs')
+os.makedirs(home + '/empty')  # hidden, with no runs
+listed = open(home + '/config/codeumbrella/projects').read()
+open(home + '/config/codeumbrella/projects', 'w').write(listed + f'{both}\n{both}/app\n{home}/empty\n')
+hide = ['secret', 'deep', 'empty']
+got = '\n'.join(facts.code('fn zebra_', hide))
+assert 'zebra_app' in got and 'zebra_deep' not in got, got
+assert 'zebra_app' in str(facts.code_file('app/a.rs', hide))
+for path in ('app/../deep/a.rs', 'app/deep/a.rs', 'both/deep/a.rs', 'app//a.rs'):
+    assert 'zebra' not in str(facts.code_file(path, hide)), path
+open(home + '/config/codeumbrella/projects', 'w').write(listed)
+os.symlink(home + '/secret', home + '/alias')
+for path in (home + '/empty/x', home + '/alias/x', home + '/SECRET', None, '', 'secret', 'shop'):
+    assert facts.private(path, hide), path
+assert not facts.private(home + '/shop/x', hide) and not facts.private(home + '/other', hide)
+# The earlier chats: no chat of a hidden project, and no secret.
+tool('muninn', f"print(json.dumps(dict(text='Use the blue one ' + {token!r}) if a[0] == 'open' else dict(hits=[dict(ref=x, cwd=home + x, kind='prompt', ts='2025-12-01T11:00:00Z') for x in ('/shop', '/secret/deep')], knowledge=[dict(text='HIDDEN', scope=dict(project_id=home + '/secret'))])))")
+got = facts.chats('blue one', ['secret'])
+assert len(got) == 1 and 'the person said in shop: Use the blue one' in got[0] and token[:12] not in got[0], got
+open(d + '/log.jsonl', 'w').write(json.dumps(dict(step='build', ok=True, time='2025-12-01T11:00:00Z', seconds=1, summary='The needle ' + token)) + '\n')
+found = '\n'.join(facts.find('needle', name, ['secret']))
+assert 'needle' in found and token[:12] not in found, found
+assert 'abc123' not in facts.near('needle ' + 'x ' * 2490 + 'abc123' * 20, 0)
+assert 'needle' not in '\n'.join(facts.find('needle', name, ['secret', 'shop']))
+import sqlite3
+with sqlite3.connect(facts.DATABASE) as c:
+    c.execute('create table runs(status, task)')
+    c.execute("insert into runs values ('Done', 'private')")
+assert facts.count('select status, count(*) from runs group by 1')[1] == 'Done | 1'
+for sql in ('select task from runs', 'select * from runs', 'delete from runs', "attach '/x' as y", 'select sql from sqlite_master'):
+    assert 'refused' in facts.count(sql)[0], sql
+"#;
+
+/// Runs a script of this file with `python3`.
+#[allow(clippy::print_stderr)]
+fn python(script: &str) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let home = common::temp_folder("hollis");
+    let result = Command::new("python3")
+        .args(["-I", "-B", "-c", script])
+        .arg(root)
+        .arg(&*home)
+        .output();
+    match result {
+        Ok(out) => assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        ),
+        Err(error) if env::var_os("CI").is_none() => eprintln!("skipped: no python3: {error}"),
+        Err(error) => panic!("no python3: {error}"),
+    }
+}
+
+#[test]
+fn only_the_page_of_the_person_gets_the_facts_and_a_card() {
+    python(CHECK);
+}
+
+#[test]
+fn hollis_acts_only_after_a_yes_and_only_if_nothing_changed() {
+    python(ACTS);
+}

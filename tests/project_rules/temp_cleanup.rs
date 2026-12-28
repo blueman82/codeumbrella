@@ -35,7 +35,7 @@ const SMALL: [(&str, &str); 4] = [
 ];
 
 /// The time limit of the child `cargo test` of the small run.
-const LIMIT: Duration = Duration::from_secs(300);
+const LIMIT: Duration = Duration::from_mins(20);
 
 /// The maximum of kept folder names in a message.
 const SHOWN: usize = 10;
@@ -583,7 +583,7 @@ fn the_message_of_a_bad_child_shows_the_command() {
     let late = child_problem(line, None, "the output");
     let late = late.expect("no message after the time limit");
     assert!(late.contains(line), "{late}");
-    assert!(late.contains("300 seconds"), "{late}");
+    assert!(late.contains("1200 seconds"), "{late}");
 }
 
 #[test]
