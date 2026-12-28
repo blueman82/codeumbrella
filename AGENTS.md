@@ -195,7 +195,7 @@ The factory keeps each number that a provider gives. The documents tell each lim
 4. If a rule is too complex for the sheet, the worker makes that decision, not the supervisor.
 5. Copy no part from a different project until a run shows that it is necessary.
 6. One source for Claude and Codex. Only the provider parts and the settings files of the roles are different for each provider.
-7. Each change that a user can see gets an entry in `CHANGELOG.md`, below `Unreleased`. Before that, move each earlier entry there below its version and date. The git history gives the version and the date.
+7. Each change that a user can see gets an entry in `CHANGELOG.md`, below `Unreleased`. Before that, move each earlier entry there below its version and date. The git history gives the version and the date. (D138)
 
 The fuzzer in `fuzz/` is the one part with no run (D86 in `docs/decisions.md`).
 
