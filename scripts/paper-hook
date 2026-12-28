@@ -5,8 +5,8 @@
 no sandbox, so it trusts nothing that the worker wrote. The words are the run
 folder and the file that counts the reports. Then come the papers that the
 step writes, the word `documents` or an empty word, and the words of the
-checker. With `documents`, the hook also checks each `.md` file of the work
-copy. Exit 2 gives the error output to the worker.
+checker. With `documents`, the hook also checks the new lines of each `.md`
+file of the work copy. Exit 2 gives the error output to the worker.
 """
 
 import fcntl
@@ -102,6 +102,36 @@ def new_lines(data, run):
     return b"".join(x + b"\n" for x in lines if not x.startswith(skip) and x not in before)
 
 
+def added_lines(data, run, parts):
+    """Gives the document with each line of the base made empty."""
+    # Never the `.git` of the work copy: a worker can write it. Before the
+    # first clean copy, the base is the commit of the project.
+    repo, ref = os.path.join(run, "clean", ".git"), "refs/remotes/origin/HEAD"
+    if not os.path.isdir(repo):
+        project = os.path.dirname(os.path.dirname(os.path.dirname(run)))
+        repo, ref = os.path.join(project, ".git"), "HEAD"
+    git = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    git += ["--no-replace-objects", "--git-dir", repo]
+    blob = ref + ":" + "/".join(parts)
+    old = subprocess.run(
+        [*git, "cat-file", "blob", blob],
+        capture_output=True,
+        env=os.environ | {"GIT_ALLOW_PROTOCOL": "none"},
+        timeout=5,
+    )
+    # A new file, or no base: each line is new.
+    if old.returncode != 0:
+        return data
+    before = set(old.stdout.split(b"\n"))
+    lines = data.split(b"\n")
+    if all(x in before for x in lines):
+        return b""
+    # The fences stay, so a code block stays code.
+    fences = (b"```", b"~~~")
+    kept = (x if x not in before or x.lstrip().startswith(fences) else b"" for x in lines)
+    return b"\n".join(kept)
+
+
 def check(words, run, name, data):
     """Gives the output of the checker for a copy of `data`, or nothing."""
     with tempfile.TemporaryDirectory(dir=run, prefix="paper-hook-") as folder:
@@ -150,6 +180,8 @@ def main():
     data = read_plain(run, [top, *parts])
     if data is not None and top == "papers" and parts[0] == "lessons":
         data = new_lines(data, run)
+    if data is not None and top == "work":
+        data = added_lines(data, run, parts)
     if not data:
         return 0
     output = check(words, run, parts[-1], data).rstrip(b"\n")

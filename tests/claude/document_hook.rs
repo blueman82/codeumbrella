@@ -282,3 +282,55 @@ fn a_different_role_and_a_sheet_with_no_ste_line_get_no_such_check() {
     worker("role: simplifier", true, act).assert_silent(1);
     worker("role: builder", false, act).assert_silent(1);
 }
+
+/// An old line of a document is not the work of the builder. So a change of
+/// one line in a long page gives no report for the other lines.
+#[test]
+fn a_document_of_the_project_gets_a_check_of_its_new_lines_only() {
+    let act = r#"
+def git(*words):
+    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", f"{run}/clean", *who, *words], check=True, capture_output=True)
+
+old = "BADWORD old\n- ~~BADWORD struck\n\n```\ncode\n```\n"
+os.makedirs(f"{run}/clean", exist_ok=True)
+git("init", "-q")
+put(f"{run}/clean/docs/a.md", old)
+git("add", "-A")
+git("commit", "-q", "-m", "x")
+git("update-ref", "refs/remotes/origin/HEAD", "HEAD")
+write("docs/a.md", old)
+write("docs/a.md", old + "good\n")
+write("docs/a.md", old + "BADWORD new\n")
+write("docs/a.md", old + "- ~~BADWORD again\n")
+write("docs/a.md", old + "Runs read to: BADWORD\n")
+write("docs/new.md", "BADWORD old\n")
+"#;
+    let done = builder(act);
+    assert_eq!(done.codes(), [0, 0, 2, 2, 2, 2], "{}", done.results);
+    let text = done.results[2][1].as_str().unwrap();
+    assert!(text.contains("BADWORD new"), "{text}");
+    assert!(!text.contains("BADWORD old"), "{text}");
+}
+
+/// The first build comes before the step that makes the clean copy. The
+/// project has the old lines then. No worker can write its `.git`.
+#[test]
+fn with_no_clean_copy_the_old_lines_come_from_the_project() {
+    let act = r#"
+def git(*words):
+    who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", project, *who, *words], check=True, capture_output=True)
+
+git("init", "-q")
+put(f"{project}/docs/a.md", "BADWORD old\n")
+git("add", "docs/a.md")
+git("commit", "-q", "-m", "x")
+write("docs/a.md", "BADWORD old\ngood\n")
+write("docs/a.md", "BADWORD old\nBADWORD new\n")
+"#;
+    let done = builder(act);
+    assert_eq!(done.codes(), [0, 2], "{}", done.results);
+    let text = done.results[1][1].as_str().unwrap();
+    assert!(!text.contains("BADWORD old"), "{text}");
+}

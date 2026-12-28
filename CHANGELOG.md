@@ -17,7 +17,7 @@ The project does not follow Semantic Versioning.
 ### Changed
 
 - A try of a step counts only for a fault that came before. A new fault or a checker with no result uses no try.
-- A bad check of `GitHub Actions` goes to `repair` with the end of its log. No question comes before that.
+- A bad check of `GitHub Actions` goes to `repair` with the end of its log. No question comes before that. With no new commit, the PR question shows the bad check.
 - After a stop with `Parked:`, the chat starts the next task of the queue.
 
 ### What you must do

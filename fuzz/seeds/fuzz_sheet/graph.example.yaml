@@ -358,6 +358,7 @@ steps:
     writes: [spec, tests, pr]
     # The steps with this line get this text. Its word is the name of the step.
     # A report and a log are data, so the shell runs no part of them.
+    max_tries: &plan_tries 3
     history:
       - - sh
         - -c
@@ -373,13 +374,13 @@ steps:
           esac
           # Gives the file `$1`, or an empty file if it is not there.
           file() { if [ -f "$1" ]; then printf '%s\n' "$1"; else echo /dev/null; fi; }
-          new=$(jq -nc --arg step "$1" --arg commit "$commit" --arg path "$f" \
+          new=$(jq -nc --arg step "$1" --arg max "$2" --arg commit "$commit" --arg path "$f" \
             --slurpfile state "$r/state.json" --slurpfile lines "$(file "$f")" \
             --slurpfile log "$(file "$r/log.jsonl")" --slurpfile stops "$(file "$r/inspector.jsonl")" '
             # The limits of one cycle and the largest number of a start. Then
             # the characters of a first line and of a result. The first line is
             # short, so the status text also shows the path after it.
-            200 as $max_dollars | 20 as $max_starts | 3 as $max_number
+            200 as $max_dollars | 20 as $max_starts | ($max | tonumber) as $max_number
             | 140 as $line_chars | 300 as $said_chars
             | "no line `Fault:`" as $no_line
 
@@ -477,7 +478,7 @@ steps:
           printf '%s\n' "$new" | jq -r '.line.number, .text[]'
         - sh
         - plan
-    max_tries: 3
+        - *plan_tries
     next: attack_plan
 
   # An attacker looks for the weak points of the spec and the tests. It
@@ -646,8 +647,8 @@ steps:
     model: opus
     effort: medium
     writes: [spec, tests]
-    max_tries: 3
-    history: [[sh, -c, *fault_rule, sh, correct_words]]
+    max_tries: &correct_words_tries 3
+    history: [[sh, -c, *fault_rule, sh, correct_words, *correct_words_tries]]
     next: ste_check_plan
 
   # No AI. This optional step runs each required test two times: with a good
@@ -1697,8 +1698,8 @@ steps:
           }
           merge "$default"
           [ -z "$branch" ] || merge "$branch" --no-ff
-    max_tries: 3
-    history: [[sh, -c, *fault_rule, sh, take_master]]
+    max_tries: &take_master_tries 3
+    history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
     on_bad: fix_merge
     on_bad_exit: 1
     next: learn
@@ -2525,8 +2526,8 @@ steps:
     model: sonnet
     effort: medium
     reads: [spec]
-    max_tries: 3
-    history: [[sh, -c, *fault_rule, sh, repair]]
+    max_tries: &repair_tries 3
+    history: [[sh, -c, *fault_rule, sh, repair, *repair_tries]]
     again_model: {claude: opus, codex: gpt-6.2-astra}
     on_bad: look_for_outdated_test
     next: look_for_lesson
@@ -2972,13 +2973,23 @@ steps:
             printf '%s\n' "$list" | jq -r "$clean"'
               .[] | select(.job) | "\(.job) \(.name | clean)"' > "$r/bad-checks" || exit 1
             [ -s "$r/bad-checks" ] || return 0
+            # One repair for each commit. A repair with no new commit cannot
+            # change the check, so the person sees it.
+            if [ "$(cat "$r/github-repaired" 2> /dev/null)" = "$sha" ]; then
+              told="$told The repair made no new commit."
+              return 0
+            fi
             write "$1"
             while read -r link name; do
               gh run view --job "${link##*/}" --log-failed > "$r/check-log" 2> /dev/null < /dev/null || :
               # The same error lines give the same number. The digits, the
               # sequence and a second equal line make no difference.
               number=
-              if grep -aiE 'error|fail' "$r/check-log" | tr -d '0-9' | sort -u > "$r/check-errors" && [ -s "$r/check-errors" ]; then
+              # Temp names, ids, hex words and digits are new in each run.
+              if grep -aiE 'error|fail' "$r/check-log" |
+                sed -E 's#(/private)?/(tmp|var/tmp|var/folders)/[^ :"()]*##g; s#([.]tmp|tmp[.])[A-Za-z0-9]{6,}##g' |
+                jq -Rr 'gsub("\\b[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\b|0x[0-9a-fA-F]+|\\b[0-9a-fA-F]{7,}\\b"; "")' |
+                tr -d '0-9' | sort -u > "$r/check-errors" && [ -s "$r/check-errors" ]; then
                 number=$(cksum < "$r/check-errors")
                 number=" | ${number%% *}"
               fi
@@ -2991,6 +3002,7 @@ steps:
                 echo "GitHub gave no log of this check."
               fi
             done < "$r/bad-checks" >&2
+            printf '%s\n' "$sha" > "$r/github-repaired"
             exit 4
           }
           # Finds the missing checks for the checks `$1`. Sets `gone` to their
@@ -3233,8 +3245,8 @@ steps:
             echo "the branch codeumbrella/{run} on GitHub is at $head, not at the pushed commit $sha" >&2
             exit 1
           }
-    max_tries: 3
-    history: [[sh, -c, *fault_rule, sh, same_master]]
+    max_tries: &same_master_tries 3
+    history: [[sh, -c, *fault_rule, sh, same_master, *same_master_tries]]
     on_bad: join_master
     next: merge
 
@@ -3330,8 +3342,8 @@ steps:
         - sh
         - *approved_shell
         - *limits_shell
-    max_tries: 3
-    history: [[sh, -c, *fault_rule, sh, join_master]]
+    max_tries: &join_master_tries 3
+    history: [[sh, -c, *fault_rule, sh, join_master, *join_master_tries]]
     on_bad: take_master
     next: check_joined
 

@@ -900,9 +900,10 @@ impl Run {
             let limit = format!("the inspector reached its limit of {starts} starts for this run.");
             let cost = format!("the cost of the run is at the limit of {dollars} dollars.");
             let costly = self.state.total.dollars >= f64::from(dollars);
+            let held = note.contains("Parked:") || sheet.no_start.iter().any(|s| s == name);
             let walls = [
                 (note.contains(CHANGED), "changed_paper", paper),
-                (sheet.no_start.iter().any(|s| s == name), "no_start", step),
+                (held, "no_start", step),
                 (self.state.starts >= starts, "max_starts", limit),
                 (costly, "max_dollars", cost),
             ];

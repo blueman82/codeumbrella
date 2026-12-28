@@ -1942,7 +1942,11 @@ The decisions about the other parts:
 - The line `Fault:` of a GitHub check has a number from the error lines of its log. So a different fault of the same check is a new fault.
 - A GitHub check can become bad after the yes. Then `merge` stops the run, because a new commit must have a new PR question.
 - After a stop with `Parked:`, the chat starts the next task of the queue, as after `Done`.
-- The paper hook also checks the `.md` files of a Claude builder. It reads the full file, as `ste_check` does.
+- The paper hook also checks the `.md` files of a Claude builder. It checks only the lines that the clean copy or, before it, the project does not have, so an old line does not grow the change. `ste_check` still reads the full file.
+- A bad GitHub check gets one repair for each commit. With no new commit, the person sees the bad check.
+- The number of a GitHub fault does not count temp names, ids and hex words.
+- The inspector starts no step again after a stop with `Parked:`. The chat accepts such a stop only from the note of the maximum and the file `history-<step>.jsonl`.
+- `max_tries` and the script have one value, with a YAML anchor.
 
 The limits:
 

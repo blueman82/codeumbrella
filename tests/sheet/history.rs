@@ -742,8 +742,7 @@ fn in_project(project: &Path, words: &mut Vec<String>) {
 
 /// The default sheet. Only `look_for_outdated_test` and each line `history`
 /// run their own commands. The tests question always comes.
-fn sheet(project: &Path) -> Graph {
-    let mut graph = default_sheet();
+fn sheet(mut graph: Graph, project: &Path) -> Graph {
     for (name, step) in &mut graph.steps {
         let own = name == "look_for_outdated_test";
         if !own && !step.run.is_empty() {
@@ -770,8 +769,12 @@ struct World {
 
 impl World {
     fn new(faults: Vec<String>) -> Self {
+        Self::of(default_sheet(), faults)
+    }
+
+    fn of(graph: Graph, faults: Vec<String>) -> Self {
         let top = common::temp_folder("history-run");
-        let graph = sheet(&top);
+        let graph = sheet(graph, &top);
         let dir = top.join(".codeumbrella/runs").join(ID);
         let run = Run::start(dir, "a task", &graph).unwrap();
         fs::write(run.dir.join("work/file"), "x").unwrap();
@@ -863,4 +866,36 @@ fn the_same_fault_gets_a_stronger_model_then_a_new_plan_then_parks() {
     assert!(note.contains("it stays"), "{note}");
     assert_eq!(world.sim.models(), [ladder.clone(), ladder].concat());
     assert_eq!(world.sim.starts("plan").len(), 2);
+}
+
+/// The default sheet with this `max_tries` of the step, as a person edits it.
+fn with_maximum(step: &str, max: u32) -> Graph {
+    let text = std::fs::read_to_string(root().join("graph.example.yaml")).unwrap();
+    let start = text.find(&format!("\n  {step}:\n")).unwrap();
+    let line = start + text[start..].find("    max_tries: ").unwrap();
+    let end = line + text[line..].find('\n').unwrap();
+    let new = text[line..end].replace('3', &max.to_string());
+    let text = format!("{}{new}{}", &text[..line], &text[end..]);
+    let graph: Graph = yaml_serde::from_str(&text).unwrap();
+    graph.check(&root().join("roles")).unwrap();
+    graph
+}
+
+/// The script and the supervisor have one maximum.
+#[test]
+fn the_fault_rule_uses_the_maximum_of_the_step() {
+    for max in [2, 5] {
+        let faults = vec!["a.rs | it stays".to_owned(); 2 * max as usize + 2];
+        let mut world = World::of(with_maximum("repair", max), faults);
+        let [weak, strong] = world.two_models();
+        let mut ladder = vec![strong; max as usize];
+        ladder[0] = weak;
+        world.yes();
+        world.waits_at("look_at_tests");
+        assert_eq!(world.sim.models(), ladder, "{max}");
+        world.yes();
+        let note = &world.run.state.note;
+        assert!(note.contains("Parked: "), "{max}: {note}");
+        assert_eq!(world.sim.models().len(), 2 * max as usize, "{note}");
+    }
 }

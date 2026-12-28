@@ -264,3 +264,36 @@ fn an_enabled_override_also_replaces_the_stronger_model() {
         assert_eq!(found.map(String::as_str), want, "{enabled}");
     }
 }
+
+/// A stop with `Parked:` had all its tries. The inspector does not start it
+/// again, also if its rules page does not stop it.
+#[test]
+fn the_inspector_starts_no_parked_step_again() {
+    struct Again;
+    impl Worker for Again {
+        fn run(&self, job: &Job) -> Result<Outcome> {
+            let ok = job.step != "a";
+            let summary = if job.step == "inspect" {
+                "Start again: try it.\nCause: run: x\nProof: y".to_owned()
+            } else {
+                "ran".to_owned()
+            };
+            let ok = ok || job.step == "inspect";
+            Ok(Outcome { ok, summary })
+        }
+    }
+    let line = "inspector: {role: inspector, provider: claude, model: m, effort: low, \
+                max_starts: 3, max_dollars: 200}\nstart: a";
+    let text = SHEET
+        .replace("start: a", line)
+        .replace("TOLD", r"4\nParked: it stays.");
+    let dir = common::temp_folder("history-parked");
+    let graph: Graph = yaml_serde::from_str(&text).unwrap();
+    graph.check(&roles()).unwrap();
+    let mut run = Run::start(dir.join("run-1"), "a task", &graph).unwrap();
+    fs::write(run.dir.join("work/file"), "x").unwrap();
+    run.go(&graph, &roles(), &Again).unwrap();
+    assert_eq!(run.state.status, Status::Stopped, "{}", run.state.note);
+    assert_eq!(run.state.starts, 0);
+    assert_eq!(run.state.at.as_deref(), Some("w"));
+}

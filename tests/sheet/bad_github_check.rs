@@ -322,3 +322,60 @@ fn a_check_with_no_output_for_a_builder_goes_to_the_question() {
         assert!(note.contains("Checks: "), "{name}: {note}");
     }
 }
+
+/// Starts the step a second time, as after a repair and a push.
+fn again(world: &mut World) {
+    world.run.state.status = Status::Running;
+    world.run.state.at = Some(STEP.to_owned());
+}
+
+/// A flaky test or a stopped machine has no repair in the code. With no new
+/// commit, the person sees the bad check. It is never good.
+#[test]
+fn a_repair_with_no_new_commit_goes_to_the_question_with_the_bad_check() {
+    let mut world = World::new(&[check("test", "fail", 7)]);
+    world.log(7, "Error: the machine stopped\n");
+    world.report();
+    again(&mut world);
+    let note = world.asks();
+    assert!(note.contains("1 bad"), "{note}");
+    assert!(note.contains("Bad: `test`"), "{note}");
+    assert!(note.contains("no new commit"), "{note}");
+}
+
+#[test]
+fn a_bad_check_of_a_new_commit_goes_to_repair_again() {
+    let mut world = World::new(&[check("test", "fail", 7)]);
+    world.log(7, "Error: it failed\n");
+    world.report();
+    // The commit of the last repair was a different one.
+    let sent = world.run.dir.join("github-repaired");
+    fs::write(sent, format!("{}\n", "2".repeat(40))).unwrap();
+    again(&mut world);
+    world.report();
+}
+
+/// A commit, a temp folder and an id are new in each run of a check. They
+/// make no new fault.
+#[test]
+fn hex_and_temp_names_make_no_new_fault() {
+    let log = |sha: &str, temp: &str, id: &str| {
+        format!(
+            "error: commit {sha} in /tmp/{temp}/a.rs\n\
+             error: /private/var/folders/{temp}/T/x failed\n\
+             error: tmp.{temp} and .tmp{temp} failed\n\
+             error: request {id} failed at 0x{sha}\n"
+        )
+    };
+    let one = log(
+        "deadbeefcafebabe",
+        "abQxYz",
+        "deadbeef-cafe-face-bead-feedfacecafe",
+    );
+    let two = log(
+        "feedfacebeefdead",
+        "PqRsTu",
+        "beadface-fade-babe-deed-cafebabedead",
+    );
+    assert_eq!(fault_of(&one), fault_of(&two));
+}

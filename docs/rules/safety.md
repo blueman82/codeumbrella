@@ -302,7 +302,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - The planner, the writer, the learner and the builder write 20 words and 6 sentences at most. (D67)
 - No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper and a Claude builder get the paper hook. A Codex worker gets none. (D134, D147)
-- The paper hook runs with no sandbox. It checks only a regular paper file of the step with one hard link and 1 MiB at the maximum. For the builder, it also checks such a `.md` file of the work copy. (D147) It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
+- The paper hook runs with no sandbox. It checks only a regular paper file of the step with one hard link and 1 MiB at the maximum. For the builder, it also checks new lines of `.md` work files. (D147) It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
 - The builder, the writer, the learner and a Codex planner run the checker in their sandbox for drafts.
 - `ste_check_plan` checks the spec and the paper tests before the tests question, with no sandbox. It refuses a link and a second hard link there. (D70)
