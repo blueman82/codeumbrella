@@ -148,6 +148,7 @@ esac
 entry=
 while [ $# -gt 0 ]; do
   case $1 in
+    --cidfile) echo made > "$2"; shift ;;
     --entrypoint) entry=$2; shift ;;
     --entrypoint=*) entry=${1#*=} ;;
     --*=*) echo "${1%%=*} ${1#*=}" >> "$d/options" ;;
@@ -662,6 +663,15 @@ fn a_bad_command_in_a_container_is_a_bad_check() {
     let note = local.question();
     assert!(note.contains("Checks: 0 good, 1 bad,"), "{note}");
     assert_eq!(local.flow.data("ran"), "", "the second command ran");
+}
+
+#[test]
+fn a_command_that_ends_with_125_in_a_container_is_a_bad_check() {
+    let mut local = Local::new(LOCAL);
+    local.linux("packages", "exit 125\n");
+    local.ask();
+    let note = local.question();
+    assert!(note.contains("Checks: 0 good, 1 bad,"), "{note}");
 }
 
 #[test]

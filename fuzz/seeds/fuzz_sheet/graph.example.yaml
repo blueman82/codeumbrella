@@ -3131,8 +3131,9 @@ steps:
           on_linux() {
             image=$(cat "$list/$name/image") || exit 1
             if [ -f "$list/$name/network" ]; then set --; else set -- --network none; fi
+            rm -f "$r/cid" || exit 1
             COPYFILE_DISABLE=1 tar --no-xattrs -C "$copy" -cf - . |
-              docker run --rm -i --name "$box" "$@" --entrypoint sh "$image" -c '
+              docker run --rm -i --name "$box" --cidfile "$r/cid" "$@" --entrypoint sh "$image" -c '
                 d=${TMPDIR:-/tmp}/check && mkdir -p "$d" && cd "$d" && tar -xof - && exec sh -e -c "$1" < /dev/null' sh "$text"
           }
           # Good if the command `$1` ends in `$2` seconds.
@@ -3211,8 +3212,10 @@ steps:
               ends "$pid" "$check_limit" || late=yes
               end_check
               tail -c "$output_limit" "$log.all" > "$log" && rm "$log.all" || exit 4
-              # With 125, `docker run` did not start the container.
-              [ "$work" != on_linux ] || [ "$code" != 125 ] ||
+              # `docker run` ends with 125 when it cannot start the check, and
+              # so can the command of the check. Docker keeps the file `cid` only
+              # when it made the container.
+              [ "$work" != on_linux ] || [ "$code" != 125 ] || [ -s "$r/cid" ] ||
                 fault "Docker cannot start the check $name. Look at its file image and at $log. Then use resume."
               if [ -n "$late" ]; then result=late; elif [ "$code" = 0 ]; then result=good; else result=bad; fi
               printf '%s %s\nsum %s %s\n' "$result" "$name" "$checksum" "$name" >> "$record.new" || exit 4
