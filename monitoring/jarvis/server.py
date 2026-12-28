@@ -136,12 +136,13 @@ class Mind:
             self.end()
             self.lock.release()
 
-    def talk(self, what, d):
-        """Yields the words of the answer as they come."""
+    def talk(self, what, d, records=False):
+        """Yields the words of the answer as they come. `records`: `what` has text of a worker. From there, each card of this talk needs the press."""
         with self.lock:
             self.used = time.time()
             if self.p is None or self.p.poll() is not None or self.size > 500_000:
                 self.start()
+            self.read_records |= records
             d['number'] = self.number
             new = [l for l in facts.brief(d) + d.get('acts', []) if l not in self.sent]
             self.sent.update(new)
@@ -325,8 +326,7 @@ def handler(o):
             what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{o.mind.you} says: {str(q['text'])[:2400]}")
             begun = False
             # Only the own words of the person can start an action: no event, and no text of a worker that the page adds.
-            o.mind.read_records |= bool(q.get('look'))
-            for part in self.words(what, d, event, None if event or q.get('look') else str(q['text'])):
+            for part in self.words(what, d, event, None if event or q.get('look') else str(q['text']), bool(q.get('look'))):
                 if not begun:
                     self.reply(200, 'application/x-ndjson')
                     begun = True
@@ -335,10 +335,10 @@ def handler(o):
             if not begun:
                 raise RuntimeError('no words')
 
-        def words(self, what, d, event, heard, looks=4):
+        def words(self, what, d, event, heard, records=False, looks=4):
             """The parts of one answer: {'screen': …}, {'recall': …}, {'card': …} or {'say': …}. The AI can first ask for records."""
             head, begun = '', False
-            for part in o.mind.talk(what, d):
+            for part in o.mind.talk(what, d, records):
                 if begun:
                     yield dict(say=part)
                     continue
@@ -357,11 +357,10 @@ def handler(o):
             verb, _, rest = rest.strip().partition(':')
             if verb in ('LOOK', 'FIND', 'COUNT'):
                 yield dict(looks=True)
-                o.mind.read_records = True  # from here, each card of this talk needs the press
             if verb in ('LOOK', 'FIND', 'COUNT') and looks:
-                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d)))[:60000] + '\n\nNow answer.', d, event, heard, looks - 1)
+                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d)))[:60000] + '\n\nNow answer.', d, event, heard, True, looks - 1)
             elif verb == 'DO':
-                yield from self.propose(rest, heard, o.mind.read_records)
+                yield from self.propose(rest, heard, records or o.mind.read_records)
             elif line:
                 yield dict(screen=None if event else o.mind.screen(line, d))
 

@@ -102,10 +102,13 @@ try:
     again = last
     assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'
     # Only the own words of the person can make a card. An event and the text of a worker cannot.
-    assert '"card"' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    text = ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    assert '"card"' in text and '"press": false' in text, text
     for q in ('{"event": "A task stopped"}', '{"text": "Explain this", "look": true}'):
         code, text = ask('POST', '/ask', q, **good)
         assert code == 200 and '"card"' not in text and 'only on your own words' in text, text
+    # The AI has the text of a worker now. So its next card needs the press.
+    assert '"press": true' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
     code, text = ask('GET', '/data.json')
     data = json.loads(text)
     assert code == 200 and len(data['factory']['projects']) == 2, text[:300]
@@ -309,6 +312,7 @@ token = 'ghp_' + 'a1B2' * 9
 open(d + '/log.jsonl', 'w').write(json.dumps(dict(step='build', ok=True, time='2025-12-01T11:00:00Z', seconds=1, summary='The needle ' + token)) + '\n')
 found = '\n'.join(facts.find('needle', name, ['secret']))
 assert 'needle' in found and token[:12] not in found, found
+assert 'abc123' not in facts.near('needle ' + 'x ' * 2490 + 'abc123' * 20, 0)
 assert 'needle' not in '\n'.join(facts.find('needle', name, ['secret', 'shop']))
 import sqlite3
 with sqlite3.connect(facts.DATABASE) as c:

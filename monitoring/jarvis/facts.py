@@ -223,6 +223,11 @@ def read_run(project, rid, state, plain):
     r['purpose'] = plain.get(purpose, first=True) or words.clean(purpose)
     cause = next((i['cause'] for i in reversed(items) if i.get('cause')), '') if r['ended'] else ''
     r['why'] = plain.get(cause or r['ended'], 'stop', first=True) or ''
+    during = f'during the step “{items[-1]["name"]}”' if items else 'before its first step'
+    if not cause and 'command of the run ended' in r['ended']:
+        r['why'] = f'Something from outside ended it {during}. It can be a chat, or a restart of the computer. The record does not tell more.'
+    elif not cause and r['ended'].startswith('A person stopped the run'):
+        r['why'] = f'You, or a chat for you, stopped it {during}.'
     r['ended'] = words.clean(r['ended'])
     live = state['status'] in ('Running', 'Waiting')
     for k, i in enumerate(items):
@@ -436,7 +441,8 @@ def near(text, at):
     """The text at one place. The secrets go out before the cut, because a half of a secret has no form that this code knows."""
     start = max(0, at - 20_000)
     hide = lambda s: SECRET.sub('(a secret)', s)
-    return safe(hide(text[start:at + 5000])[max(0, len(hide(text[start:at])) - 50):], 600)
+    first = max(0, len(hide(text[start:at])) - 50)
+    return safe(hide(text[start:at + 25_000])[first:first + 600], 600)
 
 
 def step_record(item, hidden=()):
