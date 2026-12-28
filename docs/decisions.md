@@ -291,7 +291,7 @@ Set by: an incident, no date
 
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. A run of this project showed the cause. The builder worked against a test from before a correction of the planner.
 
-Rule: docs/rules/safety.md, part Builds and merges: "The step `copy_tests` copies the paper tests before"
+Rule: docs/rules/safety.md, part Builds and merges: "`copy_tests` copies the paper tests before"
 
 ## D36. The paper test wins
 
@@ -333,7 +333,7 @@ Set by: an incident, no date
 
 - A run of this project showed the cause. A build with complete code stopped a run after a no.
 
-Rule: docs/rules/safety.md, part Builds and merges: "The step `mark` keeps the commit of the"
+Rule: docs/rules/safety.md, part Builds and merges: "`mark` keeps the commit of the tests yes"
 
 ## D41. Queue and run --next
 
@@ -482,7 +482,7 @@ Set by: an incident, 19 November 2026
 
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. On 19 November 2026 the run folders held 6.8 GB.
 
-Rule: docs/rules/safety.md, part Builds and merges: "After the merge, the step `clean_up` removes `work`"
+Rule: docs/rules/safety.md, part Builds and merges: "After the merge, `clean_up` removes `work`"
 
 ## D59. Free disk space
 
@@ -605,7 +605,7 @@ Set by: the person, 24 and 25 November 2026
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "A break of a point of a standards"
+Rule: docs/rules/safety.md, part Plain words and STE: "A break gives a bad result, and `repair`"
 
 ## D74. Approval of the standards pages
 
@@ -624,7 +624,7 @@ Set by: the person, 3 December 2026
 - A chat session selected the points on the word of the person. No worker selects a point.
 - In that change, a worker also corrected sentences of the pages that the STE checker refused. Their meaning stayed.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "Each standards page has points for comments, from"
+Rule: docs/rules/safety.md, part Plain words and STE: "Each page has points for comments, from the"
 
 ## D76. Test command in parts
 
@@ -2029,3 +2029,37 @@ Date: 2026-12-28. The person asked for faster runs. Run data showed four causes 
 - A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
 - The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
 - A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
+
+## D149. A queue task can wait for an earlier queue task
+
+Date: 28 December 2026, as a part of issue #149
+
+- The cause: the person wants to give the factory a large work as a chain of small tasks. A bad step must hold the tasks after it.
+- A line `Needs: <queue file name>` names the earlier task. The task is held until the newest run of that name is `Done` and has a record of its merge. `HEAD` of the project folder must also have the merge commit.
+- Selected: `run --next` starts the first task that is not held. Refused: an error if the first task is held. Then one stopped task stops the full queue.
+- Selected: the command keeps no result of the check. It does the check at each `run --next`, and again directly before the move of the file. Thus each change of the branch or of the run counts.
+- Refused: a kept result with the commit of the branch. This is more code, and an incorrect kept result can start a task.
+- Selected: the check looks in `HEAD`, because a run copies the project folder. It uses no network. If the commit is not there, the cause names `git pull`.
+- Selected: an error of the check holds the task and becomes its cause. An unknown name also holds the task. Refused: an error that stops `queue`, because the person then does not see the other tasks.
+- With a file name from before, the check can find an earlier run. So `queue` and `run --next` show the run that freed a task. Refused: a kept list of the used names.
+- Refused: a new option that frees a task. The person can remove the line `Needs:`.
+- The queue stays one folder with no scheduler. Only `run --next` starts a queue task.
+- The limit: a revert keeps the merge commit in the branch, so this check does not find it. The step `test_before` tests the new code.
+- The limit of the supervisor was 3000 lines for this work. A refactor made room for the check.
+- The task gave the number D138 for this entry, but a different entry had that number.
+- Not in this change: tracked files that keep the demand, the interface, the tested commit and the test result. No check stops a change that breaks a kept interface. The two need a step of the sheet, so they are a new task.
+- Hollis gives no card for the next task if the first queue file has a line `Needs:`. `run --next` can start a different task, and the card would show the incorrect one.
+- `docs/rules/safety.md` was above its size limit after the merge with D143. So these causes and results went out of it, and each rule stays:
+  - An answer names its step. Thus a yes for the tests cannot become a yes for the merge.
+  - A project test can change files in the work copy, and the role `checker` writes no file by rule. So `test_before` is a different step.
+  - An answer and a resume get the lock first. Thus no second command answers an active run.
+  - The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`.
+  - A browser keeps the key of Hollis, and that key gives the answers of the person.
+  - Without the Codex network proxy, a Codex role that has network settings gets the full internet.
+  - A paper that a step writes is not compared before that step. Thus a writer can run again after a try that broke its paper.
+  - `status` removes terminal codes. So its lines cannot change what the terminal of the person shows.
+  - The Codex settings of `user` let the software start a server on the same computer.
+  - `save_lessons` refuses links. Thus only a file of the paper goes into the lessons file.
+  - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
+
+Rule: docs/rules/safety.md, the line with the mark D149

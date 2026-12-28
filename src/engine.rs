@@ -564,7 +564,8 @@ impl Drop for FolderLock {
         // unlock releases the lock for all copies. After an error here, the
         // lock still goes when the last copy closes.
         if let Err(e) = self.0.unlock() {
-            log::note(&format!("cannot unlock the run folder: {e}"));
+            let line = format!("cannot unlock the run folder: {e}");
+            log::warn(&line);
         }
     }
 }
@@ -591,7 +592,8 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
     // record. No start time is usual in a sandbox, so only the error gets a line.
     let made = start_time(id, &[]).is_some_and(|start| {
         let written = fs::write(&file, start).inspect_err(|e| {
-            log::note(&format!("cannot write the record {}: {e}", file.display()));
+            let line = format!("cannot write the record {}: {e}", file.display());
+            log::warn(&line);
         });
         written.is_ok()
     });
@@ -651,7 +653,8 @@ fn remove_or_print(path: &Path) {
     if let Err(e) = fs::remove_file(path)
         && e.kind() != std::io::ErrorKind::NotFound
     {
-        log::note(&format!("cannot remove the file {}: {e}", path.display()));
+        let line = format!("cannot remove the file {}: {e}", path.display());
+        log::warn(&line);
     }
 }
 
@@ -693,7 +696,7 @@ impl Heartbeat {
                 // It prints the first line of each type only.
                 for (line, told) in [early, failed.err()].iter().zip(&mut told) {
                     if let (Some(line), false) = (line, *told) {
-                        log::note(line);
+                        log::warn(line);
                         *told = true;
                     }
                 }
@@ -713,8 +716,8 @@ impl Drop for Heartbeat {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            let line = format!("the heartbeat thread of the file {ALIVE} ended with a panic");
-            log::note(&line);
+            let note = format!("the heartbeat thread of the file {ALIVE} ended with a panic");
+            log::warn(&note);
         }
     }
 }
@@ -874,10 +877,8 @@ impl Run {
         let Some(sheet) = &graph.inspector else {
             return self.stop(name, note, "problem");
         };
-        let before = Outcome {
-            ok: false,
-            summary: note,
-        };
+        let summary = note;
+        let before = Outcome { ok: false, summary };
         let (result, numbers) = worker.run_counted(&Job {
             task: &self.state.task,
             step: "inspect",
@@ -908,8 +909,7 @@ impl Run {
             Ok(said) => {
                 let text = said.summary.trim_start();
                 let first = text.lines().next().unwrap_or_default().trim_end();
-                let known = [AGAIN, NEW_TASK, PERSON];
-                let mut known = known.into_iter();
+                let mut known = [AGAIN, NEW_TASK, PERSON].into_iter();
                 let kind = known.find(|k| said.ok && first.starts_with(k));
                 let line = match kind {
                     Some(_) => first.to_owned(),
@@ -1131,7 +1131,7 @@ impl Run {
         told.unwrap_or_else(|e| {
             // The error can have the full text of a command.
             let cause = shown(&format!("{e:#}"), LAST_CHARS);
-            log::note(&format!("step {name}: no number from history: {cause}"));
+            log::warn(&format!("step {name}: no number from history: {cause}"));
             counted
         })
     }
@@ -1158,8 +1158,8 @@ impl Run {
         // Only the hook reads this file. The check works without it.
         let file = guard.trace.with_extension(GUARD_FILE);
         if let Err(e) = fs::write(&file, serde_json::to_string(&guard)?) {
-            let shown = file.display();
-            log::note(&format!("cannot write the hook file {shown}: {e}"));
+            let line = format!("cannot write the hook file {}: {e}", file.display());
+            log::warn(&line);
         }
         self.state.untested = true;
         self.save()?;
@@ -2166,12 +2166,11 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
             .with_context(|| format!("there is no paper folder {}", folder.display()))?;
         for entry in entries {
             let path = entry?.path();
-            let into = if path.is_dir() {
-                &mut folders
+            if path.is_dir() {
+                folders.push(path);
             } else {
-                &mut files
-            };
-            into.push(path);
+                files.push(path);
+            }
         }
     }
     files.sort();

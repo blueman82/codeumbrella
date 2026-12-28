@@ -48,7 +48,7 @@ pub fn record(
     append(&dir.join("log.jsonl"), &format!("{line}\n"))?;
     let shown = format!("{step}  {}  {took} s", if ok { "good" } else { "BAD" });
     // `log.jsonl` keeps each step, so an error of this print does not stop the run.
-    note(&shown);
+    warn(&shown);
     Ok(())
 }
 
@@ -70,9 +70,8 @@ pub fn print_line<W: Write + ?Sized>(out: &mut W, line: &str) -> Result<()> {
     }
 }
 
-/// Prints `line` and one line end to stderr. An error of this print does not
-/// stop the caller, because the line is only a note.
-pub fn note(line: &str) {
+/// Prints `line` to stderr. It ignores a print error, so the caller goes on.
+pub fn warn(line: &str) {
     print_line(&mut io::stderr(), line).ok();
 }
 
@@ -122,9 +121,8 @@ pub fn event(dir: &Path, event: &str, fields: Value) {
     let path = dir.join(EVENTS);
     if let Err(e) = add_event(&path, event, fields) {
         let shown = path.display();
-        note(&format!(
-            "cannot write the event {event} into {shown}: {e:#}"
-        ));
+        let note = format!("cannot write the event {event} into {shown}: {e:#}");
+        warn(&note);
     }
 }
 

@@ -69,20 +69,10 @@ Sheet change: the line `provider:` replaces the line `tool:`.
 Sheet change: the option `--tool` is gone.
 Sheet change: each worker step and the line `inspector` need `provider:`, `model:` and `effort:`.";
 
-const DEFAULTS: &[(&str, &str)] = defaults!(
-    "planner",
-    "attacker",
-    "builder",
-    "checker",
-    "safety",
-    "reviewer",
-    "security",
-    "simplifier",
-    "user",
-    "learner",
-    "writer",
-    "inspector"
-);
+const DEFAULTS: &[(&str, &str)] = defaults! {
+    "planner", "attacker", "builder", "checker", "safety", "reviewer",
+    "security", "simplifier", "user", "learner", "writer", "inspector"
+};
 
 /// A software factory: it puts code into main after the tests and your approval.
 #[derive(Parser)]
@@ -157,15 +147,15 @@ enum Cmd {
         #[arg(long)]
         update: bool,
     },
-    /// Start a new run for a task, or for the first task of the queue.
+    /// Start a new run for a task, or for the first task of the queue that is not held.
     Run {
         #[arg(required_unless_present = "next", conflicts_with = "next")]
         task: Option<String>,
-        /// Start the first task of `.codeumbrella/queue/`.
+        /// Start the first task of `.codeumbrella/queue/` that is not held.
         #[arg(long)]
         next: bool,
     },
-    /// Show the tasks that wait in the queue.
+    /// Show the tasks that wait in the queue, and why a task is held.
     Queue,
     /// Remove the copies of each Done or Stopped run, or of one such run.
     Clean { run: Option<String> },
@@ -273,7 +263,7 @@ fn main() -> Result<()> {
         .transpose()?;
     let graph = Graph::load(&cli.sheet, &cli.roles)?;
     let (mut run, _lock) = match (&cli.command, target.zip(lock)) {
-        (Cmd::Run { task, .. }, _) => start_run(&cli, &runs, task.as_deref(), &graph)?,
+        (Cmd::Run { task, .. }, _) => start_run(&cli, &runs, task.as_deref(), &graph, &mut out)?,
         (_, held) => {
             let (dir, lock) = held.context("no run")?;
             (Run::open(dir)?, lock)
@@ -303,14 +293,20 @@ fn main() -> Result<()> {
     out.error.map_or(Ok(()), Err)
 }
 
-/// Makes the folder and the notebook of a new run for `task`, or for the
-/// first task of the queue. It gives the run with its lock.
-fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Result<(Run, Lock)> {
+/// Makes the folder and the notebook of a new run, and gives the run with its
+/// lock. The task is `task`, or the first task of the queue that is not held.
+fn start_run(
+    cli: &Cli,
+    runs: &Path,
+    task: Option<&str>,
+    graph: &Graph,
+    out: &mut Out,
+) -> Result<(Run, Lock)> {
     // Before the run folder and the queue: a refused run changes nothing.
     check_space(cli.min_free_gb)?;
     let (task, queued) = match task {
         Some(task) => (task.to_owned(), None),
-        None => next_task()?,
+        None => next_task(runs, out)?,
     };
     let dir = new_run_dir(runs)?;
     let name = queued.as_ref().and_then(|f| f.file_name());
@@ -330,6 +326,10 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
         // The move decides which command gets the task. It comes last, so a kill
         // leaves the task in the queue or in a run with all its files.
         if let Some(file) = &queued {
+            // The branch or the earlier run can change after the first check.
+            check_needs(runs, &task)
+                .map(drop)
+                .map_err(|e| anyhow!("the task is held: {}", hide(&format!("{e:#}"))))?;
             fs::rename(file, dir.join("task.txt"))
                 .map_err(|e| anyhow!("cannot move {}: {e}", hide(&file.display().to_string())))?;
         }
@@ -341,10 +341,8 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
     } else if queued.is_some() {
         // The task is still in the queue, or a different command has it.
         if let Err(e) = fs::remove_dir_all(&dir) {
-            log::note(&format!(
-                "cannot remove the run folder {}: {e}",
-                dir.display()
-            ));
+            let line = format!("cannot remove the run folder {}: {e}", dir.display());
+            log::warn(&line);
         }
     }
     made
@@ -354,7 +352,8 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
 /// and the command goes on.
 fn add_project() {
     if let Err(e) = list_project() {
-        log::note(&format!("cannot add the project to the list: {e:#}"));
+        let line = format!("cannot add the project to the list: {e:#}");
+        log::warn(&line);
     }
 }
 
@@ -390,12 +389,9 @@ fn list_project() -> Result<()> {
         file.display()
     );
     fs::create_dir_all(&folder).map_err(|e| anyhow!("{}: {e}", folder.display()))?;
-    let mut list = fs::OpenOptions::new()
-        .read(true)
-        .append(true)
-        .create(true)
-        .open(&file)
-        .map_err(at)?;
+    let mut options = fs::OpenOptions::new();
+    options.read(true).append(true).create(true);
+    let mut list = options.open(&file).map_err(at)?;
     list.lock().map_err(at)?;
     let mut text = Vec::new();
     io::Read::read_to_end(&mut list, &mut text).map_err(at)?;
@@ -433,7 +429,7 @@ fn check_owner(dir: &Path, id: &str) -> Result<()> {
 fn resume(run: &mut Run, by: By) {
     if let Some(at) = &run.state.at {
         run.state.tries.remove(at);
-        let by = format!("{by:?}").to_lowercase();
+        let by = if by == By::Chat { "chat" } else { "person" };
         log::event(&run.dir, "resumed", json!({"step": at, "by": by}));
     }
 }
@@ -478,10 +474,11 @@ fn gigabytes(bytes: u64) -> String {
 /// Removes the copies and the temp folders of each Done or Stopped run, or
 /// only of the run `only`. Then it prints the freed space.
 fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
+    // A notebook that is not readable gives no status.
+    let status_of = |dir: &Path| Run::open(dir.to_path_buf()).ok().map(|r| r.state.status);
     let dirs = if let Some(id) = only {
         let dir = run_folder(runs, id)?;
-        if let Ok(run) = Run::open(dir.clone()) {
-            let status = run.state.status;
+        if let Some(status) = status_of(&dir) {
             ensure!(
                 ended(status),
                 "the run {id} has the status {status:?}, so `clean` keeps its copies"
@@ -489,14 +486,13 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
         }
         vec![dir]
     } else {
-        run_dirs(runs)?
+        sorted(runs)?
     };
     let temp = temp_folders();
     let (mut freed, mut complete) = (0_u64, true);
     for dir in dirs {
         let real = fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir());
-        let done = || Run::open(dir.clone()).is_ok_and(|r| ended(r.state.status));
-        if !real || !done() {
+        if !real || !status_of(&dir).is_some_and(ended) {
             continue;
         }
         let id = dir.file_name().unwrap_or_default().to_string_lossy();
@@ -508,13 +504,10 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
             }
         };
         // A `resume` can change the status before the lock, so read it again.
-        let Ok(run) = Run::open(dir.clone()) else {
+        let Some(status) = status_of(&dir).filter(|s| ended(*s)) else {
             continue;
         };
-        if !ended(run.state.status) {
-            continue;
-        }
-        if run.state.status == Status::Stopped {
+        if status == Status::Stopped {
             match events(&dir) {
                 Ok(lines) if !since_stop(&lines, "closed") => {
                     log::event(&dir, "closed", json!({"by": "clean"}));
@@ -547,16 +540,17 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     Ok(())
 }
 
-/// The entries of the runs folder, in the sequence of their names.
-fn run_dirs(runs: &Path) -> Result<Vec<PathBuf>> {
-    let found = match fs::read_dir(runs) {
+/// The entries of the folder `dir`, in the sequence of their names. A folder
+/// that is not there has none.
+fn sorted(dir: &Path) -> Result<Vec<PathBuf>> {
+    let found = match fs::read_dir(dir) {
         Ok(found) => found,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => bail!("cannot read {}: {e}", runs.display()),
+        Err(e) => bail!("cannot read {}: {e}", dir.display()),
     };
-    let mut dirs: Vec<_> = found.flatten().map(|e| e.path()).collect();
-    dirs.sort();
-    Ok(dirs)
+    let mut paths: Vec<_> = found.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    Ok(paths)
 }
 
 /// The folder of the run `id`. One folder name only, so no path gets to a
@@ -589,21 +583,24 @@ fn since_stop(lines: &[Value], name: &str) -> bool {
     after.any(|l| l["event"] == name)
 }
 
+/// Gives an error with the text `busy` if the error `e` tells that the file
+/// `lock` is there. Gives back each other error as it is.
+fn lock_error(e: anyhow::Error, busy: String) -> anyhow::Error {
+    let kind = e.downcast_ref::<io::Error>().map(io::Error::kind);
+    if kind == Some(ErrorKind::AlreadyExists) {
+        return anyhow!(busy);
+    }
+    e
+}
+
 /// Puts the `task.txt` of a Stopped queue run back into the queue, under the
 /// name in its event `started`. Then it writes the event `requeued`. It refuses
 /// a run that merged its PR. `not_merged` is the word of the person for a PR
 /// with no record of a merge.
 fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()> {
     let dir = run_folder(runs, id)?;
-    let _lock =
-        Lock::take(&dir).map_err(
-            |e| match e.downcast_ref::<io::Error>().map(io::Error::kind) {
-                Some(ErrorKind::AlreadyExists) => {
-                    anyhow!("the run {id} has a file lock. Run `codeumbrella status {id}` first.")
-                }
-                _ => e,
-            },
-        )?;
+    let busy = format!("the run {id} has a file lock. Run `codeumbrella status {id}` first.");
+    let _lock = Lock::take(&dir).map_err(|e| lock_error(e, busy))?;
     let status = Run::open(dir.clone())?.state.status;
     ensure!(
         status == Status::Stopped,
@@ -682,13 +679,8 @@ fn changed_at(path: &Path) -> Value {
             .format(&Rfc3339)
             .map_err(|e| format!("cannot format the change time of {shown}: {e}")),
     };
-    text.map_or_else(
-        |line| {
-            log::note(&line);
-            Value::Null
-        },
-        Value::from,
-    )
+    text.inspect_err(|line| log::warn(line))
+        .map_or(Value::Null, Value::from)
 }
 
 /// Tells if a run with this status can lose its copies.
@@ -702,20 +694,14 @@ fn temp_folders() -> BTreeMap<PathBuf, String> {
     let mut bases = vec![env::temp_dir(), PathBuf::from("/tmp")];
     bases.extend(env::var_os("CLAUDE_CODE_TMPDIR").map(PathBuf::from));
     // A base can be a link. A `claude` folder or a temp folder cannot.
-    let folders = |dir: &Path| {
-        entries(dir)
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-            .collect::<Vec<_>>()
-    };
+    let is_dir = |e: &DirEntry| e.file_type().is_ok_and(|t| t.is_dir());
+    let folders = |dir: &Path| entries(dir).filter(is_dir).collect::<Vec<_>>();
     let named = |e: &DirEntry, start| e.file_name().to_string_lossy().starts_with(start);
     let mut found = BTreeMap::new();
     for base in bases {
         let mut all = folders(&base);
-        let inner: Vec<_> = all
-            .iter()
-            .filter(|e| named(e, "claude"))
-            .flat_map(|e| folders(&e.path()))
-            .collect();
+        let claude = all.iter().filter(|e| named(e, "claude"));
+        let inner: Vec<_> = claude.flat_map(|e| folders(&e.path())).collect();
         all.extend(inner);
         for e in all {
             let path = e.path();
@@ -1070,12 +1056,7 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     let waiting = status == Status::Waiting;
     // A Waiting run has no command and no worker. Its lock keeps an answer out.
     let held = waiting.then(|| Lock::take_with_number(dir)).transpose();
-    let held = held.map_err(
-        |e| match e.downcast_ref::<io::Error>().map(io::Error::kind) {
-            Some(ErrorKind::AlreadyExists) => anyhow!(busy()),
-            _ => e,
-        },
-    )?;
+    let held = held.map_err(|e| lock_error(e, busy()))?;
     let lock = dir.join("lock");
     if !waiting
         && let Some(command) = holder(&fs::read_to_string(&lock).unwrap_or_default())
@@ -1207,14 +1188,7 @@ fn count(n: u64, word: &str) -> String {
 
 /// The files of the queue, in the sequence of their names.
 fn queued() -> Result<Vec<PathBuf>> {
-    let found = match fs::read_dir(Path::new(HOME).join("queue")) {
-        Ok(found) => found,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => bail!("cannot read the queue: {e}"),
-    };
-    let mut files: Vec<_> = found.flatten().map(|entry| entry.path()).collect();
-    files.sort();
-    Ok(files)
+    sorted(&Path::new(HOME).join("queue"))
 }
 
 /// The text of a task file. A link or a folder is an error: no read out of the queue.
@@ -1225,9 +1199,72 @@ fn task_text(path: &Path) -> Result<String> {
     fs::read_to_string(path).with_context(|| format!("cannot read {shown}"))
 }
 
+/// Gives an error with the cause if the task `text` is held. Each line
+/// `Needs:` must name a queue task that is Done with its merge. Gives a line
+/// for each one, with the run that did it.
+fn check_needs(runs: &Path, text: &str) -> Result<Vec<String>> {
+    let names = text.lines().filter_map(|l| l.strip_prefix("Needs:"));
+    let done = |n| {
+        let id = check_need(runs, n)?;
+        Ok(format!("Needs: {} is done in {}", hide(n), hide(&id)))
+    };
+    names.map(str::trim).map(done).collect()
+}
+
+/// Gives an error with the cause if the queue task `name` is not Done with its
+/// merge. `HEAD` of the project folder must have the merge commit. Gives the id
+/// of the run that did it.
+fn check_need(runs: &Path, name: &str) -> Result<String> {
+    let waits = |f: &PathBuf| f.file_name() == Some(name.as_ref());
+    ensure!(!queued()?.iter().any(waits), "{name} is in the queue");
+    let is_start = |l: &Value| l["event"] == "started" && l["queue_file"] == name;
+    let mut newest = None;
+    for dir in sorted(runs)?.into_iter().rev().filter(|d| d.is_dir()) {
+        // A run with no `task.txt` did not get the task.
+        let task = dir.join("task.txt");
+        let has_task = task.try_exists();
+        let has_task = has_task.with_context(|| format!("cannot read {}", task.display()))?;
+        if has_task && events(&dir)?.iter().any(is_start) {
+            newest = Some(dir);
+            break;
+        }
+    }
+    let dir = newest.with_context(|| format!("no task has the name {name}"))?;
+    let id = dir.file_name().unwrap_or_default().to_string_lossy();
+    let status = Run::open(dir.clone())?.state.status;
+    // With the record, only the steps after the merge are not done.
+    let after = if status == Status::Stopped && dir.join("merged").exists() {
+        format!(
+            ". Its merge is done. Run `codeumbrella resume {id}` only after the person says yes."
+        )
+    } else {
+        String::new()
+    };
+    ensure!(
+        status == Status::Done,
+        "the run {id} of {name} has the status {status:?}{after}"
+    );
+    let record = bytes(&dir.join("merged"))?.unwrap_or_default();
+    let record = String::from_utf8_lossy(&record);
+    let commit = record.lines().find_map(|l| l.strip_prefix("Merge commit:"));
+    let commit = commit.with_context(|| format!("the run {id} of {name} has no record of a merge"));
+    let commit = commit?.trim();
+    let mut git = Command::new("git");
+    git.args(["merge-base", "--is-ancestor", commit, "HEAD"]);
+    let found = git.output().context("cannot start git")?;
+    // Git gives no text if it knows the commit and `HEAD` does not have it.
+    let error = String::from_utf8_lossy(&found.stderr);
+    let cause = format!(
+        "the project folder does not have the merge commit {commit} of {name}. Run `git pull`. {error}"
+    );
+    ensure!(found.status.success(), "{}", cause.trim_end());
+    Ok(id.into_owned())
+}
+
 /// Prints for each task that waits: the file name and its `Files:` line. A task
-/// with a `Purpose:` line gets that line below. Then it prints a line for each
-/// run that has a task and did no step.
+/// with a `Purpose:` line gets that line below. A held task gets a line `Held:`
+/// with the cause. Then it prints a line for each run that has a task and did
+/// no step.
 fn queue(runs: &Path, out: &mut Out) -> Result<()> {
     let files = queued()?;
     if files.is_empty() {
@@ -1242,8 +1279,12 @@ fn queue(runs: &Path, out: &mut Out) -> Result<()> {
         if let Some(purpose) = text.lines().find(|l| l.starts_with("Purpose:")) {
             out.line(&format!("  {}", hide(purpose).trim()))?;
         }
+        match check_needs(runs, &text) {
+            Ok(done) => done.iter().try_for_each(|d| out.line(&format!("  {d}")))?,
+            Err(e) => out.line(&format!("  Held: {}", hide(&format!("{e:#}"))))?,
+        }
     }
-    for dir in run_dirs(runs)?.iter().filter(|dir| not_started(dir)) {
+    for dir in sorted(runs)?.iter().filter(|dir| not_started(dir)) {
         let id = hide(&dir.file_name().unwrap_or_default().to_string_lossy());
         out.line(&format!(
             "Not started: {id}. The queue does not have its task. Run `codeumbrella status {id}`."
@@ -1265,11 +1306,26 @@ fn not_started(dir: &Path) -> bool {
     has("task.txt") && !has("log.jsonl") && quiet
 }
 
-/// Gives the first task of the queue and its file. It changes nothing. It gives
-/// an error for an empty queue. A different active run does not stop it.
-fn next_task() -> Result<(String, Option<PathBuf>)> {
-    let first = queued()?.into_iter().next().context("the queue is empty")?;
-    Ok((task_text(&first)?, Some(first)))
+/// Gives the first task of the queue that is not held, and its file. It changes
+/// nothing. It gives an error for an empty queue, or if each task is held. A
+/// different active run does not stop it.
+fn next_task(runs: &Path, out: &mut Out) -> Result<(String, Option<PathBuf>)> {
+    let files = queued()?;
+    ensure!(!files.is_empty(), "the queue is empty");
+    for file in files {
+        let text = task_text(&file)?;
+        match check_needs(runs, &text) {
+            Ok(done) => {
+                done.iter().try_for_each(|d| out.line(d))?;
+                return Ok((text, Some(file)));
+            }
+            Err(e) => {
+                let name = hide(&file.file_name().unwrap_or_default().to_string_lossy());
+                out.line(&format!("Held: {name}: {}", hide(&format!("{e:#}"))))?;
+            }
+        }
+    }
+    bail!("each task of the queue is held. `codeumbrella queue` shows each cause.")
 }
 
 /// Writes each default file that the project does not have, and keeps a copy
@@ -1290,10 +1346,8 @@ fn init(update: bool, out: &mut Out) -> Result<()> {
     }
     // The lines about the sheet of the project.
     let mut notes = Vec::new();
-    for (name, text) in DEFAULTS
-        .iter()
-        .filter(|(n, _)| !update || !n.starts_with(".."))
-    {
+    let wanted = |(n, _): &&(&str, &str)| !update || !n.starts_with("..");
+    for (name, text) in DEFAULTS.iter().filter(wanted) {
         let path = Path::new(HOME).join(name);
         let old = bytes(&path)?;
         if !update && old.is_some() {

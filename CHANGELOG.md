@@ -25,6 +25,21 @@ The project does not follow Semantic Versioning.
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project. An installed command from before this version refuses a sheet with the new lines.
 
+## 0.1.152 - 2026-12-28
+
+### Added
+
+- A queue task can wait for an earlier queue task. The line `Needs: <queue file name>` in its file names that task.
+- `codeumbrella queue` shows the cause for each held task in a line `Held:`.
+- `queue` and `run --next` show the run that freed a task with a line `Needs:`.
+- The cause tells you to use `resume` if a stopped run merged its PR.
+
+### Changed
+
+- `codeumbrella run --next` starts the first task that is not held. If each task is held, it gives an error.
+- `run --next` shows each file that it skips, with the cause.
+- Hollis gives no card for the next task of the queue if the first task has a line `Needs:`. Start it in a chat.
+
 ## 0.1.151 - 2026-12-28
 
 ### Added

@@ -387,18 +387,14 @@ impl Graph {
 
     /// Checks the block `global_override`.
     fn check_override(&self) -> Result<()> {
-        let Some(all) = &self.global_override else {
+        let Some(o) = &self.global_override else {
             return Ok(());
         };
-        let fine = good_words([&all.model, &all.effort].into_iter().flatten());
+        let fine = good_words([&o.model, &o.effort].into_iter().flatten());
         ensure!(fine, "global_override: a bad model or effort line");
-        let set = [
-            all.provider.is_some(),
-            all.model.is_some(),
-            all.effort.is_some(),
-        ];
+        let set = [o.provider.is_some(), o.model.is_some(), o.effort.is_some()];
         if let Some(lines) = missing(set)
-            && all.enabled
+            && o.enabled
         {
             bail!("{CHANGES}\nglobal_override: add {lines}");
         }
