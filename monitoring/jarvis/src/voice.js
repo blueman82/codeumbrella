@@ -1,7 +1,11 @@
 // The mind, the mouth and the ears of Jarvis, from the side of the page.
 export const V = { state: 'off', level: 0, mic: 0, muted: false, open: false, heard: '', ac: null, on: {} }; // state: off, listens, hears, thinks, speaks
 const set = s => { V.state = s; V.on.state?.(s); }, wait = t => new Promise(r => setTimeout(r, t));
-const post = (path, body, more = {}) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
+// The key of the person. The code after # in the address gives it one time. A worker of the factory never gets it.
+let key = null; try { key = localStorage.getItem('jarvis-key'); } catch { }
+export const call = (path, o = {}) => fetch(path, { ...o, headers: { ...o.headers, 'X-Jarvis-Key': key || '' } });
+export const post = (path, body, more = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
+export async function pair() { const code = location.hash.slice(1); if (!code) return; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { key = (await p.json()).key; try { localStorage.setItem('jarvis-key', key); } catch { } } }
 
 // ---------- sound
 let meter = null, hum = null, turn = 0, stopNow = null, cut = null; const bars = new Uint8Array(256);
@@ -42,7 +46,7 @@ export async function ask(q, plain, wait_ = 35000) {
   stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.('');
   const parts = async function* () {
     let any = false;
-    try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
+    try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.looks && id === turn) V.on.looks?.(); if (x.card && id === turn) V.on.card?.(x.card); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
     catch { clearTimeout(late); if (!any && id === turn && plain) yield plain; }
   };
   V.heard = ''; const all = await speak(parts(), id); if (id !== turn) { unheard = V.heard; return; } cut = null; if (V.state !== 'off') set(V.open ? 'listens' : 'off'); return all;
@@ -69,5 +73,5 @@ export async function openEars() {
     else { soft = talk ? 0 : soft + acc; if (soft > 850 || take.length * ms > 30000) { const a = slower(take, ac.sampleRate); take = null; loud = 0; quietSince = performance.now(); got(a); } } acc = 0;
   };
 }
-async function got(a) { set('thinks'); const id = turn; try { const p = await fetch('hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }); if (!p.ok) throw 0; const { text } = await p.json(); if (id !== turn) return; if (/[a-z]{2}/i.test(text)) V.on.heard?.(text); else set(V.open ? 'listens' : 'off'); } catch { if (id === turn) { set(V.open ? 'listens' : 'off'); V.on.trouble?.('I could not hear that. My ears gave an error.'); } } }
+async function got(a) { set('thinks'); const id = turn; try { const p = await call('hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }); if (!p.ok) throw 0; const { text } = await p.json(); if (id !== turn) return; if (/[a-z]{2}/i.test(text)) V.on.heard?.(text); else set(V.open ? 'listens' : 'off'); } catch { if (id === turn) { set(V.open ? 'listens' : 'off'); V.on.trouble?.('I could not hear that. My ears gave an error.'); } } }
 export function closeEars() { if (mic) { mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); mic.node.port.onmessage = null; mic.node.disconnect(); mic = null; } V.open = false; V.mic = 0; quiet(); if (V.state === 'listens' || V.state === 'hears') set('off'); V.on.state?.(V.state); }

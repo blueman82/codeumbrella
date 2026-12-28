@@ -43,8 +43,8 @@ def folder_print(folder):
 class Acts:
     def __init__(self, home, hidden, model):
         self.home, self.hidden, self.model, self.lock, self.card, self.running = home, hidden, model, threading.RLock(), None, []
-        self.path, self.sheets_path = home + '/order.json', home + '/sheets.json'
-        self.order, self.sheets = self.load(self.path), self.load(self.sheets_path) or {}
+        self.path, self.options_path = home + '/order.json', home + '/options.json'
+        self.order, self.options = self.load(self.path), self.load(self.options_path) or {}
         self.awake = None
         os.makedirs(home + '/acts', exist_ok=True)
 
@@ -60,6 +60,18 @@ class Acts:
             json.dump(value, f)
         os.replace(path + '.new', path)
 
+    def lines(self):
+        """What the AI knows of the orders and the queues."""
+        out = []
+        for p in self.places():
+            files = self.queue(p['runs'].split('/.codeumbrella/')[0])
+            if files:
+                out.append(f"QUEUE of {p['name']} now: {len(files)} tasks wait. The first: " + ' '.join(text_of(files[0]).split('\n')[0].split())[:200])
+        o = self.view()
+        if o:
+            out.append(('ORDER now, ' if not o['ended'] else f"The last ORDER ended ({o['ended']}), ") + f"until {datetime.fromtimestamp(o['until'] / 1000):%H:%M}, for {', '.join(o['runs'])}. What you did: " + ('; '.join(f"{datetime.fromtimestamp(t / 1000):%H:%M} {k} {x}" for t, k, x in o['log'][-12:]) or 'nothing yet'))
+        return out
+
     # ---------- the files of now
     def places(self):
         return [p for p in facts.projects(self.hidden) if not p['hidden']]
@@ -68,36 +80,47 @@ class Acts:
         """The run as it is on the disk now."""
         for p in self.places():
             name, _, rid = (key or '').partition('/')
-            state = p['name'] == name and re.fullmatch(r'run-[\w-]+', rid) and facts.read_state(p['runs'] + rid + '/state.json') if os.path.exists(p['runs'] + rid + '/state.json') else None
+            path = p['runs'] + rid + '/state.json'
+            if p['name'] != name or not re.fullmatch(r'run-[\w-]+', rid) or not os.path.exists(path):
+                continue
+            state = facts.read_state(path)
             if state:
                 return dict(id=key, rid=rid, name=name, dir=p['runs'] + rid + '/', project=p['runs'].split('/.codeumbrella/')[0], state=state)
         raise Refused('I do not find that task now.')
 
     def mark(self, r):
         """What must stay equal between the card and the press."""
-        s, papers = r['state'], ''
-        if s['status'] == 'Waiting':
-            papers = folder_print(r['dir'] + 'papers')
-        return [s['status'], s.get('at'), s.get('since') if s['status'] != 'Running' else None, papers]
+        s = r['state']
+        if s['status'] == 'Running':
+            return ['Running']  # a stop is good at each step
+        return [s['status'], s.get('at'), s.get('since'), folder_print(r['dir'] + 'papers') if s['status'] == 'Waiting' else '']
 
-    def sheet(self, r):
-        """The sheet of the run. The run does not record it, so Jarvis notes it while a command works on the run."""
-        if r['id'] in self.sheets:
-            return self.sheets[r['id']]
+    def others(self):
+        """The tasks that a chat takes care of. `others.txt` has one run id, or one path of a file with run ids, on each line."""
+        out = set()
+        for line in text_of(self.home + '/others.txt').split('\n'):
+            line = line.strip()
+            out |= set(re.findall(r'run-[\w-]+', text_of(line))) if line.startswith('/') else {line} if line else set()
+        return out
+
+    def settings(self, r):
+        """The options of the run, for example its sheet. The run does not record them, so Jarvis notes them while a command works on the run."""
+        if r['id'] in self.options:
+            return self.options[r['id']]
         folder = r['project'] + '/.codeumbrella'
-        return '' if [f for f in os.listdir(folder) if re.fullmatch(r'graph.*\.yaml', f)] == ['graph.yaml'] else None
+        return [] if len([f for f in os.listdir(folder) if re.fullmatch(r'graph.*\.yaml', f)]) < 2 else None
 
-    def see_sheets(self):
+    def see_options(self):
         for p in self.places():
             for _, rid, state in facts.every_run([p]):
                 key = f"{p['name']}/{rid}"
-                pid = state['status'] == 'Running' and key not in self.sheets and text_of(p['runs'] + rid + '/lock').split('\n')[0]
-                if pid and pid.isdigit():
-                    line = subprocess.run(['ps', '-o', 'command=', '-p', pid], capture_output=True, text=True).stdout
-                    if 'codeumbrella' in line:
-                        m = re.search(r'--sheet[ =](\S+)', line)
-                        self.sheets[key] = m[1] if m else ''
-                        self.save(self.sheets_path, self.sheets)
+                if state['status'] != 'Running' or key in self.options:
+                    continue
+                pid = text_of(p['runs'] + rid + '/lock').split('\n')[0].strip()
+                line = subprocess.run(['ps', '-o', 'command=', '-p', pid], capture_output=True, text=True).stdout if pid.isdigit() else ''
+                if 'codeumbrella' in line:
+                    self.options[key] = [x for m in re.finditer(r'(--sheet|--step-minutes|--roles)[ =](\S+)', line) for x in m.groups()]
+                    self.save(self.options_path, self.options)
 
     def question(self, r):
         """What the person must know at a question, in the words of the files. And each reason to wait for the person."""
@@ -163,10 +186,12 @@ class Acts:
                         raise Refused(f'{name(r["id"])} is not stopped.')
                     c.update(title=f'Start “{name(r["id"])}” again?', text=f'It goes on at the step “{words.step(step or "")[1]}”.', args=['resume', r['rid']])
                 if do != 'stop':
-                    sheet = self.sheet(r)
-                    if sheet is None:
-                        c['wait'] = c.get('wait', []) + ['a chat started this task, and I did not see its settings, so I use the usual ones']
-                    c['args'] = [*(['--sheet', sheet] if sheet else []), *c['args']]
+                    options = self.settings(r)
+                    if options is None:
+                        c['wait'] = [*c.get('wait', []), 'I did not see how this task started, so I use the usual settings']
+                    c['args'] = [*(options or []), *c['args']]
+                if r['rid'] in self.others():
+                    c['wait'] = ['a chat takes care of this task too', *c.get('wait', [])]
                 c['project'] = r['project']
             elif do in ('start', 'queue', 'next'):
                 places = self.places()
@@ -189,8 +214,13 @@ class Acts:
                 runs = [r for r in runs if r['state']['status'] != 'Done']
                 if not runs:
                     raise Refused('Tell me which tasks. I find no open one of these.')
+                theirs = self.others()
+                kept, runs = [r for r in runs if r['rid'] in theirs], [r for r in runs if r['rid'] not in theirs]
+                if not runs:
+                    raise Refused('A chat takes care of these tasks now, so I leave them to it.')
                 c.update(press=True, title=f'Keep going until {until:%H:%M}?', runs=[r['id'] for r in runs], until=until.timestamp(),
-                         text=f'{", ".join(name(r["id"]) for r in runs)}. I answer the tests and the change for you, after a new reader checks each one. Good work goes live. What is not clear waits for you.', args=None)
+                         text=f'{", ".join(name(r["id"]) for r in runs)}. I answer the tests and the change for you, after a new reader checks each one. Good work goes live. What is not clear waits for you.', args=None,
+                         wait=[f'I leave {name(r["id"])} to the chat that takes care of it' for r in kept])
             elif do == 'end':
                 if not self.order:
                     raise Refused('There is no order now.')
@@ -309,7 +339,7 @@ class Acts:
 
     def look(self):
         """One look at each task of the order."""
-        self.see_sheets()
+        self.see_options()
         o = self.order
         if not o:
             return
@@ -345,21 +375,20 @@ class Acts:
         return True
 
     def command(self, r, *args):
-        sheet = self.sheet(r)
-        if sheet is None:
-            raise Refused('waits for you: a chat started it, and I did not see its settings.')
+        options = self.settings(r)
+        if options is None:
+            raise Refused('waits for you: I did not see how it started.')
         with self.lock:
             if not self.order:
                 return False
-            self.start([*(['--sheet', sheet] if sheet else []), *args], r['project'], r['id'])
+            self.start([*options, *args], r['project'], r['id'])
         return True
 
     def again(self, r):
         note, step = r['state'].get('note') or '', r['state'].get('at')
-        why = next((e.get('why') for e in reversed(facts.read_lines(r['dir'] + 'events.jsonl')) if e['event'] == 'stopped'), None) if os.path.exists(r['dir'] + 'events.jsonl') else None
-        if (why == 'kill' or NETWORK.search(note)) and self.once(r, f'again {step}'):
+        if NETWORK.search(note) and self.once(r, f'again {step}'):
             if self.command(r, 'resume', r['rid'], '--by', 'chat'):
-                self.told(r['id'], 'stopped because of the computer or the network. I started it again.')
+                self.told(r['id'], 'stopped because the network was away. I started it again.')
         elif f"{r['id']} again {step}" not in self.order['tried'] or time.time() - facts.ms(r['state']['since']) / 1000 > 120:
             self.told(r['id'], 'is stopped, and waits for you.')
 
@@ -372,7 +401,11 @@ class Acts:
             return self.told(r['id'], f'waits for you: {wait[0]}.')
         diff = ''
         if step == 'approval':
-            p = subprocess.run(['gh', 'pr', 'diff', r['link']], capture_output=True, text=True, cwd=r['project'], timeout=120)
+            gh = lambda *a: subprocess.run(['gh', 'pr', *a], capture_output=True, text=True, cwd=r['project'], timeout=120)
+            head, checked = gh('view', r['link'], '--json', 'headRefOid', '--jq', '.headRefOid').stdout.strip(), re.findall(r'^Commit: (\w+)', next(x for t, x in more if t == 'The note of the factory'), re.M)
+            if not head or head not in checked:
+                return self.told(r['id'], 'waits for you: the change on GitHub is not the one that the checks saw.')
+            p = gh('diff', r['link'])
             diff = p.stdout[:300000]
             if p.returncode or not diff or len(p.stdout) > 300000:
                 return self.told(r['id'], 'waits for you: I could not read all of the change.')

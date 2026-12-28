@@ -1,5 +1,5 @@
 """Reads the run folders of all projects, and the monitoring database if it is there. It writes nothing."""
-import glob, json, os, re, socket, sqlite3, statistics, time
+import glob, json, os, re, socket, sqlite3, statistics, subprocess, time
 from datetime import datetime
 
 import words
@@ -313,7 +313,7 @@ def factory(places, runs, plain):
         p['runs'].sort()
         p['waits'], p['wait'] = waits.get(p['name'], (0, None))
     age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
-    return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age)
+    return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
 
 def data(plain, hidden=(), limit=RINGS):
@@ -414,4 +414,105 @@ def steps(r, t, d):
             out.append(f"T{t}.{n} GitHub checks: {i['checks'][0]} good, {i['checks'][1]} bad, {i['checks'][2]} skipped.")
         if not i['end']:
             out += [f"T{t}.{n} {clock(a[0])} {a[3][:240]}{' ' + a[5] if a[5] else ''}{'' if a[1] else ' (still runs)'}" for a in i.get('acts', [])[-6:]]
+    return [' '.join(l.split()) for l in out]  # a line of a worker cannot look like a line of the person
+
+
+# ---------- for the AI: each record of the factory, on its request. Text goes to Claude, so keys and passwords go out first.
+SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,}\.[\w.-]+|-----BEGIN[^-]*PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]*\s*[:= ]\s*["'\\]*)(?=\S*\d)[\w+/.=-]{12,}""", re.S)
+
+
+def safe(text, most):
+    text = SECRET.sub('(a secret)', ' '.join(str(text).split()))
+    return text if len(text) <= most else text[:most * 2 // 3] + ' (…) ' + text[-most // 3:]
+
+
+def step_record(item, hidden=()):
+    """All that one worker did, in its own words and with its exact actions."""
+    files = raw(item, hidden)
+    if not files:
+        return ['No record of that step.']
+    out = [f"{f.upper()}: {safe(json.dumps(x, ensure_ascii=False), 3000)}" for f in ('log', 'events', 'inspector') for x in files.get(f) or []]
+    for x in files.get('trace') or []:
+        content = (x.get('message') or {}).get('content') if x.get('type') in ('assistant', 'user') else None
+        for b in content if isinstance(content, list) else []:
+            text = b.get('text') or b.get('thinking') or b.get('input') and json.dumps(b['input'], ensure_ascii=False) or b.get('content')
+            if text:
+                kind = {'text': 'SAID', 'thinking': 'THOUGHT', 'tool_use': f"DID {b.get('name')}", 'tool_result': 'RESULT' + (' BAD' if b.get('is_error') else '')}.get(b['type'], b['type'])
+                out.append(f"{(x.get('timestamp') or '')[11:16]} {kind}: {safe(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False), 700)}")
     return out
+
+
+def find(text, name, hidden=()):
+    """Looks for words in the records of all runs, the papers, the sheets, the rules and the documents of the project."""
+    parts = sorted(re.findall(r'[\w.-]{2,}', text.lower())[:6], key=len, reverse=True)
+    if not parts:
+        return ['Give me words to look for.']
+
+    def grep(files, *more):
+        try:  # LC_ALL=C makes it 20 times faster
+            return subprocess.run(['grep', '-HIiF', *more, '-e', parts[0], *files], capture_output=True, text=True, errors='replace', timeout=20, env=dict(os.environ, LC_ALL='C')).stdout.split('\n')
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+    records, papers = [], []
+    for p in projects(hidden):
+        if p['hidden']:
+            continue
+        base = p['runs'][:-len('runs/')]
+        root = base[:-len('.codeumbrella/')]
+        # `recall.txt` can hold text of a different project, so it stays out.
+        where = [x for x in [p['runs'], *glob.glob(base + '*.yaml'), base + 'lessons.md', base + 'roles', base + 'queue', root + 'docs', *glob.glob(root + '*.md')] if os.path.exists(x)]
+        papers += [(p, l) for l in grep(where, '-r', '--exclude-dir=work', '--exclude-dir=clean', '--exclude=recall.txt', '--exclude=lock', '--exclude=*.trace.jsonl')]
+        # ponytail: the newest 500 traces, about 4 seconds. Older ones need an index.
+        traces = sorted(glob.glob(p['runs'] + '*/*.trace.jsonl'), key=os.path.getmtime)[-500:]
+        records += [(p, l) for l in (grep(traces) if traces else []) if '"type":"system"' not in l[:400]]
+    out, total = [], 0
+    for found in papers, records:
+        hits = []
+        for p, line in found:
+            path, _, said = line.partition(':')
+            low = said.lower()
+            if all(w in low for w in parts):
+                run, at = re.search(r'/runs/(run-[\w-]+)/', path), max(0, low.find(parts[0]) - 200)
+                hits.append((start_of(run[1]) if run else 0, p['name'], run and run[1], os.path.basename(path), said[at:at + 600]))
+        total += len(hits)
+        hits = sorted(hits, key=lambda x: -x[0])[:60]
+        out += list(dict.fromkeys(f"{name(p + '/' + run) if run else p}, {file}: {safe(said, 600)}" for _, p, run, file, said in hits))[:20]
+    return [f'{total} lines have these words. The newest:'] + out
+
+
+TEXTS = {'title', 'task', 'summary', 'cause', 'proof', 'line', 'queue_file', 'task_sha256'}
+
+
+def count(sql):
+    """One question to the monitoring database. It gives numbers, times and results, and no text of a task."""
+    steps = [0]
+
+    def permit(action, a, b, *_):
+        if action == sqlite3.SQLITE_READ:
+            return sqlite3.SQLITE_DENY if b in TEXTS or a and a.startswith('sqlite_') else sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_OK if action in (sqlite3.SQLITE_SELECT, 33) or action == sqlite3.SQLITE_FUNCTION and b != 'load_extension' else sqlite3.SQLITE_DENY  # 33: WITH RECURSIVE
+
+    def tired():
+        steps[0] += 1
+        return steps[0] > 2000
+    if not os.path.exists(DATABASE):
+        return ['The monitoring database is not there.']
+    c = sqlite3.connect(f'file:{DATABASE}?mode=ro', uri=True, timeout=1)
+    try:
+        c.set_authorizer(permit)
+        c.set_progress_handler(tired, 10000)
+        q = c.execute(sql)
+        rows = q.fetchmany(80)
+        return [' | '.join(x[0] for x in q.description or [])] + [' | '.join('' if v is None else str(v)[:120] for v in r) for r in rows] + ([] if rows else ['no rows'])
+    except sqlite3.Error as e:
+        return [f'The database refused it: {e}']
+    finally:
+        c.close()
+
+
+def week():
+    """The last 7 days from the monitoring: merged, their cost, stopped, and how long the questions waited for the person, in seconds."""
+    since = "datetime('now', '-7 days')"
+    a = query(f"select sum(status = 'Done'), sum(case when status = 'Done' then dollars end), sum(status = 'Stopped') from runs where started > {since}")
+    b = query(f'select count(*), avg(seconds), max(seconds) from waits where answered is not null and asked > {since}')
+    return dict(merged=a[0][0] or 0, dollars=a[0][1] or 0, stopped=a[0][2] or 0, questions=b[0][0], wait=b[0][1], longest=b[0][2]) if a and b else None
