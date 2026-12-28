@@ -429,8 +429,8 @@ def why_held(cause, tasks):
     """The cause for a person. `tasks` gives the name of a task from its queue file or from its run."""
     m = re.match(r'(?:the run (\S+) of .+ has the status (\w+)|(.+) is in the queue$)', cause)
     if m:
-        there = dict(Running='at work now', Waiting='it waits for your answer', Stopped='it stopped').get(m[2], m[2] or 'also in the queue')
-        return f'Waits for “{tasks.get(m[1] or m[3], "an earlier task")}”: {there}'
+        there = dict(Running='is at work now', Waiting='waits for your answer', Stopped='stopped').get(m[2], f'is {m[2]}' if m[2] else 'is in the queue too')
+        return f'Waits for “{tasks.get(m[1] or m[3], "an earlier task")}”, which {there}'
     if 'does not have the merge commit' in cause:
         return 'Waits for “git pull”: this computer does not have the earlier change yet'
     if cause.startswith('no task has the name'):

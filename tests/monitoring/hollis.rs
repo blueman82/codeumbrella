@@ -570,7 +570,7 @@ assert calls()[0][1] == ['run', '--next']
 second = shop + '/.codeumbrella/queue/02-second.txt'
 open(second, 'w').write('Make the second.\nNeeds: 01-first.txt\n')
 places = lambda: next(p for p in facts.data(facts.Known)['factory']['projects'] if p['name'] == 'shop')
-assert places()['held'] == [None, 'Waits for “Make the first”: also in the queue'], places()
+assert places()['held'] == [None, 'Waits for “Make the first”, which is in the queue too'], places()
 assert 'QUEUE of shop: "Make the second" cannot start now. Waits for “Make the first”' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
 open(first, 'a').write('Needs: 00-before.txt\n')
 assert 'waits for an earlier task' in refused(card, dict(do='next', project='shop'))
@@ -590,7 +590,7 @@ os.rename(home + '/bin/away', home + '/bin/codeumbrella')
 for x in (first, second, third):
     os.remove(x)
 known = {'a.txt': 'The first', 'run-7': 'The seventh'}
-for cause, said in (('the run run-7 of a.txt has the status Waiting', 'Waits for “The seventh”: it waits for your answer'), ('the project folder does not have the merge commit abc of a.txt. Run `git pull`.', 'Waits for “git pull”'), ('something new', 'Waits: something new')):
+for cause, said in (('the run run-7 of a.txt has the status Waiting', 'Waits for “The seventh”, which waits for your answer'), ('the project folder does not have the merge commit abc of a.txt. Run `git pull`.', 'Waits for “git pull”'), ('something new', 'Waits: something new')):
     assert facts.why_held(cause, known).startswith(said), facts.why_held(cause, known)
 
 # A repair that works again for the same fault, then a new plan, then a stop with no more tries.
