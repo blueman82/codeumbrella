@@ -186,6 +186,14 @@ try:
     def wait():
         asked.append((yield from mind.permit(dict(tool_name='Bash', input=dict(command='toy')), True)))
     assert list(wait())[-1] == dict(permit=None, late=True) and asked[0][0] is False and mind.question is None
+    # A stop in the middle of an answer keeps the AI process only if it gets quiet with no tool.
+    import queue, threading
+    for answer, quiet in (('{"type": "stream_event"}\n{"type": "result"}', True), ('{"type": "control_request"}\n{"type": "result"}', False), ('', False)):
+        mind.p = subprocess.Popen([sys.executable, '-c', f"print({answer!r}) if 'interrupt' in input() else 0"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        mind.out = queue.Queue()
+        threading.Thread(target=mind.read, args=(mind.p, mind.out), daemon=True).start()
+        assert mind.hush() is quiet, answer
+        mind.end()
     import words
     # The window shows each field, no sign that hides, and no line of a value that looks like a field.
     shown = lambda tool, **what: words.permission(dict(tool_name=tool, input=what))['text']

@@ -270,7 +270,8 @@ class Mind:
         self.size += len(text)
         self.turn(person)
         self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=text))) + '\n')
-        stop, done, said = time.time() + 40, False, False
+        # A new process first runs each hook of the person. On a busy computer that took 45 seconds.
+        stop, done, said, tool = time.time() + 150, False, False, False
         try:
             while True:
                 try:
@@ -295,7 +296,7 @@ class Mind:
                 if x.get('parent_tool_use_id'):
                     continue  # the words of a helper of the AI
                 if x['type'] == 'stream_event' and x['event'].get('content_block', {}).get('type') == 'tool_use':
-                    self.read_records, stop = True, time.time() + 600  # a tool can bring in a text of a different person
+                    self.read_records, tool, stop = True, True, time.time() + 600  # a tool can bring in a text of a different person
                     yield None
                 elif x['type'] == 'stream_event' and x['event'].get('type') == 'message_start' and said:
                     yield None  # a hook sent the answer back, and the AI writes it again
@@ -320,8 +321,22 @@ class Mind:
                     yield None
         finally:
             self.turn(False)  # after the answer, no tool can start
-            if not done:  # a stop in the middle: a new process has no half answer
+            if not done and (tool or not self.hush()):  # a stop in the middle: a new process has no half answer, and no tool goes on
                 self.end()
+
+    def hush(self):
+        """Stops a half answer and keeps the process, because a new one needs many seconds. False if it does not get quiet."""
+        try:
+            self.p.stdin.write(json.dumps(dict(type='control_request', request_id=secrets.token_hex(8), request=dict(subtype='interrupt'))) + '\n')
+            end = time.time() + 5
+            while True:
+                line = self.out.get(timeout=max(.01, end - time.time()))
+                if not line or '"control_request"' in line:
+                    return False
+                if json.loads(line)['type'] == 'result':
+                    return True
+        except (queue.Empty, OSError, ValueError):
+            return False
 
     def key(self, name):
         """The id of a task or of a step: T57 or T57.4."""
