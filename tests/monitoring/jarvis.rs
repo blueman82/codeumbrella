@@ -90,6 +90,9 @@ for line in sys.stdin:
     print(json.dumps(dict(type='result')), flush=True)
 """)
 os.chmod(home + '/bin/claude', 0o755)
+for name in ('open', 'xdg-open'):
+    open(home + '/bin/' + name, 'w').write('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
+    os.chmod(home + '/bin/' + name, 0o755)
 server = subprocess.Popen([sys.executable, '-B', jarvis + 'server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                           env=dict(HOME=home, PATH=home + '/bin:/usr/bin:/bin', XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share'))
 key, boot, last = '', '', None
@@ -117,8 +120,15 @@ try:
     # A worker can reach the address. With no key it gets nothing, and it cannot act.
     for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
         assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
-    # The code of `--open` gives the key one time. Only the person can read the files.
+    # The button of the locked page opens one tab with a new code. The answer holds nothing, and a different site gets an error.
     folder = home + '/share/codeumbrella/jarvis'
+    for bad in ({**good, 'Origin': 'http://bad.example'}, {**good, 'Content_Type': 'text/plain'}, {**good, 'Host': 'bad.example'}):
+        assert ask('POST', '/knock', '{}', **bad)[0] == 403
+    assert not os.path.exists(home + '/opened'), 'a different site opened a tab'
+    assert ask('POST', '/knock', '{}', **good) == (204, '') and ask('POST', '/knock', '{}', **good) == (204, '')
+    assert open(home + '/opened').read() == folder + '/open.html\n', 'it is not one tab'
+    assert ask('GET', '/data.json')[0] == 401, 'the button gave access'
+    # The code of `--open` gives the key one time. Only the person can read the files.
     assert not os.path.exists(folder + '/key'), 'the key is in a file'
     assert ask('POST', '/pair', '{"code": ""}', **good)[0] == 403
     open(folder + '/open.code', 'w').write('one-time')

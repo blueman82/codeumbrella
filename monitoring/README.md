@@ -83,12 +83,12 @@ It also controls the factory on your word: it starts, stops and answers tasks.
 On a Mac, `./install.sh` puts one question about Jarvis to you. With no yes, Jarvis stays off. You can also use these commands:
 
 - `monitoring/jarvis/switch on` copies Jarvis into `~/.local/share/codeumbrella/jarvis/app`, starts it, and starts it at each login. It also gets the ears and the voice, about 1.5 GB. You can use Jarvis without them. You then type to it, and the voice of the computer speaks.
-- `python3 ~/.local/share/codeumbrella/jarvis/app/server.py --open` opens the page and gives your browser the key. Do this one time after each start of Jarvis. Then click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
+- To open Jarvis, go to `http://127.0.0.1:8851` in your usual browser. Make a bookmark of this address. After each start of Jarvis, click `Open Jarvis` on the page one time. No terminal is necessary. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
 - `monitoring/jarvis/switch off` stops Jarvis and removes the copy. Its data and its voice stay.
 
 The next `./install.sh` also updates a Jarvis that is on. If the new version does not start, the version from before starts again.
 
-To try Jarvis one time only, run `python3 monitoring/jarvis/server.py`. Then run the same command with `--open` in a second terminal.
+To try Jarvis one time only, run `python3 monitoring/jarvis/server.py`. Then go to `http://127.0.0.1:8851` and click `Open Jarvis`.
 
 How Jarvis acts:
 

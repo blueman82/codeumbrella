@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Jarvis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
-import argparse, hashlib, hmac, html, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+import argparse, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
 import act, facts, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# The command that the locked page shows. It works in each folder.
-UNLOCK = 'python3 ' + ('~/' + shlex.quote(os.path.relpath(HERE, os.path.expanduser('~'))) if HERE.startswith(os.path.expanduser('~/')) else shlex.quote(HERE)) + '/server.py --open'
 HOME = facts.SHARE + '/codeumbrella/jarvis'
 LOOKS = ('LOOK', 'FIND', 'COUNT', 'CODE', 'FILE', 'CHATS', 'WEB')
 ASKS = (*(x + ':' for x in LOOKS), 'DO:')  # what the AI can ask of this server
@@ -400,7 +398,7 @@ def handler(o):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
-                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/jarvis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><meta name="unlock" content="{html.escape(UNLOCK)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/jarvis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
             if not self.known():
                 return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
             if path == '/data.json':
@@ -437,10 +435,10 @@ def handler(o):
             if self.headers.get('Host') not in here or self.headers.get('Origin') not in {'http://' + h for h in here} or not 0 < size <= most or kind != ('audio/wav' if self.path == '/hear' else 'application/json'):
                 return self.send_error(403)
             body = self.rfile.read(size)
-            if self.path != '/pair' and not self.known(body):
+            if self.path not in ('/pair', '/knock') and not self.known(body):
                 return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/warm': self.warm, '/pair': self.pair, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit}[self.path](body)
+                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
@@ -455,6 +453,17 @@ def handler(o):
                     self.send_error(502)
                 except OSError:
                     pass
+
+        def knock(self, _):
+            """The button of the locked page. It does the same as `--open`: a new tab gets the one-time code from a file of the person.
+            The answer holds nothing. Thus a worker that sends this gets no key, and only opens a tab. One tab in 10 seconds is the limit."""
+            with o.nonces_lock:
+                early = time.time() - o.knocked < 10
+                if not early:
+                    o.knocked = time.time()
+            if not early:
+                show(o.port)
+            self.reply(204, 'text/plain')
 
         def pair(self, body):
             """Gives the key for the code of `--open`. The code works one time."""
@@ -634,7 +643,7 @@ def main():
     if o.door is None:
         return guard(o)
     # The key is only in the memory of the guard and of this server. A different command that gets this address later can do nothing with it.
-    o.key, o.boot, o.nonces, o.nonces_lock = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, threading.Lock()
+    o.key, o.boot, o.nonces, o.knocked, o.nonces_lock = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, 0, threading.Lock()
     threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()  # no guard, no server
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name

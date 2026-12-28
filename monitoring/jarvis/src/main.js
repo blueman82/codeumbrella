@@ -13,12 +13,13 @@ const why = i => i.cut ? 'It was stopped before it finished' : i.kind === 'gate'
 const question = i => i.step === 'approval' ? 'Merge this change?' : i.step === 'look_at_tests' ? 'Are the tests right?' : up1(i.name.replace(/^Question: /, '').replace(/\??$/, '?'));
 
 // ---------- the facts
+if (location.hostname === 'localhost') location.replace(location.href.replace('localhost', '127.0.0.1')); // the browser keeps the key for one name
 await pair().catch(() => {}); const first = await call('data.json').catch(() => null); let D = first?.ok ? await first.json().catch(() => null) : null;
 V.on.locked = () => {
-  const box = el('div', 'lock'), code = el('code', '', document.querySelector('meta[name=unlock]')?.content || ''), hint = el('span', '', 'Click to copy the command'), w = $('#wake');
-  box.append(el('b', '', 'Unlock Jarvis'), el('span', '', 'Jarvis started again. Run this command in a terminal on this computer. A page then opens for you.'), code, hint, el('small', '', 'Only a person at this computer can do this. Thus no other page and no worker can give commands to Jarvis.'));
-  w.replaceChildren(box); w.onclick = () => navigator.clipboard.writeText(code.textContent).then(() => { hint.textContent = 'Copied. Paste it into a terminal'; }, () => getSelection().selectAllChildren(code)); w.classList.remove('off'); document.body.classList.add('sleep');
-  setInterval(async () => { await pair(); if ((await call('data.json').catch(() => null))?.ok) location.reload(); }, 4000); V.on.locked = null; };
+  V.on.locked = null; const box = el('div', 'lock'), title = el('b', '', 'Jarvis is ready'), say = el('span', '', 'He started again, and he waits for you.'), go = el('i', 'go', 'Open Jarvis'), hint = el('small', '', 'He opens in a new tab. Only this computer can open him.'), w = $('#wake');
+  box.append(title, say, go, hint); w.replaceChildren(box); w.classList.remove('off'); document.body.classList.add('sleep');
+  w.onclick = async () => { go.textContent = 'Opening'; const p = await post('knock', {}).catch(() => null); hint.textContent = p?.ok ? 'Look at the new tab.' : 'That did not work, and nothing changed. Click again.'; setTimeout(() => go.textContent = 'Open Jarvis', 10000); };
+  const look = setInterval(async () => { await pair(); if (!(await call('data.json').catch(() => null))?.ok) return; clearInterval(look); title.textContent = 'Jarvis is open'; say.textContent = 'He is in the other tab. You can close this one.'; go.textContent = 'Use this tab'; hint.textContent = ''; w.onclick = () => location.reload(); }, 2000); };
 if (!D) { if (first?.status === 401) V.on.locked(); else { $('#wake').innerHTML = '<div class="lock"><b>Jarvis is off</b><span>I look for his server, and this page opens by itself when it is back.</span></div>'; setInterval(async () => { if (await call('data.json').catch(() => null)) location.reload(); }, 4000); } throw new Error('no data'); }
 let at = null, R = [], T0 = 0, T1 = 1, rings = [], bodies = [], fresh = true, playing = false, lost = 0;
 let view = { page: 'home', task: null, item: null, project: null, old: null };

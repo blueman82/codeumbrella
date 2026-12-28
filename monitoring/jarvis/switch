@@ -89,7 +89,7 @@ END
     exit 1
   fi
   echo 'Jarvis is on, also after a restart of the computer.'
-  echo "  To open its page: python3 $app/server.py --open"
+  echo "  To open its page: http://127.0.0.1:8851"
   echo "  To turn it off: $here/switch off"
   if [ -n "$new" ] && [ -t 1 ]; then python3 "$app/server.py" --open; fi
 }
