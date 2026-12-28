@@ -609,6 +609,19 @@ os.link(home + '/private', shop + '/.codeumbrella/queue/0.txt')
 assert 'PRIVATE' not in '\\n'.join(acts.lines())
 assert 'cannot read' in refused(card, dict(do='next', project='shop')), 'a card for a hard link'
 os.remove(shop + '/.codeumbrella/queue/0.txt')
+# The factory starts the first file of each name. So the card shows that one, and a change after the read stops it.
+open(shop + '/.codeumbrella/queue/0', 'w').write('Task with no ending')
+read = act.task_file
+def changed(path):
+    text = read(path)
+    open(path, 'a').write(' and a change')
+    return text
+act.task_file = changed
+c = card(dict(do='next', project='shop'))
+act.task_file = read
+assert 'Task with no ending' in c['text'], c
+assert 'changed' in refused(acts.press, c['id'])
+os.remove(shop + '/.codeumbrella/queue/0')
 os.rename(home + '/link', shop + '/.codeumbrella/queue/0.txt')
 open(home + '/private', 'w').write(private)
 os.rename(shop + '/.codeumbrella/queue/0.txt', shop + '/.codeumbrella/queue/c.txt')
