@@ -229,7 +229,8 @@ impl Graph {
     /// A fan part that is not a plain worker step gives an error. So do a bad
     /// `model` or `effort`, and a bad `skip_if` line. `provider`, `model`,
     /// `effort` and `exit_codes: true` give an error on a step that is not a
-    /// worker step.
+    /// worker step. So does `error_is_bad: true` on a step that is not a
+    /// worker step with `on_bad`.
     ///
     /// A worker step or an `inspector` line with no `provider`, `model` or
     /// `effort` gives an error, and so does a line `tool:` there. An enabled

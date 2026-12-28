@@ -2920,7 +2920,9 @@ steps:
   # You look at the PR on GitHub and answer yes or no. The note shows the
   # count of the good and bad GitHub checks. It also names each bad check and
   # each missing check. Then come the commit that the checkers saw and the PR
-  # link. Your yes is for that commit, or for that commit with only master and
+  # link.
+  #
+  # Your yes is for that commit, or for that commit with only master and
   # the version files added. It is also for the missing checks that the note
   # shows. A missing check on the joined commit gives the question again. So
   # does a commit of a different person on the branch.
@@ -2966,7 +2968,9 @@ steps:
   #
   # A bad result goes to `join_master`. With a clean merge there, the run gets
   # to `merge` with no second question. In each other condition, it goes to
-  # `take_master`. The run then does `learn`,
+  # `take_master`.
+  #
+  # From `take_master`, the run does `learn`,
   # `look_for_stops`, `set_version`, `write_pr`, `size_check`, `ste_check`,
   # `check`, `no_locked_files`, `push`, `follow_up`, `check_follow_ups`,
   # `find_pr` and `show_github_checks` again. After a stop in the run, the
