@@ -60,8 +60,8 @@ jobs:
     if: >-
       !cancelled() && github.event_name != 'schedule' &&
       needs.scope.outputs.documents != 'true'
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       # actions/checkout v7.0.1, by its commit, so a moved tag changes nothing.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
