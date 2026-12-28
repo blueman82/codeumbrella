@@ -342,6 +342,13 @@ assert 'THE TEST' in str(facts.find('THE TEST', str))
 os.makedirs(d + '/papers/odd\n')
 os.link(home + '/private', d + '/papers/odd\n/a.rs')
 assert 'PRIVATE' not in str(facts.find('PRIVATE WORDS', str))
+# A link in the middle of a path also gives no text.
+os.symlink(d + '/papers/tests', home + '/middle')
+assert facts.plain_text(d + '/papers/tests/check.rs') == 'THE TEST'
+try:
+    assert sys.platform != 'darwin' or not facts.plain_text(home + '/middle/check.rs')
+except OSError:
+    pass
 os.symlink(home + '/private', d + '/papers/tests/link.rs')
 assert not facts.record(key, plain=Plain)['items'][-1]['judge']
 

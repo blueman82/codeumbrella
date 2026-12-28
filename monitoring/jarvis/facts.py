@@ -1,5 +1,5 @@
 """Reads the run folders of all projects, and the monitoring database if it is there. It writes nothing."""
-import glob, json, os, re, socket, sqlite3, stat, statistics, subprocess, time
+import glob, json, os, re, socket, sqlite3, stat, statistics, subprocess, sys, time
 from datetime import datetime
 
 import words
@@ -33,9 +33,13 @@ def cached(path, read):
     return CACHE[path][1]
 
 
+# On macOS, O_NOFOLLOW_ANY refuses a link in each part of a path. Python 3.9 has no name for it.
+NO_LINK = 0x20000000 if sys.platform == 'darwin' else os.O_NOFOLLOW
+
+
 def plain_text(name, folder=None):
     """The text of a usual file with one name, or None. The check and the read use the same open file."""
-    with open(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder), errors='replace') as f:
+    with open(os.open(name, os.O_RDONLY | NO_LINK | os.O_NONBLOCK, dir_fd=folder), errors='replace') as f:
         found = os.fstat(f.fileno())
         return f.read() if stat.S_ISREG(found.st_mode) and found.st_nlink == 1 else None
 
@@ -510,7 +514,7 @@ def find(text, name, hidden=()):
         base = p['runs'][:-len('runs/')]
         root = base[:-len('.codeumbrella/')]
         # `recall.txt` can hold text of a different project, so it stays out.
-        where = [x for x in [p['runs'], *glob.glob(base + '*.yaml'), base + 'lessons.md', base + 'roles', base + 'queue', root + 'docs', *glob.glob(root + '*.md')] if os.path.exists(x)]
+        where = [os.path.realpath(x) for x in [p['runs'], *glob.glob(base + '*.yaml'), base + 'lessons.md', base + 'roles', base + 'queue', root + 'docs', *glob.glob(root + '*.md')] if os.path.exists(x)]
         # A worker can write some of these files. So grep gives only their names, and the safe read gives the text.
         for path in filter(None, grep(where, '-rl', '--exclude-dir=work', '--exclude-dir=clean', '--exclude=recall.txt', '--exclude=lock', '--exclude=*.trace.jsonl').split('\0')):
             try:
