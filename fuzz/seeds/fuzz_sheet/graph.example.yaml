@@ -2963,11 +2963,11 @@ steps:
           # for each such check. `$1` is for the PR text.
           report_faults() {
             printf '%s\n' "$list" | jq -r "$clean"'
-              .[] | select(.job) | "\(.job | sub(".*/"; "")) \(.job) \(.name | clean)"' > "$r/bad-checks" || exit 1
+              .[] | select(.job) | "\(.job) \(.name | clean)"' > "$r/bad-checks" || exit 1
             [ -s "$r/bad-checks" ] || return 0
             write "$1"
-            while read -r job link name; do
-              gh run view --job "$job" --log-failed > "$r/check-log" 2> /dev/null < /dev/null || :
+            while read -r link name; do
+              gh run view --job "${link##*/}" --log-failed > "$r/check-log" 2> /dev/null < /dev/null || :
               # The same error lines give the same number. The digits, the
               # sequence and a second equal line make no difference.
               number=
