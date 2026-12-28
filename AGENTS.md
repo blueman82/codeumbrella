@@ -142,7 +142,7 @@ A package is code from other persons. Each package is a risk, so the list is sho
 | `anyhow` | Makes clear error messages. |
 | `time` | Writes the date and the time in the log. It comes with 5 small packages of the same makers. |
 | `libfuzzer-sys` | Connects a fuzz target to the fuzzer libFuzzer. It is in `fuzz/` only. The standard library has no fuzzer. |
-| `three`, `esbuild`, `openai-whisper`, `kokoro-onnx`, `soundfile` | The page, the ears and the voice of Jarvis only. |
+| `three`, `esbuild`, `openai-whisper`, `kokoro-onnx`, `soundfile` | Page and voice of Jarvis. |
 
 A new package gets into this list only when all of these are correct:
 
