@@ -303,6 +303,8 @@ struct Marked<'a> {
     runs: Vec<usize>,
     /// What the command tells about the tests.
     end: End,
+    /// `true`: the command ended with a bad exit code.
+    failed: bool,
 }
 
 /// What a marked command of the builder tells about the tests.
@@ -1723,6 +1725,7 @@ fn run_check(
             runs: numbers.map(|(i, _)| i).collect(),
             words,
             end,
+            failed: shell.exit.is_some_and(|e| e != 0),
         });
     }
     stays_bad(&needed, &runs, cover)
@@ -1759,29 +1762,35 @@ fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked], cover: Cover) -> Res
             "Failed tests: the tool found failing tests behind a pipe in a marked command of the builder. {ERRORS} Next: repair the code or the test. Then run the same tests with no pipe. The command: `{t}`"
         ));
     }
-    // A hidden command with no part needs a good run of one part after it.
-    let removed = |i: usize, r: &Marked| each_good(i, r) && after(i).any(|g| !g.runs.is_empty());
-    if let Some((t, _)) = find(&|i, r| r.end == End::Hidden && !removed(i, r)) {
-        return Err(format!(
-            "Hidden exit code: a marked command of the builder can hide the exit code of the tests. Next: run that part again, with no sign that hides the exit code. The command: `{t}`"
-        ));
-    }
     // The words of each part of the good runs from the run with the number `i`.
     let good_from = |i: usize| {
         let good = runs.iter().skip(i).filter(|r| r.end == End::Good);
         let each = good.flat_map(|r| &r.words);
         each.map(|w| w.join(" ")).collect::<Vec<String>>()
     };
-    // A later run of the whole part removes a bad run of some of its tests.
+    // Each part of the bad run has a good run after it: with the same words, or
+    // the whole part of the test command that it runs some tests of.
     let whole_after = |i: usize, r: &Marked| {
         let good = good_from(i + 1);
-        r.runs.iter().all(|p| {
-            let need = &needed[*p].1;
-            let text = need.join(" ");
-            let mut bad = r.words.iter().filter(|w| runs_part(w, need));
-            bad.all(|w| cover(&text, &w.join(" "), &good) == Some(true))
+        r.words.iter().all(|w| {
+            let text = w.join(" ");
+            good.contains(&text)
+                || needed.iter().any(|(_, need)| {
+                    let whole = need.join(" ");
+                    runs_part(w, need) && cover(&whole, &text, &good) == Some(true)
+                })
         })
     };
+    // A hidden command with no part needs a good run of one part after it.
+    // With a bad exit code, a part with no tests can be the one that failed.
+    let removed = |i: usize, r: &Marked| {
+        each_good(i, r) && after(i).any(|g| !g.runs.is_empty()) && (!r.failed || whole_after(i, r))
+    };
+    if let Some((t, _)) = find(&|i, r| r.end == End::Hidden && !removed(i, r)) {
+        return Err(format!(
+            "Hidden exit code: a marked command of the builder can hide the exit code of the tests. Next: run that part again, with no sign that hides the exit code. The command: `{t}`"
+        ));
+    }
     let bad_exit = |i: usize, r: &Marked| match r.end {
         End::Bad(code) if SHELL_CODES.contains(&code) => !each_good(i, r),
         End::Bad(_) => {

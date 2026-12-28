@@ -133,3 +133,43 @@ fn a_result_of_a_different_rust_version_is_not_used() {
     new_run(&top, "run-2", task);
     assert!(!kept_with(&top, "run-2", &path));
 }
+
+#[test]
+fn a_new_bad_result_cancels_an_earlier_good_one() {
+    let top = common::temp_folder("test-kept-bad");
+    let task = "A.\nTest command: cargo test";
+    good_first(&top, task);
+    let second = new_run(&top, "run-2", task);
+    assert!(kept(&top, "run-2"));
+    // A run that has the key and ran the test step with a bad result.
+    fs::remove_file(second.join("test-kept.used")).unwrap();
+    log(&second, false);
+    new_run(&top, "run-3", task);
+    assert!(!kept(&top, "run-3"));
+}
+
+/// A worker can write the work copy. So the script reads it only before a
+/// worker ran, and it never runs `rustc` there.
+#[test]
+fn the_script_runs_no_tool_in_the_work_copy() {
+    let top = common::temp_folder("test-kept-safe");
+    let task = "A.\nTest command: cargo test";
+    good_first(&top, task);
+    let (bin, seen) = (top.join("bin"), top.join("seen"));
+    fs::create_dir_all(&bin).unwrap();
+    let text = format!("#!/bin/sh\npwd -P >> '{}'\necho rustc 1\n", seen.display());
+    fs::write(bin.join("rustc"), text).unwrap();
+    fs::set_permissions(bin.join("rustc"), fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let root = fs::canonicalize(&*top).unwrap().display().to_string();
+    new_run(&top, "run-2", task);
+    kept_with(&top, "run-2", &path);
+    assert_eq!(fs::read_to_string(&seen).unwrap(), format!("{root}\n"));
+    // A second start of the step: the script ends at once.
+    kept_with(&top, "run-2", &path);
+    // A run with a worker that started.
+    let third = new_run(&top, "run-3", task);
+    fs::write(third.join("plan.1.trace.jsonl"), "").unwrap();
+    assert!(!kept_with(&top, "run-3", &path));
+    assert_eq!(fs::read_to_string(&seen).unwrap(), format!("{root}\n"));
+}

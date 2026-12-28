@@ -1403,3 +1403,19 @@ fn a_broken_script_gives_its_own_cause_to_the_builder() {
     ran.bad("Exit code 101:");
     assert!(ran.summary.contains("boom-cause"), "{}", ran.summary);
 }
+
+#[test]
+fn a_whole_run_does_not_remove_a_different_check_that_failed() {
+    if skip() {
+        return;
+    }
+    let chain = shell(": test_command; cargo test --test a && make lint", 1);
+    let lint = shell(": test_command; make lint", 0);
+    let full = shell(MARKED, 0);
+    for tool in TOOLS {
+        let hidden = [edit(), chain.clone(), full.clone(), end(true)];
+        run_covered(tool, &hidden).bad("Hidden exit code:");
+        let both = [edit(), chain.clone(), full.clone(), lint.clone(), end(true)];
+        run_covered(tool, &both).good();
+    }
+}

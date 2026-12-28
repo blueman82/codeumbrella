@@ -3,24 +3,37 @@
 # `.codeumbrella/test-kept`. `test-kept <run-id>`, from the project folder:
 # exit 0 if a run had a good `test_before` in the last 24 hours, for the same
 # commit, test command and Rust version. No worker can write the run folders.
+#
+# A worker can write the work copy. So this script reads it only before a worker
+# of the run started, and it runs no tool there. `rustc` runs in the project
+# folder, because a `rust-toolchain.toml` can name any command.
 set -eu
 run=.codeumbrella/runs/$1
+# It looks one time for each run.
+[ ! -e "$run/test-kept.key" ] || exit 1
+: > "$run/test-kept.key"
+for trace in "$run"/*.trace.jsonl; do
+  [ ! -e "$trace" ] || exit 1
+done
 task=$(jq -er .task "$run/state.json")
 command=$(printf '%s\n' "$task" | grep -m1 '^Test command:')
 commit=$(git -C "$run/work" rev-parse --verify HEAD)
-# No worker ran yet, so the work copy is as the commit is.
-rust=$(cd "$run/work" && rustc --version)
+rust=$(rustc --version)
 key=$(printf '%s\n%s\n%s' "$commit" "$rust" "$command")
 printf '%s' "$key" > "$run/test-kept.key"
+good=
 for file in .codeumbrella/runs/*/test-kept.key; do
   other=${file%/*}
+  [ "$other" != "$run" ] || continue
+  [ -n "$(find "$file" -mmin -1440)" ] && [ "$(cat "$file")" = "$key" ] || continue
+  # A bad try of the last 24 hours cancels each good result.
+  ! jq -es 'any(.step == "test_before" and .ok == false)' "$other/log.jsonl" > /dev/null 2>&1 || exit 1
   # A run that used a kept result is no source, so a result does not get older
   # than 24 hours.
-  [ "$other" != "$run" ] && [ ! -e "$other/test-kept.used" ] || continue
-  [ -n "$(find "$file" -mmin -1440)" ] && [ "$(cat "$file")" = "$key" ] || continue
-  # Only good results count.
-  jq -es 'map(select(.step == "test_before")) | last | .ok == true' "$other/log.jsonl" > /dev/null 2>&1 || continue
-  : > "$run/test-kept.used"
-  exit 0
+  [ ! -e "$other/test-kept.used" ] || continue
+  if jq -es 'map(select(.step == "test_before")) | last | .ok == true' "$other/log.jsonl" > /dev/null 2>&1; then
+    good=1
+  fi
 done
-exit 1
+[ -n "$good" ] || exit 1
+: > "$run/test-kept.used"
