@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The areas that are not a file of `src/`.
-const OTHER_AREAS: [&str; 8] = [
+const OTHER_AREAS: [&str; 9] = [
     "sheet",
     "roles",
     "skills",
@@ -17,6 +17,7 @@ const OTHER_AREAS: [&str; 8] = [
     "install",
     "fuzz",
     "project_rules",
+    "temp_folders",
 ];
 
 /// The folders of `tests` that hold no test target.

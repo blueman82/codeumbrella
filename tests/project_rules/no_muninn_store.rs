@@ -18,7 +18,7 @@ const OWN: &str = "project_rules/no_muninn_store.rs";
 const START: &str = "CARGO_BIN_EXE_codeumbrella";
 
 /// The texts that give a project the default sheet.
-const DEFAULT: [&str; 2] = ["\"init\"", "graph.example.yaml"];
+const DEFAULT: [&str; 3] = ["\"init\"", "graph.example.yaml", "default_sheet("];
 
 /// The words that start a run, or a step of a run.
 const RUNS: [&str; 4] = ["\"run\"", "\"answer\"", "\"resume\"", "\"--next\""];
@@ -111,6 +111,8 @@ fn the_check_finds_a_test_file_that_runs_the_default_sheet() {
     assert!(runs_default_sheet(&file), "{file}");
     let resume = format!("{start}\ngraph.example.yaml\n&[\"resume\"]");
     assert!(runs_default_sheet(&resume), "{resume}");
+    let shared = format!("{start}\ncommon::default_sheet()\n&[\"resume\"]");
+    assert!(runs_default_sheet(&shared), "{shared}");
     let no_run = format!("{start}\n&[\"init\"]\n&[\"status\"]");
     assert!(!runs_default_sheet(&no_run), "{no_run}");
     let no_start = "&[\"init\"]\n&[\"run\", \"a task\"]";
