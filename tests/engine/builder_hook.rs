@@ -1347,3 +1347,39 @@ fn the_help_text_does_not_show_the_hook() {
     assert!(help.status.success(), "{said}");
     assert!(!said.to_lowercase().contains("hook"), "{said}");
 }
+
+/// Runs `items` in a project with the script `test-cover` and the two test
+/// targets `a` and `b`.
+fn run_covered(tool: &str, items: &[Value]) -> Ran {
+    let top = project("builder");
+    let dir = top.join("p");
+    fs::create_dir_all(dir.join("tests")).unwrap();
+    for name in ["Cargo.toml", "tests/a.rs", "tests/b.rs"] {
+        fs::write(dir.join(name), "").unwrap();
+    }
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "--quiet", "-m", "targets"]);
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/test-cover");
+    fs::copy(script, dir.join(".codeumbrella/test-cover")).unwrap();
+    run_in(&top, tool, TASK, &json!({ "items": items }))
+}
+
+#[test]
+fn a_whole_good_run_removes_a_command_with_a_wrong_target() {
+    if skip() {
+        return;
+    }
+    let wrong = small("--test nope", 101);
+    let (one, two) = (small("--test a", 0), small("--test b", 0));
+    let full = shell(MARKED, 0);
+    for tool in TOOLS {
+        run_covered(tool, &[edit(), wrong.clone(), full.clone(), end(true)]).good();
+        let parts = [edit(), wrong.clone(), one.clone(), two.clone(), end(true)];
+        run_covered(tool, &parts).good();
+        let other = [edit(), wrong.clone(), one.clone(), end(true)];
+        run_covered(tool, &other).bad("Exit code 101:");
+        // A run with added tests does not go away.
+        let ignored = [edit(), small("-- --ignored", 101), full.clone(), end(true)];
+        run_covered(tool, &ignored).bad("Exit code 101:");
+    }
+}

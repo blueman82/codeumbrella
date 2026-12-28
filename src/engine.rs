@@ -1526,7 +1526,14 @@ impl Guard {
         let records = fs::read_to_string(self.trace.with_extension(RUNS_FILE));
         let records = records.unwrap_or_default();
         let records = records.lines().filter_map(|l| serde_json::from_str(l).ok());
-        run_check(&self.test, &acts, &records.collect::<Vec<Record>>(), now)
+        let records = records.collect::<Vec<Record>>();
+        let dir = self.trace.parent().unwrap_or(Path::new("."));
+        let script = cover_script(dir);
+        let cover = |need: &str, bad: &str, good: &[String]| {
+            let script = script.as_deref()?;
+            Some(covers(script, dir, need, bad, good))
+        };
+        run_check(&self.test, &acts, &records, now, &cover)
     }
 }
 
@@ -1535,7 +1542,13 @@ impl Guard {
 ///
 /// # Errors
 /// Gives the line for the summary of a bad result.
-fn run_check(given: &str, acts: &[Act], records: &[Record], now: u64) -> Result<(), String> {
+fn run_check(
+    given: &str,
+    acts: &[Act],
+    records: &[Record],
+    now: u64,
+    cover: Cover,
+) -> Result<(), String> {
     let clean = given.replace('`', "");
     let needed = needed(&clean);
     let commands: Vec<String> = acts
@@ -1590,15 +1603,18 @@ fn run_check(given: &str, acts: &[Act], records: &[Record], now: u64) -> Result<
             end,
         });
     }
-    stays_bad(&needed, &runs)
+    stays_bad(&needed, &runs, cover)
 }
+
+/// Asks the script of the project, as `covers`. `None`: there is no script.
+type Cover<'a> = &'a dyn Fn(&str, &str, &[String]) -> Option<bool>;
 
 /// Looks for a bad run in `runs` that no good run after it removes. It also
 /// looks for a part in `needed` with no run.
 ///
 /// # Errors
 /// Gives the line for the summary of a bad result.
-fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String> {
+fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked], cover: Cover) -> Result<(), String> {
     // The good runs after the run with the number `i`.
     let after = |i: usize| runs.iter().skip(i + 1).filter(|r| r.end == End::Good);
     let good_after = |i: usize, part: &usize| after(i).any(|r| r.runs.contains(part));
@@ -1628,9 +1644,27 @@ fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String
             "Hidden exit code: a marked command of the builder can hide the exit code of the tests. Next: run that part again, with no sign that hides the exit code. The command: `{t}`"
         ));
     }
+    // The words of each part of the good runs from the run with the number `i`.
+    let good_from = |i: usize| {
+        let good = runs.iter().skip(i).filter(|r| r.end == End::Good);
+        let each = good.flat_map(|r| &r.words);
+        each.map(|w| w.join(" ")).collect::<Vec<String>>()
+    };
+    // A later run of the whole part removes a bad run of some of its tests.
+    let whole_after = |i: usize, r: &Marked| {
+        let good = good_from(i + 1);
+        r.runs.iter().all(|p| {
+            let need = &needed[*p].1;
+            let text = need.join(" ");
+            let mut bad = r.words.iter().filter(|w| runs_part(w, need));
+            bad.all(|w| cover(&text, &w.join(" "), &good) == Some(true))
+        })
+    };
     let bad_exit = |i: usize, r: &Marked| match r.end {
         End::Bad(code) if SHELL_CODES.contains(&code) => !each_good(i, r),
-        End::Bad(_) => !r.runs.is_empty() && !after(i).any(|g| g.words == r.words),
+        End::Bad(_) => {
+            !r.runs.is_empty() && !after(i).any(|g| g.words == r.words) && !whole_after(i, r)
+        }
         _ => false,
     };
     if let Some((t, r)) = find(&bad_exit)
