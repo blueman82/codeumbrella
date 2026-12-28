@@ -90,6 +90,10 @@ pub(crate) const HOOK_SECONDS: u64 = 20;
 /// The hook ends itself after this time.
 const HOOK_LIMIT: Duration = Duration::from_secs(10);
 
+/// The time limit for the git command of `work_print`. It is
+/// shorter than `HOOK_LIMIT`, so the hook ends git before it ends itself.
+const GIT_LIMIT: Duration = Duration::from_secs(8);
+
 /// The end of the hook file with the `Guard` of the try.
 const GUARD_FILE: &str = "guard.json";
 
@@ -1864,29 +1868,41 @@ fn fingerprint(dir: &Path) -> Result<u64> {
 /// follows no link, and it opens only usual files.
 ///
 /// # Errors
-/// Gives an error if git cannot give the list, or for a file that is not
-/// readable.
+/// Gives an error if git cannot give the list in `GIT_LIMIT`, or for a file
+/// that is not readable.
 fn work_print(work: &Path) -> Result<u64> {
-    let out = Command::new("git")
+    let mut git = Command::new("git")
         // These two settings start no command that a worker wrote. The two
         // paths keep git in the work copy, also after a change of its config.
-        .args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-        ])
+        .args(["-c", "core.fsmonitor=false"])
+        .args(["-c", "core.hooksPath=/dev/null"])
         .args(["--git-dir=.git", "--work-tree=.", "ls-files", "-z"])
         .args(["--cached", "--others", "--exclude-per-directory=.gitignore"])
         // A git config of a worker cannot start a fetch for a missing object.
         .env("GIT_ALLOW_PROTOCOL", "none")
         .current_dir(work)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .context("cannot start git")?;
+    let mut pipe = git.stdout.take().context("git has no output")?;
+    let (send, answer) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        let mut list = Vec::new();
+        send.send(pipe.read_to_end(&mut list).map(|_| list)).ok()
+    });
+    let list = answer.recv_timeout(GIT_LIMIT);
+    if list.is_err() {
+        // Git hangs on a `.gitignore` that is a FIFO.
+        git.kill()?;
+    }
+    let out = git.wait_with_output()?;
+    reader.join().ok();
+    let list = list.with_context(|| format!("git ls-files did not end in {GIT_LIMIT:?}"))??;
     let error = String::from_utf8_lossy(&out.stderr);
     ensure!(out.status.success(), "git ls-files: {}", error.trim());
-    let names = out.stdout.split(|b| *b == 0).filter(|n| !n.is_empty());
+    let names = list.split(|b| *b == 0).filter(|n| !n.is_empty());
     let mut hasher = DefaultHasher::new();
     for name in names.collect::<BTreeSet<_>>() {
         let file = Path::new(OsStr::from_bytes(name));

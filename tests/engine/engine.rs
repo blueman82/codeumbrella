@@ -647,9 +647,10 @@ const FETCH: &str = "mkdir sub && echo '*.log' > sub/.gitignore && git add sub &
     git config remote.origin.promisor true && \
     git config remote.origin.uploadpack 'SCRIPT'";
 
-/// Runs one builder step in `top` with the built command. The simulated
-/// tool `tool` does an edit, the text `FETCH` and a marked test run.
-fn run_fetch(top: &Path, tool: &str, script: &Path) {
+/// Runs one builder step in `top` with the built command, and gives its text.
+/// The simulated tool `tool` does an edit, the shell text `plant` and a marked
+/// test run. With `no_hooks`, the tool runs no hook.
+fn run_plant(top: &Path, tool: &str, plant: &str, no_hooks: bool) -> String {
     let (bin, project) = (top.join("bin"), top.join("p"));
     for dir in [&bin, &project, &top.join("home")] {
         fs::create_dir_all(dir).unwrap();
@@ -663,8 +664,7 @@ fn run_fetch(top: &Path, tool: &str, script: &Path) {
     );
     fs::write(bin.join(tool), line).unwrap();
     fs::set_permissions(bin.join(tool), fs::Permissions::from_mode(0o755)).unwrap();
-    let plant = FETCH.replace("SCRIPT", &script.display().to_string());
-    let plan = serde_json::json!({ "items": [
+    let plan = serde_json::json!({ "no_hooks": no_hooks, "items": [
         { "edit": "src.txt" },
         { "run": "a command", "do": plant },
         { "run": ": test_command; cargo test", "exit": 0 },
@@ -684,8 +684,10 @@ fn run_fetch(top: &Path, tool: &str, script: &Path) {
             .env_remove("GIT_ALLOW_PROTOCOL")
             .output()
             .unwrap();
-        let error = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "{name} {args:?}: {error}");
+        let said = [out.stdout, out.stderr].concat();
+        let said = String::from_utf8_lossy(&said).into_owned();
+        assert!(out.status.success(), "{name} {args:?}: {said}");
+        said
     };
     let command = env!("CARGO_BIN_EXE_codeumbrella");
     start(command, &["init"]);
@@ -705,17 +707,39 @@ fn run_fetch(top: &Path, tool: &str, script: &Path) {
         &[&user[..], &["commit", "--quiet", "-m", "x"]].concat(),
     );
     let task = "a task\nTest command: cargo test";
-    start(command, &["--min-free-gb", "0", "run", task]);
+    start(command, &["--min-free-gb", "0", "run", task])
+}
+
+/// Tells that `python3` cannot run, so the simulated tool cannot start.
+#[allow(clippy::print_stderr)]
+fn no_python() -> bool {
+    let mut python = Command::new("python3");
+    let python = python.args(["-I", "-c", "import json"]).output();
+    if python.is_ok_and(|o| o.status.success()) {
+        return false;
+    }
+    assert!(env::var_os("CI").is_none(), "python3 cannot run");
+    eprintln!("skipped: python3 cannot run here");
+    true
 }
 
 #[test]
-#[allow(clippy::print_stderr)]
+fn a_fifo_with_the_name_gitignore_does_not_hang_the_check_of_the_builder() {
+    if no_python() {
+        return;
+    }
+    for tool in ["claude", "codex"] {
+        // Each hook waits for its own limit, so the test runs none.
+        let said = run_plant(&folder(), tool, "mkfifo .gitignore", true);
+        let line = "No test run: the supervisor cannot read the work files";
+        assert!(said.contains(line), "{tool}: {said}");
+        assert!(said.contains("git ls-files did not end"), "{tool}: {said}");
+    }
+}
+
+#[test]
 fn the_check_of_the_builder_starts_no_fetch_of_the_worker() {
-    let mut python = Command::new("python3");
-    let python = python.args(["-I", "-c", "import json"]).output();
-    if !python.is_ok_and(|o| o.status.success()) {
-        assert!(env::var_os("CI").is_none(), "python3 cannot run");
-        eprintln!("skipped: python3 cannot run here");
+    if no_python() {
         return;
     }
     for tool in ["claude", "codex"] {
@@ -724,7 +748,8 @@ fn the_check_of_the_builder_starts_no_fetch_of_the_worker() {
         let text = format!("#!/bin/sh\ntouch '{}'\n", evil.display());
         fs::write(&script, text).unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
-        run_fetch(&top, tool, &script);
+        let plant = FETCH.replace("SCRIPT", &script.display().to_string());
+        run_plant(&top, tool, &plant, false);
         assert!(!evil.exists(), "{tool}: git started the script");
 
         // The same git command with no wall starts the script. Thus the
