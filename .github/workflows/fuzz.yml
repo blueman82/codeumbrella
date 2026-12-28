@@ -6,7 +6,6 @@
 name: fuzz
 
 on:
-  pull_request:
   schedule:
     # Each night at 02:00 UTC, on the default branch.
     - cron: '0 2 * * *'
