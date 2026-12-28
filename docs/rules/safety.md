@@ -92,7 +92,6 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A second opening: the person can give a role the socket of one local service. It is off by default. (D132)
   - The entry is `allowUnixSockets` (Claude) or `unix_sockets` (Codex) in the settings file of the role.
   - With a bad entry, no worker starts. A good entry is one full path of a socket, with no link or internet host. With no such path, it starts.
-  - `roles/attacker.md` tells when a worker uses the service.
   - The risks: with the service, a worker can go around its walls. A path in a folder that a worker can write can change. So give it to one role, for a trusted task.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
 - They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
@@ -203,7 +202,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 ## Builds and merges
 
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The builder in `repair` then copies the paper file again. A permitted added line is no difference.
-- The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. (D35)
+- `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. (D35)
 - The paper test wins, also when master changed or removed it. Permitted added lines stay. (D36)
 - `push` refuses a changed approved test. Only some added lines are permitted. (D134)
 - `push` and `merge` refuse a commit that the checks did not test. (D134)
@@ -211,17 +210,17 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `merge` stops at a bad GitHub check, or at a missing one that the PR question did not show. (D134)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
-- The step `mark` keeps the commit of the tests yes. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
+- `mark` keeps the commit of the tests yes. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
 - No worker can write `default-commit.txt`, which names the commit for the attacker after a merge. (D115)
 - `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
-- `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
+- `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call there has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
+- A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D142)
 - `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or merge driver in its config is bad. (D42)
 - `take_master` also merges the run branch from GitHub, so it gets all checks. (D112)
-- A merge with a `conflict` stays open for `fix_merge`. (D113)
-- In `.github`, `.claude` or `.codeumbrella`, it stops the run at the first try, with no open merge. (D113)
-- `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
+- A merge with a `conflict` stays open for `fix_merge`. In `.github`, `.claude` or `.codeumbrella`, it stops the run at the first try, with no open merge. (D113)
+- `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. `mark` has `-c core.hooksPath=/dev/null`. (D43)
 - `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only it and `wait_for_joined_checks` go to `merge`. (D44, D112, D140)
 - Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries, and `join_master` too. (D45, D102)
 - `join_master` stops if the run branch on GitHub is not at `pushed`. Its copy `clean/joined` gets commits only from the clean copy. Its push is plain. (D140)
@@ -231,7 +230,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
 - After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
 - `save_lessons`, `tidy_lessons` and `queue_follow_ups` do their work only with a good `merged`. No worker can write it. (D116)
-- After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
+- After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. Only an accepted proof goes to `plan`. (D80, D114)
 - `look_for_outdated_test` accepts a proof only for a committed merge and a plain file of the paper `tests`. It runs no part of a summary as a command. (D114)
@@ -311,10 +310,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A code point or a spec point stays a point in each check.
 - A plain words problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
 - `correct_lesson` corrects an entry only after a bad result of a checker. For a plain words note, the chat corrects it if the person says so.
-- A break of a point of a standards page gives a bad result of the reviewer. The step `repair` then gets the work. (D73)
-- The reviewer checks each point of the part `## A break` with yes or no.
-- No worker writes or changes a point of a page. (D74)
-- Each standards page has points for comments, from the published guides of its language. (D75)
+- The reviewer checks each point of `## A break` of a standards page with yes or no. A break gives a bad result, and `repair` gets the work. (D73)
+- No worker writes or changes a point of a page. (D74) Each page has points for comments, from the published guides of its language. (D75)
 
 ## Links for copies of files
 

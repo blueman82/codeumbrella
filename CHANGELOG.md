@@ -8,6 +8,21 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
+- A queue task can wait for an earlier queue task. The line `Needs: <queue file name>` in its file names that task.
+- `codeumbrella queue` shows the cause for each held task in a line `Held:`.
+
+### Changed
+
+- `codeumbrella run --next` starts the first task that is not held. If each task is held, it gives an error.
+
+### What you must do
+
+1. Run `./install.sh`.
+
+## 0.1.148 - 2026-12-28
+
+### Added
+
 - The builder gets a warning when the same error comes three times in one try. An installed Codex can skip this warning.
 
 ### Changed

@@ -1824,3 +1824,23 @@ Not proved with the actual tool:
 - Claude: no session showed the input that the hook gets after a stop.
 
 Rule: docs/rules/safety.md, the lines with the mark D141, and rules 13 and 15 of `roles/builder.md`
+
+## D142. A queue task can wait for an earlier queue task
+
+Date: 28 December 2026, as a part of issue #149
+
+- The cause: the person wants to give the factory a large work as a chain of small tasks. A bad step must hold the tasks after it.
+- A line `Needs: <queue file name>` names the earlier task. The task is held until the newest run of that name is `Done` and has a record of its merge. `HEAD` of the project folder must also have the merge commit.
+- Selected: `run --next` starts the first task that is not held. Refused: an error if the first task is held. Then one stopped task stops the full queue.
+- Selected: the command keeps no result of the check. It does the check at each `run --next`, and again directly before the move of the file. Thus each change of the branch or of the run counts.
+- Refused: a kept result with the commit of the branch. This is more code, and an incorrect kept result can start a task.
+- Selected: the check looks in `HEAD`, because a run copies the project folder. It uses no network. If the commit is not there, the cause names `git pull`.
+- Selected: an error of the check holds the task and becomes its cause. An unknown name also holds the task. Refused: an error that stops `queue`, because the person then does not see the other tasks.
+- Refused: a new option that frees a task. The person can remove the line `Needs:`.
+- The queue stays one folder with no scheduler. Only `run --next` starts a queue task.
+- The limit: a revert keeps the merge commit in the branch, so this check does not find it. The step `test_before` tests the new code.
+- The limit of 3000 lines for the supervisor stays. A refactor made room for the check.
+- The task gave the number D138 for this entry, but a different entry had that number.
+- Not in this change: tracked files that keep the demand, the interface, the tested commit and the test result. No check stops a change that breaks a kept interface. The two need a step of the sheet, so they are a new task.
+
+Rule: docs/rules/safety.md, the line with the mark D142
