@@ -174,7 +174,7 @@ class Mind:
 
     def __init__(self, model, you):
         self.model, self.you, self.p, self.used, self.lock, self.numbers = model, you, None, 0, threading.Lock(), {}
-        self.read_records, self.question = False, None
+        self.read_records, self.question, self.far = False, None, False
 
     def start(self):
         self.end()
@@ -268,6 +268,10 @@ class Mind:
         late = []
         while self.p and not self.out.empty():
             late.append(self.out.get())
+        # A different person can have spoken after a start by voice. Those words must not work later, when the AI has its tools again.
+        if person and self.far:
+            self.end()
+            self.far = False
         # A tool that started after the last answer belongs to no words of the person.
         if self.p is None or self.p.poll() is not None or self.size > 500_000 or any('"control_request"' in l for l in late):
             self.start()
@@ -533,9 +537,10 @@ def handler(o):
             q, d = json.loads(body), o.facts()
             d['acts'] = o.acts.lines()
             event, note, far = 'event' in q, q.get('stopped'), bool(q.get('far'))
-            what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{o.mind.you} says: {str(q['text'])[:2400]}")
-            if not event and not q.get('look'):
+            what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{'A voice' if far else o.mind.you} says: {str(q['text'])[:2400]}")
+            if not event and not q.get('look') and not far:
                 o.said = (o.said + [str(q['text'])[:1000]])[-3:]
+            o.mind.far |= far
             if far:  # a voice opened the page, and no hand touched it since then. It can be a different person or a video. So: no tool, and each card needs the press.
                 what = f'(A voice opened the page. You have no tool of Claude Code before {o.mind.you} touches the page. Tell that if you need one.)\n' + what
             begun = False

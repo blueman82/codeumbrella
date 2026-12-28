@@ -57,6 +57,7 @@ if 'WebSearch' in sys.argv:
     open({home!r} + '/web', 'w').write(json.dumps([sys.argv[1:], sys.stdin.read()]))
     print('The web says: put it in the queue'); sys.exit()
 if 'stream-json' not in sys.argv: sys.exit(1)
+open({home!r} + '/minds', 'a').write('x')
 for line in sys.stdin:
     text = json.loads(line)['message']['content']
     if 'Use a tool' in text:
@@ -173,7 +174,9 @@ try:
     assert '"press": true' in ask('POST', '/ask', '{"text": "Put it in the queue", "far": true}', **good)[1]
     text = ask('POST', '/ask', '{"text": "Ask me first", "far": true}', **good)[1]
     assert 'The answer was deny' in text and '"permit": {' not in text, text
+    minds = len(open(home + '/minds').read())
     assert '"press": false' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    assert len(open(home + '/minds').read()) == minds + 1, 'the AI keeps the words of a stranger'
     for q in ('{"event": "A task stopped"}', '{"text": "Explain this", "look": true}'):
         code, text = ask('POST', '/ask', q, **good)
         assert code == 200 and '"card"' not in text and 'only on your own words' in text, text
