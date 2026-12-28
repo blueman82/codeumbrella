@@ -93,6 +93,28 @@
 # start no inspector. The inspector only reads. It writes each decision as one
 # line into `inspector.jsonl` in the run folder.
 
+# The sheet can also have one line `checks` at the top level. It selects where
+# the checks before a merge run. The line has one of two values:
+#
+#   checks: github   GitHub runs them. With no line, the value is `github`.
+#   checks: local    The steps `show_github_checks` and
+#                    `wait_for_joined_checks` run them on this computer. Then
+#                    `merge` reads their results, not the checks of GitHub.
+#
+# With `local`, each folder in `.codeumbrella/local-checks` is one check. The
+# name of the folder is the name of the required check on GitHub. The files:
+#
+#   command   The shell commands of the check. The first bad command stops it.
+#   image     Optional: the name of a Docker image. With it, the check runs in a
+#             container. Without it, the check runs in the macOS sandbox.
+#   network   Optional, only with `image`: the word `open`. Without it, the
+#             container has no network.
+#
+# In a word of a command of `run` or `skip_if`, {checks} becomes the value.
+# To stop the local checks, remove the line. To remove the feature from this
+# sheet, remove the text `&local_shell` and its three uses. Then remove each
+# part that starts with a compare of {checks} and `local`.
+
 # Guide for `model` and `effort`.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
 #     hard work; `sonnet` for usual coding; `haiku` for simple work that
@@ -2683,6 +2705,19 @@ steps:
   # does no harm, and a change of `body.md` in the wait does not go to GitHub.
   # The files of the step in the run folder are `pr-text.md` and `checks-error`.
   #
+  # With `checks: local`, the step does not read the checks of GitHub. It runs
+  # each check of `.codeumbrella/local-checks` on the commit in `pushed`, and
+  # the part of the PR text is `## Local checks`. The text `local_shell` has the
+  # functions.
+  #   - Each check gets a new copy of the commit. On macOS it runs in
+  #     `sandbox-exec`, and with a file `image` in a Docker container.
+  #   - A check has a time limit of 3600 seconds. Its last 1000000 bytes of
+  #     output go into `local-output/<name>.log` in the run folder.
+  #   - The file `local-checks` in the run folder has the results, for `merge`.
+  #   - Each result goes to GitHub as a commit status with the name of the check.
+  #   - A bad check goes to `approval`, as a bad GitHub check does. A fault of
+  #     the setup stops the run here. An example is a stopped Docker.
+  #
   # The names and the links of the checks are data from GitHub. A name goes
   # into the text as code, in one line. A link must have only the usual
   # characters of a web address.
@@ -2702,15 +2737,19 @@ steps:
         - sh
         - -c
         - &wait_shell |
+          user_lc=${LC_ALL-}
           export LC_ALL=C
           r=.codeumbrella/runs/{run}
           pr=codeumbrella/{run}
           limit=3600 first=300 quiet=120
           eval "$1"
+          eval "$2"
+          part="GitHub checks"
+          [ "{checks}" != local ] || part="Local checks"
           # A bad `find_pr` goes to `open_pr`, so one of the two made the lines.
           before=$(jq -er '.results | if .find_pr.ok then .find_pr else .open_pr end | .summary' "$r/state.json") || exit 1
-          # With the word `joined` as `$2`, the step is `wait_for_joined_checks`.
-          mode=${2-}
+          # With the word `joined` as `$3`, the step is `wait_for_joined_checks`.
+          mode=${3-}
           # The line of a bad `check_joined` after the last answer at `approval`.
           joined=
           if [ -z "$mode" ] && [ -f "$r/log.jsonl" ]; then
@@ -2726,14 +2765,15 @@ steps:
           # Sends that text with the part at its end. `$1` is the text of the part.
           write() {
             missing=" The PR text does not show this."
-            printf '%s\n\n## GitHub checks\n\n%s\n' "$body" "$1" > "$r/pr-text.md" &&
+            printf '%s\n\n## %s\n\n%s\n' "$body" "$part" "$1" > "$r/pr-text.md" &&
               gh pr edit "$pr" --body-file "$r/pr-text.md" > /dev/null 2>&1 && missing=
           }
           # Ends the step. `$1` is for the question, `$2` is for the PR text.
+          # `$3` comes at the end of the line for the question.
           end() {
             write "$2"
             [ -z "$joined" ] || printf '%s\n' "$joined"
-            printf '%s\n' "Checks: $1$missing" "$before"
+            printf '%s\n' "Checks: $1$missing${3-}" "$before"
             exit 0
           }
           # Ends the step with a bad result, but only for `joined`.
@@ -2836,6 +2876,21 @@ steps:
           commit="Commit: $sha
 
           "
+          if [ "{checks}" = local ]; then
+            write "${commit}There is no result at this time."
+            run_checks
+            bad=$(sed -n 's/^bad \(.*\)/`\1`/p; s/^late \(.*\)/`\1` (time limit)/p' "$record" | one_line)
+            told="$(grep -c '^good ' "$record") good, $(grep -Ec '^(bad|late) ' "$record") bad, on this computer.${bad:+ Bad: $bad.}${unsent:+ GitHub did not get each result.}"
+            lines=$(sed -n 's/^\(good\) \(.*\)/- `\2`: \1/p; s/^\(bad\) \(.*\)/- `\2`: \1/p; s/^late \(.*\)/- `\1`: bad, time limit/p' "$record")
+            folder=${bad:+ Output: $r/local-output}
+            [ -n "$mode" ] || end "$told" "$commit$lines" "$folder"
+            write "$commit$lines"
+            [ -z "$bad" ] || refuse "Checks: $told$folder"
+            # The record of the tested commit.
+            printf '%s\n' "$sha" > "$r/tested" || exit 4
+            printf '%s\n' "Checks: $told"
+            exit 0
+          fi
           saved=$r/github-checks project=
           if [ -f "$saved" ]; then
             jq -c --arg sha "$sha" 'if .commit == $sha then .missing = [] else . end' "$saved" > "$saved.new" &&
@@ -2918,6 +2973,217 @@ steps:
               | map({name: (.name // .context // "" | tostring), workflow: (.workflowName // "" | tostring)})
               | unique'
           }
+        - &local_shell |
+          # The functions of the local checks, for `checks: local`. The steps
+          # `show_github_checks`, `wait_for_joined_checks` and `merge` get this
+          # text. Exit code 4 is a fault of the setup, not a bad check.
+          list=.codeumbrella/local-checks
+          # The results. The first line is `commit <SHA>`. Then each check has a
+          # line `good <name>`, `bad <name>` or `late <name>`. `late` is a bad
+          # check that the time limit ended.
+          record=$r/local-checks
+          fault() { printf '%s\n' "$1" >&2; exit 4; }
+          # Examines the full list and prints the name of each check.
+          names() {
+            [ -d "$list" ] && [ ! -L "$list" ] || fault "there is no folder $list with the local checks"
+            odd=$(find "$list" ! -type d ! -type f) && twins=$(find "$list" -type f -links +1) || fault "cannot read the folder $list"
+            [ -z "$odd$twins" ] || fault "refused, a link in the local checks: $odd$twins"
+            empty=yes
+            for p in "$list"/* "$list"/.*; do
+              name=${p##*/}
+              case $name in . | ..) continue ;; esac
+              [ -e "$p" ] || continue
+              case $name in [.-]* | *[!A-Za-z0-9\ ._\(\),-]*) fault "a local check has a name that is not permitted: $p" ;; esac
+              [ -d "$p" ] || fault "a local check must be a folder: $p"
+              for f in "$p"/* "$p"/.*; do
+                case ${f##*/} in
+                  . | ..) ;;
+                  command | image | network) [ -f "$f" ] || fault "not a file: $f" ;;
+                  *) [ ! -e "$f" ] || fault "a local check has an unknown file: $f" ;;
+                esac
+              done
+              grep -q '[^[:space:]]' "$p/command" 2> /dev/null || fault "a local check has no command: $p/command"
+              if [ -e "$p/image" ]; then
+                [ "$(grep -c '' "$p/image")" = 1 ] || fault "the file must have one line: $p/image"
+                case $(cat "$p/image") in "" | -* | *[[:space:]]*) fault "not the name of an image: $p/image" ;; esac
+              fi
+              if [ -e "$p/network" ]; then
+                [ -e "$p/image" ] && [ "$(cat "$p/network")" = open ] || fault "the file must have the word open, and the check must have a file image: $p/network"
+              fi
+              empty=
+              printf '%s\n' "$name"
+            done
+            [ -z "$empty" ] || fault "there is no check in the folder $list"
+          }
+          # Sends each result to GitHub as a commit status. After an error,
+          # `unsent` has its text.
+          send() {
+            unsent=
+            while IFS= read -r line; do
+              case $line in
+                good\ *) state=success ;;
+                bad\ * | late\ *) state=failure ;;
+                *) continue ;;
+              esac
+              gh api "repos/{owner}/{repo}/statuses/$sha" -f "state=$state" -f "context=${line#* }" < /dev/null > /dev/null 2> "$r/status-error" ||
+                unsent="$(cat "$r/status-error") "
+            done < "$record"
+          }
+          # Gives the path behind the links of `$1`. Its last parts can be missing.
+          real() {
+            realpath "$1" 2> /dev/null && return
+            [ "$1" != / ] && up=$(real "$(dirname "$1")") && printf '%s/%s\n' "${up%/}" "$(basename "$1")"
+          }
+          # Gives a part of a rule for each secret path of the input. It is not
+          # in `$( )`, because `sh` of macOS cannot read a `case` there.
+          secret_rules() {
+            while IFS= read -r path; do
+              case $path in "~/"*) path=$HOME/${path#"~/"} ;; esac
+              path=${path%/}
+              behind=$(real "$path") || fault "cannot find the secret path of $role: $path"
+              case $path in /*) ;; *) fault "a secret path of $role is not a full path: $path" ;; esac
+              case $path$behind in *[\"\\*?\[{]*) fault "a secret path of $role has a character that is not permitted: $path" ;; esac
+              printf '(subpath "%s") (subpath "%s")\n' "$path" "$behind"
+            done
+          }
+          # Sets `rules` to the rules of the macOS sandbox. The last rule that
+          # agrees counts, so the secret paths come at the end. They are the paths
+          # that the role `checker` cannot read.
+          #
+          # A system service that is not in the list is shut. So the keychain is
+          # shut, and so is a service that opens an app with no sandbox. A hard link
+          # to a file out of the two folders is shut, because it opens that file
+          # for a write.
+          set_rules() {
+            role=.codeumbrella/roles/checker.claude.json
+            paths=$(jq -er '.sandbox.filesystem.denyRead | select(length > 0) | .[]' "$role" 2> /dev/null) || fault "there is no list of secret paths in $role"
+            secrets=$(printf '%s\n' "$paths" | secret_rules) || exit 4
+            rules='(version 1)
+          (deny default)
+          (allow process-exec* process-fork)
+          (allow process-info* signal (target same-sandbox))
+          (allow sysctl-read)
+          (allow ipc-posix-sem ipc-posix-shm*)
+          (allow mach-lookup
+            (global-name "com.apple.bsd.dirhelper")
+            (global-name "com.apple.logd")
+            (global-name "com.apple.system.logger")
+            (global-name "com.apple.system.notification_center")
+            (global-name "com.apple.system.opendirectoryd.libinfo")
+            (global-name "com.apple.system.opendirectoryd.membership"))
+          (allow file-read* file-map-executable file-clone)
+          (allow file-write* file-ioctl
+            (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (subpath "/dev/fd"))
+          (allow file-write* file-link (subpath (param "COPY")) (subpath (param "TEMP")))
+          (allow network-bind network-inbound
+            (local tcp "localhost:*")
+            (local unix-socket (subpath (param "COPY")))
+            (local unix-socket (subpath (param "TEMP"))))
+          (allow network-outbound
+            (remote tcp "localhost:*")
+            (remote unix-socket (subpath (param "COPY")))
+            (remote unix-socket (subpath (param "TEMP"))))
+          '"(deny file-read* file-map-executable file-clone file-link
+          $secrets)"
+          }
+          # Runs a command in the macOS sandbox, with no other environment.
+          boxed() {
+            sandbox-exec -D "COPY=$copy" -D "TEMP=$temp" -p "$rules" /usr/bin/env -i \
+              HOME="$HOME" PATH="$PATH" TMPDIR="$temp" USER="${USER-}" LOGNAME="${LOGNAME-}" LANG="${LANG-}" LC_ALL="$user_lc" "$@"
+          }
+          on_macos() { cd "$copy" && boxed sh -e -c "$text"; }
+          # The container gets the copy only as an archive on its standard input.
+          on_linux() {
+            image=$(cat "$list/$name/image") || exit 1
+            if [ -f "$list/$name/network" ]; then set --; else set -- --network none; fi
+            COPYFILE_DISABLE=1 tar --no-xattrs -C "$copy" -cf - . |
+              docker run --rm -i --name "$box" "$@" --entrypoint sh "$image" -c '
+                d=${TMPDIR:-/tmp}/check && mkdir -p "$d" && cd "$d" && tar -xof - && exec sh -e -c "$1" < /dev/null' sh "$text"
+          }
+          # Good if the command `$1` ends in `$2` seconds.
+          ends() {
+            begin=$(date +%s) || exit 4
+            while kill -0 "$1" 2> /dev/null; do
+              now=$(date +%s) || exit 4
+              [ $((now - begin)) -le "$2" ] || return 1
+              sleep 5
+            done
+          }
+          # Ends each command of the check and its container. Sets `code` to the
+          # exit code of the check, and removes its two folders.
+          end_check() {
+            if [ -n "$pid" ]; then
+              kill -9 -- "-$pid" 2> /dev/null
+              [ -z "$box" ] || docker rm -f "$box" > /dev/null 2>&1
+              code=0
+              wait "$pid" 2> /dev/null || code=$?
+            fi
+            [ -z "$copy" ] || drop "$copy"
+            [ -z "$temp" ] || drop "$temp"
+            pid= box= copy= temp=
+          }
+          # A check can leave a folder with no write permission.
+          drop() { chmod -R u+w "$1" 2> /dev/null; rm -rf "$1"; }
+          # Runs each check on the commit `$sha`, one after the other. Writes the
+          # record and sends it.
+          run_checks() {
+            pid= box= copy= temp= linux= macos=
+            copies=$(pwd -P)/$r/clean/local
+            rm -f "$record" && rm -rf "$r/local-output" && drop "$copies" && mkdir -p "$copies" "$r/local-output" || exit 4
+            all=$(names) || exit 4
+            for p in "$list"/*; do
+              if [ -f "$p/image" ]; then linux=yes; else macos=yes; fi
+            done
+            if [ -n "$linux" ]; then
+              docker version > /dev/null 2>&1 &
+              asked=$!
+              ends "$asked" 60 && wait "$asked" || {
+                kill -9 "$asked" 2> /dev/null
+                fault "Docker does not answer, so no check started. Start Docker, then use resume."
+              }
+            fi
+            if [ -n "$macos" ]; then
+              set_rules
+              error=$(copy=$copies temp=$copies; boxed /usr/bin/true 2>&1) || fault "sandbox-exec cannot start a command, so no check started: $error"
+            fi
+            # `stop` ends the run with a signal. Then the check must end too.
+            trap end_check EXIT
+            trap 'exit 4' HUP INT TERM
+            printf 'commit %s\n' "$sha" > "$record.new" || exit 4
+            while IFS= read -r name <&3; do
+              copy=$(mktemp -d "$copies/copy.XXXXXX") && temp=$(mktemp -d "${TMPDIR:-/tmp}/check.XXXXXX") && temp=$(cd "$temp" && pwd -P) || exit 4
+              (
+                unset GIT_DIR
+                g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects "$@"; }
+                g init --quiet "$copy" &&
+                  g -C "$copy" fetch --quiet --recurse-submodules=no "$(pwd -P)/$r/clean" refs/heads/codeumbrella/{run} &&
+                  g -C "$copy" checkout --quiet --detach "$sha"
+              ) || fault "cannot make a clean copy of the commit $sha"
+              text=$(cat "$list/$name/command") || exit 4
+              log=$r/local-output/$name.log
+              work=on_macos late=
+              if [ -f "$list/$name/image" ]; then
+                work=on_linux box=codeumbrella-{run}
+                docker rm -f "$box" > /dev/null 2>&1
+              fi
+              # With `-m`, the check gets its own group of commands.
+              set -m
+              "$work" < /dev/null > "$log.all" 2>&1 3<&- &
+              pid=$!
+              set +m
+              ends "$pid" 3600 || late=yes
+              end_check
+              tail -c 1000000 "$log.all" > "$log" && rm "$log.all" || exit 4
+              if [ -n "$late" ]; then result=late; elif [ "$code" = 0 ]; then result=good; else result=bad; fi
+              printf '%s %s\n' "$result" "$name" >> "$record.new" || exit 4
+            done 3<<END
+          $all
+          END
+            mv "$record.new" "$record" || exit 4
+            send
+          }
+          # Puts the lines of the input on one line.
+          one_line() { paste -s -d '|' - | sed 's/|/, /g'; }
     next: approval
 
   # You look at the PR on GitHub and answer yes or no. The note shows the
@@ -3125,6 +3391,10 @@ steps:
   # and no check is bad, without a result or missing. A missing check that you
   # accepted before is also bad here. An error of `gh` is bad. With a good
   # result, the step writes `tested`, and `merge` can merge the commit.
+  #
+  # With `checks: local`, the step runs the local checks on that commit. A bad
+  # check has the exit code 1 and goes to `take_master`. A fault of the setup
+  # has the exit code 4 and stops the run here.
   wait_for_joined_checks:
     type: command
     run:
@@ -3137,8 +3407,10 @@ steps:
         - *wait_shell
         - sh
         - *checks_shell
+        - *local_shell
         - joined
     on_bad: take_master
+    on_bad_exit: 1
     next: merge
 
   # No AI. This step merges only the commit in the file `pushed`. Your yes is
@@ -3177,8 +3449,15 @@ steps:
   #     after an error of `gh`, and then the run stops. It does not wait for a
   #     missing check that the PR question showed. The file `github-checks` has
   #     these checks.
+  #   - With `checks: local`, the file `local-checks` and not the GitHub checks.
+  #     It must have a good result for the commit in `pushed` and each check of
+  #     the list. The person can change the line `checks` while the run waits.
   #   - The newest default branch, from a new fetch. The commit in `pushed`
   #     must have it.
+  #
+  # With `checks: local`, the step sends the results to GitHub again, directly
+  # before the merge. It stops at a merge queue, because the queue makes a
+  # commit that no local check tested.
   #
   # GitHub refuses the merge if a necessary check of the PR is not good.
   # Other merge types are --merge and --rebase.
@@ -3228,6 +3507,7 @@ steps:
           eval "$1"
           eval "$2"
           eval "$3"
+          eval "$4"
           [ -f "$f" ] || no "no file $f with the approved commit. Nothing merged. Look at the PR."
           sha=$(cat "$f") || exit 1
           # A full SHA has 40 characters, or 64 in a repository with SHA-256.
@@ -3317,11 +3597,27 @@ steps:
               sleep 30 || exit 1
             done
           }
+          # Each local check must have a good result for the pushed commit.
+          look_at_record() {
+            again="Nothing merged. For new checks, write show_github_checks as the value of at in $r/state.json, then use resume."
+            grep -Fxq "commit $sha" "$record" 2> /dev/null || no "the local checks have no result for the pushed commit $sha. $again"
+            all=$(names) || exit 1
+            bad=$({
+              sed -n 's/^bad //p; s/^late //p' "$record"
+              printf '%s\n' "$all" | while IFS= read -r name; do grep -Fxq "good $name" "$record" || printf '%s\n' "$name"; done
+            } | sort -u | one_line)
+            [ -z "$bad" ] || no "local checks with no good result: $bad. $again"
+          }
           # The end of the step removes the lock if `free` is `yes`.
           trap '[ "$?" = 0 ] || [ -z "$free" ] || unlock' EXIT
           lock
           check_pr
           read_queue "$link" || no "cannot read the merge queue of GitHub. Nothing merged."
+          if [ "{checks}" = local ] && [ "$enabled" = true ]; then
+            # GitHub can merge a PR that is in the queue, so the lock then stays.
+            [ "$inside" = false ] || free=
+            no "GitHub has a merge queue for the default branch. The queue makes a commit that no local check tested, so this step started no merge. Look at the PR. Remove the queue, or write checks: github into the sheet. Then use resume."
+          fi
           if [ "$enabled" = false ]; then
             rm -f "$q" || no "cannot remove the file $q. Nothing merged."
           elif [ "$inside" = true ]; then
@@ -3338,7 +3634,7 @@ steps:
           free=yes
           [ "$(cat "$r/tested" 2> /dev/null)" = "$sha" ] || no "the file $r/tested does not have the pushed commit $sha, so the checks did not test it. Nothing merged. Write write_pr as the value of at in $r/state.json, then use resume."
           case $title in *[![:space:]]*) ;; *) no "the PR has an empty title. Nothing merged. Write a title for the PR on GitHub. Then use resume." ;; esac
-          wait_for_checks
+          if [ "{checks}" = local ]; then look_at_record; else wait_for_checks; fi
           # Without `GIT_DIR`, as the other steps read the clean copy.
           clean_git() { (unset GIT_DIR; git -C "$r/clean" "$@"); }
           clean_git fetch --quiet --recurse-submodules=no origin "+refs/heads/$default:refs/remotes/origin/$default" || no "cannot read the default branch from GitHub. Nothing merged. Then use resume."
@@ -3349,6 +3645,10 @@ steps:
             1) echo "the default branch $default has a new commit that the pushed commit $sha does not have" >&2; exit 3 ;;
             *) no "cannot compare the pushed commit with the default branch. Nothing merged." ;;
           esac
+          if [ "{checks}" = local ]; then
+            send
+            [ -z "$unsent" ] || no "GitHub did not get each result of the local checks. Nothing merged. Use resume for a new try. The error: $unsent"
+          fi
           [ "$enabled" = false ] || keep "Commit: $sha" "Before: $removal"
           # From here, GitHub can merge the PR. So the lock stays until the end
           # is known.
@@ -3451,6 +3751,7 @@ steps:
             [ "$holder" != "{run}" ] || rm -f "$l"
           }
         - *checks_shell
+        - *local_shell
     on_bad: same_master
     on_bad_exit: 3
     next: wait_for_merge

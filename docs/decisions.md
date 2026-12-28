@@ -82,7 +82,7 @@ Set by: a test, 16 November 2026
 
 - The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer. An example is a test database. A test on 16 November 2026 showed that the internet and GitHub stay closed with this setting. A worker can thus talk to each server that runs on the computer of the person.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The builder, the checker, the simplifier, the learner"
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "These four and the user checker have a local network."
 
 ## D11. No internet for workers
 
@@ -283,7 +283,7 @@ Set by: the person, 27 November 2026
 
 - For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
 
-Rule: docs/rules/safety.md, part The person and the merge: "For a known cause only, the chat starts"
+Rule: docs/rules/safety.md, part The person and the merge: "The chat runs `resume` only after the person says yes, or for a `known cause` with no question."
 
 ## D35. Copy of the paper tests
 
@@ -375,7 +375,7 @@ Set by: the person, 28 November 2026
 - The cause: a yes sent the run to `take_master` with a count that the first merge used.
 - So a new master after a yes stopped two runs of this project: PR 69 and PR 74. The code and the checks were good.
 
-Rule: docs/rules/safety.md, part Builds and merges: "Each answer at `approval` gives `take_master`, `same_master` and `fix_merge`"
+Rule: docs/rules/sheet.md, part The sheet: "In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line"
 
 ## D46. work_was_done before take_master
 
@@ -490,7 +490,7 @@ Set by: an incident, 27 November 2026
 
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. On 27 November 2026, 13 runs of this project filled the disk 3 times.
 
-Rule: docs/rules/safety.md, part Builds and merges: "`codeumbrella clean` removes the copies of ended runs,"
+Rule: AGENTS.md, part Commands: the lines `codeumbrella clean [run-id]` and `codeumbrella --min-free-gb <number>`
 
 ## D60. Title of the PR
 
@@ -666,7 +666,7 @@ Set by: no one named, 28 November 2026
 
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.
 
-Rule: docs/rules/safety.md, part Builds and merges: "A bad result of `fix_merge` goes to `fix_merge`"
+Rule: docs/rules/sheet.md, part The sheet: "With no accepted proof, a bad `fix_merge` goes to `fix_merge` again"
 
 ## D81. A plan with an open merge
 
@@ -674,7 +674,7 @@ Set by: an incident, no date
 
 - The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.
 
-Rule: docs/rules/safety.md, part Builds and merges: "In `fix_merge`, the builder commits the merge when"
+Rule: roles/builder.md, rule 15: "Commit the merge when no line has two changes."
 
 ## D82. No transcript link
 
@@ -759,7 +759,7 @@ Set by: the person, 5 December 2026
 - 122 of 180 commits of master changed it. 25 of 68 task texts asked for the rule, the cause and the date in it. Tests pinned its text, so each new sentence had to stay.
 - The owner decided four things. `AGENTS.md` holds rules only. The history goes into this file. No test reads the text of `AGENTS.md`. A step of the sheet checks the size.
 
-Rule: docs/rules/sheet.md, part The sheet: "The command step `size_check` has no AI"
+Rule: docs/rules/sheet.md, part The sheet: "The command step `size_check` (D91) comes after `write_pr`"
 
 ## D92. The command requeue
 
@@ -1104,7 +1104,7 @@ Set by: the person, 25 December 2026, in issue 158
   - "The check cannot see why the run came back. A bad repair that goes to the plan gets the same path."
   - "One rules page is for Claude and Codex."
 
-Rule: docs/rules/safety.md, part Builds and merges: "A merge with a `conflict` stays open for `fix_merge`"
+Rule: docs/rules/sheet.md, part The sheet: "A merge with a `conflict` stays open and goes to the builder step `fix_merge`"
 
 ## D114. An approved test that a merge made incorrect goes to the planner
 
@@ -1366,7 +1366,7 @@ Set by: the person, 26 December 2026, in issue 163
   - A check on GitHub, with its run id and `run_attempt`, and a new approval after a rerun on GitHub.
   - A look at the results before `merge`.
 
-Rule: docs/rules/sheet.md: "The command step `required_checks` has no AI. It is off by default."
+Rule: docs/rules/sheet.md: "The command step `required_checks` is off by default."
 
 ## D126. A sudden stop keeps the task, and requeue refuses a merged run
 
@@ -1824,3 +1824,47 @@ Not proved with the actual tool:
 - Claude: no session showed the input that the hook gets after a stop.
 
 Rule: docs/rules/safety.md, the lines with the mark D141, and rules 13 and 15 of `roles/builder.md`
+
+## D142. A line of the sheet runs the checks before a merge on this computer
+
+Set by: the person, 28 December 2026
+
+- The cause: the GitHub checks of one run took 76 minutes, and of a different run 132 minutes. The person waited for them before each merge.
+- The person asked for a switch in the sheet. It stops the wait for GitHub, runs the checks on this computer and then merges.
+- The line is `checks: github` or `checks: local`. With no line, it is `github`, so a project of today does not change.
+
+The compared structures:
+
+- The selected structure has no new step. The steps `show_github_checks`, `wait_for_joined_checks` and `merge` get the value of the line.
+- The refused structure has new steps for the local checks. Many lists of steps then change, and the new steps do nothing with `github`.
+- The selected wall on macOS is `sandbox-exec`, with rules that refuse all by default. The task tells that a command step runs the checks, so a worker step does not do it. With `codex sandbox`, each project must have Codex.
+- The rules of the sandbox name each system service that a check can use. The refused list names only the keychain. A new service of macOS is then open.
+- The secret paths come from the settings of the role `checker`. So the list has one home.
+
+The other decisions:
+
+- The supervisor knows no language. So the person writes each check as files in `.codeumbrella/local-checks`, where no worker can write.
+- A bad check goes to the PR question. A fault of the setup stops the run, because it tells nothing about the code.
+- The record `local-checks` is for one commit. A new commit of `join_master` gets new checks.
+- `merge` sends the results again, because GitHub possibly did not get the first ones.
+- `merge` stops at a merge queue. The queue makes a commit that no local check tested.
+- `wait_for_joined_checks` got `on_bad_exit: 1`, so a fault of the setup stops the run there. Each other exit code also stops it.
+- The supervisor had 2998 code lines, and the limit of 3000 stays. Four functions became shorter with the same behaviour.
+- `docs/rules/sheet.md` and `docs/rules/safety.md` were near their size limit. Shorter words and removed copies of a rule made space. The entries D10, D34, D45, D59, D80, D81, D91, D113 and D125 point to the lines of today.
+
+The limits:
+
+- One check has 3600 seconds, and its kept output has 1000000 bytes. The task gave no limit, so these are values of the plan.
+- A check on macOS can read files that are not in the list of the role `checker`. Examples are `~/.aws` and a file with the login of Claude.
+- A check on macOS that must have a different system service is bad.
+- A command that moves out of the `process` group of a check can continue after its end.
+- A container with an open network can connect to a server on this computer.
+- After a hard stop of the supervisor, a container can continue. The next Docker check of the run removes it.
+- With no PR checks on GitHub, the test with the actual sandbox runs there only after the merge.
+
+Not proved with the actual tool:
+
+- The tests use a simulated `sandbox-exec`, `docker` and `gh`. No sandbox can start in the sandbox of a worker, and no role has the socket of Docker.
+- macOS accepts the text of the sandbox rules. The test `the_actual_sandbox_has_its_walls` proves the walls, but only out of a sandbox.
+
+Rule: docs/rules/sheet.md, part The sheet: "The sheet can have one top-level line `checks`", and docs/rules/safety.md, part The local checks

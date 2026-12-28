@@ -2,58 +2,57 @@
 
 A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. The sheet also has one `start` line, and can have the block `global_override`.
+The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. The sheet also has one `start` line, and can have the block `global_override` and the lines `inspector`, `ste` and `checks`.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A `skip_if` line on a different type of step is an error. So is a command with no words.
-- The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat.
-- A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
+- A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all. The result is good only if all are good.
 - A step in a `fan` line has only `role`, `reads`, `provider`, `model`, `effort` and `exit_codes`. It writes no paper.
 - Only a worker step can have `provider`, `model` and `effort`. `provider` is `claude` or `codex`.
 - Each worker step, each fan part and the line `inspector` must have all three lines. The code has no default. (D137)
 - A missing line or a line `tool:` stops the command before a worker starts. One error names each step and each line. (D137)
 - The block `global_override` has `enabled`, `provider`, `model` and `effort`. With `enabled: true`, each worker and the inspector use its three values, and each is necessary. The lines of the steps stay necessary. (D137)
-- The step gives `model` and `effort` to its provider. The role needs the settings file of that provider.
+- The step gives `model` and `effort` to its provider.
 - A step with `type: command` has a `run` line: a list of commands. The supervisor runs them itself, with no shell and no worker. In a word, `{run}` is the id of the run. If a command gives an error, the result is bad. The error text comes before the command.
 - `next` is the step after a good result. `on_bad` is the step after a bad result. A command step with `on_bad` can use `on_bad_exit` to set the nonzero exit status that goes there. Other errors stop the run.
 - A step that an `on_bad` line goes to must have `max_tries`.
-- A stop at `max_tries` gives the note `Step <name> reached its maximum of <max> tries.` The notebook can have a last result of the step. Then `Its last result:` and the first 300 characters of its summary follow. (D110)
+- A stop at `max_tries` gives the note `Step <name> reached its maximum of <max> tries.` If the notebook has a last result of the step, `Its last result:` follows. Then come the first 300 characters of its summary. (D110)
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
-- In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. So an answer at `look_at_tests` sets the try count of `repair` to 0, as `resume` does. A new build gets its own 3 tries of `repair`. (D1, D45, D102)
+- In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. So a new build gets its own 3 tries of `repair`. (D1, D45, D102)
 - A line that the supervisor does not know is an error.
-- Only a worker step can have `exit_codes: true`. A part of a fan can have it. On a different step, the sheet gives an error. (D110)
+- Only a worker step can have `exit_codes: true`, also a part of a fan. On a different step, it is an error. (D110)
 - With `exit_codes: true`, the supervisor checks a good result of the worker. The task must have a line that starts with `Test command:`. The provider part must give the shell commands of the `trace`. (D110)
-- Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence: (D110)
-  - `Failed tests:`: a marked command for which the provider found failing tests behind a pipe. (D110)
-  - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. (D110)
-    - The marked command can have the end ` > "$TMPDIR/<name>" 2>&1`, also with no quotation marks. The supervisor removes one such end before it compares the command with the line. (D133)
-    - The name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. Each different end stays a part of the command. (D133)
-    - If the text before the end stops at `;`, `|`, `&` or a line end, its signs count. The redirect is then a second command. (D133)
-  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
-  - `No test run:`: no marked command with the exit code 0. (D110)
+- Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence: (D110, D133)
+  - `Failed tests:`: a marked command for which the provider found failing tests behind a pipe.
+  - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count.
+    - The marked command can have the end ` > "$TMPDIR/<name>" 2>&1`, also with no quotation marks. The supervisor removes one such end before it compares the command with the line.
+    - The name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. Each different end stays a part of the command.
+    - If the text before the end stops at `;`, `|`, `&` or a line end, its signs count. The redirect is then a second command.
+  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker.
+  - `No test run:`: no marked command with the exit code 0.
 - A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit` and `check_tests` only. (D110, D115)
-- A fan part gets one second check if its worker said good and its exit codes make the result bad. (D118)
-  - Each bad part of the fan must have this cause. If the worker of a bad part said bad, no part gets a second check.
+- A fan part gets one second check if its worker said good and its exit codes make the result bad. (D118, D121)
+  - Each bad part of the fan must have this cause.
   - Only the bad parts start again, after all parts ended. The second check uses no try of `repair` and no try of the fan step.
   - The second check gets the first result of its part as the result before. Its own result replaces the first result in the report of the fan.
   - If the second check is also bad, the fan is bad. There is no third check.
-  - The second check starts only if each part of the fan has a result. The results can come from different starts. (D121)
-  - A second check with no result keeps the first result of its part. The next start does only that second check. (D121)
-  - A second check that ended does not start again after a stop, also if its result is bad. (D121)
+  - The second check starts only if each part of the fan has a result. The results can come from different starts.
+  - A second check with no result keeps the first result of its part. The next start does only that second check.
+  - A second check that ended does not start again after a stop, also if its result is bad.
 - A fan part can give no result, for example after a time limit. The other parts keep their results. (D121)
-  - After all parts ended, the log gets one line for each part with a result. The lines have the sequence of the `fan` line. The position of a part with no result makes no difference.
+  - After all parts ended, the log gets one line for each part with a result. The lines have the sequence of the `fan` line.
   - The supervisor writes each result into `kept` of the notebook, before the run stops and before the inspector starts.
   - `no_second_check` of the notebook has the names of the bad parts that get no second check. A part comes into it if its worker said bad, or if its second check is bad. After the first tries, one such part brings each bad part into it.
   - The run stops at the fan step. The note names the part and its error. For two or more parts, it starts with `Step <fan>: the fan parts <name>, <name> gave no result.` Then the error of each part follows.
   - The next start of the fan starts only the parts with no result. A start by the inspector and each `resume` have the same effect. The report of the fan has the result of each part.
-  - The supervisor removes `kept` and `no_second_check` when the fan has its result. It also removes them when a step of a different type starts. So a new check after a repair has its own second check.
-  - The limit is a change of the code by hand between a stop and a new start. The supervisor does not see it. After such a change, the person writes a step before the fan as the value of `at` in `state.json`. Then the person uses `resume`. In the default sheet, that step is `write_pr`. All parts then work again.
+  - The supervisor removes `kept` and `no_second_check` when the fan has its result. It also removes them when a step of a different type starts.
+  - The supervisor does not see a change of the code by hand between a stop and a new start. After such a change, the person writes a step before the fan as `at` in `state.json`. Then the person uses `resume`. In the default sheet, that step is `write_pr`. All parts then work again.
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `provider`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
+- With no `inspector` line, a stop starts no worker. The default sheet has `inspector` with `max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]`.
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -67,7 +66,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - `recall` searches 10 files of the task at the maximum. It opens 3 hits of each search at the maximum.
 - An error of `muninn` or of `jq` gives one line in the file, and the result stays good. Only a write error of the file gives a bad result.
 - A command step has no time limit. So a `muninn` with no end stops the run with no message.
-- The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line.
+- The command step `look_for_stops` comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line.
 - A bad `look_for_stops` goes to the worker step `check_lessons`, which uses the role `inspector`. It reads the paper `lessons` and writes no paper. A good result goes to `set_version`.
 - A bad `check_lessons` goes to the learner step `correct_lessons`, and then to `check_lessons` again. Each of the two steps has `max_tries: 3`.
 - The command step `set_version` comes after `learn` and before `write_pr`. It runs `.codeumbrella/set-version` on the work copy. Each error of the script gives the exit status 1 and stops the run. A task text names no version: only the script sets it.
@@ -79,13 +78,13 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A new limit of the project does not change the limit of the task.
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit and a `new-work.bundle`, the list stays. With no new commit and no bundle, it lists the changed files against the base.
 - `check_review` reads `spec`, `pr` and `lessons`. It reads the paper `lessons` for plain words.
-- The command step `mark` has no AI. It comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
+- The command step `mark` comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
 - In its first time, `mark` also writes that commit into `first-yes.txt` in the run folder. It does this only if that file and the git name are not there.
 - The attacker runs the check "good before the code is written" on the commit in `first-yes.txt`. With no file, it uses the commit of the start of the run.
 - After a merge of a new default branch, the attacker uses the commit in `default-commit.txt` for that check. Its summary names the commit in a line `Base commit:`. (D115)
 - After an attack, a planner can have no paper to correct. It gives `ok: false` only with a cause that a person can correct. It names that cause in the first line of its summary.
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for the commits of a builder that no check saw. It does this only while the run folder has no `new-work.bundle`.
-- The command step `copy_tests` has no AI. It comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
+- The command step `copy_tests` comes after `mark` and before `build`. It copies the paper `tests` into the work copy and commits the copied files. Then it moves `refs/codeumbrella/before` to that commit. A bad result stops the run.
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - `copy_tests` writes the mode, the object and the path of each approved test into `approved-tests` in the run folder. (D134)
 - `copy_tests` keeps an added line of an approved test if it has the name of a lesson test. It also keeps a line that the default branch added to that file. (D134)
@@ -93,75 +92,79 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
 - The steps of the planner write the papers `spec`, `tests` and `pr`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
+- The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D142)
+  - With `local`, `show_github_checks` and `wait_for_joined_checks` run each folder of `.codeumbrella/local-checks` as a check, on the commit in `pushed`. No step reads the GitHub checks.
+  - The folder has the name of the required check, and a file `command` with shell commands. With a file `image`, the check runs in Docker. Then a file `network` with the word `open` gives it a network. With no `image`, it runs in `sandbox-exec`.
+  - `local-checks` in the run folder has the commit and `good`, `bad` or `late` for each check. `late` is bad: the check ran for more than 3600 seconds. `local-output/<name>.log` has the last 1000000 bytes of output.
+  - Each result goes to GitHub as a commit status, and into the part `## Local checks` of the PR text.
+  - A bad check goes to `approval`, or from `wait_for_joined_checks` to `take_master` with the exit code 1. A fault of the setup has the exit code 4 and stops the run.
+  - `merge` needs a good result of each check for the commit in `pushed`. It sends the results again directly before the merge. It stops at a merge queue.
 - The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
-- The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
-- It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
+- The command step `ste_check_plan` comes after the attack steps and before `look_at_tests`. It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
 - A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
-- The command step `required_checks` has no AI. It is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125)
+- The command step `required_checks` is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125, D129, D133)
   - The list is the folder `.codeumbrella/required-checks`, with one folder for each check. A check has the four plain files `test`, `good`, `bad` and `error`. The runner is `.codeumbrella/required-check-runner`.
-  - The step refuses a link, a second hard link and a missing value. It also refuses an incorrect name and a list with no check. The test must be in the paper `tests`.
+  - The step refuses a link, a second hard link, a missing value and an incorrect name. A list with no check is bad too. The test must be in the paper `tests`.
   - It starts the runner for each check with the good input, and then with the bad input. The first three arguments are the run id, the test files and the path of the test. Then come the input and an empty scratch folder.
   - Each start gets a new copy of the paper `tests`. The runner works in the project folder.
   - The runner gives 0 if the test accepts the input, and 1 if the test refuses it. Each other code is a fault of the setup.
   - The bad input must give 1, and the output must have the expected error as plain text.
   - The step has `on_bad: plan` and `on_bad_exit: 1`. The exit status 1 is for an incorrect test. The 3 tries of `plan` stop a circle.
-  - The exit status 2 stops the run. It is for a fault of the setup, a limit and a bad clean-up. It is also for each shell error that is not planned.
+  - The exit status 2 stops the run. It is for a fault of the setup, a limit and a bad clean-up. Each shell error that is not planned gives it too.
   - The last two words of the command are the limits for each start: 600 seconds and 1000000 bytes of output.
   - After each start, the step ends the `process` group of the runner. First comes `TERM`, and after 10 seconds comes `KILL`. A command that moves out of that group is the work of the runner.
   - A shell that makes no `process` group gives the exit status 2. The person then writes `bash` as the first word of the step.
-  - A good result starts with one line `Required check` for each check. Then comes the result of `ste_check_plan`. (D133)
-  - If that result starts with `Not complete:`, its first line stays the first line. The lines `Required check` come after it. (D133)
-  - If that result starts with `Merged commit:`, the full proof comes first. The proof is that line and the lines `Outdated test:` directly after it. A long proof can cut the lines `Required check` in the status text. (D133)
+  - A good result starts with one line `Required check` for each check. Then comes the result of `ste_check_plan`.
+  - If that result starts with `Not complete:`, its first line stays the first line. The lines `Required check` come after it.
+  - If that result starts with `Merged commit:`, the full proof comes first. The proof is that line and the lines `Outdated test:` directly after it. A long proof can cut the lines `Required check` in the status text.
   - The results are in `required-checks` of the run folder. The step removes the results of before at its start. It writes `good` only after a full good pass.
   - The first start writes `hashes`: a hash of the sheet, the runner and each file of the list. At each start after that, a different hash stops the run, and the note names the file. To accept the change, the person removes `hashes` and uses `resume`.
-  - For a linked sheet, `hashes` has two hashes: the path in the link and the text behind it. A change of one of them stops the run. (D129)
+  - For a linked sheet, `hashes` has two hashes: the path in the link and the text behind it. A change of one of them stops the run.
 - If the run folder has `required-checks`, `mark` first looks at the results of that step. It changes no file before that. (D125)
   - `mark` stops the run if `good` or `hashes` is not there. It also stops for a changed file of the person or a changed paper `tests`.
-  - The person then writes `required_checks` as the value of `at` in `state.json`, and uses `resume`. The checks and the question come again. For a changed file, the person first removes `hashes`.
+  - The person then writes `required_checks` as `at` in `state.json`, and uses `resume`. The checks and the question come again. For a changed file, the person first removes `hashes`.
 - `mark` writes the commit of `HEAD` into `said-yes/commit` in the run folder. The line `skip_if` counts the merge commits after that commit. With one or more, or with an error, the question comes. (D114)
-- The command step `size_check` has no AI (D91). It comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
+- The command step `size_check` (D91) comes after `write_pr` and before `ste_check`. It counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/` in the run branch. The limits are 230 lines and 22528 bytes for `AGENTS.md`, and 40960 bytes for a file of `docs/rules/`. Only a file that the run changed can give a bad result. A bad result goes to `repair`.
   - A good result writes the tested commit into `tested`. (D134)
-- The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120)
+- The first command of `size_check` looks in the full `body.md` for the headings `## For the person` and `## PR text checklist`. `find_pr` and `open_pr` run the same command after `check_pr` and before `gh`. (D120, D123, D127, D129)
   - It refuses each heading level, and a line of text with a line of `=` or `-` below it. Spaces, tabs, `#` signs at the end and the size of letters make no difference.
-  - A UTF-8 `BOM` at the start of the file makes no difference. (D123)
+  - A UTF-8 `BOM` at the start of the file makes no difference.
   - A text in a code block is no heading. The command does not find a heading in a list item, in a block with `>`, or in HTML.
-  - It also refuses each `<!--` out of code, with an end or with no end. (D127)
-  - Code is a fence, a pair of backticks in one line, or a line with 4 spaces or a tab. Such a line is out of a list. It is the first line, or it comes after an empty line or a different such line. (D127)
-  - In a doubtful position, the check reads text and refuses the `<!--`. An example is a fence in the same line as a list sign. (D127)
-  - A backtick in an HTML tag or in a link address starts no code. After an HTML tag out of code, the check refuses each subsequent `<!--`, also in code. (D129)
-  - After a doubtful link, the check refuses each `<!--` up to the end of the paragraph. A link with only a label and a plain address in `( )` is not doubtful. A plain web address is also not doubtful. (D129)
-  - After the first comment out of code, the check looks for the two headings in each line, also in code. With a heading and a comment, the note names the heading. (D127)
+  - It also refuses each `<!--` out of code, with an end or with no end.
+  - Code is a fence, a pair of backticks in one line, or a line with 4 spaces or a tab. Such a line is out of a list. It is the first line, or it comes after an empty line or a different such line.
+  - In a doubtful position, the check reads text and refuses the `<!--`. An example is a fence in the same line as a list sign.
+  - A backtick in an HTML tag or in a link address starts no code. After an HTML tag out of code, the check refuses each subsequent `<!--`, also in code.
+  - After a doubtful link, the check refuses each `<!--` up to the end of the paragraph. A link with only a label and a plain address in `( )` is not doubtful. A plain web address is also not doubtful.
+  - After the first comment out of code, the check looks for the two headings in each line, also in code. With a heading and a comment, the note names the heading.
   - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
-  - The note names the problem and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.
-  - After such a stop, a person does not correct `body.md` by hand. The run then stops for a changed paper.
+  - The note names the problem and the next step. The person writes `write_pr` as `at` in `state.json`, and then uses `resume`.
+  - The person does not correct `body.md` by hand, because a changed paper stops the run.
 - `codeumbrella init --update` can come while a run waits, and its `body.md` can have the two headings. Then this occurs: (D120)
   - At `look_at_tests`, a yes goes on to the new writer. The writer removes the two parts. A line for the person that `spec.md` does not have becomes an open item of `checklist.md`.
   - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the text on GitHub stays as it is.
   - A bad `same_master` goes to `join_master`. With a `conflict`, the new writer corrects the text, and the person gets the question again.
   - At `approval`, a no sends the run to the planner, who writes a new text.
   - If the run stopped at `write_pr` or before it, the new writer corrects the text.
-  - If the run stopped at `size_check`, that step finds the heading. The text goes to `repair` and then to `write_pr`.
-  - If the run stopped at `ste_check` or `check`, the reviewer refuses the text. The text goes to `repair` and then to `write_pr`.
-  - Each of these two corrections uses one try of `repair` and needs no person. With no try, the run stops at `repair`.
-  - If the run stopped after a good `check` and before `approval`, it stops at `open_pr`. The note gives the next step. The run then goes from `write_pr` to the checks again.
-- The command step `ste_check` has no AI. It comes after `size_check` and before `check`. It checks `title.txt` and the full `body.md` of the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
+  - If the run stopped at `size_check`, that step finds the heading. If it stopped at `ste_check` or `check`, the reviewer refuses the text.
+  - In these two conditions, the text goes to `repair` and then to `write_pr`. This uses one try of `repair` and needs no person. With no try, the run stops at `repair`.
+  - If the run stopped after a good `check` and before `approval`, it stops at `open_pr`. The note gives the next step.
+- The command step `ste_check` comes after `size_check` and before `check`. It checks `title.txt` and the full `body.md` of the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
 - The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
-- The steps are: run `./install.sh`, run `codeumbrella init --update`, then add the line.
-- `codeumbrella init --update` keeps the `ste` line of the sheet. The merge keeps each line that the project added.
+- `codeumbrella init --update` keeps each line that the project added, also the `ste` line.
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the text.
-- The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
+- The command step `look_for_lesson` comes after `repair`. It reads the summary of the last line of `repair` in the log.
 - A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
 - The worker step `correct_lesson` uses the role `learner`. It reads `spec` and writes `lessons`. It has `max_tries: 3` and goes to `write_pr`. A bad result stops the run.
-- The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
+- The command step `look_for_no` comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
 - The worker step `check_no` uses the role `reviewer`. It checks each point of the no against the change. One `not found` goes back to `build`. A good result goes to `simplify`.
 - `check_no` has `max_tries: 3`, and `build` has `max_tries: 6`. After the third bad result, `build` works one more time. Then the run stops at `check_no`.
 - `work_was_done` comes right after `simplify`. It makes `new-work.bundle` in the run folder from the commits after `copy_tests`. With a new commit, only the commits of `build` and `simplify` count.
 - With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D108)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
-- After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`. With no bundle, a changed file against the base also gives a good result. The run then goes on to the checks.
+- After a no, `work_was_done` is also good with `new-work.bundle` in the run folder and no new commit. The run then goes on to the checks.
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
 - `take_master` then merges the run branch from GitHub with `--no-ff`, if that branch is there. The error of a merge names the ref that it could not merge. (D112)
 - `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a merge that stopped, or for an open merge at the start. (D113)
@@ -169,35 +172,35 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The exit status 2 stops the run at the first try. It is for each other error, and for a `conflict` in `.github`, `.claude` or `.codeumbrella`. In that `conflict`, the step removes the merge.
   - The config check comes before the check for an open merge.
 - Before its first merge, `take_master` writes the commit of the default branch into `default-commit.txt` in the run folder. A write error gives the exit status 2. With an open merge at the start, the file stays as it is. (D114)
-- The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114)
+- The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114, D115, D119)
   - It reads the summary of the last builder step in `log.jsonl`. A proof is a line `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`.
   - It accepts the proof only if each such line has its four parts. The work copy must have no open merge. The run branch must have the commit in `default-commit.txt`. Each named file must be a plain file in the paper `tests`.
   - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question.
-  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `.
-  - With that text, the output starts with the line `No accepted proof. The summary of the builder:`. So no step counts it as an accepted proof. (D119)
+  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`.
+  - If its summary has the text `Merged commit: `, the output starts with the line `No accepted proof. The summary of the builder:`. So no step counts it as an accepted proof.
   - The same file and test name can come again with the same commit. Then the exit status is 2, and the run stops. The step compares the earlier outputs in the log, so `reset_tries` does not change this.
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
-  - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`. (D115)
-  - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
+  - A summary with a line that starts with `Limit check:` gives the exit status 2, and the run stops. The error has that summary and the last bad result of `check_limit`.
+  - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`.
 - `push` first compares the commit with `tested` and `approved-tests`. After a difference, nothing goes to GitHub, and the note gives the next step. (D134)
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D127)
 - `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D127)
   - A PR from a fork does not count. The look reads 1000 PRs at the maximum. (D129)
   - After an error or an unknown answer in that look, the step makes no PR and changes no PR. The run stops.
-- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI, no `on_bad` and no `max_tries`. (D122)
+- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI, no `on_bad` and no `max_tries`. (D122, D124, D129, D134)
   - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
   - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
   - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
-  - A missing check is not on the PR. But the newest merged PR or an earlier commit of the run has it. The question names it, and a yes is also for it. The step then waits 5 minutes, not 120 seconds. (D134)
-  - The step writes the checks and the missing checks of the commit into `github-checks`. (D134)
+  - A missing check is not on the PR. But the newest merged PR or an earlier commit of the run has it. The question names it, and a yes is also for it. The step then waits 5 minutes, not 120 seconds.
+  - The step writes the checks and the missing checks of the commit into `github-checks`.
   - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
-  - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`. (D129)
-  - For `UNKNOWN`, the step waits and reads the field again. A different answer or an error of this read changes nothing. (D129)
+  - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`.
+  - For `UNKNOWN`, the step waits and reads the field again. A different answer or an error of this read changes nothing.
   - The step reads the commit of the PR before and after the checks. With a different commit or with no file `pushed`, the part has no result.
   - The output has three lines. The first line starts with `Checks: `. It has the counts and the name of each bad check, or the cause of no result. Then come the commit and the PR link from the step before.
-  - A name of a check starts nothing in a commit message. In a name, `[` and `]` become `(` and `)`. A space comes after each `#` and `@`, and between `:` and `//`. The cut at 100 characters comes last. (D124)
-  - A space also comes after a `GH-` before a digit. After a letter or a digit, `GH-` is a part of a word and gets no space. (D129)
+  - A name of a check starts nothing in a commit message. In a name, `[` and `]` become `(` and `)`. A space comes after each `#` and `@`, and between `:` and `//`. The cut at 100 characters comes last.
+  - A space also comes after a `GH-` before a digit. After a letter or a digit, `GH-` is a part of a word and gets no space.
   - After a bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
   - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
 - `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs: (D122)
@@ -217,26 +220,26 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - `merge` reads the title and the number of the PR from GitHub. It gives `<title> (#<number>)` to `gh pr merge` with `--subject`. The title is data, so the shell runs no part of it. (D133)
   - With an empty title, or a title that `gh` cannot read, the run stops and nothing merges. A person corrects the title on GitHub, and then uses `resume`. A step that starts no merge does not stop for an empty title. (D133)
   - In a project with a merge queue, `--subject` has no effect and gives no error. GitHub makes the title from the settings of the queue. (D133)
-  - Then `merge` reads the merge queue with `gh api graphql`. With an error, no output or unknown output, the run stops and nothing merges. (D117)
-  - With no merge queue, `merge` keeps no file `merge-queue`, and the merge has its usual path. (D117)
-  - With a merge queue, `merge` writes `merge-queue` into the run folder before the merge. Its lines are `Commit:`, with the approved commit, and `Before:`, with the last removal. A write error stops the run. (D117)
-  - If the PR is in the queue with the approved commit, `merge` starts no merge and is good. It then writes the file with the line `Entered:`. With a different commit in that answer, it writes no such line, starts no merge and is not good. (D117)
-  - `merge` also starts no merge if the PR went out of the queue after a `merge-queue` with the approved commit. A line `Entered:` or a new removal shows that. Then `wait_for_merge` gives the cause. (D117)
-  - A line `Stopped:` in `merge-queue` means that the person selected a new try. `merge` then writes a new file and starts one merge. (D117)
+  - Then `merge` reads the merge queue with `gh api graphql`. With an error, no output or unknown output, the run stops and nothing merges. D117 is also for the next five points.
+  - With no merge queue, `merge` keeps no file `merge-queue`, and the merge has its usual path.
+  - With a merge queue, `merge` writes `merge-queue` into the run folder before the merge. Its lines are `Commit:`, with the approved commit, and `Before:`, with the last removal. A write error stops the run.
+  - If the PR is in the queue with the approved commit, `merge` starts no merge and is good. It then writes the file with the line `Entered:`. With a different commit in that answer, it writes no such line, starts no merge and is not good.
+  - `merge` also starts no merge if the PR went out of the queue after a `merge-queue` with the approved commit. A line `Entered:` or a new removal shows that. Then `wait_for_merge` gives the cause.
+  - A line `Stopped:` in `merge-queue` means that the person selected a new try. `merge` then writes a new file and starts one merge.
   - From its start to the end of `wait_for_merge`, the run has the lock `.codeumbrella/merge.lock`. It waits 2 hours for a working run. At the lock of a run that does not work, it stops. (D134)
   - A refused merge gives the lock back if the PR is open and not in the queue. With no known end, the lock stays. (D134)
   - Before a merge, `tested` must have the commit in `pushed`. The branch must have the newest default branch, and no GitHub check can be bad. A bad check stops the run. A check with no result does so after 10 minutes. (D134)
-- The command step `wait_for_merge` comes after `merge` and before `save_lessons`. It reads the PR each 30 seconds and changes nothing on GitHub. (D112)
+- The command step `wait_for_merge` comes after `merge` and before `save_lessons`. It reads the PR each 30 seconds and changes nothing on GitHub. (D112, D116, D117)
   - `MERGED` with the commit in `pushed` and the default branch is good. `MERGED` with a different commit or target stops the run. `CLOSED`, or an open PR with a different commit, also stops it.
   - With an error of `gh`, unknown output or `MERGED` with no merge commit, the step waits and reads again. It does the same for `OPEN`, but not after a removal from the queue.
-  - The step reads the queue only for an open PR, and only if `merge-queue` names the commit in `pushed`. An answer with a different PR head is no proof, so the step waits and reads again. (D117)
-  - When the step first sees the PR in the queue, it adds the line `Entered:` with the time of GitHub. (D117)
-  - If the PR is not in the queue, a line `Entered:` or a new removal shows that it went out. The step then reads the PR again. A merged PR gets the usual checks. (D117)
-  - If the PR is open after that read, the step adds the line `Stopped:` and the run stops immediately. The note gives the method of a new try and then the reason of GitHub. With no reason, it has `GitHub gave no reason`. (D117)
-  - The reason is data. Each control character in it becomes a space. (D117)
-  - A usual `resume` stops again with the same cause and starts no merge. For a new try, the person writes `merge` as `at` in `state.json`, and then uses `resume`. That try starts no second PR question. (D117)
+  - The step reads the queue only for an open PR, and only if `merge-queue` names the commit in `pushed`. An answer with a different PR head is no proof, so the step waits and reads again.
+  - When the step first sees the PR in the queue, it adds the line `Entered:` with the time of GitHub.
+  - If the PR is not in the queue, a line `Entered:` or a new removal shows that it went out. The step then reads the PR again. A merged PR gets the usual checks.
+  - If the PR is open after that read, the step adds the line `Stopped:` and the run stops immediately. The note gives the method of a new try and then the reason of GitHub. With no reason, it has `GitHub gave no reason`.
+  - The reason is data. Each control character in it becomes a space.
+  - A usual `resume` stops again with the same cause and starts no merge. For a new try, the person writes `merge` as `at` in `state.json`, and then uses `resume`. That try starts no second PR question.
   - After 60 minutes, the run stops. `resume` waits 60 minutes more and starts no second merge.
-  - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit. (D116)
+  - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit.
 - `save_lessons`, `tidy_lessons` and `queue_follow_ups` each examine `merged` first. With no good record for the commit in `pushed`, the run stops there. (D116)
   - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
   - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
@@ -245,17 +248,16 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - The lock has the run id and the number of the shell command. The shell makes it with `set -C`, so only one step gets it.
   - The write is one move, so a reader sees the full text of before or the full new text. The mode of the file stays. The step `copy` and the roles only read the file, so they use no lock.
   - After a sudden stop, the lock can stay. At its start, a step removes a lock of its own run if the command with that number ended.
-  - A step does not remove the lock of a different run.
-  - For such a lock, the step waits 60 seconds. Then the run stops, and the lessons file and the lock stay. The note names the lock file, the run and the next step.
+  - A step does not remove the lock of a different run. It waits 60 seconds. Then the run stops, and the lessons file and the lock stay. The note names the lock file, the run and the next step.
   - The person removes the lock file only if no run works on the lessons.
   - The two steps refuse a lessons file that is a symbolic link. The person puts a plain file there and uses `resume`.
 - The person can set `ste_check` to go to `supervisor_check` before a run. The supervisor runs the check file described in the README. A good result goes to `check`. Exit status 1 goes to `repair`. Other errors stop the run for the owner. (D109)
-- `check` goes to `no_locked_files`. Only `same_master` and `wait_for_joined_checks` go to `merge`.
+- `check` goes to `no_locked_files`.
 - The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
   - The learner first reads each file of an earlier cycle. It removes a file only if the change shows the repair of its problem. The kept files count for the maximum of 3 files. (D124)
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
-- `push` goes to `follow_up`, and `check_follow_ups` goes to `find_pr`.
-- The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.
+- `check_follow_ups` goes to `find_pr`.
+- The command step `queue_follow_ups` comes after `tidy_lessons` and before `clean_up`.
   - It first copies all tasks into the folder `follow-ups.part` of the run folder. One move gives that folder the name `follow-ups`. (D127)
   - Then one move puts each task into the queue. So the queue has no part of a task.
   - After a sudden stop, a second start adds only the tasks that are in `follow-ups`. A task that is not there is in the queue, or a run took it.

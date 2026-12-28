@@ -1,6 +1,6 @@
 //! The supervisor: it does the sheet one step at a time and keeps the notebook.
 
-use crate::graph::{Graph, Kind, Provider, Step};
+use crate::graph::{Checks, Graph, Kind, Provider, Step};
 use crate::{claude, codex, log};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -903,25 +903,18 @@ impl Run {
             let (starts, dollars) = (sheet.max_starts, sheet.max_dollars);
             // The first wall that holds gives the stop to the person.
             let found = if note.contains(CHANGED) {
-                Some((
-                    "changed_paper",
-                    "a person must put the paper back first.".to_owned(),
-                ))
+                let text = "a person must put the paper back first.".to_owned();
+                Some(("changed_paper", text))
             } else if sheet.no_start.iter().any(|s| s == name) {
-                Some((
-                    "no_start",
-                    format!("the sheet gives a stop at the step {name} to the person."),
-                ))
+                let text = format!("the sheet gives a stop at the step {name} to the person.");
+                Some(("no_start", text))
             } else if self.state.starts >= starts {
-                Some((
-                    "max_starts",
-                    format!("the inspector reached its limit of {starts} starts for this run."),
-                ))
+                let text =
+                    format!("the inspector reached its limit of {starts} starts for this run.");
+                Some(("max_starts", text))
             } else if self.state.total.dollars >= f64::from(dollars) {
-                Some((
-                    "max_dollars",
-                    format!("the cost of the run is at the limit of {dollars} dollars."),
-                ))
+                let text = format!("the cost of the run is at the limit of {dollars} dollars.");
+                Some(("max_dollars", text))
             } else {
                 None
             };
@@ -1002,7 +995,7 @@ impl Run {
             if answer.is_none() {
                 // All commands of `skip_if` are good: no question.
                 if !step.skip_if.is_empty() {
-                    let skip = self.commands(step, &graph.ste)?;
+                    let skip = self.commands(step, graph)?;
                     if skip.ok {
                         log::event(&self.dir, "skipped", json!({"step": name}));
                         return Ok(Did::Result(skip));
@@ -1040,7 +1033,7 @@ impl Run {
             *tries += 1;
         }
         if step.kind == Kind::Command {
-            return self.commands(step, &graph.ste).map(Did::Result);
+            return self.commands(step, graph).map(Did::Result);
         }
         if step.kind == Kind::Fan {
             return self
@@ -1322,15 +1315,20 @@ impl Run {
 
     /// Runs the commands of a command step, with no shell. It stops at the
     /// first command that gives an error. `{run}` in a word is the run id.
-    /// The word `{ste}` becomes the words `ste`, one argument for each.
+    /// `{checks}` in a word is the value of the sheet line `checks`. The word
+    /// `{ste}` becomes the words of the line `ste`, one argument for each.
     // ponytail: a command has no time limit. Add one if a command hangs.
-    fn commands(&self, step: &Step, ste: &[String]) -> Result<Outcome> {
+    fn commands(&self, step: &Step, graph: &Graph) -> Result<Outcome> {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
+        let checks = match graph.checks {
+            Checks::Github => "github",
+            Checks::Local => "local",
+        };
         let mut summary = String::new();
         for words in step.run.iter().chain(&step.skip_if) {
             let fill = |w: &String| match w.as_str() {
-                "{ste}" => ste.to_vec(),
-                _ => vec![w.replace("{run}", &id)],
+                "{ste}" => graph.ste.clone(),
+                _ => vec![w.replace("{run}", &id).replace("{checks}", checks)],
             };
             let words: Vec<String> = words.iter().flat_map(fill).collect();
             let (first, others) = words.split_first().context("a command has no words")?;
@@ -1950,11 +1948,8 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
             .with_context(|| format!("there is no paper folder {}", folder.display()))?;
         for entry in entries {
             let path = entry?.path();
-            let into = if path.is_dir() {
-                &mut folders
-            } else {
-                &mut files
-            };
+            let is_dir = path.is_dir();
+            let into = if is_dir { &mut folders } else { &mut files };
             into.push(path);
         }
     }

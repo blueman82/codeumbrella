@@ -9,6 +9,7 @@ The project does not follow Semantic Versioning.
 ### Added
 
 - The builder gets a warning when the same error comes three times in one try. An installed Codex can skip this warning.
+- The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before.
 
 ### Changed
 
@@ -18,6 +19,7 @@ The project does not follow Semantic Versioning.
 
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project.
+3. To use local checks, write your checks into `.codeumbrella/local-checks`. Then add the line `checks: local` to `.codeumbrella/graph.yaml`. The part `Run the checks before a merge on this computer` of `README.md` shows how.
 
 ## 0.1.147 - 2026-12-28
 

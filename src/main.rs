@@ -603,15 +603,13 @@ fn since_stop(lines: &[Value], name: &str) -> bool {
 /// with no record of a merge.
 fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()> {
     let dir = run_folder(runs, id)?;
-    let _lock =
-        Lock::take(&dir).map_err(
-            |e| match e.downcast_ref::<io::Error>().map(io::Error::kind) {
-                Some(ErrorKind::AlreadyExists) => {
-                    anyhow!("the run {id} has a file lock. Run `codeumbrella status {id}` first.")
-                }
-                _ => e,
-            },
-        )?;
+    let kind = |e: &anyhow::Error| e.downcast_ref::<io::Error>().map(io::Error::kind);
+    let _lock = Lock::take(&dir).map_err(|e| match kind(&e) {
+        Some(ErrorKind::AlreadyExists) => {
+            anyhow!("the run {id} has a file lock. Run `codeumbrella status {id}` first.")
+        }
+        _ => e,
+    })?;
     let status = Run::open(dir.clone())?.state.status;
     ensure!(
         status == Status::Stopped,

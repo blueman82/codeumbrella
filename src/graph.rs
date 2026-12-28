@@ -115,6 +115,17 @@ pub struct Override {
     pub effort: Option<String>,
 }
 
+/// The sheet line `checks`: where the checks before a merge run.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Checks {
+    /// GitHub runs them.
+    #[default]
+    Github,
+    /// The command steps run them on this computer.
+    Local,
+}
+
 /// The full instruction sheet.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -124,6 +135,9 @@ pub struct Graph {
     /// The words of the STE checker command. Empty: the sheet has no `ste` line.
     #[serde(default)]
     pub ste: Vec<String>,
+    /// Where the checks before a merge run.
+    #[serde(default)]
+    pub checks: Checks,
     /// The line `inspector`. `None`: no worker looks at a stop.
     #[serde(default)]
     pub inspector: Option<Inspector>,
@@ -344,18 +358,14 @@ impl Graph {
 
     /// Checks the block `global_override`.
     fn check_override(&self) -> Result<()> {
-        let Some(all) = &self.global_override else {
+        let Some(o) = &self.global_override else {
             return Ok(());
         };
-        let fine = good_words([&all.model, &all.effort]);
+        let fine = good_words([&o.model, &o.effort]);
         ensure!(fine, "global_override: a bad model or effort line");
-        let set = [
-            all.provider.is_some(),
-            all.model.is_some(),
-            all.effort.is_some(),
-        ];
+        let set = [o.provider.is_some(), o.model.is_some(), o.effort.is_some()];
         if let Some(lines) = missing(set)
-            && all.enabled
+            && o.enabled
         {
             bail!("{CHANGES}\nglobal_override: add {lines}");
         }

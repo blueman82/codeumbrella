@@ -32,7 +32,7 @@ After the build, the role `writer` adds the version line and the files of each a
 
 The writer keeps a checklist in the file `checklist.md`, which does not go to GitHub. Each item has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. The manual steps for you are in the part `## For the person` of `spec.md`. At the PR stop, the chat shows you the title, each open item and each manual step.
 
-The GitHub checks start only after the PR is there. The step `show_github_checks` waits for them, with a time limit. It writes the result and the link of each check at the end of the PR text. Then you get the PR question, with the count of good and bad checks.
+The GitHub checks start only after the PR is there. The step `show_github_checks` waits for them, with a time limit. It writes the result and the link of each check at the end of the PR text. Then you get the PR question, with the count of good and bad checks. These checks can also run on your computer, as the part `Run the checks before a merge on this computer` tells.
 
 Steps with no AI look for work. After your yes for the tests, the step `mark` keeps the commit of that moment. It also records builder work that no check saw, in `new-work.bundle`. It does this only while the run folder has no such file. The step `copy_tests` then commits the paper tests and moves that mark.
 
@@ -143,7 +143,7 @@ A cleaned run cannot continue with `resume`.
 - A task can have its own limit, for example 2000 lines of code. Then add a line `Limit check: <command>`. The command gives a bad exit code if the code does not keep the limit.
 - The step `check_limit` runs that command in the sandbox after each merge of the default branch. A broken limit goes to `repair`. If the builder cannot keep the limit, the run stops, and the note gives the cause.
 - A new limit of your project does not change the limit of the task. A task with a line `Limit check:` must also have a line `Test command:`. Without it, the run stops before the plan, and the note gives the cause.
-- The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check. GitHub starts no checks for a PR with a merge `conflict`. Then the note names the `conflict`, and the chat makes no such offer.
+- The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check. GitHub starts no checks for a PR with a merge `conflict`. Then the note names the `conflict`, and the chat makes no such offer. With `checks: local`, the chat also makes no such offer.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
 
@@ -162,6 +162,66 @@ The step `supervisor_check` is for a check that uses a local service, such as a 
 Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. After a time limit of the stop, a recorded command can keep the run active. Then run `codeumbrella stop` again.
 
 The check file removes what it made. For Docker, these are the test images and the containers. After a stop, look at what the service started. For Docker, the daemon of the supervisor can continue to run containers. If a Docker check uses private images, give the supervisor access to the registry before the run.
+
+### Run the checks before a merge on this computer
+
+The time of the GitHub checks can be more than an hour. With one line in `.codeumbrella/graph.yaml`, the checks run on your computer, and you do not wait for GitHub:
+
+```yaml
+checks: local
+```
+
+With `checks: github` or no line, the run waits for the GitHub checks, as before.
+
+You write the checks. Each check is a folder in `.codeumbrella/local-checks`. The name of the folder is the name of the required check on GitHub. No worker can write there.
+
+| File | Contents |
+|---|---|
+| `command` | The shell commands of the check. The first bad command makes the check bad. |
+| `image` | Optional. The name of a Docker image, in one line. With this file, the check runs on Linux in a container. |
+| `network` | Optional, only with `image`. The word `open` gives the container a network. |
+
+This example makes a check with the name `test`, which runs on macOS:
+
+```sh
+mkdir -p .codeumbrella/local-checks/test
+echo 'cargo test --locked' > .codeumbrella/local-checks/test/command
+```
+
+This example makes a check with the name `packages`, which runs on Linux. Use an image that has the tools of the check, and also `sh` and `tar`:
+
+```sh
+mkdir -p .codeumbrella/local-checks/packages
+echo 'cargo deny check' > .codeumbrella/local-checks/packages/command
+echo 'my-tools:1' > .codeumbrella/local-checks/packages/image
+echo 'open' > .codeumbrella/local-checks/packages/network
+```
+
+What occurs in a run:
+
+- Each check gets a new clean copy of the commit that merges. The checks run one after the other.
+- A check on macOS runs in a sandbox. It writes only into its copy and its temp folder. It has no internet, and it cannot read the secret paths of the role `checker`.
+- A check on Linux gets only the copy. It gets no folder and no key of your computer.
+- The PR question shows the results and their commit. The folder `local-output` in the run folder has the output of each check.
+- A command step sends each result to GitHub as a commit status, with the name of the check. So the rule of your repository can stay.
+- After a new commit of the default branch, the checks run again on the new commit.
+- A bad check stops the merge. A check that runs for more than 3600 seconds is bad.
+- A fault of the setup stops the run, for example a stopped Docker. Start Docker, and then use `resume`.
+
+To stop the wait on GitHub, remove the line `pull_request:` from the workflows of your PR checks. Do not turn off a workflow on GitHub: a workflow that is off also does no work at night.
+
+Known limits:
+
+- A check on macOS can read files that are not in the list of the role `checker`. Examples are `~/.aws` and a file with the login of Claude. You can add a path to `sandbox.filesystem.denyRead` of `.codeumbrella/roles/checker.claude.json`.
+- A check on macOS that must have a different system service is bad. An example is a test that uses the keychain.
+- No sandbox can start in the macOS sandbox. So a test that starts one must skip itself in a local check.
+- GitHub can show a check and a commit status with the same name. Then GitHub must have a good result from the two.
+- A rule on GitHub can accept a required check only from the app `GitHub Actions`. Then a commit status does not count.
+- With no PR checks, GitHub runs its checks only after the merge.
+- After a change back to `github`, the first PR can show missing checks.
+- With a merge queue on GitHub, `merge` stops.
+- A container with an open network can connect to a server on your computer.
+- After a hard stop of the supervisor, a container can continue. The next Docker check of the run removes it.
 
 ### Let one worker role use a local service
 
