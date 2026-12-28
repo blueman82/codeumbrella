@@ -1865,6 +1865,7 @@ Set by: the person, 28 December 2026
 - After each start, the person clicks `Open Jarvis` on the page. The server then opens a new tab and gives it a one-time code from a file of the person. The click itself gets no code and no key. A worker that sends the same request only opens a tab. A PIN, Touch ID and a key on the disk were not safer, or were larger.
 - `install.sh` puts one question about Jarvis to the person, only in a terminal. The default answer is no. A chat cannot turn Jarvis on by accident.
 - Jarvis runs from a copy in `~/.local/share/codeumbrella/jarvis/app`, because the project folder can move or go away. If a new copy does not start, the copy from before starts again.
+- The settings of each role close the folders of 11 browser locations. A review found that a worker can read the key of Jarvis there. The person said yes to this wall.
 - Not done: Jarvis has no card for a push, a new sheet or a change of the settings.
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/jarvis.rs` tests each point.

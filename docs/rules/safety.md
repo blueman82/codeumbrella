@@ -83,6 +83,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - Thus Claude does not read `AGENTS.md` and `CLAUDE.md` of a project by itself. Each rules page tells the worker to read them.
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
+- No role can read the folders of the usual browsers on a Mac. A browser keeps the key of Jarvis, and that key gives the answers of the person. `tests/sheet/walls.rs` tests this. (D143)
 - A worker with no settings file for its role does not start, with an error.
 - All factory files of a project are in the folder `.codeumbrella`: the sheet, the rules pages and the runs. The folder has its own `.gitignore`, so git does not see it.
 - The Claude planner has no shell. The builder, the checker, the simplifier and the learner can run all commands, only in the sandbox.

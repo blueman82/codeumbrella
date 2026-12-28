@@ -15,8 +15,8 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The keys of the person, and then two folders of the factory.
-const DENY_READ: [&str; 7] = [
+/// The keys of the person, two folders of the factory, and the browsers.
+const DENY_READ: [&str; 18] = [
     "~/.ssh",
     "~/.config/gh",
     "~/.netrc",
@@ -24,6 +24,17 @@ const DENY_READ: [&str; 7] = [
     "~/Library/Keychains",
     "~/.config/codeumbrella",
     "~/.local/share/codeumbrella",
+    "~/Library/Safari",
+    "~/Library/Containers/com.apple.Safari",
+    "~/Library/Application Support/Google",
+    "~/Library/Application Support/Chromium",
+    "~/Library/Application Support/Firefox",
+    "~/Library/Application Support/Microsoft Edge",
+    "~/Library/Application Support/BraveSoftware",
+    "~/Library/Application Support/Arc",
+    "~/Library/Application Support/Vivaldi",
+    "~/Library/Application Support/com.operasoftware.Opera",
+    "~/Library/Application Support/Claude",
 ];
 
 /// The fix at the end of the error text.

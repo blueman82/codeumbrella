@@ -15,9 +15,14 @@ The project does not follow Semantic Versioning.
 - Jarvis can use the tools of Claude Code. When your guard or auto mode stops a tool, a window shows the command and tells what it does. Only your button is a yes.
 - After an error or a restart of the computer, Jarvis starts again and continues its `order`.
 
+### Security
+
+- No worker can read the folders of the usual browsers on a Mac. A browser keeps the key of Jarvis there.
+
 ### What you must do
 
-Run `./install.sh` in a terminal. On a Mac, it puts one question about Jarvis to you. With no yes, Jarvis stays off.
+1. Run `./install.sh` in a terminal. On a Mac, it puts one question about Jarvis to you. With no yes, Jarvis stays off.
+2. Run `codeumbrella init --update` in each project.
 
 ## 0.1.148 - 2026-12-28
 

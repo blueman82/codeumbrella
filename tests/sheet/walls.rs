@@ -68,8 +68,10 @@ const KEYS: [&str; 5] = [
 ];
 
 /// The keys of the person, and then the folders of the password file
-/// and the database of the metrics.
-const DENY_READ: [&str; 7] = [
+/// and the database of the metrics. Then the folders of the browsers:
+/// a browser keeps the key of Jarvis, and that key gives the answers
+/// of the person.
+const DENY_READ: [&str; 18] = [
     "~/.ssh",
     "~/.config/gh",
     "~/.netrc",
@@ -77,6 +79,17 @@ const DENY_READ: [&str; 7] = [
     "~/Library/Keychains",
     "~/.config/codeumbrella",
     "~/.local/share/codeumbrella",
+    "~/Library/Safari",
+    "~/Library/Containers/com.apple.Safari",
+    "~/Library/Application Support/Google",
+    "~/Library/Application Support/Chromium",
+    "~/Library/Application Support/Firefox",
+    "~/Library/Application Support/Microsoft Edge",
+    "~/Library/Application Support/BraveSoftware",
+    "~/Library/Application Support/Arc",
+    "~/Library/Application Support/Vivaldi",
+    "~/Library/Application Support/com.operasoftware.Opera",
+    "~/Library/Application Support/Claude",
 ];
 
 #[test]
@@ -108,6 +121,40 @@ fn no_claude_role_runs_hooks_uses_the_web_or_reads_the_keys_of_the_person() {
     }
     let planner = json("roles/planner.claude.json");
     assert!(list(&planner["permissions"]["deny"]).contains(&"Bash"));
+}
+
+#[test]
+fn no_role_can_read_a_private_folder_or_a_browser() {
+    let mut files = 0;
+    for entry in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/roles")).expect("roles") {
+        let name = entry
+            .expect("a file")
+            .file_name()
+            .into_string()
+            .expect("a name");
+        let path = format!("roles/{name}");
+        if name.ends_with(".claude.json") {
+            let file = json(&path);
+            let deny = list(&file["permissions"]["deny"]);
+            for place in DENY_READ {
+                let folder = deny.contains(&format!("Read({place}/**)").as_str());
+                assert!(
+                    folder || deny.contains(&format!("Read({place})").as_str()),
+                    "{name} {place}"
+                );
+            }
+        } else if name.ends_with(".codex.txt") {
+            let file = text(&path);
+            for place in DENY_READ {
+                let lock = format!("\"{}\"=\"deny\"", place.replace('~', "{home}"));
+                assert!(file.contains(&lock), "{name} {lock}");
+            }
+        } else {
+            continue;
+        }
+        files += 1;
+    }
+    assert_eq!(files, 24, "each role has two settings files");
 }
 
 #[test]
