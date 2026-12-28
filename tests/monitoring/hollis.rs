@@ -191,7 +191,8 @@ try:
     os.remove(home + '/web')
     ask('POST', '/ask', '{"event": "Look on the web?"}', **good)
     ask('POST', '/ask', '{"text": "Explain on the web?", "look": true}', **good)
-    assert not os.path.exists(home + '/web'), 'an event or a record used the web'
+    ask('POST', '/ask', '{"text": "What is on the web?", "far": true}', **good)
+    assert not os.path.exists(home + '/web'), 'an event, a record or a voice from the room used the web'
     # After a tool, the answer starts again: its line for the screen is not spoken, and a card needs the press.
     text = ask('POST', '/ask', '{"text": "Use a tool"}', **good)[1]
     assert '"looks": "TOOL"' in text and 'It is there.' in text and 'It is here.' in text and 'SCREEN' not in text and 'of a helper' not in text, text

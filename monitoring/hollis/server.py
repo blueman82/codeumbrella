@@ -584,13 +584,15 @@ def handler(o):
             if verb in LOOKS:
                 yield dict(looks=verb)
             if verb in LOOKS and looks:
-                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d, heard)))[:60000] + '\n\nNow answer.', d, event, heard, True, looks - 1, far)
+                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d, heard, far)))[:60000] + '\n\nNow answer.', d, event, heard, True, looks - 1, far)
             elif verb == 'DO':
                 yield from self.propose(rest, heard, far or records or o.mind.read_records)
             elif line:
                 yield dict(screen=None if event else o.mind.screen(line, d))
 
-        def look(self, verb, rest, d, heard):
+        def look(self, verb, rest, d, heard, far=False):
+            if far and verb in ('CODE', 'FILE', 'CHATS', 'WEB'):
+                return [f'Not after a start by voice, because it can be a different person. {o.mind.you} must click the page first.']
             if verb == 'WEB':
                 # The words of the AI do not go out: a record can make it write anything. Only the last words of the person do.
                 return [words.web(o.said)] if heard else ['The web is only for a question of the person.']
