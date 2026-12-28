@@ -1268,6 +1268,16 @@ Set by: the person, 25 December 2026, in issue 162
   - "Thus a PR has no text of an earlier try."
   - "In Claude settings a deny rule comes before an allow rule."
   - "The limit stops a circle with no end."
+- `codeumbrella init --update` can come while a run waits, and its `body.md` can have the two headings. Then this occurs:
+  - At `look_at_tests`, a yes goes on to the new writer. The writer removes the two parts. A line for the person that `spec.md` does not have becomes an open item of `checklist.md`.
+  - At `approval`, a yes goes to `same_master`. If that step is good, the run goes to `merge`, and the text on GitHub stays as it is.
+  - A bad `same_master` goes to `join_master`. With a `conflict`, the new writer corrects the text, and the person gets the question again.
+  - At `approval`, a no sends the run to the planner, who writes a new text.
+  - If the run stopped at `write_pr` or before it, the new writer corrects the text.
+  - If the run stopped at `size_check`, that step finds the heading. The text goes to `repair` and then to `write_pr`.
+  - If the run stopped at `ste_check` or `check`, the reviewer refuses the text. The text goes to `repair` and then to `write_pr`.
+  - Each of these two corrections uses one try of `repair` and needs no person. With no try, the run stops at `repair`.
+  - If the run stopped after a good `check` and before `approval`, it stops at `open_pr`. The note gives the next step. The run then goes from `write_pr` to the checks again.
 
 Rule: docs/rules/safety.md, part The PR text: "`size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading"
 
@@ -1311,6 +1321,10 @@ Set by: the person, 25 December 2026, in issue 162
   - "The safety checker accepts this change of the rule for `resume`."
   - "At a limit, the inspector finds the cause and the supervisor starts nothing."
   - "It does not say that the code is bad."
+- `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs:
+  - At `approval`, a yes goes to `same_master`. A good step goes to `merge` with no part. A bad one comes to the new step through `take_master`, or gets the checks after `join_master`.
+  - At `approval`, a no goes to the planner. The run comes to the new step after the next push.
+  - A run that stopped at `find_pr`, at `open_pr` or before them goes through the new step.
 
 Rule: docs/rules/sheet.md: "The command step `show_github_checks` comes after a good `find_pr` or `open_pr`"
 
@@ -1901,6 +1915,7 @@ Date: 28 December 2026. Cause: the person wanted Hollis on the phone, and said y
 - The phone opens no tab on the computer, has no wake words, and lets no other phone in.
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point with a simulated Tailscale.
+
 ## D146. Faster reruns and test commands
 
 Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of unwanted time, and a fifth came from a live run.
@@ -1911,6 +1926,50 @@ Date: 2026-12-28. The person asked for faster runs. Run data showed four causes 
 - A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
 - The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
 - A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
+
+## D147. A try counts only for the same fault, and a failed check gets its repair with no question
+
+Set by: the person, 28 December 2026
+
+- The decision: a failed check goes to a repair with no question. A try counts only for a fault that came before. A new solution comes before a stop.
+- The cause: runs stopped after three tries, although each try had a different fault. A checker with no result used a try too. After a bad GitHub check, the person always had to answer.
+
+The decisions about the count:
+
+- The supervisor learns nothing about software work. The line `history` gives a step the number of its try, and the rule stays in the sheet. The other method was four new steps in the sheet.
+- Two faults are the same if their lines `Fault:` are the same. So a checker copies the line of a fault that comes back. A bad report with no such line uses a try, because no step can tell that its fault is new.
+- The same fault gets one try with the usual model and two with a stronger model. Then it gets one new plan and the same three tries. After that, the run stops with `Parked:`.
+- `again_model` has one name for each provider. With only one name, a Codex worker gets the name of a Claude model and stops with an error.
+- The limits are 200 dollars for the run and 20 starts of a step in one cycle. After them, each start uses a try. So a cycle has 22 starts at the maximum.
+- An error in the commands of `history` uses a try, as before. So a broken command cannot make a circle with no end.
+- The commands write the file `history-<step>.jsonl` in the run folder. No worker can write there.
+- Only the six steps with a list of faults or a commit to compare have the line. All other steps keep their count.
+
+The decisions about the other parts:
+
+- A new plan can change an approved test, so the tests question always comes after it.
+- The planner can divide the task. The other demands go into one follow-up task, so the maximum of 3 files stays.
+- Only a bad check of `GitHub Actions` goes to `repair`. Only such a check has a log that a builder can read. No code repairs a check with the result `cancel`.
+- The line `Fault:` of a GitHub check has a number from the error lines of its log. So a different fault of the same check is a new fault.
+- A GitHub check can become bad after the yes. Then `merge` stops the run, because a new commit must have a new PR question.
+- After a stop with `Parked:`, the chat starts the next task of the queue, as after `Done`.
+- The paper hook also checks the `.md` files of a Claude builder. It checks only new lines. It compares them with the clean copy. Before that copy, it compares them with the project. Thus an earlier line does not make the change larger. `ste_check` reads the full file, as before.
+- A bad GitHub check gets one repair for each commit. With no new commit, the person sees the bad check.
+- The number of a GitHub fault does not count temp names, ids and hex words.
+- The inspector starts no step again after a stop with `Parked:`. The chat accepts such a stop only from the note of the maximum and the file `history-<step>.jsonl`.
+- `max_tries` and the script have one value, with a YAML anchor.
+
+The limits:
+
+- A checker can give a fault that came before a new name. Then the fault counts as new, and only the two limits end the cycle.
+- An error line with random letters gives a new number for each log. Then only the two limits end the cycle.
+- No live session showed that a checker copies the line of an earlier fault.
+
+The sub-points about `codeumbrella init --update` went from `docs/rules/sheet.md` into D120 and D122. Other short texts there went out too. D121, D140, `AGENTS.md` and `roles/planner.md` have their facts, or a different line does.
+
+Three sentences went out of `AGENTS.md`, because `docs/rules/safety.md` has them: "A run cannot change these files.", "Git does not see it." and "It only reads."
+
+Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D147
 
 ## D149. A queue task can wait for an earlier queue task
 

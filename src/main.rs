@@ -197,7 +197,7 @@ enum Cmd {
 }
 
 /// Who ran `resume`. The inspector is not a value: only the supervisor writes it.
-#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum By {
     Person,
     Chat,

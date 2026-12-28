@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Checks a paper while a Claude worker writes it.
+"""Checks a paper or a document while a Claude worker writes it.
 
-`src/claude.rs` puts this text into the one hook of a worker. The hook runs
-with no sandbox, so it trusts nothing that the worker wrote. The words are the
-run folder and the file that counts the reports. Then come the papers that the
-step writes and the words of the checker. Exit 2 gives the error output to the worker.
+`src/claude.rs` puts this text into the hook of a worker. The hook runs with
+no sandbox, so it trusts nothing that the worker wrote. The words are the run
+folder and the file that counts the reports. Then come the papers that the
+step writes, the word `documents` or an empty word, and the words of the
+checker. With `documents`, the hook also checks the new lines of each `.md`
+file of the work copy. Exit 2 gives the error output to the worker.
 """
 
 import fcntl
@@ -21,18 +23,24 @@ import tempfile
 REPORTS = 10
 # The seconds that the checker has. The hook itself has 30 seconds.
 SECONDS = 20
-# The bytes of a paper file, and of one report.
+# The bytes of a checked file, and of one report.
 FILE_BYTES = 1 << 20
 REPORT_BYTES = 10_000
 
 
+def parts_below(path, folder):
+    """Gives the parts of `path` from `folder`, or None for a different path."""
+    top = os.path.join(folder, "")
+    parts = path[len(top):].split("/")
+    if not path.startswith(top) or any(p in ("", ".", "..") for p in parts):
+        return None
+    return parts
+
+
 def paper_parts(path, run, writes):
     """Gives the parts of `path` from the folder `papers`, or None for no check."""
-    papers = os.path.join(run, "papers", "")
-    if not path.startswith(papers):
-        return None
-    parts = path[len(papers):].split("/")
-    if len(parts) < 2 or any(p in ("", ".", "..") for p in parts) or parts[0] not in writes:
+    parts = parts_below(path, os.path.join(run, "papers"))
+    if parts is None or len(parts) < 2 or parts[0] not in writes:
         return None
     paper, rest = parts[0], "/".join(parts[1:])
     checked = {
@@ -44,11 +52,27 @@ def paper_parts(path, run, writes):
     return parts if checked.get(paper) else None
 
 
+def document_parts(path, run):
+    """Gives the parts of `path` from the work copy, or None for no check."""
+    parts = parts_below(path, os.path.join(run, "work"))
+    if parts is None or not parts[-1].endswith(".md"):
+        return None
+    # The disk of a Mac can read `.GIT` as `.git`.
+    if ".git" in [p.lower() for p in parts]:
+        return None
+    # A builder does not change an approved test. The top `README.md` of the
+    # paper `tests` is no test.
+    approved = os.path.join(run, "papers", "tests", *parts)
+    if parts != ["README.md"] and os.path.lexists(approved):
+        return None
+    return parts
+
+
 def read_plain(run, parts):
     """Reads a plain file with one link, and follows no link below `run`."""
     folder = os.open(run, os.O_RDONLY | os.O_DIRECTORY)
     try:
-        for part in ["papers", *parts[:-1]]:
+        for part in parts[:-1]:
             flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
             inner = os.open(part, flags, dir_fd=folder)
             os.close(folder)
@@ -76,6 +100,36 @@ def new_lines(data, run):
     skip = (b"Runs read to:", b"- ~~")
     lines = data.removesuffix(b"\n").split(b"\n")
     return b"".join(x + b"\n" for x in lines if not x.startswith(skip) and x not in before)
+
+
+def added_lines(data, run, parts):
+    """Gives the document with each line of the base made empty."""
+    # Never the `.git` of the work copy: a worker can write it. Before the
+    # first clean copy, the base is the commit of the project.
+    repo, ref = os.path.join(run, "clean", ".git"), "refs/remotes/origin/HEAD"
+    if not os.path.isdir(repo):
+        project = os.path.dirname(os.path.dirname(os.path.dirname(run)))
+        repo, ref = os.path.join(project, ".git"), "HEAD"
+    git = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    git += ["--no-replace-objects", "--git-dir", repo]
+    blob = ref + ":" + "/".join(parts)
+    old = subprocess.run(
+        [*git, "cat-file", "blob", blob],
+        capture_output=True,
+        env=os.environ | {"GIT_ALLOW_PROTOCOL": "none"},
+        timeout=5,
+    )
+    # A new file, or no base: each line is new.
+    if old.returncode != 0:
+        return data
+    before = set(old.stdout.split(b"\n"))
+    lines = data.split(b"\n")
+    if all(x in before for x in lines):
+        return b""
+    # The fences stay, so a code block stays code.
+    fences = (b"```", b"~~~")
+    kept = (x if x not in before or x.lstrip().startswith(fences) else b"" for x in lines)
+    return b"\n".join(kept)
 
 
 def check(words, run, name, data):
@@ -115,15 +169,19 @@ def reports(count, add):
 
 
 def main():
-    """Checks the paper of the hook data, and gives the exit code of the hook."""
-    run, count, writes, *words = sys.argv[1:]
+    """Checks the file of the hook data, and gives the exit code of the hook."""
+    run, count, writes, documents, *words = sys.argv[1:]
     path = json.load(sys.stdin.buffer)["tool_input"]["file_path"]
-    parts = paper_parts(path, run, writes.split(","))
+    top, parts = "papers", paper_parts(path, run, writes.split(","))
+    if parts is None and documents:
+        top, parts = "work", document_parts(path, run)
     if parts is None or reports(count, add=False) >= REPORTS:
         return 0
-    data = read_plain(run, parts)
-    if data is not None and parts[0] == "lessons":
+    data = read_plain(run, [top, *parts])
+    if data is not None and top == "papers" and parts[0] == "lessons":
         data = new_lines(data, run)
+    if data is not None and top == "work":
+        data = added_lines(data, run, parts)
     if not data:
         return 0
     output = check(words, run, parts[-1], data).rstrip(b"\n")

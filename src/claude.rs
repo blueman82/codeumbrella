@@ -211,14 +211,14 @@ fn check_sockets(network: &Value, file: &Path) -> Result<()> {
 
 /// Adds the hooks of the factory to the role settings.
 ///
-/// The builder gets its hook. A job with a `ste` line and a paper to write gets
-/// the paper hook. No hook of the role file stays. A start with no hook gets the
+/// The builder gets its hook. With a `ste` line, the builder and each job with
+/// a paper to write get the paper hook. No hook of the role file stays. A start with no hook gets the
 /// text of the role settings. Settings that are not a JSON object give an error
 /// with the paper hook. With only the builder hook, `claude` gets that text and
 /// reports it.
 fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Result<String> {
-    let paper = !job.ste.is_empty() && !job.writes.is_empty();
     let builder = is_builder(job.rules);
+    let paper = !job.ste.is_empty() && (builder || !job.writes.is_empty());
     if !paper && !builder {
         return Ok(settings);
     }
@@ -253,13 +253,19 @@ fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Resu
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// The entry of the paper hook for the event `PostToolUse`.
+/// The entry of the paper hook for the event `PostToolUse`. For the builder,
+/// the hook also checks each `.md` file of the work copy.
 fn paper_hook(job: &Job, project: &Path, trace: &Path) -> Value {
     let run = project.join(job.dir);
     let count = project.join(trace).with_extension("reports");
     let (project, run) = (project.to_string_lossy(), run.to_string_lossy());
     let (count, writes) = (count.to_string_lossy(), job.writes.join(","));
-    let words = [PAPER_HOOK, &run, &count, &writes].into_iter();
+    let documents = if is_builder(job.rules) {
+        "documents"
+    } else {
+        ""
+    };
+    let words = [PAPER_HOOK, &run, &count, &writes, documents].into_iter();
     let command = format!(
         "cd {} && exec python3 -I -B -c {}",
         quoted([&*project]),

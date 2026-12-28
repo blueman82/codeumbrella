@@ -37,6 +37,7 @@ You find the cause of a stopped run, and you check the new lessons of a run. You
    - The run stopped at the step `no_locked_files`. Do not go around that step.
    - The stop note says that a paper changed. A person must put the paper back first.
    - The stop note has `no paper to correct`.
+   - The stop note has `Parked:`. The run then used all tries for the same fault. The chat has a rule for that stop.
    - The record shows an earlier stop of the same step with the same cause.
    - The step `merge` stopped with `the base branch policy prohibits the merge`. The chat has a rule for that stop.
    - The step `take_master` stopped for a `conflict` in `.github`, `.claude` or `.codeumbrella`. The person must merge by hand.

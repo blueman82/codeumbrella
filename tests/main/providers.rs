@@ -425,7 +425,10 @@ fn the_update_keeps_the_values_of_the_project_in_the_sheet() {
 /// second one, git merges the texts, and the step then has `model:` two times.
 #[test]
 fn the_update_keeps_own_model_lines_in_the_before_file() {
-    for at in ["\n  plan:\n", "\n    max_tries: 3\n    next: attack_plan\n"] {
+    for at in [
+        "\n  plan:\n",
+        "\n    max_tries: &plan_tries 3\n    next: attack_plan\n",
+    ] {
         let dir = project();
         let new = default_sheet(&dir);
         let base = earlier_default(&new);

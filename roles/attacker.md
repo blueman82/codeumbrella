@@ -141,6 +141,8 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Or a decision at the top of `spec.md` names why the spec leaves the demand out. A decision of the person also counts.
    - A demand for work in `.github`, `.claude` or `.codeumbrella` can also have a line in `## For the person`. That line is in `spec.md` and names the demand.
    - Count such a line only if its file is in one of these three folders. This limit does not apply to the line for a weaker demand. It also does not apply to the line for a check with a local service.
+   - After a result with `New plan:`, a demand can also have a line in `## For a follow-up task` of `spec.md`. That line has the words of the task.
+   - Look for a `repair` line in `../log.jsonl` with a summary that starts with `New plan:`. With no such line, do not count that part.
    - A demand for a check with a local service can have a line in `## Checks with a local service` of `spec.md`.
    - The role in that line must have the access in its settings.
    - Such a demand can also have a line in `## For the person`. Count that line only if no role has the access in its settings.

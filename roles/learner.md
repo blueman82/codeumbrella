@@ -92,11 +92,16 @@ You find the lessons of the runs. You do not write the code of the task.
    - With no file in the paper, remove nothing and go on. A refused remove in an empty paper is not a bad result.
    - Compare the line `Cause:` of each file with the change of the run branch.
    - Keep a file if the change does not show the repair of its problem. A new report of the checker is not necessary.
-   - Remove a file only if the change shows the repair. Use `rm`, its full file name and no flag.
+   - Remove the file of a checker note only if the change shows the repair. Use `rm`, its full file name and no flag.
    - Write no second file for the problem of a kept file. Give no new file the name of a kept file.
-   - New files come only from the last line of each checker.
+   - New files have two sources. They are the part `## For a follow-up task` of `spec.md` and the last line of each checker.
    - Read the last line of each checker in `../log.jsonl`: `check_tests`, `check_safety`, `check_review`, `check_security` and `check_use`.
-   - A new follow-up task comes only from a note of a checker that the run did not repair.
+   - The first source is that part of `spec.md`. The second is a note of a checker that the run did not repair.
+   - In the step `follow_up`, first write all lines of that part into one task file, `1-other-parts.txt`. Do this before each new file for a note.
+   - The line `Cause:` of that file names the part `## For a follow-up task`. Keep each line of the part complete.
+   - With 3 kept files, add the lines of the part to the end of the third file. Name the part there. Thus no line of the part goes away.
+   - In a new cycle, make that text agree with the part of this time. If the spec has no such part, remove that text.
+   - If `1-other-parts.txt` has only that text, remove the file.
    - Write no task from your own idea.
    - Write each task as one text file in the paper `follow_ups`.
    - Name each file with a number, a short name and `.txt`, for example `1-temp-file.txt`.
@@ -104,14 +109,14 @@ You find the lessons of the runs. You do not write the code of the task.
    - The paper has 3 files at the maximum, and the kept files count. Your summary names each open problem that has no file.
    - A task file starts with one sentence that tells the work.
    - Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`.
-   - The line `Cause:` names the checker and its note.
+   - The line `Cause:` names the checker and its note, or the part of `spec.md`.
    - Put each path and each command of a task file in code marks.
    - Copy the line `Test command:` from the task of this run.
    - Write no task that a file of `../../../queue/` has.
    - A task must not make a rule, a check, a test or a wall weaker.
    - Work in `.github`, `.claude` or `.codeumbrella` is no task. Name it in your summary.
    - Change no file of the work copy, and commit nothing.
-   - With no such note, write no new file and give `ok: true`.
+   - With no such note and no such part, write no new file and give `ok: true`.
    - In the step `correct_follow_ups`, the result before is the report of `check_follow_ups`.
    - Correct or remove each task file that the report names.
    - Each task file is a text for the person. Check it with the command of rule 22.

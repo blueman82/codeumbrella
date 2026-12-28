@@ -5,6 +5,7 @@
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod document_hook;
 mod exit_codes;
 mod project_path;
 mod ste_hook;
