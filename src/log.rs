@@ -8,6 +8,9 @@ use std::{ffi::OsStr, fs, fs::OpenOptions, path::Path, time::Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// Adds `text` to the end of the file `path` with one write.
+///
+/// # Errors
+/// Gives an error if it cannot open the file or write to it.
 pub(crate) fn append(path: &Path, text: &str) -> Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     Ok(file.write_all(text.as_bytes())?)

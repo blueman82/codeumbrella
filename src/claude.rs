@@ -2,8 +2,8 @@
 
 use crate::codex::{ONE_PATH, bad_socket, check_socket};
 use crate::engine::{
-    Act, HOOK, HOOK_SECONDS, Hidden, Job, Numbers, Outcome, Shell, Stop, Worker, hook_env,
-    is_builder, try_files, wait,
+    AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Hidden, Job, Numbers,
+    Outcome, Shell, Stop, Worker, hook_env, is_builder, try_files, wait,
 };
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
@@ -30,14 +30,15 @@ const API_HOST: &str = "api.anthropic.com";
 /// The tools of Claude that change a file.
 pub(crate) const EDITS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
-/// The maximum time limit of one Bash command, in milliseconds.
-const MAX_TIMEOUT: u64 = 1_200_000;
+/// The default settings of the builder. They hold the maximum time limit of
+/// one Bash command.
+const BUILDER_SETTINGS: &str = include_str!("../roles/builder.claude.json");
 
-/// The second line of the result of a command that Claude stopped.
-const TIMED_OUT: &str = "Command timed out after";
+/// The exit code of a command that Claude stopped.
+const STOPPED: i64 = 143;
 
-/// The end of that line for a stop at `MAX_TIMEOUT`.
-const MAX_TIME: &str = " 20m 0s";
+/// The start of the second line of the result of such a command.
+const TIMED_OUT: &str = "Command timed out after ";
 
 /// The script of the paper hook. It is a part of the factory.
 const PAPER_HOOK: &str = include_str!("../scripts/paper-hook");
@@ -208,9 +209,9 @@ fn check_sockets(network: &Value, file: &Path) -> Result<()> {
     }
 }
 
-/// Adds the hooks of the factory to the role settings: the hook of the
-/// builder, and the paper hook with a `ste` line and a paper to write. No hook
-/// of the role file stays. A start with no hook gets the text of the role
+/// Adds the hooks of the factory to the role settings. The builder gets its
+/// hook. A job with a `ste` line and a paper to write gets the paper hook. No
+/// hook of the role file stays. A start with no hook gets the text of the role
 /// settings. A builder with settings that are not a JSON object also gets that
 /// text, so `claude` reports its error.
 fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Result<String> {
@@ -230,14 +231,14 @@ fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Resu
         let entry = json!({"type": "command", "command": HOOK, "timeout": HOOK_SECONDS});
         let all = json!({"hooks": [entry]});
         let end = json!([{"matcher": "StructuredOutput", "hooks": [entry]}]);
-        hooks.insert("PostToolUseFailure".into(), json!([all]));
-        hooks.insert("PreToolUse".into(), end);
+        hooks.insert(AFTER_BAD_TOOL.into(), json!([all]));
+        hooks.insert(BEFORE_TOOL.into(), end);
         after.push(all);
     }
     if paper {
         after.push(paper_hook(job, project, trace));
     }
-    hooks.insert("PostToolUse".into(), after.into());
+    hooks.insert(AFTER_TOOL.into(), after.into());
     file.insert("hooks".into(), hooks.into());
     file.insert("disableAllHooks".into(), false.into());
     let text = serde_json::to_string(&file)?;
@@ -349,7 +350,7 @@ pub(crate) fn acts(text: &str) -> Vec<Act> {
             hidden,
         };
         let stop = match (exit, found) {
-            (Some(143), Some((_, r))) => stopped(call, r),
+            (Some(STOPPED), Some((_, r))) => stopped(call, r),
             _ => Stop::No,
         };
         let id = id.as_str().map(str::to_owned);
@@ -358,15 +359,29 @@ pub(crate) fn acts(text: &str) -> Vec<Act> {
     items("assistant", "tool_use").filter_map(act).collect()
 }
 
+/// The maximum time limit of one Bash command, in milliseconds.
+fn max_timeout() -> Option<u64> {
+    let file: Value = serde_json::from_str(BUILDER_SETTINGS).ok()?;
+    file["env"]["BASH_MAX_TIMEOUT_MS"].as_str()?.parse().ok()
+}
+
 /// Tells if Claude stopped the Bash command `call`, which has the exit code
-/// 143. The second line of its result item `result` shows it.
+/// `STOPPED`. The second line of its result item `result` shows it.
 fn stopped(call: &Value, result: &Value) -> Stop {
     let second = result_text(result).lines().nth(1).unwrap_or_default();
+    let Some(time) = second.strip_prefix(TIMED_OUT) else {
+        return Stop::No;
+    };
     let limit = call["input"]["timeout"].as_u64();
-    match second.strip_prefix(TIMED_OUT) {
-        Some(MAX_TIME) if limit.is_some_and(|l| l >= MAX_TIMEOUT) => Stop::AtMaximum,
-        Some(_) => Stop::Other,
-        None => Stop::No,
+    // Claude writes the maximum of 20 minutes as `20m 0s`.
+    let at_maximum = |max| {
+        let text = format!("{}m {}s", max / 60_000, max / 1000 % 60);
+        limit.is_some_and(|l| l >= max) && time == text
+    };
+    if max_timeout().is_some_and(at_maximum) {
+        Stop::AtMaximum
+    } else {
+        Stop::Other
     }
 }
 

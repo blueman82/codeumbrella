@@ -2,8 +2,8 @@
 
 use crate::claude::{INIT, SCHEMA, prompt};
 use crate::engine::{
-    Act, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, Shell, Stop, Worker, hook_env, is_builder,
-    is_shell, try_files, wait,
+    AFTER_TOOL, AT_END, Act, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, Shell, Stop, Worker,
+    hook_env, is_builder, is_shell, try_files, wait,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -76,15 +76,15 @@ impl Codex {
         let _ = fs::remove_file(&out);
         let (trace, err) = try_files(job.dir, job.step);
         // `HOOK` has no `'`, so it is a TOML text between two of them. Codex
-        // runs no hook that the person did not trust, and no option here
-        // changes that: a worker can write a hook file into the work copy.
+        // runs no hook that the person did not trust. No option here changes
+        // that, because a worker can write a hook file into the work copy.
         let hook = |event: &str| {
             format!(
                 "hooks.{event}=[{{hooks=[{{type=\"command\", command='{HOOK}', timeout={HOOK_SECONDS}}}]}}]"
             )
         };
         let events: &[&str] = if is_builder(job.rules) {
-            &["PostToolUse", "Stop"]
+            &[AFTER_TOOL, AT_END]
         } else {
             &[]
         };
@@ -252,7 +252,7 @@ pub fn read_shells(text: &str) -> Vec<Shell> {
 }
 
 /// The shell commands and the good edits of a Codex `trace`, in their
-/// sequence. The `trace` does not show the time limit of a command, so no
+/// sequence. The `trace` does not show the time limit of a command. Thus no
 /// command counts as a stop at a time limit.
 pub(crate) fn acts(text: &str) -> Vec<Act> {
     let events = text

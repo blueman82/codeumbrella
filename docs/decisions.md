@@ -1708,7 +1708,7 @@ Not proved with the actual tool:
 - The tests use a simulated `claude` and a simulated `codex`. No live session ran.
 - Codex: the person has no account. An installed version can skip a hook that the person did not trust. Then the worker gets no warning and no refusal, but the wall stays.
 - Codex: version 0.180.0 has the names of the hook events. Version 0.58.0 has no `PostToolUse`.
-- Codex: it is not known if the `trace` has a command before its hook starts. It is also not known if the hook input has the exit code.
+- Codex: no session showed if the `trace` has a command before its hook starts. No session showed if the hook input has the exit code.
 - Codex: the format of `file_change` and `command_execution` comes from the tests of this project. So does the format of a command with the character `'`.
 - Claude: version 2.1.358 has the names of the events. No live session showed the refusal of `StructuredOutput`, or a hook in `--settings` together with `--setting-sources ""`.
 - Claude: no session showed the input that the hook gets after a stop.

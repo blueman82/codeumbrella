@@ -72,6 +72,18 @@ const HOOK_BIN: &str = "CODEUMBRELLA_BIN";
 /// hook files have the same path with a different end.
 const HOOK_TRACE: &str = "CODEUMBRELLA_TRACE";
 
+/// The hook event before a tool call of Claude.
+pub(crate) const BEFORE_TOOL: &str = "PreToolUse";
+
+/// The hook event after a tool call.
+pub(crate) const AFTER_TOOL: &str = "PostToolUse";
+
+/// The hook event after a tool call of Claude that failed.
+pub(crate) const AFTER_BAD_TOOL: &str = "PostToolUseFailure";
+
+/// The hook event at the end of a Codex worker.
+pub(crate) const AT_END: &str = "Stop";
+
 /// The time limit in seconds that the tool has for one hook.
 pub(crate) const HOOK_SECONDS: u64 = 20;
 
@@ -1485,8 +1497,8 @@ fn run_check(given: &str, acts: &[Act], records: &[Record], now: u64) -> Result<
     stays_bad(&needed, &runs)
 }
 
-/// Looks for a bad run in `runs` that no good run after it removes, and for
-/// a part in `needed` with no run.
+/// Looks for a bad run in `runs` that no good run after it removes. It also
+/// looks for a part in `needed` with no run.
 ///
 /// # Errors
 /// Gives the line for the summary of a bad result.
@@ -1625,9 +1637,12 @@ pub(crate) fn hook_env(rules: &Path, trace: &Path) -> Vec<(&'static str, OsStrin
 #[must_use]
 pub fn hook() -> Option<String> {
     let (send, answer) = mpsc::channel();
-    // The end of the command ends this thread, also if its input stays open.
-    thread::spawn(move || send.send(hook_answer()));
-    answer.recv_timeout(HOOK_LIMIT).ok().flatten()
+    let reader = thread::spawn(move || send.send(hook_answer()).ok());
+    // With no answer, the input can stay open, and a `join` could hang. Then
+    // the end of the command ends the thread.
+    let text = answer.recv_timeout(HOOK_LIMIT).ok()?;
+    reader.join().ok()?;
+    text
 }
 
 /// Reads the input of the hook, and gives the text for the tool.
@@ -1638,12 +1653,12 @@ fn hook_answer() -> Option<String> {
     let input: Value = serde_json::from_str(&text).ok()?;
     let event = input["hook_event_name"].as_str()?;
     let answer = match event {
-        "PreToolUse" => {
+        BEFORE_TOOL => {
             let good = input["tool_input"]["ok"] == true;
             let reason = good.then(|| refusal(&trace)).flatten()?;
             json!({"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny", "permissionDecisionReason": reason}})
         }
-        "Stop" => {
+        AT_END => {
             let said = input["last_assistant_message"].as_str()?;
             let said: Outcome = serde_json::from_str(said).ok()?;
             let reason = said.ok.then(|| refusal(&trace)).flatten()?;
@@ -1698,7 +1713,7 @@ fn keep_record(trace: &Path, input: &Value) {
 fn warning(trace: &Path, input: &Value, event: &str) -> Option<String> {
     let tool = input["tool_name"].as_str().unwrap_or_default();
     let command = input["tool_input"]["command"].as_str();
-    let text = if event == "PostToolUseFailure" {
+    let text = if event == AFTER_BAD_TOOL {
         // The event is only for Claude.
         if command.is_none() && !claude::EDITS.contains(&tool) {
             return None;
@@ -1814,9 +1829,9 @@ fn fingerprint(dir: &Path) -> Result<u64> {
     Ok(hasher.finish())
 }
 
-/// Makes one number from the files of the work copy `work`: the files that
-/// git tracks, and the new files that no `.gitignore` names. It follows no
-/// link, and it opens only usual files.
+/// Makes one number from the files of the work copy `work`. These are the
+/// files that git tracks, and the new files that no `.gitignore` names. It
+/// follows no link, and it opens only usual files.
 ///
 /// # Errors
 /// Gives an error if git cannot give the list, or for a file that is not
