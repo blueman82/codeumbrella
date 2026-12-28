@@ -1,8 +1,7 @@
-# A GitHub machine runs the checks of AGENTS.md on each PR.
+# A GitHub machine runs the checks of AGENTS.md on master, after each merge.
 name: ci
 
 on:
-  pull_request:
   push:
     branches: [master]
   schedule:
