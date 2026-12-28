@@ -2881,7 +2881,7 @@ steps:
             run_checks
             bad=$(sed -n 's/^bad \(.*\)/`\1`/p; s/^late \(.*\)/`\1` (time limit)/p' "$record" | one_line)
             told="$(grep -c '^good ' "$record") good, $(grep -Ec '^(bad|late) ' "$record") bad, on this computer.${bad:+ Bad: $bad.}${unsent:+ GitHub did not get each result.}"
-            lines=$(sed -n 's/^\(good\) \(.*\)/- `\2`: \1/p; s/^\(bad\) \(.*\)/- `\2`: \1/p; s/^late \(.*\)/- `\1`: bad, time limit/p' "$record")
+            lines=$(sed -En 's/^(good|bad) (.*)/- `\2`: \1/p; s/^late (.*)/- `\1`: bad, time limit/p' "$record")
             folder=${bad:+ Output: $r/local-output}
             [ -n "$mode" ] || end "$told" "$commit$lines" "$folder"
             write "$commit$lines"
