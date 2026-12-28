@@ -201,6 +201,31 @@ fn a_checker_needs_each_part_of_the_test_command_in_full() {
     assert_eq!(check(&[FMT, A], false), Status::Done);
 }
 
+/// The steps after the repair.
+fn after_repair(change: Change) -> Vec<String> {
+    let sim = Sim::new(change, &[]);
+    let (_run, _top) = go(FAN, &sim, false);
+    let mut steps = sim.steps.lock().unwrap().clone();
+    let at = steps.iter().position(|s| s == "repair").unwrap();
+    let mut after = steps.split_off(at + 1);
+    after.sort();
+    after
+}
+
+#[test]
+fn only_a_change_of_the_text_paper_keeps_the_good_results() {
+    // `review` reads the paper, so it looks again.
+    assert_eq!(after_repair(Change::Text), ["review", "tests"]);
+    for change in [
+        Change::Code,
+        Change::Commit,
+        Change::Lessons,
+        Change::Nothing,
+    ] {
+        assert_eq!(after_repair(change), ["review", "safety", "tests"]);
+    }
+}
+
 #[test]
 fn a_worker_step_with_a_good_skip_if_starts_no_worker() {
     let sheet = |command: &str| {

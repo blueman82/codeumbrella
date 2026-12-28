@@ -2244,9 +2244,14 @@ steps:
   # Before that, `check_tests` can get one second check (see `check_tests`).
   # The second check uses no try of `repair`, and the other checkers do not
   # run again.
+  #
+  # With `keep_if_only`, a repair that changes only the paper `pr` keeps the
+  # good results. The bad parts and each part that reads `pr` run again. A
+  # change of the code, the commit or a different paper runs all parts.
   check:
     type: fan
     fan: [check_tests, check_safety, check_review, check_security, check_use]
+    keep_if_only: [pr]
     on_bad: repair
     next: no_locked_files
 

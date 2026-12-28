@@ -386,6 +386,17 @@ pub enum Status {
     Stopped,
 }
 
+/// The commit, the work files and the papers at one moment.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Mark {
+    /// The commit of the work copy.
+    head: String,
+    /// The fingerprint of the work files.
+    work: u64,
+    /// The fingerprint of each paper.
+    prints: BTreeMap<String, u64>,
+}
+
 /// The notebook of one run. The supervisor saves it after each step.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct State {
@@ -417,6 +428,12 @@ pub struct State {
     /// part waits for its second check, also in an older notebook.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub no_second_check: BTreeSet<String>,
+    /// The state of the work at the start of the fan of this moment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fan_mark: Option<Mark>,
+    /// The last results of a fan with `keep_if_only`, and their state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_fan: Option<(Mark, BTreeMap<String, Outcome>)>,
     /// The result of the last step that ended.
     pub last: Option<Outcome>,
     /// The start time of the step of this moment. An older notebook has none.
@@ -1221,10 +1238,16 @@ impl Run {
         worker: &dyn Worker,
         before: Option<&Outcome>,
     ) -> Result<Outcome> {
+        if self.state.kept.is_empty() && !step.keep_if_only.is_empty() {
+            self.state.fan_mark = self.mark();
+            self.reuse(step, graph);
+        }
         // First the parts with no result work, and then the second checks.
         while self.parts(step, graph, roles, worker, before)? {}
         self.state.no_second_check.clear();
         let results = std::mem::take(&mut self.state.kept);
+        let mark = self.state.fan_mark.take();
+        self.state.last_fan = mark.map(|m| (m, results.clone()));
         let (mut ok, mut summary) = (true, String::new());
         for name in &step.fan {
             let outcome = results.get(name);
@@ -1234,6 +1257,50 @@ impl Run {
             let _ = writeln!(summary, "{name} ({word}): {}", outcome.summary);
         }
         Ok(Outcome { ok, summary })
+    }
+
+    /// The state of the work at this moment. With an error there is none, so
+    /// each fan part runs.
+    fn mark(&self) -> Option<Mark> {
+        let work = self.dir.join("work");
+        let head = Command::new("git")
+            .args(["--git-dir=.git", "rev-parse", "--verify", "HEAD"])
+            .env("GIT_ALLOW_PROTOCOL", "none")
+            .current_dir(&work)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        Some(Mark {
+            head: String::from_utf8_lossy(&head.stdout).into_owned(),
+            work: work_print(&work).ok()?,
+            prints: self.state.prints.clone(),
+        })
+    }
+
+    /// Keeps the good results of the last fan if it was bad, and after it only
+    /// papers of `keep_if_only` changed. A part that reads such a paper runs.
+    fn reuse(&mut self, step: &Step, graph: &Graph) {
+        let (Some((old, results)), Some(now)) = (&self.state.last_fan, &self.state.fan_mark) else {
+            return;
+        };
+        let names = old.prints.keys().chain(now.prints.keys());
+        let changed: Vec<&String> = names
+            .filter(|p| old.prints.get(*p) != now.prints.get(*p))
+            .collect();
+        let only = !changed.is_empty() && changed.iter().all(|p| step.keep_if_only.contains(p));
+        let same = old.head == now.head && old.work == now.work;
+        if !only || !same || results.values().all(|o| o.ok) {
+            return;
+        }
+        let reads = |n: &String| {
+            let part = graph.steps.get(n);
+            part.is_none_or(|s| s.reads.iter().any(|r| changed.contains(&r)))
+        };
+        for name in step.fan.iter().filter(|n| !reads(n)) {
+            if let Some(good) = results.get(name).filter(|o| o.ok) {
+                self.state.kept.insert(name.clone(), good.clone());
+            }
+        }
     }
 
     /// Does the fan parts with no kept result at the same time, and waits for
