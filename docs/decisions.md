@@ -1680,7 +1680,7 @@ Set by: the person, 27 December 2026
   - The line `Examined:` does not count in the 100 words of the summary. Thus the problems keep their room.
   - Only a limit of the task or of the spec needs a test or a cause. A goal is not a limit.
 
-Rule: rules 7 and 15 of `roles/planner.md`, and rules 4, 5 and 10 of `roles/attacker.md`
+Rule: rules 7 and 15 of `roles/planner.md`, and rules 4, 5 and 10 of `roles/attacker.md`. Also rule 3 of `roles/builder.md` and rule 4 of `roles/checker.md`. Also rule 10 of `roles/reviewer.md` and rule 6 of `roles/learner.md`. Also the line with the mark D135 in `docs/rules/safety.md`.
 
 ## D136. The PR question shows each user example with its result
 

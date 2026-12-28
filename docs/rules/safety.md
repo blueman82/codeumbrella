@@ -148,7 +148,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The attacker runs the test file checks of the project on the paper tests. (D30)
 - A check of the attacker that did not complete gives `Not complete:`. The chat offers to run that check. A check of the `Full check:` line gets no offer if GitHub runs it at the PR. (D31)
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. (D32)
-- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder. There it builds the paper tests and runs the checks. Then it removes that folder.
+- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder. There it builds the paper tests and runs the checks.
 - The attacker lists each demand of the task. It looks for a spec point, a decision, or a line in `## For the person` or `## Checks with a local service` of `spec.md`. A demand with none is a problem. (D89, D132)
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line. (D89)
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
@@ -169,7 +169,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
 - The reviewer and the `security` checker have the same settings as the safety checker. The simplifier has the same settings as the builder.
 - The safety checker also reads the files that use the changed lines, for example settings files. (D38)
-- Four checkers work in the same copy. No checker writes a file of the project. `check_use` clones the run branch into its scratch folder.
+- Four checkers work in the same copy. No checker writes a file of the project.
 - The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47)
 - For Claude, the settings of `user` are those of the attacker, character for character.
 - For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`. Thus the software can start a server on the same computer.
@@ -330,7 +330,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Documents and tests
 
-- Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84)
+- Tests are for code only. Each spec point for code gets a test. For code, only a limit with a correct cause in the spec can have no test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes. (D84, D135)
 - A test can compare the copy of a page that `init` makes with its source. A test can count the lines of a page. These tests read no words. (D106)
 - The step `ste_check` checks the words of each changed `.md` file, so no test does that. (D85)
 
