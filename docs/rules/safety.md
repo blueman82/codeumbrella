@@ -50,14 +50,14 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 ## Locks, stop and repair
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
-- With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then no check uses it. (D128, D130)
+- With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
 - A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it. The repair starts. (D128)
-- For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A different status keeps its notebook.
+- For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
 - A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. The repair works as for a dead command (`why` `kill`). (D102, D126)
-- An empty `lock` gets no repair, because an earlier version makes it before its text. (D130)
+- An empty `lock` gets no repair. (D130)
 - The repair reads `lock` again after it opens the notebook. A new text means a new command: no repair.
 - The file `worker.<number>` has the start time of a worker, or of a step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
 - The repair ends such a worker or command only if its start time is the one in the file. (D128)

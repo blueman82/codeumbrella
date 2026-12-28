@@ -374,10 +374,13 @@ impl FolderLock {
 impl Drop for FolderLock {
     fn drop(&mut self) {
         // A close is not sufficient. A child has a copy of the open folder
-        // until it starts its command or ends, and a copy keeps the lock. An
+        // until it starts its command or ends. A copy keeps the lock. An
         // unlock releases the lock for all copies. After an error here, the
         // lock still goes when the last copy closes.
-        let _ = self.0.unlock();
+        if let Err(e) = self.0.unlock() {
+            let line = format!("cannot unlock the run folder: {e}");
+            log::print_line(&mut std::io::stderr(), &line).ok();
+        }
     }
 }
 
