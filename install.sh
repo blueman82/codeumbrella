@@ -33,7 +33,18 @@ command -v claude >/dev/null || command -v codex >/dev/null || {
   not_found=1
 }
 stop_if_not_found
-echo "Tools: git, gh and an AI tool found."
+
+# The picture and the two questions, on a Mac in a terminal. With no picture,
+# `film` stays empty: the script prints plain lines and asks nothing. Both
+# questions come before the work.
+film=""
+if [ -r monitoring/hollis/film.sh ] && [ "$(uname -s)" = Darwin ]; then . monitoring/hollis/film.sh; fi
+if [ -n "$film" ]; then
+  set_step 0 ok Tools "git, gh and an AI tool"
+  questions
+else
+  echo "Tools: git, gh and an AI tool found."
+fi
 
 # Gets the built command of the release of the version in `Cargo.toml`. The
 # release must be from the commit of this folder. A bad result means "build on
@@ -69,7 +80,7 @@ download() {
   # The caller starts this function in a subshell. So this trap removes the
   # folder at each end of the function. `tmp` is not local, because the trap
   # reads it after the function. An error of `rm` changes no output line.
-  trap 'rm -rf "$tmp" >/dev/null 2>&1' EXIT
+  trap 'rm -rf "$tmp" >/dev/null 2>&1; rm -f "$HOME/.cargo/bin/.codeumbrella.$$" >/dev/null 2>&1' EXIT
   # A bad checksum can come from a broken download. So there is one more try.
   for try in 1 2; do
     curl -fsSL -o "$tmp/$file" "$url" 2>/dev/null &&
@@ -89,6 +100,9 @@ download() {
     { rm -f "$side"; echo "cannot put the command into $bin"; return 1; }
 }
 
+# The picture runs the two parts below with `set -e` off, so each command that
+# can fail ends the part itself.
+command_part() {
 if cause="$(download)"; then
   echo "Download of the built command for this commit: found. Checksum: OK."
 else
@@ -97,23 +111,25 @@ else
   need cargo "the Rust build tool" "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"
   stop_if_not_found
   # `--force`: a command from a download before is replaced.
-  cargo install --path . --locked --force
+  cargo install --path . --locked --force || exit 1
 fi
 echo "The codeumbrella command is installed in $HOME/.cargo/bin."
 command -v codeumbrella >/dev/null ||
   echo "Your shell does not find the codeumbrella command. Add $HOME/.cargo/bin to your PATH."
+}
 
+links_part() {
 links=0
 for home in "$HOME/.claude" "$HOME/.codex"; do
   [ -d "$home" ] || continue
-  mkdir -p "$home/skills"
+  mkdir -p "$home/skills" || exit 1
   link="$home/skills/codeumbrella"
   # A folder that is not a link has a different copy of the chat command.
   if [ -d "$link" ] && [ ! -L "$link" ]; then
     echo "Stop: $link is a folder, not a link. Remove it, then run ./install.sh again."
     exit 1
   fi
-  ln -sfn "$PWD/skills/codeumbrella" "$link"
+  ln -sfn "$PWD/skills/codeumbrella" "$link" || exit 1
   echo "The chat command /codeumbrella is in $home/skills."
   links=$((links + 1))
 done
@@ -122,7 +138,31 @@ if [ "$links" -eq 0 ]; then
   echo "Start Claude or Codex one time, then run ./install.sh again."
   exit 1
 fi
-# Hollis is optional. An error of Hollis does not stop the install.
-if [ -x monitoring/hollis/switch ]; then monitoring/hollis/switch ask || true; fi
+}
+
+if [ -n "$film" ]; then
+  part 1 Command watch_command command_part
+  set_step 1 ok Command "installed"
+  part 2 "Chat command" nothing links_part
+  set_step 2 ok "Chat command" "/codeumbrella"
+  finish
+  exit 0
+fi
+command_part
+links_part
+# Hollis is optional. An error of Hollis or of the charts does not stop the
+# install. With no picture there is no question: only what is on, or what the
+# person said yes to, changes.
+if [ -x monitoring/hollis/switch ] && [ "$(uname -s)" = Darwin ]; then
+  hollis="" charts=""
+  read -r hollis _ charts <<<"$(monitoring/hollis/switch state)" || :
+  [ "$charts" != yes ] || monitoring/hollis/switch charts || :
+  if [ "$hollis" = on ]; then
+    monitoring/hollis/switch on || :
+  else
+    echo "Hollis, the page with a voice, is off."
+    echo "  To turn it on: $PWD/monitoring/hollis/switch on"
+  fi
+fi
 echo "Complete. In a project, type /codeumbrella and your task."
 echo "Keep this folder where it is: the chat command is a link to it."

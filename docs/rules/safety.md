@@ -27,7 +27,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Pushes and the clean copy
 
-- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D144)
+- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148)
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. `set_version` does not push.
@@ -191,7 +191,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. (D35)
 - The paper test wins, also when master changed or removed it. Permitted added lines stay. (D36)
 - `push` refuses a changed approved test. Only some added lines are permitted. `push` and `merge` refuse a commit that the checks did not test. Only one run of a project merges at a time, with `.codeumbrella/merge.lock`. `merge` stops at a bad GitHub check, or at a missing one that the PR question did not show. (D134)
-- With `checks: local`, `merge` stops at a local check with no good result for the pushed commit. It also stops at a merge queue. (D144)
+- With `checks: local`, `merge` stops at a local check with no good result for the pushed commit. It also stops at a merge queue. (D148)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - The step `mark` keeps the commit of the tests yes. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
@@ -205,7 +205,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. The step `mark` has `-c core.hooksPath=/dev/null`. (D43)
 - `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only it and `wait_for_joined_checks` go to `merge`. (D44, D112, D140)
 - `join_master` stops if the run branch on GitHub is not at `pushed`. Its copy `clean/joined` gets commits only from the clean copy. Its push is plain. After its merge commit, only version files can change. It checks the approved tests as `push` does, and the limits of `size_check`. (D140)
-- `wait_for_joined_checks` needs one good check, and no bad, open or missing one. It refuses a bad paper `pr`. Only then does it write `tested`. With `checks: local`, each local check must be good. (D140, D144)
+- `wait_for_joined_checks` needs one good check, and no bad, open or missing one. It refuses a bad paper `pr`. Only then does it write `tested`. With `checks: local`, each local check must be good. (D140, D148)
 - After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
 - `save_lessons`, `tidy_lessons` and `queue_follow_ups` do their work only with a good `merged`. Only `wait_for_merge` writes it, for the commit in `pushed` and the default branch. No worker can write it. (D116)
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. (D58)
@@ -213,7 +213,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## The local checks
 
-These lines are for `checks: local`. (D144)
+These lines are for `checks: local`. (D148)
 
 - Only the person writes `.codeumbrella/local-checks`. No worker can write there, or change the results in the run folder. A link in the list stops the run.
 - Each check gets a new clean copy, and no key in its environment, but on macOS it can read that of other commands. At its end, the step ends its `process` group and its container.
@@ -268,7 +268,7 @@ These lines are for `checks: local`. (D144)
 - A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. (D63)
 - The attacker names a paper test that reads `git status`. It is bad after the merge. (D64)
 - The chat runs the full check with no sandbox only after the person says yes. (D65)
-- At `approval`, the chat tells the result of the GitHub checks and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. With `checks: local`, the chat tells the local results and makes no offer. (D66, D122, D144)
+- At `approval`, the chat tells the result of the GitHub checks and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. With `checks: local`, the chat tells the local results and makes no offer. (D66, D122, D148)
 
 ## Plain words and STE
 
