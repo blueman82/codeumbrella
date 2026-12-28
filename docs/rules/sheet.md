@@ -2,7 +2,7 @@
 
 A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-`graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit`, `error_is_bad`, `full_tests`, `keep_if_only` (D145). The sheet also has one `start` line, and can have the block `global_override`.
+`graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit`, `error_is_bad`, `full_tests`, `keep_if_only` (D146). The sheet also has one `start` line, and can have the block `global_override`.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.

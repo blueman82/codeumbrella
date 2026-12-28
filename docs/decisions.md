@@ -1896,11 +1896,12 @@ Date: 28 December 2026. Cause: the person wanted Hollis on the phone, and said y
 - The page on the computer shows a code of eight letters and digits. It works one time, for ten minutes. There is no limit for the tries, because a worker could use them up.
 - The phone makes a pair of keys. The secret half does not go out of the phone. The computer keeps the public half, which lets nobody in. Thus the phone needs no new code after a start of Hollis.
 - The Tailscale path starts and ends together with the server. A review found the cause: while Hollis is off, a worker can use his address.
+- A review also found that a worker could use the address of Hollis during an update or after an error. So macOS holds the address, with the key `Sockets` in the launchd file. After `switch off`, the address is free.
 - One phone at a time. A new phone, or the button `Turn off the phone`, puts the phone before it out. It also stops an answer that this phone started.
 - The phone opens no tab on the computer, has no wake words, and lets no other phone in.
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point with a simulated Tailscale.
-## D145. Faster reruns and test commands
+## D146. Faster reruns and test commands
 
 Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of lost time, and a fifth came from a live run.
 

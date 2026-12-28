@@ -2,7 +2,7 @@
 export const V = { state: 'off', level: 0, mic: 0, muted: false, open: false, heard: '', ac: null, on: {} }; // state: off, listens, hears, thinks, speaks
 const set = s => { V.state = s; V.on.state?.(s); }, wait = t => new Promise(r => setTimeout(r, t));
 // The key of the person signs each request, and never goes out. The browser keeps it so that no page can read it.
-// Thus a different program at this address, while Hollis is off, gets nothing that it can use.
+// macOS holds the address while Hollis starts again. After `switch off`, a different program can get the address, but the key is then of no use.
 let key = null, boot = document.querySelector('meta[name=boot]')?.content || ''; const bytes = s => new TextEncoder().encode(s), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const store = (mode, f) => new Promise((good, bad) => { const o = indexedDB.open('hollis', 1); o.onupgradeneeded = () => o.result.createObjectStore('keys'); o.onerror = bad; o.onsuccess = () => { const r = f(o.result.transaction('keys', mode).objectStore('keys')); r.onsuccess = () => good(r.result); r.onerror = bad; }; });
 // On the phone, the page makes its own pair of keys. No page can read the secret half, and it never goes out. It signs the word of this start, and so the phone gets the key of this start with no new code.
