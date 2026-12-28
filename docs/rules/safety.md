@@ -11,9 +11,11 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests the walls of Hollis. (D143)
 - With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143)
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
-- The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. (D143)
-- The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. (D143)
-- The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. (D143)
+- The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
+- The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)
+- Hollis accepts a phone only through Tailscale, from the account of the person, and with the key of that phone. The Tailscale path ends when Hollis ends. No secret of the phone is on the disk. `tests/monitoring/hollis.rs` tests this. (D145)
+- macOS holds the address of Hollis while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
+- The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. `tests/monitoring/hollis.rs` tests this. (D143)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error.
 - The chat tells the person about a run that is not complete before it starts a new run.

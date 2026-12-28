@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Hollis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
-import argparse, base64, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import argparse, base64, ctypes, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
-import act, facts, words
+import act, facts, phone, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = facts.SHARE + '/codeumbrella/hollis'
@@ -95,10 +95,19 @@ def alive(port):
     return True
 
 
+def address(port):
+    """The address of Hollis. macOS holds it for a Hollis that is always on, so it is not free during an update or after an error."""
+    if port == 8851 and hasattr(ctypes.CDLL(None), 'launch_activate_socket'):
+        doors, count = ctypes.POINTER(ctypes.c_int)(), ctypes.c_size_t()
+        if not ctypes.CDLL(None).launch_activate_socket(b'door', ctypes.byref(doors), ctypes.byref(count)) and count.value:
+            return socket.socket(fileno=doors[0])
+    return socket.create_server(('127.0.0.1', port), backlog=64)
+
+
 def guard(o):
     """Keeps Hollis on. It holds the address and the key, and starts the server again after an error or after 60 seconds with no answer.
     The address stays taken between two servers, so no worker can take it and use the key in the browser. The key never goes to the disk."""
-    door, key, shown = socket.create_server(('127.0.0.1', o.port), backlog=64), secrets.token_urlsafe(32), not o.show
+    door, key, shown = address(o.port), secrets.token_urlsafe(32), not o.show
     forget()
     while True:
         begun, silent = time.time(), 0
@@ -411,7 +420,7 @@ def handler(o):
 
         def get(self):
             # A different site can give its own name to this address. So only the two local names get data.
-            if self.headers.get('Host') not in here:
+            if not self.local() and not o.phone.here(self.headers):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
@@ -435,19 +444,25 @@ def handler(o):
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             self.send_error(404)
 
+        def local(self):
+            """A request of this computer. One that came through Tailscale has more headers, also when it writes a local name."""
+            return self.headers.get('Host') in here and not any(k.lower().startswith(('tailscale-', 'x-forwarded-')) for k in self.headers)
+
         def known(self, body=b''):
             """A worker of the factory can reach this address, but it cannot read the key. The page of the person signs each request.
             The signature has the word of this start, the time and a number for one use. Thus a copied request does nothing."""
             at, nonce, sign = ((self.headers.get('X-Hollis-Sign') or '').split(' ') + ['', '', ''])[:3]
             text = '\n'.join([o.boot, self.command, self.path, at, nonce, hashlib.sha256(body).hexdigest()])
-            if not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(o.key.encode(), text.encode(), 'sha256').hexdigest().encode()):
+            away = not self.local()
+            key = self.key = o.phone.key if away else o.key
+            if not key or not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(key.encode(), text.encode(), 'sha256').hexdigest().encode()):
                 return False
             with o.nonces_lock:
                 for n in [n for n, t in o.nonces.items() if time.time() - t > 130]:
                     del o.nonces[n]
                 fresh = nonce not in o.nonces
                 o.nonces[nonce] = time.time()
-                o.seen = time.time() if fresh else o.seen
+                o.seen = time.time() if fresh and not away else o.seen
                 return fresh
 
         def do_POST(self):
@@ -455,13 +470,16 @@ def handler(o):
             size, kind = int(self.headers.get('Content-Length') or 0), self.headers.get('Content-Type')
             sound = self.path in ('/hear', '/wake')
             most = 3_000_000 if self.path == '/hear' else 200_000 if sound else 20_000
-            if self.headers.get('Host') not in here or self.headers.get('Origin') not in {'http://' + h for h in here} or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
+            away = o.phone.here(self.headers)
+            if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and not self.local() or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
                 return self.send_error(403)
+            if away and self.path in ('/knock', '/wake', '/phone'):
+                return self.send_error(403)  # these open a page on this computer, or let a phone in
             body = self.rfile.read(size)
             if self.path not in ('/pair', '/knock', '/wake') and not self.known(body):
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit}[self.path](body)
+                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
@@ -492,6 +510,10 @@ def handler(o):
 
         def pair(self, body):
             """Gives the key for the code of `--open`. The code works one time."""
+            if not self.local():
+                with o.phone.lock:  # one try at a time, so that the count of the tries is correct
+                    key = o.phone.enter(json.loads(body), o.boot)
+                return self.reply(200, 'application/json', json.dumps(dict(key=key)).encode()) if key else self.send_error(403)
             code, path = '', HOME + '/open.code'
             if os.path.exists(path) and time.time() - os.path.getmtime(path) < 120:
                 code = open(path).read()
@@ -526,6 +548,12 @@ def handler(o):
                 q['done'].set()
             self.reply(200, 'application/json', json.dumps(dict(good=good)).encode())
 
+        def phone(self, body):
+            """The button for the phone, only on this computer."""
+            with o.phone.lock:
+                out = o.phone.close() if json.loads(body).get('off') else o.phone.open()
+            self.reply(200, 'application/json', json.dumps(dict(out, on=bool(o.phone.held.get('public')))).encode())
+
         def drop(self, body):
             o.acts.card = None
             self.reply(200, 'application/json', b'{}')
@@ -548,6 +576,8 @@ def handler(o):
             begun = False
             # Only the own words of the person can start an action: no event, and no text of a worker that the page adds.
             for part in self.words(what, d, event, None if event or q.get('look') else str(q['text']), bool(q.get('look')), far=far):
+                if not self.local() and self.key != o.phone.key:
+                    return  # the person put this phone out. The end of this loop also ends the AI and its tools
                 if not begun:
                     self.reply(200, 'application/x-ndjson')
                     begun = True
@@ -697,7 +727,6 @@ def main():
         return guard(o)
     # The key is only in the memory of the guard and of this server. A different command that gets this address later can do nothing with it.
     o.key, o.boot, o.nonces, o.knocked, o.seen, o.called, o.woken, o.nonces_lock, o.waking = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, 0, 0, 0, 0, threading.Lock(), threading.Lock()
-    threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()  # no guard, no server
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name
     os.environ['PATH'] = path_of(me.pw_shell)
@@ -705,6 +734,9 @@ def main():
     Mind.turn(False)  # a talk that a kill ended can leave a yes for tools
     o.ears, o.mouth = Helper(HOME + '/ears/bin/python', HERE + '/ears.py'), Helper(HOME + '/voice/bin/python', HERE + '/mouth.py')
 
+    o.phone = phone.Phone(HOME, o.port)
+    threading.Thread(target=lambda: (sys.stdin.read(), o.phone.hang_up(), os._exit(0)), daemon=True).start()  # no guard, no server, and no path for the phone
+    threading.Thread(target=o.phone.rest, daemon=True).start()
     o.said = []  # the last questions of the person
     o.acts = act.Acts(HOME, o.hide_text, o.model)
     threading.Thread(target=o.acts.work, daemon=True).start()
@@ -714,7 +746,7 @@ def main():
     def rest():
         while True:
             time.sleep(60)
-            for h in (o.ears, o.mouth, o.mind):
+            for h in (o.ears, o.mouth, o.mind, o.phone):
                 try:
                     h.rest()
                 except Exception as e:  # one bad helper must not end this loop

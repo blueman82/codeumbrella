@@ -16,6 +16,20 @@ The project does not follow Semantic Versioning.
 - `codeumbrella run --next` starts the first task that is not held. If each task is held, it gives an error.
 - Hollis gives no card for the next task of the queue if the first task has a line `Needs:`. Start it in a chat.
 
+## 0.1.151 - 2026-12-28
+
+### Added
+
+- Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
+
+### Security
+
+- No other command can get the address of Hollis during an update or after an error. macOS holds it.
+
+### What you must do
+
+1. Only for the phone: install Tailscale on the computer and on the phone, and sign in with the same account. Then click the button with the phone.
+
 ## 0.1.150 - 2026-12-28
 
 ### Added
