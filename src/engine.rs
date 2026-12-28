@@ -1605,7 +1605,7 @@ fn runs_part(has: &[&str], need: &[&str]) -> bool {
 
 /// Tells if the rules page `rules` is that of the builder.
 pub(crate) fn is_builder(rules: &Path) -> bool {
-    rules.file_name() == Some(OsStr::new("builder.md"))
+    rules.ends_with(format!("{BUILDER}.md"))
 }
 
 /// The environment values for the hook of the builder. `trace` is the
