@@ -109,10 +109,11 @@ function panels() {
 }
 // A list shows full rows only, and tells how many more there are.
 function whole() {
-  document.querySelectorAll('p.under').forEach(b => b.remove()); if (phone()) return;
+  const tells = []; document.querySelectorAll('p.under').forEach(b => b.remove()); if (phone()) return;
   document.querySelectorAll('.p .s').forEach(s => { s.style.maxHeight = ''; s.onscroll = null; const rows = [...s.children]; if (!rows.length || s.scrollHeight <= s.clientHeight + 2) return;
     const b = el('p', 'under'), go_ = button('More below', () => s.scrollBy({ top: s.clientHeight, behavior: still ? 'auto' : 'smooth' }), 'link'), top = rows[0].offsetTop, end = r => r.offsetTop + r.offsetHeight - top, more_ = s.parentElement.querySelector('.more'); if (!more_) { b.append(go_); s.after(b); } const n = rows.filter(r => end(r) <= s.clientHeight + 1).length; s.style.maxHeight = (n ? end(rows[n - 1]) + 1 : 0) + 'px';
-    if (more_) return; const tell = () => { const k = rows.filter(r => end(r) > s.scrollTop + s.clientHeight + 14).length; go_.textContent = k ? `${k} more below` : 'That is all'; go_.disabled = !k; }; s.onscroll = tell; tell(); });
+    if (more_) return; const tell = () => { const k = rows.filter(r => end(r) > s.scrollTop + s.clientHeight + 14).length; go_.textContent = k ? `${k} more below` : 'That is all'; go_.disabled = !k; }; s.onscroll = tell; tells.push(tell); });
+  tells.forEach(f => f()); // each list gets its last size only after all of them
 }
 // All questions for the person, in one box.
 function waiting(S, l) {
