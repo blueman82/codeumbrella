@@ -12,6 +12,7 @@ mod exit_code_run;
 mod exit_codes;
 mod folder_lock;
 mod heartbeat_clock;
+mod history;
 mod inspector;
 mod inspector_cli;
 mod inspector_fields;
