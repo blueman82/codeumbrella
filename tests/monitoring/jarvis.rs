@@ -298,6 +298,8 @@ for link in (os.symlink, os.link):
         return out
     assert order('yes') == [] and 'is a link' in acts.view()['log'][-1][2]
     assert 'PRIVATE WORDS' not in json.dumps(acts.question(acts.find(key)))
+    refused(acts.press, card(dict(do='answer', task=key, yes=True))['id'])
+    assert calls() == []
 run = short
 # The merge: only with good checks of this same commit, a link, and no part that is not complete.
 def checks(bad=0, commit='abc123', more=''):

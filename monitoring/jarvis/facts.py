@@ -494,7 +494,7 @@ def find(text, name, hidden=()):
 
     def grep(files, *more):
         try:  # LC_ALL=C makes it 20 times faster
-            return subprocess.run(['grep', '-HIiF', *more, '-e', parts[0], *files], capture_output=True, text=True, errors='replace', timeout=20, env=dict(os.environ, LC_ALL='C')).stdout.split('\n')
+            return subprocess.run(['grep', '-HIiF', '--null', *more, '-e', parts[0], *files], capture_output=True, text=True, errors='replace', timeout=20, env=dict(os.environ, LC_ALL='C')).stdout.split('\n')
         except (OSError, subprocess.TimeoutExpired):
             return []
     records, texts = [], []
@@ -513,7 +513,7 @@ def find(text, name, hidden=()):
     for found in texts, records:
         hits = []
         for p, line in found:
-            path, _, said = line.partition(':')
+            path, _, said = line.partition('\0')
             low = said.lower()
             # A file with a second name can be a private file of the person.
             if all(w in low for w in parts) and os.path.lexists(path) and os.lstat(path).st_nlink == 1:

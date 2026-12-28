@@ -96,7 +96,9 @@ class Acts:
         s = r['state']
         if s['status'] == 'Running':
             return ['Running']  # a stop is good at each step
-        return [s['status'], s.get('at'), s.get('since'), hashlib.sha256(repr(facts.papers(r['dir'])).encode()).hexdigest() if s['status'] == 'Waiting' else '']
+        # Papers that Jarvis cannot read are never the same as before, so a yes to them does not go out.
+        found = facts.papers(r['dir']) if s['status'] == 'Waiting' else {}
+        return [s['status'], s.get('at'), s.get('since'), hashlib.sha256(repr(found).encode()).hexdigest() if found is not None else secrets.token_hex()]
 
     def others(self):
         """The tasks that a chat takes care of. `others.txt` has one run id, or one path of a file with run ids, on each line."""
