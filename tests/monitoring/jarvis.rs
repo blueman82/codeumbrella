@@ -464,6 +464,29 @@ got = '\n'.join(facts.code('zebra', ['secret']) + facts.code_file('shop/login.rs
 assert got.count('fn login') == 2 and token[:12] not in got and 'PRIVATE' not in got and 'secret/' not in got, got
 for path in ('secret/login.rs', 'shop/private.rs', 'shop/link.rs', 'shop/../private', 'shop//etc/hosts'):
     assert 'PRIVATE' not in str(facts.code_file(path, ['secret'])) and 'fn login' not in str(facts.code_file(path, ['secret'])), path
+# A project in a larger repository gives only its own folder. A hidden project in a project gives nothing.
+both = project('both')
+for part in ('app', 'deep'):
+    os.makedirs(f'{both}/{part}')
+    open(f'{both}/{part}/a.rs', 'w').write(f'fn zebra_{part}() {{}}\n')
+git('init', place=both)
+git('add', 'app', 'deep', place=both)
+git('commit', '-m', 'x', place=both)
+os.makedirs(both + '/app/.codeumbrella/runs')
+os.makedirs(home + '/empty')  # hidden, with no runs
+listed = open(home + '/config/codeumbrella/projects').read()
+open(home + '/config/codeumbrella/projects', 'w').write(listed + f'{both}\n{both}/app\n{home}/empty\n')
+hide = ['secret', 'deep', 'empty']
+got = '\n'.join(facts.code('fn zebra_', hide))
+assert 'zebra_app' in got and 'zebra_deep' not in got, got
+assert 'zebra_app' in str(facts.code_file('app/a.rs', hide))
+for path in ('app/../deep/a.rs', 'app/deep/a.rs', 'both/deep/a.rs', 'app//a.rs'):
+    assert 'zebra' not in str(facts.code_file(path, hide)), path
+open(home + '/config/codeumbrella/projects', 'w').write(listed)
+os.symlink(home + '/secret', home + '/alias')
+for path in (home + '/empty/x', home + '/alias/x', home + '/SECRET', None, '', 'secret', 'shop'):
+    assert facts.private(path, hide), path
+assert not facts.private(home + '/shop/x', hide) and not facts.private(home + '/other', hide)
 # The earlier chats: no chat of a hidden project, and no secret.
 tool('muninn', f"print(json.dumps(dict(text='Use the blue one ' + {token!r}) if a[0] == 'open' else dict(hits=[dict(ref=x, cwd=home + x, kind='prompt', ts='2025-12-01T11:00:00Z') for x in ('/shop', '/secret/deep')], knowledge=[dict(text='HIDDEN', scope=dict(project_id=home + '/secret'))])))")
 got = facts.chats('blue one', ['secret'])

@@ -107,6 +107,16 @@ def projects(hidden=()):
     return [dict(name=os.path.basename(p), runs=p + '/.codeumbrella/runs/', hidden=known is None or bool({p, os.path.basename(p)} & (known | set(hidden)))) for p in dict.fromkeys(paths) if os.path.isdir(p + '/.codeumbrella/runs')]
 
 
+def private(path, hidden=()):
+    """If a path is in a hidden project, also in one with no runs. A path that is not clear is private too."""
+    projects(hidden)  # it reads the settings again
+    known = HIDDEN.get('known')
+    if known is None or not os.path.isabs(path or ''):
+        return True
+    names, full = {x.casefold() for x in known | set(hidden)}, os.path.realpath(path).casefold()
+    return any(n in full.split('/') if '/' not in n else (full + '/').startswith(os.path.realpath(n).casefold() + '/') for n in names)
+
+
 def query(sql, failed=()):
     if not os.path.exists(DATABASE):
         return failed
@@ -566,16 +576,18 @@ def code(text, hidden=()):
     for p in projects(hidden):
         if not p['hidden']:
             found = git(p, 'grep', '-nIiF', '--no-color', '--no-textconv', *both, 'HEAD').split('\n')
-            out += [f"{p['name']}/{l[5:].split(':', 1)[0]}:{near(l[5:].split(':', 1)[1], 0)}" for l in found[:40] if l.startswith('HEAD:')]
+            hits = [l[5:].split(':', 1) for l in found[:40] if l.startswith('HEAD:')]
+            out += [f"{p['name']}/{path}:{near(line, 0)}" for path, line in hits if not private(p['runs'].split('/.codeumbrella/')[0] + '/' + path, hidden)]
     return [f'{len(out)} lines of code have these words:'] + out
 
 
 def code_file(text, hidden=()):
     """One file of a project, from 200 lines before the line that the AI names."""
     m = re.fullmatch(r'([^/\s]+)/([^:\n]+?)(?::(\d+))?', text.strip())
-    for p in projects(hidden) if m else []:
-        if p['name'] == m[1] and not p['hidden']:
-            found = SECRET.sub('(a secret)', git(p, 'cat-file', 'blob', f'HEAD:{m[2]}')).split('\n')
+    good = m and '..' not in m[2].split('/') and m[2][0] != '/'
+    for p in projects(hidden) if good else []:
+        if p['name'] == m[1] and not p['hidden'] and not private(p['runs'].split('/.codeumbrella/')[0] + '/' + m[2], hidden):
+            found = SECRET.sub('(a secret)', git(p, 'cat-file', 'blob', f'HEAD:./{m[2]}')).split('\n')
             first = max(0, int(m[3] or 0) - 200)
             if any(found):
                 return [f'{text.strip()} has {len(found)} lines. From line {first + 1}:'] + [l[:300] for l in found[first:first + 600]]
@@ -584,8 +596,7 @@ def code_file(text, hidden=()):
 
 def chats(text, hidden=()):
     """What the person and the AI chats said before, from the store `muninn` on this computer."""
-    secret = [p['runs'].split('/.codeumbrella/')[0] for p in projects(hidden) if p['hidden']]
-    mine = lambda path: not any(((path or '') + '/').startswith(s + '/') for s in secret)
+    mine = lambda path: not private(path, hidden)
 
     def ask(*command):
         try:
