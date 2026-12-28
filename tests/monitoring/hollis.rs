@@ -196,7 +196,7 @@ try:
     assert not os.path.exists(home + '/web'), 'an event, a record or a voice from the room used the web'
     # After a tool, the answer starts again: its line for the screen is not spoken, and a card needs the press.
     text = ask('POST', '/ask', '{"text": "Use a tool"}', **good)[1]
-    assert '"looks": "TOOL"' in text and 'It is there.' in text and 'It is here.' in text and 'SCREEN' not in text and 'of a helper' not in text, text
+    assert '"looks": "TOOL"' in text and 'It is there.' in text and 'It is here.' not in text and 'SCREEN' not in text and 'of a helper' not in text, text
     # A permission question waits for the button. A page with no key, a wrong id and a page that went away are no yes.
     def permits(text, *yes, **more):
         out, yes = [], list(yes)
