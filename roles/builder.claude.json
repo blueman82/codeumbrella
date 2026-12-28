@@ -28,7 +28,18 @@
       "Read(~/.git-credentials)",
       "Read(~/Library/Keychains/**)",
       "Read(~/.config/codeumbrella/**)",
-      "Read(~/.local/share/codeumbrella/**)"
+      "Read(~/.local/share/codeumbrella/**)",
+      "Read(~/Library/Safari/**)",
+      "Read(~/Library/Containers/com.apple.Safari/**)",
+      "Read(~/Library/Application Support/Google/**)",
+      "Read(~/Library/Application Support/Chromium/**)",
+      "Read(~/Library/Application Support/Firefox/**)",
+      "Read(~/Library/Application Support/Microsoft Edge/**)",
+      "Read(~/Library/Application Support/BraveSoftware/**)",
+      "Read(~/Library/Application Support/Arc/**)",
+      "Read(~/Library/Application Support/Vivaldi/**)",
+      "Read(~/Library/Application Support/com.operasoftware.Opera/**)",
+      "Read(~/Library/Application Support/Claude/**)"
     ]
   },
   "sandbox": {
@@ -46,7 +57,18 @@
         "~/.git-credentials",
         "~/Library/Keychains",
         "~/.config/codeumbrella",
-        "~/.local/share/codeumbrella"
+        "~/.local/share/codeumbrella",
+        "~/Library/Safari",
+        "~/Library/Containers/com.apple.Safari",
+        "~/Library/Application Support/Google",
+        "~/Library/Application Support/Chromium",
+        "~/Library/Application Support/Firefox",
+        "~/Library/Application Support/Microsoft Edge",
+        "~/Library/Application Support/BraveSoftware",
+        "~/Library/Application Support/Arc",
+        "~/Library/Application Support/Vivaldi",
+        "~/Library/Application Support/com.operasoftware.Opera",
+        "~/Library/Application Support/Claude"
       ]
     }
   },

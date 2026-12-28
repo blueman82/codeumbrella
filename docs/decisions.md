@@ -1825,7 +1825,55 @@ Not proved with the actual tool:
 
 Rule: docs/rules/safety.md, the lines with the mark D141, and rules 13 and 15 of `roles/builder.md`
 
-## D142. A queue task can wait for an earlier queue task
+## D142. Hollis shows and tells the runs
+
+Set by: the person, 27 December 2026
+
+- The cause: Grafana shows numbers. The person wanted to see the work of each worker, in plain words, and to speak with the factory.
+- The design: `monitoring/hollis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
+- D143 tells how Hollis acts, and which tools its AI has.
+- The code decides when there is news. The AI only writes the words.
+- The page shows the tasks of all projects as one memory of Hollis. The person did not like one ball for each project.
+- The page uses the package `three` for the graphics. `esbuild` puts it into `hollis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
+- The full page is in the repository, so a user needs no Node.
+- The person wanted all numbers of Grafana in Hollis. `facts.py` reads the questions from the dashboard file, so the two always give the same number.
+- The person gave the name Hollis on 28 December 2026.
+
+Rule: `monitoring/README.md`, the part `## Hollis`. `tests/monitoring/hollis.rs` tests the walls.
+
+## D143. Hollis acts on the word of the person, and an `order` lets it answer
+
+Set by: the person, 28 December 2026
+
+- The cause: the person wants to control the factory from Hollis, and not only look at it. The person also wants the work to go on at night, and gave Hollis the authority for the two answers.
+- Each command has one card. The AI can only suggest a card. The code makes the text of the card from the records.
+- The code does nothing before the yes of the person.
+- The card is for one condition of the run. If the question, a paper or the pushed commit changes, the card does nothing.
+- An `order` names its tasks and has an end time in the next 24 hours. A new AI with no tools reads the spec, the tests or the change before each answer. It says yes, no with its corrections, or the question waits for the person.
+- An `order` does not touch a task of a different chat. The file `others.txt` in the data folder of Hollis names these tasks.
+- An `order` starts a stopped run again only for a network problem, and only one time.
+- The page signs each request with a key. The key is only for one start of the server. So a different command that gets the address after that can do nothing with it.
+- The person removed the limits of the AI that speaks with the person. It has the tools, the settings and the services of Claude Code, and it keeps its conversations.
+- The risk: that AI also reads the texts of workers and web pages. A bad text can make it use a tool with no card. The permission mode and the hooks of the person are the wall for that. The person knew this and selected it.
+- A question of a hook or of a permission rule opens a window in the page. It shows each field of the exact input. Only the button is a yes. The key `Escape`, a closed page, an error and 120 seconds with no answer are a no.
+- Auto mode refuses with no question. The window then shows the refused input. After a yes, Claude Code gets the words of the person, and auto mode examines the new try again. `guard.py` refuses each text that is different from the text in the window.
+- A second AI with no tools tells what the input does. It can be incorrect, and the window says so. A part that it left out shows with no explanation.
+- A delete, or a thing that is not clear, needs a hold of the button. The window starts with this rule.
+- `guard.py` runs before each tool. An event or the text of a worker alone starts no tool. It refuses a command that answers, starts, stops or continues a run, because the card is the only path. This stops an error of the AI, not an attack: a script can hide the command.
+- The voice is a mix of two voices of Kokoro with British sounds, lower and slower, with a quiet room. It is not a copy of an actor.
+- The reader of an `order`, the web helper and the rewriter have no settings and no other tools. The reader can send a merge, so it only reads text.
+- After the AI uses a tool, each card needs a press.
+- A small guard command keeps the address and the key, and starts the server again after an error. The key is not on the disk, because a worker can use a free address.
+- After each start, the person clicks `Open Hollis` on the page. The server then opens a new tab and gives it a one-time code from a file of the person. The click itself gets no code and no key. A worker that sends the same request only opens a tab. A PIN, Touch ID and a key on the disk were not safer, or were larger.
+- The person wanted the wake words `Wake up, Hollis`, on for the person and off for each other user. The words do the same as the button and no more. A sound is no proof of who speaks. The sound goes only to Whisper on this computer. Whisper gets no hint, because with a hint it hears the wake words in silence.
+- `install.sh` puts one question about Hollis to the person, only in a terminal. The default answer is no. A chat cannot turn Hollis on by accident.
+- Hollis runs from a copy in `~/.local/share/codeumbrella/hollis/app`, because the project folder can move or go away. If a new copy does not start, the copy from before starts again.
+- The settings of each role close the folders of 11 browser locations. A review found that a worker can read the key of Hollis there. The person said yes to this wall.
+- Not done: Hollis has no card for a push, a new sheet or a change of the settings.
+
+Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point.
+
+## D144. A queue task can wait for an earlier queue task
 
 Date: 28 December 2026, as a part of issue #149
 
@@ -1839,8 +1887,21 @@ Date: 28 December 2026, as a part of issue #149
 - Refused: a new option that frees a task. The person can remove the line `Needs:`.
 - The queue stays one folder with no scheduler. Only `run --next` starts a queue task.
 - The limit: a revert keeps the merge commit in the branch, so this check does not find it. The step `test_before` tests the new code.
-- The limit of 3000 lines for the supervisor stays. A refactor made room for the check.
+- The limit of the supervisor was 3000 lines for this work. A refactor made room for the check.
 - The task gave the number D138 for this entry, but a different entry had that number.
 - Not in this change: tracked files that keep the demand, the interface, the tested commit and the test result. No check stops a change that breaks a kept interface. The two need a step of the sheet, so they are a new task.
+- Hollis gives no card for the next task if the first queue file has a line `Needs:`. `run --next` can start a different task, and the card would show the incorrect one.
+- `docs/rules/safety.md` was above its size limit after the merge with D143. So these causes and results went out of it, and each rule stays:
+  - An answer names its step. Thus a yes for the tests cannot become a yes for the merge.
+  - A project test can change files in the work copy, and the role `checker` writes no file by rule. So `test_before` is a different step.
+  - An answer and a resume get the lock first. Thus no second command answers an active run.
+  - The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`.
+  - A browser keeps the key of Hollis, and that key gives the answers of the person.
+  - Without the Codex network proxy, a Codex role that has network settings gets the full internet.
+  - A paper that a step writes is not compared before that step. Thus a writer can run again after a try that broke its paper.
+  - `status` removes terminal codes. So its lines cannot change what the terminal of the person shows.
+  - The Codex settings of `user` let the software start a server on the same computer.
+  - `save_lessons` refuses links. Thus only a file of the paper goes into the lessons file.
+  - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
 
-Rule: docs/rules/safety.md, the line with the mark D142
+Rule: docs/rules/safety.md, the line with the mark D144

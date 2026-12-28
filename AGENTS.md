@@ -15,7 +15,7 @@ The supervisor knows three things about software work. They are the exit code of
 ## What only the person does
 
 - The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. The merge comes only after these two answers.
-- No worker, no inspector and no chat answers these two questions for the person.
+- No worker, no inspector and no chat answers these two questions for the person. Only Hollis can, with an `order` of the person for named tasks. (D143)
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can.
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.
 - The chat runs `resume` only after a yes of the person, or for a `known cause`. It runs `stop` only after the person says stop.
@@ -42,10 +42,10 @@ cargo +nightly fuzz run <target> --sanitizer none   # fuzz one target, with nigh
 codeumbrella init                          # put the default sheet and rules pages into a project
 codeumbrella init --update                 # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
 codeumbrella run "<task>"                  # start a run for a task
-codeumbrella run --next                    # start the first task of the queue that is not held. An error if there is none. It starts also while a different run is active
+codeumbrella run --next                    # start the first task of the queue that is not held, or give an error. Other runs can be active
 codeumbrella clean [run-id]                # remove `work`, `clean` and the marked temp folders of each Done or Stopped run, or of one
 codeumbrella --min-free-gb <number> run "<task>"  # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
-codeumbrella queue                         # show the tasks that wait: the file name, its `Files:` line and its `Purpose:` line. A held task gets a line `Held:` with the cause
+codeumbrella queue                         # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets a line `Held:` with the cause
 codeumbrella status [run-id]               # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. With no run id and two or more questions, it shows the oldest question
 codeumbrella status --wait <run-id>        # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
@@ -85,7 +85,7 @@ Run all four `cargo` commands before you say that work is complete.
 | `events.jsonl` | The event file in the run folder. It has one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
 | `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
 | List of projects | `$XDG_CONFIG_HOME/codeumbrella/projects`, or `~/.config/codeumbrella/projects` with no `XDG_CONFIG_HOME`. It holds the full path of each project, one on each line. `init` and `run` add the project. The metrics exporter reads it. |
-| Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. A line `Needs:` holds the task until the queue task that it names is Done with its merge. (D142) `run --next` moves the first file that is not held into the run as `task.txt`. |
+| Queue | The folder `.codeumbrella/queue/`: one text file for each task that waits. The file name sets the sequence. A line `Files:` names the files of the task. A line `Needs:` holds the task until the queue task that it names is Done with its merge. (D144) `run --next` moves the first file that is not held into the run as `task.txt`. |
 
 ## Structure
 
@@ -98,7 +98,7 @@ Run all four `cargo` commands before you say that work is complete.
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
 | `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. `scripts/paper-hook` checks a paper while a Claude worker writes it. |
 | `tests/` | The tests, one folder for each area of the code, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. `tests/sheet/walls.rs` tests each wall. A test that needs `ps` gets a simulated `ps` on `PATH` (`simulated_ps`). |
-| `monitoring/` | The local monitoring stack: the Docker Compose file of Prometheus and Grafana, the Grafana dashboards, and two launchd files. `monitoring/README.md` tells how to start it. |
+| `monitoring/` | Prometheus, Grafana and its dashboards, and `hollis/`, a page that tells and drives the runs. See its `README.md`. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
 | `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls. |
@@ -125,7 +125,7 @@ Run all four `cargo` commands before you say that work is complete.
 | Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, the comments of `graph.example.yaml`, `.md` pages of `roles/` and `SKILL.md`. A test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test, as `tests/main/registry.rs` tests. |
 | Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, and `project_rules` for the rules of this file. A test goes into the area of the code that it checks, and a test of a step of the default sheet into `sheet`. Each folder is one test target, made for its first test, and its `main.rs` has one line `mod <file>;` for each file. `tests/project_rules/test_layout.rs` enforces this layout. (D104) |
 | Async | No async package. Use the standard library to start workers. |
-| Build | `Cargo.lock` is in version control. Builds use `--locked`. |
+| Build | `Cargo.lock` is in git. Builds use `--locked`. |
 
 ## Packages
 
@@ -139,7 +139,8 @@ A package is code from other persons. Each package is a risk, so the list is sho
 | `clap` | Reads the words after the command, and shows the help text. |
 | `anyhow` | Makes clear error messages. |
 | `time` | Writes the date and the time in the log. It comes with 5 small packages of the same makers. |
-| `libfuzzer-sys` | Connects a fuzz target to the fuzzer libFuzzer. It is in `fuzz/` only. The code cannot do this work without it, because the standard library has no fuzzer. |
+| `libfuzzer-sys` | Connects a fuzz target to the fuzzer libFuzzer. It is in `fuzz/` only. The standard library has no fuzzer. |
+| `three`, `esbuild`, `openai-whisper`, `kokoro-onnx`, `soundfile` | Page and voice of Hollis. |
 
 A new package gets into this list only when all of these are correct:
 
@@ -150,7 +151,7 @@ A new package gets into this list only when all of these are correct:
 
 ## Limits for lines of code
 
-- The supervisor (`src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs`, `src/lib.rs`): 3000 lines of code.
+- The supervisor (`src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs`, `src/lib.rs`): 10000 lines of code.
 - Each provider part: 400 lines of code.
 - Empty lines, comment lines and tests do not count.
 - Count with: `grep -v -E '^\s*(//|$)' <file> | wc -l`
