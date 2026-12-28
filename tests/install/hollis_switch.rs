@@ -143,7 +143,17 @@ fn with_no_terminal_there_is_no_question_and_no_start() {
 }
 
 #[test]
+#[allow(clippy::print_stderr)]
 fn only_a_yes_turns_hollis_on() {
+    // The sandbox of a worker gives no simulated terminal.
+    let terminal = Command::new("python3")
+        .args(["-c", "import pty; pty.openpty()"])
+        .output()
+        .expect("start python3");
+    if !terminal.status.success() {
+        eprintln!("skipped: no simulated terminal here");
+        return;
+    }
     for word in ["", "n", "yess", "what"] {
         let p = Place::new("hollis-no");
         let text = p.answer(word);
