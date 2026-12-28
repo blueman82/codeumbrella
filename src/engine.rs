@@ -916,7 +916,7 @@ impl Run {
                 self.state.starts = self.state.starts.saturating_add(1);
                 String::new()
             };
-            if wall != "none" {
+            if !text.is_empty() {
                 (kind, line) = (PERSON, format!("{PERSON} {text} {line}"));
             }
         }

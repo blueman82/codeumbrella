@@ -1225,8 +1225,7 @@ fn check_need(runs: &Path, name: &str) -> Result<()> {
     );
     let record = bytes(&dir.join("merged"))?.unwrap_or_default();
     let record = String::from_utf8_lossy(&record);
-    let mut lines = record.lines();
-    let commit = lines.find_map(|l| l.strip_prefix("Merge commit:"));
+    let commit = record.lines().find_map(|l| l.strip_prefix("Merge commit:"));
     let commit = commit.with_context(|| format!("the run {id} of {name} has no record of a merge"));
     let commit = commit?.trim();
     let mut git = Command::new("git");
