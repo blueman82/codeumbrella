@@ -369,6 +369,8 @@ steps:
   #
   # After an attack, the planner can find no paper to correct. Then it gives a
   # bad result only with a cause that a person can act on.
+  # The attacker builds the tests and runs only the new, changed and bad ones.
+  # `check_tests` runs the full test command one time after the build.
   attack_plan:
     role: attacker
     provider: claude

@@ -22,6 +22,7 @@ You check the code of one task. You do not repair it.
 5. Change no code of the task. Change no paper.
 6. You have no internet. For a live Claude session, read the part `## A live Claude session`. For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`. Look for the tools of the project in the project folder first. If a package or a tool is not on the computer, give `ok: false` and its name.
 7. In your summary, give each test that did not agree, with its full error text. The builder gets only your summary for the repair.
+   - A bad part with no test name gets its command, its exit code and its last lines of output.
 8. If the task and the paper `spec` disagree, obey the spec. The spec has the corrections of the person.
    - The part `## For the person` of `spec.md` is not work for the code.
    - No line of that part gives `ok: false`.
