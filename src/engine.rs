@@ -354,6 +354,33 @@ impl Drop for Lock {
     }
 }
 
+/// The lock on the open run folder, next to the file `lock`. It lasts until
+/// this value goes, also if a child command has a copy of the open folder.
+#[derive(Debug)]
+pub struct FolderLock(fs::File);
+
+impl FolderLock {
+    /// Locks the open run folder `folder`, with no wait.
+    ///
+    /// # Errors
+    /// Gives `WouldBlock` if a different command has the lock, and `Error` if
+    /// the computer cannot lock the folder.
+    pub fn take(folder: fs::File) -> std::result::Result<Self, fs::TryLockError> {
+        folder.try_lock()?;
+        Ok(Self(folder))
+    }
+}
+
+impl Drop for FolderLock {
+    fn drop(&mut self) {
+        // A close is not sufficient. A child has a copy of the open folder
+        // until it starts its command or ends, and a copy keeps the lock. An
+        // unlock releases the lock for all copies. After an error here, the
+        // lock still goes when the last copy closes.
+        let _ = self.0.unlock();
+    }
+}
+
 /// The settings of `ps` that give the same start time to each reader.
 pub const SAME_FORMAT: [(&str, &str); 2] = [("TZ", "UTC"), ("LC_ALL", "C")];
 
