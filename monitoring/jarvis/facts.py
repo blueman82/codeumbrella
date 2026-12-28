@@ -33,9 +33,16 @@ def cached(path, read):
     return CACHE[path][1]
 
 
+def plain_text(name, folder=None):
+    """The text of a usual file with one name, or None. The check and the read use the same open file."""
+    with open(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder), errors='replace') as f:
+        found = os.fstat(f.fileno())
+        return f.read() if stat.S_ISREG(found.st_mode) and found.st_nlink == 1 else None
+
+
 def papers(d):
     """The text of each paper of a run, by its name. None if one of them is a link or no usual file.
-    A worker writes the papers, so a link can point at a private file of the person. The check and the read use the same open file."""
+    A worker writes the papers, so a link can point at a private file of the person."""
     if not os.path.lexists(d + 'papers'):
         return {}
     out = None if os.path.islink(d + 'papers') else {}
@@ -44,11 +51,10 @@ def papers(d):
             if out is None or any(stat.S_ISLNK(os.stat(x, dir_fd=folder, follow_symlinks=False).st_mode) for x in dirs):
                 return None
             for x in sorted(files):
-                with open(os.open(x, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder), errors='replace') as f:
-                    found = os.fstat(f.fileno())
-                    if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
-                        return None
-                    out[os.path.relpath(os.path.join(root, x), d + 'papers')] = f.read()
+                text = plain_text(x, folder)
+                if text is None:
+                    return None
+                out[os.path.relpath(os.path.join(root, x), d + 'papers')] = text
     except OSError:
         return None
     return out
@@ -494,9 +500,9 @@ def find(text, name, hidden=()):
 
     def grep(files, *more):
         try:  # LC_ALL=C makes it 20 times faster
-            return subprocess.run(['grep', '-HIiF', '--null', *more, '-e', parts[0], *files], capture_output=True, text=True, errors='replace', timeout=20, env=dict(os.environ, LC_ALL='C')).stdout.split('\n')
+            return subprocess.run(['grep', '-HIiF', '--null', *more, '-e', parts[0], *files], capture_output=True, text=True, errors='replace', timeout=20, env=dict(os.environ, LC_ALL='C')).stdout
         except (OSError, subprocess.TimeoutExpired):
-            return []
+            return ''
     records, texts = [], []
     for p in projects(hidden):
         if p['hidden']:
@@ -505,18 +511,21 @@ def find(text, name, hidden=()):
         root = base[:-len('.codeumbrella/')]
         # `recall.txt` can hold text of a different project, so it stays out.
         where = [x for x in [p['runs'], *glob.glob(base + '*.yaml'), base + 'lessons.md', base + 'roles', base + 'queue', root + 'docs', *glob.glob(root + '*.md')] if os.path.exists(x)]
-        texts += [(p, l) for l in grep(where, '-r', '--exclude-dir=work', '--exclude-dir=clean', '--exclude=recall.txt', '--exclude=lock', '--exclude=*.trace.jsonl')]
+        # A worker can write some of these files. So grep gives only their names, and the safe read gives the text.
+        for path in filter(None, grep(where, '-rl', '--exclude-dir=work', '--exclude-dir=clean', '--exclude=recall.txt', '--exclude=lock', '--exclude=*.trace.jsonl').split('\0')):
+            try:
+                texts += [(p, path, l) for l in (plain_text(path) or '').split('\n')]
+            except OSError:
+                pass
         # ponytail: the newest 500 traces, about 4 seconds. Older ones need an index.
         traces = sorted(glob.glob(p['runs'] + '*/*.trace.jsonl'), key=os.path.getmtime)[-500:]
-        records += [(p, l) for l in (grep(traces) if traces else []) if '"type":"system"' not in l[:400]]
+        records += [(p, *l.split('\0', 1)) for l in (grep(traces) if traces else '').split('\n') if '\0' in l and '"type":"system"' not in l[:400]]
     out, total = [], 0
     for found in texts, records:
         hits = []
-        for p, line in found:
-            path, _, said = line.partition('\0')
+        for p, path, said in found:
             low = said.lower()
-            # A file with a second name can be a private file of the person.
-            if all(w in low for w in parts) and os.path.lexists(path) and os.lstat(path).st_nlink == 1:
+            if all(w in low for w in parts):
                 run, at = re.search(r'/runs/(run-[\w-]+)/', path), max(0, low.find(parts[0]) - 200)
                 hits.append((start_of(run[1]) if run else 0, p['name'], run and run[1], os.path.basename(path), at, said))
         total += len(hits)

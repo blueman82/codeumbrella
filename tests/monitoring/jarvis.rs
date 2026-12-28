@@ -338,6 +338,10 @@ open(d + '/papers/spec/spec.md', 'w').write('y' * words.LONG)
 open(d + '/events.jsonl', 'w').write(json.dumps(dict(seq=1, time='2025-12-01T11:10:00Z', event='asked', step='look_at_tests')) + '\n')
 judge = facts.record(key, plain=Plain)['items'][-1]['judge']
 assert judge.startswith('check.rs:\nTHE TEST') and judge.endswith('only its first part.'), judge[:80]
+assert 'THE TEST' in str(facts.find('THE TEST', str))
+os.makedirs(d + '/papers/odd\n')
+os.link(home + '/private', d + '/papers/odd\n/a.rs')
+assert 'PRIVATE' not in str(facts.find('PRIVATE WORDS', str))
 os.symlink(home + '/private', d + '/papers/tests/link.rs')
 assert not facts.record(key, plain=Plain)['items'][-1]['judge']
 

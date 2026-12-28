@@ -76,7 +76,9 @@ docker compose logs grafana | grep -i signature
 
 ## Jarvis
 
-Jarvis shows the tasks of all projects as holograms. It tells you the news aloud, and it answers your questions. It also controls the factory on your word: it starts, stops and answers tasks.
+Jarvis shows the tasks of all projects as holograms. It tells you the news aloud, and it answers your questions.
+
+It also controls the factory on your word: it starts, stops and answers tasks.
 
 1. Install its ears and its voice one time: `monitoring/jarvis/setup`. This gets about 1.5 GB. You can use Jarvis without them. You then type to it, and the voice of the computer speaks.
 2. Start Jarvis: `python3 monitoring/jarvis/server.py`.
