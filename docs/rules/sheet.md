@@ -2,13 +2,14 @@
 
 A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. The last two are `history` and `again_model`. The sheet also has one `start` line, and can have the block `global_override`.
+`graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit`, `error_is_bad`, `full_tests`, `keep_if_only` (D146), `history`, `again_model` (D147). The sheet also has one `start` line, and can have the block `global_override`.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
-- A `skip_if` line on a different type of step is an error. So is a command with no words.
+- A worker step with a good `skip_if` starts no worker. Elsewhere, or empty, it is an error.
+- The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
-- A step in a `fan` line has only `role`, `reads`, `provider`, `model`, `effort` and `exit_codes`. It writes no paper.
+- A step in a `fan` line has only `role`, `reads`, `provider`, `model`, `effort`, `exit_codes` and `full_tests`. No `writes`.
 - Only a worker step can have `provider`, `model` and `effort`. `provider` is `claude` or `codex`.
 - Each worker step, each fan part and the line `inspector` must have all three lines. The code has no default. (D137)
 - A missing line or a line `tool:` stops the command before a worker starts. One error names each step and each line. (D137)
@@ -23,7 +24,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A number above `max_tries` stops the run, and the number 0 gives a bad result. The two have that text, and no worker starts.
   - After an error or with no number, the count goes up by 1, and stderr gets one line.
 - A worker step with `max_tries` can have a line `again_model`: one model name for each provider. The worker gets it at a try above 1. An enabled `global_override` removes the line. (D147)
-- Six steps have the line `history`, with one rule. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master` and `take_master`. (D147)
+- Six steps have the line `history`. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master` and `take_master`. (D147)
   - A count of 0 starts a new cycle with the number 1. An answer, `resume` and a start by the inspector give that count.
   - The faults are the lines `Fault: ` of the bad parts. A bad part with no such line has one fixed fault. In a command report with no such line, each line is a fault, without its digits.
   - For the three steps with `master` in the name, the fault is the commit of the default branch.
@@ -33,7 +34,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - Above 3, `repair` gives a bad result `New plan: `, one time for each fault. The run goes to `plan`, and the tests question comes.
   - In each other condition, and at the cost limit, the run stops with `Parked: ` and the faults. The proof is `history-<step>.jsonl` in the run folder.
   - The worker gets the list of all earlier starts of its step, and the last line of the inspector.
-- `repair` has `again_model: {claude: opus, codex: gpt-6.2-astra}`. So a fault gets one usual try and two with the stronger model. (D147)
+- `repair` has `again_model: {claude: opus, codex: gpt-6.2-astra}`. (D147)
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. Only `open_pr` is not in it. (D1, D45, D102)
 - A line that the supervisor does not know is an error.

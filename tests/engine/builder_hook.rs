@@ -1347,3 +1347,75 @@ fn the_help_text_does_not_show_the_hook() {
     assert!(help.status.success(), "{said}");
     assert!(!said.to_lowercase().contains("hook"), "{said}");
 }
+
+/// Runs `items` in a project with the script `test-cover` and the two test
+/// targets `a` and `b`.
+fn run_covered(tool: &str, items: &[Value]) -> Ran {
+    let top = project("builder");
+    let dir = top.join("p");
+    fs::create_dir_all(dir.join("tests")).unwrap();
+    for name in ["Cargo.toml", "tests/a.rs", "tests/b.rs"] {
+        fs::write(dir.join(name), "").unwrap();
+    }
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "--quiet", "-m", "targets"]);
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/test-cover");
+    fs::copy(script, dir.join(".codeumbrella/test-cover")).unwrap();
+    run_in(&top, tool, TASK, &json!({ "items": items }))
+}
+
+#[test]
+fn a_whole_good_run_removes_a_command_with_a_wrong_target() {
+    if skip() {
+        return;
+    }
+    let wrong = small("--test nope", 101);
+    let (one, two) = (small("--test a", 0), small("--test b", 0));
+    let full = shell(MARKED, 0);
+    for tool in TOOLS {
+        run_covered(tool, &[edit(), wrong.clone(), full.clone(), end(true)]).good();
+        let parts = [edit(), wrong.clone(), one.clone(), two.clone(), end(true)];
+        run_covered(tool, &parts).good();
+        let other = [edit(), wrong.clone(), one.clone(), end(true)];
+        run_covered(tool, &other).bad("Exit code 101:");
+        // A run with added tests does not go away.
+        let ignored = [edit(), small("-- --ignored", 101), full.clone(), end(true)];
+        run_covered(tool, &ignored).bad("Exit code 101:");
+    }
+}
+
+#[test]
+fn a_broken_script_gives_its_own_cause_to_the_builder() {
+    if skip() {
+        return;
+    }
+    let top = project("builder");
+    let script = top.join("p/.codeumbrella/test-cover");
+    fs::write(&script, "#!/bin/sh\necho boom-cause >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let items = [
+        edit(),
+        small("--test nope", 101),
+        shell(MARKED, 0),
+        end(true),
+    ];
+    let ran = run_in(&top, "claude", TASK, &json!({ "items": items }));
+    ran.bad("Exit code 101:");
+    assert!(ran.summary.contains("boom-cause"), "{}", ran.summary);
+}
+
+#[test]
+fn a_whole_run_does_not_remove_a_different_check_that_failed() {
+    if skip() {
+        return;
+    }
+    let chain = shell(": test_command; cargo test --test a && make lint", 1);
+    let lint = shell(": test_command; make lint", 0);
+    let full = shell(MARKED, 0);
+    for tool in TOOLS {
+        let hidden = [edit(), chain.clone(), full.clone(), end(true)];
+        run_covered(tool, &hidden).bad("Hidden exit code:");
+        let both = [edit(), chain.clone(), full.clone(), lint.clone(), end(true)];
+        run_covered(tool, &both).good();
+    }
+}
