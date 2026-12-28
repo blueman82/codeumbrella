@@ -29,7 +29,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Pushes and the clean copy
 
-- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes only the text of the open PR.
+- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148)
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
@@ -218,6 +218,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `push` and `merge` refuse a commit that the checks did not test. (D134)
 - Only one run of a project merges at a time, with `.codeumbrella/merge.lock`. (D134)
 - `merge` stops at a bad GitHub check, or at a missing one that the PR question did not show. (D134)
+- With `checks: local`, `merge` stops at a local check with no good result for the pushed commit. It also stops at a merge queue. (D148)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path, and a file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - `mark` keeps the commit of the tests yes. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
@@ -235,7 +236,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries, and `join_master` too. (D45, D102)
 - `join_master` stops if the run branch on GitHub is not at `pushed`. Its copy `clean/joined` gets commits only from the clean copy. Its push is plain. (D140)
 - After its merge commit, only version files can change. It checks the approved tests as `push` does, and the limits of `size_check`. (D140)
-- `wait_for_joined_checks` needs one good check, and no bad, open or missing one. It refuses a bad paper `pr`. Only then does it write `tested`. (D140)
+- `wait_for_joined_checks` needs one good check, and no bad, open or missing one. It refuses a bad paper `pr`. Only then does it write `tested`. With `checks: local`, each local check must be good. (D140, D148)
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
 - `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
 - After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
@@ -246,6 +247,17 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `look_for_outdated_test` accepts a proof only for a committed merge and a plain file of the paper `tests`. It runs no part of a summary as a command. (D114)
 - The same approved test can be bad again with the same commit of the default branch. Then the run stops for the person. (D114)
 - In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge. (D81)
+
+## The local checks
+
+These lines are for `checks: local`. (D148)
+
+- Only the person writes `.codeumbrella/local-checks`. No worker can write there, or change the results in the run folder. A link in the list stops the run.
+- Each check gets a new clean copy, and no key in its environment. But on macOS it can read that of other commands. At its end, the step ends its `process` group and its container.
+- A check with no `image` runs only with the sheet line `macos_checks_let_worker_code_read_tokens: true`. It runs in `sandbox-exec`, which refuses all by default. It writes only into its copy and temp folder. It cannot read the `denyRead` paths of the role `checker`, or `$XDG_DATA_HOME/codeumbrella`. It has no internet, only TCP on this computer.
+- That sandbox has only named macOS services, none of the keychain. `local_checks.rs` tests this.
+- With an `image`, it gets no mount and no environment value of this computer. It has a network only with the file `network`.
+- With no good sandbox or Docker, no check starts and the run stops.
 
 ## Lessons and follow-ups
 

@@ -146,6 +146,7 @@ The path has six parts. Each part has its own diagram below.
 - The step has its own time limits. A bad check of `GitHub Actions` goes to `repair`, with the end of its log. Then the writer and all checkers work again. The picture does not show this path.
 - Each other bad check, and one with the result `cancel`, goes to the PR question. That question gives the count of good and bad checks and names each bad check.
 - The question also names each missing check. The project or an earlier commit has such a check, but the PR does not. Your yes is also for these missing checks.
+- With the line `checks: local` in the sheet, the step runs the checks of `.codeumbrella/local-checks` on this computer. It does not read the GitHub checks. It sends each result to GitHub as a commit status. The part of the PR text is then `## Local checks`.
 - The picture does not show the step `show_github_checks`.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
 - The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair. After a new plan, the spec can have a part `## For a follow-up task`. The learner writes all its lines into one task.
@@ -161,6 +162,7 @@ The path has six parts. Each part has its own diagram below.
 - With the lock, `merge` examines the GitHub checks and the newest default branch. A bad check stops the run. So does a missing check that the question did not show. A new default branch sends the run to `same_master`.
 - A bad `same_master` goes to `join_master`. It merges the new master into the commit in `pushed`, in a new copy, and pushes it.
 - Then `check_joined` reads how the two changes work together, while GitHub runs its checks. `wait_for_joined_checks` waits for them and writes `tested`. Then `merge` comes, with no question.
+- With `checks: local`, `wait_for_joined_checks` runs the local checks on the new commit. `merge` then examines the local results. Each check must have a good result for the commit in `pushed`. It sends the results to GitHub again, directly before the merge.
 - A `conflict`, a problem or no good check goes to `take_master`. Then all checkers work, and you get the PR question again.
 - The picture does not show the steps `join_master`, `check_joined` and `wait_for_joined_checks`.
 - If GitHub merged that commit before, `merge` starts no second merge. An example is a network error after the merge.

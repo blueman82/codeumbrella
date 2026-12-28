@@ -8,6 +8,18 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
+- The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before. A bad local check goes to `repair`, as a bad check of `GitHub Actions` does.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+3. To use local checks, write your checks into `.codeumbrella/local-checks`. Then add the line `checks: local` to `.codeumbrella/graph.yaml`. For a check on macOS, also add the line `macos_checks_let_worker_code_read_tokens: true`. First read its warning. The part `Run the checks before a merge on this computer` of `README.md` shows how.
+
+## 0.1.153 - 2026-12-28
+
+### Added
+
 - A step of the sheet can have the line `history`. Its commands give the number of the try and a text for the worker.
 - A worker step can have the line `again_model`. It gives the model for each try after the first one.
 - After three tries for the same fault, the run makes one new plan. If the fault stays, the run stops with `Parked:`.

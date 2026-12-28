@@ -1971,6 +1971,53 @@ Three sentences went out of `AGENTS.md`, because `docs/rules/safety.md` has them
 
 Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D147
 
+## D148. A line of the sheet runs the checks before a merge on this computer
+
+Set by: the person, 28 December 2026
+
+- The cause: the GitHub checks of one run took 76 minutes, and of a different run 132 minutes. The person waited for them before each merge.
+- The person asked for a switch in the sheet. It stops the wait for GitHub, runs the checks on this computer and then merges.
+- The line is `checks: github` or `checks: local`. With no line, it is `github`, so a project of today does not change.
+
+The compared structures:
+
+- The selected structure has no new step. The steps `show_github_checks`, `wait_for_joined_checks` and `merge` get the value of the line.
+- The refused structure has new steps for the local checks. Many lists of steps then change, and the new steps do nothing with `github`.
+- The selected wall on macOS is `sandbox-exec`, with rules that refuse all by default. The task tells that a command step runs the checks, so a worker step does not do it. With `codex sandbox`, each project must have Codex.
+- The rules of the sandbox name each system service that a check can use. The refused list names only the keychain. A new service of macOS is then open.
+- The secret paths come from the settings of the role `checker`. So the list has one home.
+
+The other decisions:
+
+- The supervisor knows no language. So the person writes each check as files in `.codeumbrella/local-checks`, where no worker can write.
+- A check with no `image` runs only with the line `macos_checks_let_worker_code_read_tokens: true`. A `security` check of the PR showed that such a check reads the environment of other commands.
+- The record has a checksum of the files of each check. So an edited check does not keep its good result.
+- A bad check goes to `repair`, as a bad check of `GitHub Actions` does (D147). A repair with no new commit leads to the PR question.
+- A fault of the setup stops the run, because it tells nothing about the code. It has the exit code 5, because 4 sends the run to `repair`.
+- The number of a local fault does not count the random names of the copy and of the temp folder.
+- The record `local-checks` is for one commit. A new commit of `join_master` gets new checks.
+- `merge` sends the results again, because GitHub possibly did not get the first ones.
+- `merge` stops at a merge queue. The queue makes a commit that no local check tested.
+- `wait_for_joined_checks` got `on_bad_exit: 1`, so a fault of the setup stops the run there. Each other exit code also stops it.
+
+The limits:
+
+- One check has 3600 seconds, and its kept output has 1000000 bytes. The task gave no limit, so these are values of the plan.
+- A check on macOS can read files that are not in the list of the role `checker`. Examples are `~/.aws` and a file with the login of Claude.
+- A check on macOS can read the environment of other commands of the person. A test on macOS 27.0.1 shows that no rule of `sandbox-exec` stops this. A rule that refuses all does not stop it.
+- A check on macOS that must have a different system service is bad.
+- A command that moves out of the `process` group of a check can continue after its end.
+- A container with an open network can connect to a server on this computer.
+- After a hard stop of the supervisor, a container can continue. The next Docker check of the run removes it.
+- With no PR checks on GitHub, the test with the actual sandbox runs there only after the merge.
+
+Not proved with the actual tool:
+
+- The tests use a simulated `sandbox-exec`, `docker` and `gh`. No sandbox can start in the sandbox of a worker, and no role has the socket of Docker.
+- macOS accepts the text of the sandbox rules. The test `the_actual_sandbox_has_its_walls` proves the walls, but only out of a sandbox.
+
+Rule: docs/rules/sheet.md, part The sheet: "The sheet can have one top-level line `checks`", and docs/rules/safety.md, part The local checks
+
 ## D149. A queue task can wait for an earlier queue task
 
 Date: 28 December 2026, as a part of issue #149

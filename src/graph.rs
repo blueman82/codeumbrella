@@ -138,6 +138,17 @@ pub struct Override {
     pub effort: Option<String>,
 }
 
+/// The sheet line `checks`: where the checks before a merge run.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Checks {
+    /// GitHub runs them.
+    #[default]
+    Github,
+    /// The command steps run them on this computer.
+    Local,
+}
+
 /// The full instruction sheet.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -147,6 +158,13 @@ pub struct Graph {
     /// The words of the STE checker command. Empty: the sheet has no `ste` line.
     #[serde(default)]
     pub ste: Vec<String>,
+    /// Where the checks before a merge run.
+    #[serde(default)]
+    pub checks: Checks,
+    /// Lets a local check run with no Docker image. Code that a worker wrote
+    /// can then read the environment of other commands, also tokens.
+    #[serde(default)]
+    pub macos_checks_let_worker_code_read_tokens: bool,
     /// The line `inspector`. `None`: no worker looks at a stop.
     #[serde(default)]
     pub inspector: Option<Inspector>,

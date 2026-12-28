@@ -1,6 +1,6 @@
 //! The supervisor: it does the sheet one step at a time and keeps the notebook.
 
-use crate::graph::{Graph, Kind, Provider, Step};
+use crate::graph::{Checks, Graph, Kind, Provider, Step};
 use crate::{claude, codex, log};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -1009,7 +1009,7 @@ impl Run {
             let answer = self.state.answer.take();
             if answer.is_none() {
                 // All commands of `skip_if` are good: no question.
-                if let Some(skip) = self.skipped(name, step, &graph.ste)? {
+                if let Some(skip) = self.skipped(name, step, graph)? {
                     return Ok(Did::Result(skip));
                 }
                 let last = before.map_or_else(String::new, |o| o.summary);
@@ -1037,13 +1037,13 @@ impl Run {
             || self.state.results.get(name).is_some_and(|r| !r.ok);
         if step.kind == Kind::Worker
             && !ran_before
-            && let Some(skip) = self.skipped(name, step, &graph.ste)?
+            && let Some(skip) = self.skipped(name, step, graph)?
         {
             return Ok(Did::Result(skip));
         }
         let mut step = step.clone();
         if let Some(max) = step.max_tries {
-            let (number, text) = self.next_try(name, &step, &graph.ste);
+            let (number, text) = self.next_try(name, &step, graph);
             if number > max {
                 let last = self.state.results.get(name).filter(|_| text.is_empty());
                 let last = last.map_or(text, |r| r.summary.chars().take(LAST_CHARS).collect());
@@ -1067,7 +1067,7 @@ impl Run {
             }
         }
         if step.kind == Kind::Command {
-            let done = self.commands(&step.run, step.on_bad_exit, &graph.ste);
+            let done = self.commands(&step.run, step.on_bad_exit, graph);
             return done.map(Did::Result);
         }
         if step.kind == Kind::Fan {
@@ -1100,11 +1100,11 @@ impl Run {
     }
 
     /// Gives the result of the commands of `skip_if`, if all of them are good.
-    fn skipped(&self, name: &str, step: &Step, ste: &[String]) -> Result<Option<Outcome>> {
+    fn skipped(&self, name: &str, step: &Step, graph: &Graph) -> Result<Option<Outcome>> {
         if step.skip_if.is_empty() {
             return Ok(None);
         }
-        let skip = self.commands(&step.skip_if, None, ste)?;
+        let skip = self.commands(&step.skip_if, None, graph)?;
         if !skip.ok {
             return Ok(None);
         }
@@ -1115,13 +1115,13 @@ impl Run {
     /// Gives the number of this try of the step `name`, and the text of its
     /// line `history`. There can be no such line, or an error of its commands.
     /// Then the number is 1 above the count of before, and there is no text.
-    fn next_try(&self, name: &str, step: &Step, ste: &[String]) -> (u32, String) {
+    fn next_try(&self, name: &str, step: &Step, graph: &Graph) -> (u32, String) {
         let count = self.state.tries.get(name).copied().unwrap_or_default();
         let counted = (count.saturating_add(1), String::new());
         if step.history.is_empty() {
             return counted;
         }
-        let told = self.commands(&step.history, None, ste).and_then(|said| {
+        let told = self.commands(&step.history, None, graph).and_then(|said| {
             let text = said.summary;
             ensure!(said.ok, "{text}");
             let (first, others) = text.split_once('\n').unwrap_or((&text, ""));
@@ -1444,17 +1444,29 @@ impl Run {
     }
 
     /// Runs the commands `all` with no shell. It stops at the first command
-    /// that gives an error. `{run}` in a word is the run id. The word `{ste}`
-    /// becomes the words `ste`, one argument for each. With `exit`, each
-    /// other exit status is an error and not a bad result.
+    /// that gives an error. `{run}` in a word is the run id. `{checks}` in a
+    /// word is the value of the sheet line `checks`, and `{macos_opt_in}` is
+    /// `true` with the line `macos_checks_let_worker_code_read_tokens: true`.
+    /// The word `{ste}` becomes the words of the line `ste`, one argument for
+    /// each. With `exit`, each other exit status is an error and not a bad
+    /// result.
     // ponytail: a command has no time limit. Add one if a command hangs.
-    fn commands(&self, all: &[Vec<String>], exit: Option<u8>, ste: &[String]) -> Result<Outcome> {
+    fn commands(&self, all: &[Vec<String>], exit: Option<u8>, graph: &Graph) -> Result<Outcome> {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
+        let checks = match graph.checks {
+            Checks::Github => "github",
+            Checks::Local => "local",
+        };
+        let macos = graph.macos_checks_let_worker_code_read_tokens.to_string();
         let mut summary = String::new();
         for words in all {
             let fill = |w: &String| match w.as_str() {
-                "{ste}" => ste.to_vec(),
-                _ => vec![w.replace("{run}", &id)],
+                "{ste}" => graph.ste.clone(),
+                _ => vec![
+                    w.replace("{run}", &id)
+                        .replace("{checks}", checks)
+                        .replace("{macos_opt_in}", &macos),
+                ],
             };
             let words: Vec<String> = words.iter().flat_map(fill).collect();
             let (first, others) = words.split_first().context("a command has no words")?;
