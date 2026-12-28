@@ -1052,7 +1052,7 @@ impl Run {
             || self.state.results.get(name).is_some_and(|r| !r.ok);
         if step.kind == Kind::Worker && !step.skip_if.is_empty() && !ran_before {
             // All commands of `skip_if` are good: no worker.
-            let skip = self.commands(step, &graph.ste)?;
+            let skip = self.commands(step, graph)?;
             if skip.ok {
                 log::event(&self.dir, "skipped", json!({"step": name}));
                 return Ok(Did::Result(skip));
