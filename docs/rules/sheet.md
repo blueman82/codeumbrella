@@ -202,7 +202,7 @@ The file `graph.example.yaml` tells what each line does. A step can have only th
   - A name of a check starts nothing in a commit message. In a name, `[` and `]` become `(` and `)`. A space comes after each `#` and `@`, and between `:` and `//`. The cut at 100 characters comes last.
   - A space also comes after a `GH-` before a digit. After a letter or a digit, `GH-` is a part of a word and gets no space.
   - After a bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
-  - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
+  - Only a refused paper `pr` stops the run here, or with `local` a fault of the setup. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
 - `codeumbrella init --update` can also add this step while a run from before waits, or after it stopped. Then this occurs: (D122)
   - At `approval`, a yes goes to `same_master`. A good step goes to `merge` with no part. A bad one comes to the new step through `take_master`, or gets the checks after `join_master`.
   - At `approval`, a no goes to the planner. The run comes to the new step after the next push.

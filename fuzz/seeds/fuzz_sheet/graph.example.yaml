@@ -112,8 +112,13 @@
 #
 # In a word of a command of `run` or `skip_if`, {checks} becomes the value.
 # To stop the local checks, remove the line. To remove the feature from this
-# sheet, remove the text `&local_shell` and its three uses. Then remove each
-# part that starts with a compare of {checks} and `local`.
+# sheet, make these changes:
+#   - Remove the text `&local_shell` and its two uses `*local_shell`.
+#   - In the text `&wait_shell`, remove the line `eval "$2"`. Then `${3-}`
+#     becomes `${2-}`, because the word `joined` moves to that position.
+#   - In `merge`, remove the line `eval "$4"` and the function `look_at_record`.
+#   - Remove each part that starts with a compare of {checks} and `local`. In
+#     `merge`, the command `wait_for_checks` after `else` stays.
 
 # Guide for `model` and `effort`.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
@@ -2489,7 +2494,8 @@ steps:
   #   - The `reset_tries` lines do not have `same_master` or `join_master`.
   #   - Remove `join_master`, `check_joined` and `wait_for_joined_checks`.
   #
-  # To remove only the results of the GitHub checks, remove the step
+  # To remove only the results of the GitHub checks, first remove the local
+  # checks. The guide of the line `checks` tells how. Then remove the step
   # `show_github_checks` and the short path. The comment of `join_master`
   # tells how. Move the text of `&checks_shell` to its use in `merge`. Then
   # `next` of `find_pr` and `open_pr` becomes `approval`.
@@ -2696,8 +2702,9 @@ steps:
   # two writes of this step start such a check again.
   #
   # The step tells facts and makes no decision. After a bad check, a limit or
-  # an error of `gh`, the run goes to `approval`. Only a refused paper `pr`
-  # stops the run here, as at `open_pr`.
+  # an error of `gh`, the run goes to `approval`. A refused
+  # paper `pr` stops the run here, as at `open_pr`. With `checks: local`, a
+  # fault of the setup also stops it.
   #
   # The output has three lines: the checks, the commit and the PR link. The
   # last two come from the step before. Each start reads `body.md` one time,
@@ -2982,6 +2989,9 @@ steps:
           # line `good <name>`, `bad <name>` or `late <name>`. `late` is a bad
           # check that the time limit ended.
           record=$r/local-checks
+          # The limits: seconds for an answer of Docker, seconds for one check,
+          # and bytes of the kept output of one check.
+          docker_limit=60 check_limit=3600 output_limit=1000000
           fault() { printf '%s\n' "$1" >&2; exit 4; }
           # Examines the full list and prints the name of each check.
           names() {
@@ -3052,8 +3062,8 @@ steps:
           #
           # A system service that is not in the list is shut. So the keychain is
           # shut, and so is a service that opens an app with no sandbox. A hard link
-          # to a file out of the two folders is shut, because it opens that file
-          # for a write.
+          # to a file out of the two folders is shut. Such a link opens that
+          # file for a write.
           set_rules() {
             role=.codeumbrella/roles/checker.claude.json
             paths=$(jq -er '.sandbox.filesystem.denyRead | select(length > 0) | .[]' "$role" 2> /dev/null) || fault "there is no list of secret paths in $role"
@@ -3137,7 +3147,7 @@ steps:
             if [ -n "$linux" ]; then
               docker version > /dev/null 2>&1 &
               asked=$!
-              ends "$asked" 60 && wait "$asked" || {
+              ends "$asked" "$docker_limit" && wait "$asked" || {
                 kill -9 "$asked" 2> /dev/null
                 fault "Docker does not answer, so no check started. Start Docker, then use resume."
               }
@@ -3171,9 +3181,9 @@ steps:
               "$work" < /dev/null > "$log.all" 2>&1 3<&- &
               pid=$!
               set +m
-              ends "$pid" 3600 || late=yes
+              ends "$pid" "$check_limit" || late=yes
               end_check
-              tail -c 1000000 "$log.all" > "$log" && rm "$log.all" || exit 4
+              tail -c "$output_limit" "$log.all" > "$log" && rm "$log.all" || exit 4
               if [ -n "$late" ]; then result=late; elif [ "$code" = 0 ]; then result=good; else result=bad; fi
               printf '%s %s\n' "$result" "$name" >> "$record.new" || exit 4
             done 3<<END
