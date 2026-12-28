@@ -440,6 +440,22 @@ for link in (os.symlink, os.link):
     refused(acts.press, card(dict(do='answer', task=key, yes=True))['id'])
     assert calls() == []
 run = short
+# The read takes minutes. What changes in that time counts: the end of the order, a different order, and a chat that takes the task.
+reads, during = acts.read, None
+def slow(*a):
+    out = reads(*a)
+    during()
+    return out
+acts.read = slow
+def other_order():
+    acts.order = dict(acts.order, runs=['shop/run-5'])
+def a_chat():
+    open(home + '/theirs', 'a').write(key.split('/')[1] + '\n')
+for during in (lambda: acts.order.update(until=time.time() - 1), other_order, a_chat, lambda: acts.end('The person ended it.')):
+    assert order('yes') == [], during
+    assert not acts.order or 'sent' not in acts.order
+    assert os.path.exists(acts.path) == bool(acts.order), 'an order that ended is back in its file'
+acts.read = reads
 # The merge: only with good checks of this same commit, a link, and no part that is not complete.
 def checks(bad=0, commit='abc123', more=''):
     note = f'Checks: 5 good, {bad} bad, 0 skipped.\nCommit: {commit}\nhttps://github.com/a/b/pull/1{more}'

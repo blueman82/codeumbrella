@@ -279,6 +279,9 @@ class Plain:
                             done[key] = new.strip() if good else ''
                         else:
                             self.again.add(key)
+                else:  # an answer that does not fit gets one more try, and then no more
+                    done.update((key, '') for key, _ in batch if key in self.again)
+                    self.again.update(key for key, _ in batch)
             except Exception as e:
                 print('rewrite failed:', repr(e)[:300], flush=True)
                 time.sleep(20)

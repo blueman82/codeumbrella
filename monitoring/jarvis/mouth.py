@@ -4,7 +4,7 @@ import numpy as np
 import soundfile
 from kokoro_onnx import Kokoro
 
-SPEED, DOWN, PAUSE = .95, .8, .2  # the speed, the semitones down, and the seconds of silence after each part
+SPEED, DOWN, PAUSE = .98, .8, 0  # the speed, the semitones down, and the seconds of silence after each part
 
 
 def polish(x, rate, wet_db=-21.0, target_db=-20.0):

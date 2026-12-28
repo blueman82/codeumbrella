@@ -243,71 +243,85 @@ class Mind:
             self.question = None
         return q['yes'], 'The person said no. Do not try it in a different way.'
 
-    def talk(self, what, d, records=False, person=False):
+    def talk(self, *what):
+        """One talk at a time. The page gets a sign each second, so that a page that went away ends its talk, also before it starts."""
+        while not self.lock.acquire(timeout=1):
+            yield dict(waits=True)
+        try:
+            yield from self.one_talk(*what)
+        finally:
+            self.lock.release()
+
+    def one_talk(self, what, d, records=False, person=False):
         """Yields the words of the answer as they come, None when the AI starts a tool, and a dict for the page. `records`: `what` has text of a worker. From there, each card of this talk needs the press."""
-        with self.lock:
-            self.used = time.time()
-            late = []
-            while self.p and not self.out.empty():
-                late.append(self.out.get())
-            # A tool that started after the last answer belongs to no words of the person.
-            if self.p is None or self.p.poll() is not None or self.size > 500_000 or any('"control_request"' in l for l in late):
-                self.start()
-            self.read_records |= records
-            d['number'] = self.number
-            new = [l for l in facts.brief(d) + d.get('acts', []) if l not in self.sent]
-            self.sent.update(new)
-            text = f"FACTS at {datetime.now():%H:%M}, {'only the changes' if self.size else 'all'}:\n" + '\n'.join(new) + '\n\n' + self.used_up + what
-            self.used_up = ''
-            self.size += len(text)
-            self.turn(person)
-            self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=text))) + '\n')
-            stop, done, said = time.time() + 40, False, False
-            try:
-                while True:
-                    line = self.out.get(timeout=max(.1, stop - time.time()))
-                    if not line:
-                        raise RuntimeError('the AI process ended')
-                    x = json.loads(line)
-                    if x['type'] == 'control_request':
-                        r = x['request']
-                        yes, why = (yield from self.permit(r, person)) if r.get('subtype') == 'can_use_tool' else (False, 'Not possible here.')
-                        out = dict(behavior='allow', updatedInput=r['input']) if yes else dict(behavior='deny', message=why)
-                        self.p.stdin.write(json.dumps(dict(type='control_response', response=dict(subtype='success', request_id=x['request_id'], response=out))) + '\n')
-                        stop = time.time() + 600
-                        continue
-                    if x.get('subtype') == 'permission_denied' and x.get('decision_reason_type') == 'classifier':
-                        self.refused[x.get('tool_use_id')] = x.get('decision_reason')
-                    if x.get('parent_tool_use_id'):
-                        continue  # the words of a helper of the AI
-                    if x['type'] == 'stream_event' and x['event'].get('content_block', {}).get('type') == 'tool_use':
-                        self.read_records, stop = True, time.time() + 600  # a tool can bring in a text of a different person
-                        yield None
-                    elif x['type'] == 'stream_event' and x['event'].get('type') == 'message_start' and said:
-                        yield None  # a hook sent the answer back, and the AI writes it again
-                    elif x['type'] == 'stream_event' and x['event'].get('delta', {}).get('type') == 'text_delta':
-                        said = True
-                        yield x['event']['delta']['text']
-                    elif x['type'] == 'result':
-                        done = True
-                        if x.get('is_error'):
-                            raise RuntimeError(str(x.get('result'))[:200])
-                        # Auto mode refuses with no question. The person can allow the exact same thing here, one time.
-                        n = next((n for n in x.get('permission_denials') or [] if n.get('tool_use_id') in self.refused), None)
-                        if not n or not person:
-                            return
-                        why, self.refused = self.refused[n['tool_use_id']], {}
-                        yes, _ = yield from self.permit(dict(tool_name=n['tool_name'], input=n['tool_input'], decision_reason=why, decision_reason_type='classifier'), person)
-                        if not yes:
-                            return
-                        done, stop, self.used_up = False, time.time() + 600, 'The permission from the window was for one time. It is used up.\n'
-                        self.turn(True, [n['tool_name'], n['tool_input']])
-                        self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=f"Auto mode stopped the tool {n['tool_name']}. I read its exact input in a window, and I allow it one time. Do it now with no change: {json.dumps(n['tool_input'])}"))) + '\n')
-                        yield None
-            finally:
-                self.turn(False)  # after the answer, no tool can start
-                if not done:  # a stop in the middle: a new process has no half answer
-                    self.end()
+        self.used = time.time()
+        late = []
+        while self.p and not self.out.empty():
+            late.append(self.out.get())
+        # A tool that started after the last answer belongs to no words of the person.
+        if self.p is None or self.p.poll() is not None or self.size > 500_000 or any('"control_request"' in l for l in late):
+            self.start()
+        self.read_records |= records
+        d['number'] = self.number
+        new = [l for l in facts.brief(d) + d.get('acts', []) if l not in self.sent]
+        self.sent.update(new)
+        text = f"FACTS at {datetime.now():%H:%M}, {'only the changes' if self.size else 'all'}:\n" + '\n'.join(new) + '\n\n' + self.used_up + what
+        self.used_up = ''
+        self.size += len(text)
+        self.turn(person)
+        self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=text))) + '\n')
+        stop, done, said = time.time() + 40, False, False
+        try:
+            while True:
+                try:
+                    line = self.out.get(timeout=1)
+                except queue.Empty:
+                    if time.time() > stop:
+                        raise
+                    yield dict(waits=True)
+                    continue
+                if not line:
+                    raise RuntimeError('the AI process ended')
+                x = json.loads(line)
+                if x['type'] == 'control_request':
+                    r = x['request']
+                    yes, why = (yield from self.permit(r, person)) if r.get('subtype') == 'can_use_tool' else (False, 'Not possible here.')
+                    out = dict(behavior='allow', updatedInput=r['input']) if yes else dict(behavior='deny', message=why)
+                    self.p.stdin.write(json.dumps(dict(type='control_response', response=dict(subtype='success', request_id=x['request_id'], response=out))) + '\n')
+                    stop = time.time() + 600
+                    continue
+                if x.get('subtype') == 'permission_denied' and x.get('decision_reason_type') == 'classifier':
+                    self.refused[x.get('tool_use_id')] = x.get('decision_reason')
+                if x.get('parent_tool_use_id'):
+                    continue  # the words of a helper of the AI
+                if x['type'] == 'stream_event' and x['event'].get('content_block', {}).get('type') == 'tool_use':
+                    self.read_records, stop = True, time.time() + 600  # a tool can bring in a text of a different person
+                    yield None
+                elif x['type'] == 'stream_event' and x['event'].get('type') == 'message_start' and said:
+                    yield None  # a hook sent the answer back, and the AI writes it again
+                elif x['type'] == 'stream_event' and x['event'].get('delta', {}).get('type') == 'text_delta':
+                    said = True
+                    yield x['event']['delta']['text']
+                elif x['type'] == 'result':
+                    done = True
+                    if x.get('is_error'):
+                        raise RuntimeError(str(x.get('result'))[:200])
+                    # Auto mode refuses with no question. The person can allow the exact same thing here, one time.
+                    n = next((n for n in x.get('permission_denials') or [] if n.get('tool_use_id') in self.refused), None)
+                    if not n or not person:
+                        return
+                    why, self.refused = self.refused[n['tool_use_id']], {}
+                    yes, _ = yield from self.permit(dict(tool_name=n['tool_name'], input=n['tool_input'], decision_reason=why, decision_reason_type='classifier'), person)
+                    if not yes:
+                        return
+                    done, stop, self.used_up = False, time.time() + 600, 'The permission from the window was for one time. It is used up.\n'
+                    self.turn(True, [n['tool_name'], n['tool_input']])
+                    self.p.stdin.write(json.dumps(dict(type='user', message=dict(role='user', content=f"Auto mode stopped the tool {n['tool_name']}. I read its exact input in a window, and I allow it one time. Do it now with no change: {json.dumps(n['tool_input'])}"))) + '\n')
+                    yield None
+        finally:
+            self.turn(False)  # after the answer, no tool can start
+            if not done:  # a stop in the middle: a new process has no half answer
+                self.end()
 
     def key(self, name):
         """The id of a task or of a step: T57 or T57.4."""
@@ -609,6 +623,7 @@ def main():
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name
     os.environ['PATH'] = path_of(me.pw_shell)
     o.plain, o.mind = words.Plain(HOME + '/words.jsonl'), Mind(o.model, person())
+    Mind.turn(False)  # a talk that a kill ended can leave a yes for tools
     o.ears, o.mouth = Helper(HOME + '/ears/bin/python', HERE + '/ears.py'), Helper(HOME + '/voice/bin/python', HERE + '/mouth.py')
 
     o.said = []  # the last questions of the person

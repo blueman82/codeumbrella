@@ -1794,11 +1794,11 @@ Set by: the person, 28 December 2026
 - The page signs each request with a key. The key is only for one start of the server. So a different command that gets the address after that can do nothing with it.
 - The person removed the limits of the AI that speaks with the person. It has the tools, the settings and the services of Claude Code, and it keeps its conversations.
 - The risk: that AI also reads the texts of workers and web pages. A bad text can make it use a tool with no card. The permission mode and the hooks of the person are the wall for that. The person knew this and selected it.
-- A question of a hook or of a permission rule opens a window in the page. It shows each field of the exact input. Only the button is a yes. Escape, a closed page, an error and 120 seconds with no answer are a no.
+- A question of a hook or of a permission rule opens a window in the page. It shows each field of the exact input. Only the button is a yes. The key `Escape`, a closed page, an error and 120 seconds with no answer are a no.
 - Auto mode refuses with no question. The window then shows the refused input. After a yes, Claude Code gets the words of the person, and auto mode examines the new try again. `guard.py` refuses each text that is different from the text in the window.
-- A second AI with no tools tells what the input does. It can be wrong, and the window says so. A part that it left out shows as not explained.
-- A delete, or a thing that is not clear, needs a hold of the button. The window starts in this state.
-- `guard.py` runs before each tool. An event or the text of a worker alone starts no tool. A command that answers, starts, stops or continues a run is refused, because the card is the only path. This stops an error of the AI, not an attack: a script can hide the command.
+- A second AI with no tools tells what the input does. It can be incorrect, and the window says so. A part that it left out shows with no explanation.
+- A delete, or a thing that is not clear, needs a hold of the button. The window starts with this rule.
+- `guard.py` runs before each tool. An event or the text of a worker alone starts no tool. It refuses a command that answers, starts, stops or continues a run, because the card is the only path. This stops an error of the AI, not an attack: a script can hide the command.
 - The voice is a mix of two voices of Kokoro with British sounds, lower and slower, with a quiet room. It is not a copy of an actor.
 - The reader of an `order`, the web helper and the rewriter have no settings and no other tools. The reader can send a merge, so it only reads text.
 - After the AI uses a tool, each card needs a press.

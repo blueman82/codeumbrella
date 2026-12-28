@@ -40,11 +40,11 @@ function play(buffer, text, id, from) {
 // HUSH: the words before it are not important now, so the voice goes on with the words after it.
 const HUSH = Symbol('hush'); let skip = 0;
 const means = x => x ? `It ${x.does[0].toLowerCase()}${x.does.slice(1)} ${x.undo}\n` : 'I cannot tell what it does.\n';
-// Speaks a text, or a text that still comes. The first sentence starts when it is complete. The next ones go together, so that the melody of the voice goes on, and they wait at most 300 ms for more.
+// Speaks a text, or a text that still comes. The first sentence starts when it is complete, but a very short one waits for the next. The other ones go together, so that the melody of the voice goes on, and they wait at most 300 ms for more.
 async function speak(parts, id) {
   let all = '', left = '', from = 0; skip = 0; let chain = Promise.resolve(); const line = (t, b = sound(t.trim())) => { const at = from; from += t.length; chain = chain.then(async () => { const x = await b; if (id !== turn || at < skip) return; if (V.state !== 'speaks') set('speaks'); await play(x, t, id, at); if (id === turn) { V.on.word?.(at + t.length); V.heard = all.slice(0, at + t.length); } }); };
-  let group = '', soon = 0; const flush = () => { clearTimeout(soon); if (group) line(group); group = ''; }, add = t => { group += t; if (!from || group.length > 260) return flush(); clearTimeout(soon); soon = setTimeout(flush, 300); };
-  for await (const p of parts) { if (id !== turn) return clearTimeout(soon); if (p === HUSH) { flush(); skip = all.length; stopNow?.(); continue; } if (p.whole) { flush(); all += p.whole; V.on.text?.(all); line(p.whole, p.b); continue; } all += p; left += p; V.on.text?.(all); let m; while ((m = left.match(/^[\s\S]*?[.!?](?:\s+(?=\S)|\s*\n$)/))) { add(m[0]); left = left.slice(m[0].length); } }
+  let group = '', soon = 0; const flush = () => { clearTimeout(soon); if (group) line(group); group = ''; }, add = t => { group += t; if (group.length > (from ? 260 : 40)) return flush(); clearTimeout(soon); soon = setTimeout(flush, 300); };
+  for await (const p of parts) { if (id !== turn) return clearTimeout(soon); if (p === HUSH) { flush(); from += left.length; left = ''; skip = all.length; stopNow?.(); continue; } if (p.whole) { flush(); all += p.whole; V.on.text?.(all); line(p.whole, p.b); continue; } all += p; left += p; V.on.text?.(all); let m; while ((m = left.match(/^[\s\S]*?[.!?](?:\s+(?=\S)|\s*\n$)/))) { add(m[0]); left = left.slice(m[0].length); } }
   if (left.trim()) group += left; flush(); await chain; return all;
 }
 export function stop() { turn++; cut?.abort(); cut = null; stopNow?.(); if (V.state === 'speaks' || V.state === 'thinks') set(V.open ? 'listens' : 'off'); V.on.word?.(1e9); }

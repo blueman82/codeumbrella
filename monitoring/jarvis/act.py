@@ -139,7 +139,7 @@ class Acts:
                 pid = text_of(p['runs'] + rid + '/lock').split('\n')[0].strip()
                 line = subprocess.run(['ps', '-o', 'command=', '-p', pid], capture_output=True, text=True).stdout if pid.isdigit() else ''
                 # Only the options before the subcommand are sure. The words of a task can also have the text `--sheet`.
-                m = re.match(r'\S*codeumbrella((?: --(?:sheet|step-minutes)[ =]\S+)*) (?:run|answer|resume)\b', line.strip())
+                m = re.match(r'\S*codeumbrella((?: --(?:sheet|step-minutes|min-free-gb)[ =]\S+)*) (?:run|answer|resume)\b', line.strip())
                 if m or 'codeumbrella' in line:  # a start that this code does not know waits for the person
                     found = [x for o in re.finditer(r'(--sheet|--step-minutes)[ =](\S+)', m[1] if m else '') for x in o.groups()]
                     good = all(re.fullmatch(r'\.codeumbrella/[\w.-]+\.ya?ml|\d+', x) for x in found[1::2])
@@ -356,10 +356,11 @@ class Acts:
                 self.awake = None
 
     def told(self, key, text):
-        o = self.order
-        if o and [key, text] not in [x[1:] for x in o['log'][-40:]]:
-            o['log'].append([round(time.time() * 1000), key, text])
-            self.save(self.path, o)
+        with self.lock:
+            o = self.order
+            if o and [key, text] not in [x[1:] for x in o['log'][-40:]]:
+                o['log'].append([round(time.time() * 1000), key, text])
+                self.save(self.path, o)
 
     def view(self):
         """The order for the page. After its end, the page shows it for 12 hours."""
@@ -405,20 +406,25 @@ class Acts:
     def once(self, r, what, most=1):
         """Counts a try for this place of the run. False if the count is full."""
         k = f"{r['id']} {what}"
-        n = self.order['tried'].get(k, 0)
-        if n >= most:
-            return False
-        self.order['tried'][k] = n + 1
-        self.save(self.path, self.order)
-        return True
+        with self.lock:
+            n = self.order['tried'].get(k, 0) if self.order else most
+            if n >= most:
+                return False
+            self.order['tried'][k] = n + 1
+            self.save(self.path, self.order)
+            return True
 
     def command(self, r, *args):
         options = self.settings(r)
         if options is None:
             raise Refused('waits for you: I did not see how it started.')
         with self.lock:
-            if not self.order:
+            # The read before this took minutes. So the order can be over, or a chat can have the task by this time.
+            o = self.order
+            if not o or r['id'] not in o['runs'] or time.time() > o['until']:
                 return False
+            if r['rid'] in self.others():
+                raise Refused('waits for the chat that takes care of it.')
             self.start([*options, *args], r['project'], r['id'])
         return True
 
@@ -439,8 +445,11 @@ class Acts:
         place = f"read {r['state'].get('since')}"
         if not self.once(r, place):
             return
-        self.order['reading'] = [r['id'], f"{r['id']} {place}"]
-        self.save(self.path, self.order)
+        with self.lock:
+            if not self.order:
+                return
+            self.order['reading'] = [r['id'], f"{r['id']} {place}"]
+            self.save(self.path, self.order)
         try:
             self.judge(r)
         finally:
@@ -474,9 +483,14 @@ class Acts:
             if self.order:
                 self.order['sent'] = [r['id'], news, self.answers(r['id'])]
                 self.save(self.path, self.order)
-        if self.command(r, 'answer', r['rid'], step, v['verdict'], text):
-            self.told(r['id'], news)
+        try:
+            if self.command(r, 'answer', r['rid'], step, v['verdict'], text):
+                self.told(r['id'], news)
             self.done_with('sent')
+        except Refused as e:
+            if 'gave no sign' not in str(e):  # that answer can come through after this
+                self.done_with('sent')
+            raise
 
     def read(self, r, more, diff):
         """A new AI with no tools reads the question. An error is no yes."""
