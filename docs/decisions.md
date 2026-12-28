@@ -291,7 +291,7 @@ Set by: an incident, no date
 
 - The step `copy_tests` copies the paper tests before the build that follows `look_at_tests`, because the person approved the paper. The builder does not change such a file. A run of this project showed the cause. The builder worked against a test from before a correction of the planner.
 
-Rule: docs/rules/safety.md, part Builds and merges: "The step `copy_tests` copies the paper tests before"
+Rule: docs/rules/safety.md, part Builds and merges: "`copy_tests` copies the paper tests before"
 
 ## D36. The paper test wins
 
@@ -333,7 +333,7 @@ Set by: an incident, no date
 
 - A run of this project showed the cause. A build with complete code stopped a run after a no.
 
-Rule: docs/rules/safety.md, part Builds and merges: "The step `mark` keeps the commit of the"
+Rule: docs/rules/safety.md, part Builds and merges: "`mark` keeps the commit of the tests yes"
 
 ## D41. Queue and run --next
 
@@ -482,7 +482,7 @@ Set by: an incident, 19 November 2026
 
 - After the merge, the step `clean_up` removes `work` and `clean` of the run. On 19 November 2026 the run folders held 6.8 GB.
 
-Rule: docs/rules/safety.md, part Builds and merges: "After the merge, the step `clean_up` removes `work`"
+Rule: docs/rules/safety.md, part Builds and merges: "After the merge, `clean_up` removes `work`"
 
 ## D59. Free disk space
 
@@ -605,7 +605,7 @@ Set by: the person, 24 and 25 November 2026
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "A break of a point of a standards"
+Rule: docs/rules/safety.md, part Plain words and STE: "A break gives a bad result, and `repair`"
 
 ## D74. Approval of the standards pages
 
@@ -624,7 +624,7 @@ Set by: the person, 3 December 2026
 - A chat session selected the points on the word of the person. No worker selects a point.
 - In that change, a worker also corrected sentences of the pages that the STE checker refused. Their meaning stayed.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "Each standards page has points for comments, from"
+Rule: docs/rules/safety.md, part Plain words and STE: "Each page has points for comments, from the"
 
 ## D76. Test command in parts
 
