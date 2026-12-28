@@ -550,7 +550,7 @@ open(first, 'w').write('Make the first.\n')
 acts.press(card(dict(do='next', project='shop'))['id'])
 assert calls()[0][1] == ['run', '--next']
 open(first, 'a').write('Needs: 00-before.txt\n')
-assert 'needs an earlier task' in refused(card, dict(do='next', project='shop'))
+assert 'cannot check the line `Needs:`' in refused(card, dict(do='next', project='shop'))
 os.remove(first)
 
 # The order. A chat keeps its own tasks.

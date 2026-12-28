@@ -263,7 +263,7 @@ fn main() -> Result<()> {
         .transpose()?;
     let graph = Graph::load(&cli.sheet, &cli.roles)?;
     let (mut run, _lock) = match (&cli.command, target.zip(lock)) {
-        (Cmd::Run { task, .. }, _) => start_run(&cli, &runs, task.as_deref(), &graph)?,
+        (Cmd::Run { task, .. }, _) => start_run(&cli, &runs, task.as_deref(), &graph, &mut out)?,
         (_, held) => {
             let (dir, lock) = held.context("no run")?;
             (Run::open(dir)?, lock)
@@ -295,12 +295,18 @@ fn main() -> Result<()> {
 
 /// Makes the folder and the notebook of a new run, and gives the run with its
 /// lock. The task is `task`, or the first task of the queue that is not held.
-fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Result<(Run, Lock)> {
+fn start_run(
+    cli: &Cli,
+    runs: &Path,
+    task: Option<&str>,
+    graph: &Graph,
+    out: &mut Out,
+) -> Result<(Run, Lock)> {
     // Before the run folder and the queue: a refused run changes nothing.
     check_space(cli.min_free_gb)?;
     let (task, queued) = match task {
         Some(task) => (task.to_owned(), None),
-        None => next_task(runs)?,
+        None => next_task(runs, out)?,
     };
     let dir = new_run_dir(runs)?;
     let name = queued.as_ref().and_then(|f| f.file_name());
@@ -322,6 +328,7 @@ fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Resul
         if let Some(file) = &queued {
             // The branch or the earlier run can change after the first check.
             check_needs(runs, &task)
+                .map(drop)
                 .map_err(|e| anyhow!("the task is held: {}", hide(&format!("{e:#}"))))?;
             fs::rename(file, dir.join("task.txt"))
                 .map_err(|e| anyhow!("cannot move {}: {e}", hide(&file.display().to_string())))?;
@@ -1193,15 +1200,21 @@ fn task_text(path: &Path) -> Result<String> {
 }
 
 /// Gives an error with the cause if the task `text` is held. Each line
-/// `Needs:` must name a queue task that is Done with its merge.
-fn check_needs(runs: &Path, text: &str) -> Result<()> {
+/// `Needs:` must name a queue task that is Done with its merge. Gives a line
+/// for each one, with the run that did it.
+fn check_needs(runs: &Path, text: &str) -> Result<Vec<String>> {
     let names = text.lines().filter_map(|l| l.strip_prefix("Needs:"));
-    names.map(str::trim).try_for_each(|n| check_need(runs, n))
+    let done = |n| {
+        let id = check_need(runs, n)?;
+        Ok(format!("Needs: {} is done in {}", hide(n), hide(&id)))
+    };
+    names.map(str::trim).map(done).collect()
 }
 
 /// Gives an error with the cause if the queue task `name` is not Done with its
-/// merge. `HEAD` of the project folder must have the merge commit.
-fn check_need(runs: &Path, name: &str) -> Result<()> {
+/// merge. `HEAD` of the project folder must have the merge commit. Gives the id
+/// of the run that did it.
+fn check_need(runs: &Path, name: &str) -> Result<String> {
     let waits = |f: &PathBuf| f.file_name() == Some(name.as_ref());
     ensure!(!queued()?.iter().any(waits), "{name} is in the queue");
     let is_start = |l: &Value| l["event"] == "started" && l["queue_file"] == name;
@@ -1219,9 +1232,17 @@ fn check_need(runs: &Path, name: &str) -> Result<()> {
     let dir = newest.with_context(|| format!("no task has the name {name}"))?;
     let id = dir.file_name().unwrap_or_default().to_string_lossy();
     let status = Run::open(dir.clone())?.state.status;
+    // With the record, only the steps after the merge are not done.
+    let after = if status == Status::Stopped && dir.join("merged").exists() {
+        format!(
+            ". Its merge is done. Run `codeumbrella resume {id}` only after the person says yes."
+        )
+    } else {
+        String::new()
+    };
     ensure!(
         status == Status::Done,
-        "the run {id} of {name} has the status {status:?}"
+        "the run {id} of {name} has the status {status:?}{after}"
     );
     let record = bytes(&dir.join("merged"))?.unwrap_or_default();
     let record = String::from_utf8_lossy(&record);
@@ -1237,7 +1258,7 @@ fn check_need(runs: &Path, name: &str) -> Result<()> {
         "the project folder does not have the merge commit {commit} of {name}. Run `git pull`. {error}"
     );
     ensure!(found.status.success(), "{}", cause.trim_end());
-    Ok(())
+    Ok(id.into_owned())
 }
 
 /// Prints for each task that waits: the file name and its `Files:` line. A task
@@ -1258,8 +1279,9 @@ fn queue(runs: &Path, out: &mut Out) -> Result<()> {
         if let Some(purpose) = text.lines().find(|l| l.starts_with("Purpose:")) {
             out.line(&format!("  {}", hide(purpose).trim()))?;
         }
-        if let Err(e) = check_needs(runs, &text) {
-            out.line(&format!("  Held: {}", hide(&format!("{e:#}"))))?;
+        match check_needs(runs, &text) {
+            Ok(done) => done.iter().try_for_each(|d| out.line(&format!("  {d}")))?,
+            Err(e) => out.line(&format!("  Held: {}", hide(&format!("{e:#}"))))?,
         }
     }
     for dir in sorted(runs)?.iter().filter(|dir| not_started(dir)) {
@@ -1287,13 +1309,20 @@ fn not_started(dir: &Path) -> bool {
 /// Gives the first task of the queue that is not held, and its file. It changes
 /// nothing. It gives an error for an empty queue, or if each task is held. A
 /// different active run does not stop it.
-fn next_task(runs: &Path) -> Result<(String, Option<PathBuf>)> {
+fn next_task(runs: &Path, out: &mut Out) -> Result<(String, Option<PathBuf>)> {
     let files = queued()?;
     ensure!(!files.is_empty(), "the queue is empty");
     for file in files {
         let text = task_text(&file)?;
-        if check_needs(runs, &text).is_ok() {
-            return Ok((text, Some(file)));
+        match check_needs(runs, &text) {
+            Ok(done) => {
+                done.iter().try_for_each(|d| out.line(d))?;
+                return Ok((text, Some(file)));
+            }
+            Err(e) => {
+                let name = hide(&file.file_name().unwrap_or_default().to_string_lossy());
+                out.line(&format!("Held: {name}: {}", hide(&format!("{e:#}"))))?;
+            }
         }
     }
     bail!("each task of the queue is held. `codeumbrella queue` shows each cause.")

@@ -280,6 +280,41 @@ fn a_task_waits_for_a_run_that_is_not_done() {
     fs::write(&state, waiting).unwrap();
     good(&dir, &["answer", id(&run), "look", "no"]);
     held(&dir, SECOND, &[FIRST, id(&run), "Stopped"]);
+    // The record is there, so the merge is done. Only the steps after it are not.
+    let resume = format!("codeumbrella resume {}", id(&run));
+    held(&dir, SECOND, &["merge is done", &resume]);
+    fs::remove_file(run.join("merged")).unwrap();
+    let held = cause(&dir, SECOND).unwrap();
+    assert!(!held.contains("resume"), "{held}");
+}
+
+/// The person sees why a later task starts before an earlier one.
+#[test]
+fn run_next_shows_each_file_that_it_skips() {
+    let dir = project();
+    put(&dir, FIRST, &needs("09-none.txt"));
+    put(&dir, SECOND, &needs("08-none.txt"));
+    put(&dir, THIRD, "Do c.\n");
+    let text = good(&dir, &NEXT);
+    for (file, name) in [(FIRST, "09-none.txt"), (SECOND, "08-none.txt")] {
+        let line = format!("Held: {file}: no task has the name {name}\n");
+        assert!(text.contains(&line), "no {line:?}: {text}");
+    }
+    assert_eq!(queued(&dir), [FIRST, SECOND]);
+}
+
+/// A file name that is used again can name an old run. So the person sees
+/// which run freed the task.
+#[test]
+fn the_run_that_freed_a_task_is_shown() {
+    let dir = project();
+    let run = merged(&dir, FIRST);
+    put(&dir, SECOND, &needs(FIRST));
+    let line = format!("Needs: {FIRST} is done in {}\n", id(&run));
+    let text = good(&dir, &["queue"]);
+    assert!(text.contains(&format!("  {line}")), "{text}");
+    let text = good(&dir, &NEXT);
+    assert!(text.contains(&line), "{text}");
 }
 
 #[test]

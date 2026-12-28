@@ -1913,6 +1913,7 @@ Date: 28 December 2026, as a part of issue #149
 - Refused: a kept result with the commit of the branch. This is more code, and an incorrect kept result can start a task.
 - Selected: the check looks in `HEAD`, because a run copies the project folder. It uses no network. If the commit is not there, the cause names `git pull`.
 - Selected: an error of the check holds the task and becomes its cause. An unknown name also holds the task. Refused: an error that stops `queue`, because the person then does not see the other tasks.
+- With a file name from before, the check can find an earlier run. So `queue` and `run --next` show the run that freed a task. Refused: a kept list of the used names.
 - Refused: a new option that frees a task. The person can remove the line `Needs:`.
 - The queue stays one folder with no scheduler. Only `run --next` starts a queue task.
 - The limit: a revert keeps the merge commit in the branch, so this check does not find it. The step `test_before` tests the new code.

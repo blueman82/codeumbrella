@@ -82,7 +82,9 @@ On a Mac with Apple hardware, `./install.sh` first tries to download the built c
 
 ## The queue
 
-The folder `.codeumbrella/queue/` holds one text file for each task that waits. The file name sets the sequence, for example `01-clean-up.txt` before `02-pr-text.txt`. A line `Files: a.rs, b.rs` in a file names the files of the task. `codeumbrella queue` shows each file name with its `Files:` line, and its `Purpose:` line below. `codeumbrella run --next` starts the first task that is not held and moves its file into the run. It gives an error if the queue is empty or if each task is held.
+The folder `.codeumbrella/queue/` holds one text file for each task that waits. The file name sets the sequence, for example `01-clean-up.txt` before `02-pr-text.txt`. A line `Files: a.rs, b.rs` in a file names the files of the task. `codeumbrella queue` shows each file name with its `Files:` line, and its `Purpose:` line below.
+
+`codeumbrella run --next` starts the first task that is not held and moves its file into the run. It shows each file that it skips, with the cause. It gives an error if the queue is empty or if each task is held.
 
 A task can wait for an earlier queue task. Write a line `Needs:` with the file name of that task. For two earlier tasks, write two lines. For example, `02-pr-text.txt` can have this text:
 
@@ -92,10 +94,12 @@ Files: src/pr.rs
 Needs: 01-clean-up.txt
 ```
 
+A new task needs a new file name. The check uses the newest run that had that name, so a name that you use again can free a task by error. `codeumbrella queue` and `run --next` show the run that freed a task.
+
 This task is held until `01-clean-up.txt` is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. These are the causes:
 
 - The earlier task is in the queue, or no task has that name.
-- The newest run of the earlier task is not `Done`. A stopped run also holds the task.
+- The newest run of the earlier task is not `Done`. A stopped run also holds the task. If its merge is done, `Held:` names the command `resume` for it.
 - That run has no record of a merge.
 - Your project folder does not have the merge commit. Run `git pull`.
 - The command cannot do the check. The line `Held:` then shows the error.

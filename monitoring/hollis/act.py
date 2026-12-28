@@ -260,7 +260,7 @@ class Acts:
                         raise Refused('The queue has a link or a task that I cannot read, so I start nothing from it. Look at its files first.')
                     # `run --next` starts a later task if this one is held. Then the card would show the wrong task.
                     if any(l.startswith('Needs:') for l in task.split('\n')):
-                        raise Refused('The first task of the queue needs an earlier task. Start the next task in a chat.')
+                        raise Refused('Hollis cannot check the line `Needs:` of the first task in the queue. Start the next task in a chat.')
                     first = words.clean(task.split('\n')[0])[:140]
                     c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], seen], more=[['The task', task]])
                 else:
