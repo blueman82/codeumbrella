@@ -169,6 +169,8 @@ try:
         return out, ''.join(x.get('say', '') for x in out)
     out, said = permits('Ask me first', True)
     first = next(x['permit'] for x in out if x.get('permit'))
+    # The window opens with its explanation. This AI gives none, so the window says that it has none.
+    assert next(x for x in out if x.get('permit')).get('explain', 0) is None, out
     assert said == 'The answer was allow for r1.' and first['text'] == 'toy <U+202E> one' and first['why'] == 'Your guard stopped it: A guard', out
     assert permits('Ask me first', False)[1] == 'The answer was deny for r1.' and permits('Ask me first', 'yes')[1] == 'The answer was deny for r1.'
     out, said = permits('Ask me first and auto', False, True)
@@ -197,6 +199,12 @@ try:
     assert guard.judge(turn, 'Bash', dict(command='ls -a')) and guard.judge(turn, 'Read', ls)
     assert guard.judge(dict(person=True), 'Bash', dict(command='cd x && codeumbrella answer run-1 approval yes'))
     assert not guard.judge(dict(person=True), 'Bash', dict(command='codeumbrella status; cd /x/codeumbrella && cargo run'))
+    assert guard.judge(dict(person=True), 'Bash', dict(command='"codeumbrella" re\\sume run-1'))
+    assert guard.judge(dict(person=True, only=['Other', dict(description='a')]), 'Other', dict(description='b'))
+    # A yes of the window is for one time.
+    open(home + '/turn', 'w').write(json.dumps(turn))
+    once = [subprocess.run([sys.executable, '-B', jarvis + 'guard.py', home + '/turn'], input=json.dumps(dict(tool_name='Bash', tool_input=ls)), capture_output=True, text=True).stdout for _ in 'ab']
+    assert once[0] == '' and '"deny"' in once[1], once
     at_end = json.load(open(folder + '/turn.json'))
     assert at_end == dict(person=False, only=None), at_end
     broken = subprocess.run([sys.executable, '-B', jarvis + 'guard.py', '/none'], input='{}', capture_output=True, text=True).stdout

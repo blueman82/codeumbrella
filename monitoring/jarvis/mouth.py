@@ -4,7 +4,7 @@ import numpy as np
 import soundfile
 from kokoro_onnx import Kokoro
 
-SPEED, DOWN, PAUSE = .92, .5, .2  # the speed, the semitones down, and the seconds of silence after each sentence
+SPEED, DOWN, PAUSE = .95, .8, .2  # the speed, the semitones down, and the seconds of silence after each part
 
 
 def polish(x, rate, wet_db=-21.0, target_db=-20.0):
@@ -28,8 +28,8 @@ def polish(x, rate, wet_db=-21.0, target_db=-20.0):
 
 
 def speak(voice, text):
-    """One sentence. The voice is a mix of two British voices. It is not the voice of a real person."""
-    style = .6 * voice.get_voice_style('bm_daniel') + .4 * voice.get_voice_style('bm_lewis')
+    """One part of an answer. The voice is a mix of a British voice and a deep one, with British sounds. It is not the voice of a real person."""
+    style = .6 * voice.get_voice_style('bm_lewis') + .4 * voice.get_voice_style('am_onyx')
     x, rate = voice.create(text, voice=style, speed=SPEED, lang='en-gb')
     n = 2 ** (DOWN / 12)
     x = np.interp(np.arange(0, len(x) * n) / n, np.arange(len(x)), x)

@@ -1799,7 +1799,7 @@ Set by: the person, 28 December 2026
 - A second AI with no tools tells what the input does. It can be wrong, and the window says so. A part that it left out shows as not explained.
 - A delete, or a thing that is not clear, needs a hold of the button. The window starts in this state.
 - `guard.py` runs before each tool. An event or the text of a worker alone starts no tool. A command that answers, starts, stops or continues a run is refused, because the card is the only path. This stops an error of the AI, not an attack: a script can hide the command.
-- The voice is a mix of two British voices of Kokoro, lower and slower, with a quiet room. It is not a copy of an actor.
+- The voice is a mix of two voices of Kokoro with British sounds, lower and slower, with a quiet room. It is not a copy of an actor.
 - The reader of an `order`, the web helper and the rewriter have no settings and no other tools. The reader can send a merge, so it only reads text.
 - After the AI uses a tool, each card needs a press.
 - A small guard command keeps the address and the key, and starts the server again after an error. The key is not on the disk, because a worker can use a free address.

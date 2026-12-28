@@ -43,7 +43,7 @@ export function word(n, all) { const w = now_; if (!w?.does) return; const from 
 const KIND = { reads: 'It only reads', changes: 'It changes something', deletes: 'It deletes something', sends: 'It uses the network', unknown: 'Not fully clear' };
 // The words of the second AI. The exact text stays in the window, in steps with their meaning.
 export function explain(x) {
-  const w = now_, d = $('#pd'); if (!w || w.sent) return; setTimeout(() => ready(w), 420); w.risk = !['reads', 'changes', 'sends'].includes(x?.kind); box.classList.toggle('risk', w.risk); yes.textContent = !w.risk ? 'Allow once' : x?.kind === 'deletes' ? 'Hold to delete' : 'Hold to allow'; d.className = x ? x.kind : '';
+  const w = now_, d = $('#pd'); if (!w || w.sent) return; setTimeout(() => ready(w), 760); w.risk = !['reads', 'changes', 'sends'].includes(x?.kind); box.classList.toggle('risk', w.risk); yes.textContent = !w.risk ? 'Allow once' : x?.kind === 'deletes' ? 'Hold to delete' : 'Hold to allow'; d.className = x ? x.kind : '';
   if (!x) return d.replaceChildren(make('b', '', 'I cannot tell what this does.'), make('span', 'undo', 'If you are not sure, press Do not allow.'));
   w.told = true; w.does = x.does; box.classList.add('told'); const b = make('b', ''), u = make('span', 'undo'); b.append(...lit(x.does)); u.append(...lit(x.undo)); d.replaceChildren(b, make('span', 'kind', KIND[x.kind] || KIND.unknown), u, make('small', '', 'A second AI wrote this. It can be wrong.')); $('#ps').textContent = '';
   const same = x.steps.map(s => s.code).join('') === w.q.text; // never a text that differs from the real one
