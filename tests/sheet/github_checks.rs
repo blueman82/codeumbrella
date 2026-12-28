@@ -126,6 +126,7 @@ case $verb in
     cat "$file" > "$d/text-$n"
     echo https://github.com/o/r/pull/7
     ;;
+  "pr list") echo '[]' | jq -rc "$expr" ;;
   *) echo "the simulated gh does not know: $verb" >&2; exit 1 ;;
 esac
 "#;
@@ -916,6 +917,9 @@ fn the_step_only_reads_and_changes_the_text() {
     world.asks();
     let calls = world.data("calls");
     for call in calls.lines() {
+        if call.starts_with("pr list --state merged") {
+            continue;
+        }
         let words: Vec<&str> = call.split(' ').take(3).collect();
         let known = ["view", "checks", "edit"];
         assert_eq!(words[0], "pr", "{call}");
