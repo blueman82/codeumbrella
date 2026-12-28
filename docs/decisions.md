@@ -1996,5 +1996,3 @@ Date: 28 December 2026, as a part of issue #149
   - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
 
 Rule: docs/rules/safety.md, the line with the mark D149
-- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
