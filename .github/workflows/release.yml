@@ -17,10 +17,46 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    # Tells if a PR changes only documents and version numbers. Then no macOS
+    # machine is necessary. The list is in the workflow, so a run cannot change
+    # it. Each other event, and each doubt, gives `false`.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      documents: ${{ steps.files.outputs.documents }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[]' > "$RUNNER_TEMP/files.json"
+          jq -rs '
+            def document:
+              (.filename | startswith("docs/")) and ((.previous_filename // .filename) | startswith("docs/"));
+            def page:
+              .status == "modified" and (.filename | endswith(".md"))
+              and (.filename | test("^(roles/languages|tests|fuzz)/") | not);
+            def versions: test("^(Cargo[.](toml|lock)|fuzz/Cargo[.]lock|[.](claude|codex)-plugin/plugin[.]json)$");
+            def number: test("^[+-] *\"?version\"?( =|:) \"[0-9]+[.][0-9]+[.][0-9]+\",?$");
+            def harmless:
+              document or page
+              or ((.filename | versions) and .status == "modified" and has("patch")
+                  and ([.patch | split("\n")[] | select(test("^[+-]"))] | all(number)));
+            "documents=\(length > 0 and length < 3000 and all(harmless))"
+          ' "$RUNNER_TEMP/files.json" | tee -a "$GITHUB_OUTPUT"
+
   macos:
     # A build only from `master` of this project or for a PR, also for a
     # start by hand.
+    needs: scope
     if: >-
+      !cancelled() && needs.scope.outputs.documents != 'true' &&
       github.repository == 'blueman82/codeumbrella' &&
       (github.ref == 'refs/heads/master' || github.event_name == 'pull_request')
     # This machine has an Apple chip. The command does not run on an Intel Mac.
@@ -60,7 +96,11 @@ jobs:
   # is not `master`, so a PR gets no release.
   github-release:
     needs: macos
-    if: ${{ github.repository == 'blueman82/codeumbrella' && github.ref == 'refs/heads/master' }}
+    # On `master`, `scope` is skipped. With no `!cancelled()`, GitHub then
+    # skips this job too.
+    if: >-
+      !cancelled() && needs.macos.result == 'success' &&
+      github.repository == 'blueman82/codeumbrella' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
