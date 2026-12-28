@@ -14,15 +14,15 @@ export async function join(code) { const pair = await crypto.subtle.generateKey(
 export async function call(path, o = {}, again = true) {
   const body = o.body == null ? new Uint8Array() : typeof o.body === 'string' ? bytes(o.body) : new Uint8Array(o.body), nonce = crypto.randomUUID(), at = Math.floor(Date.now() / 1000);
   const sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, hex(await crypto.subtle.digest('SHA-256', body))].join('\n')))) : '';
-  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}`, ...(page && { 'X-Hollis-Page': page + (performance.now() - touched < 5000 ? ' touch' : '') }) } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && away && again) { boot = now || boot; return await returns() ? call(path, o, false) : p; } if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
+  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}`, 'X-Hollis-Page': page + (performance.now() - touched < 5000 ? ' touch' : '') } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && away && again) { boot = now || boot; return await returns() ? call(path, o, false) : p; } if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
 }
 export const post = (path, body, more = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
 // The code after # in the address gives the key one time.
 export async function pair() { let called = false; if (away) return called; key = await store('readonly', s => s.get('key')).catch(() => null) || null; const code = location.hash.slice(1); if (!code) return called; history.replaceState(null, '', location.pathname); const p = await post('pair', { code }); if (p.ok) { const got = await p.json(); called = got.called; key = await crypto.subtle.importKey('raw', bytes(got.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); await store('readwrite', s => s.put(key, 'key')).catch(() => {}); } return called; }
 
-// More than one page can be open, for example on the computer and on the phone. Only the page that the person used last speaks and listens. The server tells which one.
-let page = '', touched = -1e9; export const touch = () => { touched = performance.now(); if (V.other !== false && page) { V.other = false; call('data.json').catch(() => {}); } }, begin = () => { page = crypto.randomUUID(); touch(); }; // the request tells the server at once
-export function speaker(mine, sent) { if (!page || sent < touched || V.other === !mine) return; V.other = !mine; if (V.other) { stop(); if (V.open) closeEars(); } }
+// More than one page can be open, for example on the computer and on the phone. Only the page that the person touched last speaks and listens. The server tells which one. A voice is no touch, because each open page hears it. A page that sleeps has the name `-`.
+let page = '-', touched = -1e9; export const touch = () => { touched = performance.now(); if (V.other !== false && page !== '-') { V.other = false; call('data.json').catch(() => {}); } }, begin = () => { page = crypto.randomUUID(); touch(); }; // the request tells the server at once
+export function speaker(mine, sent) { if (page === '-' || sent < touched || V.other === !mine) return; V.other = !mine; if (V.other) { stop(); if (V.open) closeEars(); } }
 
 // ---------- sound
 let meter = null, hum = null, turn = 0, stopNow = null, cut = null; const bars = new Uint8Array(256);
@@ -64,7 +64,7 @@ let unheard = null;
 async function* lines(p) { const r = p.body.getReader(), d = new TextDecoder(); let s = ''; for (;;) { const { done, value } = await r.read(); s += d.decode(value, { stream: !done }); const a = s.split('\n'); s = a.pop(); for (const l of a) if (l) yield JSON.parse(l); if (done) return; } }
 // Gives a question or an event to the AI. `plain` is a line of facts for the moment when the AI does not answer.
 export async function ask(q, plain, wait_ = 35000) {
-  if (!q.event) touch(); stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.('');
+  stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.('');
   const parts = async function* () {
     let any = false;
     try { const p = await post('ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (p.status === 401) V.on.locked?.(); if (!p.ok) throw 0; for await (const x of lines(p)) { clearTimeout(late); if (x.looks && id === turn) V.on.looks?.(x.looks); if (x.looks && any) yield ' '; if ('permit' in x && id === turn) { any = true; yield HUSH; if (x.permit) { // the voice is made first, and then the window opens with its first word
@@ -104,7 +104,7 @@ export async function openEars() {
   if (!V.open) return stream.getTracks().forEach(t => t.stop()); // pressed again before the browser gave an answer
   quiet(); mic = await cutter(V.ac, stream, { deaf: () => V.state !== 'listens' && V.state !== 'hears', begins: () => set('hears'), idle: closeEars, got }); set('listens'); // deaf while Hollis thinks or speaks
 }
-async function got(a) { touch(); set('thinks'); const id = turn; try { const p = await call('hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }); if (!p.ok) throw 0; const { text } = await p.json(); if (id !== turn) return; if (/[a-z]{2}/i.test(text)) V.on.heard?.(text); else set(V.open ? 'listens' : 'off'); } catch { if (id === turn) { set(V.open ? 'listens' : 'off'); V.on.trouble?.('I could not hear that. My ears gave an error.'); } } }
+async function got(a) { set('thinks'); const id = turn; try { const p = await call('hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }); if (!p.ok) throw 0; const { text } = await p.json(); if (id !== turn) return; if (/[a-z]{2}/i.test(text)) V.on.heard?.(text); else set(V.open ? 'listens' : 'off'); } catch { if (id === turn) { set(V.open ? 'listens' : 'off'); V.on.trouble?.('I could not hear that. My ears gave an error.'); } } }
 export function closeEars() { mic?.end(); mic = null; V.open = false; V.mic = 0; quiet(); if (V.state === 'listens' || V.state === 'hears') set('off'); V.on.state?.(V.state); }
 
 // ---------- the wake words: the page listens for its name while it sleeps, only while the person can see it. The ears on this computer read each short sound, and nothing else gets it.

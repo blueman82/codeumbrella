@@ -8,6 +8,7 @@ import act, facts, phone, words
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = facts.SHARE + '/codeumbrella/hollis'
 LOOKS = ('LOOK', 'FIND', 'NUMBERS', 'COUNT', 'CODE', 'FILE', 'CHATS', 'WEB')
+SILENCE = b'RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0\1\0\1\0\x80\x3e\0\0\0\x7d\0\0\2\0\x10\0data\x08\0\0\0' + bytes(8)  # a sound of no words, for a page without the voice
 ASKS = (*(x + ':' for x in LOOKS), 'DO:')  # what the AI can ask of this server
 IDLE = 15 * 60  # seconds with no use before a helper ends and gives its memory back
 PATIENCE = 120  # seconds that a permission window waits. After it, the answer is no
@@ -468,10 +469,11 @@ def handler(o):
             return fresh
 
         def speaks(self):
-            """Only one open page has the voice: the one that the person used last. If it is quiet for ten seconds, a different page gets the voice."""
-            page, _, touch = (self.headers.get('X-Hollis-Page') or '').partition(' ')
+            """Only one open page has the voice: the one that the person touched last. If it is quiet for ten seconds, a different page gets the voice.
+            A page of an earlier version gives no name, so it gets one here. It is then also quiet while a different page has the voice."""
+            page, _, touch = (self.headers.get('X-Hollis-Page') or ('computer' if self.local() else 'phone')).partition(' ')
             with o.nonces_lock:
-                if page and (touch or page == o.speaker[0] or time.time() - o.speaker[1] > 10):
+                if page != '-' and (touch or page == o.speaker[0] or time.time() - o.speaker[1] > 10):
                     o.speaker = page, time.time()
                 return page == o.speaker[0]
 
@@ -682,9 +684,13 @@ def handler(o):
             return next((r['name'] for r in d['runs'] if r['id'] == key), None) or next((r[4] for p in d['factory']['projects'] for r in p['runs'] if r[6] == key), 'that task')
 
         def say(self, body):
+            if not self.speaks():
+                return self.reply(200, 'audio/wav', SILENCE)
             self.reply(200, 'audio/wav', base64.b64decode(o.mouth.ask(dict(text=str(json.loads(body)['text'])[:600]))['sound']))
 
         def hear(self, body):
+            if not self.speaks():  # a different open page hears the same words, and gives the answer
+                return self.reply(200, 'application/json', b'{"text": ""}')
             names = [r['name'] for r in o.facts()['runs'] if not r.get('hidden')]
             self.reply(200, 'application/json', json.dumps(self.words_of(body, 'Hollis, ' + ', '.join(names) + '.')).encode())
 

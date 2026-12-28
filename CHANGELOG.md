@@ -8,7 +8,7 @@ The project does not follow Semantic Versioning.
 
 ### Fixed
 
-- With two open pages of Hollis, only the page that you used last speaks. Before, you heard two voices.
+- With two open pages of Hollis, only the page that you touched last hears you and speaks. Before, each page gave an answer.
 
 ### Security
 

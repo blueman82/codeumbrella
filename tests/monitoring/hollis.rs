@@ -132,7 +132,7 @@ def ask(method, path, body=None, **head):
     c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
     c.request(method, path, body, {k.replace('_', '-'): v for k, v in head.items()})
     r = c.getresponse()
-    return r.status, r.read().decode()
+    return r.status, r.read().decode(errors='replace')
 try:
     for _ in range(100):
         try:
@@ -227,7 +227,13 @@ try:
         key = phone_key if where else computer
         return json.loads(ask('GET', '/data.json', X_Hollis_Page=page, **where)[1])['speaks']
     assert speaks('desk touch') and not speaks('hand', **away) and speaks('desk'), 'two pages speak'
-    assert speaks('hand touch', **away) and not speaks('desk') and not speaks(''), 'the page of the last touch is quiet'
+    assert speaks('hand touch', **away) and not speaks('desk') and not speaks('-'), 'the page of the last touch is quiet'
+    # Two open pages hear the same words. Only one gets them, and only one makes a sound. A page of an earlier version has no name.
+    key = computer
+    for page in ({'X_Hollis_Page': 'desk'}, {}):
+        assert ask('POST', '/hear', 'Hello', **{**good, 'Content_Type': 'audio/wav', **page}) == (200, '{"text": ""}'), 'two pages hear'
+        code, sound = ask('POST', '/say', '{"text": "Hello"}', **{**good, **page})
+        assert code == 200 and sound.startswith('RIFF') and len(sound) < 60, 'two pages speak'
     time.sleep(10.2)
     assert speaks('desk') and not speaks('hand', **away), 'no page speaks after one closed'
     key = computer
