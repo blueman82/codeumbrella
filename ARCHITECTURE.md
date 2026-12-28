@@ -173,7 +173,8 @@ The path has six parts. Each part has its own diagram below.
 - Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
 - Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
 - A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
-- The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines. A line `Needs:` in a file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. The supervisor does not start a run by itself.
+- The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
+- A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. The supervisor does not start a run by itself.
 - A run from the queue stops at `look_at_tests`, as each run does.
 - For a faster run, remove four parts together. They are the step `learn`, `lessons` in `check_safety`, `lessons` in `check_review`, and `next: save_lessons` of `wait_for_merge`. Then the run ends after `wait_for_merge`, and the copies stay.
 - For that faster run, remove also the steps `look_for_stops`, `check_lessons` and `correct_lessons`.

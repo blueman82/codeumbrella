@@ -293,8 +293,8 @@ fn main() -> Result<()> {
     out.error.map_or(Ok(()), Err)
 }
 
-/// Makes the folder and the notebook of a new run for `task`, or for the
-/// first task of the queue that is not held. It gives the run with its lock.
+/// Makes the folder and the notebook of a new run, and gives the run with its
+/// lock. The task is `task`, or the first task of the queue that is not held.
 fn start_run(cli: &Cli, runs: &Path, task: Option<&str>, graph: &Graph) -> Result<(Run, Lock)> {
     // Before the run folder and the queue: a refused run changes nothing.
     check_space(cli.min_free_gb)?;
@@ -1199,8 +1199,8 @@ fn check_needs(runs: &Path, text: &str) -> Result<()> {
     names.map(str::trim).try_for_each(|n| check_need(runs, n))
 }
 
-/// Gives an error with the cause if the queue task `name` is not Done, or if
-/// `HEAD` of the project folder does not have its merge commit.
+/// Gives an error with the cause if the queue task `name` is not Done with its
+/// merge. `HEAD` of the project folder must have the merge commit.
 fn check_need(runs: &Path, name: &str) -> Result<()> {
     let waits = |f: &PathBuf| f.file_name() == Some(name.as_ref());
     ensure!(!queued()?.iter().any(waits), "{name} is in the queue");
@@ -1230,11 +1230,13 @@ fn check_need(runs: &Path, name: &str) -> Result<()> {
     let commit = commit?.trim();
     let mut git = Command::new("git");
     git.args(["merge-base", "--is-ancestor", commit, "HEAD"]);
-    let found = git.output().context("cannot start git")?.status.success();
-    ensure!(
-        found,
-        "the project folder does not have the merge commit {commit} of {name}. Run `git pull`."
+    let found = git.output().context("cannot start git")?;
+    // Git gives no text if it knows the commit and `HEAD` does not have it.
+    let error = String::from_utf8_lossy(&found.stderr);
+    let cause = format!(
+        "the project folder does not have the merge commit {commit} of {name}. Run `git pull`. {error}"
     );
+    ensure!(found.status.success(), "{}", cause.trim_end());
     Ok(())
 }
 
