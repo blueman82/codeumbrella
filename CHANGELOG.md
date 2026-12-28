@@ -10,7 +10,7 @@ The project does not follow Semantic Versioning.
 
 - `monitoring/jarvis/` is Jarvis, a page that shows the tasks of all projects and speaks with you.
 - Jarvis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
-- Jarvis shows the queue of each project, the AI model of each step, and each new state of a task by its name.
+- Jarvis shows the queue of each project and the AI model of each step.
 - With an `order`, Jarvis answers the two questions of the tasks that you name. It ends at the time that you give.
 - Jarvis can use the tools of Claude Code. When your guard or auto mode stops a tool, a window shows the command and tells what it does. Only your button is a yes.
 - After an error or a restart of the computer, Jarvis starts again and continues its `order`.
