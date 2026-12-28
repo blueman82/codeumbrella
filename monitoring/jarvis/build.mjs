@@ -2,7 +2,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-const out = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, legalComments: 'inline', loader: { '.glb': 'base64', '.bin': 'base64' }, absWorkingDir: import.meta.dirname });
+const out = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, legalComments: 'inline', loader: { '.glb': 'base64' }, absWorkingDir: import.meta.dirname });
 const js = out.outputFiles[0].text.replaceAll('</script', '<\\/script');
 // The test of this folder reads this mark. It fails if the page is older than its sources.
 const mark = createHash('sha256'); for (const f of readdirSync(import.meta.dirname + '/src').sort()) mark.update(readFileSync(import.meta.dirname + '/src/' + f));
