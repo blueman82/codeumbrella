@@ -14,8 +14,12 @@ const question = i => i.step === 'approval' ? 'Merge this change?' : i.step === 
 
 // ---------- the facts
 await pair().catch(() => {}); const first = await call('data.json').catch(() => null); let D = first?.ok ? await first.json().catch(() => null) : null;
-const SIGN = '<b>I need one sign that it is you</b><span>I act only for you, and I ask one time after each start. Open a terminal in the codeumbrella folder, and type:<br><br><code>python3 monitoring/jarvis/server.py --open</code></span>'; V.on.locked = () => { $('#wake').innerHTML = SIGN; $('#wake').classList.remove('off'); document.body.classList.add('sleep'); setInterval(async () => { await pair(); if ((await call('data.json').catch(() => null))?.ok) location.reload(); }, 4000); V.on.locked = null; };
-if (!D) { if (first?.status === 401) V.on.locked(); else { $('#wake').innerHTML = '<b>Jarvis is off</b><span>I look for his server, and this page opens by itself when it is back.</span>'; setInterval(async () => { if (await call('data.json').catch(() => null)) location.reload(); }, 4000); } throw new Error('no data'); }
+V.on.locked = () => {
+  const box = el('div', 'lock'), code = el('code', '', document.querySelector('meta[name=unlock]')?.content || ''), hint = el('span', '', 'Click to copy the command'), w = $('#wake');
+  box.append(el('b', '', 'Unlock Jarvis'), el('span', '', 'Jarvis started again. Run this command in a terminal on this computer. A page then opens for you.'), code, hint, el('small', '', 'Only a person at this computer can do this. Thus no other page and no worker can give commands to Jarvis.'));
+  w.replaceChildren(box); w.onclick = () => navigator.clipboard.writeText(code.textContent).then(() => { hint.textContent = 'Copied. Paste it into a terminal'; }, () => getSelection().selectAllChildren(code)); w.classList.remove('off'); document.body.classList.add('sleep');
+  setInterval(async () => { await pair(); if ((await call('data.json').catch(() => null))?.ok) location.reload(); }, 4000); V.on.locked = null; };
+if (!D) { if (first?.status === 401) V.on.locked(); else { $('#wake').innerHTML = '<div class="lock"><b>Jarvis is off</b><span>I look for his server, and this page opens by itself when it is back.</span></div>'; setInterval(async () => { if (await call('data.json').catch(() => null)) location.reload(); }, 4000); } throw new Error('no data'); }
 let at = null, R = [], T0 = 0, T1 = 1, rings = [], bodies = [], fresh = true, playing = false, lost = 0;
 let view = { page: 'home', task: null, item: null, project: null, old: null };
 const now = () => at ?? Date.now(), rel = t => (t - T0) / 1000, byId = new Map(), SWEEP = TAU * .93, HEAD = TAU * .21; // each ring ends at one shared line: now

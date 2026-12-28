@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Jarvis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
-import argparse, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+import argparse, hashlib, hmac, html, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
 import act, facts, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The command that the locked page shows. It works in each folder.
+UNLOCK = 'python3 ' + ('~/' + shlex.quote(os.path.relpath(HERE, os.path.expanduser('~'))) if HERE.startswith(os.path.expanduser('~/')) else shlex.quote(HERE)) + '/server.py --open'
 HOME = facts.SHARE + '/codeumbrella/jarvis'
 LOOKS = ('LOOK', 'FIND', 'COUNT', 'CODE', 'FILE', 'CHATS', 'WEB')
 ASKS = (*(x + ':' for x in LOOKS), 'DO:')  # what the AI can ask of this server
@@ -398,7 +400,7 @@ def handler(o):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
-                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/jarvis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/jarvis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><meta name="unlock" content="{html.escape(UNLOCK)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
             if not self.known():
                 return self.reply(401, 'text/plain', X_Jarvis_Boot=o.boot)
             if path == '/data.json':
