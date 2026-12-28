@@ -80,7 +80,7 @@ Jarvis shows the tasks of all projects as holograms. It tells you the news aloud
 
 1. Install its ears and its voice one time: `monitoring/jarvis/setup`. This gets about 1.5 GB. You can use Jarvis without them. You then type to it, and the voice of the computer speaks.
 2. Start Jarvis: `python3 monitoring/jarvis/server.py`.
-3. In a second terminal, run `python3 monitoring/jarvis/server.py --open`. This opens the page and gives your browser the key. Do this one time for each browser. Then click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
+3. In a second terminal, run `python3 monitoring/jarvis/server.py --open`. This opens the page and gives your browser the key. Do this one time after each start of Jarvis. Then click. On your first visit, Jarvis offers a tour. The question mark starts the tour again.
 4. To keep Jarvis on, copy `codeumbrella.jarvis.plist` to `~/Library/LaunchAgents/`. Replace `{home}` and `{project}`, and give the file to `launchctl load`.
 
 How Jarvis acts:

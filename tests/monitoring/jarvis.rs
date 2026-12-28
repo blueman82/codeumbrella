@@ -91,13 +91,13 @@ try:
         assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
     # The code of `--open` gives the key one time. Only the person can read the files.
     folder = home + '/share/codeumbrella/jarvis'
-    assert os.stat(folder + '/key').st_mode & 0o77 == 0
+    assert not os.path.exists(folder + '/key'), 'the key is in a file'
     assert ask('POST', '/pair', '{"code": ""}', **good)[0] == 403
     open(folder + '/open.code', 'w').write('one-time')
     assert ask('POST', '/pair', '{"code": "other"}', **good)[0] == 403
     code, text = ask('POST', '/pair', '{"code": "one-time"}', **good)
     key = json.loads(text)['key']
-    assert key == open(folder + '/key').read() and ask('POST', '/pair', '{"code": "one-time"}', **good)[0] == 403
+    assert len(key) > 30 and ask('POST', '/pair', '{"code": "one-time"}', **good)[0] == 403
     assert ask('GET', '/data.json')[0] == 200
     again = last
     assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'

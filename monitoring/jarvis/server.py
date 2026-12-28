@@ -41,13 +41,14 @@ def person():
         return 'friend'
 
 
-def secret(path, new=False):
-    """A random word in a file that only the person can read. No role of the factory can read this folder."""
-    if new or not os.path.exists(path):
-        with open(os.open(path + '.new', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
-            f.write(secrets.token_urlsafe(32))
-        os.replace(path + '.new', path)
-    return open(path).read()
+def secret(path):
+    """A new random word in a file that only the person can read. No role of the factory can read this folder."""
+    word = secrets.token_urlsafe(32)
+    if os.path.exists(path):
+        os.remove(path)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+        f.write(word)
+    return word
 
 
 def path_of(shell):
@@ -106,10 +107,11 @@ class Mind:
 
     def __init__(self, model, you):
         self.model, self.you, self.p, self.used, self.lock, self.numbers = model, you, None, 0, threading.Lock(), {}
+        self.read_records = False
 
     def start(self):
         self.end()
-        self.sent, self.size = set(), 0
+        self.sent, self.size, self.read_records = set(), 0, False
         self.p = subprocess.Popen(words.claude(self.model, RULES.replace('{you}', self.you)) + ['--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose'],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, cwd=tempfile.gettempdir())
         self.out = queue.Queue()
@@ -323,6 +325,7 @@ def handler(o):
             what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{o.mind.you} says: {str(q['text'])[:2400]}")
             begun = False
             # Only the own words of the person can start an action: no event, and no text of a worker that the page adds.
+            o.mind.read_records |= bool(q.get('look'))
             for part in self.words(what, d, event, None if event or q.get('look') else str(q['text'])):
                 if not begun:
                     self.reply(200, 'application/x-ndjson')
@@ -354,10 +357,11 @@ def handler(o):
             verb, _, rest = rest.strip().partition(':')
             if verb in ('LOOK', 'FIND', 'COUNT'):
                 yield dict(looks=True)
+                o.mind.read_records = True  # from here, each card of this talk needs the press
             if verb in ('LOOK', 'FIND', 'COUNT') and looks:
                 yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d)))[:60000] + '\n\nNow answer.', d, event, heard, looks - 1)
             elif verb == 'DO':
-                yield from self.propose(rest, heard, looks < 4)
+                yield from self.propose(rest, heard, o.mind.read_records)
             elif line:
                 yield dict(screen=None if event else o.mind.screen(line, d))
 
@@ -425,9 +429,12 @@ def main():
     o = a.parse_args()
     os.makedirs(HOME, exist_ok=True)
     if o.open:
-        code = secret(HOME + '/open.code', new=True)
+        code = secret(HOME + '/open.code')
         return subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', f'http://127.0.0.1:{o.port}/#{code}'], check=True)
-    o.key, o.boot, o.nonces, o.nonces_lock = secret(HOME + '/key'), secrets.token_urlsafe(16), {}, threading.Lock()
+    # The key is only in the memory, and only for this start. A different command that gets this address later can do nothing with it.
+    o.key, o.boot, o.nonces, o.nonces_lock = secrets.token_urlsafe(32), secrets.token_urlsafe(16), {}, threading.Lock()
+    if os.path.exists(HOME + '/open.code'):
+        os.remove(HOME + '/open.code')
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name
     os.environ['PATH'] = path_of(me.pw_shell)

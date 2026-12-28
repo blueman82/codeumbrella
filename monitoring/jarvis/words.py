@@ -224,6 +224,7 @@ kind "name": give a name of 2 to 4 plain words for the task, as a person says it
 kind "stop": the reason why a task stopped. Give 1 or 2 sentences with at most 30 words: what went wrong, for a person who knows no code. Name no command, no file and no option.
 kind "tests": the plan of a change and its tests. The person must say if the tests are right. In at most 70 words, tell what the tests check, each as a thing that a user sees, and then what they do not check, if the text says so.
 kind "change": the text of a finished change. The person must say if it goes live. In at most 70 words, tell what is different for a user after it, and then what is not complete, if the text says so.
+Ask the person nothing, and do not tell what your text is.
 Give the texts back in the same sequence, one for each input."""
 SHAPE = json.dumps(dict(type='object', properties=dict(texts=dict(type='array', items=dict(type='string'))), required=['texts']))
 

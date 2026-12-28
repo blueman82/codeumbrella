@@ -434,7 +434,9 @@ def safe(text, most):
 
 def near(text, at):
     """The text at one place. The secrets go out before the cut, because a half of a secret has no form that this code knows."""
-    return safe(SECRET.sub('(a secret)', text[:at + 5000])[max(0, at - 50):], 600) if len(text) < 400_000 else safe(text[at:at + 600], 600)
+    start = max(0, at - 20_000)
+    hide = lambda s: SECRET.sub('(a secret)', s)
+    return safe(hide(text[start:at + 5000])[max(0, len(hide(text[start:at])) - 50):], 600)
 
 
 def step_record(item, hidden=()):

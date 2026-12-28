@@ -1684,7 +1684,7 @@ Set by: the person, 28 December 2026
 - An `order` names its tasks and has an end time in the next 24 hours. A new AI with no tools reads the spec, the tests or the change before each answer. It says yes, no with its corrections, or the question waits for the person.
 - An `order` does not touch a task of a different chat. The file `others.txt` in the data folder of Jarvis names these tasks.
 - An `order` starts a stopped run again only for a network problem, and only one time.
-- The page signs each request with a key. The key does not go out, so a different command at the same address gets nothing.
+- The page signs each request with a key. The key is only for one start of the server. So a different command that gets the address later can do nothing with it.
 - Not done: Jarvis has no command for a push, a new sheet or a change of the settings.
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/jarvis.rs` tests each point.

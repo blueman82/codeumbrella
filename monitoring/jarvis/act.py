@@ -120,10 +120,10 @@ class Acts:
                 line = subprocess.run(['ps', '-o', 'command=', '-p', pid], capture_output=True, text=True).stdout if pid.isdigit() else ''
                 # Only the options before the subcommand are sure. The words of a task can also have the text `--sheet`.
                 m = re.match(r'\S*codeumbrella((?: --(?:sheet|step-minutes)[ =]\S+)*) (?:run|answer|resume)\b', line.strip())
-                if m:
-                    found = [x for o in re.finditer(r'(--sheet|--step-minutes)[ =](\S+)', m[1]) for x in o.groups()]
+                if m or 'codeumbrella' in line:  # a start that this code does not know waits for the person
+                    found = [x for o in re.finditer(r'(--sheet|--step-minutes)[ =](\S+)', m[1] if m else '') for x in o.groups()]
                     good = all(re.fullmatch(r'\.codeumbrella/[\w.-]+\.ya?ml|\d+', x) for x in found[1::2])
-                    self.options[key] = found if good else None
+                    self.options[key] = found if m and good else None
                     self.save(self.options_path, self.options)
 
     def question(self, r):

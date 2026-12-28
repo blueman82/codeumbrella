@@ -13,7 +13,7 @@ const question = i => i.step === 'approval' ? 'Merge this change?' : i.step === 
 
 // ---------- the facts
 await pair().catch(() => {}); const first = await call('data.json').catch(() => null); let D = first?.ok ? await first.json().catch(() => null) : null;
-if (!D) { $('#wake').innerHTML = first?.status === 401 ? '<b>I do not know this browser yet</b><span>I act only for you, so I need one sign. Open a terminal in the codeumbrella folder, and type:<br><br><code>python3 monitoring/jarvis/server.py --open</code></span>' : '<b>Jarvis is off</b><span>Start his server, and load this page again.</span>'; throw new Error('no data'); }
+if (!D) { $('#wake').innerHTML = first?.status === 401 ? '<b>I need one sign that it is you</b><span>I act only for you, and I ask one time after each start. Open a terminal in the codeumbrella folder, and type:<br><br><code>python3 monitoring/jarvis/server.py --open</code></span>' : '<b>Jarvis is off</b><span>Start his server, and load this page again.</span>'; throw new Error('no data'); }
 let at = null, R = [], T0 = 0, T1 = 1, rings = [], bodies = [], fresh = true, playing = false, lost = 0;
 let view = { page: 'home', task: null, item: null, project: null, old: null };
 const now = () => at ?? Date.now(), rel = t => (t - T0) / 1000, byId = new Map(), SWEEP = TAU * .93, HEAD = TAU * .21; // each ring ends at one shared line: now
