@@ -2764,15 +2764,12 @@ steps:
               [ -z "$1" ] && [ "$gone" = "[]" ] && [ -n "$project" ] &&
                 printf '%s\n' "$list" | jq -e 'any(.[]; .result == "good") and all(.[]; .result == "good" or .result == "skipped")' > /dev/null ||
                 refuse "$told"
-              good
+              # The record of the tested commit.
+              printf '%s\n' "$sha" > "$r/tested" || exit 1
+              printf '%s\n' "$told"
+              exit 0
             fi
             end "${told#Checks: }" "$body_part"
-          }
-          # The record of the tested commit of `wait_for_joined_checks`.
-          good() {
-            printf '%s\n' "$sha" > "$r/tested" || exit 1
-            printf '%s\n' "$told"
-            exit 0
           }
           # Finds the missing checks for the checks `$1`. Sets `gone` to their
           # list, `told` to the words for the question and `lines` to the lines
@@ -2829,8 +2826,10 @@ steps:
               found=none
             fi
           }
-          [ -s "$r/pushed" ] || refuse "no file pushed, so there is no result."
-          [ -s "$r/pushed" ] || end "no file pushed, so there is no result." "There is no result, because the run has no file pushed with the commit."
+          [ -s "$r/pushed" ] || {
+            refuse "no file pushed, so there is no result."
+            end "no file pushed, so there is no result." "There is no result, because the run has no file pushed with the commit."
+          }
           sha=$(cat "$r/pushed") || exit 1
           commit="Commit: $sha
 
@@ -2870,8 +2869,10 @@ steps:
                 ;;
             esac
             if [ $((now - seen)) -ge "$first" ]; then
-              [ "$found" = none ] || refuse "error of gh, so there is no result."
-              [ "$found" = none ] || end "error of gh, so there is no result." "${commit}There is no result, because an error of gh stopped the read of the checks."
+              [ "$found" = none ] || {
+                refuse "error of gh, so there is no result."
+                end "error of gh, so there is no result." "${commit}There is no result, because an error of gh stopped the read of the checks."
+              }
               save '[]'
               refuse "none on GitHub.$told"
               end "none on GitHub.$told" "${commit}GitHub shows no check for this commit.${lines:+
