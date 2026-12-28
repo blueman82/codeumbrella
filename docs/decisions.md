@@ -1740,7 +1740,17 @@ No run of the first test showed the cause. It checks that the lock of the run st
 
 Rule: docs/rules/safety.md, the line with the mark D138
 
-## D139. A warning for the same error, and a test run after the last edit of the builder
+## D139. Each change that a user can see gets an entry in `CHANGELOG.md`
+
+Set by: the person, 27 December 2026
+
+- The cause: no rule told an agent to add an entry to `CHANGELOG.md`. Thus the file did not show new changes.
+- The step `set_version` sets the version after the build. Thus a builder cannot know the version of its own change. The builder puts the new entry below `Unreleased`.
+- The next change with an entry moves the earlier entries below their version. Without this, no user sees their version. This needs no new code.
+
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md`
+
+## D140. A warning for the same error, and a test run after the last edit of the builder
 
 Set by: the person, 27 December 2026, as a part of issue #161
 
@@ -1796,4 +1806,4 @@ Not proved with the actual tool:
 - Claude: version 2.1.358 has the names of the events. No live session showed the refusal of `StructuredOutput`, or a hook in `--settings` together with `--setting-sources ""`.
 - Claude: no session showed the input that the hook gets after a stop.
 
-Rule: docs/rules/safety.md, the lines with the mark D139, and rules 13 and 15 of `roles/builder.md`
+Rule: docs/rules/safety.md, the lines with the mark D140, and rules 13 and 15 of `roles/builder.md`

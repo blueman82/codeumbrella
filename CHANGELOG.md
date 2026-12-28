@@ -1,18 +1,35 @@
 # Changelog
 
-## The sheet sets the provider, the model and the `effort`
+This file shows the changes of each version that a user can see.
+The structure comes from [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The project does not follow Semantic Versioning.
 
-### New
+## Unreleased
+
+### Added
+
+- The builder gets a warning when the same error comes three times in one try. An installed Codex can skip this warning.
+
+### Changed
+
+- A good result of the builder needs a good test run after its last edit. This applies to a task with a line `Test command:`. With no such run, the step is bad, and its summary starts with a line such as `No test run:`.
+
+## 0.1.141 - 2026-12-27
+
+### Added
 
 - Each worker step and the line `inspector` of the sheet have the lines `provider:`, `model:` and `effort:`.
 - The optional block `global_override` sets the three values for all workers.
 - One error names each step with a missing line before a run starts.
 - `init --update` names each step of your sheet that you must correct.
 
-### Gone
+### Changed
+
+- The line `provider:` of the sheet replaces the line `tool:`.
+
+### Removed
 
 - The option `--tool`.
-- The line `tool:` of the sheet. The line `provider:` replaces it.
 - The default provider, model and `effort`.
 
 ### What you must do
