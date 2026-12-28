@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts Hollis and keeps it on. `hollis/switch on` puts it into
+     ~/Library/LaunchAgents, with the path of the home folder for {home}. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>codeumbrella.hollis</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>python3</string>
+    <string>-B</string>
+    <string>{home}/.local/share/codeumbrella/hollis/app/server.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>{home}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>{home}</string>
+    <key>PATH</key>
+    <string>{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <!-- A person talks to it, so macOS must not give it less of the processor. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>{home}/Library/Logs/codeumbrella.hollis.log</string>
+  <key>StandardErrorPath</key>
+  <string>{home}/Library/Logs/codeumbrella.hollis.log</string>
+</dict>
+</plist>
