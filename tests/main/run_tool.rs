@@ -5,7 +5,6 @@
 
 use crate::common;
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -39,10 +38,8 @@ fn project() -> common::TempDir {
 
 /// Writes a simulated tool: a shell script in the `bin` folder of the project.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let path = dir.join("bin").join(name);
-    let script = script.replace("$PWD/bin", &dir.join("bin").display().to_string());
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// Starts the real command with the simulated tools first on the PATH.
@@ -59,6 +56,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("PATH", path)
+        .env("CU_DATA", &tools)
         .output()
         .expect("start codeumbrella")
 }
@@ -82,17 +80,17 @@ fn id(o: &Output) -> String {
 }
 
 /// A simulated `claude`. Each call writes a file of its own.
-const CLAUDE: &str = r#"echo called > "$PWD/bin/claude.$$"
+const CLAUDE: &str = r#"echo called > "$CU_DATA/claude.$$"
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// A simulated `codex`. Each call writes a file of its own.
-const CODEX: &str = r#"echo called > "$PWD/bin/codex.$$"
+const CODEX: &str = r#"echo called > "$CU_DATA/codex.$$"
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"done"}' > "$2""#;
 
 /// A simulated `codex` that ends with an error code until the file `ok` is there.
-const CODEX_FAILS: &str = r#"echo called > "$PWD/bin/codex.$$"
-[ -f "$PWD/bin/ok" ] || exit 3
+const CODEX_FAILS: &str = r#"echo called > "$CU_DATA/codex.$$"
+[ -f "$CU_DATA/ok" ] || exit 3
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"done"}' > "$2""#;
 
@@ -178,7 +176,7 @@ steps:
         fs::write(dir.join("bin/check.log"), &error).unwrap();
         tool(&dir, "supervisor-check", "cat bin/check.log >&2\nexit 1");
         let reply = if provider == "claude" { CLAUDE } else { CODEX };
-        let script = format!("cat > \"$PWD/bin/repair-prompt\"\n{reply}");
+        let script = format!("cat > \"$CU_DATA/repair-prompt\"\n{reply}");
         tool(&dir, provider, &script);
         let run = cu(&dir, &["--min-free-gb", "0", "run", "repair a build"]);
         assert!(run.status.success(), "{}", out(&run));

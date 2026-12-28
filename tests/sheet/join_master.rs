@@ -6,13 +6,14 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+use crate::common;
 use crate::merge_checks::{clock, merged, ready};
 use crate::merge_head::{
     AGAIN, Answer, Flow, HISTORY, HISTORY_FILE, LINK, NO_RESULT, PARTS, RULES, RUN_ENTRY, commit,
     git, good, pair, parents,
 };
 
-use codeumbrella::graph::{Graph, Kind};
+use codeumbrella::graph::Kind;
 use serde_json::{Value, json};
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
@@ -63,7 +64,7 @@ const NO_COMMIT: &str = r#"cd "$1" && if [ -f built.txt ]; then echo changed > b
 /// Starts the actual `git` with the settings of a person.
 const GIT: &str = r#"#!/bin/sh
 PATH=${PATH#*:}
-GIT_CONFIG_GLOBAL="THE_FILE"
+GIT_CONFIG_GLOBAL="${0%/*}/settings"
 export PATH GIT_CONFIG_GLOBAL
 exec git "$@"
 "#;
@@ -82,7 +83,7 @@ program = false
 /// A hook of a person. It writes its name only in the folder `clean/joined`.
 const HOOK: &str = r#"#!/bin/sh
 case "$PWD/ ${GIT_DIR:-}/" in
-  */clean/joined/*) echo "$0" >> "MARK" ;;
+  */clean/joined/*) echo "$0" >> "${0%/*}/ran" ;;
 esac
 "#;
 
@@ -95,12 +96,6 @@ const HOOKS: [&str; 6] = [
     "post-checkout",
     "reference-transaction",
 ];
-
-fn default_sheet() -> Graph {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let path = root.join("graph.example.yaml");
-    Graph::load(&path, &root.join("roles")).unwrap()
-}
 
 /// The log lines of one time through the short path, all good.
 fn short() -> Vec<(String, bool)> {
@@ -139,7 +134,7 @@ fn last_lines(flow: &Flow) -> Vec<String> {
 
 #[test]
 fn join_master_the_checker_of_the_merged_code_only_reads() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("check_joined").unwrap();
     assert_eq!(step.kind, Kind::Worker);
     assert_eq!(step.role.as_deref(), Some("reviewer"));
@@ -157,7 +152,7 @@ fn join_master_the_checker_of_the_merged_code_only_reads() {
 
 #[test]
 fn join_master_has_no_forced_push_and_no_rebase() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("join_master").unwrap();
     let text: Vec<String> = step.run.iter().map(|c| c.join(" ")).collect();
     let text = text.join("\n");
@@ -259,21 +254,16 @@ fn a_commit_that_is_only_in_the_work_copy_does_not_get_in() {
 /// Each `git` of the steps gets the settings of a person from this time on.
 /// Gives the file that has the name of each hook that ran.
 fn settings_of_a_person(flow: &Flow) -> PathBuf {
-    let watch = flow.tool("watch", "");
-    let bin = watch.parent().unwrap();
-    let mark = bin.join("ran");
-    let hook = HOOK.replace("MARK", &mark.display().to_string());
     for name in HOOKS {
-        flow.tool(name, &hook);
+        flow.tool(name, HOOK);
     }
     // With an error of this command, git looks at each file itself.
-    flow.tool("watch", &format!("{hook}exit 1\n"));
-    let file = bin.join("settings");
+    let watch = flow.tool("watch", &format!("{HOOK}exit 1\n"));
+    let bin = watch.parent().unwrap();
     let text = SETTINGS.replace("BIN", &bin.display().to_string());
-    fs::write(&file, text).unwrap();
-    let file = file.display().to_string();
-    flow.tool("git", &GIT.replace("THE_FILE", &file));
-    mark
+    fs::write(bin.join("settings"), text).unwrap();
+    flow.tool("git", GIT);
+    bin.join("ran")
 }
 
 #[test]

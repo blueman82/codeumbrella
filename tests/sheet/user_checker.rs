@@ -54,14 +54,9 @@ fn json(rel: &str) -> Value {
     serde_json::from_str(&text(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
-}
-
 /// The default sheet. Each command step gets a command that does nothing.
 fn quiet_sheet() -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut() {
         if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
@@ -82,7 +77,7 @@ fn folder() -> common::TempDir {
 
 #[test]
 fn the_check_is_a_fan_of_five_parts_in_this_sequence() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(check.kind, Kind::Fan);
     assert_eq!(check.fan, PARTS);
@@ -92,7 +87,7 @@ fn the_check_is_a_fan_of_five_parts_in_this_sequence() {
 
 #[test]
 fn check_use_has_the_role_user_reads_only_spec_and_writes_no_paper() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let part = graph.step("check_use").unwrap();
     assert_eq!(part.kind, Kind::Worker);
     assert_eq!(part.role.as_deref(), Some("user"));
@@ -105,7 +100,7 @@ fn check_use_has_the_role_user_reads_only_spec_and_writes_no_paper() {
 
 #[test]
 fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let mut names: Vec<&str> = graph.steps.keys().map(String::as_str).collect();
     names.sort_unstable();
     let mut want = [

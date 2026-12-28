@@ -13,11 +13,11 @@ use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
 use std::env;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{LazyLock, Mutex};
 
 static COUNT: AtomicU32 = AtomicU32::new(0);
 
@@ -103,11 +103,6 @@ const SHOWN: [&str; 8] = [
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
 }
 
 /// The line of a builder that gives the proof for one test.
@@ -306,7 +301,7 @@ fn fill(commands: &mut [Vec<String>], full: &str) {
 /// line `skip_if` run their commands there. Each other command step does
 /// nothing.
 fn sheet(project: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let full = format!("{}/{RUN}", project.display());
     for (name, step) in &mut graph.steps {
         fill(&mut step.skip_if, &full);
@@ -319,19 +314,55 @@ fn sheet(project: &Path) -> Graph {
     graph
 }
 
+/// The count of the setups that made [`SETUP`].
+static FULL_SETUPS: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of a new [`World`]. Each test gets a copy of it.
+static SETUP: LazyLock<common::Kept> = LazyLock::new(|| {
+    FULL_SETUPS.fetch_add(1, Ordering::SeqCst);
+    let base = common::temp_folder("outdated");
+    World::make(&base);
+    common::Kept::read(&base)
+});
+
 /// A server copy, a project with that `origin`, and a run with a work copy.
-struct World {
+pub struct World {
     base: common::TempDir,
     server: PathBuf,
-    work: PathBuf,
+    /// The work copy of the run.
+    pub work: PathBuf,
     graph: Graph,
     sim: Sim,
     run: Run,
 }
 
 impl World {
-    fn new() -> Self {
+    /// Makes a copy of the shared setup.
+    pub fn new() -> Self {
         let base = common::temp_folder("outdated");
+        SETUP.write(&base);
+        let project = base.join("project");
+        let run = Run::open(project.join(RUN.replace("{run}", "run-1"))).unwrap();
+        let work = run.dir.join("work");
+        // The files of the copy have new times, so git reads them again.
+        git(&work, &["status", "--porcelain"]);
+        Self {
+            server: base.join("server.git"),
+            work,
+            graph: sheet(&project),
+            sim: Sim::default(),
+            run,
+            base,
+        }
+    }
+
+    /// How many times this `process` made the shared setup.
+    pub fn full_setups() -> u32 {
+        FULL_SETUPS.load(Ordering::SeqCst)
+    }
+
+    /// Makes the first folders in `base`.
+    fn make(base: &Path) {
         let server = base.join("server.git");
         let project = base.join("project");
         fs::create_dir_all(&server).unwrap();
@@ -353,14 +384,6 @@ impl World {
         git(&work, &["config", "user.name", "t"]);
         git(&work, &["config", "user.email", "t@t"]);
         git(&work, &["checkout", "--quiet", "-b", BRANCH]);
-        Self {
-            base,
-            server,
-            work,
-            graph,
-            sim: Sim::default(),
-            run,
-        }
     }
 
     /// Makes a commit with these files on top of `master` of the server.
@@ -382,10 +405,7 @@ impl World {
     fn watch(&mut self, tool: &str) -> PathBuf {
         let bin = self.base.join("bin");
         fs::create_dir_all(&bin).unwrap();
-        let path = bin.join(tool);
-        fs::write(&path, TOOL).unwrap();
-        let mode = fs::Permissions::from_mode(0o755);
-        fs::set_permissions(&path, mode).unwrap();
+        common::put_tool(&bin, tool, TOOL);
         let old = env::var("PATH").unwrap();
         let word = format!("PATH={}:{old}", bin.display());
         let step = self.graph.steps.get_mut(STEP).expect("no new step");
@@ -522,7 +542,7 @@ fn shows_the_facts(note: &str, tip: &str) {
 
 #[test]
 fn the_new_step_sends_a_run_to_the_plan_or_back_to_fix_merge() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(STEP).expect("no new step");
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.next.as_deref(), Some("plan"));

@@ -8,7 +8,6 @@ use crate::common;
 
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -224,7 +223,7 @@ fn each_codex_role_has_its_sandbox_and_its_locks() {
 
 #[test]
 fn only_the_approval_of_the_person_goes_to_the_merge() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     let merge = graph.step("merge").unwrap();
     let git_dir = "GIT_DIR=.codeumbrella/runs/{run}/clean/.git";
     assert!(merge.run.iter().all(|c| c[..2] == ["env", git_dir]));
@@ -261,7 +260,7 @@ fn only_the_approval_of_the_person_goes_to_the_merge() {
 
 #[test]
 fn only_the_step_save_lessons_writes_the_lessons_file_of_the_project() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     for (name, step) in &graph.steps {
         let mut words = step.run.iter().flatten();
         let names = words.any(|w| w.contains(".codeumbrella/lessons.md"));
@@ -281,7 +280,7 @@ fn only_the_step_save_lessons_writes_the_lessons_file_of_the_project() {
 
 #[test]
 fn the_push_sends_only_the_checked_commit_to_the_branch_of_the_run() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     let clean = ".codeumbrella/runs/{run}/clean";
     let name = "refs/heads/codeumbrella/{run}";
     let both = format!("{name}:{name}");
@@ -362,11 +361,8 @@ fn project() -> common::TempDir {
 
 /// Writes a simulated tool: a shell script in the `bin` folder of the project.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let path = dir.join("bin").join(name);
-    // Workers start in the work folder, so the script needs the full path.
-    let script = script.replace("$PWD/bin", &dir.join("bin").display().to_string());
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// Starts the real command with the simulated tools first on the PATH.
@@ -383,6 +379,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("PATH", path)
+        .env("CU_DATA", &tools)
         .env("GH_TOKEN", "a-secret")
         .env("GITHUB_TOKEN", "a-secret")
         .output()
@@ -408,9 +405,9 @@ fn id(o: &Output) -> String {
 }
 
 /// A simulated `claude` that records what it got and gives a good result.
-const GOOD_CLAUDE: &str = r#"env > "$PWD/bin/env.txt"
-for a in "$@"; do echo "$a"; done > "$PWD/bin/args.txt"
-p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "$PWD/bin/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "$PWD/bin/settings.json"; p="$a"; done
+const GOOD_CLAUDE: &str = r#"env > "$CU_DATA/env.txt"
+for a in "$@"; do echo "$a"; done > "$CU_DATA/args.txt"
+p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "$CU_DATA/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "$CU_DATA/settings.json"; p="$a"; done
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 #[test]
@@ -477,10 +474,10 @@ fn a_codex_try_cannot_use_the_result_of_a_try_before() {
     tool(
         &dir,
         "codex",
-        r#"env > "$PWD/bin/env.txt"
-for a in "$@"; do echo "$a"; done > "$PWD/bin/args.txt"
-[ -f "$PWD/bin/called3" ] && exit 0
-if [ -f "$PWD/bin/called2" ]; then touch "$PWD/bin/called3"; elif [ -f "$PWD/bin/called" ]; then touch "$PWD/bin/called2"; else touch "$PWD/bin/called"; fi
+        r#"env > "$CU_DATA/env.txt"
+for a in "$@"; do echo "$a"; done > "$CU_DATA/args.txt"
+[ -f "$CU_DATA/called3" ] && exit 0
+if [ -f "$CU_DATA/called2" ]; then touch "$CU_DATA/called3"; elif [ -f "$CU_DATA/called" ]; then touch "$CU_DATA/called2"; else touch "$CU_DATA/called"; fi
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"try 1"}' > "$2""#,
     );
@@ -578,7 +575,7 @@ fn the_sheet_check_refuses_a_maximum_of_0_and_a_name_that_is_a_path() {
 #[test]
 fn a_codex_worker_does_not_start_with_no_home_folder() {
     let dir = project();
-    tool(&dir, "codex", "touch \"$PWD/bin/started\"");
+    tool(&dir, "codex", "touch \"$CU_DATA/started\"");
     common::override_provider(&dir, "codex");
     // With no home folder, the read locks for the keys point at no folder.
     let tools = dir.join("bin");
@@ -594,6 +591,7 @@ fn a_codex_worker_does_not_start_with_no_home_folder() {
     command
         .current_dir(&dir)
         .env("PATH", path)
+        .env("CU_DATA", &tools)
         .env_remove("HOME");
     let run = command.output().unwrap();
     assert!(out(&run).contains("HOME is not set"), "{}", out(&run));
@@ -647,7 +645,7 @@ fn the_simplifier_writes_only_in_the_work_copy_like_the_builder() {
 
 #[test]
 fn the_check_of_the_default_sheet_is_a_fan_with_five_checkers() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(check.kind, Kind::Fan);
     assert_eq!(

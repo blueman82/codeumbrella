@@ -86,14 +86,9 @@ fn json(rel: &str) -> Value {
     serde_json::from_str(&text(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
-}
-
 /// The default sheet. Each command step gets a command that does nothing.
 fn quiet_sheet() -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut() {
         if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
@@ -133,7 +128,7 @@ fn ways_to(graph: &Graph, to: &str) -> Vec<String> {
 
 #[test]
 fn push_goes_to_follow_up_and_follow_up_to_check_follow_ups() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(check.next.as_deref(), Some("no_locked_files"));
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
@@ -154,7 +149,7 @@ fn push_goes_to_follow_up_and_follow_up_to_check_follow_ups() {
 /// between `check` and `push`: a commit gets no push before a check.
 #[test]
 fn no_worker_step_comes_between_check_and_push() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let locked = graph.step("no_locked_files").unwrap();
     assert_eq!(locked.kind, Kind::Command);
     assert_eq!(locked.next.as_deref(), Some("push"));
@@ -176,7 +171,7 @@ fn no_worker_step_comes_between_check_and_push() {
 
 #[test]
 fn the_safety_checker_reads_the_paper_in_check_follow_ups() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let look = graph.step("check_follow_ups").unwrap();
     assert_eq!(look.kind, Kind::Worker);
     assert_eq!(look.role.as_deref(), Some("safety"));
@@ -193,7 +188,7 @@ fn the_safety_checker_reads_the_paper_in_check_follow_ups() {
 
 #[test]
 fn correct_follow_ups_has_three_tries_and_goes_back_to_the_check() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let fix = graph.step("correct_follow_ups").unwrap();
     assert_eq!(fix.kind, Kind::Worker);
     assert_eq!(fix.role.as_deref(), Some("learner"));
@@ -208,7 +203,7 @@ fn correct_follow_ups_has_three_tries_and_goes_back_to_the_check() {
 
 #[test]
 fn queue_follow_ups_is_a_command_step_between_tidy_lessons_and_clean_up() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("queue_follow_ups").unwrap();
     assert_eq!(step.kind, Kind::Command);
     assert!(!step.run.is_empty(), "no command");
@@ -229,7 +224,7 @@ fn queue_follow_ups_is_a_command_step_between_tidy_lessons_and_clean_up() {
 
 #[test]
 fn queue_follow_ups_uses_no_rm_and_no_rmdir() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("queue_follow_ups").unwrap();
     for words in &step.run {
         for word in words {
@@ -244,7 +239,7 @@ fn queue_follow_ups_uses_no_rm_and_no_rmdir() {
 
 #[test]
 fn the_person_steps_reset_correct_follow_ups() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     for name in ["look_at_tests", "approval"] {
         let resets = &graph.step(name).unwrap().reset_tries;
         assert!(resets.iter().any(|s| s == "correct_follow_ups"), "{name}");
@@ -535,12 +530,13 @@ fn read(path: &Path) -> String {
 fn queue_step(dir: &Path) -> bool {
     let path = env::var("PATH").unwrap_or_default();
     let path = format!("{}:{path}", dir.join("bin").display());
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("queue_follow_ups").unwrap();
     for words in &step.run {
         let words: Vec<String> = words.iter().map(|w| w.replace("{run}", ID)).collect();
         let mut command = Command::new(&words[0]);
         command.args(&words[1..]).current_dir(dir);
+        command.env("CU_DATA", dir.join("bin"));
         let out = command.env("PATH", &path).output().unwrap();
         if !out.status.success() {
             return false;

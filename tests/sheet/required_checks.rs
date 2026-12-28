@@ -33,6 +33,26 @@ const PAPER: &str = ".codeumbrella/runs/run-1/papers/tests";
 /// The list of the person.
 const LIST: &str = ".codeumbrella/required-checks";
 
+/// A simulated `sleep` for the step. In one start of the runner, its first
+/// sleeps are short, and the file `short.txt` has their count. The next sleeps
+/// are the usual ones. While the file `hold-clock` is there, the time stands
+/// still, but not after the end of the runner.
+const SLEEP: &str = r#"#!/bin/sh
+s=$(echo .codeumbrella/runs/run-1/required-checks/starts/*.*)
+[ "$1" = 1 ] && [ -d "$s" ] || exec /bin/sleep "$@"
+i=0
+while [ -e hold-clock ] && [ ! -s "$s/code" ] && [ "$i" -lt 12000 ]; do
+  /bin/sleep .01
+  i=$((i + 1))
+done
+echo >> "$s/slept"
+[ "$(wc -l < "$s/slept")" -gt "$(cat short.txt)" ] || exec /bin/sleep .05
+exec /bin/sleep 1
+"#;
+
+/// The usual limit for the time of one start.
+const LONG: &str = "200";
+
 /// The runner of the person.
 const RUNNER: &str = ".codeumbrella/required-check-runner";
 
@@ -146,11 +166,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 /// Writes a file and makes its folder.
 fn put(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -195,6 +210,9 @@ fn project() -> common::TempDir {
     put(&dir.join(PAPER).join("README.md"), "how\n");
     put(&dir.join(RUN).join("papers/spec/spec.md"), "the spec\n");
     put(&dir.join("typed.txt"), "typed\n");
+    put(&dir.join("short.txt"), "14\n");
+    fs::create_dir(dir.join("bin")).unwrap();
+    common::put_tool(&dir.join("bin"), "sleep", SLEEP);
     write_log(&dir, &[entry("ste_check_plan", true, "looked")]);
     dir
 }
@@ -220,7 +238,7 @@ fn write_log(dir: &Path, log: &[String]) {
 /// The commands of a step, as the supervisor starts them. For a person
 /// step, these are the commands of `skip_if`.
 fn commands(name: &str) -> Vec<Vec<String>> {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(name).unwrap();
     let mut found = Vec::new();
     for words in step.run.iter().chain(&step.skip_if) {
@@ -234,6 +252,8 @@ fn commands(name: &str) -> Vec<Vec<String>> {
 fn command(dir: &Path, words: &[String]) -> Command {
     let mut command = Command::new(&words[0]);
     command.args(&words[1..]).current_dir(dir);
+    let path = std::env::var("PATH").unwrap();
+    command.env("PATH", format!("{}/bin:{path}", dir.display()));
     command.env("GIT_CONFIG_GLOBAL", "/dev/null");
     command.env("GIT_CONFIG_SYSTEM", "/dev/null");
     command
@@ -269,14 +289,14 @@ fn check_with(dir: &Path, seconds: &str, bytes: &str) -> Output {
 /// Runs the new step with a different shell.
 fn check_on(dir: &Path, shell: &str) -> Output {
     let mut words = step_words();
-    set_limits(&mut words, "60", "100000");
+    set_limits(&mut words, LONG, "100000");
     shell.clone_into(&mut words[0]);
     start(dir, &words)
 }
 
 /// Runs the new step with limits that no usual start gets to.
 fn check(dir: &Path) -> Output {
-    check_with(dir, "60", "100000")
+    check_with(dir, LONG, "100000")
 }
 
 /// Runs a shell text in the folder `.codeumbrella`.
@@ -337,7 +357,7 @@ fn parts(line: &str) -> (&str, &str) {
 
 #[test]
 fn the_step_is_in_the_sheet_and_no_step_goes_to_it() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(STEP).unwrap();
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.next.as_deref(), Some("look_at_tests"));
@@ -626,36 +646,43 @@ fn a_fault_wins_over_a_bad_test() {
 // The limits and the clean-up
 // ---------------------------------------------------------------------
 
+/// Commands that start the time and then work for 600 seconds. They end
+/// sooner when the folder of the test goes away.
+const HANG: &str = "rm hold-clock
+i=0
+while [ -e typed.txt ] && [ $i -lt 6000 ]; do sleep .1; i=$((i + 1)); done";
+
 /// A runner with a child that ignores the first signal. The child writes a
-/// tick each second. `END` is the last command of the runner.
+/// tick each 0.1 seconds. `END` is the last command of the runner.
 const TICKS: &str = r"#!/bin/sh
 (
   trap '' TERM
   i=0
-  while [ $i -lt 40 ]; do
+  while [ -e typed.txt ] && [ $i -lt 6000 ]; do
     echo tick >> ticks.txt
-    sleep 1
+    sleep .1
     i=$((i + 1))
   done
 ) > /dev/null 2>&1 &
-while [ ! -e ticks.txt ]; do sleep 1; done
+while [ ! -e ticks.txt ]; do sleep .01; done
 END
 ";
 
-/// Checks that no child of the runner writes a tick.
+/// Checks that no child of the runner writes a tick in the time of 5 ticks.
 #[track_caller]
 fn no_more_ticks(dir: &Path) {
     let before = text(dir, "ticks.txt");
     assert!(before.contains("tick"), "the child did not start");
-    thread::sleep(Duration::from_secs(3));
+    thread::sleep(Duration::from_millis(500));
     assert_eq!(text(dir, "ticks.txt"), before, "a child stays");
 }
 
 #[test]
 fn a_time_limit_stops_the_run_and_no_child_stays() {
     let dir = project();
-    put_runner(&dir, &TICKS.replace("END", "sleep 40"));
-    let out = check_with(&dir, "6", "100000");
+    put_runner(&dir, &TICKS.replace("END", HANG));
+    put(&dir.join("hold-clock"), "");
+    let out = check_with(&dir, "3", "100000");
     no_more_ticks(&dir);
     ends(&out, 2, &["version", "good input", "time limit"]);
     no_good_result(&dir);
@@ -681,7 +708,7 @@ fn no_child_stays_after_the_output_limit_or_a_runner_fault() {
     for (end, word) in cases {
         let dir = project();
         put_runner(&dir, &TICKS.replace("END", end));
-        let out = check_with(&dir, "60", "1000");
+        let out = check_with(&dir, LONG, "1000");
         no_more_ticks(&dir);
         ends(&out, 2, &["version", "good input", word]);
         no_good_result(&dir);
@@ -731,11 +758,15 @@ fn a_shell_with_no_process_group_starts_no_runner() {
 fn a_runner_can_clean_up_at_the_time_limit() {
     let dir = project();
     let runner = r"#!/bin/sh
-trap 'echo yes > cleaned.txt; exit 1' TERM
-sleep 40 &
+trap 'echo yes > cleaned.txt; kill $!; exit 1' TERM
+sleep 600 &
+rm hold-clock
 wait
 ";
     put_runner(&dir, runner);
+    put(&dir.join("hold-clock"), "");
+    // After the time limit, the runner has the usual time for its clean-up.
+    put(&dir.join("short.txt"), "3\n");
     ends(&check_with(&dir, "3", "100000"), 2, &["time limit"]);
     assert_eq!(text(&dir, "cleaned.txt"), "yes\n");
 }
@@ -744,7 +775,7 @@ wait
 fn a_large_output_stops_the_run() {
     let dir = project();
     put_runner(&dir, "#!/bin/sh\nyes above | head -c 3000000\n");
-    let out = check_with(&dir, "60", "1000");
+    let out = check_with(&dir, LONG, "1000");
     ends(&out, 2, &["version", "good input", "output limit"]);
     no_good_result(&dir);
     assert_eq!(results(&dir), ["hashes"]);
@@ -753,15 +784,16 @@ fn a_large_output_stops_the_run() {
 #[test]
 fn the_limits_are_also_for_the_bad_input() {
     let dir = project();
-    put_runner(&dir, &BAD_ONLY.replace("END", "sleep 40\nexit 1"));
-    let out = check_with(&dir, "5", "100000");
+    put_runner(&dir, &BAD_ONLY.replace("END", HANG));
+    put(&dir.join("hold-clock"), "");
+    let out = check_with(&dir, "3", "100000");
     ends(&out, 2, &["version", "bad input", "time limit"]);
     no_good_result(&dir);
 
     let dir = project();
     let end = "yes above | head -c 3000000\nexit 1";
     put_runner(&dir, &BAD_ONLY.replace("END", end));
-    let out = check_with(&dir, "60", "1000");
+    let out = check_with(&dir, LONG, "1000");
     ends(&out, 2, &["version", "bad input", "output limit"]);
     no_good_result(&dir);
 }
@@ -778,7 +810,7 @@ find "$TMPDIR" .codeumbrella/runs -type f -size +100001c > big.txt
     put_runner(&dir, runner);
     fs::create_dir(dir.join("tmp")).unwrap();
     let mut words = step_words();
-    set_limits(&mut words, "60", "100000");
+    set_limits(&mut words, LONG, "100000");
     let mut step = command(&dir, &words);
     step.env("TMPDIR", dir.join("tmp")).stdin(Stdio::null());
     let out = step.output().unwrap();
@@ -802,24 +834,13 @@ chmod 500 "$5/locked"
     no_good_result(&dir);
 }
 
-/// Waits until a file is there.
-fn wait_for(path: &Path) {
-    for _ in 0..120 {
-        if path.exists() {
-            return;
-        }
-        thread::sleep(Duration::from_millis(500));
-    }
-    panic!("no file {}", path.display());
-}
-
 #[test]
 fn a_second_start_after_a_kill_is_good() {
     let dir = project();
     let runner = r#"#!/bin/sh
 echo start >> starts.txt
 i=0
-while [ -e hold.txt ] && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
+while [ -e hold.txt ] && [ $i -lt 6000 ]; do sleep .1; i=$((i + 1)); done
 exec sh "$2/$3" "$4"
 "#;
     put_runner(&dir, runner);
@@ -830,7 +851,12 @@ exec sh "$2/$3" "$4"
     let mut step = command(&dir, &words);
     step.stdin(Stdio::null()).stdout(Stdio::null());
     let mut child = step.stderr(Stdio::null()).spawn().unwrap();
-    wait_for(&dir.join("starts.txt"));
+    common::wait_for(
+        common::SILENCE,
+        "the start of the runner",
+        || 0,
+        || dir.join("starts.txt").exists(),
+    );
     child.kill().unwrap();
     child.wait().unwrap();
     // The good result of the first start does not stay.
@@ -1172,7 +1198,7 @@ impl Worker for Planner {
 
 /// The default sheet. Each command does nothing, but not the new step.
 fn quiet_sheet() -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for (name, step) in &mut graph.steps {
         if !step.run.is_empty() && name != STEP {
             step.run = vec![vec!["true".to_owned()]];
@@ -1196,7 +1222,7 @@ fn turn_on(graph: &mut Graph, dir: &Path) {
     let before = graph.steps.get_mut("ste_check_plan").unwrap();
     before.next = Some(STEP.to_owned());
     let mut words = step_words();
-    set_limits(&mut words, "60", "100000");
+    set_limits(&mut words, LONG, "100000");
     let step = graph.steps.get_mut(STEP).unwrap();
     step.run = vec![in_folder(dir, words)];
 }

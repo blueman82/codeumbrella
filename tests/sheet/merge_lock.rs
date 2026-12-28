@@ -5,10 +5,10 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::approved_tests::git;
-use crate::merge_checks::{base, clock, lock, lock_text, merged, ready, stopped, tool, waits};
+use crate::common;
+use crate::merge_checks::{base, clock, lock, lock_text, merged, ready, stopped, waits};
 use crate::merge_head::Flow;
 
-use codeumbrella::graph::Graph;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Barrier;
@@ -30,27 +30,27 @@ const OTHER: &str = "run-2\n";
 /// A simulated `sleep`. At the time 300, the other run ends and its lock goes
 /// away. The file `then` gets the calls of `gh` up to that time.
 const SLEEP: &str = r#"#!/bin/sh
-d="DATA"
+d=$CU_DATA
 c=$(cat "$d/clock" 2>/dev/null || echo 0)
 c=$((c + ${1%s}))
 echo "$c" > "$d/clock"
 if [ "$c" -ge 300 ] && [ -f "$d/held" ]; then
   cat "$d/calls" > "$d/then"
-  rm "$d/held" "LOCK"
+  rm "$d/held" "$CU_PROJECT/.codeumbrella/merge.lock"
 fi
 "#;
 
 /// A simulated `sleep` for two runs at the same time. Each run has its own
 /// clock. The steps of the clock are large, so a wait ends after some looks.
 const OWN_SLEEP: &str = r#"#!/bin/sh
-c=$(cat "DATA/clock-$WHO" 2>/dev/null || echo 0)
-echo $((c + 1000)) > "DATA/clock-$WHO"
+c=$(cat "$CU_DATA/clock-$WHO" 2>/dev/null || echo 0)
+echo $((c + 1000)) > "$CU_DATA/clock-$WHO"
 "#;
 
 /// The simulated `date` for the clock of `OWN_SLEEP`.
 const OWN_DATE: &str = r#"#!/bin/sh
 [ "$*" = "+%s" ] || exec /bin/date "$@"
-c=$(cat "DATA/clock-$WHO" 2>/dev/null || echo 0)
+c=$(cat "$CU_DATA/clock-$WHO" 2>/dev/null || echo 0)
 echo $((1800000000 + c))
 "#;
 
@@ -216,9 +216,7 @@ fn the_lock_stays_while_the_end_is_not_known() {
 
 /// The commands of the step `merge` for the run `id`.
 fn merge_commands(id: &str) -> Vec<Vec<String>> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let sheet = root.join("graph.example.yaml");
-    let graph = Graph::load(&sheet, &root.join("roles")).unwrap();
+    let graph = common::default_sheet();
     let step = graph.step("merge").unwrap();
     let mut all = Vec::new();
     for words in &step.run {
@@ -239,6 +237,9 @@ fn merge_now(dir: &Path, id: &str, gate: &Barrier) -> (bool, String) {
         let mut command = Command::new(&words[0]);
         command.args(&words[1..]).current_dir(dir.join("project"));
         command.env("PATH", &path).env("WHO", id);
+        command.env("CU_PROJECT", dir.join("project"));
+        command.env("CU_DATA", dir.join("data"));
+        command.env("CU_SERVER", dir.join("server.git"));
         command.env("GIT_CONFIG_GLOBAL", "/dev/null");
         command.env("GIT_CONFIG_SYSTEM", "/dev/null");
         let out = command.output().unwrap();
@@ -255,8 +256,8 @@ fn merge_now(dir: &Path, id: &str, gate: &Barrier) -> (bool, String) {
 #[test]
 fn only_one_of_two_runs_at_the_same_time_gets_the_lock() {
     let flow = ready();
-    tool(&flow, "sleep", OWN_SLEEP);
-    tool(&flow, "date", OWN_DATE);
+    flow.tool("sleep", OWN_SLEEP);
+    flow.tool("date", OWN_DATE);
     let ids = ["run-1", "run-2"];
     let runs = flow.home().join("runs");
     let copied = Command::new("cp")
@@ -309,7 +310,7 @@ fn only_one_of_two_runs_at_the_same_time_gets_the_lock() {
 #[test]
 fn the_run_waits_for_a_working_run_and_then_merges() {
     let mut flow = ready();
-    tool(&flow, "sleep", SLEEP);
+    flow.tool("sleep", SLEEP);
     other_run(&flow, "Running");
     fs::write(lock(&flow), OTHER).unwrap();
     flow.put("held", "on");
@@ -491,7 +492,7 @@ fn a_new_master_after_same_master_and_a_bad_join_merge_nothing() {
 #[test]
 fn after_a_merge_of_master_the_run_also_waits_for_the_lock() {
     let mut flow = ready();
-    tool(&flow, "sleep", SLEEP);
+    flow.tool("sleep", SLEEP);
     other_run(&flow, "Running");
     fs::write(lock(&flow), OTHER).unwrap();
     flow.put("held", "on");

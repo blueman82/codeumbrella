@@ -6,7 +6,6 @@
 use crate::common;
 
 use serde_json::Value;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -38,10 +37,8 @@ fn project() -> common::TempDir {
 
 /// Writes a simulated tool: a shell script in the `bin` folder of the project.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let path = dir.join("bin").join(name);
-    let script = script.replace("$PWD/bin", &dir.join("bin").display().to_string());
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// Starts the real command with the simulated tools first on the PATH.
@@ -58,6 +55,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("PATH", path)
+        .env("CU_DATA", &tools)
         .output()
         .expect("start codeumbrella")
 }
@@ -71,11 +69,11 @@ fn out(o: &Output) -> String {
 }
 
 /// A simulated `claude`. Each call writes its words, one on each line, to its own file.
-const CLAUDE: &str = r#"for a in "$@"; do echo "$a"; done > "$PWD/bin/claude.$$"
+const CLAUDE: &str = r#"for a in "$@"; do echo "$a"; done > "$CU_DATA/claude.$$"
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// A simulated `codex`. Each call writes its words, one on each line, to its own file.
-const CODEX: &str = r#"for a in "$@"; do echo "$a"; done > "$PWD/bin/codex.$$"
+const CODEX: &str = r#"for a in "$@"; do echo "$a"; done > "$CU_DATA/codex.$$"
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"done"}' > "$2""#;
 

@@ -80,11 +80,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
-}
-
 /// A new empty project folder, with its full path.
 fn project() -> common::TempDir {
     common::temp_folder("lesson-owner")
@@ -94,7 +89,7 @@ fn project() -> common::TempDir {
 /// the log there. Each other command step does nothing, and the tests
 /// question always comes.
 fn sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let full = format!("{}/.codeumbrella/runs/{{run}}", dir.display());
     for (name, step) in &mut graph.steps {
         if name == "look_for_lesson" {
@@ -223,7 +218,7 @@ fn from_first(all: &[String], first: &str, count: usize) -> Vec<String> {
 
 #[test]
 fn the_default_sheet_has_the_two_steps_after_repair() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     assert_eq!(repair.on_bad.as_deref(), Some("look_for_outdated_test"));
@@ -246,7 +241,7 @@ fn the_default_sheet_has_the_two_steps_after_repair() {
 
 #[test]
 fn only_one_path_goes_to_each_new_step() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     for (name, step) in &graph.steps {
         let targets = [step.next.as_deref(), step.on_bad.as_deref()];
         let to_look = targets.contains(&Some("look_for_lesson"));
@@ -258,7 +253,7 @@ fn only_one_path_goes_to_each_new_step() {
 
 #[test]
 fn only_the_learner_steps_write_the_paper_lessons() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     for (name, step) in &graph.steps {
         let writes = step.writes.iter().any(|p| p == "lessons");
         let owner = ["learn", "correct_lesson", "correct_lessons"];
@@ -269,7 +264,7 @@ fn only_the_learner_steps_write_the_paper_lessons() {
 
 #[test]
 fn the_tests_question_resets_the_tries_of_correct_lesson() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let tests = graph.step("look_at_tests").unwrap();
     let resets = &tests.reset_tries;
     for name in ["repair", "correct_lesson"] {

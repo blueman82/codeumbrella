@@ -38,11 +38,6 @@ fn text(rel: &str) -> String {
     read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
-}
-
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
 fn folder() -> common::TempDir {
@@ -332,7 +327,7 @@ fn goes_to(graph: &Graph, from: &str, to: &str) -> bool {
 
 #[test]
 fn learn_goes_to_set_version_and_set_version_goes_to_write_pr() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let learn = graph.step("learn").unwrap();
     assert_eq!(learn.next.as_deref(), Some("look_for_stops"));
     let look = graph.step("look_for_stops").unwrap();
@@ -350,7 +345,7 @@ fn learn_goes_to_set_version_and_set_version_goes_to_write_pr() {
 
 #[test]
 fn set_version_has_one_command_and_no_max_tries() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let set = graph.step("set_version").unwrap();
     assert_eq!(set.kind, Kind::Command);
     assert_eq!(set.run.len(), 1, "{:?}", set.run);
@@ -364,7 +359,7 @@ fn set_version_has_one_command_and_no_max_tries() {
 
 #[test]
 fn set_version_does_not_push() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let set = graph.step("set_version").unwrap();
     assert!(!set.run.iter().flatten().any(|w| w == "push"));
     let push = graph.step("push").unwrap();
@@ -373,7 +368,7 @@ fn set_version_does_not_push() {
 
 #[test]
 fn work_was_done_has_a_second_command_that_writes_files_txt() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let done = graph.step("work_was_done").unwrap();
     assert_eq!(done.run.len(), 3, "{:?}", done.run);
     let second = &done.run[1];
@@ -401,7 +396,7 @@ fn has(words: &[String], part: &str) -> bool {
 /// `work_was_done` run their commands there. Each other command step does
 /// nothing.
 fn quiet_sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let full = format!("{}/.codeumbrella/runs/{{run}}", dir.display());
     for (name, step) in &mut graph.steps {
         if ["mark", "work_was_done"].contains(&name.as_str()) {

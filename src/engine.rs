@@ -91,6 +91,12 @@ pub(crate) const AFTER_BAD_TOOL: &str = "PostToolUseFailure";
 /// The hook event at the end of a Codex worker.
 pub(crate) const AT_END: &str = "Stop";
 
+/// The first pause in the wait for a worker.
+pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
+
+/// The longest pause in the wait for a worker.
+const LAST_PAUSE: Duration = Duration::from_millis(500);
+
 /// The time limit in seconds that the tool has for one hook.
 pub(crate) const HOOK_SECONDS: u64 = 20;
 
@@ -623,9 +629,17 @@ pub(crate) fn wait(child: Child, limit: Duration, dir: &Path) -> Result<(ExitSta
     Ok((status?, begin.elapsed().as_secs_f64()))
 }
 
+/// Returns the pause after `pause` in the wait for a worker. It is two times
+/// as long, up to 500 milliseconds.
+#[must_use]
+pub fn next_pause(pause: Duration) -> Duration {
+    (pause * 2).min(LAST_PAUSE)
+}
+
 /// Waits for the worker, with the time limit.
 fn wait_until(mut child: Child, limit: Duration) -> Result<ExitStatus> {
     let end = Instant::now() + limit;
+    let mut pause = FIRST_PAUSE;
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status);
@@ -635,7 +649,8 @@ fn wait_until(mut child: Child, limit: Duration) -> Result<ExitStatus> {
             child.wait()?;
             bail!("the worker did not end in {} minutes", limit.as_secs() / 60);
         }
-        thread::sleep(Duration::from_millis(500));
+        thread::sleep(pause);
+        pause = next_pause(pause);
     }
 }
 

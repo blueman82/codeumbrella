@@ -11,7 +11,7 @@ use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::{Value, json};
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 /// The step of these tests.
@@ -49,14 +49,15 @@ const SLACK: u64 = 120;
 
 /// Runs the words after `$2` in the folder `$1`. The simulated tools of the
 /// folder `$2` come first on the `PATH`.
-const WRAP: &str = r#"cd "$1" && PATH="$2:$PATH" && export PATH && shift 2 && exec "$@""#;
+const WRAP: &str = r#"cd "$1" && PATH="$2:$PATH" && export PATH &&
+export CU_DATA="$2/../data" && shift 2 && exec "$@""#;
 
 /// Prints the output of the step before: the commit and the PR link.
 const BEFORE: &str = r#"if [ -f "$1/pushed" ]; then echo "Commit: $(cat "$1/pushed")"
 else echo "No SHA: no file pushed"; fi
 echo https://github.com/o/r/pull/7"#;
 
-/// The simulated `gh`. Its files are in the folder `DATA`:
+/// The simulated `gh`. Its files are in the folder `CU_DATA`:
 ///
 /// - `calls` has each call.
 /// - `checks-<time>` is the answer of `pr checks` from that time on. It is
@@ -68,9 +69,10 @@ echo https://github.com/o/r/pull/7"#;
 /// - `refuse-mergeable` gives an error of each read of `mergeable`.
 /// - `text-<number>` is the text of each `pr edit`.
 const GH: &str = r#"#!/bin/sh
-d="DATA"
+d=$CU_DATA
 { printf '%s' "$*" | tr '\n' ' '; echo; } >> "$d/calls"
-now=$(cat "$d/clock" 2>/dev/null || echo 0)
+now=0
+[ ! -f "$d/clock" ] || read -r now < "$d/clock"
 bad() { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
 at() {
   best=
@@ -79,7 +81,8 @@ at() {
     t=${f##*-}
     if [ "$t" -le "$now" ] && [ "$t" -gt "$top" ]; then best=$f; top=$t; fi
   done
-  cat "$best"
+  read -r v < "$best" || :
+  printf '%s\n' "$v"
 }
 verb="$1 $2"
 expr=.
@@ -99,10 +102,10 @@ case $verb in
     case $fields in
       *mergeable*) [ ! -f "$d/refuse-mergeable" ] || bad ;;
     esac
-    jq -n --arg h "$(at head)" --arg m "$(at mergeable)" --arg f "$fields" '
+    jq -nrc --arg h "$(at head)" --arg m "$(at mergeable)" --arg f "$fields" '
       {headRefOid: $h, mergeable: $m, url: "https://github.com/o/r/pull/7"}
       | with_entries(select(.key as $k | $f | split(",") | index($k)))
-    ' | jq -rc "$expr"
+      | '"($expr)"
     ;;
   "pr checks")
     answer=$(at checks)
@@ -133,24 +136,21 @@ esac
 
 /// The simulated `sleep`. It only moves the simulated clock.
 const SLEEP: &str = r#"#!/bin/sh
-c=$(cat "DATA/clock" 2>/dev/null || echo 0)
-echo $((c + ${1%s})) > "DATA/clock"
+c=0
+[ ! -f "$CU_DATA/clock" ] || read -r c < "$CU_DATA/clock"
+echo $((c + ${1%s})) > "$CU_DATA/clock"
 "#;
 
 /// The simulated `date`. The seconds come from the simulated clock.
 const DATE: &str = r#"#!/bin/sh
 [ "$*" = "+%s" ] || exec /bin/date "$@"
-c=$(cat "DATA/clock" 2>/dev/null || echo 0)
+c=0
+[ ! -f "$CU_DATA/clock" ] || read -r c < "$CU_DATA/clock"
 echo $((1800000000 + c))
 "#;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
 }
 
 fn owned(words: &[&str]) -> Vec<String> {
@@ -161,7 +161,7 @@ fn owned(words: &[&str]) -> Vec<String> {
 /// The step `find_pr` prints the commit and the link.
 fn sheet(project: &Path, bin: &Path, run: &Path) -> Graph {
     let [project, bin, run] = [project, bin, run].map(|p| p.display().to_string());
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for (name, step) in &mut graph.steps {
         if name == STEP {
             for words in &mut step.run {
@@ -213,11 +213,7 @@ impl World {
             fs::create_dir_all(dir).unwrap();
         }
         for (name, text) in [("gh", GH), ("sleep", SLEEP), ("date", DATE)] {
-            let text = text.replace("DATA", &data.display().to_string());
-            let path = bin.join(name);
-            fs::write(&path, text).unwrap();
-            let mode = fs::Permissions::from_mode(0o755);
-            fs::set_permissions(&path, mode).unwrap();
+            common::put_tool(&bin, name, text);
         }
         let dir = project.join(".codeumbrella/runs/run-1");
         let graph = sheet(&project, &bin, &dir);
@@ -350,7 +346,7 @@ fn shows(text: &str, name: &str, result: &str) {
 
 #[test]
 fn the_step_is_between_the_pr_and_the_question() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(STEP).unwrap();
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.next.as_deref(), Some("approval"));

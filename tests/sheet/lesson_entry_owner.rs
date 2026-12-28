@@ -64,11 +64,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
-}
-
 /// A new empty project folder, with its full path.
 fn project() -> common::TempDir {
     common::temp_folder("lesson-entry")
@@ -78,7 +73,7 @@ fn project() -> common::TempDir {
 /// the log there. Each other command step does nothing, and the tests
 /// question always comes.
 fn sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let full = format!("{}/.codeumbrella/runs/{{run}}", dir.display());
     for (name, step) in &mut graph.steps {
         if name == "look_for_lesson" {
@@ -196,7 +191,7 @@ fn from_first(all: &[String], first: &str, count: usize) -> Vec<String> {
 /// step, and no new step writes the paper `lessons`.
 #[test]
 fn the_entry_path_uses_the_steps_of_a_lesson_test() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let look = graph.step("look_for_lesson").unwrap();
     assert_eq!(look.on_bad.as_deref(), Some("correct_lesson"));
     assert_eq!(look.next.as_deref(), Some("write_pr"));

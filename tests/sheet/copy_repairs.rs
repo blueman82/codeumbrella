@@ -11,6 +11,8 @@ use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 const STEP: &str = "copy_tests";
@@ -20,11 +22,6 @@ const MESSAGE: &str = "refused, a merge that did not complete";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
 }
 
 /// A new empty folder, with its full path.
@@ -79,25 +76,50 @@ fn make_work(work: &Path) {
     git(work, &["update-ref", BEFORE, "HEAD"]);
 }
 
-struct World {
+pub struct World {
     dir: common::TempDir,
-    work: PathBuf,
+    /// The work copy of the run.
+    pub work: PathBuf,
     paper: PathBuf,
 }
 
-fn world() -> World {
-    let dir = folder();
+/// The count of the setups that made [`SETUP`].
+static FULL_SETUPS: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of a new [`World`]. Each test gets a copy of it.
+static SETUP: LazyLock<common::Kept> = LazyLock::new(|| {
+    FULL_SETUPS.fetch_add(1, Ordering::SeqCst);
+    let w = paths(folder());
+    make_work(&w.work);
+    put(&w.paper, "README.md", "how to run the tests");
+    common::Kept::read(&w.dir)
+});
+
+/// The [`World`] in the folder `dir`.
+fn paths(dir: common::TempDir) -> World {
     let run = dir.join(".codeumbrella/runs/run-1");
     let work = run.join("work");
     let paper = run.join("papers/tests");
-    make_work(&work);
-    put(&paper, "README.md", "how to run the tests");
     World { dir, work, paper }
+}
+
+/// Makes a copy of the shared setup.
+pub fn world() -> World {
+    let w = paths(folder());
+    SETUP.write(&w.dir);
+    // The files of the copy have new times, so git reads them again.
+    git(&w.work, &["status", "--porcelain"]);
+    w
+}
+
+/// How many times this `process` made the shared setup.
+pub fn full_setups() -> u32 {
+    FULL_SETUPS.load(Ordering::SeqCst)
 }
 
 /// Runs the commands of the step. Gives `true` and the error text.
 fn copy(w: &World) -> (bool, String) {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(STEP).unwrap();
     for words in &step.run {
         let with_id = words.iter().map(|x| x.replace("{run}", "run-1"));
@@ -254,7 +276,7 @@ fn a_merge_on_the_run_branch_is_bad_also_with_no_file_to_copy() {
 /// The default sheet for a run in `dir`. The steps `mark` and `copy_tests`
 /// run their commands there. Each other command step does nothing.
 fn sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let here = dir.display().to_string();
     for (name, step) in &mut graph.steps {
         if ["mark", STEP].contains(&name.as_str()) {

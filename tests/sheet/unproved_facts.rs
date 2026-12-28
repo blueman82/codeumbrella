@@ -50,11 +50,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 /// Writes a file and makes its folder.
 fn put(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -108,7 +103,7 @@ fn project() -> common::TempDir {
 /// The commands of a step, as the supervisor starts them with no line `ste`.
 /// For a person step, these are the commands of `skip_if`.
 fn commands(name: &str) -> Vec<Vec<String>> {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(name).unwrap();
     let mut found = Vec::new();
     for words in step.run.iter().chain(&step.skip_if) {
@@ -342,7 +337,7 @@ impl Worker for Sim {
 /// The default sheet. The step `copy` runs its commands for the project
 /// `dir`. Each other command step does nothing.
 fn copy_sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let project = dir.display().to_string();
     let factory = format!("{project}/.codeumbrella");
     for (name, step) in &mut graph.steps {

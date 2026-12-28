@@ -6,7 +6,6 @@
 use crate::common;
 
 use serde_json::Value;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -143,10 +142,8 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// Writes a simulated tool: a shell script in the folder `p/bin` of `top`.
 fn tool(top: &Path, name: &str, script: &str) {
-    let path = top.join("p/bin").join(name);
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&top.join("p/bin"), name, &text);
 }
 
 /// A simulated `claude` that prints the lines `lines` of a `trace`.

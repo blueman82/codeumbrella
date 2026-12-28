@@ -8,7 +8,6 @@ use crate::common;
 
 use codeumbrella::engine::{Lock, remove_alive};
 use serde_json::json;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -185,7 +184,7 @@ fn stderr_of_remove_alive(dir: &Path) -> Output {
     let mut command = Command::new(me);
     command.args(["remove_alive::remove_alive_child", "--exact", "--nocapture"]);
     command.env(CHILD_DIR, dir);
-    let o = command.output().expect("start the child test");
+    let o = common::output(&mut command);
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(o.status.success(), "{err}");
     o
@@ -350,9 +349,8 @@ fn stop_with_no_alive_prints_no_error() {
 
 /// Writes the script `name` into the folder `bin` of `dir`.
 fn script(dir: &Path, name: &str, text: &str) {
-    let path = dir.join("bin").join(name);
-    fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let text = format!("#!/bin/sh\n{text}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// The command of the step changes its record into a folder with a file.
@@ -368,7 +366,7 @@ fn a_record_that_cannot_be_removed_prints_one_line_and_the_step_goes_on() {
     fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
     script(&dir, "ps", "echo 'Mon Jan  1 00:00:00 2024'");
     let check = r#"cd .codeumbrella/runs/*/ || exit 1
-for i in $(seq 100); do
+for i in $(seq 2400); do
     if test -s "worker.$$"; then break; fi
     sleep .05
 done

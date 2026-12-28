@@ -6,7 +6,7 @@
 
 use crate::common;
 
-use codeumbrella::graph::{Graph, Kind};
+use codeumbrella::graph::Kind;
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -33,9 +33,9 @@ const CODEX_KEYS: [&str; 4] = [
 /// The labels of the counts in the line of the step, in its sequence.
 const LABELS: [&str; 5] = ["searches", "refs", "opens", "errors", "knowledge notes"];
 
-/// A simulated `muninn`. It writes each call into `BIN/calls.txt`: the
+/// A simulated `muninn`. It writes each call into `$CU_DATA/calls.txt`: the
 /// folder of the call and each word, each in brackets. A call from a
-/// folder `work` reads `BIN/work*.json`, other calls `BIN/hits*.json`.
+/// folder `work` reads `$CU_DATA/work*.json`, other calls `$CU_DATA/hits*.json`.
 /// A call with `--page 2` reads the file `.page2.json`. In an answer,
 /// `QQ` becomes the number of the call.
 ///
@@ -43,10 +43,10 @@ const LABELS: [&str; 5] = ["searches", "refs", "opens", "errors", "knowledge not
 /// text that is not JSON. An open of the ref `r-bad` gives exit 3. An
 /// open of a ref with `big` gives 20000 bytes `Y` and then a line `END`.
 const MUNINN: &str = r#"d=$(pwd -P)
-printf '[%s]' "$d" >> "BIN/calls.txt"
-for a in "$@"; do printf '[%s]' "$a"; done >> "BIN/calls.txt"
-echo >> "BIN/calls.txt"
-n=$(wc -l < "BIN/calls.txt" | tr -d ' ')
+printf '[%s]' "$d" >> "$CU_DATA/calls.txt"
+for a in "$@"; do printf '[%s]' "$a"; done >> "$CU_DATA/calls.txt"
+echo >> "$CU_DATA/calls.txt"
+n=$(wc -l < "$CU_DATA/calls.txt" | tr -d ' ')
 f=hits
 case "$d" in */work) f=work ;; esac
 case " $* " in *" --page 2 "*) f="$f.page2" ;; esac
@@ -56,7 +56,7 @@ case "$1" in
       *FAILS*) echo '{"error": "store_unavailable"}'; exit 4 ;;
       *NOJSON*) echo 'not json'; exit 0 ;;
     esac
-    sed "s/QQ/$n/g" "BIN/$f.json"
+    sed "s/QQ/$n/g" "$CU_DATA/$f.json"
     ;;
   open)
     case "$*" in *r-bad*) echo '{"error": "not_found"}'; exit 3 ;; esac
@@ -103,11 +103,6 @@ fn root() -> PathBuf {
 fn text(rel: &str) -> String {
     let path = root().join(rel);
     fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
-}
-
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
 }
 
 /// The items of a list of hits, each with its ref and a snippet.
@@ -158,11 +153,7 @@ fn project(task: &str, refs: &[&str]) -> common::TempDir {
     fs::write(run.join("task.txt"), task).unwrap();
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).unwrap();
-    let script = MUNINN.replace("BIN", &bin.display().to_string());
-    let tool = bin.join("muninn");
-    fs::write(&tool, format!("#!/bin/sh\n{script}\n")).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&tool, mode).unwrap();
+    common::put_tool(&bin, "muninn", &format!("#!/bin/sh\n{MUNINN}\n"));
     let first = page(refs, &[], false);
     let empty = page(&[], &[], false);
     for name in ["hits", "work"] {
@@ -202,7 +193,7 @@ fn without_muninn() -> String {
 /// Runs the commands of the step in `dir` with this `PATH`, as the
 /// supervisor does. Gives the output of the last command that ran.
 fn run_step(dir: &Path, path: &str) -> Output {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let mut last = None;
     for words in &graph.step(STEP).unwrap().run {
         let words: Vec<String> = words.iter().map(|w| w.replace("{run}", ID)).collect();
@@ -210,6 +201,7 @@ fn run_step(dir: &Path, path: &str) -> Output {
             .args(&words[1..])
             .current_dir(dir)
             .env("PATH", path)
+            .env("CU_DATA", dir.join("bin"))
             .output()
             .unwrap_or_else(|e| panic!("cannot start {}: {e}", words[0]));
         let good = out.status.success();
@@ -340,7 +332,7 @@ fn covers(entry: &str) -> bool {
 
 #[test]
 fn recall_is_a_command_step_between_test_before_and_plan() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let before = graph.step("test_before").unwrap();
     assert_eq!(before.next.as_deref(), Some(STEP));
     let step = graph.step(STEP).unwrap();
@@ -359,7 +351,7 @@ fn recall_is_a_command_step_between_test_before_and_plan() {
 
 #[test]
 fn each_command_of_the_step_is_posix_sh() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let run = &graph.step(STEP).unwrap().run;
     assert!(!run.is_empty(), "no command");
     for words in run {

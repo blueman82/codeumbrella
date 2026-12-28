@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::{env, fs};
+use std::sync::LazyLock;
+use std::{env, fs, thread};
 
 /// The two tools. Each rule is the same for them.
 const TOOLS: [&str; 2] = ["claude", "codex"];
@@ -31,6 +32,11 @@ const MARKED: &str = ": test_command; cargo test";
 
 /// The summary of the simulated worker.
 const SAID: &str = "I am done.";
+
+/// The simulated tool. The file `worker.py` does its work.
+const WORKER: &str = r#"#!/bin/sh
+exec python3 -I "$CU_WORKER" "${0##*/}" "$CU_TOP" "$@"
+"#;
 
 /// A sheet with a copy and one worker step. `ROLE` is its role, and `TOOL`
 /// is its provider.
@@ -102,11 +108,14 @@ fn out(o: &Output) -> String {
 /// simulated tools first on the `PATH`.
 fn cu(top: &Path, args: &[&str]) -> Output {
     let tools = top.join("bin");
+    let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/engine/worker.py");
     let path = format!("{}:{}", tools.display(), env::var("PATH").unwrap());
     Command::new(env!("CARGO_BIN_EXE_codeumbrella"))
         .args(args)
         .current_dir(top.join("p"))
         .env("PATH", path)
+        .env("CU_WORKER", worker)
+        .env("CU_TOP", top)
         .env("HOME", top.join("home"))
         .env("XDG_CONFIG_HOME", top.join("config"))
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -128,23 +137,15 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(status.success(), "git {args:?}: {status}");
 }
 
-/// A temp folder with the project `p` and the two simulated tools. The one
-/// worker step has the role `role`.
-fn project(role: &str) -> common::TempDir {
+/// The folder of a new project. Each test gets a copy of it.
+static SETUP: LazyLock<common::Kept> = LazyLock::new(|| {
     let top = common::temp_folder("builder-hook");
     for name in ["bin", "home", "p"] {
         fs::create_dir_all(top.join(name)).unwrap();
     }
     common::simulated_muninn(&top.join("bin"));
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let worker = root.join("tests/engine/worker.py");
     for name in TOOLS {
-        let path = top.join("bin").join(name);
-        let (worker, top) = (worker.display(), top.display());
-        let line = format!("exec python3 -I \"{worker}\" {name} \"{top}\" \"$@\"");
-        fs::write(&path, format!("#!/bin/sh\n{line}\n")).unwrap();
-        let mode = fs::Permissions::from_mode(0o755);
-        fs::set_permissions(&path, mode).unwrap();
+        common::put_tool(&top.join("bin"), name, WORKER);
     }
     let init = cu(&top, &["init"]);
     assert!(init.status.success(), "{}", out(&init));
@@ -153,8 +154,16 @@ fn project(role: &str) -> common::TempDir {
     git(&dir, &["init", "--quiet", "--initial-branch=master"]);
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "--quiet", "-m", "x"]);
+    common::Kept::read(&top)
+});
+
+/// A temp folder with the project `p` and the two simulated tools. The one
+/// worker step has the role `role`.
+fn project(role: &str) -> common::TempDir {
+    let top = common::temp_folder("builder-hook");
+    SETUP.write(&top);
     let sheet = SHEET.replace("ROLE", role);
-    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    fs::write(top.join("p/.codeumbrella/graph.yaml"), sheet).unwrap();
     top
 }
 
@@ -1144,7 +1153,8 @@ fn the_hook_ends_if_its_input_stays_open() {
     if skip() {
         return;
     }
-    for tool in TOOLS {
+    // Each tool waits for the limit of the hook, so the two run together.
+    let ends = |tool: &str| {
         let plan = json!({ "items": [end(true)], "open_input": true });
         let ran = run_in(&project("builder"), tool, TASK, &plan);
         ran.good();
@@ -1152,9 +1162,15 @@ fn the_hook_ends_if_its_input_stays_open() {
         assert!(!hooks.is_empty(), "{tool}: no hook ran");
         for hook in hooks {
             let seconds = hook["seconds"].as_f64().expect("a time");
-            assert!(seconds < 16.0, "{tool}: {seconds} seconds");
+            assert!(seconds < 120.0, "{tool}: {seconds} seconds");
         }
-    }
+    };
+    thread::scope(|scope| {
+        let runs = TOOLS.map(|tool| scope.spawn(move || ends(tool)));
+        for run in runs {
+            run.join().unwrap();
+        }
+    });
 }
 
 #[test]

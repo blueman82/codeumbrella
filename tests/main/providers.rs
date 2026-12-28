@@ -8,7 +8,6 @@
 use crate::common;
 
 use serde_json::Value;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -23,11 +22,11 @@ const NEXT: [&str; 4] = ["--min-free-gb", "0", "run", "--next"];
 const UPDATE: [&str; 2] = ["init", "--update"];
 
 /// A simulated `claude`. Each start makes a file of its own.
-const CLAUDE: &str = r#"echo started > "BIN/claude.$$"
+const CLAUDE: &str = r#"echo started > "$CU_DATA/claude.$$"
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// A simulated `codex`. Each start makes a file of its own.
-const CODEX: &str = r#"echo started > "BIN/codex.$$"
+const CODEX: &str = r#"echo started > "$CU_DATA/codex.$$"
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"done"}' > "$2""#;
 
@@ -64,6 +63,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("PATH", format!("{}:{path}", bin.display()))
+        .env("CU_DATA", &bin)
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .env("HOME", dir.join("home"))
         .output()
@@ -78,12 +78,8 @@ fn all(o: &Output) -> String {
 
 /// Writes a simulated tool into the folder `bin` of the project.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let bin = dir.join("bin");
-    let file = bin.join(name);
-    let script = script.replace("BIN", &bin.display().to_string());
-    fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&file, mode).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// A project after `init`, with the two simulated tools.

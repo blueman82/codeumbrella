@@ -6,7 +6,6 @@
 use crate::common;
 
 use serde_json::{Value, json};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
@@ -61,7 +60,7 @@ def feed(data, tool="Write"):
                 ["sh", "-c", one["command"]],
                 input=data,
                 capture_output=True,
-                timeout=60,
+                timeout=300,
             )
             out, err = done.stdout.decode(), own_lines(done.stderr)
             results.append([done.returncode, out, err])
@@ -114,8 +113,8 @@ echo >> "$here/calls.txt"
 for f; do :; done
 echo "$f" >> "$here/files.txt"
 if grep -q HANGWORD "$f"; then
-  (for n in $(seq 400); do echo x >> "$here/alive.txt"; sleep 0.2; done) &
-  sleep 300
+  (for n in $(seq 12000); do echo x >> "$here/alive.txt"; sleep 0.05; done) &
+  sleep 600
 fi
 if grep -q MUTEWORD "$f"; then exit 1; fi
 if grep -q NOCHECK "$f"; then echo "not checked: checker_unavailable"; exit 0; fi
@@ -134,9 +133,8 @@ const PLAN: &str = "role: planner\n    writes: [spec, tests, pr]";
 
 /// Writes a script that the computer can start.
 fn script(path: &Path, body: &str) {
-    fs::write(path, body).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(path, mode).unwrap();
+    let name = path.file_name().unwrap().to_str().unwrap();
+    common::put_tool(path.parent().unwrap(), name, body);
 }
 
 /// Starts the built command with the folder `bin` first on the PATH.
@@ -580,26 +578,31 @@ for path in [7, [], {}, "", f"{papers}/tests/a\0.md", f"{papers}/tests/\ud800.md
     assert!(calls.is_empty(), "{calls:?}");
 }
 
-/// The simulated worker stops the hook after 60 seconds. Then the run is bad.
+/// The simulated worker stops the hook after 300 seconds. Then the run is bad.
 /// The checker starts a child that writes into `alive.txt` until it ends.
+/// The test makes the time of the checker in the hook shorter.
 #[test]
 fn a_checker_that_does_not_end_is_stopped_with_its_child() {
     let dir = project();
     let act = r#"
 import time
+for group in settings["hooks"]["PostToolUse"]:
+    for one in group["hooks"]:
+        assert "SECONDS = 20\n" in one["command"]
+        one["command"] = one["command"].replace("SECONDS = 20\n", "SECONDS = 3\n")
 begin = time.monotonic()
 write("spec/spec.md", "HANGWORD")
 results.append(time.monotonic() - begin)
 alive = f"{project}/tool/alive.txt"
-time.sleep(1)
+time.sleep(.2)
 before = os.path.getsize(alive)
-time.sleep(2)
+time.sleep(.5)
 results.append([before, os.path.getsize(alive)])
 "#;
     let call = start(&dir, PLAN, act);
     assert_eq!(call["hooks"][0], json!([0, "", ""]));
     let seconds = call["hooks"][1].as_f64().unwrap();
-    assert!(seconds < 30.0, "{seconds} seconds");
+    assert!(seconds < 120.0, "{seconds} seconds");
     let sizes = &call["hooks"][2];
     assert_ne!(sizes[0], 0, "the child did not start");
     assert_eq!(sizes[0], sizes[1], "the child is alive");

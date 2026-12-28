@@ -37,8 +37,7 @@ fn folder() -> common::TempDir {
 
 /// The default sheet. Each command step gets a command that does nothing.
 fn quiet_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    let mut graph = Graph::load(&path, &root().join("roles")).unwrap();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut() {
         if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];

@@ -6,8 +6,7 @@
 use crate::common;
 
 use codeumbrella::engine::Run;
-use codeumbrella::graph::{Graph, Kind};
-use std::os::unix::fs::PermissionsExt;
+use codeumbrella::graph::Kind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -18,10 +17,6 @@ fn root() -> PathBuf {
 
 fn text(rel: &str) -> String {
     fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
-}
-
-fn sheet() -> Graph {
-    Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap()
 }
 
 /// A new empty folder, with its full real path.
@@ -63,9 +58,8 @@ fn project() -> (PathBuf, PathBuf, common::TempDir) {
 
 /// Writes a simulated tool: a shell script in the tools folder.
 fn tool(tools: &Path, name: &str, script: &str) {
-    let path = tools.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(tools, name, &text);
 }
 
 /// Starts the real command in the project, with the simulated tools first on the PATH.
@@ -77,6 +71,7 @@ fn cu(dir: &Path, tools: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("PATH", path)
+        .env("CU_DATA", tools)
         .output()
         .expect("start codeumbrella")
 }
@@ -101,33 +96,23 @@ fn id(o: &Output) -> String {
 
 /// A simulated `claude`: it records where it started and what it got, writes
 /// a file in its current folder, and gives a good result.
-fn claude(tools: &Path) -> String {
-    let t = tools.display();
-    format!(
-        r#"pwd -P > "{t}/cwd.txt"
-cat > "{t}/prompt.txt"
-p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "{t}/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "{t}/settings.json"; p="$a"; done
+const CLAUDE: &str = r#"pwd -P > "$CU_DATA/cwd.txt"
+cat > "$CU_DATA/prompt.txt"
+p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "$CU_DATA/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "$CU_DATA/settings.json"; p="$a"; done
 touch evil.txt
-echo '{{"type":"result","is_error":false,"result":"","structured_output":{{"ok":true,"summary":"done"}}}}'"#
-    )
-}
+echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// A simulated `codex`: it records where it started and what it got, and gives a good result.
-fn codex(tools: &Path) -> String {
-    let t = tools.display();
-    format!(
-        r#"pwd -P > "{t}/cwd.txt"
-[ -f "{t}/args.txt" ] || case "$*" in *papers/spec*) for a in "$@"; do echo "$a"; done > "{t}/args.txt";; esac
+const CODEX: &str = r#"pwd -P > "$CU_DATA/cwd.txt"
+[ -f "$CU_DATA/args.txt" ] || case "$*" in *papers/spec*) for a in "$@"; do echo "$a"; done > "$CU_DATA/args.txt";; esac
 while [ "$1" != "--output-last-message" ]; do shift; done
-echo '{{"ok":true,"summary":"done"}}' > "$2""#
-    )
-}
+echo '{"ok":true,"summary":"done"}' > "$2""#;
 
 #[test]
 fn a_new_run_has_an_empty_work_folder_next_to_the_papers() {
     let top = scratch();
     let dir = top.join("run-1");
-    let _run = Run::start(dir.clone(), "a task", &sheet()).unwrap();
+    let _run = Run::start(dir.clone(), "a task", &common::default_sheet()).unwrap();
     assert!(dir.join("papers").is_dir());
     assert!(dir.join("work").is_dir());
     assert_eq!(fs::read_dir(dir.join("work")).unwrap().count(), 0);
@@ -136,7 +121,7 @@ fn a_new_run_has_an_empty_work_folder_next_to_the_papers() {
 #[test]
 fn a_claude_worker_starts_in_the_work_folder_and_the_project_stays_as_it_was() {
     let (dir, tools, _dir) = project();
-    tool(&tools, "claude", &claude(&tools));
+    tool(&tools, "claude", CLAUDE);
     let branch = git(&dir, &["branch", "--show-current"]);
     let head = git(&dir, &["rev-parse", "HEAD"]);
     let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
@@ -159,7 +144,7 @@ fn a_claude_worker_starts_in_the_work_folder_and_the_project_stays_as_it_was() {
 #[test]
 fn a_claude_worker_gets_full_paths_for_the_papers_and_the_project() {
     let (dir, tools, _dir) = project();
-    tool(&tools, "claude", &claude(&tools));
+    tool(&tools, "claude", CLAUDE);
     let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
     let id = id(&run);
     let prompt = fs::read_to_string(tools.join("prompt.txt")).unwrap();
@@ -181,7 +166,7 @@ fn a_claude_worker_gets_full_paths_for_the_papers_and_the_project() {
 #[test]
 fn a_codex_worker_starts_in_the_work_folder_with_the_full_project_path_in_its_settings() {
     let (dir, tools, _dir) = project();
-    tool(&tools, "codex", &codex(&tools));
+    tool(&tools, "codex", CODEX);
     common::override_provider(&dir, "codex");
     let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
@@ -210,11 +195,7 @@ fn a_codex_worker_starts_in_the_work_folder_with_the_full_project_path_in_its_se
 fn a_codex_worker_does_not_start_in_a_project_path_with_a_bad_character() {
     for bad in ["a\"b", "a\\b", "a{b", "a}b", "a\nb"] {
         let (dir, tools, _dir) = project_named(bad);
-        tool(
-            &tools,
-            "codex",
-            &format!("touch \"{}/started\"", tools.display()),
-        );
+        tool(&tools, "codex", "touch \"$CU_DATA/started\"");
         common::override_provider(&dir, "codex");
         let run = cu(&dir, &tools, &["--min-free-gb", "0", "run", "a task"]);
         assert!(
@@ -231,7 +212,7 @@ fn a_codex_worker_does_not_start_in_a_project_path_with_a_bad_character() {
 
 #[test]
 fn the_default_sheet_copies_the_project_first_and_gets_the_run_branch_from_the_work_copy() {
-    let graph = sheet();
+    let graph = common::default_sheet();
     assert_eq!(graph.start, "copy");
     let copy = graph.step("copy").unwrap();
     assert_eq!(copy.kind, Kind::Command);
