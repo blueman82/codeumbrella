@@ -1,0 +1,723 @@
+"""Reads the run folders of all projects, and the monitoring database if it is there. It writes nothing."""
+import contextlib, glob, json, os, re, socket, sqlite3, stat, statistics, subprocess, sys, time, urllib.request
+from datetime import datetime
+
+import words
+
+CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+SHARE = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
+DATABASE = SHARE + '/codeumbrella/metrics.db'
+EXPORTER = 'http://127.0.0.1:9477/metrics'  # the numbers of this moment, which Prometheus also reads
+LIMIT = 30  # minutes: the time limit of one worker
+RINGS = 6   # active runs come first, and then the newest ones
+# Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
+TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks')
+CACHE = {}
+HIDDEN = {}  # the projects with hidden text, from the last good reading
+# The only words about an action of a hidden project. The usual words can have the name of a file.
+ACTIONS = dict(say='Writes a comment', think='Thinks', test='Runs a check', read='Reads', change='Changes a file')
+
+
+def ms(text):
+    whole, _, part = text.rstrip('Z').partition('.')
+    return round(datetime.fromisoformat(whole + '+00:00').timestamp() * 1000) + int((part + '000')[:3])
+
+
+def cached(path, read):
+    """The result of `read(path)`, made again only after the file changed. None if there is no file."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return None
+    if CACHE.get(path, (None,))[0] != (s.st_mtime_ns, s.st_size):
+        CACHE[path] = ((s.st_mtime_ns, s.st_size), read(path))
+    return CACHE[path][1]
+
+
+# On macOS, O_NOFOLLOW_ANY refuses a link in each part of a path. Python 3.9 has no name for it.
+NO_LINK = 0x20000000 if sys.platform == 'darwin' else os.O_NOFOLLOW
+
+
+def plain_text(name, folder=None):
+    """The text of a usual file with one name, or None. The check and the read use the same open file."""
+    with open(os.open(name, os.O_RDONLY | NO_LINK | os.O_NONBLOCK, dir_fd=folder), errors='replace') as f:
+        found = os.fstat(f.fileno())
+        return f.read() if stat.S_ISREG(found.st_mode) and found.st_nlink == 1 else None
+
+
+def papers(d):
+    """The text of each paper of a run, by its name. None if one of them is a link or no usual file.
+    A worker writes the papers, so a link can point at a private file of the person."""
+    if not os.path.lexists(d + 'papers'):
+        return {}
+    out = None if os.path.islink(d + 'papers') else {}
+    try:
+        for root, dirs, files, folder in os.fwalk(d + 'papers'):
+            if out is None or any(stat.S_ISLNK(os.stat(x, dir_fd=folder, follow_symlinks=False).st_mode) for x in dirs):
+                return None
+            for x in sorted(files):
+                text = plain_text(x, folder)
+                if text is None:
+                    return None
+                out[os.path.relpath(os.path.join(root, x), d + 'papers')] = text
+    except OSError:
+        return None
+    return out
+
+
+def read_lines(path):
+    out = []
+    for line in open(path, errors='replace'):
+        try:
+            x = json.loads(line)
+        except ValueError:
+            continue  # a run can be in the middle of writing its last line
+        if isinstance(x, dict):
+            out.append(x)
+    return out
+
+
+def lines(path):
+    return cached(path, read_lines) or []
+
+
+def read_state(path):
+    try:
+        return json.load(open(path))
+    except ValueError:
+        return None
+
+
+def projects(hidden=()):
+    """Each project of the list: its name, its folder, and if its task text stays hidden."""
+    try:
+        paths = [p.strip().rstrip('/') for p in open(CONFIG + '/codeumbrella/projects') if p.strip()]
+    except OSError:
+        paths = []
+    try:
+        os.stat(DATABASE)
+        flags = query('select path, name from projects where hide_text', None)
+        if flags is not None:
+            HIDDEN['known'] = {x.rstrip('/') for f in flags for x in f if x}
+    except FileNotFoundError:
+        HIDDEN.setdefault('known', set())  # a database that goes away does not show a hidden project
+    except OSError:
+        pass
+    # If the database is there but does not tell its settings, each project stays hidden.
+    known = HIDDEN.get('known')
+    return [dict(name=os.path.basename(p), runs=p + '/.codeumbrella/runs/', hidden=known is None or bool({p, os.path.basename(p)} & (known | set(hidden)))) for p in dict.fromkeys(paths) if os.path.isdir(p + '/.codeumbrella/runs')]
+
+
+def private(path, hidden=()):
+    """If a path is in a hidden project, also in one with no runs. A path that is not clear is private too."""
+    projects(hidden)  # it reads the settings again
+    known = HIDDEN.get('known')
+    if known is None or not os.path.isabs(path or ''):
+        return True
+    names, full = {x.casefold() for x in known | set(hidden)}, os.path.realpath(path).casefold()
+    return any(n in full.split('/') if '/' not in n else (full + '/').startswith(os.path.realpath(n).casefold() + '/') for n in names)
+
+
+def query(sql, failed=()):
+    if not os.path.exists(DATABASE):
+        return failed
+    try:
+        with sqlite3.connect(f'file:{DATABASE}?mode=ro', uri=True, timeout=1) as c:
+            return c.execute(sql).fetchall()
+    except sqlite3.Error:
+        return failed
+
+
+def read_acts(path):
+    """Each action as [start, end or None, kind, plain words, exact words, what went bad]. A tool result gives the end."""
+    out, waiting = [], {}
+    for x in read_lines(path):
+        if not x.get('timestamp') or x.get('type') not in ('assistant', 'user') or x.get('parent_tool_use_id'):
+            continue
+        t, content = ms(x['timestamp']), x['message'].get('content', [])
+        for b in content if isinstance(content, list) else []:
+            if b.get('type') == 'text' and x['type'] == 'assistant' and b['text'].strip():
+                out.append([t, t, 'say', words.clean(b['text'].strip()[:1500]), b['text'].strip()[:1500], ''])
+            elif b.get('type') == 'tool_use':
+                waiting[b['id']] = [t, None, *words.action(b['name'], b['input']), '']
+                out.append(waiting[b['id']])
+            elif b.get('type') == 'tool_result' and b.get('tool_use_id') in waiting:
+                a, c = waiting[b['tool_use_id']], b.get('content')
+                a[1] = t
+                if b.get('is_error'):
+                    a[5] = words.trouble(a[2], c if isinstance(c, str) else ' '.join(p.get('text', '') for p in c or [] if isinstance(p, dict)))
+    return out
+
+
+def moments(acts):
+    """Joins small actions of one kind that come one after the other. A bad, long or open action stays alone."""
+    out = []
+    for a in acts:
+        p = out[-1] if out else None
+        small = lambda q: q[2] in ('read', 'change', 'words', 'run') and not q[5] and q[1] and q[1] - q[0] < 20000
+        together = p and p[2] == a[2] != 'say' and p[1] and a[1] and not p[5] and not a[5] and a[0] < p[1] - 1000  # at the same time
+        if together or p and small(a) and small(p) and p[2] == a[2] and a[0] - p[1] < 60000:
+            p[1], p[6], p[7] = max(p[1], a[1]), p[6] + [[a[3], a[4]]], p[7] or together
+        else:
+            out.append(a[:6] + [[[a[3], a[4]]], False])
+    for m in out:
+        said = list(dict.fromkeys(s for s, _ in m[6]))
+        if len(m[6]) > 1:
+            read = [re.sub(r'^\w+ ', '', s) for s in said if re.match(r'(Reads|Changes) the ', s) and ', then' not in s]
+            m[3] = (said[0].split()[0] + ' ' + words.listed(read)) if len(read) == len(said) and len({s.split()[0] for s in said}) == 1 else said[0] + (f', and {len(m[6]) - 1} more ' + ('at the same time' if m[7] else 'small actions') if len(said) > 1 else f', {len(m[6])} times')
+        m[4] = '\n\n'.join(x for _, x in m[6] if x)[:4000]
+        m[6] = len(m[6])
+        del m[7]
+    return out
+
+
+def add_acts(d, items):
+    """Give each trace to the one worker of its step that started nearest to it."""
+    workers = [i for i in items if i['kind'] == 'worker']
+    for i in workers:
+        i['acts'] = []
+    for p in glob.glob(d + '*.trace.jsonl'):
+        step, found = os.path.basename(p).split('.')[0], cached(p, read_acts)
+        step = 'inspector' if step == 'inspect' else step
+        near = [i for i in workers if i['step'] == step or (i['end'] is None and found and found[0][0] >= i['start'] - 6000)]
+        if found and near:
+            best = min(near, key=lambda i: (abs(i['start'] - found[0][0]), i['step'] != step))
+            best['acts'] = sorted(best['acts'] + found, key=lambda x: x[0])
+    for i in workers:
+        i['acts'] = moments(i['acts'])
+
+
+def read_run(project, rid, state, plain):
+    d = project['runs'] + rid + '/'
+    log, events, inspector = lines(d + 'log.jsonl'), lines(d + 'events.jsonl'), lines(d + 'inspector.jsonl')
+    items, count, key = [], {}, project['name'] + '/' + rid
+
+    def add(step, kind, start, end, bad, text, x=None):
+        x = x or {}
+        count[step] = count.get(step, 0) + 1
+        job, name = words.step(step)
+        if kind == 'gate' and not name.startswith('Question'):
+            name = 'Question: ' + name[0].lower() + name[1:]
+        items.append(dict(id=f'{key}/{step}/{count[step]}', step=step, kind=kind, job=job, name=name, start=start, end=end,
+                          bad=bool(bad and job != 'attack'), own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note=''))
+
+    # Each step with a question. A new sheet can have questions that this code does not know.
+    gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
+    # The first logs do not mark a worker. But each worker has its own `trace` file.
+    traces = {os.path.basename(p).split('.')[0] for p in glob.glob(d + '*.1.trace.jsonl')}
+    for x in log:
+        step, end = x['step'], ms(x['time'])
+        if step in questions or words.step(step)[0] == 'gate':
+            gates.setdefault(step, []).append(x)
+        elif x.get('worker_seconds') is not None or step in traces or (step == 'build' and not x['ok']):
+            start = end - round(x['seconds'] * 1000)
+            add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x)
+            items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
+        elif step in TROUBLE and not x['ok']:
+            add(step, 'command', end - round(x['seconds'] * 1000), end, True, x.get('summary'))
+    asked, seen = None, {}
+    for e in events:
+        if e['event'] == 'asked':
+            asked = e
+        elif e['event'] == 'answered' and asked:
+            n = seen.get(e['step'], 0)
+            seen[e['step']] = n + 1
+            found = gates.get(e['step'], [])
+            add(e['step'], 'gate', ms(asked['time']), ms(e['time']), not e['ok'], found[n].get('summary') if n < len(found) else '')
+            asked = None
+    for step, found in gates.items():  # an answer from before the event file
+        for x in found[seen.get(step, 0):]:
+            add(step, 'gate', ms(x['time']) - round(x['seconds'] * 1000), ms(x['time']), not x['ok'], x.get('summary'))
+            items[-1]['late_start'] = True
+    if asked and state['status'] == 'Waiting':
+        add(asked['step'], 'gate', ms(asked['time']), None, False, state.get('note'))
+    if state['status'] == 'Running' and state.get('at'):
+        add(state['at'], 'worker', ms(state['since']), None, False, '')
+    # A stop in the middle of a step leaves no line in the log. The `trace` of that worker still tells that it worked.
+    at = state.get('at') or ''
+    traces_at = sorted(glob.glob(f'{d}{glob.escape(at)}.*.trace.jsonl'), key=os.path.getmtime)
+    if state['status'] == 'Stopped' and len(traces_at) > sum(x['step'] == at for x in log):
+        acts = cached(traces_at[-1], read_acts)
+        if acts:
+            add(at, 'worker', acts[0][0], max(acts[0][0], round(os.path.getmtime(traces_at[-1]) * 1000)), True, '')
+            items[-1]['cut'] = True
+    for i in inspector:
+        hit = [x for x in items if x['step'] == i['step'] and x['bad'] and x['end'] <= ms(i['time']) + 1000]
+        for x in hit:
+            x['cause'] = x.get('cause') or i['line']
+        end = ms(i['time'])
+        add('inspector', 'worker', end - round((i.get('seconds') or 0) * 1000), end, False, i['line'] + '\n\nCause: ' + i['cause'], i)
+    items.sort(key=lambda x: x['start'])
+    add_acts(d, items)
+    first = state['task'].split('\n')[0]
+    # A person can put a line break in the middle of a sentence.
+    whole = ' '.join(re.split(r'\n\s*\n|\n(?=[A-Z][\w ]*:)', state['task'].strip())[0].split())
+    purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
+    total = state.get('total') or {}
+    r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
+             since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items)
+    if state['status'] == 'Running':
+        try:
+            r['quiet'] = time.time() - os.path.getmtime(d + 'alive') > 60
+        except OSError:
+            r['quiet'] = False
+    if project['hidden']:
+        return hide(r)
+    r['name'] = plain.get(first, 'name') or short(words.clean(first))
+    r['purpose'] = plain.get(purpose, first=True) or words.clean(purpose)
+    cause = next((i['cause'] for i in reversed(items) if i.get('cause')), '') if r['ended'] else ''
+    r['why'] = plain.get(cause or r['ended'], 'stop', first=True) or ''
+    during = f'during the step “{items[-1]["name"]}”' if items else 'before its first step'
+    if not cause and 'command of the run ended' in r['ended']:
+        r['why'] = f'Something from outside ended it {during}. It can be a chat, or a restart of the computer. The record does not tell more.'
+    elif not cause and r['ended'].startswith('A person stopped the run'):
+        r['why'] = f'You, or a chat for you, stopped it {during}.'
+    r['ended'] = words.clean(r['ended'])
+    live = state['status'] in ('Running', 'Waiting')
+    for k, i in enumerate(items):
+        checks, link = re.search(r'(\d+) good, (\d+) bad(?:, (\d+) skipped)?', i['own']), re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', i['own'])
+        i['checks'], i['link'] = checks and [int(n or 0) for n in checks.groups()], link and link[0]
+        if i['kind'] == 'gate' and not i['end']:
+            i['text'], i['own'] = r['purpose'], purpose
+            # What the person must judge, in plain words: the tests, or the change.
+            # The tests come first: a plan can be very long, and the AI gets only the first part of a long text.
+            paper = papers(d) or {}
+            names = ['pr/body.md'] if i['step'] == 'approval' else [x for x in sorted(paper) if x.startswith('tests/')] + ['spec/spec.md']
+            text = '\n\n'.join(f'{os.path.basename(x)}:\n{paper[x]}' for x in names if x in paper)
+            i['judge'] = plain.get(text, 'change' if i['step'] == 'approval' else 'tests', first=True) or ''
+            if i['judge'] and len(text) > words.LONG:
+                i['judge'] += ' The text is very long, so I read only its first part.'
+            continue
+        for a, b in (('text', 'own'), ('cause', 'cause')):
+            if i.get(b):
+                new = plain.get(i[b], first=live and k > len(items) - 12)
+                i['plain_' + a], i[a] = bool(new), new or words.clean(i[b])
+        for a in i.get('acts', []):
+            if a[2] == 'say' and a[4]:
+                a[3] = plain.get(a[4], first=live and not i['end']) or a[3]
+    return r
+
+
+def reason(note):
+    """Why a run stopped, as the supervisor wrote it, with the names of the steps for a person."""
+    note = re.sub(r'^Step approval gave a bad result: ', '', re.sub(r'^Step look_at_tests gave a bad result: ', '', note))
+    note = re.sub(r'\b[Ss]tep ([a-z]\w*)(?= gave | reached |: )', lambda m: f'“{words.step(m[1])[1]}”', note)
+    note = re.sub(r'\bat the (step|question) ([a-z]\w*)', lambda m: f'at “{words.step(m[2])[1]}”', note)
+    return note.replace('The command of the run ended', 'The factory command itself ended')
+
+
+def short(task):
+    """The start of the task, until the AI gives a short name."""
+    task = re.split(r'[:.] ', task + ' ')[0].strip()
+    return task if 0 < len(task) <= 40 else task[:40].rsplit(' ', 1)[0].rstrip(',') + ' …' if task else 'A task with no name'
+
+
+def hide(r):
+    """A project with hidden task text: only times, costs and results stay."""
+    r.update(name='Hidden task', task='', purpose='', ended='', why='', hidden=True)
+    for i in r['items']:
+        i.update(own='', text='The text of this project is hidden.', cause='')
+        for a in i.get('acts', []):
+            a[3:] = [ACTIONS.get(a[2], 'Runs a command'), '', '']
+    return r
+
+
+def start_of(rid):
+    return int(rid.split('-')[1]) * 1000
+
+
+def every_run(places):
+    """Each run of each project: (project, run id, state)."""
+    for p in places:
+        for path in glob.glob(p['runs'] + 'run-*/state.json'):
+            state = cached(path, read_state)
+            if isinstance(state, dict) and state.get('status') and isinstance(state.get('task'), str):
+                yield p, path.split('/')[-2], state
+
+
+def normal(places):
+    """Each step in all runs: how many times, the middle time and cost, the bad results, and the middle time of the last 7 days."""
+    seconds, dollars, bad, week = {}, {}, {}, {}
+    for p, rid, _ in every_run(places):
+        for x in lines(p['runs'] + rid + '/log.jsonl'):
+            if x.get('worker_seconds') and isinstance(x.get('step'), str):
+                seconds.setdefault(x['step'], []).append(x['worker_seconds'])
+                dollars.setdefault(x['step'], []).append(x.get('dollars') or 0)
+                bad[x['step']] = bad.get(x['step'], 0) + (not x.get('ok'))
+                if start_of(rid) > (time.time() - 7 * 86400) * 1000:
+                    week.setdefault(x['step'], []).append(x['worker_seconds'])
+    out = {k: [len(v), statistics.median(v), statistics.median(dollars[k]), bad[k], statistics.median(week.get(k, v))] for k, v in seconds.items() if len(v) >= 10}
+    # The checkers work at the same time, so all of them usually end when the slowest one ends.
+    fan = [out[k] for k in ('check_tests', 'check_safety', 'check_review', 'check_security', 'check_use') if k in out]
+    return out | ({'check': max(fan, key=lambda x: x[1])} if fan else {})
+
+
+def port(number):
+    with socket.socket() as s:
+        s.settimeout(.2)
+        return s.connect_ex(('127.0.0.1', number)) == 0
+
+
+def queue(place):
+    """The files of the tasks that wait, in their sequence. `place` is the folder `.codeumbrella/` of the project."""
+    return [f for f in sorted(glob.glob(glob.escape(place + 'queue') + '/*.txt')) if not os.path.islink(f)]
+
+
+def factory(places, runs, plain):
+    """All projects: each run as [start, status, dollars, worker seconds, name, task, id], and the totals."""
+    out = {p['name']: dict(name=p['name'], hidden=p['hidden'], runs=[]) for p in places}
+    for p, rid, s in runs:
+        t = s.get('total') or {}
+        task = s['task'].split('\n')[0]
+        name = 'Hidden task' if p['hidden'] else plain.get(task, 'name', last=True) or short(words.clean(task))
+        out[p['name']]['runs'].append([start_of(rid), s['status'], round(t.get('dollars') or 0, 2), round(t.get('seconds') or 0), name,
+                                      '' if p['hidden'] else words.clean(task)[:150], p['name'] + '/' + rid])
+    waits = {n: (c, s) for n, c, s in query("select replace(project, rtrim(project, replace(project, '/', '')), ''), count(*), avg(seconds) from waits where answered is not null group by 1")}
+    for p in out.values():
+        p['runs'].sort()
+        p['waits'], p['wait'] = waits.get(p['name'], (0, None))
+    for p in places:
+        first = [] if p['hidden'] else [(plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])]
+        out[p['name']]['queue'] = [plain.get(x, 'name') or short(words.clean(x)) for x in first if x]
+    age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
+    return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
+
+
+def data(plain, hidden=(), limit=RINGS):
+    places = projects(hidden)
+    runs = sorted(every_run(places), key=lambda x: start_of(x[1]), reverse=True)
+    active = sorted((r for r in runs if r[2]['status'] not in ('Done', 'Stopped')), key=lambda r: r[2]['status'] != 'Waiting')
+    fresh = [r for r in runs if r not in active and start_of(r[1]) > (time.time() - 14 * 3600) * 1000]
+    if not active and not fresh:
+        fresh = runs[:3]
+    shown, unread = [], []
+    for p, rid, s in (active + fresh)[:max(limit, min(len(active), 8))]:
+        try:
+            shown.append(read_run(p, rid, s, plain))
+        except Exception as e:  # a new factory can write a record that this code does not know. The other tasks still show.
+            print('cannot read', rid, repr(e)[:200], file=sys.stderr, flush=True)
+            unread.append(p['name'])
+    unique(shown)
+    return dict(limit=LIMIT, normal=normal(places), read=round(time.time() * 1000), runs=[r for r in shown if r['items']] , factory=factory(places, runs, plain),
+                more=max(0, len(active) - 8), unread=unread)
+
+
+def unique(runs):
+    seen = {}
+    for r in runs:
+        n = seen[r['name']] = seen.get(r['name'], 0) + 1
+        if n > 1:
+            r['name'] += f' {n}'
+
+
+class Known:
+    """Plain words without the AI, for a record that Hollis looks up one time."""
+    get = staticmethod(lambda *a, **k: None)
+
+
+def record(key, hidden=(), plain=Known):
+    """One task of the past, with all its steps."""
+    for p, rid, state in every_run(projects(hidden)):
+        if p['name'] + '/' + rid == key and not p['hidden']:
+            return read_run(p, rid, state, plain)
+
+
+def raw(key, hidden=()):
+    """The files of the factory as they are: of one task (`project/run`), or of one step of it (`project/run/step/number`)."""
+    name, rid, step, number = (key.split('/') + ['', ''])[:4]
+    for p, r, state in every_run(projects(hidden)):
+        if p['name'] == name and r == rid and not p['hidden']:
+            d = p['runs'] + r + '/'
+            files = {f: lines(d + f + '.jsonl') for f in ('log', 'events', 'inspector')}
+            if not step:
+                return dict(state=state, **files)
+            if not re.fullmatch(r'\w+', step) or not number.isdigit():
+                return None
+            of = 'inspect' if step == 'inspector' else step
+            trace = list(read_lines(f'{d}{of}.{number}.trace.jsonl')) if os.path.exists(f'{d}{of}.{number}.trace.jsonl') else []
+            return dict(**{f: [x for x in l if x.get('step') == step] for f, l in files.items()}, trace=trace)
+
+
+def past(d):
+    """The whole history: the totals of each day, and one line for each older task. `number` gives a task its number."""
+    out, days, shown = [], {}, {r['id'] for r in d['runs']}
+    for p in d['factory']['projects']:
+        for r in p['runs'] if not p['hidden'] else []:
+            when = datetime.fromtimestamp(r[0] / 1000)
+            day = days.setdefault((when.date(), p['name']), [0, {}, 0])
+            day[0], day[2] = day[0] + 1, day[2] + r[2]
+            day[1][r[1]] = day[1].get(r[1], 0) + 1
+            if r[6] not in shown:
+                out.append((r[0], f"T{d['number'](r[6])} OLDER TASK in {p['name']}, started {when:%A %d %B %H:%M}, {RESULT.get(r[1], r[1])}, {f'{r[2]:.2f} dollars, {r[3] / 60:.0f} worker minutes' if r[3] else 'cost not recorded'}: {r[5]}"))
+    # ponytail: the newest 800 tasks. Older ones are only in the totals of each day.
+    return [f"DAY {k[0]:%A %d %B %Y}, {k[1]}: {n} tasks started, " + ', '.join(f'{c} {RESULT.get(s, s)}' for s, c in by.items()) + f', {cost:.2f} dollars.' for k, (n, by, cost) in sorted(days.items())] + [l for _, l in sorted(out)[-800:]]
+
+
+RESULT = dict(Done='merged', Stopped='stopped', Running='at work', Waiting='waits for an answer')
+
+
+def brief(d):
+    """The facts for the AI: one line for each fact."""
+    out = past(d) + [f"KIND OF STEP {words.step(k)[1]}: {n} times, usually {s / 60:.0f} minutes and {c:.2f} dollars, a bad result {b} times. In the last 7 days usually {w / 60:.0f} minutes." for k, (n, s, c, b, w) in d['normal'].items() if k != 'check']
+    for p in d['factory']['projects']:
+        if p['hidden']:
+            continue
+        by = {}
+        for r in p['runs']:
+            by[r[1]] = by.get(r[1], 0) + 1
+        top = max(p['runs'], key=lambda r: r[2])
+        out.append(f"PROJECT {p['name']}: {len(p['runs'])} tasks in all, " + ', '.join(f'{n} {s}' for s, n in by.items()) + f", {sum(r[2] for r in p['runs']):.0f} dollars. Most expensive: {top[4]}, {top[2]:.0f} dollars. Newest task {datetime.fromtimestamp(p['runs'][-1][0] / 1000):%d %B %H:%M}."
+                   + (f" A question waited {p['wait'] / 60:.0f} minutes on average ({p['waits']} questions)." if p['wait'] else ''))
+    out.append(f"The monitoring (Grafana) is {'on' if d['factory']['monitoring'] else 'off'}.")
+    out += [f'I cannot read the records of one task in {n} now. It can have a new format.' for n in d.get('unread', [])]
+    for r in d['runs']:
+        if not r.get('hidden'):
+            out += steps(r, d['number'](r['id']), d)
+    return out
+
+
+def steps(r, t, d):
+    """One task with all its steps."""
+    out, clock = [], lambda t: datetime.fromtimestamp(t / 1000).strftime('%H:%M') if t else 'now'
+    out.append(f"T{t} TASK \"{r['name']}\" in project {r['project']}. Status {r['status']}{', but it gives no sign of life' if r.get('quiet') else ''}. {r['total']['dollars']:.2f} dollars, {r['total']['workers']} workers. Task: {r['task']} Purpose: {r['purpose']}" + (f" REASON OF THE STOP: {r['ended'][:900]}" if r.get('ended') else ''))
+    for n, i in enumerate(r['items'], 1):
+        took, usual = ((i['end'] or d['read']) - i['start']) / 6e4, d['normal'].get(i['step'])
+        out.append(f"T{t}.{n} {clock(i['start'])}-{clock(i['end'])} {i['name']}, {took:.0f} min" + (f", usually {usual[1] / 60:.0f}" if usual else '') + (f", ${i['dollars']:.2f}" if i['dollars'] else '') + (f", by {i['model']}" if i.get('model') else '')
+                   + (', PROBLEM' if i['bad'] else '') + (', STILL OPEN' if not i['end'] else '') + '. ' + ' '.join(i.get('text', '').split())[:700] + (' CAUSE: ' + i['cause'][:300] if i.get('cause') else ''))
+        if i['kind'] == 'gate' and i.get('checks'):
+            out.append(f"T{t}.{n} GitHub checks: {i['checks'][0]} good, {i['checks'][1]} bad, {i['checks'][2]} skipped.")
+        if not i['end']:
+            out += [f"T{t}.{n} {clock(a[0])} {a[3][:240]}{' ' + a[5] if a[5] else ''}{'' if a[1] else ' (still runs)'}" for a in i.get('acts', [])[-6:]]
+    return [' '.join(l.split()) for l in out]  # a line of a worker cannot look like a line of the person
+
+
+# ---------- for the AI: each record of the factory, on its request. Text goes to Claude, so keys and passwords go out first.
+SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,}\.[\w.-]+|-----BEGIN[^-]*PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]*\s*[:= ]\s*["'\\]*)(?=\S*\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
+
+
+def safe(text, most):
+    text = SECRET.sub('(a secret)', ' '.join(str(text).split()))
+    return text if len(text) <= most else text[:most * 2 // 3] + ' (…) ' + text[-most // 3:]
+
+
+def near(text, at):
+    """The text at one place. The secrets go out before the cut, because a half of a secret has no form that this code knows."""
+    start = max(0, at - 20_000)
+    hide = lambda s: SECRET.sub('(a secret)', s)
+    first = max(0, len(hide(text[start:at])) - 50)
+    return safe(hide(text[start:at + 25_000])[first:first + 600], 600)
+
+
+def step_record(item, hidden=()):
+    """All that one worker did, in its own words and with its exact actions."""
+    files = raw(item, hidden)
+    if not files:
+        return ['No record of that step.']
+    out = [f"{f.upper()}: {safe(json.dumps(x, ensure_ascii=False), 3000)}" for f in ('log', 'events', 'inspector') for x in files.get(f) or []]
+    for x in files.get('trace') or []:
+        content = (x.get('message') or {}).get('content') if x.get('type') in ('assistant', 'user') else None
+        for b in content if isinstance(content, list) else []:
+            text = b.get('text') or b.get('thinking') or b.get('input') and json.dumps(b['input'], ensure_ascii=False) or b.get('content')
+            if text:
+                kind = {'text': 'SAID', 'thinking': 'THOUGHT', 'tool_use': f"DID {b.get('name')}", 'tool_result': 'RESULT' + (' BAD' if b.get('is_error') else '')}.get(b['type'], b['type'])
+                out.append(f"{(x.get('timestamp') or '')[11:16]} {kind}: {safe(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False), 700)}")
+    return out
+
+
+def find(text, name, hidden=()):
+    """Looks for words in the records of all runs, the papers, the sheets, the rules and the documents of the project."""
+    parts = sorted(re.findall(r'[\w.-]{2,}', text.lower())[:6], key=len, reverse=True)
+    if not parts:
+        return ['Give me words to look for.']
+
+    def grep(files, *more):
+        try:  # LC_ALL=C makes it 20 times faster
+            return subprocess.run(['grep', '-HIiF', '--null', *more, '-e', parts[0], *files], capture_output=True, text=True, errors='replace', timeout=20, env=dict(os.environ, LC_ALL='C')).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ''
+    records, texts = [], []
+    for p in projects(hidden):
+        if p['hidden']:
+            continue
+        # Only the project folder can be behind a link. A link in the project gives no text.
+        root = os.path.realpath(p['runs'][:-len('.codeumbrella/runs/')]) + '/'
+        base = root + '.codeumbrella/'
+        # `recall.txt` can hold text of a different project, so it stays out.
+        where = [x for x in [base + 'runs', *glob.glob(base + '*.yaml'), base + 'lessons.md', base + 'roles', base + 'queue', root + 'docs', *glob.glob(root + '*.md')] if os.path.exists(x) and not os.path.islink(x)]
+        # A worker can write some of these files. So grep gives only their names, and the safe read gives the text.
+        for path in filter(None, grep(where, '-rl', '--exclude-dir=work', '--exclude-dir=clean', '--exclude=recall.txt', '--exclude=lock', '--exclude=*.trace.jsonl').split('\0')):
+            try:
+                texts += [(p, path, l) for l in (plain_text(path) or '').split('\n')]
+            except OSError:
+                pass
+        # ponytail: the newest 500 traces, about 4 seconds. Older ones need an index.
+        traces = sorted(glob.glob(p['runs'] + '*/*.trace.jsonl'), key=os.path.getmtime)[-500:]
+        records += [(p, *l.split('\0', 1)) for l in (grep(traces) if traces else '').split('\n') if '\0' in l and '"type":"system"' not in l[:400]]
+    out, total = [], 0
+    for found in texts, records:
+        hits = []
+        for p, path, said in found:
+            low = said.lower()
+            if all(w in low for w in parts):
+                run, at = re.search(r'/runs/(run-[\w-]+)/', path), max(0, low.find(parts[0]) - 200)
+                hits.append((start_of(run[1]) if run else 0, p['name'], run and run[1], os.path.basename(path), at, said))
+        total += len(hits)
+        hits = sorted(hits, key=lambda x: -x[0])[:60]
+        out += list(dict.fromkeys(f"{name(p + '/' + run) if run else p}, {file}: {near(said, at)}" for _, p, run, file, at, said in hits))[:20]
+    return [f'{total} lines have these words. The newest:'] + out
+
+
+def git(place, *command):
+    """Reads the last commit, and not the disk. So no link, no private file and no work that is not complete gets out."""
+    try:
+        p = subprocess.run(['git', '-C', place['runs'].split('/.codeumbrella/')[0], '-c', 'core.fsmonitor=false', *command], capture_output=True, text=True, errors='replace', timeout=20)
+        return p.stdout if p.returncode == 0 else ''
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def code(text, hidden=()):
+    """The lines of the code of all projects that have these words."""
+    words_, out = re.findall(r'[\w.-]{2,}', text)[:4], []
+    if not words_:
+        return ['Give me words to look for.']
+    both = [x for w in words_ for x in ('--and', '-e', w)][1:]
+    for p in projects(hidden):
+        if not p['hidden']:
+            found = git(p, 'grep', '-nIiF', '--no-color', '--no-textconv', *both, 'HEAD').split('\n')
+            hits = [l[5:].split(':', 1) for l in found[:40] if l.startswith('HEAD:')]
+            out += [f"{p['name']}/{path}:{near(line, 0)}" for path, line in hits if not private(p['runs'].split('/.codeumbrella/')[0] + '/' + path, hidden)]
+    return [f'{len(out)} lines of code have these words:'] + out
+
+
+def code_file(text, hidden=()):
+    """One file of a project, from 200 lines before the line that the AI names."""
+    m = re.fullmatch(r'([^/\s]+)/([^:\n]+?)(?::(\d+))?', text.strip())
+    good = m and '..' not in m[2].split('/') and m[2][0] != '/'
+    for p in projects(hidden) if good else []:
+        if p['name'] == m[1] and not p['hidden'] and not private(p['runs'].split('/.codeumbrella/')[0] + '/' + m[2], hidden):
+            found = SECRET.sub('(a secret)', git(p, 'cat-file', 'blob', f'HEAD:./{m[2]}')).split('\n')
+            first = max(0, int(m[3] or 0) - 200)
+            if any(found):
+                return [f'{text.strip()} has {len(found)} lines. From line {first + 1}:'] + [l[:300] for l in found[first:first + 600]]
+    return ['There is no such file in the last commit.']
+
+
+def chats(text, hidden=()):
+    """What the person and the AI chats said before, from the store `muninn` on this computer."""
+    mine = lambda path: not private(path, hidden)
+
+    def ask(*command):
+        try:
+            return json.loads(subprocess.run(['muninn', *command], capture_output=True, text=True, timeout=20).stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return {}
+    asked = ' '.join(re.findall(r"[\w'][\w'.-]*", text)[:8])
+    if not asked:
+        return ['Give me words to look for.']
+    found = ask('search', '--all-projects', '--kind', 'prompt,reply', '--limit', '12', asked)
+    if not found:
+        return ['I cannot read the earlier chats: the command muninn gives no answer on this computer.']
+    out = [f"NOTE of an earlier chat: {safe(k.get('text'), 600)}" for k in found.get('knowledge') or [] if mine((k.get('scope') or {}).get('project_id'))]
+    for h in [h for h in found.get('hits') or [] if mine(h.get('cwd'))][:8]:
+        full = ask('open', h['ref']).get('text') or h.get('snippet')
+        out.append(f"{h['ts'][:16]} {'the person' if h['kind'] == 'prompt' else 'an AI chat'} said in {os.path.basename(h.get('cwd') or '')}: {safe(full, 1500)}")
+    return out or ['No earlier chat has these words.']
+
+
+TEXTS = {'title', 'task', 'summary', 'cause', 'proof', 'line', 'queue_file', 'task_sha256'}
+
+
+def count(sql):
+    """One question to the monitoring database. It gives numbers, times and results, and no text of a task."""
+    steps = [0]
+
+    def permit(action, a, b, *_):
+        if action == sqlite3.SQLITE_READ:
+            return sqlite3.SQLITE_DENY if b in TEXTS or a and a.startswith('sqlite_') else sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_OK if action in (sqlite3.SQLITE_SELECT, 33) or action == sqlite3.SQLITE_FUNCTION and b != 'load_extension' else sqlite3.SQLITE_DENY  # 33: WITH RECURSIVE
+
+    def tired():
+        steps[0] += 1
+        return steps[0] > 2000
+    if not os.path.exists(DATABASE):
+        return ['The monitoring database is not there.']
+    c = sqlite3.connect(f'file:{DATABASE}?mode=ro', uri=True, timeout=1)
+    try:
+        c.set_authorizer(permit)
+        c.set_progress_handler(tired, 10000)
+        q = c.execute(sql)
+        rows = q.fetchmany(80)
+        return [' | '.join(x[0] for x in q.description or [])] + [' | '.join('' if v is None else str(v)[:120] for v in r) for r in rows] + ([] if rows else ['no rows'])
+    except sqlite3.Error as e:
+        return [f'The database refused it: {e}']
+    finally:
+        c.close()
+
+
+def week():
+    """The last 7 days from the monitoring: merged, their cost, stopped, and how long the questions waited for the person, in seconds."""
+    since = "datetime('now', '-7 days')"
+    a = query(f"select sum(status = 'Done'), sum(case when status = 'Done' then dollars end), sum(status = 'Stopped') from runs where started > {since}")
+    b = query(f'select count(*), avg(seconds), max(seconds) from waits where answered is not null and asked > {since}')
+    return dict(merged=a[0][0] or 0, dollars=a[0][1] or 0, stopped=a[0][2] or 0, questions=b[0][0], wait=b[0][1], longest=b[0][2]) if a and b else None
+
+
+# ---------- the numbers of Grafana. Its own dashboard file has each question, so the page and the AI always tell the same as Grafana.
+def numbers(hidden=()):
+    """Each chart of the dashboard: its group, title, note, unit, columns and rows. The part for one run stays out, because the page shows each task."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = next(p for p in (here + '/codeumbrella.json', here + '/../grafana/dashboards/codeumbrella.json') if os.path.exists(p))
+    try:
+        with urllib.request.urlopen(EXPORTER, timeout=2) as p:
+            live = re.findall(r'^(\w+)(?:\{.*\})? (\S+)$', p.read().decode(), re.M)
+    except OSError:
+        live = []
+    out, group, secret = [], '', {}
+    for p in json.load(open(path))['panels']:
+        if p['type'] == 'row':
+            group = p['title']
+        if p['type'] == 'row' or group == 'Run browser':
+            continue
+        t, columns, rows = p['targets'][0], [], []
+        if t.get('expr'):
+            found = [float(v) for n, v in live if n == re.search(r'codeumbrella_\w+', t['expr'])[0]]
+            if found:
+                columns, rows = ['value'], [[time.time() - max(found) if t['expr'].startswith('time()') else sum(found)]]
+        elif os.path.exists(DATABASE):
+            columns, rows = ask(t['queryText'])
+        if 'project' in columns:
+            at = columns.index('project')
+            for r in rows:
+                full, r[at] = r[at], os.path.basename(r[at] or '')
+                if full not in secret:
+                    secret[full] = private(full, hidden)
+                if secret[full] and 'title' in columns:
+                    r[columns.index('title')] = 'Hidden task'
+        out.append(dict(group=group, title=p['title'], note=p.get('description', ''), unit=p['fieldConfig']['defaults'].get('unit', ''), columns=columns, rows=rows))
+    return out
+
+
+def ask(sql, again=True):
+    """The column names and the rows. The exporter puts a new file there each 15 seconds, and that can break a reading, so it reads again one time."""
+    try:
+        with contextlib.closing(sqlite3.connect(f'file:{DATABASE}?mode=ro', uri=True, timeout=1)) as c:
+            q = c.execute(sql)
+            return [d[0] for d in q.description], [list(r) for r in q.fetchall()]
+    except sqlite3.Error:
+        if not again:
+            raise
+        return ask(sql, False)
+
+
+def told(charts):
+    """The numbers as lines for the AI."""
+    cell = lambda v: f'{v:.2f}'.rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
+    out = []
+    for x in charts:
+        unit = '' if x['unit'] in ('', 'none') else f" ({x['unit']})"
+        out.append(f"{x['group'].upper()}: {x['title']}{unit}. {x['note']}".strip())
+        out += ['  ' + ', '.join(f'{c} {safe(cell(v), 160)}' for c, v in zip(x['columns'], r) if v is not None) for r in x['rows'][:25]] or ['  no data']
+        if len(x['rows']) > 25:
+            out.append(f"  and {len(x['rows']) - 25} more rows. Use COUNT for them.")
+    return out
