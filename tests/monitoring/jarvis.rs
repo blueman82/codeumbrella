@@ -335,6 +335,8 @@ open(d + '/papers/spec/spec.md', 'w').write('y' * words.LONG)
 open(d + '/events.jsonl', 'w').write(json.dumps(dict(seq=1, time='2025-12-01T11:10:00Z', event='asked', step='look_at_tests')) + '\n')
 judge = facts.record(key, plain=Plain)['items'][-1]['judge']
 assert judge.startswith('check.rs:\nTHE TEST') and judge.endswith('only its first part.'), judge[:80]
+os.symlink(home + '/private', d + '/papers/tests/link.rs')
+assert not facts.record(key, plain=Plain)['items'][-1]['judge']
 
 # The words that the AI looks for: no secret, no hidden project, no text of the database.
 token = 'ghp_' + 'a1B2' * 9
