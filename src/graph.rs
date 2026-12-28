@@ -44,7 +44,8 @@ pub struct Step {
     pub kind: Kind,
     /// The commands of a command step. Each command is a list of words.
     pub run: Vec<Vec<String>>,
-    /// The commands of a person step. If all are good, no question comes.
+    /// The commands of a person or worker step. If all are good, no question
+    /// comes, or no worker starts.
     pub skip_if: Vec<Vec<String>>,
     /// The steps of a person step that get a try count of 0 after a yes.
     pub reset_tries: Vec<String>,
@@ -307,9 +308,9 @@ impl Graph {
                 "step {name}: a fan step, and only a fan step, has a fan line"
             );
             ensure!(
-                (step.kind == Kind::Person || step.skip_if.is_empty())
+                (matches!(step.kind, Kind::Person | Kind::Worker) || step.skip_if.is_empty())
                     && !step.skip_if.iter().any(Vec::is_empty),
-                "step {name}: only a person step has skip_if, and each command must have words"
+                "step {name}: only a person or worker step has skip_if, and each command must have words"
             );
             let can_reset = step.kind == Kind::Person || step.reset_tries.is_empty();
             ensure!(can_reset, "step {name}: only a person step has reset_tries");
@@ -327,7 +328,7 @@ impl Graph {
                 let s = self.step(part).with_context(|| format!("step {name}"))?;
                 let plain = s.kind == Kind::Worker && s.writes.is_empty() && s.max_tries.is_none();
                 ensure!(
-                    plain && s.next.is_none() && s.on_bad.is_none(),
+                    plain && s.next.is_none() && s.on_bad.is_none() && s.skip_if.is_empty(),
                     "step {name}: the fan part {part} must be a worker step with no writes, next, on_bad or max_tries"
                 );
             }

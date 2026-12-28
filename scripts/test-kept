@@ -1,0 +1,26 @@
+#!/bin/sh
+# Lets a run go past `test_before` after a good one. Copy it to
+# `.codeumbrella/test-kept`. `test-kept <run-id>`, from the project folder:
+# exit 0 if a run had a good `test_before` in the last 24 hours, for the same
+# commit, test command and Rust version. No worker can write the run folders.
+set -eu
+run=.codeumbrella/runs/$1
+task=$(jq -er .task "$run/state.json")
+command=$(printf '%s\n' "$task" | grep -m1 '^Test command:')
+commit=$(git -C "$run/work" rev-parse --verify HEAD)
+# No worker ran yet, so the work copy is as the commit is.
+rust=$(cd "$run/work" && rustc --version)
+key=$(printf '%s\n%s\n%s' "$commit" "$rust" "$command")
+printf '%s' "$key" > "$run/test-kept.key"
+for file in .codeumbrella/runs/*/test-kept.key; do
+  other=${file%/*}
+  # A run that used a kept result is no source, so a result does not get older
+  # than 24 hours.
+  [ "$other" != "$run" ] && [ ! -e "$other/test-kept.used" ] || continue
+  [ -n "$(find "$file" -mmin -1440)" ] && [ "$(cat "$file")" = "$key" ] || continue
+  # Only good results count.
+  jq -es 'map(select(.step == "test_before")) | last | .ok == true' "$other/log.jsonl" > /dev/null 2>&1 || continue
+  : > "$run/test-kept.used"
+  exit 0
+done
+exit 1

@@ -1027,6 +1027,14 @@ impl Run {
             }
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }
+        if step.kind == Kind::Worker && !step.skip_if.is_empty() {
+            // All commands of `skip_if` are good: no worker.
+            let skip = self.commands(step, &graph.ste)?;
+            if skip.ok {
+                log::event(&self.dir, "skipped", json!({"step": name}));
+                return Ok(Did::Result(skip));
+            }
+        }
         if let Some(max) = step.max_tries {
             let tries = self.state.tries.entry(name.to_owned()).or_default();
             if *tries >= max {

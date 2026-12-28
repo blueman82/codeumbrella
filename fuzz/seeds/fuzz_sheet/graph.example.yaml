@@ -20,8 +20,9 @@
 #              list of words. In a word, {run} is the id of the run.
 #              If a command gives an error, the result of the step is bad.
 #   on_bad_exit  Only this exit status goes to on_bad. Other errors stop.
-#   skip_if    Only for a person step. A list of commands, as `run`. If all
-#              are good, the run goes to `next` with no question.
+#   skip_if    Only for a person or worker step. A list of commands, as `run`.
+#              If all are good, the run goes to `next` with no question and
+#              no worker.
 #   fan        Only for a fan step. A list of worker steps. They run at the
 #              same time. The fan step waits for all of them. Its result is
 #              good only if all of them are good. A step in this list has
@@ -209,6 +210,8 @@ steps:
     on_bad: test_before
     max_tries: 2
     next: recall
+    skip_if:
+      - [sh, -c, '[ -x .codeumbrella/test-kept ] && .codeumbrella/test-kept {run}']
 
   # No AI. This step reads `muninn`, the store of earlier chats and runs, if
   # the computer has it. The planner reads its file `recall.txt` in the run

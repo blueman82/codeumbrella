@@ -201,3 +201,17 @@ fn a_checker_needs_each_part_of_the_test_command_in_full() {
     assert_eq!(check(&[FMT, A], false), Status::Done);
 }
 
+#[test]
+fn a_worker_step_with_a_good_skip_if_starts_no_worker() {
+    let sheet = |command: &str| {
+        format!(
+            "start: a\nsteps:\n  a: {{role: checker, provider: claude, model: m, effort: low, skip_if: [[{command}]]}}\n"
+        )
+    };
+    for (command, starts) in [("'true'", 0), ("'false'", 1)] {
+        let sim = Sim::new(Change::Nothing, &[]);
+        let (run, _top) = go(&sheet(command), &sim, false);
+        assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
+        assert_eq!(sim.steps.lock().unwrap().len(), starts, "{command}");
+    }
+}
