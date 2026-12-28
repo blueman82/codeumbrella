@@ -8,6 +8,18 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
+- `./install.sh` on a Mac shows the ball of Hollis and each step, in a terminal. It puts two questions to you before the work: Hollis, and the Grafana charts.
+- A yes to Hollis also starts the history of all runs, with the task texts. The default answer of each question is no.
+- `monitoring/hollis/switch history` and `monitoring/hollis/switch charts` start these parts at a subsequent time.
+
+### What you must do
+
+1. Run `./install.sh` in a terminal. On a Mac, it puts two questions to you: Hollis and the charts. With no yes, the two stay off. A yes keeps the task texts of all runs.
+
+## 0.1.149 - 2026-12-28
+
+### Added
+
 - `monitoring/hollis/` is Hollis, a page that shows the tasks of all projects and speaks with you.
 - Hollis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
 - The first screen of Hollis shows each project: its tasks at work, its queue, and if your answer is necessary. A click shows only that project.
@@ -17,9 +29,6 @@ The project does not follow Semantic Versioning.
 - Hollis shows and tells each number of the Grafana dashboard. Click `The numbers`, or ask him.
 - The words `Wake up, Hollis` open and start the page. They are off until you turn them on. The page listens only while it sleeps and you can see it.
 - After an error or a restart of the computer, Hollis starts again and continues its `order`.
-- `./install.sh` on a Mac shows the ball of Hollis and each step, in a terminal. It puts two questions to you before the work: Hollis, and the Grafana charts.
-- A yes to Hollis also starts the history of all runs, with the task texts. The default answer of each question is no.
-- `monitoring/hollis/switch history` and `monitoring/hollis/switch charts` start these parts at a subsequent time.
 
 ### Fixed
 
@@ -31,7 +40,7 @@ The project does not follow Semantic Versioning.
 
 ### What you must do
 
-1. Run `./install.sh` in a terminal. On a Mac, it puts two questions to you: Hollis and the charts. With no yes, the two stay off. A yes keeps the task texts of all runs.
+1. Run `./install.sh` in a terminal. On a Mac, it puts one question about Hollis to you. With no yes, Hollis stays off.
 2. Run `codeumbrella init --update` in each project.
 
 ## 0.1.148 - 2026-12-28
