@@ -60,11 +60,16 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Each summary has a line `Base commit: <full SHA>` with the commit that you used.
    - In a good result, that line comes before the small points. In a bad result, it is the last line.
    - For this check, make a `git clone` of the work copy in the scratch folder. In that clone, do a `git checkout` of the commit.
-   - Then put the paper tests into that clone, and run the test command there.
+   - Then put the paper tests into that clone. Run there only the tests that the paper `tests` adds or changes.
    - Run the other checks on the copy of the work copy.
-   - In that copy, run the test command of the task so that the tests build. Run also each layout check and each lint check that the project rules or the task name.
+   - In that copy, build the tests, and run no test for this. Run also each layout check and each lint check that the project rules or the task name.
    - A test file that does not build, or that such a check refuses, is a problem. Give the file, the line and the message.
-   - After the tests build, run the test command of the task in the scratch copy.
+   - After the tests build, run only the tests that the paper `tests` adds or changes, in the scratch copy.
+   - Run also each test that the result before or the task names as bad.
+   - Do not run the full test command. The step `check_tests` runs it in full after the build.
+   - Write the output of each test run to a file, and record its exit code. Use no pipe on a test run.
+   - A bad run gets in the summary the test name and its error. With no test name, give the exit code and the last lines.
+   - A test can print lines of its own, for example a step with the word `BAD`. Such a line is not a test result.
    - A test that is bad because the new part of the task is not there is not a problem. The code for it is not written.
    - A new paper test that is good before the code is written is a problem. It cannot show that the code works. Name each such test.
    - A paper test that reads the open changes of the folder is a problem. Examples: `git status`, `git diff` with no commit, a list of files that are not committed.
@@ -95,14 +100,11 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Each such problem gives `ok: false`, also a small one. The builder cannot change a paper test.
    - Give the file, the line and the sentence of each such problem.
    - If a check of the project did not complete, the summary starts with the line `Not complete:`. An example is the time limit. That line names the check and the cause. That is not a problem by itself: the planner cannot repair a time limit.
-   - Run the test command in parts, when one run can use more than 20 minutes. One shell command of a Claude worker stops after 20 minutes at the maximum.
-   - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
-   - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
-   - A full run that stops at this limit is such a run. The parts together run each test of the test command.
-   - Read the part `## Run the tests` of each language page of the project, if it is there. The pages are in the folder `languages` of `../../../roles/`. With no such part, make parts that the test tool can run alone.
-   - Run each part as one command and wait for its end. Do not run a part in the background.
-   - A part that stops at the time limit is not a bad test. Run that part again one time.
-   - If it stops again, the summary starts with `Not complete:` and names the part. Then run the other parts.
+   - One shell command of a Claude worker stops after 20 minutes at the maximum. Give a long command the time value 1200000.
+   - Read the part `## Run the tests` of each language page of the project, if it is there. The pages are in the folder `languages` of `../../../roles/`.
+   - Run each command and wait for its end. Do not run it in the background.
+   - A run that stops at the time limit is not a bad test. Run it again one time.
+   - If it stops again, the summary starts with `Not complete:` and names the run. Then run the other checks.
    - A `Not complete:` part is not a problem by itself.
    - The task or the spec can tell you to do a check with a local service. Then obey the part `## A local service`.
    - You write only in the scratch folder. You change no file of the project, of the work copy or of the papers.

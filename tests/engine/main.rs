@@ -22,5 +22,6 @@ mod reset_tries;
 mod run_total;
 mod second_check;
 mod small_repairs;
+mod speed;
 mod step_tools;
 mod work_copy;

@@ -114,6 +114,7 @@ You write the code for one task.
      - A different `Exit code <number>:`: repair the code or the test that is bad, and run the part again.
    - A good run of the same part removes a stop and a hidden exit code. It also removes the exit codes 126, 127 and 137.
    - A different bad exit code stays until the same command is good. A new edit also removes it.
+   - A command can run only some tests, for example with a wrong target name. Then run the whole part, in full or in all its parts. A good result removes that bad exit code.
    - `Failed tests:` stays until the same tests are good with no pipe. A new edit also removes it.
    - If a part has no good run after that, give `ok: false` and name the part. Only the two stops of Claude are different.
    - A report part of `check_tests` can start with a different `Exit code <number>:`. First run the command that the line names.
