@@ -12,6 +12,10 @@ The project does not follow Semantic Versioning.
 - A yes to Hollis also starts the history of all runs, with the task texts. The default answer of each question is no.
 - `monitoring/hollis/switch history` and `monitoring/hollis/switch charts` start these parts at a subsequent time.
 
+### Fixed
+
+- Hollis says each answer one time, also when a hook sends the answer back to the AI.
+
 ### Security
 
 - Hollis reads no file through a link in the queue. His card always shows the task that the factory starts.
