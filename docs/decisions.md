@@ -1904,14 +1904,14 @@ Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests
 
 ## D146. Faster reruns and test commands
 
-Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of lost time, and a fifth came from a live run.
+Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of unwanted time, and a fifth came from a live run.
 
 - A run of one test target counted as the full `cargo test`. With `full_tests`, each part of the test command needs a full good run. The script `test-cover` counts runs in parts. The supervisor keeps no knowledge of a language.
-- A bad run of only some tests of the builder, such as a wrong target name, goes away after a full good run. A bad run of a checker stays.
+- The builder can have a bad run of only some tests, for example with an incorrect target name. A full good run removes it. A bad run of a checker stays.
 - `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
 - A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
-- The attacker ran the full tests at each attack. Now it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause was lost. It now writes the output to a file.
+- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
+- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
 
 ## D148. A line of the sheet runs the checks before a merge on this computer
 
@@ -1946,7 +1946,7 @@ The limits:
 
 - One check has 3600 seconds, and its kept output has 1000000 bytes. The task gave no limit, so these are values of the plan.
 - A check on macOS can read files that are not in the list of the role `checker`. Examples are `~/.aws` and a file with the login of Claude.
-- A check on macOS can read the environment of other commands of the person. A test on macOS 27.0.1 shows that no rule of `sandbox-exec` stops this, also not with a rule that refuses all.
+- A check on macOS can read the environment of other commands of the person. A test on macOS 27.0.1 shows that no rule of `sandbox-exec` stops this. A rule that refuses all does not stop it.
 - A check on macOS that must have a different system service is bad.
 - A command that moves out of the `process` group of a check can continue after its end.
 - A container with an open network can connect to a server on this computer.
