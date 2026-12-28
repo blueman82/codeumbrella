@@ -44,7 +44,8 @@ pub struct Step {
     pub kind: Kind,
     /// The commands of a command step. Each command is a list of words.
     pub run: Vec<Vec<String>>,
-    /// The commands of a person step. If all are good, no question comes.
+    /// The commands of a person or worker step. If all are good, no question
+    /// comes, or no worker starts.
     pub skip_if: Vec<Vec<String>>,
     /// The steps of a person step that get a try count of 0 after a yes.
     pub reset_tries: Vec<String>,
@@ -73,6 +74,12 @@ pub struct Step {
     /// `true`: the supervisor compares a good result of the worker with the
     /// exit codes of its marked test commands. Only for a worker step.
     pub exit_codes: bool,
+    /// `true`: a good result also needs a good run of each whole part of the
+    /// test command, as `.codeumbrella/test-cover` tells. Needs `exit_codes`.
+    pub full_tests: bool,
+    /// Only for a fan step. If only these papers changed after its last bad
+    /// result, the good results of the parts that do not read them stay.
+    pub keep_if_only: Vec<String>,
     /// `true`: an error of the worker is a bad result, and the run goes to
     /// `on_bad`. Only for a worker step with `on_bad`.
     pub error_is_bad: bool,
@@ -303,6 +310,11 @@ impl Graph {
                 "step {name}: a bad provider, model, effort or exit_codes line"
             );
             ensure!(
+                (step.exit_codes || !step.full_tests)
+                    && (step.kind == Kind::Fan || step.keep_if_only.is_empty()),
+                "step {name}: full_tests needs exit_codes, and only a fan step has keep_if_only"
+            );
+            ensure!(
                 !step.error_is_bad || (step.kind == Kind::Worker && step.on_bad.is_some()),
                 "step {name}: only a worker step with on_bad has error_is_bad"
             );
@@ -314,9 +326,9 @@ impl Graph {
                 "step {name}: a fan step, and only a fan step, has a fan line"
             );
             ensure!(
-                (step.kind == Kind::Person || step.skip_if.is_empty())
+                (matches!(step.kind, Kind::Person | Kind::Worker) || step.skip_if.is_empty())
                     && !step.skip_if.iter().any(Vec::is_empty),
-                "step {name}: only a person step has skip_if, and each command must have words"
+                "step {name}: only a person or worker step has skip_if, and each command must have words"
             );
             let can_reset = step.kind == Kind::Person || step.reset_tries.is_empty();
             ensure!(can_reset, "step {name}: only a person step has reset_tries");
@@ -334,7 +346,7 @@ impl Graph {
                 let s = self.step(part).with_context(|| format!("step {name}"))?;
                 let plain = s.kind == Kind::Worker && s.writes.is_empty() && s.max_tries.is_none();
                 ensure!(
-                    plain && s.next.is_none() && s.on_bad.is_none(),
+                    plain && s.next.is_none() && s.on_bad.is_none() && s.skip_if.is_empty(),
                     "step {name}: the fan part {part} must be a worker step with no writes, next, on_bad or max_tries"
                 );
             }

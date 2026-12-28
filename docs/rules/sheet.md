@@ -2,13 +2,14 @@
 
 A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-The file `graph.example.yaml` tells what each line does. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. The sheet also has one `start` line, and can have the block `global_override` and the lines `inspector`, `ste` and `checks`.
+`graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit`, `error_is_bad`, `full_tests`, `keep_if_only` (D146). The sheet also has one `start` line, and can have the block `global_override`.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
-- A `skip_if` line on a different type of step is an error. So is a command with no words.
-- A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all. The result is good only if all are good.
-- A step in a `fan` line has only `role`, `reads`, `provider`, `model`, `effort` and `exit_codes`. It writes no paper.
+- A worker step with a good `skip_if` starts no worker. Elsewhere, or empty, it is an error.
+- The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat.
+- A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
+- A step in a `fan` line has only `role`, `reads`, `provider`, `model`, `effort`, `exit_codes` and `full_tests`. No `writes`.
 - Only a worker step can have `provider`, `model` and `effort`. `provider` is `claude` or `codex`.
 - Each worker step, each fan part and the line `inspector` must have all three lines. The code has no default. (D137)
 - A missing line or a line `tool:` stops the command before a worker starts. One error names each step and each line. (D137)

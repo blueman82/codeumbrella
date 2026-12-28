@@ -20,6 +20,8 @@ One run of `cargo test` can use more than 20 minutes. Then run these parts:
 
 Add the other words of the test command, such as `--offline`, to each part.
 
+To run only some tests, add a part of the test name: `cargo test --test <name> <part of the name>`. To build and run no test: `cargo test --no-run`.
+
 Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
 
 ## Write the code like this

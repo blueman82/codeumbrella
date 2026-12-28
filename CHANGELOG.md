@@ -10,6 +10,16 @@ The project does not follow Semantic Versioning.
 
 - The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before.
 
+### Changed
+
+- GitHub does not run the tests. Run them on your computer before each merge. GitHub continues to build releases, and to look for bad packages each night.
+- A checker must run each part of the test command in full. Runs in parts count, one for each test target. Copy `scripts/test-cover` to `.codeumbrella/test-cover`.
+- A bad test command of the builder does not send a good repair to a new plan. An example is an incorrect target name.
+- A good `test_before` counts for 24 hours. Copy `scripts/test-kept` to `.codeumbrella/test-kept`.
+- A repair of only the PR text keeps the good results of the checkers that do not read it.
+- The plan attacker runs only the new, changed and bad tests. The full test run comes after the build.
+- Run `codeumbrella init --update` for the new sheet and rules pages.
+
 ### Fixed
 
 - With two open pages of Hollis, only the page that you touched last hears you and speaks. Before, each page gave an answer.

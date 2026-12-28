@@ -11,3 +11,4 @@ mod exporter_copy;
 mod exporter_repairs;
 mod exporter_two;
 mod fuzz_repair;
+mod test_kept;
