@@ -582,6 +582,12 @@ assert 'Make the third.' in c['text'], c
 # The first task got free after the card. Then the factory would start that one, so the card does nothing.
 open(first, 'w').write('Make the first.\n')
 assert 'changed' in refused(acts.press, c['id']) and calls() == []
+# The factory also reads a file with a dot first.
+dot = shop + '/.codeumbrella/queue/.first'
+open(dot, 'w').write('Make the hidden one.\nNeeds: 00-before.txt\n')
+c = card(dict(do='next', project='shop'))
+assert 'Make the first' in c['text'], c
+os.remove(dot)
 # With no answer of the factory, no card.
 open(first, 'a').write('Needs: 00-before.txt\n')
 os.rename(home + '/bin/codeumbrella', home + '/bin/away')
@@ -603,7 +609,9 @@ assert [i['name'] for i in facts.record(key)['items'] if i['step'] == 'repair'] 
 key, d = run(8, status='Stopped', at='repair', note='Step repair: Parked: the same fault came back: x', log=[work('repair'), line('repair', False, summary='New plan: the same fault came back: x')],
              files={'history-repair.jsonl': counted((3, 0), (0, 1), (4, 2)), 'repair.1.trace.jsonl': ''})
 r = facts.record(key)
-assert [i['name'] for i in r['items']] == ['Repair the code, try 3', 'Go back for a new plan'] and r['parked'] and 'to the side' in r['why'], r
+assert [i['name'] for i in r['items']] == ['Repair the code, try 3', 'Go back for a new plan'] and r['parked'] and r['why'].startswith('The same fault came back'), r
+key, d = run(8, status='Stopped', at='repair', note='Step repair: Parked: the cost is at the limit of 200 dollars: x', log=[work('repair')])
+assert facts.record(key)['why'].startswith('The factory put this task to the side.')
 # The checks before a merge ran on this computer.
 key, d = run(9, log=[line('show_github_checks', summary='2 good, 1 bad, on this computer. Bad: `lint`.')], files={'local-output/lint.log': ''})
 r = facts.record(key)
@@ -677,10 +685,25 @@ assert len(order('yes', **checks())) == 1
 def local(text, **more):
     c = checks(**more)
     return dict(c, files={'pushed': c['files']['pushed'], 'github-checks': c['files']['github-checks'], 'local-output/test.log': '', **({'local-checks': text} if text else {})})
-assert len(order('yes', **local('commit abc123\ngood test\nsum 1 test\ngood the lint\nsum 2 the lint\n'))) == 1
+def summed(name, text):
+    os.makedirs(f'{shop}/.codeumbrella/local-checks/{name}', exist_ok=True)
+    open(f'{shop}/.codeumbrella/local-checks/{name}/command', 'w').write(text)
+    blob = lambda x: subprocess.run(['git', 'hash-object', '--stdin'], input=x, capture_output=True, text=True).stdout.strip()
+    return f'sum {blob("command " + blob(text) + chr(10))} {name}\n'
+one, two = summed('test', 'cargo test\n'), summed('the lint', 'lint\n')
+all_good = f'commit abc123\ngood test\n{one}good the lint\n{two}'
+assert len(order('yes', **local(all_good))) == 1
+# A bad result of GitHub for the same commit: the sheet lost its line `checks: local` after that run.
+assert order('yes', **local(all_good, missing=['x'])) == []
+bad_too = local(all_good)
+bad_too['files']['github-checks'] = checks('good', 'bad')['files']['github-checks']
+assert order('yes', **bad_too) == []
 # With checks on this computer, a good result of GitHub does not count.
-for text in ('', 'commit abc123\n', 'commit abc123\ngood test\nbad lint\n', 'commit abc123\nlate test\n', 'commit other1\ngood test\n'):
+for text in ('', 'commit abc123\n', all_good.replace('good the', 'bad the'), all_good.replace('good the', 'late the'), all_good.replace('abc123', 'other1'), all_good.replace(two, ''), f'commit abc123\ngood test\n{one}'):
     assert order('yes', **local(text)) == [], text
+# A person changed a check after its run.
+summed('test', 'cargo test --all\n')
+assert order('yes', **local(all_good)) == []
 # The note always tells of good checks here, because a worker can put such words into it. Only the record counts.
 for bad in (checks('good', 'bad'), checks('good', 'no result'), checks('skipped'), checks('good', missing=['mac-test']), checks(commit='other1'), checks(commit='other1', pushed='other1'),
             checks(pushed=''), dict(checks(), files={}), checks(more='\nNot run: an example'), checks(first='Joined code: Checks: 5 good, 0 bad.\n'), checks(first=' The list of the merged PRs has an error of gh.'),

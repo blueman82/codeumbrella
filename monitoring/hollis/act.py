@@ -177,10 +177,11 @@ class Acts:
             open_ = len(all_) - good - bad - all_.count('skipped')
             r['commit'], where = saved.get('commit'), 'on GitHub'
             if os.path.isdir(d + 'local-output'):  # the sheet has the line `checks: local`
-                commit, all_ = facts.local_checks(d)
+                commit, here = facts.local_checks(d)
                 r['commit'], where = commit if commit and commit == sent else None, 'on this computer'
-                all_ = [x for x, _ in all_] if r['commit'] else []
-                good, bad, gone, open_ = all_.count('good'), len(all_) - all_.count('good'), 0, 0
+                all_ = here if r['commit'] else []
+                # A result of GitHub for this commit counts too, if it is not good: the sheet can have lost its line since the run.
+                good, bad, open_ = all_.count('good'), bad + all_.count('bad') + all_.count('late'), open_ + all_.count('no result')
             opened = re.findall(r'^\s*- \[ \].*', paper('pr/checklist.md'), re.M)
             link = re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', note + last('open_pr'))
             r['link'] = link and link[0]
@@ -295,7 +296,7 @@ class Acts:
     def free(self, project):
         """The queue from the first task that can start. `run --next` goes past each task that waits for an earlier one."""
         facts.HELD.pop(project + '/.codeumbrella/', None)  # ask the factory again: this answer picks the task
-        files, stay = self.queue(project), facts.held(project + '/.codeumbrella/')
+        files, stay = self.queue(project), facts.held(project + '/.codeumbrella/', 10)
         if not files:
             raise Refused('No task waits in the queue.')
         if stay is None:

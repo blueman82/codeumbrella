@@ -1,5 +1,5 @@
 """Reads the run folders of all projects, and the monitoring database if it is there. It writes nothing."""
-import contextlib, glob, json, os, re, socket, sqlite3, stat, statistics, subprocess, sys, time, urllib.request
+import contextlib, glob, hashlib, json, os, pathlib, re, socket, sqlite3, stat, statistics, subprocess, sys, time, urllib.request
 from datetime import datetime
 
 import words
@@ -190,13 +190,22 @@ def add_acts(d, items):
 
 
 def local_checks(d):
-    """The checks that ran on this computer before the merge: the commit, and each check with its result."""
+    """The checks that ran on this computer before the merge: the commit, and the result of each check of the list of now.
+    A check that is new or that changed after its run has no result."""
     try:
         text = plain_text(d + 'local-checks') or ''
     except OSError:
-        return '', []
-    commit = re.match(r'commit (\w+)\n', text)
-    return commit[1] if commit else '', re.findall(r'^(good|bad|late) (.+)$', text, re.M)
+        text = ''
+    commit, said, folder = re.match(r'commit (\w+)\n', text), text.split('\n'), d.split('/runs/')[0] + '/local-checks/'
+    blob = lambda x: hashlib.sha1(b'blob %d\0' % len(x) + x).hexdigest()  # as `git hash-object`
+    out = [x.partition(' ')[0] for x in said if x.startswith(('bad ', 'late '))]
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if os.path.isdir(folder + name) and not name.startswith('.'):
+            files = [(f, pathlib.Path(folder, name, f)) for f in ('command', 'image', 'network')]
+            made = blob(''.join(f'{f} {blob(p.read_bytes())}\n' for f, p in files if p.is_file()).encode())
+            if f'bad {name}' not in said and f'late {name}' not in said:
+                out.append('good' if f'good {name}' in said and f'sum {made} {name}' in said else 'no result')
+    return commit[1] if commit else '', out
 
 
 def tries(d, log):
@@ -206,7 +215,7 @@ def tries(d, log):
     for path in glob.glob(glob.escape(d) + 'history-*.jsonl'):
         step, starts = os.path.basename(path)[8:-6], [x for x in lines(path) if isinstance(x.get('number'), int) and isinstance(x.get('log'), int)]
         for x, after in zip(starts, [*starts[1:], None]):
-            place = next((n for n in range(x['log'], after['log'] if after else len(log)) if log[n]['step'] == step), None)
+            place = next((n for n in range(x['log'], min(after['log'] if after else len(log), len(log))) if log[n]['step'] == step), None)
             if place is not None or not after:
                 out[step, place] = x['number']
     return out
@@ -307,7 +316,7 @@ def read_run(project, rid, state, plain):
     elif not cause and r['ended'].startswith('A person stopped the run'):
         r['why'] = f'You, or a chat for you, stopped it {during}.'
     if r['parked']:
-        r['why'] = 'The same fault came back after all its tries, so the factory put this task to the side. ' + r['why']
+        r['why'] = ('The same fault came back after all its tries, so the' if 'the same fault came back' in state['note'] else 'The') + ' factory put this task to the side. ' + r['why']
     r['ended'] = words.clean(r['ended'])
     live = state['status'] in ('Running', 'Waiting')
     for k, i in enumerate(items):
@@ -399,18 +408,18 @@ def queue(place):
     return [f for f in sorted(glob.glob(glob.escape(place + 'queue') + '/*.txt')) if not os.path.islink(f)]
 
 
-def held(place):
-    """Each queue file that waits for an earlier task, with the cause, as the factory tells it. None if it does not tell."""
+def held(place, wait=2):
+    """Each queue file that waits for an earlier task, with the cause, as the factory tells it. None if it does not tell in `wait` seconds."""
     needs = []
-    for f in sorted(glob.glob(glob.escape(place + 'queue') + '/*')):  # the factory reads each file, also with no `.txt`
+    for f in sorted(os.listdir(place + 'queue')) if os.path.isdir(place + 'queue') else []:  # as the factory: also with no `.txt`, or with a dot first
         with contextlib.suppress(OSError):  # a link, a folder, or a file that started a moment ago
-            needs += [os.path.basename(f)] if re.search(r'^Needs:', plain_text(f) or '', re.M) else []
+            needs += [f] if re.search(r'^Needs:', plain_text(f'{place}queue/{f}') or '', re.M) else []
     if not needs:
         return {}
     was = HELD.get(place)
     if not was or was[0] != needs or time.time() - was[1] > 15:
         try:
-            p = subprocess.run(['codeumbrella', 'queue'], cwd=os.path.dirname(place.rstrip('/')), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+            p = subprocess.run(['codeumbrella', 'queue'], cwd=os.path.dirname(place.rstrip('/')), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=wait)
             said = p.stdout.split('\n') if p.returncode == 0 else []
         except (OSError, subprocess.TimeoutExpired):
             said = []
