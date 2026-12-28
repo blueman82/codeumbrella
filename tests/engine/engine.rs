@@ -10,6 +10,7 @@ use codeumbrella::graph::Graph;
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Mutex;
 use std::{env, fs};
 
@@ -631,6 +632,113 @@ fn a_builder_in_a_fan_needs_its_test_run() {
     assert!(note.contains("a (bad): No test run:"), "{note}");
     assert!(note.contains("b (good): done"), "{note}");
     assert!(run.state.untested);
+}
+
+/// The shell text of a worker that makes git fetch a missing object. The
+/// fetch starts the script `SCRIPT`. Git reads `sub/.gitignore` only if
+/// `sub` has a file.
+const FETCH: &str = "mkdir sub && echo '*.log' > sub/.gitignore && git add sub && \
+    git update-index --skip-worktree sub/.gitignore && \
+    id=$(git rev-parse :sub/.gitignore) && rm sub/.gitignore && \
+    echo x > sub/file && \
+    rm -f .git/objects/$(echo $id | cut -c1-2)/$(echo $id | cut -c3-) && \
+    git config core.repositoryFormatVersion 1 && \
+    git config extensions.partialClone origin && \
+    git config remote.origin.promisor true && \
+    git config remote.origin.uploadpack 'SCRIPT'";
+
+/// Runs one builder step in `top` with the built command. The simulated
+/// tool `tool` does an edit, the text `FETCH` and a marked test run.
+fn run_fetch(top: &Path, tool: &str, script: &Path) {
+    let (bin, project) = (top.join("bin"), top.join("p"));
+    for dir in [&bin, &project, &top.join("home")] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    common::simulated_muninn(&bin);
+    let worker = root().join("tests/engine/worker.py");
+    let line = format!(
+        "#!/bin/sh\nexec python3 -I '{}' {tool} '{}' \"$@\"\n",
+        worker.display(),
+        top.display()
+    );
+    fs::write(bin.join(tool), line).unwrap();
+    fs::set_permissions(bin.join(tool), fs::Permissions::from_mode(0o755)).unwrap();
+    let plant = FETCH.replace("SCRIPT", &script.display().to_string());
+    let plan = serde_json::json!({ "items": [
+        { "edit": "src.txt" },
+        { "run": "a command", "do": plant },
+        { "run": ": test_command; cargo test", "exit": 0 },
+        { "end": true },
+    ] });
+    fs::write(top.join("plan.json"), plan.to_string()).unwrap();
+    let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
+    let start = |name: &str, args: &[&str]| {
+        let out = Command::new(name)
+            .args(args)
+            .current_dir(&project)
+            .env("PATH", &path)
+            .env("HOME", top.join("home"))
+            .env("XDG_CONFIG_HOME", top.join("config"))
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .env_remove("GIT_ALLOW_PROTOCOL")
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{name} {args:?}: {error}");
+    };
+    let command = env!("CARGO_BIN_EXE_codeumbrella");
+    start(command, &["init"]);
+    let sheet = format!(
+        "start: copy\nsteps:\n  copy:\n    type: command\n    run:\n      \
+         - [git, clone, --quiet, --no-hardlinks, ., \".codeumbrella/runs/{{run}}/work\"]\n    \
+         next: build\n  \
+         build: {{role: builder, provider: {tool}, model: m, effort: low}}\n"
+    );
+    fs::write(project.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    fs::write(project.join("src.txt"), "first\n").unwrap();
+    start("git", &["init", "--quiet"]);
+    start("git", &["add", "src.txt"]);
+    let user = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    start(
+        "git",
+        &[&user[..], &["commit", "--quiet", "-m", "x"]].concat(),
+    );
+    let task = "a task\nTest command: cargo test";
+    start(command, &["--min-free-gb", "0", "run", task]);
+}
+
+#[test]
+#[allow(clippy::print_stderr)]
+fn the_check_of_the_builder_starts_no_fetch_of_the_worker() {
+    let mut python = Command::new("python3");
+    let python = python.args(["-I", "-c", "import json"]).output();
+    if !python.is_ok_and(|o| o.status.success()) {
+        assert!(env::var_os("CI").is_none(), "python3 cannot run");
+        eprintln!("skipped: python3 cannot run here");
+        return;
+    }
+    for tool in ["claude", "codex"] {
+        let top = folder();
+        let (evil, script) = (top.join("evil"), top.join("evil.sh"));
+        let text = format!("#!/bin/sh\ntouch '{}'\n", evil.display());
+        fs::write(&script, text).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        run_fetch(&top, tool, &script);
+        assert!(!evil.exists(), "{tool}: git started the script");
+
+        // The same git command with no wall starts the script. Thus the
+        // config of the worker is a correct attack.
+        let runs = fs::read_dir(top.join("p/.codeumbrella/runs")).unwrap();
+        let run = runs.last().unwrap().unwrap().path();
+        Command::new("git")
+            .args(["ls-files", "--others", "--exclude-per-directory=.gitignore"])
+            .current_dir(run.join("work"))
+            .env_remove("GIT_ALLOW_PROTOCOL")
+            .output()
+            .unwrap();
+        assert!(evil.exists(), "{tool}: the attack does not work");
+    }
 }
 
 #[test]

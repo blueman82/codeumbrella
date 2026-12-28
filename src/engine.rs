@@ -1878,6 +1878,8 @@ fn work_print(work: &Path) -> Result<u64> {
         ])
         .args(["--git-dir=.git", "--work-tree=.", "ls-files", "-z"])
         .args(["--cached", "--others", "--exclude-per-directory=.gitignore"])
+        // A git config of a worker cannot start a fetch for a missing object.
+        .env("GIT_ALLOW_PROTOCOL", "none")
         .current_dir(work)
         .stdin(Stdio::null())
         .output()
