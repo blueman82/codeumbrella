@@ -34,7 +34,7 @@ The project does not follow Semantic Versioning.
 ### Changed
 
 - A checker must run each part of the test command in full. Runs in parts count, one for each test target. Copy `scripts/test-cover` to `.codeumbrella/test-cover`.
-- A wrong test command of the builder, such as a wrong target name, no longer sends a good repair to a new plan.
+- An incorrect test command of the builder does not send a good repair to a new plan. An example is an incorrect target name.
 - A good `test_before` counts for 24 hours. Copy `scripts/test-kept` to `.codeumbrella/test-kept`.
 - A repair of only the PR text keeps the good results of the checkers that do not read it.
 - The plan attacker runs only the new, changed and bad tests. The full test run comes after the build.

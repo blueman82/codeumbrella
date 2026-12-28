@@ -1918,14 +1918,14 @@ Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests
 
 ## D146. Faster reruns and test commands
 
-Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of lost time, and a fifth came from a live run.
+Date: 2026-12-28. The person asked for faster runs. Run data showed four things that made runs slow. A live run showed a fifth.
 
 - A run of one test target counted as the full `cargo test`. With `full_tests`, each part of the test command needs a full good run. The script `test-cover` counts runs in parts. The supervisor keeps no knowledge of a language.
-- A bad run of only some tests of the builder, such as a wrong target name, goes away after a full good run. A bad run of a checker stays.
+- A builder can have a bad run of only some tests, such as an incorrect target name. A full good run removes it. A bad run of a checker stays.
 - `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
 - A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
-- The attacker ran the full tests at each attack. Now it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause was lost. It now writes the output to a file.
+- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
+- A worker cut the output of a test run with a pipe, and the cause did not stay. At this time it writes the output to a file.
 
 ## D147. A try counts only for the same fault, and a failed check gets its repair with no question
 
@@ -1953,7 +1953,7 @@ The decisions about the other parts:
 - The line `Fault:` of a GitHub check has a number from the error lines of its log. So a different fault of the same check is a new fault.
 - A GitHub check can become bad after the yes. Then `merge` stops the run, because a new commit must have a new PR question.
 - After a stop with `Parked:`, the chat starts the next task of the queue, as after `Done`.
-- The paper hook also checks the `.md` files of a Claude builder. It checks only the lines that the clean copy or, before it, the project does not have, so an old line does not grow the change. `ste_check` still reads the full file.
+- The paper hook also checks the `.md` files of a Claude builder. It checks only new lines. It compares them with the clean copy. Before that copy, it compares them with the project. Thus an earlier line does not make the change larger. `ste_check` reads the full file, as before.
 - A bad GitHub check gets one repair for each commit. With no new commit, the person sees the bad check.
 - The number of a GitHub fault does not count temp names, ids and hex words.
 - The inspector starts no step again after a stop with `Parked:`. The chat accepts such a stop only from the note of the maximum and the file `history-<step>.jsonl`.

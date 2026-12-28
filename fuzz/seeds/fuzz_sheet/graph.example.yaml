@@ -370,9 +370,10 @@ steps:
     model: opus
     effort: medium
     writes: [spec, tests, pr]
+    max_tries: &plan_tries 3
+    next: attack_plan
     # The steps with this line get this text. Its word is the name of the step.
     # A report and a log are data, so the shell runs no part of them.
-    max_tries: &plan_tries 3
     history:
       - - sh
         - -c
@@ -493,7 +494,6 @@ steps:
         - sh
         - plan
         - *plan_tries
-    next: attack_plan
 
   # An attacker looks for the weak points of the spec and the tests. It
   # writes only in a scratch folder in the temp folder of the computer.
