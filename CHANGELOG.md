@@ -1,31 +1,54 @@
 # Changelog
 
-## Jarvis
+This file shows the changes of each version that a user can see.
+The structure comes from [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The project does not follow Semantic Versioning.
 
-### New
+## Unreleased
+
+### Added
 
 - `monitoring/jarvis/` is Jarvis, a page that shows the tasks of all projects and speaks with you.
 - Jarvis also starts, stops and answers tasks on your word. Nothing starts before your yes to a card.
 - With an `order`, Jarvis answers the two questions of the tasks that you name. It ends at the time that you give.
-- `monitoring/README.md` tells how to install and start it.
+- After an error or a restart of the computer, Jarvis starts again and continues its `order`.
 
 ### What you must do
 
-Nothing. Jarvis starts only if you start it.
+Nothing. Jarvis starts only if you start it. `monitoring/README.md` tells how to install and start it.
 
-## The sheet sets the provider, the model and the `effort`
+## 0.1.147 - 2026-12-28
 
-### New
+### Added
+
+- A worker step of the sheet can have the line `error_is_bad`. With it, an error of the worker goes to `on_bad`.
+
+### Changed
+
+- After a clean merge of master, the run merges with no second question.
+- The question comes again after a `conflict`, a problem in the merged code, or no good GitHub check.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
+## 0.1.141 - 2026-12-27
+
+### Added
 
 - Each worker step and the line `inspector` of the sheet have the lines `provider:`, `model:` and `effort:`.
 - The optional block `global_override` sets the three values for all workers.
 - One error names each step with a missing line before a run starts.
 - `init --update` names each step of your sheet that you must correct.
 
-### Gone
+### Changed
+
+- The line `provider:` of the sheet replaces the line `tool:`.
+
+### Removed
 
 - The option `--tool`.
-- The line `tool:` of the sheet. The line `provider:` replaces it.
 - The default provider, model and `effort`.
 
 ### What you must do

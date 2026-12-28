@@ -354,6 +354,36 @@ impl Drop for Lock {
     }
 }
 
+/// The lock on the open run folder, next to the file `lock`. It lasts until
+/// this value goes, also if a child command has a copy of the open folder.
+#[derive(Debug)]
+pub struct FolderLock(fs::File);
+
+impl FolderLock {
+    /// Locks the open run folder `folder`, with no wait.
+    ///
+    /// # Errors
+    /// Gives `WouldBlock` if a different command has the lock, and `Error` if
+    /// the computer cannot lock the folder.
+    pub fn take(folder: fs::File) -> std::result::Result<Self, fs::TryLockError> {
+        folder.try_lock()?;
+        Ok(Self(folder))
+    }
+}
+
+impl Drop for FolderLock {
+    fn drop(&mut self) {
+        // A close is not sufficient. A child has a copy of the open folder
+        // until it starts its command or ends. A copy keeps the lock. An
+        // unlock releases the lock for all copies. After an error here, the
+        // lock still goes when the last copy closes.
+        if let Err(e) = self.0.unlock() {
+            let line = format!("cannot unlock the run folder: {e}");
+            log::print_line(&mut std::io::stderr(), &line).ok();
+        }
+    }
+}
+
 /// The settings of `ps` that give the same start time to each reader.
 pub const SAME_FORMAT: [(&str, &str); 2] = [("TZ", "UTC"), ("LC_ALL", "C")];
 
@@ -862,7 +892,13 @@ impl Run {
         let reply = self.work(name, step, graph, roles, worker, before.as_ref());
         self.state.total.add(&reply.numbers);
         self.numbers = Some(reply.numbers);
-        let outcome = reply.result?;
+        let outcome = match reply.result {
+            Err(error) if step.error_is_bad => Outcome {
+                ok: false,
+                summary: format!("No result: {error:#}"),
+            },
+            result => result?,
+        };
         for paper in &step.writes {
             let print = fingerprint(&self.paper(paper))?;
             self.state.prints.insert(paper.clone(), print);

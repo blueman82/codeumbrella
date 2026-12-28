@@ -1680,7 +1680,7 @@ Set by: the person, 27 December 2026
   - The line `Examined:` does not count in the 100 words of the summary. Thus the problems keep their room.
   - Only a limit of the task or of the spec needs a test or a cause. A goal is not a limit.
 
-Rule: rules 7 and 15 of `roles/planner.md`, and rules 4, 5 and 10 of `roles/attacker.md`
+Rule: rules 7 and 15 of `roles/planner.md`, and rules 4, 5 and 10 of `roles/attacker.md`. Also rule 3 of `roles/builder.md` and rule 4 of `roles/checker.md`. Also rule 10 of `roles/reviewer.md` and rule 6 of `roles/learner.md`. Also the line with the mark D135 in `docs/rules/safety.md`.
 
 ## D136. The PR question shows each user example with its result
 
@@ -1717,13 +1717,62 @@ Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.m
 - "`model` and `effort` are optional" (D98)
 - "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."
 
-## D138. Jarvis shows and tells the runs
+## D138. A command unlocks the run folder itself
+
+Date: 28 December 2026
+
+- The cause: one resume test failed one time with the text `another command works on this run`. `answer`, `resume`, `stop` and the repair lock the open run folder.
+- A child command has a copy of that open folder until it starts or ends. The command closed the folder, and the copy kept the lock. The sandbox of a worker blocks `ps`, which `Lock::take` starts.
+- Selected: the type `FolderLock` unlocks the folder at its end. An unlock releases the lock for all copies at the same time.
+- Refused: the next command waits or tries again. It hides the cause, and a correct refusal becomes slow.
+- Refused: the command starts `ps` before the lock. The repair and `stop` also start `ps` while they have the lock.
+
+The bad results of 10 runs of `cargo test --test main folder_lock`, before and after the change:
+
+| Test | Before | After |
+|---|---|---|
+| `a_held_lock_of_the_run_folder_refuses_each_command` | 0 | 0 |
+| `a_ps_that_cannot_start_keeps_no_lock_after_the_command` | 9 | 0 |
+| `a_repair_that_cannot_start_ps_keeps_no_lock` | 10 | 0 |
+| `a_stop_that_cannot_start_ps_keeps_no_lock` | 10 | 0 |
+
+No run of the first test showed the cause. It checks that the lock of the run stays.
+
+Rule: docs/rules/safety.md, the line with the mark D138
+
+## D139. Each change that a user can see gets an entry in `CHANGELOG.md`
+
+Set by: the person, 27 December 2026
+
+- The cause: no rule told an agent to add an entry to `CHANGELOG.md`. Thus the file did not show new changes.
+- The step `set_version` sets the version after the build. Thus a builder cannot know the version of its own change. The builder puts the new entry below `Unreleased`.
+- The next change with an entry moves the earlier entries below their version. Without this, no user sees their version. This needs no new code.
+
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md`
+
+## D140. A clean merge of master does not repeat the checkers or the PR question
+
+Set by: the person, 27 December 2026
+
+- The decision: after the yes, master can merge with no `conflict`. Then no AI checker of `check` runs again, and no second question comes. The GitHub checks run on the new commit, and the merge takes only that commit.
+- The cause: in one run, the second pass took approximately 9 minutes before the GitHub checks. In a different run, the only `conflict` was two new entries at the end of this file.
+- A file `.gitattributes` gives this file the union merge. The merges use `merge.conflictStyle=diff3`, so an empty line stays between two entries. Two runs can use the same number, and a person then corrects it. `CHANGELOG.md` gets no union merge, because an entry can then come below an incorrect version.
+- The method: `join_master` merges in a new copy and pushes. `check_joined` reads how the two changes work together while GitHub runs its checks. `wait_for_joined_checks` alone writes `tested`.
+- A command shows that only master and the version files make the new commit different. The version files are those that the version script changes in a clean copy of master.
+- A bad step or no result goes to `take_master`, and then to all checkers and the question. `error_is_bad` makes an error of the checker a bad result.
+- With no GitHub check on the new commit, the run does the same. So the new commit cannot merge with no check and no question.
+- The limits: after two or more other runs merge, the version line of `Cargo.toml` has a `conflict`. If the run and one other run each add an entry to `CHANGELOG.md`, that file has a `conflict`. A task with a line `Limit check:` does not run it again. The version in the PR text can be one behind.
+- A step does not remove the lessons lock of a different run. The cause: two steps at the same time can remove the lock of each other.
+
+Rule: docs/rules/safety.md, the lines with the mark D140
+
+## D141. Jarvis shows and tells the runs
 
 Set by: the person, 27 December 2026
 
 - The cause: Grafana shows numbers. The person wanted to see the work of each worker, in plain words, and to speak with the factory.
 - The design: `monitoring/jarvis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
-- The AI of Jarvis has no tools. D139 tells how Jarvis acts.
+- The AI of Jarvis has no tools. D142 tells how Jarvis acts.
 - The code decides when there is news. The AI only writes the words.
 - The page shows the tasks of all projects as one memory of Jarvis. The person did not like one ball for each project.
 - The page uses the package `three` for the graphics. `esbuild` puts it into `jarvis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
@@ -1731,7 +1780,7 @@ Set by: the person, 27 December 2026
 
 Rule: `monitoring/README.md`, the part `## Jarvis`. `tests/monitoring/jarvis.rs` tests the walls.
 
-## D139. Jarvis acts on the word of the person, and an `order` lets it answer
+## D142. Jarvis acts on the word of the person, and an `order` lets it answer
 
 Set by: the person, 28 December 2026
 

@@ -24,7 +24,7 @@ Git does not see the file `.codeumbrella/lessons.md`. The workers of the next ru
 
 The builder can find a bad paper test. Then the planner corrects only that test. The tests question does not come again if three things are correct. The spec stays, the attacker finds no problem, and no merge came after your last yes. The chat tells you that change at the PR question. Each other change of the papers brings the tests question.
 
-Tests are for code only. Each spec point for code gets a test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
+Tests are for code only. Each spec point for code gets a test. For code, only a limit with a correct cause in the spec can have no test. No test reads the text of a document, such as a README or `AGENTS.md`. The reviewer reads each document change. A test can check text that the code makes, such as output and messages.
 
 Each PR has a set PR text, so a reviewer on GitHub sees what the change is for. The planner writes the title and the purpose, the cause, an example and the fix.
 
@@ -38,9 +38,9 @@ Steps with no AI look for work. After your yes for the tests, the step `mark` ke
 
 After the simplifier, the step `work_was_done` looks for a new commit after the mark. A run can have no new commit and no work of a builder from before. Then the step compares the branch with the commit of your first yes. A change only in the paper tests is good, and the checkers look at it. With no changed file, the builder step `do_work` must do the work. Then `work_was_done` checks again, and the run stops after the third try.
 
-Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. While you look at the PR, master can change. The run branch on GitHub can also change. After each of these two changes, you get the PR question again.
+Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. While you look at the PR, master can change. After your yes, a merge with no `conflict` gets a reader and the GitHub checks, and no second question. After a `conflict`, a problem or a change of the run branch on GitHub, you get the question again.
 
-Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `same_master`, `take_master` and `fix_merge` 3 new tries.
+Before the first PR question, the run stops after the third try of `take_master`. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
 
 A `conflict` means that git cannot merge two changes to one file. The merge then stays open, and the builder step `fix_merge` repairs it. For a `conflict` in `.github`, `.claude` or `.codeumbrella`, the run stops for you.
 
@@ -108,6 +108,7 @@ In a chat, these rules apply:
 - A run can stop at a plan step with no paper to correct, after new commits. The chat then starts that task again, one time only. It writes the cause as a task for a queue, or gives it to you.
 - For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. If the note names two or more checkers, each of them must have that cause. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
 - The chat first waits until the server answers, or until the GitHub checks end. A bad check goes to you. A second stop of the same step with the same cause comes to you. The chat tells you each such `resume` in one line, at the next question.
+- At the PR question, the chat shows you a problem in the merged code.
 - At the PR question, the chat shows each follow-up task of the run. It shows the first sentence and the line `Purpose:` of each task. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
 - At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
 - A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
