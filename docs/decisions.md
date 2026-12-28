@@ -74,7 +74,7 @@ Set by: a test, 16 November 2026
 
 - A live test on 16 November 2026 showed the cause. A worker in the sandbox got the GitHub key from the macOS key store. The lock on `~/Library/Keychains` stopped it, for Claude and for Codex.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "No worker can read `~/.ssh`, `~/.config/gh`"
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials`"
 
 ## D10. Local network for workers
 
@@ -82,7 +82,7 @@ Set by: a test, 16 November 2026
 
 - The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer. An example is a test database. A test on 16 November 2026 showed that the internet and GitHub stay closed with this setting. A worker can thus talk to each server that runs on the computer of the person.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "These four and the user checker have a local network."
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The builder, the checker, the simplifier, the learner"
 
 ## D11. No internet for workers
 
@@ -217,7 +217,7 @@ Set by: no one named, no date
 
 - The inspector gets no line in `log.jsonl`. The cause: the chat and three steps of the sheet read the last lines of that log.
 
-Rule: docs/rules/safety.md, part The inspector: "`log.jsonl` gets no line of the inspector."
+Rule: docs/rules/safety.md, part The inspector: "The inspector gets no line in `log.jsonl`."
 
 ## D27. Control characters in the line Cause
 
@@ -251,7 +251,7 @@ Set by: an incident, 19 November 2026
 
 - The attacker runs the test file checks of the project on the paper tests. A rule of the project refused 4 tests on 19 November 2026.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "It runs the test file checks of the project"
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker runs the test file checks of"
 
 ## D31. A check that did not complete
 
@@ -283,7 +283,7 @@ Set by: the person, 27 November 2026
 
 - For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
 
-Rule: docs/rules/safety.md, part The person and the merge: "The chat runs `resume` only after the person says yes, or for a `known cause` with no question."
+Rule: docs/rules/safety.md, part The person and the merge: "For a known cause only, the chat starts"
 
 ## D35. Copy of the paper tests
 
@@ -375,7 +375,7 @@ Set by: the person, 28 November 2026
 - The cause: a yes sent the run to `take_master` with a count that the first merge used.
 - So a new master after a yes stopped two runs of this project: PR 69 and PR 74. The code and the checks were good.
 
-Rule: docs/rules/sheet.md, part The sheet: "In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line"
+Rule: docs/rules/safety.md, part Builds and merges: "Each answer at `approval` gives `take_master`, `same_master` and `fix_merge`"
 
 ## D46. work_was_done before take_master
 
@@ -383,7 +383,7 @@ Set by: an incident, 20 November 2026
 
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. Cause: on 20 November 2026 the commits of `set_version` and `take_master` hid a builder that did nothing.
 
-Rule: docs/rules/sheet.md, part The sheet: "With a new commit, only the commits of `build` and `simplify` count."
+Rule: docs/rules/safety.md, part Builds and merges: "`work_was_done` comes before `take_master` and counts only the"
 
 ## D47. The user checker
 
@@ -391,7 +391,7 @@ Set by: an incident, 18 November 2026
 
 - On 18 November 2026 a person ran the built command by hand with a live worker. The person found two errors that no checker found.
 
-Rule: docs/rules/safety.md, part The checkers: "`check_use` is the step of the role `user`."
+Rule: docs/rules/safety.md, part The checkers: "The role `user` runs the software as a"
 
 ## D48. Write entries of the learner
 
@@ -465,7 +465,7 @@ Set by: an incident, 3 December 2026
 
 - The cause: on 3 December 2026, a run of this project stopped at `plan`. The safety checker said that a new entry was too general. No step could correct the paper `lessons`.
 
-Rule: docs/rules/safety.md, part Lessons and follow-ups: "The step `look_for_lesson` finds the two lines."
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "A checker can also find a problem in"
 
 ## D57. Follow-up tasks
 
@@ -490,7 +490,7 @@ Set by: an incident, 27 November 2026
 
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. On 27 November 2026, 13 runs of this project filled the disk 3 times.
 
-Rule: AGENTS.md, part Commands: the lines `codeumbrella clean [run-id]` and `codeumbrella --min-free-gb <number>`
+Rule: docs/rules/safety.md, part Builds and merges: "`codeumbrella clean` removes the copies of ended runs,"
 
 ## D60. Title of the PR
 
@@ -546,7 +546,7 @@ Set by: the person, 29 November 2026
 
 - At `approval`, the chat reads the GitHub check of the PR and gives no question about the full check. It tells the result in one line, and it names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. The cause: in the project muninn, GitHub ran the full check, and the person got a question too. The person decided this on 29 November 2026.
 
-Rule: docs/rules/safety.md, part The full check: "At `approval`, the chat tells the result of the GitHub checks"
+Rule: docs/rules/safety.md, part The full check: "Before `approval`, the step `show_github_checks` reads the GitHub checks"
 
 ## D67. Sentence limits for four workers
 
@@ -562,7 +562,7 @@ Set by: no one named, 19 November 2026
 
 - The reviewer checks the limits of plain words, from 19 November 2026.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks these limits."
+Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks the limits of plain words."
 
 ## D69. The STE check after the PR text
 
@@ -588,7 +588,7 @@ Set by: the person, 30 November 2026
 
 - The Claude planner keeps `deny: Bash`. The person decided this on 30 November 2026.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The Claude planner has no shell, with `deny: Bash`."
+Rule: docs/rules/safety.md, part Plain words and STE: "The Claude planner keeps `deny: Bash`."
 
 ## D72. Word points in a later check
 
@@ -605,7 +605,6 @@ Set by: the person, 24 and 25 November 2026
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks each point of the part `## A break`"
 Rule: docs/rules/safety.md, part Plain words and STE: "A break gives a bad result, and `repair`"
 
 ## D74. Approval of the standards pages
@@ -667,7 +666,7 @@ Set by: no one named, 28 November 2026
 
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.
 
-Rule: docs/rules/sheet.md, part The sheet: "With no accepted proof, a bad `fix_merge` goes to `fix_merge` again"
+Rule: docs/rules/safety.md, part Builds and merges: "A bad result of `fix_merge` goes to `fix_merge`"
 
 ## D81. A plan with an open merge
 
@@ -675,7 +674,7 @@ Set by: an incident, no date
 
 - The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.
 
-Rule: roles/builder.md, rule 15: "Commit the merge when no line has two changes."
+Rule: docs/rules/safety.md, part Builds and merges: "In `fix_merge`, the builder commits the merge when"
 
 ## D82. No transcript link
 
@@ -709,7 +708,7 @@ Set by: the person, 1 December 2026
 - The cause: PR 77, PR 80, PR 82, PR 84 and PR 87 changed sentences for plain words. Each one also changed test lines of this project that held those sentences.
 - The person made this decision on 1 December 2026. The step `ste_check` checks the words of each changed `.md` file, so no test does that.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "the step `ste_check` checks the words of each"
+Rule: docs/rules/safety.md, part Documents and tests: "The step `ste_check` checks the words of each"
 
 ## D86. The fuzzer came with no run
 
@@ -750,7 +749,7 @@ Set by: the person, 4 December 2026
 - The owner decided this on 4 December 2026.
 - The cause of the event file and the heartbeat file: the owner could not see waits, stops, kills and costs. A sample run stopped before `build` at a cost of $11.80. Only JSON that a person read by hand showed this.
 
-Rule: docs/rules/safety.md, part Events and metrics: "Only the supervisor writes `events.jsonl` and `alive`"
+Rule: docs/rules/safety.md, part Events and metrics: "Each run folder has the event file"
 
 ## D91. Rules only in AGENTS.md, and a size check
 
@@ -760,7 +759,7 @@ Set by: the person, 5 December 2026
 - 122 of 180 commits of master changed it. 25 of 68 task texts asked for the rule, the cause and the date in it. Tests pinned its text, so each new sentence had to stay.
 - The owner decided four things. `AGENTS.md` holds rules only. The history goes into this file. No test reads the text of `AGENTS.md`. A step of the sheet checks the size.
 
-Rule: docs/rules/sheet.md, part The sheet: "The command step `size_check` (D91) comes after `write_pr`"
+Rule: docs/rules/sheet.md, part The sheet: "The command step `size_check` has no AI"
 
 ## D92. The command requeue
 
@@ -1105,7 +1104,7 @@ Set by: the person, 25 December 2026, in issue 158
   - "The check cannot see why the run came back. A bad repair that goes to the plan gets the same path."
   - "One rules page is for Claude and Codex."
 
-Rule: docs/rules/sheet.md, part The sheet: "A merge with a `conflict` stays open and goes to the builder step `fix_merge`"
+Rule: docs/rules/safety.md, part Builds and merges: "A merge with a `conflict` stays open for `fix_merge`"
 
 ## D114. An approved test that a merge made incorrect goes to the planner
 
@@ -1181,7 +1180,7 @@ Set by: the person, 25 December 2026, in issue 159
   - "These four rules pages also tell the workers to use the active voice and no semicolon." The four pages have that rule.
   - "Thus the person gets the cause with each stop."
 
-Rule: docs/rules/safety.md, part Builds and merges: "Only `wait_for_merge` writes it, for the commit in `pushed` and the default branch"
+Rule: docs/rules/safety.md, part Builds and merges: "`wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch"
 
 ## D117. A removal from the merge queue stops the run
 
@@ -1367,7 +1366,7 @@ Set by: the person, 26 December 2026, in issue 163
   - A check on GitHub, with its run id and `run_attempt`, and a new approval after a rerun on GitHub.
   - A look at the results before `merge`.
 
-Rule: docs/rules/sheet.md: "The command step `required_checks` is off by default."
+Rule: docs/rules/sheet.md: "The command step `required_checks` has no AI. It is off by default."
 
 ## D126. A sudden stop keeps the task, and requeue refuses a merged run
 
@@ -1902,7 +1901,6 @@ Date: 28 December 2026. Cause: the person wanted Hollis on the phone, and said y
 - The phone opens no tab on the computer, has no wake words, and lets no other phone in.
 
 Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests each point with a simulated Tailscale.
-
 ## D146. Faster reruns and test commands
 
 Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of unwanted time, and a fifth came from a live run.
@@ -1940,8 +1938,6 @@ The other decisions:
 - `merge` sends the results again, because GitHub possibly did not get the first ones.
 - `merge` stops at a merge queue. The queue makes a commit that no local check tested.
 - `wait_for_joined_checks` got `on_bad_exit: 1`, so a fault of the setup stops the run there. Each other exit code also stops it.
-- The supervisor had 2998 code lines, and its limit was then 3000. Four functions became shorter with the same behaviour.
-- `docs/rules/sheet.md` and `docs/rules/safety.md` were near their size limit. Shorter words and removed copies of a rule made space. The entries D10, D34, D45, D59, D80, D81, D91, D113 and D125 point to the lines of today.
 
 The limits:
 
@@ -1960,8 +1956,6 @@ Not proved with the actual tool:
 - macOS accepts the text of the sandbox rules. The test `the_actual_sandbox_has_its_walls` proves the walls, but only out of a sandbox.
 
 Rule: docs/rules/sheet.md, part The sheet: "The sheet can have one top-level line `checks`", and docs/rules/safety.md, part The local checks
-- The attacker ran the full tests at each attack. Now it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause was lost. It now writes the output to a file.
 
 ## D149. A queue task can wait for an earlier queue task
 
