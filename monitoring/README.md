@@ -97,7 +97,7 @@ You can also use these commands:
 
 - `monitoring/hollis/switch on` copies Hollis into `~/.local/share/codeumbrella/hollis/app`, starts it, and starts it at each login. It also gets the ears and the voice, about 1.5 GB. You can use Hollis without them. You then type to it, and the voice of the computer speaks.
 - To open Hollis, go to `http://127.0.0.1:8851` in your usual browser. Make a bookmark of this address. After each start of Hollis, click `Open Hollis` on the page one time. No terminal is necessary. On your first visit, Hollis offers a tour. The question mark starts the tour again.
-- To wake Hollis with your voice, click `Wake me with your voice` on his first screen and allow the microphone. Then say `Wake up, Hollis`. After his greeting, he listens for your answer. The words also open Hollis after he starts again. To have this on in each browser from the start, make the empty file `~/.local/share/codeumbrella/hollis/wake-word`. It uses the ears, so `switch on` must get them first.
+- To wake Hollis with your voice, click `Wake me with your voice` on his first screen and allow the microphone. Then say `Wake up, Hollis`. After his greeting, he listens for your answer. The words also open Hollis after he starts again. Then he greets you, and he listens after you click the microphone. To have this on in each browser from the start, make the empty file `~/.local/share/codeumbrella/hollis/wake-word`. It uses the ears, so `switch on` must get them first.
 - `monitoring/hollis/switch off` stops Hollis and removes the copy. Its data and its voice stay.
 
 The next `./install.sh` also updates a Hollis that is on. If the new version does not start, the version from before starts again.
@@ -116,7 +116,7 @@ How Hollis acts:
 
 What goes where:
 
-- With the wake words on, the first screen listens while you can see it. It stops when you change the tab, start Hollis or click `Stop listening`. The sound opens the page and does nothing more, because a sound does not show who speaks. A different person in the room can thus open the page. After a start by voice, Hollis has no tools and each card needs the button, until you touch the page.
+- With the wake words on, the first screen listens while you can see it. It stops when you change the tab, start Hollis or click `Stop listening`. The sound opens the page and does nothing more, because a sound does not show who speaks. A different person in the room can thus open the page. After a start by voice, Hollis has no tools and each card needs the button, until you touch the page. He also opens no file, no earlier chat and no web page.
 - Your voice stays on this computer. Whisper changes it into words here, and Kokoro speaks the answers here.
 - Your words and the records of the tasks go to Claude, with your account. Hollis uses the model Opus for the answers and Haiku for the plain words. This uses your Claude limit. `--model sonnet` changes the model of the answers.
 - The Claude that speaks with you has the tools and the permissions of your own Claude Code. It also reads texts of workers and web pages. A bad text can make it use a tool, and only your permission mode and your hooks can stop that.

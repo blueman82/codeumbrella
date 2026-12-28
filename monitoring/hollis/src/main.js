@@ -417,11 +417,11 @@ function tick(t) {
 for (const n of ['bar', 'card']) new ResizeObserver(() => document.body.style.setProperty('--' + n, $('#' + n).offsetHeight + 'px')).observe($('#' + n));
 model(); buildRings(); buildMemory(); news(true); panels(); size(); addEventListener('resize', () => { size(); panels(); if (!noTo) $('#q').placeholder = hint(); }); { const W = want(); px = W.px * .8; cy = W.a.cy; } requestAnimationFrame(tick); warm();
 const HELLO = 'The person woke you just now. Greet them for this time of day, and tell the one thing that they must know first: a question that waits for them, or else a problem, or else that all is well. Then name the projects at work, in a few words.'; let hello = prepare({ event: HELLO }), born = Date.now();
-const wakeUp = async byName => { if (awake) return; awake = true; far = !!byName; if (byName) { document.body.dataset.voice = 'thinks'; $('#q').placeholder = 'One moment.'; } listenName(null); try { wakeSound(); } catch { mute(true); } $('#wake').classList.add('off'); document.body.classList.remove('sleep'); fresh = true; panels(); tone(70, .12, 1.8, 'sawtooth', 340); if (Date.now() - born > 12e4) hello = prepare({ event: HELLO }); if (seen()) await greet(); else await offerTour(); if (byName && V.state === 'off' && !V.open) openEars(); }; // a person who called him has no hand on the keys, so he listens after his first words
+const wakeUp = async (byName, ears = byName) => { if (awake) return; awake = true; far = !!byName; if (byName) { document.body.dataset.voice = 'thinks'; $('#q').placeholder = 'One moment.'; } listenName(null); try { wakeSound(); } catch { mute(true); } $('#wake').classList.add('off'); document.body.classList.remove('sleep'); fresh = true; panels(); tone(70, .12, 1.8, 'sawtooth', 340); if (Date.now() - born > 12e4) hello = prepare({ event: HELLO }); if (seen()) await greet(); else await offerTour(); if (ears && V.state === 'off' && !V.open) openEars(); }; // a person who called him has no hand on the keys, so he listens after his first words
 $('#wake').onclick = () => wakeUp();
 async function greet() { const t = await Promise.race([hello, new Promise(r => setTimeout(r, 7000))]); if (V.state === 'off' && !tour && !V.open) { V.at = 0; await say(t || plainGreeting()); } }
 
-if (window.early) $('#wake').click(); else listenName(() => wakeUp(true), called); // the new tab after `Open Hollis` wakes with no second click // a click that came before this code
+if (window.early) $('#wake').click(); else listenName(() => wakeUp(true, !called), called); // the new tab after the wake words greets with no click. Its ears wait for one, because a worker can also open that tab // a click that came before this code
 
 // ---------- live
 let fresh_; setInterval(fresh_ = async () => {

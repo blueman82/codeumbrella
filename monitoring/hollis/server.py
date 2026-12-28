@@ -262,7 +262,7 @@ class Mind:
         finally:
             self.lock.release()
 
-    def one_talk(self, what, d, records=False, person=False):
+    def one_talk(self, what, d, records=False, person=False, far=False):
         """Yields the words of the answer as they come, None when the AI starts a tool, and a dict for the page. `records`: `what` has text of a worker. From there, each card of this talk needs the press."""
         self.used = time.time()
         late = []
@@ -276,6 +276,7 @@ class Mind:
         if self.p is None or self.p.poll() is not None or self.size > 500_000 or any('"control_request"' in l for l in late):
             self.start()
         self.read_records |= records
+        self.far |= far
         d['number'] = self.number
         new = [l for l in facts.brief(d) + d.get('acts', []) if l not in self.sent]
         self.sent.update(new)
@@ -540,7 +541,6 @@ def handler(o):
             what = (f"(You were stopped. {o.mind.you} heard only: {str(note)[:300]})\n" if note is not None else '') + ('EVENT: ' + str(q['event'])[:600] if event else f"{'A voice' if far else o.mind.you} says: {str(q['text'])[:2400]}")
             if not event and not q.get('look') and not far:
                 o.said = (o.said + [str(q['text'])[:1000]])[-3:]
-            o.mind.far |= far
             if far:  # a voice opened the page, and no hand touched it since then. It can be a different person or a video. So: no tool, and each card needs the press.
                 what = f'(A voice opened the page. You have no tool of Claude Code before {o.mind.you} touches the page. Tell that if you need one.)\n' + what
             begun = False
@@ -557,7 +557,7 @@ def handler(o):
         def words(self, what, d, event, heard, records=False, looks=6, far=False):
             """The parts of one answer: {'screen': …}, {'recall': …}, {'card': …} or {'say': …}. The AI can first ask for records."""
             head, begun = '', False
-            for part in o.mind.talk(what, d, records, heard is not None and not far):
+            for part in o.mind.talk(what, d, records, heard is not None and not far, far):
                 if isinstance(part, dict):
                     yield part
                     continue
@@ -584,13 +584,15 @@ def handler(o):
             if verb in LOOKS:
                 yield dict(looks=verb)
             if verb in LOOKS and looks:
-                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d, heard)))[:60000] + '\n\nNow answer.', d, event, heard, True, looks - 1, far)
+                yield from self.words(f'{verb} GAVE:\n' + '\n'.join((yield from self.look(verb, rest.strip().split('\n')[0], d, heard, far)))[:60000] + '\n\nNow answer.', d, event, heard, True, looks - 1, far)
             elif verb == 'DO':
                 yield from self.propose(rest, heard, far or records or o.mind.read_records)
             elif line:
                 yield dict(screen=None if event else o.mind.screen(line, d))
 
-        def look(self, verb, rest, d, heard):
+        def look(self, verb, rest, d, heard, far=False):
+            if far and verb in ('CODE', 'FILE', 'CHATS', 'WEB'):
+                return [f'Not after a start by voice, because it can be a different person. {o.mind.you} must click the page first.']
             if verb == 'WEB':
                 # The words of the AI do not go out: a record can make it write anything. Only the last words of the person do.
                 return [words.web(o.said)] if heard else ['The web is only for a question of the person.']
