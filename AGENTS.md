@@ -119,8 +119,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 |---|---|
 | Version | Stable Rust, edition 2024. `rust-toolchain.toml` sets the version. |
 | Layout | `rustfmt` with the default settings. |
-| Usual errors | Clippy, with the group `pedantic` on. A warning stops the code. |
-| Check settings | In the `[lints]` table of `Cargo.toml`. |
+| Usual errors | Clippy, with the group `pedantic` on, set in the `[lints]` table of `Cargo.toml`. A warning stops the code. |
 | `unsafe` | Not permitted. |
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
@@ -172,9 +171,9 @@ The status text has one fact on each line. Each value starts at character 11. Th
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run.
 - A question note starts with the first line of the task, then the run id in brackets, then `: `. The supervisor uses 80 characters of that line at the maximum.
-- The line `Note:` shows that start in full, and then 300 characters. A long path, the line `Joined code:` or many bad checks can cut the PR link at `approval`. `state.json` has the full text. Each other note has 300 characters at the maximum. Each terminal code goes away. Each other control character is a space.
+- The line `Note:` shows that start in full, and then 300 characters. A long path, the line `Joined code:` or many bad checks can cut the PR link at `approval`. `state.json` has the full text. Each other note has 300 characters at the maximum.
 - `Workers:` is the count of the workers that gave their time. Each try counts.
-- `Time:` is in worker minutes. It is a sum of worker times, not the time on the clock.
+- `Time:` is the sum of the worker times in minutes, not the time on the clock.
 - `Cost:` is the sum of the dollars that Claude writes.
 - `No cost:` is the count of the workers with no cost.
 
@@ -213,9 +212,8 @@ The person who owns this project does not know Rust. Write messages and document
 
 ### Code marks
 
-- Write `security` in code marks.
+- Write `security` and `trace` in code marks.
 - Write `process` in code marks, or write `command`.
-- Write `trace` in code marks.
 - Write `command`, not `program`.
 
 ## Keep this file short

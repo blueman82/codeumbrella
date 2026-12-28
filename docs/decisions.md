@@ -74,7 +74,7 @@ Set by: a test, 16 November 2026
 
 - A live test on 16 November 2026 showed the cause. A worker in the sandbox got the GitHub key from the macOS key store. The lock on `~/Library/Keychains` stopped it, for Claude and for Codex.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials`"
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "No worker can read `~/.ssh`, `~/.config/gh`"
 
 ## D10. Local network for workers
 
@@ -217,7 +217,7 @@ Set by: no one named, no date
 
 - The inspector gets no line in `log.jsonl`. The cause: the chat and three steps of the sheet read the last lines of that log.
 
-Rule: docs/rules/safety.md, part The inspector: "The inspector gets no line in `log.jsonl`."
+Rule: docs/rules/safety.md, part The inspector: "`log.jsonl` gets no line of the inspector."
 
 ## D27. Control characters in the line Cause
 
@@ -251,7 +251,7 @@ Set by: an incident, 19 November 2026
 
 - The attacker runs the test file checks of the project on the paper tests. A rule of the project refused 4 tests on 19 November 2026.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker runs the test file checks of"
+Rule: docs/rules/safety.md, part Planning and the attacker: "It runs the test file checks of the project"
 
 ## D31. A check that did not complete
 
@@ -383,7 +383,7 @@ Set by: an incident, 20 November 2026
 
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. Cause: on 20 November 2026 the commits of `set_version` and `take_master` hid a builder that did nothing.
 
-Rule: docs/rules/safety.md, part Builds and merges: "`work_was_done` comes before `take_master` and counts only the"
+Rule: docs/rules/sheet.md, part The sheet: "With a new commit, only the commits of `build` and `simplify` count."
 
 ## D47. The user checker
 
@@ -391,7 +391,7 @@ Set by: an incident, 18 November 2026
 
 - On 18 November 2026 a person ran the built command by hand with a live worker. The person found two errors that no checker found.
 
-Rule: docs/rules/safety.md, part The checkers: "The role `user` runs the software as a"
+Rule: docs/rules/safety.md, part The checkers: "`check_use` is the step of the role `user`."
 
 ## D48. Write entries of the learner
 
@@ -465,7 +465,7 @@ Set by: an incident, 3 December 2026
 
 - The cause: on 3 December 2026, a run of this project stopped at `plan`. The safety checker said that a new entry was too general. No step could correct the paper `lessons`.
 
-Rule: docs/rules/safety.md, part Lessons and follow-ups: "A checker can also find a problem in"
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "The step `look_for_lesson` finds the two lines."
 
 ## D57. Follow-up tasks
 
@@ -546,7 +546,7 @@ Set by: the person, 29 November 2026
 
 - At `approval`, the chat reads the GitHub check of the PR and gives no question about the full check. It tells the result in one line, and it names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. The cause: in the project muninn, GitHub ran the full check, and the person got a question too. The person decided this on 29 November 2026.
 
-Rule: docs/rules/safety.md, part The full check: "Before `approval`, the step `show_github_checks` reads the GitHub checks"
+Rule: docs/rules/safety.md, part The full check: "At `approval`, the chat tells the result of the GitHub checks"
 
 ## D67. Sentence limits for four workers
 
@@ -562,7 +562,7 @@ Set by: no one named, 19 November 2026
 
 - The reviewer checks the limits of plain words, from 19 November 2026.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks the limits of plain words."
+Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks these limits."
 
 ## D69. The STE check after the PR text
 
@@ -588,7 +588,7 @@ Set by: the person, 30 November 2026
 
 - The Claude planner keeps `deny: Bash`. The person decided this on 30 November 2026.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "The Claude planner keeps `deny: Bash`."
+Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The Claude planner has no shell, with `deny: Bash`."
 
 ## D72. Word points in a later check
 
@@ -605,7 +605,7 @@ Set by: the person, 24 and 25 November 2026
 - A break of a point of a standards page gives a bad result of the reviewer, from 25 November 2026. The step `repair` then gets the work.
 - The person of this project decided this on 24 and 25 November 2026. A break was only a note, and the person does not read the code.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "A break of a point of a standards"
+Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks each point of the part `## A break`"
 
 ## D74. Approval of the standards pages
 
@@ -708,7 +708,7 @@ Set by: the person, 1 December 2026
 - The cause: PR 77, PR 80, PR 82, PR 84 and PR 87 changed sentences for plain words. Each one also changed test lines of this project that held those sentences.
 - The person made this decision on 1 December 2026. The step `ste_check` checks the words of each changed `.md` file, so no test does that.
 
-Rule: docs/rules/safety.md, part Documents and tests: "The step `ste_check` checks the words of each"
+Rule: docs/rules/safety.md, part Plain words and STE: "the step `ste_check` checks the words of each"
 
 ## D86. The fuzzer came with no run
 
@@ -749,7 +749,7 @@ Set by: the person, 4 December 2026
 - The owner decided this on 4 December 2026.
 - The cause of the event file and the heartbeat file: the owner could not see waits, stops, kills and costs. A sample run stopped before `build` at a cost of $11.80. Only JSON that a person read by hand showed this.
 
-Rule: docs/rules/safety.md, part Events and metrics: "Each run folder has the event file"
+Rule: docs/rules/safety.md, part Events and metrics: "Only the supervisor writes `events.jsonl` and `alive`"
 
 ## D91. Rules only in AGENTS.md, and a size check
 
@@ -1180,7 +1180,7 @@ Set by: the person, 25 December 2026, in issue 159
   - "These four rules pages also tell the workers to use the active voice and no semicolon." The four pages have that rule.
   - "Thus the person gets the cause with each stop."
 
-Rule: docs/rules/safety.md, part Builds and merges: "`wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch"
+Rule: docs/rules/safety.md, part Builds and merges: "Only `wait_for_merge` writes it, for the commit in `pushed` and the default branch"
 
 ## D117. A removal from the merge queue stops the run
 
