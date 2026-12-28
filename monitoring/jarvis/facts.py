@@ -68,9 +68,11 @@ def read_lines(path):
     out = []
     for line in open(path, errors='replace'):
         try:
-            out.append(json.loads(line))
+            x = json.loads(line)
         except ValueError:
-            pass  # a run can be in the middle of writing its last line
+            continue  # a run can be in the middle of writing its last line
+        if isinstance(x, dict):
+            out.append(x)
     return out
 
 
@@ -318,7 +320,7 @@ def every_run(places):
     for p in places:
         for path in glob.glob(p['runs'] + 'run-*/state.json'):
             state = cached(path, read_state)
-            if state and state.get('status'):
+            if isinstance(state, dict) and state.get('status') and isinstance(state.get('task'), str):
                 yield p, path.split('/')[-2], state
 
 
@@ -327,10 +329,10 @@ def normal(places):
     seconds, dollars, bad, week = {}, {}, {}, {}
     for p, rid, _ in every_run(places):
         for x in lines(p['runs'] + rid + '/log.jsonl'):
-            if x.get('worker_seconds'):
+            if x.get('worker_seconds') and isinstance(x.get('step'), str):
                 seconds.setdefault(x['step'], []).append(x['worker_seconds'])
                 dollars.setdefault(x['step'], []).append(x.get('dollars') or 0)
-                bad[x['step']] = bad.get(x['step'], 0) + (not x['ok'])
+                bad[x['step']] = bad.get(x['step'], 0) + (not x.get('ok'))
                 if start_of(rid) > (time.time() - 7 * 86400) * 1000:
                     week.setdefault(x['step'], []).append(x['worker_seconds'])
     out = {k: [len(v), statistics.median(v), statistics.median(dollars[k]), bad[k], statistics.median(week.get(k, v))] for k, v in seconds.items() if len(v) >= 10}
@@ -365,14 +367,20 @@ def factory(places, runs, plain):
 def data(plain, hidden=(), limit=RINGS):
     places = projects(hidden)
     runs = sorted(every_run(places), key=lambda x: start_of(x[1]), reverse=True)
-    active = sorted((r for r in runs if r[2]['status'] in ('Running', 'Waiting')), key=lambda r: r[2]['status'] != 'Waiting')
+    active = sorted((r for r in runs if r[2]['status'] not in ('Done', 'Stopped')), key=lambda r: r[2]['status'] != 'Waiting')
     fresh = [r for r in runs if r not in active and start_of(r[1]) > (time.time() - 14 * 3600) * 1000]
     if not active and not fresh:
         fresh = runs[:3]
-    shown = [read_run(p, rid, s, plain) for p, rid, s in (active + fresh)[:max(limit, min(len(active), 8))]]
+    shown, unread = [], []
+    for p, rid, s in (active + fresh)[:max(limit, min(len(active), 8))]:
+        try:
+            shown.append(read_run(p, rid, s, plain))
+        except Exception as e:  # a new factory can write a record that this code does not know. The other tasks still show.
+            print('cannot read', rid, repr(e)[:200], file=sys.stderr, flush=True)
+            unread.append(p['name'])
     unique(shown)
     return dict(limit=LIMIT, normal=normal(places), read=round(time.time() * 1000), runs=[r for r in shown if r['items']] , factory=factory(places, runs, plain),
-                more=max(0, len(active) - 8))
+                more=max(0, len(active) - 8), unread=unread)
 
 
 def unique(runs):
@@ -442,6 +450,7 @@ def brief(d):
         out.append(f"PROJECT {p['name']}: {len(p['runs'])} tasks in all, " + ', '.join(f'{n} {s}' for s, n in by.items()) + f", {sum(r[2] for r in p['runs']):.0f} dollars. Most expensive: {top[4]}, {top[2]:.0f} dollars. Newest task {datetime.fromtimestamp(p['runs'][-1][0] / 1000):%d %B %H:%M}."
                    + (f" A question waited {p['wait'] / 60:.0f} minutes on average ({p['waits']} questions)." if p['wait'] else ''))
     out.append(f"The monitoring (Grafana) is {'on' if d['factory']['monitoring'] else 'off'}.")
+    out += [f'I cannot read the records of one task in {n} now. It can have a new format.' for n in d.get('unread', [])]
     for r in d['runs']:
         if not r.get('hidden'):
             out += steps(r, d['number'](r['id']), d)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Jarvis: a page that shows the factory, listens and speaks, and acts on the word of the person. It listens on this computer only."""
-import argparse, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, subprocess, sys, tempfile, threading, time, urllib.parse
+import argparse, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
 import act, facts, words
@@ -54,6 +54,49 @@ def forget():
     for name in ('/open.code', '/open.html'):
         if os.path.exists(HOME + name):
             os.remove(HOME + name)
+
+
+def show(port):
+    """Opens the page, and lets this browser in."""
+    code = secrets.token_urlsafe(32)
+    secret(HOME + '/open.code', code)
+    # Other commands can see the words of a command. So the code goes to the browser in a file.
+    secret(HOME + '/open.html', f'<script>location.replace("http://127.0.0.1:{port}/#{code}")</script>')
+    return subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', HOME + '/open.html'], check=True)
+
+
+def alive(port):
+    try:
+        urllib.request.urlopen(f'http://127.0.0.1:{port}/data.json', timeout=10).close()
+    except urllib.error.HTTPError:
+        return True  # it refuses a request with no sign, so it works
+    except OSError:
+        return False
+    return True
+
+
+def guard(o):
+    """Keeps Jarvis on. It holds the address and the key, and starts the server again after an error or after 60 seconds with no answer.
+    The address stays taken between two servers, so no worker can take it and use the key in the browser. The key never goes to the disk."""
+    door, key, shown = socket.create_server(('127.0.0.1', o.port), backlog=64), secrets.token_urlsafe(32), not o.show
+    forget()
+    while True:
+        begun, silent = time.time(), 0
+        p = subprocess.Popen([sys.executable, '-B', os.path.abspath(__file__), *sys.argv[1:], '--door', str(door.fileno())], stdin=subprocess.PIPE, text=True, pass_fds=[door.fileno()])
+        p.stdin.write(key + '\n')
+        p.stdin.flush()  # it stays open: its end tells the server that the guard is gone
+        while p.poll() is None:
+            try:
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                silent = 0 if alive(o.port) else silent + 1
+                if not silent and not shown:
+                    shown = True
+                    show(o.port)
+                if silent >= 4:
+                    p.kill()
+        print(f'{datetime.now():%Y-%m-%d %H:%M:%S} the server ended ({p.returncode}). It starts again.', file=sys.stderr, flush=True)
+        time.sleep(1 if time.time() - begun > 60 else 5)
 
 
 def path_of(shell):
@@ -430,17 +473,17 @@ def main():
     a.add_argument('--hide-text', action='append', default=[], help='the folder name of a project with hidden task text')
     a.add_argument('--model', default='opus', help='the Claude model that answers')
     a.add_argument('--open', action='store_true', help='open the page of a server that runs, and let this browser in')
+    a.add_argument('--show', action='store_true', help='also open the page one time, at the start')
+    a.add_argument('--door', type=int, help=argparse.SUPPRESS)
     o = a.parse_args()
     os.makedirs(HOME, exist_ok=True)
     if o.open:
-        code = secrets.token_urlsafe(32)
-        secret(HOME + '/open.code', code)
-        # Other commands can see the words of a command. So the code goes to the browser in a file.
-        secret(HOME + '/open.html', f'<script>location.replace("http://127.0.0.1:{o.port}/#{code}")</script>')
-        return subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', HOME + '/open.html'], check=True)
-    # The key is only in the memory, and only for this start. A different command that gets this address later can do nothing with it.
-    o.key, o.boot, o.nonces, o.nonces_lock = secrets.token_urlsafe(32), secrets.token_urlsafe(16), {}, threading.Lock()
-    forget()
+        return show(o.port)
+    if o.door is None:
+        return guard(o)
+    # The key is only in the memory of the guard and of this server. A different command that gets this address later can do nothing with it.
+    o.key, o.boot, o.nonces, o.nonces_lock = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, threading.Lock()
+    threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()  # no guard, no server
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name
     os.environ['PATH'] = path_of(me.pw_shell)
@@ -456,10 +499,15 @@ def main():
         while True:
             time.sleep(60)
             for h in (o.ears, o.mouth, o.mind):
-                h.rest()
+                try:
+                    h.rest()
+                except Exception as e:  # one bad helper must not end this loop
+                    print('rest:', repr(e)[:300], file=sys.stderr, flush=True)
     threading.Thread(target=rest, daemon=True).start()
-    http.server.ThreadingHTTPServer.request_queue_size = 64
-    http.server.ThreadingHTTPServer(('127.0.0.1', o.port), handler(o)).serve_forever()
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', o.port), handler(o), bind_and_activate=False)
+    server.socket.close()
+    server.socket = socket.socket(fileno=o.door)
+    server.serve_forever()
 
 
 if __name__ == '__main__':

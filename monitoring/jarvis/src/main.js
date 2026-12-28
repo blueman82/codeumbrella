@@ -14,7 +14,7 @@ const question = i => i.step === 'approval' ? 'Merge this change?' : i.step === 
 // ---------- the facts
 await pair().catch(() => {}); const first = await call('data.json').catch(() => null); let D = first?.ok ? await first.json().catch(() => null) : null;
 const SIGN = '<b>I need one sign that it is you</b><span>I act only for you, and I ask one time after each start. Open a terminal in the codeumbrella folder, and type:<br><br><code>python3 monitoring/jarvis/server.py --open</code></span>'; V.on.locked = () => { $('#wake').innerHTML = SIGN; $('#wake').classList.remove('off'); document.body.classList.add('sleep'); setInterval(async () => { await pair(); if ((await call('data.json').catch(() => null))?.ok) location.reload(); }, 4000); V.on.locked = null; };
-if (!D) { if (first?.status === 401) V.on.locked(); else $('#wake').innerHTML = '<b>Jarvis is off</b><span>Start his server, and load this page again.</span>'; throw new Error('no data'); }
+if (!D) { if (first?.status === 401) V.on.locked(); else { $('#wake').innerHTML = '<b>Jarvis is off</b><span>I look for his server, and this page opens by itself when it is back.</span>'; setInterval(async () => { if (await call('data.json').catch(() => null)) location.reload(); }, 4000); } throw new Error('no data'); }
 let at = null, R = [], T0 = 0, T1 = 1, rings = [], bodies = [], fresh = true, playing = false, lost = 0;
 let view = { page: 'home', task: null, item: null, project: null, old: null };
 const now = () => at ?? Date.now(), rel = t => (t - T0) / 1000, byId = new Map(), SWEEP = TAU * .93, HEAD = TAU * .21; // each ring ends at one shared line: now
@@ -343,6 +343,7 @@ function want() { // pixels for one unit of the world, the angle of the camera, 
 let res = 1.75, slow = 0, last = performance.now(), fr = [], sp = 0, px = 30, cy = innerHeight / 2, ce = .5; const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), eu = new THREE.Euler(), Z = new THREE.Vector3(0, 0, 1);
 function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio, res); renderer.setPixelRatio(d); renderer.setSize(w, h, false); composer.setPixelRatio(d); composer.setSize(w, h); cam.aspect = w / h; U.uPx.value = h * d / 1000; T.forEach(t => { t.w = null; }); line(); }
 function tick(t) {
+  requestAnimationFrame(tick); // first, so one bad frame does not stop the picture
   const raw = t - last, dt = Math.min(.05, raw / 1000), ease = s => still ? 1 : 1 - Math.exp(-dt * s), k = ease(4.5); last = t; fr.push(raw); if (fr.length > 120) fr.shift(); slow = raw > 21 && raw < 200 ? slow + 1 : Math.max(0, slow - 1); if (slow > 70 && res > 1) { res -= .25; slow = 0; size(); }
   const C = U.uC.value = still ? 1 : t / 1000, busy = V.state === 'thinks'; U.uBoot.value += ((awake ? 1 : .55) - U.uBoot.value) * ease(1.6); U.uV.value += (level() * .9 - U.uV.value) * ease(18); U.uK.value += (busy - U.uK.value) * ease(4); glitch *= Math.exp(-dt * 5); lens.uniforms.uG.value = still ? 0 : glitch;
   if (playing) { const n = (at ?? T0) + dt * (T1 - T0) / 40; if (n >= T1 - 3000) { playing = false; setTime(null); } else setTime(n); } if (!down) { turn.vx *= Math.exp(-dt * 2.5); turn.x += turn.vx * dt * 15; }
@@ -356,7 +357,7 @@ function tick(t) {
   if (path) { path.in += (1 - path.in) * ease(2.2); path.m.userData.u.uIn.value = path.in; path.g.rotation.y = turn.x + (1 - path.in) * -1.4 + Math.sin(C * .13) * .03; path.deco.children.forEach(l => { l.material.opacity = path.in; }); }
   if (mem) { const o = view.page === 'memory' && !Drum.drum && !path ? 1 : 0; mem.open += (o - mem.open) * ease(o ? 2.4 : 6); const e = mem.open; mem.g.visible = e > .01; mem.g.rotation.y = turn.x + (1 - e) * 1.2; mem.g.scale.set(.3 + .7 * e, Math.max(.01, e * e), .3 + .7 * e); mem.u.uA.value = e; mem.deco.children.forEach(l => { l.material.opacity = e; }); } U.uHot.value.forEach((h, k) => { h.w += ((hot[k] && !Drum.drum ? 1 : 0) - h.w) * ease(3); });
   const d = Drum.drum; if (d) { const u = d.m.userData.u; u.uIn.value += (1 - u.uIn.value) * ease(3); d.deco.children.forEach(l => { l.material.opacity = u.uIn.value; }); d.spin += (d.to - d.spin) * ease(3.4); d.g.rotation.y = d.spin; }
-  bloom.strength = .42 + U.uV.value * .25; if (awake) place(); composer.render(dt); requestAnimationFrame(tick);
+  bloom.strength = .42 + U.uV.value * .25; if (awake) place(); composer.render(dt);
 }
 
 // ---------- start
@@ -374,6 +375,7 @@ let fresh_; setInterval(fresh_ = async () => {
   const same = JSON.stringify(N.runs) === JSON.stringify(D.runs), v = view; D = N; buildMemory(); if (!same) { model(); buildRings(); view = { ...v, task: v.task && R.find(r => r.id === v.task.id) || null, item: v.item && (v.old ? v.item : byId.get(v.item.id)) || null }; if (v.item && !view.item) { Drum.close(); } if (view.item && !v.old && (!view.item.end || !v.item.end)) inside(true); else if (Drum.drum) Drum.drum.i = view.item; news(); line(); }
   if (!story) panels(); tags(); tellNews();
 }, 4000);
-canvas.addEventListener('webglcontextlost', () => console.error('Graphics lost'));
+// The graphics can go away, for example after the computer sleeps. They come back by themselves, or else the page loads again.
+let dark = 0; canvas.addEventListener('webglcontextlost', () => { dark = setTimeout(() => location.reload(), 8000); }); canvas.addEventListener('webglcontextrestored', () => { clearTimeout(dark); size(); });
 // For the tests of this page.
 window.J = { V, hear, deal: () => deal, say, card: c => { deal = c; dealCard(); }, set: f => { f(D); panels(); }, back, moment, replay, view: () => ({ page: view.page, task: view.task?.name, item: view.item?.name, project: view.project, old: view.old?.name, seen: Drum.drum?.seen, moments: Drum.drum?.list.length, at }), runs: () => R, go: (r, k) => go(R[r], k == null ? null : R[r].items[k]), home: () => go(), memory: () => go(null, null, { page: 'memory' }), old: openOld, recall, all: () => mem?.all || [], time: f => setTime(T0 + f * (T1 - T0)), centre: () => { const a = area(), [x, y] = proj(orb.getWorldPosition(new THREE.Vector3())); return { x, y, cx: a.cx, cy: a.cy, px, orb: orb.scale.x * px * 2 }; }, fps: () => Math.round(1000 / (fr.reduce((a, b) => a + b) / fr.length)), res: () => res, mem: () => ({ ...renderer.info.memory }), tour: () => tour && { n: tour.n, of: tour.list?.length, away: !!tour.away }, tell: t => { queue.push(t); tellNews(); }, rebuild: () => { model(); buildRings(); } };

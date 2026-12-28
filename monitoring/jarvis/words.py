@@ -20,6 +20,8 @@ STEP = {
     'save_lessons': ('write', 'Save the lessons'), 'look_for_no': ('check', 'See if you said no'), 'clean_up': ('build', 'Clean up'),
     'tidy_lessons': ('write', 'Tidy the lessons'), 'queue_follow_ups': ('write', 'Put follow-up tasks in the queue'), 'look_for_lesson': ('check', 'Look for a new lesson'),
     'wait_for_merge': ('build', 'Wait for the merge'), 'show_github_checks': ('check', 'Show the GitHub checks'), 'inspector': ('check', 'Find the cause of the stop'),
+    'supervisor_check': ('check', 'Check the size of the supervisor'), 'join_master': ('build', 'Merge with the main branch'),
+    'check_joined': ('check', 'Check the merged code'), 'wait_for_joined_checks': ('check', 'Wait for the GitHub checks'),
     'required_checks': ('check', 'Run your own checks'), 'look_for_outdated_test': ('check', 'Look for an outdated test'),
     'look_at_tests': ('gate', 'Question: are the tests right?'), 'approval': ('gate', 'Question: merge this change?'),
 }

@@ -50,6 +50,19 @@ class Acts:
         self.order, self.options = self.load(self.path), self.load(self.options_path) or {}
         self.awake = None
         os.makedirs(home + '/acts', exist_ok=True)
+        if self.order is None and os.path.exists(self.path):
+            os.replace(self.path, self.path + '.bad')
+            self.order = dict(runs=[], until=time.time(), day='', log=[], tried={})
+            self.end('I could not read it after a restart, so I keep nothing going. Please give it again.')
+        half = self.order and self.order.pop('reading', None)
+        if half:  # Jarvis ended in the middle of a reading. It reads again, but a text that ends it three times waits for the person.
+            lost = self.order['lost'] = self.order.get('lost', {})
+            lost[half[1]] = lost.get(half[1], 0) + 1
+            if lost[half[1]] < 3:
+                self.order['tried'].pop(half[1], None)
+            else:
+                self.told(half[0], 'waits for you: I stopped three times while I read it.')
+            self.save(self.path, self.order)
 
     @staticmethod
     def load(path):
@@ -61,6 +74,8 @@ class Acts:
     def save(self, path, value):
         with open(path + '.new', 'w') as f:
             json.dump(value, f)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(path + '.new', path)
 
     def lines(self):
@@ -359,6 +374,10 @@ class Acts:
         o = self.order
         if not o:
             return
+        sent = o.get('sent')
+        if sent and self.answers(sent[0]) > sent[2]:  # the answer came through, but Jarvis ended before it could tell so
+            self.told(*sent[:2])
+            self.done_with('sent')
         if time.time() > o['until']:
             return self.end('The time of the order is over.')
         if not self.awake and os.path.exists('/usr/bin/caffeinate'):
@@ -377,6 +396,9 @@ class Acts:
                     self.again(r)
             except Refused as e:
                 self.told(key, str(e))
+            except Exception as e:  # one bad task must not stop the others, and no task waits in silence
+                print('order:', repr(e)[:300], flush=True)
+                self.told(key, 'waits for you: I had a problem with it.')
         if done == len(o['runs']):
             self.end('All tasks of the order are merged.')
 
@@ -408,10 +430,24 @@ class Acts:
         elif f"{r['id']} again {step}" not in self.order['tried'] or time.time() - facts.ms(r['state']['since']) / 1000 > 120:
             self.told(r['id'], 'is stopped, and waits for you.')
 
+    def done_with(self, what):
+        with self.lock:
+            if self.order and self.order.pop(what, None):
+                self.save(self.path, self.order)
+
     def answer_for(self, r):
-        step, mark = r['state']['at'], self.mark(r)
-        if not self.once(r, f"read {r['state'].get('since')}"):
+        place = f"read {r['state'].get('since')}"
+        if not self.once(r, place):
             return
+        self.order['reading'] = [r['id'], f"{r['id']} {place}"]
+        self.save(self.path, self.order)
+        try:
+            self.judge(r)
+        finally:
+            self.done_with('reading')
+
+    def judge(self, r):
+        step, mark = r['state']['at'], self.mark(r)
         more, wait = self.question(r)
         if wait:
             return self.told(r['id'], f'waits for you: {wait[0]}.')
@@ -433,8 +469,14 @@ class Acts:
         if self.mark(self.find(r['id'])) != mark:
             return  # a chat was first
         text = said + (' ' + ' '.join(v['reason'].split())[:1500] if v['verdict'] == 'no' else '')
+        news = f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:1500]
+        with self.lock:
+            if self.order:
+                self.order['sent'] = [r['id'], news, self.answers(r['id'])]
+                self.save(self.path, self.order)
         if self.command(r, 'answer', r['rid'], step, v['verdict'], text):
-            self.told(r['id'], f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:1500])
+            self.told(r['id'], news)
+            self.done_with('sent')
 
     def read(self, r, more, diff):
         """A new AI with no tools reads the question. An error is no yes."""

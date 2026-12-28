@@ -109,6 +109,20 @@ try:
         assert code == 200 and '"card"' not in text and 'only on your own words' in text, text
     # The AI has the text of a worker now. So its next card needs the press.
     assert '"press": true' in ask('POST', '/ask', '{"text": "Put it in the queue"}', **good)[1]
+    # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
+    def child():
+        out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
+        return int(out[0]) if out else None
+    old, sent = child(), None
+    ask('GET', '/data.json')
+    sent = last
+    os.kill(old, 9)
+    code, text = ask('GET', '/')  # it waits at the door until the new server opens it
+    assert code == 200 and child() != old
+    assert ask('GET', '/data.json')[0] == 401
+    boot = re.search('name="boot" content="([^"]+)"', text)[1]
+    assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
+    assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
     code, text = ask('GET', '/data.json')
     data = json.loads(text)
     assert code == 200 and len(data['factory']['projects']) == 2, text[:300]
@@ -152,6 +166,15 @@ try:
     assert ask('GET', '/')[0] == 200
 finally:
     server.kill()
+# The guard is gone. So its server ends too, and the address is free for the next start.
+for _ in range(100):
+    try:
+        ask('GET', '/')
+        time.sleep(.1)
+    except OSError:
+        break
+else:
+    raise AssertionError('a server with no guard stays on')
 after = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
 assert before == after, 'Jarvis changed a run folder'
 assert not os.path.exists(places[0] + '/.codeumbrella/queue'), 'a card with no yes did something'
@@ -162,6 +185,11 @@ first = facts.data(facts.Known)['runs'][0]
 assert first['status'] == 'Waiting' and [(i['kind'], bool(i['end'])) for i in first['items']] == [('gate', True), ('gate', False)], first['items']
 
 import words
+# A new step of the factory needs a name in `STEP` of `monitoring/jarvis/words.py`. So Jarvis knows each step of the default sheet.
+sheet = open(root + '/graph.example.yaml').read().split('\nsteps:')[1]
+steps = re.findall(r'^  (\w+):\s*(?:#.*)?$', sheet, re.M)
+unknown = [s for s in steps if re.sub(r'_\d+$', '', s) not in words.STEP and s != 'do_work']
+assert len(steps) > 50 and not unknown, f'add a name to STEP in monitoring/jarvis/words.py for: {unknown}'
 command = words.claude('opus', 'rules')
 assert command[command.index('--tools') + 1] == '' and command[command.index('--setting-sources') + 1] == '', command
 for said, bad in (('See `src/engine.rs:12` and tests/sheet/walls.rs', '/'), ('Commit 1a2b3c4d5e is good', '1a2b3c4d5e'), ('run-1764583200-0001 stopped at size_check', '_'), ('Used “cargo test --lib” today', '--')):
@@ -171,7 +199,7 @@ assert words.same_facts('3 tests are not good', '3 tests are not good') and not 
 
 /// Checks each action and the order for the time when the person is away.
 const ACTS: &str = r#"
-import json, os, sys, time
+import json, os, subprocess, sys, time
 root, home = sys.argv[1], sys.argv[2]
 sys.path.insert(0, root + '/monitoring/jarvis')
 os.environ.update(HOME=home, XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share', PATH=home + '/bin:/usr/bin:/bin')
@@ -220,7 +248,7 @@ def refused(f, *a):
         return str(e)
     raise AssertionError(f'not refused: {a}')
 
-import act
+import act, facts
 os.makedirs(home + '/share/codeumbrella/jarvis')
 acts = act.Acts(home + '/share/codeumbrella/jarvis', ['secret'], 'opus')
 name = lambda k: k
@@ -326,6 +354,48 @@ acts.press(card(dict(do='order', tasks=[key]))['id'])
 acts.order['until'] = time.time() - 1
 acts.look()
 assert calls() == [] and acts.order is None
+# Jarvis ends in the middle of a reading: a new start reads again. The third time, the task waits for the person.
+def restart():
+    """A new Jarvis takes one look. It gives True if it lived to the end."""
+    say = f"import sys; sys.path.insert(0, {root + '/monitoring/jarvis'!r}); import act; act.Acts({acts.home!r}, ['secret'], 'opus').look()"
+    return subprocess.run([sys.executable, '-B', '-c', say], stderr=subprocess.DEVNULL).returncode == 0
+def new_order(n):
+    global key, d
+    key, d = run(n)
+    acts.press(card(dict(do='order', tasks=[key]))['id'])
+log = lambda: json.load(open(acts.path))['log']
+def reader(bad):
+    tool('claude', "import signal; os.kill(os.getppid(), signal.SIGKILL)" if bad else "print(json.dumps(dict(structured_output=dict(verdict='yes', reason='Good.'))))")
+new_order(91)
+reader(True)
+assert not restart() and calls() == []
+reader(False)
+assert restart() and len(calls()) == 1 and restart() and calls() == [], 'one answer after a crash, and only one'
+assert 'got a yes' in log()[-1][2]
+new_order(92)
+reader(True)
+assert [restart() for _ in range(4)] == [False, False, False, True] and calls() == [] and 'three times' in log()[-1][2], log()
+# Jarvis ends right after it sent an answer. The next start still tells it, and does not answer again.
+new_order(93)
+o = json.load(open(acts.path))
+o.update(sent=[key, 'got a yes for its tests.', 0], tried={f"{key} read {json.load(open(d + '/state.json'))['since']}": 1})
+json.dump(o, open(acts.path, 'w'))
+open(d + '/events.jsonl', 'w').write(json.dumps(dict(event='answered', time='2025-12-01T11:20:00Z')) + '\n')
+json.dump(dict(json.load(open(d + '/state.json')), status='Running'), open(d + '/state.json', 'w'))
+assert restart() and calls() == [] and log()[-1][1:] == [key, 'got a yes for its tests.'], log()
+# A damaged order keeps nothing going, and the page tells it.
+open(acts.path, 'w').write('{"runs": ["shop')
+again = act.Acts(acts.home, ['secret'], 'opus')
+assert again.order is None and 'could not read' in again.view()['ended'] and not os.path.exists(acts.path)
+# A record in a format that nobody knows: the other tasks still show, and Jarvis tells it.
+run(94, status='Waiting for load', at='wait', log=[dict(step='plan', ok=True, time='2025-12-01T11:00:00Z', seconds=9, worker_seconds=9)])
+key, d = run(95)
+open(d + '/log.jsonl', 'w').write('{"step": 7}\n[]\n{"step": "build", "time": 3}\n')
+got = facts.data(facts.Known)
+assert 'Waiting for load' in [r['status'] for r in got['runs']] and got['unread'] == ['shop'], got
+assert any('cannot read' in l for l in facts.brief(dict(got, number=lambda k: 1)))
+json.dump(dict(status='Done', at='x', since='2025-12-01T11:10:00Z', task='x'), open(d + '/state.json', 'w'))
+os.remove(d + '/log.jsonl')
 
 # The person judges the tests. So they come before a long plan, and a cut text tells it.
 import facts, words
