@@ -1,43 +1,65 @@
 #!/bin/sh
-# Turns Hollis on or off on a Mac.
-#   ./switch on    copy Hollis into its own folder, start it, and start it at each login
-#   ./switch off   stop it and remove that copy. Its data and its voice stay.
-#   ./switch ask   for install.sh: update a Hollis that is on, or ask the person one time
+# Turns Hollis, the history and the charts on a Mac on or off. `install.sh` uses it.
+#   ./switch on       copy Hollis into its own folder, start it, and start it at each login
+#   ./switch off      stop it and remove that copy. Its data and its voice stay.
+#   ./switch history  keep the numbers and task texts of all runs (the metrics exporter)
+#   ./switch charts   start Prometheus and Grafana, with Docker
+#   ./switch state    one line for Hollis, history and charts: what is on, off or new
+#   ./switch no hollis|charts   keep a "no", so that no install asks again
+# `history` and `charts` change nothing that is on already.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-data="$HOME/.local/share/codeumbrella/hollis"  # launchd gives Hollis no XDG_DATA_HOME
+root=$(cd "$here/../.." && pwd)
+share="$HOME/.local/share/codeumbrella"  # launchd gives no XDG_DATA_HOME
+data="$share/hollis"
 app="$data/app"
 no="$data/no"
+agents="$HOME/Library/LaunchAgents"
+logs="$HOME/Library/Logs"
 name=codeumbrella.hollis
-list="$HOME/Library/LaunchAgents/$name.plist"
-service="gui/$(id -u)/$name"
+list="$agents/$name.plist"
+exporter=codeumbrella.metrics-exporter
+stack=codeumbrella.monitoring
+password="$HOME/.config/codeumbrella/grafana-password"
 on_line="  To turn it on: $here/switch on"
 
-loaded() { launchctl print "$service" > /dev/null 2>&1; }
-listener() { lsof -nP -t -iTCP:8851 -sTCP:LISTEN 2> /dev/null | head -1; }
+loaded() { launchctl print "gui/$(id -u)/${1:-$name}" > /dev/null 2>&1; }
+listener() { lsof -nP -t -iTCP:"${1:-8851}" -sTCP:LISTEN 2> /dev/null | head -1; }
 drop() { [ ! -e "$1" ] || rm -r "$1"; }
-stop() {
-  launchctl bootout "$service" > /dev/null 2>&1 || :
+stop() {  # label, port
+  launchctl bootout "gui/$(id -u)/${1:-$name}" > /dev/null 2>&1 || :
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    loaded || [ -n "$(listener)" ] || return 0
+    loaded "${1:-$name}" || [ -n "$(listener "${2:-8851}")" ] || return 0
     sleep 1
   done
 }
-# True after an answer of the page. Each answer is good, also a refusal: the page wants its key.
-start() {
-  launchctl bootstrap "gui/$(id -u)" "$list" > /dev/null 2>&1 || return 1
-  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-    ! curl -s -o /dev/null --max-time 2 http://127.0.0.1:8851/data.json || return 0
+# True after an answer of the address. Each answer is good, also a refusal: the page wants its key.
+answers() {  # property list, address, seconds
+  launchctl bootstrap "gui/$(id -u)" "$1" > /dev/null || return 1
+  left=$3
+  while [ "$left" -gt 0 ]; do
+    ! curl -s -o /dev/null --max-time 2 "$2" || return 0
     sleep 1
+    left=$((left - 1))
   done
   return 1
+}
+start() { answers "$list" http://127.0.0.1:8851/data.json 15; }
+
+# After a bad start or Ctrl-C in the change: the version from before comes back.
+back() {
+  stop
+  if [ -d "$app.new" ]; then drop "$app.new"; else drop "$app"; fi
+  [ -z "$new" ] || rm -f "$list"
+  if [ ! -d "$app" ] && [ -d "$app.old" ]; then mv "$app.old" "$app"; fi
+  if [ -f "$list" ] && [ -d "$app" ]; then ! start || echo 'The version from before is on again.' >&2; fi
 }
 
 turn_on() {
   for tool in claude python3; do
     command -v "$tool" > /dev/null || { echo "Hollis is off: it needs the command $tool." >&2; exit 1; }
   done
-  mkdir -p "$data" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+  mkdir -p "$data" "$agents" "$logs"
   drop "$no"
   # A copy: the project folder can move, change its branch or go away.
   drop "$app.new"
@@ -57,6 +79,9 @@ turn_on() {
     echo "  To try again: $here/setup"
   fi
 
+  new=
+  [ -f "$list" ] || new=yes
+  trap 'back; exit 130' INT TERM HUP
   stop
   if [ -n "$(listener)" ]; then
     echo "Hollis is off: a different command (process $(listener)) uses its address, 127.0.0.1:8851." >&2
@@ -67,25 +92,18 @@ turn_on() {
   [ ! -d "$app" ] || mv "$app" "$app.old"
   mv "$app.new" "$app"
   # A list that is there stays: it can have options of the person.
-  new=
-  if [ ! -f "$list" ]; then
-    new=yes
+  if [ -n "$new" ]; then
     python3 - "$here/../$name.plist" "$HOME" "$list" << 'END'
 import sys, xml.sax.saxutils as x
 open(sys.argv[3], 'w').write(open(sys.argv[1]).read().replace('{home}', x.escape(sys.argv[2])))
 END
   fi
   if start; then
+    trap - INT TERM HUP
     drop "$app.old"
   else
-    stop
-    drop "$app"
-    echo "Hollis did not start. The cause is in $HOME/Library/Logs/$name.log." >&2
-    [ -z "$new" ] || rm "$list"
-    if [ -d "$app.old" ]; then
-      mv "$app.old" "$app"
-      ! start || echo 'The version from before is on again.' >&2
-    fi
+    echo "Hollis did not start. The cause is in $logs/$name.log." >&2
+    back
     exit 1
   fi
   echo 'Hollis is on, also after a restart of the computer.'
@@ -94,8 +112,104 @@ END
   if [ -n "$new" ] && [ -t 1 ]; then python3 "$app/server.py" --open; fi
 }
 
+has_history() { [ -f "$agents/$exporter.plist" ] || loaded "$exporter" || [ -n "$(listener 9477)" ]; }
+has_charts() { [ -f "$agents/$stack.plist" ] || loaded "$stack"; }
+
+# Writes the property list of a part from its file in `monitoring`, then starts
+# it. With no answer, or after Ctrl-C, the list goes away again.
+load() {  # label, port, address, seconds
+  mkdir -p "$agents" "$logs" "$share"
+  trap "stop $1 $2; rm -f \"\$agents/$1.plist\"; exit 130" INT TERM HUP
+  python3 - "$here/../$1.plist" "$root" "$HOME" "$agents/$1.plist" "$share/metrics.db" "$list" << 'END' || return 1
+import os, plistlib, sqlite3, sys, urllib.parse
+template, project, home, out, database, hollis = sys.argv[1:]
+
+def fill(v):
+    if isinstance(v, str):
+        return v.replace('{project}', project).replace('{home}', home)
+    if isinstance(v, list):
+        return [fill(x) for x in v]
+    return {k: fill(x) for k, x in v.items()} if isinstance(v, dict) else v
+
+with open(template, 'rb') as f:
+    made = plistlib.load(f)
+if 'metrics-exporter' in made['Label']:
+    # A project that hid its task text before stays hidden. A start without
+    # `--hide-text` writes the text into the database again.
+    hidden = set()
+    if os.path.exists(database):
+        try:
+            con = sqlite3.connect('file:%s?mode=ro' % urllib.parse.quote(database), uri=True)
+            hidden = {os.path.basename(p.rstrip('/')) for p, in con.execute('select path from projects where hide_text')}
+        except sqlite3.Error as e:
+            sys.exit('cannot read which projects hide their task text in %s: %s' % (database, e))
+    if os.path.exists(hollis):
+        with open(hollis, 'rb') as f:
+            words = plistlib.load(f)['ProgramArguments']
+        hidden |= {b for a, b in zip(words, words[1:]) if a == '--hide-text'}
+        hidden |= {w.split('=', 1)[1] for w in words if w.startswith('--hide-text=')}
+    made['ProgramArguments'] = made['ProgramArguments'][:1] + [w for name in sorted(hidden) for w in ('--hide-text', name)]
+with open(out, 'wb') as f:
+    plistlib.dump(fill(made), f)
+END
+  if answers "$agents/$1.plist" "$3" "$4"; then
+    trap - INT TERM HUP
+    return 0
+  fi
+  stop "$1" "$2"
+  rm -f "$agents/$1.plist"
+  echo "It did not start. The cause is in $logs/$1.log." >&2
+  [ ! -s "$logs/$1.log" ] || { echo 'The last lines of that file:' && tail -n 20 "$logs/$1.log"; } >&2
+  return 1
+}
+
+history_on() {
+  if has_history; then
+    echo 'The history is on. Nothing changed.'
+    return 0
+  fi
+  load "$exporter" 9477 http://127.0.0.1:9477/metrics 120 || return 1
+  echo 'The history is on: the numbers and task texts of all runs stay on this computer.'
+  echo "  To hide the task text of a project, see monitoring/README.md."
+}
+
+# Code 3: the charts wait for a step of the person.
+charts_on() {
+  if has_charts; then
+    rm -f "$share/charts"
+    echo 'The charts are on. Nothing changed.'
+    return 0
+  fi
+  mkdir -p "$share"
+  echo yes > "$share/charts"
+  if ! command -v docker > /dev/null; then
+    echo "Charts need Docker (Docker Desktop or OrbStack). After that, run: $here/switch charts"
+    return 3
+  fi
+  # Only its size is read. With no file, Docker makes a folder in its place.
+  if [ ! -s "$password" ]; then
+    echo 'Charts wait for your password: do step 1 of monitoring/README.md.'
+    echo "  After that, run: $here/switch charts"
+    return 3
+  fi
+  # A different command there would answer in the place of Grafana.
+  if [ -n "$(listener 3000)" ]; then
+    echo "The charts are off: a different command (process $(listener 3000)) uses their address, 127.0.0.1:3000." >&2
+    echo "  Stop that command, then run: $here/switch charts" >&2
+    return 1
+  fi
+  history_on || return 1
+  echo 'Charts: Docker gets two images.'
+  (cd "$here/.." && docker compose pull) || { echo "Docker did not get the images. To try again: $here/switch charts" >&2; return 1; }
+  load "$stack" 3000 http://127.0.0.1:3000/api/health 90 || return 1
+  rm -f "$share/charts"
+  echo 'The charts are on: http://127.0.0.1:3000, user admin, with your password.'
+}
+
+mac() { [ "$(uname -s)" = Darwin ] || { echo 'This switch is for macOS only.' >&2; exit 1; }; }
+
 case "${1:-}" in
-  on) [ "$(uname -s)" = Darwin ] || { echo 'This switch is for macOS only.' >&2; exit 1; }; turn_on ;;
+  on) mac; turn_on ;;
   off)
     stop
     drop "$list"
@@ -104,25 +218,27 @@ case "${1:-}" in
     echo 'Hollis is off.'
     echo "$on_line"
     ;;
-  ask)
-    [ "$(uname -s)" = Darwin ] || exit 0
-    if [ -f "$list" ]; then
-      turn_on
-    elif [ -f "$no" ] || [ ! -t 0 ] || [ ! -t 1 ]; then
-      echo 'Hollis, the page with a voice, is off.'
-      echo "$on_line"
-    else
-      echo
-      echo 'Hollis is an optional page with a voice. It shows your tasks and acts on your word.'
-      echo '  It downloads about 1.5 GB, and it starts with your computer.'
-      echo '  It uses your Claude limit. Its AI has the permissions of your Claude Code.'
-      printf 'Turn on Hollis? [y/N] '
-      read -r answer || answer=
-      case "$answer" in
-        [yY] | [yY][eE][sS]) turn_on ;;
-        *) mkdir -p "$data" && : > "$no"; echo 'Hollis stays off.'; echo "$on_line" ;;
-      esac
+  history) mac; history_on ;;
+  charts) mac; charts_on ;;
+  state)
+    hollis=new history=new charts=new
+    if [ -f "$list" ]; then hollis=on; elif [ -f "$no" ]; then hollis=no; fi
+    ! has_history || history=on
+    if has_charts; then
+      charts=on
+    elif [ -f "$share/charts" ]; then
+      read -r charts < "$share/charts" || charts=no
+    elif ! command -v docker > /dev/null; then
+      charts=nodocker
     fi
+    echo "$hollis $history $charts"
     ;;
-  *) echo "Use: $0 on | off" >&2; exit 2 ;;
+  no)
+    case "${2:-}" in
+      hollis) mkdir -p "$data" && : > "$no" ;;
+      charts) mkdir -p "$share" && echo no > "$share/charts" ;;
+      *) echo "Use: $0 no hollis | charts" >&2; exit 2 ;;
+    esac
+    ;;
+  *) echo "Use: $0 on | off | history | charts" >&2; exit 2 ;;
 esac

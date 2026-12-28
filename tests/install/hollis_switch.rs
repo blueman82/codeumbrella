@@ -29,7 +29,7 @@ label=${label%.plist}
 case "$verb" in
   print) [ -f "$T/loaded.$label" ]; exit ;;
   bootstrap) echo "bootstrap $label" >> "$T/calls"
-    [ ! -f "$T/bad.$label" ] || { rm "$T/bad.$label"; exit 5; }
+    [ ! -f "$T/bad.$label" ] || { rm "$T/bad.$label"; echo 'Bootstrap failed: 5: Input/output error' >&2; exit 5; }
     : > "$T/loaded.$label"
     [ ! -f "$T/slow.$label" ] || { rm "$T/slow.$label"; : > "$T/waits"; /bin/sleep 5; } ;;
   bootout) [ ! -f "$T/loaded.$label" ] || { echo "bootout $label" >> "$T/calls"; rm "$T/loaded.$label"; } ;;
@@ -50,7 +50,10 @@ esac
         "lsof",
         r#"for a; do case "$a" in -iTCP:*) [ ! -f "$T/busy.${a#-iTCP:}" ] || echo 4242 ;; esac; done"#,
     ),
-    ("sleep", "case \"$1\" in 1) : ;; *) /bin/sleep \"$1\" ;; esac"),
+    (
+        "sleep",
+        "case \"$1\" in 1) : ;; *) /bin/sleep \"$1\" ;; esac",
+    ),
     ("uv", "exit 1"),
     ("claude", ":"),
     ("gh", ":"),
@@ -76,7 +79,7 @@ const TERMINAL: &str = r"import fcntl, os, pty, re, select, struct, sys, termios
 script, folder, columns, answers = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
 pid, fd = pty.fork()
 if not pid:
-    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 30, columns, 0, 0))
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 24, columns, 0, 0))
     os.execv('/bin/bash', ['bash', script])
 out, sent, stopped = b'', 0, False
 while True:
@@ -136,10 +139,13 @@ impl Place {
         place.write("system", "Darwin\n");
         place.write(
             "repo/monitoring/hollis/server.py",
-            "import sys\nopen(sys.argv[0] + '.opened', 'w')\n",
+            "import os\nopen(os.environ['T'] + '/opened', 'w')\n",
         );
         place.write("repo/monitoring/hollis/hollis.html", "one\n");
-        place.write("repo/monitoring/grafana/dashboards/codeumbrella.json", "{}\n");
+        place.write(
+            "repo/monitoring/grafana/dashboards/codeumbrella.json",
+            "{}\n",
+        );
         place.write(
             "repo/monitoring/hollis/setup",
             "#!/bin/sh\necho setup >> \"$T/calls\"\n",
@@ -244,7 +250,7 @@ fn with_no_picture_there_is_no_question_and_no_start() {
         "{text}"
     );
     assert_eq!(p.calls(), "cargo");
-    for more in ["NO_COLOR=1", "TERM=dumb", "CI=1", "LANG=C"] {
+    for more in ["NO_COLOR=1", "TERM=dumb", "CI=1", "LC_ALL=C"] {
         let line = format!("{more} python3 -B \"$T/terminal.py\" \"$R/install.sh\" \"$T\" 80");
         let text = p.sh(&line).0;
         assert!(
@@ -279,7 +285,7 @@ fn a_yes_and_a_yes_start_history_charts_and_hollis() {
         "cargo, bootstrap codeumbrella.metrics-exporter, docker compose pull, \
          bootstrap codeumbrella.monitoring, setup, bootstrap codeumbrella.hollis"
     );
-    assert!(p.data().join("app/server.py.opened").exists());
+    assert!(p.dir.join("opened").exists(), "the page opens");
     let (args, code) =
         p.sh("plutil -extract ProgramArguments json -o - \"$HOME/Library/LaunchAgents/codeumbrella.metrics-exporter.plist\"");
     assert_eq!(code, 0, "{args}");
@@ -348,19 +354,18 @@ fn what_is_on_already_is_not_changed_and_not_asked() {
 #[test]
 fn a_hidden_project_stays_hidden() {
     let p = Place::new("hollis-hidden");
-    let (text, code) = p.sh("mkdir -p \"$HOME/.local/share/codeumbrella\" && python3 -c '
+    let (text, code) = p.sh(
+        "mkdir -p \"$HOME/.local/share/codeumbrella\" && python3 -c '
 import os, sqlite3
 c = sqlite3.connect(os.environ[\"HOME\"] + \"/.local/share/codeumbrella/metrics.db\")
 c.execute(\"create table projects (path text, hide_text integer)\")
 c.executemany(\"insert into projects values (?, ?)\", [(\"/x/secret one\", 1), (\"/x/open\", 0)])
-c.commit()' && \"$S\" history");
+c.commit()' && \"$S\" history",
+    );
     assert_eq!(code, 0, "{text}");
     let (args, _) =
         p.sh("plutil -extract ProgramArguments json -o - \"$HOME/Library/LaunchAgents/codeumbrella.metrics-exporter.plist\"");
-    assert!(
-        args.ends_with("\"--hide-text\",\"secret one\"]"),
-        "{args}"
-    );
+    assert!(args.ends_with("\"--hide-text\",\"secret one\"]"), "{args}");
 }
 
 #[test]
@@ -374,7 +379,29 @@ fn an_error_of_a_part_is_shown_and_does_not_stop_the_install() {
         "{text}"
     );
     assert!(text.contains("Hollis is on."), "{text}");
+    assert!(text.contains("Bootstrap failed: 5"), "{text}");
     assert!(!p.list(EXPORTER).exists() && p.loaded(HOLLIS));
+
+    let p = Place::new("hollis-bad-database");
+    let (text, code) = p.sh(
+        "mkdir -p \"$HOME/.local/share/codeumbrella\" && echo no > \"$HOME/.local/share/codeumbrella/metrics.db\" && \"$S\" history",
+    );
+    assert!(
+        code == 1 && text.contains("cannot read which projects"),
+        "{text}"
+    );
+    assert!(!p.list(EXPORTER).exists() && !p.calls().contains("bootstrap"));
+
+    let p = Place::new("hollis-charts-address");
+    p.password();
+    p.write("busy.3000", "");
+    let text = p.install("n y");
+    assert!(
+        text.contains("process 4242") && text.contains("exit 0"),
+        "{text}"
+    );
+    assert_eq!(p.calls(), "cargo");
+    assert!(!p.list(CHARTS).exists());
 
     let p = Place::new("hollis-docker-error");
     p.password();
@@ -401,6 +428,12 @@ fn charts_wait_for_the_password_of_the_person() {
     let text = p.install("");
     assert!(text.contains("questions 0"), "{text}");
     assert!(p.loaded(CHARTS) && p.loaded(EXPORTER), "{text}");
+    // The person turns the charts off: no install starts them again.
+    fs::remove_file(p.list(CHARTS)).expect("remove a file");
+    fs::remove_file(p.dir.join(format!("loaded.{CHARTS}"))).expect("remove a file");
+    p.calls();
+    assert_eq!(p.sh("\"$R/install.sh\" < /dev/null").1, 0);
+    assert_eq!(p.calls(), "cargo");
 }
 
 #[test]
