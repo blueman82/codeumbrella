@@ -3,8 +3,8 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, Heartbeat, Job, Lock, Numbers, Outcome, Run, SAME_FORMAT, Status, Worker, hook,
-    remove_alive,
+    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, SAME_FORMAT, Status,
+    Worker, hook, remove_alive,
 };
 use codeumbrella::log::{self, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Provider};
@@ -270,9 +270,8 @@ fn main() -> Result<()> {
         .as_deref()
         .map(|dir| {
             repair(dir, &mut out)?;
-            let guard = fs::File::open(dir)?;
             let busy = "another command works on this run";
-            guard.try_lock().context(busy)?;
+            let _folder = FolderLock::take(fs::File::open(dir)?).context(busy)?;
             let lock = Lock::take(dir)?;
             ensure!(!stop_pending(dir)?, "the run still has commands to stop");
             // With the lock, no `requeue` can come between this check and the start.
@@ -1003,12 +1002,11 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
     }
     let mut run = Run::open(dir.to_path_buf())?;
     // A repair must not clear the run lock while an explicit stop is in flight.
-    let guard = fs::File::open(dir)?;
-    match guard.try_lock() {
-        Ok(()) => {}
+    let _folder = match FolderLock::take(fs::File::open(dir)?) {
+        Ok(folder) => folder,
         Err(fs::TryLockError::WouldBlock) => return Ok(false),
         Err(e) => return Err(e.into()),
-    }
+    };
     // A different text means that a new command got the lock.
     if fs::read_to_string(&lock).unwrap_or_default() != first || missing && lock.exists() {
         return Ok(false);
@@ -1070,8 +1068,8 @@ fn is_runner((pid, start): (u32, &str)) -> Result<bool> {
 fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     let hint = format!("Wait until it ends, then run codeumbrella stop {id} again.");
     let busy = || format!("another command works on the run {id}. {hint}");
-    let guard = fs::File::open(dir).with_context(|| format!("cannot open run {id}"))?;
-    guard.try_lock().with_context(busy)?;
+    let folder = fs::File::open(dir).with_context(|| format!("cannot open run {id}"))?;
+    let _folder = FolderLock::take(folder).with_context(busy)?;
     let status = Run::open(dir.to_path_buf())?.state.status;
     ensure!(
         !ended(status) || stop_pending(dir)?,

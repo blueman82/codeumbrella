@@ -7,6 +7,7 @@ mod cause_control;
 #[path = "../common/mod.rs"]
 mod common;
 mod disk_space;
+mod folder_lock;
 mod init_update;
 mod kill_repair;
 mod note_control;

@@ -1717,6 +1717,29 @@ Rule: docs/rules/sheet.md, the lines with the mark D137, and docs/rules/safety.m
 - "`model` and `effort` are optional" (D98)
 - "`answer` and `resume` with a `--tool` that is different from the tool of the run give an error."
 
+## D138. A command unlocks the run folder itself
+
+Date: 28 December 2026
+
+- The cause: one resume test failed one time with the text `another command works on this run`. `answer`, `resume`, `stop` and the repair lock the open run folder.
+- A child command has a copy of that open folder until it starts or ends. The command closed the folder, and the copy kept the lock. The sandbox of a worker blocks `ps`, which `Lock::take` starts.
+- Selected: the type `FolderLock` unlocks the folder at its end. An unlock releases the lock for all copies at the same time.
+- Refused: the next command waits or tries again. It hides the cause, and a correct refusal becomes slow.
+- Refused: the command starts `ps` before the lock. The repair and `stop` also start `ps` while they have the lock.
+
+The bad results of 10 runs of `cargo test --test main folder_lock`, before and after the change:
+
+| Test | Before | After |
+|---|---|---|
+| `a_held_lock_of_the_run_folder_refuses_each_command` | 0 | 0 |
+| `a_ps_that_cannot_start_keeps_no_lock_after_the_command` | 9 | 0 |
+| `a_repair_that_cannot_start_ps_keeps_no_lock` | 10 | 0 |
+| `a_stop_that_cannot_start_ps_keeps_no_lock` | 10 | 0 |
+
+No run of the first test showed the cause. It checks that the lock of the run stays.
+
+Rule: docs/rules/safety.md, the line with the mark D138
+
 ## D139. A warning for the same error, and a test run after the last edit of the builder
 
 Set by: the person, 27 December 2026, as a part of issue #161
