@@ -1,18 +1,20 @@
 //! The supervisor: it does the sheet one step at a time and keeps the notebook.
 
 use crate::graph::{Graph, Kind, Provider, Step};
-use crate::log;
-use anyhow::{Context, Result, anyhow, bail};
+use crate::{claude, codex, log};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{ErrorKind, Write as _};
+use std::io::{ErrorKind, Read as _, Write as _};
+use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{fmt::Write as _, fs, path::Path, path::PathBuf, thread};
+use std::{env, fmt::Write as _, fs, path::Component, path::Path, path::PathBuf, slice, thread};
 
 /// The stop note for a worker folder that is empty or not there.
 const EMPTY: &str = "the work folder is empty or not there. The sheet is from before version 0.1.2. Run `codeumbrella init --update` and start a new run";
@@ -55,6 +57,66 @@ const FAULT: &str = "Next: run the step again. At a stop, run `codeumbrella resu
 
 /// The sentence of a line with a fault in the tests.
 const ERRORS: &str = "The `trace` of the step has the errors.";
+
+/// The role that gets the hook and the check of its test run.
+const BUILDER: &str = "builder";
+
+/// The hook command of the builder. It is one fixed text for each task and
+/// each run. It always ends with exit code 0, so a fault stops no worker.
+pub(crate) const HOOK: &str = r#""$CODEUMBRELLA_BIN" hook 2>/dev/null; exit 0"#;
+
+/// The environment value with the path of this command, for `HOOK`.
+const HOOK_BIN: &str = "CODEUMBRELLA_BIN";
+
+/// The environment value with the path of the `trace` file of the try. The
+/// hook files have the same path with a different end.
+const HOOK_TRACE: &str = "CODEUMBRELLA_TRACE";
+
+/// The hook event before a tool call of Claude.
+pub(crate) const BEFORE_TOOL: &str = "PreToolUse";
+
+/// The hook event after a tool call.
+pub(crate) const AFTER_TOOL: &str = "PostToolUse";
+
+/// The hook event after a tool call of Claude that failed.
+pub(crate) const AFTER_BAD_TOOL: &str = "PostToolUseFailure";
+
+/// The hook event at the end of a Codex worker.
+pub(crate) const AT_END: &str = "Stop";
+
+/// The time limit in seconds that the tool has for one hook.
+pub(crate) const HOOK_SECONDS: u64 = 20;
+
+/// The hook ends itself after this time.
+const HOOK_LIMIT: Duration = Duration::from_secs(10);
+
+/// The time limit for the git command of `work_print`. It is
+/// shorter than `HOOK_LIMIT`, so the hook ends git before it ends itself.
+const GIT_LIMIT: Duration = Duration::from_secs(8);
+
+/// The end of the hook file with the `Guard` of the try.
+const GUARD_FILE: &str = "guard.json";
+
+/// The end of the hook file with one `Record` for each marked command.
+const RUNS_FILE: &str = "runs.jsonl";
+
+/// The end of the hook file with one line for each error of the worker.
+const ERRORS_FILE: &str = "errors.jsonl";
+
+/// The end of the hook file with one line for each refusal.
+const REFUSED_FILE: &str = "refused";
+
+/// The hook refuses a good result this many times in one try.
+const MAX_REFUSED: usize = 3;
+
+/// Each time that the same error came this many times, a warning comes.
+const SAME_ERRORS: usize = 3;
+
+/// A warning shows this many characters of the error.
+const ERROR_CHARS: usize = 200;
+
+/// This many stops of a part at the maximum time limit count as its run.
+const MAX_STOPS: usize = 2;
 
 /// What one call of `Run::step` gives back.
 enum Did {
@@ -162,6 +224,97 @@ pub enum Hidden {
     Other,
 }
 
+/// One act of a worker that the check of the builder uses, from its `trace`.
+pub(crate) enum Act {
+    /// A change of a file.
+    Edit,
+    /// A shell command.
+    Run {
+        /// The command.
+        shell: Shell,
+        /// The id of the tool use, if the hook gets the same id.
+        id: Option<String>,
+        /// Tells if the tool stopped the command at a time limit.
+        stop: Stop,
+    },
+}
+
+impl Act {
+    /// The shell command of the act.
+    pub(crate) fn shell(self) -> Option<Shell> {
+        match self {
+            Self::Edit => None,
+            Self::Run { shell, .. } => Some(shell),
+        }
+    }
+}
+
+/// Tells if the tool stopped a shell command at a time limit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stop {
+    /// The tool did not stop it, or the `trace` does not show it.
+    No,
+    /// The tool stopped it at the maximum time limit.
+    AtMaximum,
+    /// The tool stopped it at a different time limit.
+    Other,
+}
+
+/// What the check of the builder knows from before the start of the worker.
+/// The hook reads the same facts from a file.
+#[derive(Serialize, Deserialize)]
+struct Guard {
+    /// The text of the line `Test command:`.
+    test: String,
+    /// The fingerprint of the work files. `None`: there was no fingerprint.
+    before: Option<u64>,
+    /// `true` if an earlier try can have edits with no good test run.
+    untested: bool,
+    /// The `trace` file of the try.
+    #[serde(skip)]
+    trace: PathBuf,
+}
+
+/// The line of the hook about one marked command.
+#[derive(Serialize, Deserialize)]
+struct Record {
+    /// The id of the tool use.
+    id: Option<String>,
+    /// The full text of the command.
+    command: String,
+    /// The fingerprint of the work files after the command, if there is one.
+    print: Option<u64>,
+}
+
+/// One marked command after the last edit of the builder.
+struct Marked<'a> {
+    /// The text after the mark.
+    text: &'a str,
+    /// The words of each part of the text.
+    words: Vec<Vec<&'a str>>,
+    /// The parts of the test command that it runs, by number.
+    runs: Vec<usize>,
+    /// What the command tells about the tests.
+    end: End,
+}
+
+/// What a marked command of the builder tells about the tests.
+#[derive(PartialEq, Eq)]
+enum End {
+    /// The exit code is 0.
+    Good,
+    /// The tool found bad tests behind a pipe.
+    FailedTests,
+    /// The command can hide its exit code.
+    Hidden,
+    /// A stop at the maximum time limit.
+    MaximumStop,
+    /// A different stop, or no exit code.
+    Stop,
+    /// A bad exit code.
+    Bad(i64),
+}
+
 /// What one worker gave back for its step.
 struct Worked {
     /// The result, after the check of the exit codes.
@@ -171,6 +324,8 @@ struct Worked {
     /// `true` if the worker said good. The check of the exit codes can then
     /// make the result bad.
     said_good: bool,
+    /// The new value of `State::untested`. `None`: the worker has no `Guard`.
+    untested: Option<bool>,
 }
 
 impl Worked {
@@ -180,6 +335,7 @@ impl Worked {
             result: Err(error),
             numbers: Numbers::default(),
             said_good: false,
+            untested: None,
         }
     }
 }
@@ -275,6 +431,10 @@ pub struct State {
     /// The line of the inspector for the person, from the last stop.
     #[serde(default)]
     pub inspector: String,
+    /// `true`: the work copy can have edits of the builder with no good test
+    /// run. An older notebook has none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub untested: bool,
 }
 
 /// The lock of one run: the file `lock` in the run folder. Only one command
@@ -418,9 +578,10 @@ pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T
     result
 }
 
-/// The trace file and the error file of this try. A new try gets a new number.
-pub(crate) fn try_files(job: &Job) -> (PathBuf, PathBuf) {
-    let name = |n: u32, end: &str| job.dir.join(format!("{}.{n}.{end}", job.step));
+/// The trace file and the error file of the next try of the step `step` in
+/// the run folder `dir`. A new try gets a new number.
+pub(crate) fn try_files(dir: &Path, step: &str) -> (PathBuf, PathBuf) {
+    let name = |n: u32, end: &str| dir.join(format!("{step}.{n}.{end}"));
     let n = (1..10_000)
         .find(|n| !name(*n, "trace.jsonl").exists())
         .unwrap_or(1);
@@ -889,7 +1050,10 @@ impl Run {
         for paper in &step.writes {
             fs::create_dir_all(self.paper(paper))?;
         }
-        let reply = self.work(name, step, graph, roles, worker, before.as_ref());
+        let guard = self.guard(name, step, self.state.untested)?;
+        let before = before.as_ref();
+        let reply = self.work(name, step, graph, roles, worker, before, guard.as_ref());
+        self.settle(slice::from_ref(&reply));
         self.state.total.add(&reply.numbers);
         self.numbers = Some(reply.numbers);
         let outcome = match reply.result {
@@ -907,7 +1071,46 @@ impl Run {
         Ok(Did::Result(outcome))
     }
 
+    /// Makes the `Guard` of the step `name` before its worker starts. A role
+    /// other than the builder and a task with no test command get none. It
+    /// writes `untested` into the notebook, so a kill leaves the edits
+    /// untested. `untested` is the value from before.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the notebook. Then no worker starts.
+    fn guard(&mut self, name: &str, step: &Step, untested: bool) -> Result<Option<Guard>> {
+        let builder = step.role.as_deref() == Some(BUILDER);
+        let Some(test) = test_line(&self.state.task).filter(|_| builder) else {
+            return Ok(None);
+        };
+        let guard = Guard {
+            test: test.to_owned(),
+            // With no fingerprint, the check needs the test runs.
+            before: work_print(&self.dir.join("work")).ok(),
+            untested,
+            trace: try_files(&self.dir, name).0,
+        };
+        // Only the hook reads this file. The check works without it.
+        let file = guard.trace.with_extension(GUARD_FILE);
+        if let Err(e) = fs::write(&file, serde_json::to_string(&guard)?) {
+            let line = format!("cannot write the hook file {}: {e}", file.display());
+            log::print_line(&mut std::io::stderr(), &line).ok();
+        }
+        self.state.untested = true;
+        self.save()?;
+        Ok(Some(guard))
+    }
+
+    /// Sets `untested` after the workers of `replies` ended.
+    fn settle(&mut self, replies: &[Worked]) {
+        let found: Vec<bool> = replies.iter().filter_map(|r| r.untested).collect();
+        if !found.is_empty() {
+            self.state.untested = found.contains(&true);
+        }
+    }
+
     /// Gives one worker step to a worker.
+    #[allow(clippy::too_many_arguments)] // The two callers have the same values.
     fn work(
         &self,
         name: &str,
@@ -916,11 +1119,15 @@ impl Run {
         roles: &Path,
         worker: &dyn Worker,
         before: Option<&Outcome>,
+        guard: Option<&Guard>,
     ) -> Worked {
         let role = step.role.as_deref().unwrap_or_default();
         let filled = fs::read_dir(self.dir.join("work")).is_ok_and(|mut d| d.next().is_some());
         if !filled {
-            return Worked::broke(anyhow!(EMPTY));
+            return Worked {
+                untested: guard.map(|g| g.untested),
+                ..Worked::broke(anyhow!(EMPTY))
+            };
         }
         let (result, numbers) = worker.run_counted(&Job {
             task: &self.state.task,
@@ -938,11 +1145,29 @@ impl Run {
         });
         let shells = numbers.shells.as_deref().filter(|_| step.exit_codes);
         let said_good = result.as_ref().is_ok_and(|o| o.ok);
-        let result = result.map(|o| exit_check(&self.state.task, o, shells));
+        let mut result = result.map(|o| exit_check(&self.state.task, o, shells));
+        let untested = guard.map(|guard| {
+            // Each actual provider part makes this file before its provider starts.
+            if !guard.trace.exists() {
+                return guard.untested;
+            }
+            let Ok(outcome) = &mut result else {
+                return true;
+            };
+            let Err(line) = guard.check() else {
+                return false;
+            };
+            if outcome.ok {
+                outcome.ok = false;
+                outcome.summary = format!("{line}\n{}", outcome.summary);
+            }
+            true
+        });
         Worked {
             result,
             numbers,
             said_good,
+            untested,
         }
     }
 
@@ -1029,18 +1254,28 @@ impl Run {
         if names.is_empty() {
             return Ok(false);
         }
+        let (mut guards, untested) = (Vec::new(), self.state.untested);
+        for name in &names {
+            guards.push(self.guard(name, graph.step(name)?, untested)?);
+        }
+        let kept = &self.state.kept;
         let results: Vec<Worked> = thread::scope(|scope| {
             // A second check gets the first result of its part.
-            let part = |name: &String| match graph.step(name) {
-                Ok(s) => self.work(name, s, graph, roles, worker, kept.get(name).or(before)),
+            let part = |name: &String, guard: Option<&Guard>| match graph.step(name) {
+                Ok(s) => {
+                    let before = kept.get(name).or(before);
+                    self.work(name, s, graph, roles, worker, before, guard)
+                }
                 Err(e) => Worked::broke(e),
             };
-            let parts = names.iter().map(|n| scope.spawn(move || part(n)));
+            let parts = names.iter().zip(&guards);
+            let parts = parts.map(|(n, g)| scope.spawn(move || part(n, g.as_ref())));
             let parts: Vec<_> = parts.collect();
             let broke = || Worked::broke(anyhow!("it broke"));
             let end = |p: thread::ScopedJoinHandle<_>| p.join().unwrap_or_else(|_| broke());
             parts.into_iter().map(end).collect()
         });
+        self.settle(&results);
         // All the parts ended. Their numbers go into the total in one thread.
         for reply in &results {
             self.state.total.add(&reply.numbers);
@@ -1145,8 +1380,7 @@ impl Run {
 /// `Test command:` gives the result as it is. A bad check puts its line
 /// before the summary of the worker.
 fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome {
-    let given = task.lines().find_map(|l| l.strip_prefix("Test command:"));
-    let (Some(given), Some(shells), true) = (given, shells, outcome.ok) else {
+    let (Some(given), Some(shells), true) = (test_line(task), shells, outcome.ok) else {
         return outcome;
     };
     let marked = shells
@@ -1154,26 +1388,20 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
         .filter_map(|s| Some((s.command.strip_prefix(MARK)?, s)));
     let marked: Vec<(&str, &Shell)> = marked.collect();
     let find = |test: &dyn Fn(&str, &Shell) -> bool| marked.iter().find(|(t, s)| test(t, s));
-    // A sign that the `Test command:` line has does not count.
-    let part = |t: &str| !t.is_empty() && given.contains(t);
-    let own = |t: &str| part(t.trim()) || without_log(t.trim()).is_some_and(part);
-    let hides = |t: &str, s: &Shell| s.hidden == Some(Hidden::Other) || (has_sign(t) && !own(t));
-    let shown = |t: &str| -> String {
-        let cut = t.chars().take(COMMAND_CHARS);
-        cut.map(|c| if c.is_control() { ' ' } else { c }).collect()
-    };
+    let hides =
+        |t: &str, s: &Shell| s.hidden == Some(Hidden::Other) || (has_sign(t) && !own(given, t));
     let line = if let Some((t, _)) = find(&|_, s| s.hidden == Some(Hidden::Tests)) {
-        let t = shown(t);
+        let t = shown(t, COMMAND_CHARS);
         format!(
             "Failed tests: the provider found failing tests behind a pipe in a marked command, so the step is bad. {ERRORS} The command: `{t}`"
         )
     } else if let Some((t, _)) = find(&hides) {
-        let t = shown(t);
+        let t = shown(t, COMMAND_CHARS);
         format!(
             "Hidden exit code: a marked command can hide the exit code of the tests. {FAULT} The command: `{t}`"
         )
     } else if let Some((t, s)) = find(&|_, s| s.exit.is_some_and(|e| e != 0)) {
-        let (t, n) = (shown(t), s.exit.unwrap_or_default());
+        let (t, n) = (shown(t, COMMAND_CHARS), s.exit.unwrap_or_default());
         if SHELL_CODES.contains(&n) {
             format!(
                 "Exit code {n}: the shell could not start the marked test command, or a signal killed it, so the step is bad. {FAULT} The command: `{t}`"
@@ -1190,6 +1418,389 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
     };
     let summary = format!("{line}\n{}", outcome.summary);
     Outcome { ok: false, summary }
+}
+
+/// The text of the line `Test command:` of a task.
+fn test_line(task: &str) -> Option<&str> {
+    task.lines().find_map(|l| l.strip_prefix("Test command:"))
+}
+
+/// Tells if the line `given` of the task has the marked command `text`. A
+/// sign of that line does not count.
+fn own(given: &str, text: &str) -> bool {
+    let part = |t: &str| !t.is_empty() && given.contains(t);
+    part(text.trim()) || without_log(text.trim()).is_some_and(part)
+}
+
+/// The first `count` characters of `text`, with a space for each control
+/// character.
+fn shown(text: &str, count: usize) -> String {
+    let cut = text.chars().take(count);
+    cut.map(|c| if c.is_control() { ' ' } else { c }).collect()
+}
+
+impl Guard {
+    /// Checks that each part of the test command has a good run after the
+    /// last edit of the builder. With no edit in this try and no untested
+    /// edit of an earlier try, no run is necessary.
+    ///
+    /// # Errors
+    /// Gives the line for the summary of a bad result.
+    fn check(&self) -> Result<(), String> {
+        let work = self.trace.with_file_name("work");
+        let now = work_print(&work).map_err(|e| {
+            let cause = shown(&format!("{e:#}"), ERROR_CHARS);
+            format!("No test run: the supervisor cannot read the work files of the builder, so it cannot find an edit after the test run. The cause: {cause}")
+        })?;
+        if self.before == Some(now) && !self.untested {
+            return Ok(());
+        }
+        // A file that is not there gives no command and no record.
+        let trace = fs::read(&self.trace).unwrap_or_default();
+        let trace = String::from_utf8_lossy(&trace);
+        // The lines of one tool give no act in the format of the other tool.
+        let mut acts = claude::acts(&trace);
+        acts.extend(codex::acts(&trace));
+        let records = fs::read_to_string(self.trace.with_extension(RUNS_FILE));
+        let records = records.unwrap_or_default();
+        let records = records.lines().filter_map(|l| serde_json::from_str(l).ok());
+        run_check(&self.test, &acts, &records.collect::<Vec<Record>>(), now)
+    }
+}
+
+/// Checks the marked commands of the builder after its last edit. `given` is
+/// the line `Test command:`, and `now` is the fingerprint of the work files.
+///
+/// # Errors
+/// Gives the line for the summary of a bad result.
+fn run_check(given: &str, acts: &[Act], records: &[Record], now: u64) -> Result<(), String> {
+    let clean = given.replace('`', "");
+    let needed: Vec<(&str, Vec<&str>)> = parts(&clean)
+        .into_iter()
+        .map(|p| (p, words(p)))
+        .filter(|(_, w)| w.first().is_some_and(|f| *f != "cd"))
+        .collect();
+    let commands: Vec<String> = acts
+        .iter()
+        .map(|a| match a {
+            Act::Run { shell, .. } => shell.command.replace('`', ""),
+            Act::Edit => String::new(),
+        })
+        .collect();
+    let mut runs: Vec<Marked> = Vec::new();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for (act, command) in acts.iter().zip(&commands) {
+        let Act::Run { shell, id, stop } = act else {
+            runs.clear();
+            continue;
+        };
+        let (Some(raw), Some(text)) =
+            (shell.command.strip_prefix(MARK), command.strip_prefix(MARK))
+        else {
+            continue;
+        };
+        // With no id, the records of one command have the sequence of its runs.
+        let count = counts.entry(&shell.command).or_default();
+        let record = if id.is_some() {
+            records.iter().find(|r| r.id == *id)
+        } else {
+            let mut same = records.iter().filter(|r| r.command == shell.command);
+            same.nth(*count)
+        };
+        *count += 1;
+        // An edit by a shell command came after this run.
+        if record.and_then(|r| r.print).is_some_and(|p| p != now) {
+            continue;
+        }
+        let end = match (shell.hidden, shell.exit, stop) {
+            (Some(Hidden::Tests), ..) => End::FailedTests,
+            (Some(Hidden::Other), ..) => End::Hidden,
+            _ if has_sign(raw) && !own(given, raw) && !own(&clean, raw) => End::Hidden,
+            (.., Stop::AtMaximum) => End::MaximumStop,
+            (.., Stop::Other) | (_, None, _) => End::Stop,
+            (_, Some(0), _) => End::Good,
+            (_, Some(code), _) => End::Bad(code),
+        };
+        let main = without_log(text.trim()).unwrap_or(text);
+        let words: Vec<Vec<&str>> = parts(main).into_iter().map(words).collect();
+        let is_run = |(_, need): &(&str, Vec<&str>)| words.iter().any(|w| runs_part(w, need));
+        let numbers = needed.iter().enumerate().filter(|(_, n)| is_run(n));
+        runs.push(Marked {
+            text,
+            runs: numbers.map(|(i, _)| i).collect(),
+            words,
+            end,
+        });
+    }
+    stays_bad(&needed, &runs)
+}
+
+/// Looks for a bad run in `runs` that no good run after it removes. It also
+/// looks for a part in `needed` with no run.
+///
+/// # Errors
+/// Gives the line for the summary of a bad result.
+fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked]) -> Result<(), String> {
+    // The good runs after the run with the number `i`.
+    let after = |i: usize| runs.iter().skip(i + 1).filter(|r| r.end == End::Good);
+    let good_after = |i: usize, part: &usize| after(i).any(|r| r.runs.contains(part));
+    let each_good = |i: usize, r: &Marked| r.runs.iter().all(|p| good_after(i, p));
+    // The words of the tests, with no text about the output.
+    let is_kept = |w: &&&str| **w != "2>&1";
+    let same = |a: &[&str], b: &[&str]| a.iter().filter(is_kept).eq(b.iter().filter(is_kept));
+    let same_tests = |i: usize, r: &Marked| {
+        let is_test = |w: &&Vec<&str>| needed.iter().any(|(_, need)| runs_part(w, need));
+        let good = |w: &Vec<&str>| after(i).any(|g| g.words.iter().any(|o| same(o, w)));
+        !r.runs.is_empty() && r.words.iter().filter(is_test).all(good)
+    };
+    let find = |bad: &dyn Fn(usize, &Marked) -> bool| {
+        let mut all = runs.iter().enumerate();
+        let found = all.find(|(i, r)| bad(*i, r));
+        found.map(|(_, r)| (shown(r.text, COMMAND_CHARS), r))
+    };
+    if let Some((t, _)) = find(&|i, r| r.end == End::FailedTests && !same_tests(i, r)) {
+        return Err(format!(
+            "Failed tests: the tool found failing tests behind a pipe in a marked command of the builder. {ERRORS} Next: repair the code or the test. Then run the same tests with no pipe. The command: `{t}`"
+        ));
+    }
+    // A hidden command with no part needs a good run of one part after it.
+    let removed = |i: usize, r: &Marked| each_good(i, r) && after(i).any(|g| !g.runs.is_empty());
+    if let Some((t, _)) = find(&|i, r| r.end == End::Hidden && !removed(i, r)) {
+        return Err(format!(
+            "Hidden exit code: a marked command of the builder can hide the exit code of the tests. Next: run that part again, with no sign that hides the exit code. The command: `{t}`"
+        ));
+    }
+    let bad_exit = |i: usize, r: &Marked| match r.end {
+        End::Bad(code) if SHELL_CODES.contains(&code) => !each_good(i, r),
+        End::Bad(_) => !r.runs.is_empty() && !after(i).any(|g| g.words == r.words),
+        _ => false,
+    };
+    if let Some((t, r)) = find(&bad_exit)
+        && let End::Bad(code) = r.end
+    {
+        let next = if SHELL_CODES.contains(&code) {
+            "The shell could not start it, or a signal killed it. Next: correct the command and run it again."
+        } else {
+            "Next: repair the code or the test, and run the same command again."
+        };
+        return Err(format!(
+            "Exit code {code}: a marked test command of the builder ended with exit code {code}. {next} The command: `{t}`"
+        ));
+    }
+    for (i, (part, _)) in needed.iter().enumerate() {
+        let count = |end: &End| {
+            let ended = runs.iter().filter(|r| r.end == *end);
+            ended.filter(|r| r.runs.contains(&i)).count()
+        };
+        let stopped = count(&End::MaximumStop) >= MAX_STOPS;
+        let stop_stays = |n: usize, r: &Marked| {
+            let stop = r.end == End::Stop || (r.end == End::MaximumStop && !stopped);
+            stop && r.runs.contains(&i) && !good_after(n, &i)
+        };
+        let ran = stopped || count(&End::Good) > 0;
+        if !ran || find(&stop_stays).is_some() {
+            let part = shown(part, usize::MAX);
+            return Err(format!(
+                "No test run: the builder has no complete run of `{part}` after its last edit. An edit of an earlier try with no good test run counts too. Next: run `{MARK}{part}`."
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The parts of a shell text between `&&`, `;`, `|` and line ends.
+fn parts(text: &str) -> Vec<&str> {
+    let ends = text
+        .split("&&")
+        .flat_map(|t| t.split([';', '|', '\n', '\r']));
+    ends.map(str::trim).filter(|p| !p.is_empty()).collect()
+}
+
+/// The words of one part, without the values `NAME=text` before the command.
+/// A space between two quotation marks does not end a word.
+fn words(part: &str) -> Vec<&str> {
+    let mut quote = None;
+    let ends = part.split(|c: char| {
+        match quote {
+            Some(q) if q == c => quote = None,
+            None if c == '"' || c == '\'' => quote = Some(c),
+            _ => {}
+        }
+        quote.is_none() && c.is_whitespace()
+    });
+    let name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let value = |w: &&str| {
+        let found = w.split_once('=');
+        found.is_some_and(|(n, _)| !n.is_empty() && n.chars().all(name))
+    };
+    ends.filter(|w| !w.is_empty()).skip_while(value).collect()
+}
+
+/// Tells if the words `has` run the part with the words `need`. The first
+/// two words are the same, and `has` also has each other word.
+fn runs_part(has: &[&str], need: &[&str]) -> bool {
+    let start = &need[..need.len().min(2)];
+    has.starts_with(start) && need.iter().all(|w| has.contains(w))
+}
+
+/// Tells if the rules page `rules` is that of the builder.
+pub(crate) fn is_builder(rules: &Path) -> bool {
+    rules.ends_with(format!("{BUILDER}.md"))
+}
+
+/// The environment values for the hook of the builder. `trace` is the
+/// `trace` file of the try. A different role gets none.
+pub(crate) fn hook_env(rules: &Path, trace: &Path) -> Vec<(&'static str, OsString)> {
+    // With no path of this command, the hook does nothing.
+    match env::current_exe() {
+        Ok(bin) if is_builder(rules) => {
+            vec![(HOOK_BIN, bin.into()), (HOOK_TRACE, trace.into())]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Does the work of the hook of the builder, and gives the text for the
+/// tool. A fault or a slow input gives no text.
+#[must_use]
+pub fn hook() -> Option<String> {
+    let (send, answer) = mpsc::channel();
+    let reader = thread::spawn(move || send.send(hook_answer()).ok());
+    // With no answer, the input can stay open, and a `join` could hang. Then
+    // the end of the command ends the thread.
+    let text = answer.recv_timeout(HOOK_LIMIT).ok()?;
+    reader.join().ok()?;
+    text
+}
+
+/// Reads the input of the hook, and gives the text for the tool.
+fn hook_answer() -> Option<String> {
+    let trace = PathBuf::from(env::var_os(HOOK_TRACE)?);
+    let mut text = String::new();
+    std::io::stdin().read_to_string(&mut text).ok()?;
+    let input: Value = serde_json::from_str(&text).ok()?;
+    let event = input["hook_event_name"].as_str()?;
+    let answer = match event {
+        BEFORE_TOOL => {
+            let good = input["tool_input"]["ok"] == true;
+            let reason = good.then(|| refusal(&trace)).flatten()?;
+            json!({"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny", "permissionDecisionReason": reason}})
+        }
+        AT_END => {
+            let said = input["last_assistant_message"].as_str()?;
+            let said: Outcome = serde_json::from_str(said).ok()?;
+            let reason = said.ok.then(|| refusal(&trace)).flatten()?;
+            json!({"decision": "block", "reason": reason})
+        }
+        _ => {
+            keep_record(&trace, &input);
+            let warning = warning(&trace, &input, event)?;
+            json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": warning}})
+        }
+    };
+    Some(answer.to_string())
+}
+
+/// Checks a good result as the supervisor does. A bad check gives the text
+/// for the worker, `MAX_REFUSED` times at the maximum in one try.
+fn refusal(trace: &Path) -> Option<String> {
+    let text = fs::read_to_string(trace.with_extension(GUARD_FILE)).ok()?;
+    let mut guard: Guard = serde_json::from_str(&text).ok()?;
+    trace.clone_into(&mut guard.trace);
+    let line = guard.check().err()?;
+    let file = trace.with_extension(REFUSED_FILE);
+    let before = fs::read_to_string(&file).unwrap_or_default();
+    if before.lines().count() >= MAX_REFUSED {
+        return None;
+    }
+    // With no count, a refusal could come again and again.
+    log::append(&file, "refused\n").ok()?;
+    Some(format!(
+        "{line}\nThe supervisor does not accept this good result. Run each part of the test command as one command, with the mark `{MARK}` at its start. Then give your result again. If a part gets no good run, give `ok: false` and name the part."
+    ))
+}
+
+/// Writes the `Record` of a marked command. A fault gives no record.
+fn keep_record(trace: &Path, input: &Value) {
+    let command = input["tool_input"]["command"].as_str().unwrap_or_default();
+    if !command.starts_with(MARK) || !trace.with_extension(GUARD_FILE).exists() {
+        return;
+    }
+    let record = Record {
+        id: input["tool_use_id"].as_str().map(str::to_owned),
+        command: command.to_owned(),
+        print: work_print(&trace.with_file_name("work")).ok(),
+    };
+    if let Ok(line) = serde_json::to_string(&record) {
+        log::append(&trace.with_extension(RUNS_FILE), &format!("{line}\n")).ok();
+    }
+}
+
+/// Counts the error of a failed command or a failed edit. It gives the
+/// warning at each third same error of the try.
+fn warning(trace: &Path, input: &Value, event: &str) -> Option<String> {
+    let tool = input["tool_name"].as_str().unwrap_or_default();
+    let command = input["tool_input"]["command"].as_str();
+    let text = if event == AFTER_BAD_TOOL {
+        // The event is only for Claude.
+        if command.is_none() && !claude::EDITS.contains(&tool) {
+            return None;
+        }
+        input["error"].as_str().unwrap_or_default().to_owned()
+    } else {
+        // The tool `apply_patch` of Codex is an edit, not a command.
+        let command = command.filter(|_| tool != "apply_patch")?;
+        let answer = &input["tool_response"];
+        let text = answer
+            .as_str()
+            .map_or_else(|| answer.to_string(), str::to_owned);
+        let code = text.lines().find_map(exit_line).or_else(|| {
+            let trace = fs::read(trace).ok()?;
+            let shells = codex::read_shells(&String::from_utf8_lossy(&trace));
+            shells.iter().rfind(|s| s.command == command)?.exit
+        });
+        if code.is_none_or(|c| c == 0) {
+            return None;
+        }
+        text
+    };
+    let error = error_line(&text).or(command).unwrap_or(tool);
+    let key: String = error.chars().filter(|c| !c.is_ascii_digit()).collect();
+    let line = Value::from(key).to_string();
+    let file = trace.with_extension(ERRORS_FILE);
+    log::append(&file, &format!("{line}\n")).ok()?;
+    let all = fs::read_to_string(&file).ok()?;
+    let count = all.lines().filter(|l| *l == line).count();
+    if !count.is_multiple_of(SAME_ERRORS) {
+        return None;
+    }
+    let error = shown(error, ERROR_CHARS);
+    Some(format!(
+        "The same error came {count} times in this try. Stop your edits and look for its cause first. The error: {error}"
+    ))
+}
+
+/// The exit code of a line `Exit code: <number>` of Codex, or of a line
+/// `Exit code <number>` of Claude.
+fn exit_line(line: &str) -> Option<i64> {
+    let rest = line.strip_prefix("Exit code")?;
+    rest.strip_prefix(':').unwrap_or(rest).trim().parse().ok()
+}
+
+/// The line that names the error in the output `text` of a command. It is
+/// the first line with `error` or `failed`, or the first line with text.
+fn error_line(text: &str) -> Option<&str> {
+    // Codex can put lines about the command before its output.
+    let head = text.split_once("\nOutput:");
+    let head = head.filter(|(h, _)| h.lines().any(|l| exit_line(l).is_some()));
+    let body = head.map_or(text, |(_, body)| body);
+    let lines = body.lines().map(str::trim);
+    let lines = lines.filter(|l| !l.is_empty() && exit_line(l).is_none());
+    let named = |l: &&str| {
+        let l = l.to_lowercase();
+        l.contains("error") || l.contains("failed")
+    };
+    lines.clone().find(named).or_else(|| lines.clone().next())
 }
 
 /// Gives the part of a marked command before the end
@@ -1242,6 +1853,79 @@ fn fingerprint(dir: &Path) -> Result<u64> {
     for file in files(dir)? {
         file.strip_prefix(dir)?.hash(&mut hasher);
         fs::read(&file)?.hash(&mut hasher);
+    }
+    Ok(hasher.finish())
+}
+
+/// Makes one number from the files of the work copy `work`. These are the
+/// files that git tracks, and the new files that no `.gitignore` names. It
+/// follows no link, and it opens only usual files.
+///
+/// # Errors
+/// Gives an error if git cannot give the list in `GIT_LIMIT`. A name out of
+/// the work copy or a file that is not readable also gives an error.
+fn work_print(work: &Path) -> Result<u64> {
+    let mut git = Command::new("git")
+        // These two settings start no command that a worker wrote. The two
+        // paths keep git in the work copy, also after a change of its config.
+        .args(["-c", "core.fsmonitor=false"])
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(["--git-dir=.git", "--work-tree=.", "ls-files", "-z"])
+        .args(["--cached", "--others", "--exclude-per-directory=.gitignore"])
+        // A git config of a worker cannot start a fetch for a missing object.
+        .env("GIT_ALLOW_PROTOCOL", "none")
+        .current_dir(work)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("cannot start git")?;
+    let mut pipe = git.stdout.take().context("git has no output")?;
+    let (send, answer) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        let mut list = Vec::new();
+        send.send(pipe.read_to_end(&mut list).map(|_| list)).ok()
+    });
+    let list = answer.recv_timeout(GIT_LIMIT);
+    if list.is_err() {
+        // Git hangs on a `.gitignore` that is a FIFO.
+        git.kill()?;
+    }
+    let out = git.wait_with_output()?;
+    reader.join().ok();
+    let list = list.with_context(|| format!("git ls-files did not end in {GIT_LIMIT:?}"))??;
+    let error = String::from_utf8_lossy(&out.stderr);
+    ensure!(out.status.success(), "git ls-files: {}", error.trim());
+    let names = list.split(|b| *b == 0).filter(|n| !n.is_empty());
+    let mut hasher = DefaultHasher::new();
+    for name in names.collect::<BTreeSet<_>>() {
+        let file = Path::new(OsStr::from_bytes(name));
+        // A worker can write the git index, and this code has no sandbox.
+        let inside = file.components().all(|c| matches!(c, Component::Normal(_)));
+        ensure!(inside, "a name out of the work copy: {}", file.display());
+        let path = work.join(file);
+        // A folder that became a link does not have the files of git.
+        let mut folders = file.ancestors().skip(1);
+        if folders.any(|f| !f.as_os_str().is_empty() && work.join(f).is_symlink()) {
+            continue;
+        }
+        let data = match fs::symlink_metadata(&path) {
+            Ok(data) => data,
+            // A removed file counts as no file, before and after its commit.
+            Err(e) if [ErrorKind::NotFound, ErrorKind::NotADirectory].contains(&e.kind()) => {
+                continue;
+            }
+            Err(e) => return Err(e).with_context(|| path.display().to_string()),
+        };
+        name.hash(&mut hasher);
+        let at = || path.display().to_string();
+        if data.is_symlink() {
+            fs::read_link(&path).with_context(at)?.hash(&mut hasher);
+        } else if data.is_file() {
+            // Git keeps only this part of the mode.
+            (data.permissions().mode() & 0o100).hash(&mut hasher);
+            fs::read(&path).with_context(at)?.hash(&mut hasher);
+        }
     }
     Ok(hasher.finish())
 }

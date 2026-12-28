@@ -632,7 +632,7 @@ Set by: an incident, 28 November 2026
 
 - The cause: on 28 November 2026, 11 runs of this project worked at the same time. A build stopped at that limit.
 
-Rule: docs/rules/safety.md, part The checkers: "A worker runs the test command in parts"
+Rule: rule 13 of `roles/builder.md`: "Run the test command in parts". The pages of the checker, the simplifier and the attacker have it too.
 
 ## D77. A checker that cannot run
 
@@ -699,7 +699,7 @@ Set by: the person, 2 December 2026
 - The cause: in the project muninn, the attacker demanded a test for two document changes. Three runs added 11 tests that read documents, and the person said no to each run.
 - The person made this decision on 2 December 2026.
 
-Rule: docs/rules/safety.md, part Documents and tests: "Tests are for code only. Each spec point"
+Rule: AGENTS.md, part Rust rules, the row `Tests`: "Tests are for code only."
 
 ## D85. Tests of documents from before 2 December 2026
 
@@ -1766,13 +1766,72 @@ Set by: the person, 27 December 2026
 
 Rule: docs/rules/safety.md, the lines with the mark D140
 
-## D141. Jarvis shows and tells the runs
+## D141. A warning for the same error, and a test run after the last edit of the builder
+
+Set by: the person, 27 December 2026, as a part of issue #161
+
+- The cause: the builder got no message when the same error came again and again. The supervisor accepted its good result also with no test run after its last edit. Only a subsequent step found the problem, and that used one more try.
+- The person permitted one hook for this. A hook is a small command that the tool runs while the worker works. The paper hook (D134) is a different hook. All other custom hooks stay out of version 1.
+- The person approved the limits 3000 for the supervisor and 400 for each provider part. D137 also gives the limit 3000. The limit of a provider part was 280.
+- `AGENTS.md` said that the supervisor knows one thing about software work (D110). That sentence went out. At this time, the supervisor knows three things.
+
+The decisions about the hook:
+
+- Only the role `builder` gets the hook, in each step with that role. The provider part adds it, so the settings files do not change. The simplifier keeps the same settings file as the builder, and gets no hook.
+- A Claude builder that writes a paper with a `ste` line gets the two hooks. Each other hook of its settings goes out.
+- The hook command is one fixed text. It starts the hidden subcommand `hook` of `codeumbrella`. The paths come from environment values.
+- The tool gives the hook 20 seconds, and the hook ends itself after 10 seconds. A fault gives exit code 0 and no output.
+- The warning comes at the third same error of a try, and at each third one after it. Two errors are the same if their first error line is the same without its digits.
+- The hook refuses a good result three times at the maximum. Then the worker can end, and the supervisor gives the bad result.
+- The Codex part does not use `bypass_hook_trust`. That setting trusts each hook, also one that a worker writes into the work copy. A hook runs with no sandbox.
+
+The decisions about the check:
+
+- The wall is in the supervisor, not in the hook. The hook only tells the worker sooner.
+- The supervisor makes a fingerprint of the work files before and after the builder. A fingerprint is a number that changes when a file changes. It has the files that git tracks and the new files that no `.gitignore` names.
+- The git command of the fingerprint has `GIT_ALLOW_PROTOCOL=none`, as in D119. Thus a git config of a worker cannot start a fetch.
+- That git command has a time limit of 8 seconds. A `.gitignore` that is a FIFO makes git wait with no end. At the limit there is no fingerprint, so the result is bad.
+- A worker can write the git index, and the check runs with no sandbox. Thus an absolute name in the index gives no fingerprint. A name with `..` also gives none. The check opens no such file.
+- After a change, each part of the line `Test command:` needs a good marked run after the last edit. The hook keeps a fingerprint after each marked command, so the supervisor also finds an edit by a shell command.
+- The notebook has the field `untested`. It tells that the work copy can have edits of an earlier try with no good test run.
+- A good run of the same part removes a stop and a hidden exit code. It also removes the exit codes 126, 127 and 137. Each other bad exit code stays until the same command is good. Bad tests behind a pipe stay until the same tests are good. A new edit removes each of them.
+- For Claude, two stops at the maximum time limit of 20 minutes count as a run. The records of earlier runs show the first two lines of such a stop: `Exit code 143` and `Command timed out after 20m 0s`. For Codex, no stop counts, because its `trace` does not show the time limit.
+- The check removes code marks from the line of the task and from the command.
+- The Codex part also removes the outer shell command around a text with the character `'`. This is for each role.
+- A worker with no `trace` file gets no check. Only simulated workers of the Rust tests are such workers.
+- A committed merge does not let a test command through that did not complete.
+- The line `No test run:` has two meanings. In a report of a checker, the builder repairs nothing. In a result of the builder itself, the builder must run the missing part.
+
+The limits:
+
+- The check of the parts is a text check. A marked `cargo test --test one` counts as a run of `cargo test`. The checkers run the full test command after the builder.
+- A good smaller part removes a stop of the full part, also if other smaller parts did not run.
+- Codex finds no bad tests behind a pipe. Such a command gives `Hidden exit code:`.
+- With no hook, the supervisor does not find a shell edit after the test run.
+- Tests can write a file that git does not ignore, with new text in each run. Then an earlier part does not count.
+- After a kill, the next try runs the tests, also with no edit.
+- A command can give the exit code 143 and write the second line of a stop itself. The `trace` does not show the difference.
+- A bad `build` or `repair` uses one try of `plan`. This is also for a test run that did not occur.
+
+Not proved with the actual tool:
+
+- The tests use a simulated `claude` and a simulated `codex`. No live session ran.
+- Codex: the person has no account. An installed version can skip a hook that the person did not trust. Then the worker gets no warning and no refusal, but the wall stays.
+- Codex: version 0.180.0 has the names of the hook events. Version 0.58.0 has no `PostToolUse`.
+- Codex: no session showed if the `trace` has a command before its hook starts. No session showed if the hook input has the exit code.
+- Codex: the format of `file_change` and `command_execution` comes from the tests of this project. So does the format of a command with the character `'`.
+- Claude: version 2.1.358 has the names of the events. No live session showed the refusal of `StructuredOutput`, or a hook in `--settings` together with `--setting-sources ""`.
+- Claude: no session showed the input that the hook gets after a stop.
+
+Rule: docs/rules/safety.md, the lines with the mark D141, and rules 13 and 15 of `roles/builder.md`
+
+## D142. Jarvis shows and tells the runs
 
 Set by: the person, 27 December 2026
 
 - The cause: Grafana shows numbers. The person wanted to see the work of each worker, in plain words, and to speak with the factory.
 - The design: `monitoring/jarvis/` has a small Python server and one page. The server reads the run folders and `metrics.db`, and it writes nothing in them. It listens on `127.0.0.1` only.
-- D142 tells how Jarvis acts, and which tools its AI has.
+- D143 tells how Jarvis acts, and which tools its AI has.
 - The code decides when there is news. The AI only writes the words.
 - The page shows the tasks of all projects as one memory of Jarvis. The person did not like one ball for each project.
 - The page uses the package `three` for the graphics. `esbuild` puts it into `jarvis.html`. The two packages have a fixed version in `package-lock.json`. The supervisor gets no package.
@@ -1780,7 +1839,7 @@ Set by: the person, 27 December 2026
 
 Rule: `monitoring/README.md`, the part `## Jarvis`. `tests/monitoring/jarvis.rs` tests the walls.
 
-## D142. Jarvis acts on the word of the person, and an `order` lets it answer
+## D143. Jarvis acts on the word of the person, and an `order` lets it answer
 
 Set by: the person, 28 December 2026
 

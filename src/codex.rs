@@ -1,7 +1,10 @@
 //! The provider part for Codex: it starts one `codex exec` worker for one step.
 
 use crate::claude::{INIT, SCHEMA, prompt};
-use crate::engine::{Job, Numbers, Outcome, Shell, Worker, is_shell, try_files, wait};
+use crate::engine::{
+    AFTER_TOOL, AT_END, Act, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, Shell, Stop, Worker,
+    hook_env, is_builder, is_shell, try_files, wait,
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::fmt::Display;
@@ -71,7 +74,20 @@ impl Codex {
         let out = job.dir.join(format!("{}.out.json", job.step));
         // A new try must write its own result.
         let _ = fs::remove_file(&out);
-        let (trace, err) = try_files(job);
+        let (trace, err) = try_files(job.dir, job.step);
+        // `HOOK` has no `'`, so it is a TOML text between two of them. Codex
+        // runs no hook that the person did not trust. No option here changes
+        // that, because a worker can write a hook file into the work copy.
+        let hook = |event: &str| {
+            format!(
+                "hooks.{event}=[{{hooks=[{{type=\"command\", command='{HOOK}', timeout={HOOK_SECONDS}}}]}}]"
+            )
+        };
+        let events: &[&str] = if is_builder(job.rules) {
+            &[AFTER_TOOL, AT_END]
+        } else {
+            &[]
+        };
         let child = Command::new("codex")
             .args(["exec", "--json", "--ephemeral", "--ignore-user-config"])
             // With no proxy, a role with network settings gets the full internet.
@@ -85,6 +101,7 @@ impl Codex {
                     .iter()
                     .flat_map(|e| ["-c", e]),
             )
+            .args(events.iter().flat_map(|e| ["-c".to_owned(), hook(e)]))
             .arg("--output-schema")
             .arg(&schema)
             .arg("--output-last-message")
@@ -93,6 +110,7 @@ impl Codex {
             // The worker does not get the GitHub token of the person.
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
+            .envs(hook_env(job.rules, &trace))
             .current_dir(job.dir.join("work"))
             .stdout(File::create(&trace)?)
             .stderr(File::create(err)?)
@@ -230,32 +248,85 @@ fn link_target(link: &Path) -> Result<PathBuf> {
 /// always `None`. A line that is not JSON does not count.
 #[must_use]
 pub fn read_shells(text: &str) -> Vec<Shell> {
+    acts(text).into_iter().filter_map(Act::shell).collect()
+}
+
+/// The shell commands and the good edits of a Codex `trace`, in their
+/// sequence. The `trace` does not show the time limit of a command. Thus no
+/// command counts as a stop at a time limit.
+pub(crate) fn acts(text: &str) -> Vec<Act> {
     let events = text
         .lines()
         .filter_map(|l| serde_json::from_str::<Value>(l).ok());
-    let done = |e: &Value| e["type"] == "item.completed";
-    let items = events.filter(|e| done(e) && e["item"]["type"] == "command_execution");
-    let shell = |e: Value| Shell {
-        command: inner(e["item"]["command"].as_str().unwrap_or_default()).to_owned(),
-        exit: e["item"]["exit_code"].as_i64(),
-        hidden: None,
+    let act = |event: Value| {
+        let item = &event["item"];
+        if event["type"] != "item.completed" {
+            return None;
+        }
+        if item["type"] == "file_change" {
+            return (item["status"] != "failed").then_some(Act::Edit);
+        }
+        if item["type"] != "command_execution" {
+            return None;
+        }
+        let shell = Shell {
+            command: inner(item["command"].as_str().unwrap_or_default()),
+            exit: item["exit_code"].as_i64(),
+            hidden: None,
+        };
+        Some(Act::Run {
+            shell,
+            id: None,
+            stop: Stop::No,
+        })
     };
-    items.map(shell).collect()
+    events.filter_map(act).collect()
 }
 
 /// Removes the outer shell command that Codex puts around a command, such
-/// as `bash -lc '<inner>'`. An inner text with a `'` stays in the full text.
-fn inner(text: &str) -> &str {
-    let Some((shell, rest)) = text.split_once(' ') else {
-        return text;
-    };
-    let body = rest
-        .strip_prefix("-lc '")
-        .or_else(|| rest.strip_prefix("-c '"));
-    match body.and_then(|b| b.strip_suffix('\'')) {
-        Some(body) if is_shell(shell) && !body.contains('\'') => body,
-        _ => text,
+/// as `bash -lc '<inner>'`. An inner text that is not one shell word with a
+/// fixed text stays in the full text.
+fn inner(text: &str) -> String {
+    let word = text.split_once(' ').and_then(|(shell, rest)| {
+        let body = rest.strip_prefix("-lc ").or(rest.strip_prefix("-c "))?;
+        is_shell(shell).then(|| one_word(body)).flatten()
+    });
+    word.unwrap_or_else(|| text.to_owned())
+}
+
+/// Reads `text` as one shell word. The word has pieces between two `'`,
+/// pieces between two `"`, and the characters `\'`. A different text, or a
+/// value that the shell fills in, gives `None`.
+fn one_word(text: &str) -> Option<String> {
+    let mut word = String::new();
+    let mut chars = text.chars();
+    while let Some(start) = chars.next() {
+        match start {
+            '\'' => loop {
+                match chars.next()? {
+                    '\'' => break,
+                    c => word.push(c),
+                }
+            },
+            '"' => loop {
+                match chars.next()? {
+                    '"' => break,
+                    '$' | '`' => return None,
+                    '\\' => {
+                        let c = chars.next()?;
+                        if !['"', '\\', '$', '`'].contains(&c) {
+                            word.push('\\');
+                        }
+                        word.push(c);
+                    }
+                    c => word.push(c),
+                }
+            },
+            '\\' if chars.next() == Some('\'') => word.push('\''),
+            _ => return None,
+        }
     }
+    Some(word)
 }
 
 /// Opens the worker's standard input without using a command argument.

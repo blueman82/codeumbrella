@@ -18,6 +18,21 @@ The project does not follow Semantic Versioning.
 
 Nothing. Jarvis starts only if you start it. `monitoring/README.md` tells how to install and start it.
 
+## 0.1.148 - 2026-12-28
+
+### Added
+
+- The builder gets a warning when the same error comes three times in one try. An installed Codex can skip this warning.
+
+### Changed
+
+- A good result of the builder needs a good test run after its last edit. This applies to a task with a line `Test command:`. With no such run, the step is bad, and its summary starts with a line such as `No test run:`.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
 ## 0.1.147 - 2026-12-28
 
 ### Added

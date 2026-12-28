@@ -174,7 +174,7 @@ class Mind:
         os.makedirs(place, exist_ok=True)
         # `guard.py` runs before each tool. It comes in addition to the hooks of the person.
         guard = dict(hooks=dict(PreToolUse=[dict(hooks=[dict(type='command', command=shlex.join([sys.executable, '-B', HERE + '/guard.py', HOME + '/turn.json']))])]))
-        # The person removed the limits of this AI: it has the tools, the settings and the services of Claude Code. (D142)
+        # The person removed the limits of this AI: it has the tools, the settings and the services of Claude Code. (D143)
         self.p = subprocess.Popen(['claude', '-p', '--model', self.model, '--system-prompt', RULES.replace('{you}', self.you), '--settings', json.dumps(guard), '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose'],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, cwd=place)
         self.out = queue.Queue()

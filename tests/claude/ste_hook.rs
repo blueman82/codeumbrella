@@ -279,12 +279,27 @@ fn a_role_that_writes_a_paper_gets_one_hook() {
 
 #[test]
 fn a_role_that_writes_no_paper_gets_no_hook() {
-    for role in ["planner", "builder", "checker", "attacker"] {
+    for role in ["planner", "checker", "attacker"] {
         let dir = project();
         let call = start(&dir, &format!("role: {role}"), "");
         assert_eq!(call["text"], role_text(&dir, role, &call), "{role}");
         assert_eq!(settings(&call)["disableAllHooks"], true, "{role}");
     }
+}
+
+#[test]
+fn a_builder_that_writes_a_paper_gets_the_two_hooks() {
+    let dir = project();
+    let act = r#"write("spec/spec.md", "BADWORD")"#;
+    let call = start(&dir, "role: builder\n    writes: [spec]", act);
+    let events = settings(&call)["hooks"].clone();
+    assert_eq!(events.as_object().expect("hooks").len(), 3, "{events}");
+    let after = events["PostToolUse"].as_array().expect("a list");
+    assert_eq!(after.len(), 2, "{after:?}");
+    assert!(after[0]["matcher"].is_null(), "{after:?}");
+    assert_eq!(after[1]["matcher"], "Write|Edit");
+    // The hook of the builder is silent, and the paper hook reports.
+    assert_eq!(codes(&call), [0, 2]);
 }
 
 #[test]
