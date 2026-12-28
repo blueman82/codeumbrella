@@ -899,24 +899,30 @@ impl Run {
         if kind == AGAIN {
             let (starts, dollars) = (sheet.max_starts, sheet.max_dollars);
             // The first wall that holds gives the stop to the person.
-            let text = if note.contains(CHANGED) {
+            let found = if note.contains(CHANGED) {
                 wall = "changed_paper";
-                "a person must put the paper back first.".to_owned()
+                Some("a person must put the paper back first.".to_owned())
             } else if sheet.no_start.iter().any(|s| s == name) {
                 wall = "no_start";
-                format!("the sheet gives a stop at the step {name} to the person.")
+                Some(format!(
+                    "the sheet gives a stop at the step {name} to the person."
+                ))
             } else if self.state.starts >= starts {
                 wall = "max_starts";
-                format!("the inspector reached its limit of {starts} starts for this run.")
+                Some(format!(
+                    "the inspector reached its limit of {starts} starts for this run."
+                ))
             } else if self.state.total.dollars >= f64::from(dollars) {
                 wall = "max_dollars";
-                format!("the cost of the run is at the limit of {dollars} dollars.")
+                Some(format!(
+                    "the cost of the run is at the limit of {dollars} dollars."
+                ))
             } else {
                 // As `resume`: the stopped step gets new tries.
                 self.state.starts = self.state.starts.saturating_add(1);
-                String::new()
+                None
             };
-            if !text.is_empty() {
+            if let Some(text) = found {
                 (kind, line) = (PERSON, format!("{PERSON} {text} {line}"));
             }
         }
