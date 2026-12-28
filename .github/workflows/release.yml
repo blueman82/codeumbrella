@@ -27,7 +27,7 @@ jobs:
     # The command is for a Mac with an Apple chip. An Intel Mac builds it,
     # because GitHub often has no free Apple-chip machine.
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       # actions/checkout v7.0.1, by its commit, so a moved tag changes nothing.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,6 +35,8 @@ jobs:
           persist-credentials: false
       # `rust-toolchain.toml` sets the Rust version.
       - run: rustup show active-toolchain || rustup toolchain install
+      # A pull request has no test on GitHub, so the release tests the commit.
+      - run: cargo test --locked
       - run: rustup target add aarch64-apple-darwin
       - run: cargo build --release --locked --target aarch64-apple-darwin
       - name: Check the chip of the command
@@ -56,6 +58,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Looks for bad packages before a release, as `ci.yml` does.
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo install --locked cargo-deny@0.22.0 cargo-audit@0.23.0
+      - run: cargo deny check
+      - run: cargo audit --deny warnings
+
   # A new version in `Cargo.toml` gets a GitHub release with the built
   # command. A version that has a release gets no second one.
   # Only this machine can write a release. It runs no code of the project
@@ -64,7 +79,7 @@ jobs:
   # It runs only after a good build, and only on `master`. The ref of a PR
   # is not `master`, so a PR gets no release.
   github-release:
-    needs: macos
+    needs: [macos, packages]
     if: >-
       github.repository == 'blueman82/codeumbrella' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
