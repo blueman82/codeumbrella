@@ -10,7 +10,7 @@ class Phone:
 
     def __init__(self, home, port):
         self.file, self.port, self.code, self.until, self.tries, self.key = home + '/phone.json', port, '', 0, 0, ''
-        self.lock = threading.Lock()
+        self.lock, self.link = threading.Lock(), None
         try:
             self.held = json.load(open(self.file))
         except (OSError, ValueError):
@@ -34,6 +34,51 @@ class Phone:
         except subprocess.TimeoutExpired as e:  # it waits for the person, and its text has the link
             return False, ''.join(x.decode() if isinstance(x, bytes) else x or '' for x in (e.stdout, e.stderr))
 
+    def connect(self):
+        """Starts the path from Tailscale to this server. The path ends with its command, so it is there only while Hollis is on.
+        A path that stays would lead the phone to a worker that takes this address while Hollis is off."""
+        self.hang_up()
+        # The shell ends Tailscale when its input ends. That also occurs when a kill ends this server.
+        p = self.link = subprocess.Popen(['/bin/sh', '-c', '"$@" </dev/null & exec >/dev/null 2>&1; read x; kill $!', 'sh', shutil.which('tailscale') or APP, 'serve', '--yes', f'--https={self.port}', f'http://127.0.0.1:{self.port}'],
+                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, 'TAILSCALE_BE_CLI': '1'})
+        said, done = [], threading.Event()
+
+        def read():
+            for line in p.stdout:  # to its end: a full pipe would stop the command
+                said[20:] = []
+                said.append(line)
+                if 'Available' in line or 'https://login.tailscale.com/' in line:
+                    done.set()
+            done.set()
+            if self.link is p:
+                self.link = None  # Tailscale ended
+        threading.Thread(target=read, daemon=True).start()
+        done.wait(20)
+        good = self.link is p and 'Available' in ''.join(said)
+        if not good:
+            self.hang_up()
+        return good, ''.join(said)
+
+    def hang_up(self):
+        p, self.link = self.link, None
+        if p:
+            p.stdin.close()
+            try:
+                p.wait(3)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+    def rest(self):
+        """At the start and each minute: makes the path again if the phone can come in and there is no path."""
+        if self.held.get('public') and self.lock.acquire(blocking=False):
+            try:
+                if not self.link:
+                    self.connect()
+            except OSError:  # Tailscale is not here at this moment
+                pass
+            finally:
+                self.lock.release()
+
     def open(self):
         """Turns the door on. Gives the address and a new code, or tells what the person must do first."""
         if not shutil.which('tailscale') and not os.path.exists(APP):
@@ -44,7 +89,7 @@ class Phone:
         owner = (s.get('User') or {}).get(str((s.get('Self') or {}).get('UserID')), {}).get('LoginName')
         if s.get('BackendState') != 'Running' or not name or not owner:
             return dict(say='Tailscale is on this computer, but it is not connected. Open Tailscale, sign in, and try again.')
-        good, text = self.run('serve', '--bg', f'--https={self.port}', f'http://127.0.0.1:{self.port}')
+        good, text = self.connect()
         if not good:
             link = re.search(r'https://login\.tailscale\.com/\S+', text)
             return dict(say='Tailscale must first permit a safe address for this computer. Open the link and agree. Then try again.', link=link[0]) if link else dict(say='Tailscale gave an error: ' + ' '.join(text.split())[:200])
@@ -54,11 +99,11 @@ class Phone:
         return dict(address='https://' + host, code=self.code)
 
     def close(self):
-        """Turns the door off, and no phone can come in again without a new code. The files go first: they shut the door also if Tailscale gives an error."""
+        """Turns the door off, and no phone can come in again without a new code. The file goes first: that shuts the door also if Tailscale gives an error."""
         self.held, self.code, self.key = {}, '', ''
         if os.path.exists(self.file):
             os.remove(self.file)
-        self.run('serve', f'--https={self.port}', 'off')
+        self.hang_up()
         return dict(off=True)
 
     def enter(self, q, boot):

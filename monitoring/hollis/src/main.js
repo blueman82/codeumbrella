@@ -28,7 +28,7 @@ document.addEventListener('visibilitychange', () => { if (onName) listenName(); 
 // The first visit of a phone. The code is on the page of the computer.
 function phoneLock() {
   const w = $('#wake'), f = el('form', 'lock'), q = el('input'), hint = el('small', '', 'On the computer, open Hollis and click the button with the phone. You type the code one time only.'), go = el('button', 'go', 'Let me in'); w.replaceWith(f); f.id = 'join'; document.body.classList.add('sleep');
-  q.inputMode = 'numeric'; q.autocomplete = 'one-time-code'; q.maxLength = 11; q.placeholder = '1234 5678'; q.setAttribute('aria-label', 'The code from your computer'); hint.setAttribute('role', 'status'); f.append(el('b', '', 'Type the code from your computer'), q, go, hint);
+  name.hidden = true; q.inputMode = 'numeric'; q.autocomplete = 'one-time-code'; q.maxLength = 11; q.placeholder = '1234 5678'; q.setAttribute('aria-label', 'The code from your computer'); hint.setAttribute('role', 'status'); f.append(el('b', '', 'Type the code from your computer'), q, go, hint);
   f.onsubmit = async e => { e.preventDefault(); go.disabled = true; go.textContent = 'One moment'; const good = await join(q.value).catch(() => false); if (good) return location.reload(); go.disabled = false; go.textContent = 'Let me in'; q.select(); hint.textContent = 'That code is not correct, or its time is over. Look at the computer for the code. After five tries, get a new one.'; };
 }
 V.on.locked = () => {

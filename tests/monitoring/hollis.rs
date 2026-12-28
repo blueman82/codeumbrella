@@ -96,10 +96,14 @@ for name in ('open', 'xdg-open'):
     open(home + '/bin/' + name, 'w').write('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
     os.chmod(home + '/bin/' + name, 0o755)
 open(home + '/bin/tailscale', 'w').write(f'''#!{sys.executable}
-import json, os, sys
+import json, os, signal, sys
 open({home!r} + '/tailscale', 'a').write(' '.join(sys.argv[1:]) + chr(10))
 if sys.argv[1] == 'status': print(json.dumps(dict(BackendState='Running', Self=dict(DNSName='mac.net.example.', UserID=7), User={{'7': dict(LoginName='me@example')}})))
 elif not os.path.exists({home!r} + '/https'): print('Serve is not on. Visit: https://login.tailscale.com/f/serve?node=a'); sys.exit(1)
+else:
+    open({home!r} + '/path', 'w').write(str(os.getpid())); signal.signal(signal.SIGTERM, lambda *a: (os.remove({home!r} + '/path'), sys.exit()))
+    print('Available within your tailnet:', flush=True)
+    while True: signal.pause()
 ''')
 os.chmod(home + '/bin/tailscale', 0o755)
 # These ears are simulated: the words of a sound are its bytes.
@@ -179,9 +183,9 @@ try:
     assert out['link'] == 'https://login.tailscale.com/f/serve?node=a' and 'code' not in out and ask('GET', '/', **away)[0] == 403, out
     open(home + '/https', 'w').close()
     out = json.loads(ask('POST', '/phone', '{}', **good)[1])
-    assert out['address'] == away['Origin'] and re.fullmatch(r'\d{8}', out['code']) and f'serve --bg --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
+    assert out['address'] == away['Origin'] and re.fullmatch(r'\d{8}', out['code']) and f'serve --yes --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
     assert ask('GET', '/', **away)[0] == 200 and out['code'] not in ask('GET', '/', **away)[1]
-    for bad in (dict(Tailscale_User_Login='other@example'), dict(Tailscale_User_Login=''), dict(Tailscale_Funnel_Request='?1'), dict(Host='bad.example')):
+    for bad in (dict(Tailscale_User_Login='other@example'), dict(Tailscale_User_Login=''), dict(Tailscale_Funnel_Request='?1'), dict(Host='bad.example'), dict(Host=f'127.0.0.1:{port}')):
         assert ask('GET', '/', **{**away, **bad})[0] == 403 and ask('POST', '/pair', json.dumps(dict(code=out['code'])), **{**away, **bad})[0] == 403, bad
     assert ask('POST', '/pair', json.dumps(dict(code=out['code'])), **{**away, 'Origin': 'https://bad.example'})[0] == 403
     assert ask('GET', '/data.json', **away)[0] == 401, 'the key of the computer opens the door of the phone'
@@ -221,7 +225,14 @@ try:
     key = phone_key
     assert ask('GET', '/data.json', **away)[0] == 403 and ask('GET', '/data.json')[0] == 401 and enters(sign=signs(mine, f'phone\n{boot}')) == 403
     key = computer
-    assert f'serve --https={port} off' in open(home + '/tailscale').read()
+    def link(there):
+        for _ in range(100):
+            if os.path.exists(home + '/path') == there: return open(home + '/path').read() if there else True
+            time.sleep(.1)
+    assert link(False), 'the path stays after the off button'
+    # The path lives only with the server, so that no worker can take its place for the phone.
+    enters(code=json.loads(ask('POST', '/phone', '{}', **good)[1])['code'], public=public)
+    first_path = link(True)
     ask('GET', '/data.json')
     again = last
     assert ask(again[0], again[1], again[2], **again[3])[0] == 401, 'a copied request works again'
@@ -344,6 +355,11 @@ try:
     assert code == 200 and ask('GET', '/data.json')[0] == 401
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
+    for _ in range(100):
+        if link(True) != first_path: break
+        time.sleep(.1)
+    assert link(True) not in (None, first_path), 'no new path after an error'
+    assert enters(sign=signs(mine, f'phone\n{boot}')) not in (403, phone_key), 'the phone cannot come back after an error'
     assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
     code, text = ask('GET', '/data.json')
     data = json.loads(text)
@@ -389,6 +405,7 @@ try:
     assert ask('GET', '/')[0] == 200
 finally:
     server.kill()
+assert link(False), 'the path stays after the end of Hollis'
 # The guard is gone. So its server ends too, and the address is free for the next start.
 for _ in range(100):
     try:

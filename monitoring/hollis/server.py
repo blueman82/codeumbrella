@@ -411,7 +411,7 @@ def handler(o):
 
         def get(self):
             # A different site can give its own name to this address. So only the two local names get data.
-            if self.headers.get('Host') not in here and not o.phone.here(self.headers):
+            if not self.local() and not o.phone.here(self.headers):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
@@ -435,12 +435,16 @@ def handler(o):
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             self.send_error(404)
 
+        def local(self):
+            """A request of this computer. One that came through Tailscale has more headers, also when it writes a local name."""
+            return self.headers.get('Host') in here and not any(k.lower().startswith(('tailscale-', 'x-forwarded-')) for k in self.headers)
+
         def known(self, body=b''):
             """A worker of the factory can reach this address, but it cannot read the key. The page of the person signs each request.
             The signature has the word of this start, the time and a number for one use. Thus a copied request does nothing."""
             at, nonce, sign = ((self.headers.get('X-Hollis-Sign') or '').split(' ') + ['', '', ''])[:3]
             text = '\n'.join([o.boot, self.command, self.path, at, nonce, hashlib.sha256(body).hexdigest()])
-            away = self.headers.get('Host') not in here
+            away = not self.local()
             key = o.phone.key if away else o.key
             if not key or not at.isdigit() or abs(time.time() - int(at)) > 60 or not hmac.compare_digest(sign.encode(), hmac.new(key.encode(), text.encode(), 'sha256').hexdigest().encode()):
                 return False
@@ -458,7 +462,7 @@ def handler(o):
             sound = self.path in ('/hear', '/wake')
             most = 3_000_000 if self.path == '/hear' else 200_000 if sound else 20_000
             away = o.phone.here(self.headers)
-            if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and self.headers.get('Host') not in here or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
+            if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and not self.local() or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
                 return self.send_error(403)
             if away and self.path in ('/knock', '/wake', '/phone'):
                 return self.send_error(403)  # these open a page on this computer, or let a phone in
@@ -497,7 +501,7 @@ def handler(o):
 
         def pair(self, body):
             """Gives the key for the code of `--open`. The code works one time."""
-            if self.headers.get('Host') not in here:
+            if not self.local():
                 with o.phone.lock:  # one try at a time, so that the count of the tries is correct
                     key = o.phone.enter(json.loads(body), o.boot)
                 return self.reply(200, 'application/json', json.dumps(dict(key=key)).encode()) if key else self.send_error(403)
@@ -712,7 +716,6 @@ def main():
         return guard(o)
     # The key is only in the memory of the guard and of this server. A different command that gets this address later can do nothing with it.
     o.key, o.boot, o.nonces, o.knocked, o.seen, o.called, o.woken, o.nonces_lock, o.waking = sys.stdin.readline().strip(), secrets.token_urlsafe(16), {}, 0, 0, 0, 0, threading.Lock(), threading.Lock()
-    threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()  # no guard, no server
     me = pwd.getpwuid(os.getuid())
     os.environ.setdefault('USER', me.pw_name)  # Claude finds its login on macOS only with this name
     os.environ['PATH'] = path_of(me.pw_shell)
@@ -721,6 +724,8 @@ def main():
     o.ears, o.mouth = Helper(HOME + '/ears/bin/python', HERE + '/ears.py'), Helper(HOME + '/voice/bin/python', HERE + '/mouth.py')
 
     o.phone = phone.Phone(HOME, o.port)
+    threading.Thread(target=lambda: (sys.stdin.read(), o.phone.hang_up(), os._exit(0)), daemon=True).start()  # no guard, no server, and no path for the phone
+    threading.Thread(target=o.phone.rest, daemon=True).start()
     o.said = []  # the last questions of the person
     o.acts = act.Acts(HOME, o.hide_text, o.model)
     threading.Thread(target=o.acts.work, daemon=True).start()
@@ -730,7 +735,7 @@ def main():
     def rest():
         while True:
             time.sleep(60)
-            for h in (o.ears, o.mouth, o.mind):
+            for h in (o.ears, o.mouth, o.mind, o.phone):
                 try:
                     h.rest()
                 except Exception as e:  # one bad helper must not end this loop
