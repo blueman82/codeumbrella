@@ -1067,8 +1067,8 @@ impl Run {
     }
 
     /// Gives the number of this try of the step `name`, and the text of its
-    /// line `history`. With no such line, or with an error of its commands,
-    /// the number is 1 above the count of before, and there is no text.
+    /// line `history`. There can be no such line, or an error of its commands.
+    /// Then the number is 1 above the count of before, and there is no text.
     fn next_try(&self, name: &str, step: &Step, ste: &[String]) -> (u32, String) {
         let count = self.state.tries.get(name).copied().unwrap_or_default();
         let counted = (count.saturating_add(1), String::new());

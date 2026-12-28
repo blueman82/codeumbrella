@@ -376,8 +376,8 @@ steps:
           new=$(jq -nc --arg step "$1" --arg commit "$commit" --arg path "$f" \
             --slurpfile state "$r/state.json" --slurpfile lines "$(file "$f")" \
             --slurpfile log "$(file "$r/log.jsonl")" --slurpfile stops "$(file "$r/inspector.jsonl")" '
-            # The limits of one cycle, the largest number of a start, and the
-            # characters of a first line and of a result. The first line is
+            # The limits of one cycle and the largest number of a start. Then
+            # the characters of a first line and of a result. The first line is
             # short, so the status text also shows the path after it.
             200 as $max_dollars | 20 as $max_starts | 3 as $max_number
             | 140 as $line_chars | 300 as $said_chars
@@ -2480,10 +2480,12 @@ steps:
   # uses none. The third such report in sequence stops the run.
   #
   # The first try of a fault has the model of the line `model`. The second and
-  # the third try have the stronger model of `again_model`. After them, the
-  # fault gets one new plan. The result then starts with `New plan:`, and the
-  # run goes to `plan` through `look_for_outdated_test`. After that plan, the
-  # same fault gets 3 tries again. Then the run stops with `Parked:`.
+  # the third try have the stronger model of `again_model`.
+  #
+  # After them, the fault gets one new plan. The result then starts with
+  # `New plan:`, and the run goes to `plan` through `look_for_outdated_test`.
+  # After that plan, the same fault gets 3 tries again. Then the run stops
+  # with `Parked:`.
   # A yes at `look_at_tests` or an answer at `approval` sets the count to 0.
   #
   # A bad result of the builder goes to `look_for_outdated_test` and then to
@@ -2676,11 +2678,12 @@ steps:
 
   # A learner writes the follow-up tasks. They have two sources. The first is
   # a note of a checker that the run did not repair. The learner reads the last
-  # line of each checker in the log. The second is the part
-  # `## For a follow-up task` of the spec. The planner writes that part when it
-  # divides the task after a repair that asked for a new plan. All lines of
-  # that part go into one file. The paper `follow_ups` has 3 files at the
-  # maximum.
+  # line of each checker in the log.
+  #
+  # The second is the part `## For a follow-up task` of the spec. The planner
+  # writes that part when it divides the task after a repair that asked for a
+  # new plan. All lines of that part go into one file. The paper `follow_ups`
+  # has 3 files at the maximum.
   #
   # First it reads each file of the paper from an earlier cycle. It removes the
   # file of a note only if the change shows the repair of its problem. The text
@@ -2707,9 +2710,11 @@ steps:
 
   # The safety checker reads the paper `follow_ups`. A task that makes a rule,
   # a check, a test or a wall weaker gives a bad result. So does a task with
-  # no source: no note of a checker in the log, and no line in the part
-  # `## For a follow-up task` of the spec. A line of that part with no task also
-  # gives a bad result. A bad result goes to `correct_follow_ups`.
+  # no source.
+  #
+  # One source is a note of a checker in the log. The other is a line in the
+  # part `## For a follow-up task` of the spec. A line of that part with no task
+  # also gives a bad result. A bad result goes to `correct_follow_ups`.
   check_follow_ups:
     role: safety
     provider: claude
@@ -2850,11 +2855,13 @@ steps:
   # two writes of this step start such a check again.
   #
   # A bad check of GitHub Actions gives the exit status 4, and the run goes to
-  # `repair`. Such a check has the `bucket` `fail` and a link to a job. The
-  # step first writes the PR text. Then the error text has a line `Fault:` for
-  # each such check, with its link and the end of its log. The number in that
-  # line comes from the error lines of the log. So a different fault of the
-  # same check is a new fault. Each line of a log starts with `| `.
+  # `repair`. Such a check has the `bucket` `fail` and a link to a job.
+  #
+  # The step first writes the PR text. Then the error text has a line `Fault:`
+  # for each such check. The link and the end of its log come after that line.
+  # The number in that line comes from the error lines of the log. So a
+  # different fault of the same check is a new fault. Each line of a log starts
+  # with `| `.
   #
   # Each other bad check, a check with the result `cancel`, a limit and an
   # error of `gh` go to `approval`. A refused paper `pr` stops the run here, as
@@ -3347,9 +3354,10 @@ steps:
   # No AI. This step waits for the GitHub checks of the commit in `pushed`, as
   # `show_github_checks` does. The result is good only if one check is good,
   # and no check is bad, without a result or missing. A missing check that you
-  # accepted before is also bad here. An error of `gh` is bad. With a good
-  # result, the step writes `tested`, and `merge` can merge the commit. A bad
-  # result goes to `take_master`, not to `repair`.
+  # accepted before is also bad here. An error of `gh` is bad.
+  #
+  # With a good result, the step writes `tested`, and `merge` can merge the
+  # commit. A bad result goes to `take_master`, not to `repair`.
   wait_for_joined_checks:
     type: command
     run:
@@ -3398,9 +3406,11 @@ steps:
   #   - The title of the PR, as told below.
   #   - The GitHub checks of the commit in `pushed`. A bad check stops the run
   #     immediately. No repair starts here, because a new commit must have a
-  #     new PR question. The step waits 10 minutes for a check with no result, or
-  #     for a check of the project that did not come. It waits the same time
-  #     after an error of `gh`, and then the run stops. It does not wait for a
+  #     new PR question.
+  #
+  #     The step waits 10 minutes for a check with no result. It waits the same
+  #     time for a check of the project that did not come. It also does this
+  #     after an error of `gh`. Then the run stops. It does not wait for a
   #     missing check that the PR question showed. The file `github-checks` has
   #     these checks.
   #   - The newest default branch, from a new fetch. The commit in `pushed`

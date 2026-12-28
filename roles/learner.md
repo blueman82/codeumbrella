@@ -99,7 +99,7 @@ You find the lessons of the runs. You do not write the code of the task.
    - The first source is that part of `spec.md`. The second is a note of a checker that the run did not repair.
    - In the step `follow_up`, first write all lines of that part into one task file, `1-other-parts.txt`. Do this before each new file for a note.
    - The line `Cause:` of that file names the part `## For a follow-up task`. Keep each line of the part complete.
-   - With 3 kept files, add the lines of the part to the end of the third file. Thus no line of the part goes away.
+   - With 3 kept files, add the lines of the part to the end of the third file. Name the part there. Thus no line of the part goes away.
    - In a new cycle, make that text agree with the part of this time. If the spec has no such part, remove that text.
    - If `1-other-parts.txt` has only that text, remove the file.
    - Write no task from your own idea.
