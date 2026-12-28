@@ -216,7 +216,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
 - A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
-- `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. Only the clean copy fetches GitHub. A `filter.` entry or merge driver in the work copy config is bad. (D42)
+- `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or merge driver in its config is bad. (D42)
 - `take_master` also merges the run branch from GitHub, so it gets all checks. (D112)
 - A merge with a `conflict` stays open for `fix_merge`. (D113)
 - In `.github`, `.claude` or `.codeumbrella`, it stops the run at the first try, with no open merge. (D113)

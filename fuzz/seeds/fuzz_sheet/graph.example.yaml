@@ -2457,8 +2457,9 @@ steps:
   # files added by `join_master`.
   #
   # The steps `push`, `find_pr`, `open_pr`, `show_github_checks`,
-  # `same_master`, `merge` and `wait_for_merge` use GitHub. If your project
-  # does not use GitHub, remove them and make these changes:
+  # `same_master`, `join_master`, `wait_for_joined_checks`, `merge` and
+  # `wait_for_merge` use GitHub. If your project does not use GitHub, remove
+  # them and make these changes:
   #   - `next` of `no_locked_files` becomes `follow_up`.
   #   - `next` of `check_follow_ups` becomes `approval`.
   #   - `next` of `approval` becomes `save_lessons`, with no check of the
@@ -2467,8 +2468,9 @@ steps:
   #   - Remove `join_master`, `check_joined` and `wait_for_joined_checks`.
   #
   # To remove only the results of the GitHub checks, remove the step
-  # `show_github_checks`. Then `next` of `find_pr` and `open_pr` becomes
-  # `approval`.
+  # `show_github_checks` and the short path. The comment of `join_master`
+  # tells how. Move the text of `&checks_shell` to its use in `merge`. Then
+  # `next` of `find_pr` and `open_pr` becomes `approval`.
   push:
     type: command
     run:
@@ -3102,8 +3104,9 @@ steps:
     on_bad: take_master
     next: check_joined
 
-  # A reviewer looks at how the change of the run and the new changes of master
-  # work together, while GitHub runs its checks. A problem is a bad result.
+  # A reviewer reads the change of the run and the new changes of master. It
+  # looks at how they work together, while GitHub runs its checks. A problem
+  # is a bad result.
   # With `error_is_bad`, an error of the worker is a bad result too, and not a
   # stop. A bad result goes to `take_master`, and then you get the question.
   # The question shows the problem.

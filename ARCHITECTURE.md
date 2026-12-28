@@ -153,7 +153,7 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 6: your yes and the merge](docs/diagrams/path-6-merge.svg)
 
-- The step `merge` merges only the commit in `pushed`. If the open PR has a different commit, the run goes to `same_master`. That step and the two after it then run. A merged PR with a different commit stops the run. Each other error also stops it.
+- The step `merge` merges only the commit in `pushed`. If the open PR has a different commit, the run goes to `same_master`. `join_master` then gives a bad result, and you get the PR question again. A merged PR with a different commit stops the run. Each other error also stops it.
 - Only one run of a project merges at a time. The step `merge` takes the lock `.codeumbrella/merge.lock`, and `wait_for_merge` removes it when the end is known. The lock stays while GitHub can merge the PR.
 - With the lock, `merge` examines the GitHub checks and the newest default branch. A bad check stops the run. So does a missing check that the question did not show. A new default branch sends the run to `same_master`.
 - A bad `same_master` goes to `join_master`. It merges the new master into the commit in `pushed`, in a new copy, and pushes it.
