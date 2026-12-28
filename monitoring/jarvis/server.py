@@ -198,6 +198,9 @@ def handler(o):
             if path == '/record.json':
                 r = facts.record(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text, o.plain)
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
+            if path == '/raw.json':
+                r = facts.raw(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text)
+                return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             self.send_error(404)
 
         def do_POST(self):

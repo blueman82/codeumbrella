@@ -187,6 +187,14 @@ def read_run(project, rid, state, plain):
         add(asked['step'], 'gate', ms(asked['time']), None, False, state.get('note'))
     if state['status'] == 'Running' and state.get('at'):
         add(state['at'], 'worker', ms(state['since']), None, False, '')
+    # A stop in the middle of a step leaves no line in the log. The `trace` of that worker still tells that it worked.
+    at = state.get('at') or ''
+    traces_at = sorted(glob.glob(f'{d}{glob.escape(at)}.*.trace.jsonl'), key=os.path.getmtime)
+    if state['status'] == 'Stopped' and len(traces_at) > sum(x['step'] == at for x in log):
+        acts = cached(traces_at[-1], read_acts)
+        if acts:
+            add(at, 'worker', acts[0][0], max(acts[0][0], round(os.path.getmtime(traces_at[-1]) * 1000)), True, '')
+            items[-1]['cut'] = True
     for i in inspector:
         hit = [x for x in items if x['step'] == i['step'] and x['bad'] and x['end'] <= ms(i['time']) + 1000]
         if hit:
@@ -200,7 +208,7 @@ def read_run(project, rid, state, plain):
     whole = ' '.join(re.split(r'\n\s*\n|\n(?=[A-Z][\w ]*:)', state['task'].strip())[0].split())
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
-    r = dict(id=key, project=project['name'], name='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
+    r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
              since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items)
     if state['status'] == 'Running':
         try:
@@ -211,7 +219,9 @@ def read_run(project, rid, state, plain):
         return hide(r)
     r['name'] = plain.get(first, 'name') or short(words.clean(first))
     r['purpose'] = plain.get(purpose, first=True) or words.clean(purpose)
-    r['ended'] = plain.get(r['ended'], first=True) or words.clean(r['ended'])
+    cause = next((i['cause'] for i in reversed(items) if i.get('cause')), '') if r['ended'] else ''
+    r['why'] = plain.get(cause or r['ended'], 'stop', first=True) or ''
+    r['ended'] = words.clean(r['ended'])
     live = state['status'] in ('Running', 'Waiting')
     for k, i in enumerate(items):
         checks, link = re.search(r'(\d+) good, (\d+) bad, (\d+) skipped', i['own']), re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', i['own'])
@@ -245,7 +255,7 @@ def short(task):
 
 def hide(r):
     """A project with hidden task text: only times, costs and results stay."""
-    r.update(name='Hidden task', task='', purpose='', ended='', hidden=True)
+    r.update(name='Hidden task', task='', purpose='', ended='', why='', hidden=True)
     for i in r['items']:
         i.update(own='', text='The text of this project is hidden.', cause='')
         for a in i.get('acts', []):
@@ -337,6 +347,22 @@ def record(key, hidden=(), plain=Known):
     for p, rid, state in every_run(projects(hidden)):
         if p['name'] + '/' + rid == key and not p['hidden']:
             return read_run(p, rid, state, plain)
+
+
+def raw(key, hidden=()):
+    """The files of the factory as they are: of one task (`project/run`), or of one step of it (`project/run/step/number`)."""
+    name, rid, step, number = (key.split('/') + ['', ''])[:4]
+    for p, r, state in every_run(projects(hidden)):
+        if p['name'] == name and r == rid and not p['hidden']:
+            d = p['runs'] + r + '/'
+            files = {f: lines(d + f + '.jsonl') for f in ('log', 'events', 'inspector')}
+            if not step:
+                return dict(state=state, **files)
+            if not re.fullmatch(r'\w+', step) or not number.isdigit():
+                return None
+            of = 'inspect' if step == 'inspector' else step
+            trace = list(read_lines(f'{d}{of}.{number}.trace.jsonl')) if os.path.exists(f'{d}{of}.{number}.trace.jsonl') else []
+            return dict(**{f: [x for x in l if x.get('step') == step] for f, l in files.items()}, trace=trace)
 
 
 def past(d):
