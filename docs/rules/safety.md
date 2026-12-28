@@ -339,7 +339,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Events and metrics
 
-- Each run folder has the event file `events.jsonl` and the heartbeat file `alive`. Only the supervisor writes the two files, because no worker can write `.codeumbrella`. (D90)
+- Only the supervisor writes `events.jsonl` and `alive` of each run folder. The line format of `log.jsonl` does not change. `inspector.jsonl` only gets new fields. (D90)
 - The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. (D87)
 - The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. (D87)
 - `run`, `run --next`, `init` and `init --update` add the full path of the project to the list of projects. An error gives one line on stderr, and the command goes on. (D93)
