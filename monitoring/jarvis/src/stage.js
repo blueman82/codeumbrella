@@ -1,4 +1,5 @@
 // The stage: camera, light, the brain of Jarvis, and the two kinds of hologram.
+import { start } from './brain.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -123,3 +124,11 @@ export function memory(P) {
 export const circle = (r, c, b, z = 0, a0 = 0, a1 = TAU, seg = 220) => { const p = []; for (let i = 0; i <= seg; i++) { const a = a0 + (a1 - a0) * i / seg; p.push(new THREE.Vector3(Math.sin(a) * r, Math.cos(a) * r, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ ...add, color: new THREE.Color(c).multiplyScalar(b) })); };
 export const strokes = (p, c, b) => new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ ...add, color: new THREE.Color(c).multiplyScalar(b) }));
 export function free(o) { o.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); }); o.removeFromParent(); }
+
+// ---------- The brain of glass, on its own WebGPU canvas behind this one. With no WebGPU, the brain of points above stays.
+export const mind = { api: null, on: false }; {
+  const c = document.querySelector('#brain'), old = [...orb.children], wall = new THREE.Mesh(new THREE.SphereGeometry(1.06, 48, 32), new THREE.MeshBasicMaterial({ colorWrite: false }));
+  wall.renderOrder = -1; wall.visible = false; orb.add(wall); // it hides the part of a ring that is behind the brain
+  const show = on => { mind.on = on; c.hidden = !on; wall.visible = on; old.forEach(o => { o.visible = !on; }); scene.background.set(on ? '#000' : '#02070c'); };
+  if (navigator.gpu) { show(true); mind.api = start(c); mind.api.lost = () => show(false); }
+}

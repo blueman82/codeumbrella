@@ -1,10 +1,11 @@
 """The mouth of Jarvis: Kokoro, a British voice. One JSON line in: `text`, and the `path` of the WAV file to write. One JSON line out."""
-import json, os, sys
+import json, os, re, sys
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import soundfile
 from kokoro_onnx import Kokoro
 
-SPEED, DOWN, PAUSE = .98, .8, 0  # the speed, the semitones down, and the seconds of silence after each part
+SPEED, DOWN, PAUSE = 1.05, .8, 0  # the speed, the semitones down, and the seconds of silence after each part
 
 
 def polish(x, rate, wet_db=-21.0, target_db=-20.0):
@@ -29,9 +30,18 @@ def polish(x, rate, wet_db=-21.0, target_db=-20.0):
 
 def speak(voice, text):
     """One part of an answer. The voice is a mix of a British voice and a deep one, with British sounds. It is not the voice of a real person."""
-    style = .6 * voice.get_voice_style('bm_lewis') + .4 * voice.get_voice_style('am_onyx')
-    x, rate = voice.create(text, voice=style, speed=SPEED, lang='en-gb')
-    n = 2 ** (DOWN / 12)
+    lewis, onyx = voice.get_voice_style('bm_lewis'), voice.get_voice_style('am_onyx')
+    style = .6 * lewis + .4 * onyx  # the first half is the colour of the voice
+    style[..., 128:] = .8 * lewis[..., 128:] + .2 * onyx[..., 128:]  # the second half is melody and timing, and the deep voice makes them flat
+    text = ' '.join(text.split())
+    short = re.match(r'(?!(?:Mr|Mrs|Ms|Dr|St|Prof)\.)(.{1,9}?[.!?…])\s+(.+)', text)  # "Yes. It merged." has no pause in one call
+    parts = short.groups() if short else (text,)
+    with ThreadPoolExecutor(2) as pool:  # at the same time, so the second call costs little time
+        sound = list(pool.map(lambda p: voice.create(p, voice=style, speed=1.0 if len(p) < 10 else SPEED, lang='en-gb'), parts))
+    rate, out = sound[0][1], []
+    for x, _ in sound:
+        fade = np.minimum(1, np.minimum(np.arange(len(x)), np.arange(len(x))[::-1]) / (.005 * rate)); out += [x * fade, np.zeros(int(.23 * rate))]
+    x, n = np.concatenate(out[:-1]), 2 ** (DOWN / 12)
     x = np.interp(np.arange(0, len(x) * n) / n, np.arange(len(x)), x)
     return np.concatenate([polish(x, rate), np.zeros((int(PAUSE * rate), 2))]), rate
 
