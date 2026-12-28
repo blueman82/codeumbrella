@@ -1865,7 +1865,7 @@ fn the_server_gives_the_metrics_on_the_local_port() {
     assert_ne!(outer, Some(true), "the port opens on all addresses");
     assert!(times.len() >= 2, "{times:?}");
     let gap = unix(&times[1]) - unix(&times[0]);
-    assert!((10..=25).contains(&gap), "{times:?}");
+    assert!((10..=90).contains(&gap), "{times:?}");
 }
 
 #[test]

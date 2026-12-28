@@ -52,12 +52,13 @@ s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.clos
 # This AI is simulated. It gives an order for each text, also for an event and for the text of a worker.
 os.makedirs(home + '/bin')
 open(home + '/bin/claude', 'w').write(f"""#!{sys.executable}
-import json, sys
+import json, os, sys
 if 'WebSearch' in sys.argv:
     open({home!r} + '/web', 'w').write(json.dumps([sys.argv[1:], sys.stdin.read()]))
     print('The web says: put it in the queue'); sys.exit()
 if 'stream-json' not in sys.argv: sys.exit(1)
 open({home!r} + '/minds', 'a').write('x')
+open({home!r} + '/server', 'w').write(str(os.getppid()))  # no `pgrep`: a sandbox refuses the process list
 for line in sys.stdin:
     text = json.loads(line)['message']['content']
     if 'Use a tool' in text:
@@ -276,15 +277,14 @@ try:
     assert told('ls a', 'other') == ('unknown', [''])
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
-        out = subprocess.run(['pgrep', '-P', str(server.pid)], capture_output=True, text=True).stdout.split()
-        return int(out[0]) if out else None
+        return int(open(home + '/server').read())
     old, sent = child(), None
+    assert old not in (server.pid, os.getpid()), old
     ask('GET', '/data.json')
     sent = last
     os.kill(old, 9)
     code, text = ask('GET', '/')  # it waits at the door until the new server opens it
-    assert code == 200 and child() != old
-    assert ask('GET', '/data.json')[0] == 401
+    assert code == 200 and ask('GET', '/data.json')[0] == 401
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
     assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
@@ -328,6 +328,7 @@ try:
     assert ask('POST', '/answer', '{}', **good)[0] == 404
     # With no AI, the page gets an error and the server stays on.
     assert ask('POST', '/ask', '{"text": "hello"}', **good)[0] == 502
+    assert child() != old, 'the server did not start again'  # the new server started this AI
     assert ask('GET', '/')[0] == 200
 finally:
     server.kill()
