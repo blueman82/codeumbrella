@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Tells the supervisor if test runs together are one whole part of the test command.
+
+Copy it to `.codeumbrella/test-cover`. The supervisor runs it in the work copy:
+`test-cover <part> <bad command or empty>`, with the good commands on stdin, one
+on each line. Exit 0: the good commands run the whole part. With a bad command,
+exit 0 also needs that the bad command ran only some tests of that part.
+It knows `cargo test`. Each other part needs one run with the same words.
+"""
+import sys
+from pathlib import Path
+
+# Words that do not change which tests run.
+SAME = {"--offline", "--locked", "--frozen", "--no-fail-fast", "-q", "--quiet",
+        "-v", "--verbose", "--nocapture", "2>&1", "--"}
+# Words with one value that do not change which tests run.
+SAME_WITH_VALUE = {"-j", "--jobs", "--test-threads", "--color"}
+SELECTORS = {"--lib", "--bins", "--doc", "--examples", "--tests"}
+
+
+def extra(command, need):
+    """The words of `command` that `need` does not have, or None for a different command."""
+    words = command.split()
+    if words[:2] != need[:2]:
+        return None
+    for word in need:
+        if word not in words:
+            return None
+        words.remove(word)
+    rest, i = [], 0
+    while i < len(words):
+        word = words[i]
+        if word in SAME_WITH_VALUE:
+            i += 1
+        elif word not in SAME and not word.startswith(("--test-threads=", "--jobs=", "--color=")):
+            rest.append(word)
+        i += 1
+    return rest
+
+
+def selected(words):
+    """The targets that the words name, or None if a word is not a target."""
+    found, i = set(), 0
+    while i < len(words):
+        if words[i] == "--test" and i + 1 < len(words):
+            found.add("--test " + words[i + 1])
+            i += 1
+        elif words[i].startswith("--test="):
+            found.add("--test " + words[i][7:])
+        elif words[i] in SELECTORS:
+            found.add(words[i])
+        else:
+            return None
+        i += 1
+    return found
+
+
+def targets():
+    """Each test target of the work copy, or None if this script cannot know them all."""
+    manifest = Path("Cargo.toml")
+    if not manifest.is_file():
+        return None
+    text = manifest.read_text()
+    lines = [line.strip() for line in text.splitlines()]
+    if any(l.startswith(("[[", "[workspace", "[lib")) or l.startswith("auto") for l in lines):
+        return None
+    found = {"--test " + p.stem for p in Path("tests").glob("*.rs")}
+    found |= {"--test " + p.parent.name for p in Path("tests").glob("*/main.rs")}
+    if Path("src/lib.rs").is_file():
+        found |= {"--lib", "--doc"}
+    if Path("src/main.rs").is_file() or Path("src/bin").is_dir():
+        found.add("--bins")
+    if Path("examples").is_dir():
+        found.add("--examples")
+    return found
+
+
+def whole(need, good):
+    """Tells if the good commands run the whole part."""
+    runs = [rest for rest in (extra(command, need) for command in good) if rest is not None]
+    if [] in runs:
+        return True
+    if need[:2] != ["cargo", "test"]:
+        return False
+    ran = set()
+    for rest in runs:
+        ran |= selected(rest) or set()
+    wanted = targets()
+    if not wanted:
+        return False
+    if "--tests" in ran:
+        ran |= {t for t in wanted if t in ("--lib", "--bins") or t.startswith("--test ")}
+    return wanted <= ran
+
+
+def some(bad, need):
+    """Tells if `bad` runs only some tests of the part, and adds no test."""
+    rest = extra(bad, need)
+    if need[:2] != ["cargo", "test"] or not rest:
+        return False
+    i = 0
+    while i < len(rest):
+        if rest[i] in ("--test", "--skip"):
+            i += 1
+        elif rest[i].startswith("-") and rest[i] not in SELECTORS | {"--exact"} \
+                and not rest[i].startswith("--test="):
+            return False
+        i += 1
+    return True
+
+
+def main():
+    need, bad = sys.argv[1].split(), sys.argv[2]
+    need = [word for word in need if word != "2>&1"]
+    good = sys.stdin.read().splitlines()
+    return 0 if whole(need, good) and (not bad or some(bad, need)) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

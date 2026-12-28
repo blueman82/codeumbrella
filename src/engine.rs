@@ -1145,7 +1145,9 @@ impl Run {
         });
         let shells = numbers.shells.as_deref().filter(|_| step.exit_codes);
         let said_good = result.as_ref().is_ok_and(|o| o.ok);
-        let mut result = result.map(|o| exit_check(&self.state.task, o, shells));
+        let cover = step.full_tests.then(|| cover_script(&self.dir)).flatten();
+        let mut result =
+            result.map(|o| exit_check(&self.state.task, o, shells, cover.as_deref(), &self.dir));
         let untested = guard.map(|guard| {
             // Each actual provider part makes this file before its provider starts.
             if !guard.trace.exists() {
@@ -1379,7 +1381,13 @@ impl Run {
 /// commands. A bad result, no list `shells` or a task with no line
 /// `Test command:` gives the result as it is. A bad check puts its line
 /// before the summary of the worker.
-fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome {
+fn exit_check(
+    task: &str,
+    outcome: Outcome,
+    shells: Option<&[Shell]>,
+    cover: Option<&Path>,
+    dir: &Path,
+) -> Outcome {
     let (Some(given), Some(shells), true) = (test_line(task), shells, outcome.ok) else {
         return outcome;
     };
@@ -1413,11 +1421,65 @@ fn exit_check(task: &str, outcome: Outcome, shells: Option<&[Shell]>) -> Outcome
         }
     } else if find(&|_, s| s.exit == Some(0)).is_none() {
         format!("No test run: the checker ran no command with the mark `{MARK}`. {FAULT}")
+    } else if let Some(part) = cover.and_then(|c| not_covered(c, dir, given, &marked)) {
+        format!(
+            "No test run: the checker has no good run of the whole part `{part}`. A run of some test targets does not count. {FAULT}"
+        )
     } else {
         return outcome;
     };
     let summary = format!("{line}\n{}", outcome.summary);
     Outcome { ok: false, summary }
+}
+
+/// The first part of the test command that the good marked commands do not
+/// run in full.
+fn not_covered(cover: &Path, dir: &Path, given: &str, marked: &[(&str, &Shell)]) -> Option<String> {
+    let good: Vec<String> = marked
+        .iter()
+        .filter(|(_, s)| s.exit == Some(0))
+        .flat_map(|(t, _)| parts(without_log(t.trim()).unwrap_or(t)))
+        .map(|p| words(p).join(" "))
+        .collect();
+    let clean = given.replace('`', "");
+    let missing = needed(&clean)
+        .into_iter()
+        .find(|(_, need)| !covers(cover, dir, &need.join(" "), "", &good));
+    missing.map(|(part, _)| shown(part, COMMAND_CHARS))
+}
+
+/// The script of the project that knows the test tool, if the project has it.
+/// No worker can write it. `dir` is the run folder.
+fn cover_script(dir: &Path) -> Option<PathBuf> {
+    fs::canonicalize(dir.join("../../test-cover")).ok()
+}
+
+/// Asks the script `cover` if the commands `good` together run the whole part
+/// `need`. With `bad`, it also asks if `bad` runs only some tests of `need`.
+/// An error of the script is a no.
+fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> bool {
+    let child = Command::new(cover)
+        .args([need, bad])
+        .current_dir(dir.join("work"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut child) = child else { return false };
+    // A script that ends before it reads gives a write error. The exit counts.
+    if let Some(mut pipe) = child.stdin.take() {
+        pipe.write_all(good.join("\n").as_bytes()).ok();
+    }
+    child.wait().is_ok_and(|s| s.success())
+}
+
+/// The parts of the test command that need a run, each with its words.
+fn needed(clean: &str) -> Vec<(&str, Vec<&str>)> {
+    parts(clean)
+        .into_iter()
+        .map(|p| (p, words(p)))
+        .filter(|(_, w)| w.first().is_some_and(|f| *f != "cd"))
+        .collect()
 }
 
 /// The text of the line `Test command:` of a task.
@@ -1475,11 +1537,7 @@ impl Guard {
 /// Gives the line for the summary of a bad result.
 fn run_check(given: &str, acts: &[Act], records: &[Record], now: u64) -> Result<(), String> {
     let clean = given.replace('`', "");
-    let needed: Vec<(&str, Vec<&str>)> = parts(&clean)
-        .into_iter()
-        .map(|p| (p, words(p)))
-        .filter(|(_, w)| w.first().is_some_and(|f| *f != "cd"))
-        .collect();
+    let needed = needed(&clean);
     let commands: Vec<String> = acts
         .iter()
         .map(|a| match a {

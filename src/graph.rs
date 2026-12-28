@@ -73,6 +73,12 @@ pub struct Step {
     /// `true`: the supervisor compares a good result of the worker with the
     /// exit codes of its marked test commands. Only for a worker step.
     pub exit_codes: bool,
+    /// `true`: a good result also needs a good run of each whole part of the
+    /// test command, as `.codeumbrella/test-cover` tells. Needs `exit_codes`.
+    pub full_tests: bool,
+    /// Only for a fan step. If only these papers changed after its last bad
+    /// result, the good results of the parts that do not read them stay.
+    pub keep_if_only: Vec<String>,
     /// `true`: an error of the worker is a bad result, and the run goes to
     /// `on_bad`. Only for a worker step with `on_bad`.
     pub error_is_bad: bool,
@@ -283,6 +289,11 @@ impl Graph {
             ensure!(
                 good_words(own) && !(set && step.kind != Kind::Worker),
                 "step {name}: a bad provider, model, effort or exit_codes line"
+            );
+            ensure!(
+                (step.exit_codes || !step.full_tests)
+                    && (step.kind == Kind::Fan || step.keep_if_only.is_empty()),
+                "step {name}: full_tests needs exit_codes, and only a fan step has keep_if_only"
             );
             ensure!(
                 !step.error_is_bad || (step.kind == Kind::Worker && step.on_bad.is_some()),
