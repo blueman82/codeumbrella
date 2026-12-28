@@ -33,9 +33,15 @@ stop() {  # label, port
     sleep 1
   done
 }
+holds() { grep -q '<key>Sockets</key>' "$list" 2> /dev/null; }  # macOS holds the address of Hollis
 # True after an answer of the address. Each answer is good, also a refusal: the page wants its key.
 answers() {  # property list, address, seconds
-  launchctl bootstrap "gui/$(id -u)" "$1" > /dev/null || return 1
+  # A Hollis that is on starts again with no stop between, so its address is never free.
+  if [ "$1" = "$list" ] && holds && loaded; then
+    launchctl kickstart -k "gui/$(id -u)/$name" > /dev/null || return 1
+  else
+    launchctl bootstrap "gui/$(id -u)" "$1" > /dev/null || return 1
+  fi
   left=$3
   while [ "$left" -gt 0 ]; do
     ! curl -s -o /dev/null --max-time 2 "$2" || return 0
@@ -82,8 +88,8 @@ turn_on() {
   new=
   [ -f "$list" ] || new=yes
   trap 'back; exit 130' INT TERM HUP
-  stop
-  if [ -n "$(listener)" ]; then
+  if ! holds || ! loaded; then stop; fi
+  if ! loaded && [ -n "$(listener)" ]; then
     echo "Hollis is off: a different command (process $(listener)) uses its address, 127.0.0.1:8851." >&2
     echo "  Stop that command, then run: $here/switch on" >&2
     exit 1
@@ -91,11 +97,22 @@ turn_on() {
   drop "$app.old"
   [ ! -d "$app" ] || mv "$app" "$app.old"
   mv "$app.new" "$app"
-  # A list that is there stays: it can have options of the person.
+  # A list that is there stays: it can have options of the person. A list of an earlier version gets only the address.
   if [ -n "$new" ]; then
     python3 - "$here/../$name.plist" "$HOME" "$list" << 'END'
 import sys, xml.sax.saxutils as x
 open(sys.argv[3], 'w').write(open(sys.argv[1]).read().replace('{home}', x.escape(sys.argv[2])))
+END
+  elif ! holds; then
+    python3 - "$here/../$name.plist" "$list" << 'END'
+import plistlib, sys
+with open(sys.argv[1], 'rb') as f:
+    door = plistlib.load(f)['Sockets']
+with open(sys.argv[2], 'rb') as f:
+    made = plistlib.load(f)
+made['Sockets'] = door
+with open(sys.argv[2], 'wb') as f:
+    plistlib.dump(made, f)
 END
   fi
   if start; then

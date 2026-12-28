@@ -6,6 +6,12 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Security
+
+- No other command can get the address of Hollis during an update or after an error. macOS holds it.
+
+## 0.1.151 - 2026-12-28
+
 ### Added
 
 - Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
