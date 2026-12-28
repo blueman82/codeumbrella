@@ -596,6 +596,16 @@ assert (item['model'], item['checks']) == ('Opus 5.6', [5, 1, 0]), item
 got = {p['name']: p for p in facts.data(facts.Known, ['secret'])['factory']['projects']}
 assert [x[:6] for x in got['shop']['queue']] == ['Task a', 'Task b'], got['shop']['queue']
 assert not got.get('secret', {}).get('queue')
+# A link in the queue can point at a private file. The AI gets no text of it, and no card starts it.
+os.rename(shop + '/.codeumbrella/queue/c.txt', shop + '/.codeumbrella/queue/0.txt')
+open(home + '/private', 'a').close()
+private = open(home + '/private').read()
+open(home + '/private', 'w').write('PRIVATE TEXT')
+told = '\n'.join(acts.lines())
+assert 'PRIVATE' not in told and 'Task a' in told, told
+assert 'link' in refused(card, dict(do='next', project='shop')), 'a card for a link'
+open(home + '/private', 'w').write(private)
+os.rename(shop + '/.codeumbrella/queue/0.txt', shop + '/.codeumbrella/queue/c.txt')
 json.dump(dict(json.load(open(d + '/state.json')), status='Done'), open(d + '/state.json', 'w'))
 for x in 'abc':
     os.remove(f'{shop}/.codeumbrella/queue/{x}.txt')
