@@ -280,6 +280,14 @@ assert len(got) == 1 and got[0][1][3] == 'yes' and 'Jarvis gave this yes, not th
 assert order('person') == [] and 'waits for you' in acts.view()['log'][-1][2]
 got = order('no')
 assert len(got) == 1 and got[0][1][3] == 'no' and got[0][1][4].endswith('Because.'), got
+# A text that is too long to read in full gets no yes.
+short = run
+def run(*a, **k):
+    out = short(*a, **k)
+    open(out[1] + '/papers/spec/long.md', 'w').write('x' * act.LONG)
+    return out
+assert order('yes') == [] and 'too long' in acts.view()['log'][-1][2]
+run = short
 # The merge: only with good checks of this same commit, a link, and no part that is not complete.
 def checks(bad=0, commit='abc123', more=''):
     note = f'Checks: 5 good, {bad} bad, 0 skipped.\nCommit: {commit}\nhttps://github.com/a/b/pull/1{more}'
@@ -306,8 +314,19 @@ acts.order['until'] = time.time() - 1
 acts.look()
 assert calls() == [] and acts.order is None
 
+# The person judges the tests. So they come before a long plan, and a cut text tells it.
+import facts, words
+class Plain:
+    get = staticmethod(lambda text, *a, **k: text)
+key, d = run(60)
+os.makedirs(d + '/papers/tests')
+open(d + '/papers/tests/check.rs', 'w').write('THE TEST')
+open(d + '/papers/spec/spec.md', 'w').write('y' * words.LONG)
+open(d + '/events.jsonl', 'w').write(json.dumps(dict(seq=1, time='2025-12-01T11:10:00Z', event='asked', step='look_at_tests')) + '\n')
+judge = facts.record(key, plain=Plain)['items'][-1]['judge']
+assert judge.startswith('check.rs:\nTHE TEST') and judge.endswith('only its first part.'), judge[:80]
+
 # The words that the AI looks for: no secret, no hidden project, no text of the database.
-import facts
 token = 'ghp_' + 'a1B2' * 9
 open(d + '/log.jsonl', 'w').write(json.dumps(dict(step='build', ok=True, time='2025-12-01T11:00:00Z', seconds=1, summary='The needle ' + token)) + '\n')
 found = '\n'.join(facts.find('needle', name, ['secret']))

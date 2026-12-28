@@ -236,9 +236,12 @@ def read_run(project, rid, state, plain):
         if i['kind'] == 'gate' and not i['end']:
             i['text'], i['own'] = r['purpose'], purpose
             # What the person must judge, in plain words: the tests, or the change.
-            paper = [d + 'papers/pr/body.md'] if i['step'] == 'approval' else [d + 'papers/spec/spec.md'] + sorted(glob.glob(d + 'papers/tests/*'))
-            text = '\n\n'.join(''.join(cached(x, lambda x: [open(x, errors='replace').read()]) or []) for x in paper if os.path.isfile(x))[:12000]
+            # The tests come first: a plan can be very long, and the AI gets only the first part of a long text.
+            paper = [d + 'papers/pr/body.md'] if i['step'] == 'approval' else sorted(glob.glob(d + 'papers/tests/**/*', recursive=True)) + [d + 'papers/spec/spec.md']
+            text = '\n\n'.join(f'{os.path.basename(x)}:\n' + ''.join(cached(x, lambda x: [open(x, errors='replace').read()]) or []) for x in paper if os.path.isfile(x))
             i['judge'] = plain.get(text, 'change' if i['step'] == 'approval' else 'tests', first=True) or ''
+            if i['judge'] and len(text) > words.LONG:
+                i['judge'] += ' The text is very long, so I read only its first part.'
             continue
         for a, b in (('text', 'own'), ('cause', 'cause')):
             if i.get(b):

@@ -18,7 +18,10 @@ class Refused(Exception):
     """The reason, in words for the person."""
 
 
-def text_of(path, most=60000):
+LONG = 200_000  # a longer text is not read in full, so Jarvis then says no yes
+
+
+def text_of(path, most=LONG):
     try:
         return open(path, errors='replace').read(most)
     except OSError:
@@ -133,6 +136,8 @@ class Acts:
         last = lambda name: next((x.get('summary') or '' for x in reversed(log) if x['step'] == name), '')
         person = part(spec, 'For the person')
         more, wait = [['For you', person]], [f'{len(person.split())} words in the plan are for you to read'] if person else []
+        if any(os.path.getsize(os.path.join(root, f)) >= LONG for x in ('spec', 'tests', 'pr') for root, _, files in os.walk(d + 'papers/' + x) for f in files):
+            wait.append('a text of this task is too long for me to read in full')
         note = state.get('note') or ''
         if step == 'approval':
             checks = re.search(r'Checks: (\d+) good, (\d+) bad', last('show_github_checks') or note)
@@ -148,7 +153,7 @@ class Acts:
                 wait.append(f'{len(opened)} points of the checklist are open')
             more += [['The change', text_of(d + 'papers/pr/title.txt') + '\n\n' + text_of(d + 'papers/pr/body.md')], ['Open points', '\n'.join(opened)], ['The checks of the examples', last('check_use')]]
         elif step == 'look_at_tests':
-            tests = '\n\n'.join(f'{f}\n{text_of(os.path.join(root, f), 20000)}' for root, _, files in os.walk(d + 'papers/tests') for f in sorted(files))
+            tests = '\n\n'.join(f'{f}\n{text_of(os.path.join(root, f))}' for root, _, files in os.walk(d + 'papers/tests') for f in sorted(files))
             more += [['Decisions', part(spec, 'Decisions')], ['The tests', tests], ['The plan', spec]]
         else:
             wait.append('it is a question that I do not know')
@@ -428,8 +433,10 @@ class Acts:
     def read(self, r, more, diff):
         """A new AI with no tools reads the question. An error is no yes."""
         text = f"QUESTION: {r['state']['at']}\n\nTASK:\n{r['state']['task']}\n\n" + '\n\n'.join(f'{t.upper()}:\n{x}' for t, x in more) + ('\n\nDIFF:\n' + diff if diff else '')
+        if len(text) > 700_000:
+            return dict(verdict='person', reason='The texts are too long for me to read in full.')
         try:
-            p = subprocess.run(words.claude(self.model, READER) + ['--output-format', 'json', '--json-schema', VERDICT], input=text[:600000], capture_output=True, text=True, timeout=600)
+            p = subprocess.run(words.claude(self.model, READER) + ['--output-format', 'json', '--json-schema', VERDICT], input=text, capture_output=True, text=True, timeout=600)
             v = json.loads(p.stdout)['structured_output']
             return v if v.get('verdict') in ('yes', 'no', 'person') else dict(verdict='person', reason='The reader gave no clear answer.')
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
