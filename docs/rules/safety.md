@@ -269,6 +269,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The learner gives a bad result for a named entry from before the run. The run then stops at `correct_lesson`.
 - The stop with `no paper to correct` stays for a problem that no step owns. (D56)
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
+- The learner writes the follow-up tasks of a run. (D57)
 - A follow-up task comes only from two sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. (D57, D147)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.

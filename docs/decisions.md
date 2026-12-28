@@ -175,7 +175,7 @@ Set by: the person, 1 December 2026
 
 - The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`. So it cannot change its own rules. The person decided this on 1 December 2026, because a log of this project is data from a worker.
 
-Rule: docs/rules/safety.md, part The inspector: "The inspector cannot change its own rules."
+Rule: docs/rules/safety.md, part The inspector: "The inspector cannot change `.codeumbrella` files of the"
 
 ## D22. Stops with no start
 
@@ -201,7 +201,7 @@ Set by: the person, 1 December 2026
 - The inspector does not answer `look_at_tests` or `approval`, and it does not merge. The tests question, the PR question and the merge stay with the person. The person decided this on 1 December 2026.
 - The cause: these three decisions are the two walls of the factory. The stops of 29 November 2026 in this project gave no cause to change them.
 
-Rule: docs/rules/safety.md, part The inspector: "The inspector does not answer `look_at_tests` or `approval`."
+Rule: docs/rules/safety.md, part The inspector: "The inspector does not answer `look_at_tests` or `approval`,"
 
 ## D25. Check of new lessons
 
@@ -283,7 +283,7 @@ Set by: the person, 27 November 2026
 
 - For a known cause only, the chat starts `resume` with no question. The person decided this on 27 November 2026. The cause: in this project, a worker could not connect to the Claude server. GitHub also refused a merge while the checks had no result. The person said yes to each `resume`, and wants no such simple question.
 
-Rule: docs/rules/safety.md, part The person and the merge: "A stopped step runs again only after one"
+Rule: docs/rules/safety.md, part The person and the merge: "For a known cause only, the chat starts"
 
 ## D35. Copy of the paper tests
 
@@ -391,7 +391,7 @@ Set by: an incident, 18 November 2026
 
 - On 18 November 2026 a person ran the built command by hand with a live worker. The person found two errors that no checker found.
 
-Rule: docs/rules/safety.md, part The checkers: "The role `user` does the step `check_use`."
+Rule: docs/rules/safety.md, part The checkers: "The role `user` runs the software as a"
 
 ## D48. Write entries of the learner
 
@@ -474,7 +474,7 @@ Set by: a review, 30 November 2026
 - The learner writes the follow-up tasks of a run, from 30 November 2026.
 - The cause: in this project, the `security` checker of PR 88 gave a note about a temp file. Only the log kept it, and a chat wrote the task by hand.
 
-Rule: docs/rules/safety.md, part Lessons and follow-ups: "A follow-up task comes only from two sources."
+Rule: docs/rules/safety.md, part Lessons and follow-ups: "The learner writes the follow-up tasks of a"
 
 ## D58. Size of the run folders
 
@@ -562,7 +562,7 @@ Set by: no one named, 19 November 2026
 
 - The reviewer checks the limits of plain words, from 19 November 2026.
 
-Rule: docs/rules/safety.md, part Plain words and STE: "In a first check, a plain words problem"
+Rule: docs/rules/safety.md, part Plain words and STE: "The reviewer checks the limits of plain words."
 
 ## D69. The STE check after the PR text
 
@@ -571,7 +571,7 @@ Set by: an incident, 28 November 2026
 - With a `ste` line, the step `ste_check` checks the words, from 28 November 2026.
 - The cause: on 28 November 2026 the STE hook of the chat refused four words. The learner of this project wrote them. The reviewer let them through.
 
-Rule: docs/rules/safety.md, part Documents and tests: "With a `ste` line, the step `ste_check` checks"
+Rule: docs/rules/safety.md, part Plain words and STE: "With a `ste` line, the step `ste_check` checks"
 
 ## D70. The STE check of the plan
 
@@ -588,7 +588,7 @@ Set by: the person, 30 November 2026
 
 - The Claude planner keeps `deny: Bash`. The person decided this on 30 November 2026.
 
-Rule: docs/rules/safety.md, part Workers, settings and the sandbox: "The Claude planner has no shell."
+Rule: docs/rules/safety.md, part Plain words and STE: "The Claude planner keeps `deny: Bash`."
 
 ## D72. Word points in a later check
 
@@ -708,7 +708,7 @@ Set by: the person, 1 December 2026
 - The cause: PR 77, PR 80, PR 82, PR 84 and PR 87 changed sentences for plain words. Each one also changed test lines of this project that held those sentences.
 - The person made this decision on 1 December 2026. The step `ste_check` checks the words of each changed `.md` file, so no test does that.
 
-Rule: docs/rules/safety.md, part Documents and tests: "With a `ste` line, the step `ste_check` checks"
+Rule: docs/rules/safety.md, part Documents and tests: "The step `ste_check` checks the words of each"
 
 ## D86. The fuzzer came with no run
 
@@ -732,7 +732,7 @@ Set by: an incident, December 2026
 
 - The cause: in a different project, a spec point needed a measurement of about 20 minutes. One shell command stops after 10 minutes, and the run stopped 2 times.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "A spec point out of the worker limits goes into"
+Rule: docs/rules/safety.md, part Planning and the attacker: "A spec point out of the worker limits goes to the person"
 
 ## D89. The attacker finds each demand of the task
 
@@ -1918,14 +1918,14 @@ Rule: `docs/rules/safety.md`, the first part. `tests/monitoring/hollis.rs` tests
 
 ## D146. Faster reruns and test commands
 
-Date: 2026-12-28. The person asked for faster runs. Run data showed four things that made runs slow. A live run showed a fifth.
+Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of unwanted time, and a fifth came from a live run.
 
 - A run of one test target counted as the full `cargo test`. With `full_tests`, each part of the test command needs a full good run. The script `test-cover` counts runs in parts. The supervisor keeps no knowledge of a language.
-- A builder can have a bad run of only some tests, such as an incorrect target name. A full good run removes it. A bad run of a checker stays.
+- The builder can have a bad run of only some tests, for example with an incorrect target name. A full good run removes it. A bad run of a checker stays.
 - `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
 - A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
 - The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause did not stay. At this time it writes the output to a file.
+- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
 
 ## D147. A try counts only for the same fault, and a failed check gets its repair with no question
 
@@ -1965,70 +1965,11 @@ The limits:
 - An error line with random letters gives a new number for each log. Then only the two limits end the cycle.
 - No live session showed that a checker copies the line of an earlier fault.
 
-Two pages were near their size limit. These texts went out of `docs/rules/safety.md`, because a different line has them:
-
-- "The learner writes the follow-up tasks of a run."
-- "A stopped run goes on only with `resume`, and `resume` needs a yes of the person."
-- "The chat runs `resume` only after the person says yes."
-- "No checker writes a file of the project."
-- "It changes no file of the project, of the work copy or of the papers."
-- "The role `user` runs the software as a user."
-- "The builder has its own hook."
-
 The sub-points about `codeumbrella init --update` went from `docs/rules/sheet.md` into D120 and D122. Other short texts there went out too. D121, D140, `AGENTS.md` and `roles/planner.md` have their facts, or a different line does.
 
-The merge of master with Hollis put `docs/rules/safety.md` and `AGENTS.md` above their size limits. No rule and no wall went out. These texts went out of `docs/rules/safety.md`, because a different line of the page has them:
-
-- About files that no worker can write. The first line of the part `Events and metrics` says that no worker can write `.codeumbrella`:
-  - "No worker can write that copy.", about the copy of `mark`
-  - ", which no worker can write to", about the clean copy
-  - "A worker cannot write these files.", about `first-yes.txt`
-  - "No worker can write", about `pushed`, `default-commit.txt`, `merge-queue` and `merged`
-  - "No worker can write a settings file."
-- About the chat and the person:
-  - "For a known cause only, the chat starts `resume` with no question."
-  - "That command repairs a dead run and shows Stopped."
-  - "Thus no second command answers an active run."
-  - "Only the person can stop these risks, with the decision to turn the right on."
-- About the walls and the clean copy:
-  - "The script stops if the work copy config has a name that a clean clone does not have."
-  - "`set_version` does not push."
-  - "The clean copy fetches from GitHub."
-  - "A worker can write in `.git` of its work copy."
-  - "run in the Claude sandbox", about four roles
-  - "The Claude planner keeps `deny: Bash`."
-  - "`tests/sheet/walls.rs` tests this."
-  - "`tests/monitoring/hollis.rs` tests this.", two times
-- About the inspector:
-  - "it checks each new lesson before the factory keeps it"
-  - "The inspector cannot change `.codeumbrella` files of the project, `.github` or `.claude`."
-  - "and it does not merge"
-- About the plan and the checkers:
-  - "A stopped run refuses a changed paper."
-  - "There it builds the paper tests and runs the checks."
-  - "goes to the person", about a spec point out of the worker limits
-  - "The run goes to the plan."
-  - "Then the person sees the tests."
-  - "`check_use` runs the examples of the spec as a user does."
-  - "That is not a bad result.", about `Not run:`
-- About other subjects:
-  - "It also has one write entry", about the learner
-  - "It writes no file of the work copy", about the writer
-  - "The reviewer checks the limits of plain words."
-  - "With a `ste` line, the step `ste_check` checks the words."
-  - "it does not change a run", about the metrics exporter
-
-These sentences went out of `AGENTS.md`, because `docs/rules/safety.md` has them: "A run cannot change these files.", "Git does not see it." and "It only reads."
+Three sentences went out of `AGENTS.md`, because `docs/rules/safety.md` has them: "A run cannot change these files.", "Git does not see it." and "It only reads."
 
 Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D147
-Date: 2026-12-28. The person asked for faster runs. Run data showed four causes of unwanted time, and a fifth came from a live run.
-
-- A run of one test target counted as the full `cargo test`. With `full_tests`, each part of the test command needs a full good run. The script `test-cover` counts runs in parts. The supervisor keeps no knowledge of a language.
-- The builder can have a bad run of only some tests, for example with an incorrect target name. A full good run removes it. A bad run of a checker stays.
-- `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
-- A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
-- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
 
 ## D149. A queue task can wait for an earlier queue task
 
