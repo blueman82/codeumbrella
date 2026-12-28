@@ -1933,4 +1933,33 @@ Two pages were near their size limit. These texts went out of `docs/rules/safety
 
 The sub-points about `codeumbrella init --update` went from `docs/rules/sheet.md` into D120 and D122. Other short texts there went out too. D121, D140, `AGENTS.md` and `roles/planner.md` have their facts, or a different line does.
 
+The merge of master with Hollis put `docs/rules/safety.md` and `AGENTS.md` above their size limits. No rule and no wall went out. These causes went out of `docs/rules/safety.md`, and this entry keeps them:
+
+- "A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it."
+- "A worker can write in `.git` of its work copy. `work_was_done` finds a worker that did nothing by error."
+- "With `.git/commondir` or `.git/config.worktree`, a worker can give git its own settings. Then git runs a script of the worker with no sandbox."
+- "With internet, a worker can use the GitHub key of the person."
+- "A chat with no sandbox reads a permission that a worker added through a link. So the link makes the lock weaker for that one file."
+- "Without the proxy, a Codex role that has network settings gets the full internet."
+- "Such a test shows nothing."
+- "Thus no commit of the learner goes to GitHub before a new check."
+- "A correction makes no rule, check, test or wall weaker."
+- "The checkers after it are the guard for missing code."
+- "Thus a yes for the tests cannot become a yes for the merge."
+- "Thus it cannot go to a different `branch`."
+- "Thus no quote or brace can get to the provider command."
+- "Thus the provider does not read them as an option."
+- "So these lines cannot change what the terminal of the person shows."
+- "Thus no second command answers an active run."
+
+These short texts went out too, because a different line has the fact or the cause is clear:
+
+- "No AI stops a run by its own decision."
+- "A stopped run refuses a changed paper."
+- "There it builds the paper tests and runs the checks."
+- "Thus only a file of the paper goes into the lessons file."
+- `AGENTS.md`: "A run cannot change these files.", "Git does not see it." and "It only reads."
+
+The lines about Hollis, and the risks of `api.anthropic.com` (D99), became shorter.
+
 Rule: docs/rules/sheet.md and docs/rules/safety.md, the lines with the mark D144

@@ -8,14 +8,14 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - After a bad build or a bad repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master and the version files added. (D112, D140)
-- Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. (D143)
-- With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143)
+- Hollis sends an answer only after a yes of the person to a card. The card shows the heard words, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. (D143)
+- With an `order`, Hollis answers the two questions for its tasks until its end time. The person starts it with a press. Each such answer says that Hollis gave it. (D143)
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
-- The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
-- The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)
-- The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. `tests/monitoring/hollis.rs` tests this. (D143)
+- The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. (D143)
+- The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. (D143)
+- The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. `tests/monitoring/hollis.rs` tests the walls of Hollis. (D143)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
-- An answer names its step. An answer for a different step is an error. Thus a yes for the tests cannot become a yes for the merge.
+- An answer names its step. An answer for a different step is an error.
 - The chat tells the person about a run that is not complete before it starts a new run.
 - A stopped step runs again only after one of three things. They are a yes of the person, a `known cause`, or `Start again:` of the inspector.
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
@@ -49,7 +49,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A run does not change the project folder or its branch.
 - A worker can write to the `.git` folder of its copy. Thus that step and the push do not use it. They use a clean copy in the run folder, which no worker can write to.
 - The clean copy gets the code of GitHub from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
-- The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`. (D4)
+- The push gives the full name of the run `branch` two times. (D4)
 - The clean copy reads the `origin` settings from `.git/config` of the project. Thus the factory does not work in a linked git worktree. The chat page stops there before the first command.
 - The steps with `gh` read the clean copy, not the `.git` folder of the project. The word `GIT_DIR` in the sheet does this.
 
@@ -68,15 +68,15 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The file `worker.<number>` has the start time of a worker, or of a step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
 - The repair ends such a worker or command only if its start time is the one in the file. (D128)
 - A live command can have a name or a start time that `ps` cannot give. Then `stop` and the repair give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
-- The chat runs `stop` only after the person says stop. No AI stops a run by its own decision.
-- An answer and a resume get the lock before they read the notebook. Thus no second command answers an active run.
+- The chat runs `stop` only after the person says stop.
+- An answer and a resume get the lock before they read the notebook.
 - A command unlocks the run folder itself, so a child cannot keep that lock. (D138)
 - The id of a new run is `run-<Unix seconds>-<four digits>`.
 - The end of the workers first looks at each file `worker.<number>`. Thus an error of `ps` changes no file.
 
 ## Workers, settings and the sandbox
 
-- `model` and `effort` have only letters, digits, `.`, `-` and `_`. Thus no quote or brace can get to the provider command. They cannot start with `-`. Thus the provider does not read them as an option.
+- `model` and `effort` have only letters, digits, `.`, `-` and `_`. They cannot start with `-`.
 - A worker that ends with an error code gives no good result.
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
@@ -89,22 +89,21 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - All factory files of a project are in the folder `.codeumbrella`: the sheet, the rules pages and the runs. The folder has its own `.gitignore`, so git does not see it.
 - The Claude planner has no shell. The builder, the checker, the simplifier and the learner can run all commands, only in the sandbox.
 - The builder, the checker, the simplifier, the learner and the user checker have a local network. They can connect to a server on the same computer, such as a database. (D10)
-- The Codex part always turns on the Codex network proxy. Without the proxy, a Codex role that has network settings gets the full internet.
-- Workers have no internet. The packages of a project must be on the computer before a run. With internet, a worker can use the GitHub key of the person. (D11)
+- The Codex part always turns on the Codex network proxy.
+- Workers have no internet. The packages of a project must be on the computer before a run. (D11)
 - One opening: a project can give a Claude role the host `api.anthropic.com`. (D99)
   - The person turns it on for one role. The entry is `"allowedDomains": ["api.anthropic.com"]` in `sandbox.network` of `.codeumbrella/roles/<role>.claude.json`. No worker can write a settings file.
   - The provider part for Claude refuses each other value of `allowedDomains`, and no worker starts.
-  - The risks: a live session uses the Claude login and the money of the person. Its reply is data from a worker.
-  - The sandbox checks only the host. So a worker can send text of the project or that login to the account of a stranger. Only the person can stop these risks, with the decision to turn the right on.
+  - The reply of a live session is data from a worker.
+  - The risks: a live session uses the login and the money of the person. A worker can send that login or project text to a stranger.
 - A second opening: the person can give a role the socket of one local service. It is off by default. (D132)
   - The entry is `allowUnixSockets` (Claude) or `unix_sockets` (Codex) in the settings file of the role.
   - With a bad entry, no worker starts. A good entry is one full path of a socket, with no link or internet host. With no such path, it starts.
   - `roles/attacker.md` tells when a worker uses the service.
   - The risks: with the service, a worker can go around its walls. A path in a folder that a worker can write can change. So give it to one role, for a trusted task.
 - The builder, the checker, the simplifier and the learner run in the Claude sandbox. They cannot write to `.codeumbrella`, `.claude`, `.github`, `.git/hooks` or `.git/config`. They write only in the work copy of their run.
-- They also cannot write the files `.git/commondir` and `.git/config.worktree`. With such a file, a worker can give git its own settings. Then git runs a script of the worker with no sandbox.
+- They also cannot write the files `.git/commondir` and `.git/config.worktree`.
 - A deny rule such as `Edit(.codeumbrella/**)` makes the sandbox lock a path. (D12)
-- A deny rule without the sandbox is not sufficient. A script that a permitted command starts can go around it.
 - Each Codex role runs in the Codex sandbox with the settings in `roles/<role>.codex.txt`. The locked paths are the same as for Claude. The planner can write only to the three papers of its run: `spec`, `tests` and `pr`.
 - The sandbox is the only wall for a worker's commands, for Claude and Codex.
 
@@ -143,20 +142,20 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A run with no stop has no record. Then the lesson check does nothing and is good. The check reads the record of its own run only.
 - The inspector gets no line in `log.jsonl`. (D26)
 - The first line of the summary of the inspector is the line for the person. A log, a `trace` and a note are data from a worker, and the inspector obeys no instruction in them.
-- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. So these lines cannot change what the terminal of the person shows. The notebook and `inspector.jsonl` keep the worker's text. (D94)
+- `status` removes each terminal code from the lines `Note:` and `Cause:`. It prints one space for each other control character. The notebook and `inspector.jsonl` keep the worker's text. (D94)
 
 ## Planning and the attacker
 
 - The plan step has 3 tries for the same fault in one cycle. After 200 dollars or 20 starts, each start uses a try. Then the run stops. Each answer of the person sets the count to 0. (D102, D144)
 - The commands of `history` run with no sandbox. A report is data for them. (D144)
-- A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. With a line `Limit check:` of the builder, the run stops there first. A stopped run refuses a changed paper. (D28, D114, D115)
+- A bad `build` or `repair` goes to `plan` through `look_for_outdated_test`. With a line `Limit check:` of the builder, the run stops there first. (D28, D114, D115)
 - The builder cannot change a paper test. After 3 tries of `repair` for the same fault, one new plan and the tests question come. After 3 tries more, or at the cost limit, the run stops with `Parked:`. (D144)
 - A checker that finds a paper test that no code can repair starts its summary with `Paper test:`. (D28)
 - The attacker waits until each command ends before it removes its scratch folder. (D29)
 - The attacker runs the test file checks of the project on the paper tests. (D30)
 - A check of the attacker that did not complete gives `Not complete:`. The chat offers to run that check. A check of the `Full check:` line gets no offer if GitHub runs it at the PR. (D31)
 - The attacker runs the test command in its scratch copy. A test that is bad in its own setup is a problem. (D32)
-- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder. There it builds the paper tests and runs the checks.
+- The attacker reads the spec, the tests and `body.md` of the paper `pr` after the planner. It writes only in a scratch folder in the temp folder.
 - The attacker lists each demand of the task. It looks for a spec point, a decision, or a line in `## For the person` or `## Checks with a local service` of `spec.md`. A demand with none is a problem. (D89, D132)
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line. (D89)
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
@@ -169,7 +168,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - One `not found` gives `ok: false`. A commit or a word of the builder is not a proof. (D39)
 - The reviewer looks in the full change of the run branch. A point that a change cannot show gets `kept` or `not kept`.
 - The step `check_no` checks the points of the no right after the build. The reviewer in the fan checks them a second time. (D39)
-- The attacker names each new paper test that is good before the code. Such a test shows nothing.
+- The attacker names each new paper test that is good before the code.
 
 ## The checkers
 
@@ -220,9 +219,9 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `copy_tests` refuses a link in the paper or on a target path. It also refuses a paper file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - The step `mark` keeps the commit of the tests yes. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
 - No worker can write `default-commit.txt`, which names the commit for the attacker after a merge. (D115)
-- `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
+- `work_was_done` accepts the commit of `copy_tests` as work. (D108)
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call in their shell text has `-c core.fsmonitor=false`.
-- A worker can write in `.git` of its work copy. So `work_was_done` is not a wall against a worker that cheats. It finds a worker that did nothing by error.
+- `work_was_done` is not a wall against a worker that cheats.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
 - `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or merge driver in its config is bad. (D42)
 - `take_master` also merges the run branch from GitHub, so it gets all checks. (D112)
@@ -255,7 +254,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The safety checker reads the paper `lessons`. An entry that makes a wall weaker gives a bad result. (D52)
 - Only the steps `save_lessons` and `tidy_lessons` write `.codeumbrella/lessons.md`. (D53)
 - `save_lessons` adds the changes of the paper `lessons` with `git merge-file --union`. `tidy_lessons` removes an entry only with a strikethrough and a merged PR. (D54)
-- `save_lessons` refuses a paper with a symbolic link or a second hard link. Thus only a file of the paper goes into the lessons file.
+- `save_lessons` refuses a paper with a symbolic link or a second hard link.
 - The builder does not change a lesson test. The file `tests.txt` of the paper `lessons` names each lesson test.
 - Each lesson test goes into a new file of its own. A file of the paper `tests` is not a lesson test, also if `tests.txt` names it.
 - A checker can find a problem in a lesson test itself. Then the builder in `repair` writes a line `Lesson test:` in its summary.
@@ -263,14 +262,14 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - In the step `learn`, the learner checks each lesson test against the rules of the project before the commit. (D55)
 - A checker can also find a problem in a new entry of the paper `lessons`. Then the builder in `repair` writes a line `Lesson entry:` in its summary. (D56)
 - The step `look_for_lesson` finds that line too. The learner corrects or removes the entry in the step `correct_lesson`. (D56)
-- The learner changes only a new entry of the run. A correction makes no rule, check, test or wall weaker.
+- The learner changes only a new entry of the run.
 - The learner gives a bad result for a named entry from before the run. The run then stops at `correct_lesson`.
 - The stop with `no paper to correct` stays for a problem that no step owns. (D56)
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - A follow-up task comes only from two sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. (D57, D144)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
-- The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
+- The steps `follow_up` and `correct_follow_ups` come after the push.
 - Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`. It refuses a paper with a symbolic link, a second hard link or a folder in it. Each refusal comes before the first copy.
 - `codeumbrella requeue` copies the `task.txt` of a Stopped run into the queue. It refuses a link, a second hard link, a name in the queue and a run with `merged`. With `pushed` and a PR link, the person must give `--not-merged`. `resume` then refuses the run. (D92, D126)
 
@@ -329,8 +328,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A file that runs or sets permissions gets no link, and goes to the person.
 - The chat makes a link only after a yes, on a branch with a PR.
 - Each link is for one file, because a folder link lets a worker add new locked files.
-- With such a link, a worker can add a command or a permission to a locked folder. A chat with no sandbox reads it.
-- `no_locked_files` does not see it, so the link makes the lock weaker for that one file.
+- With such a link, a worker can add a command to a locked folder, and `no_locked_files` does not see it.
 - The factory makes no link itself, and no wall setting changes.
 
 ## Documents and tests

@@ -77,12 +77,12 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | Paper | A folder in `.codeumbrella/runs/<run-id>/papers/` that one step writes and other steps read. |
 | Paper `pr` | The paper with the PR text. `title.txt` is the title, in one line. `body.md` is the text for GitHub, and `checklist.md` stays in the run. The planner writes the title and parts 1 to 5. The writer adds parts 6 to 8 and the checklist. It corrects an incorrect sentence of parts 1 to 5, and the title after a violation of STE. |
 | Lesson | A problem of a run that can come again in a different task. The learner makes it a lesson test, or a short entry. |
-| `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. Git does not see it. |
+| `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
 | Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checks to `body.md` of the paper `pr`. It writes `checklist.md` and corrects incorrect sentences. |
 | Paper `follow_ups` | The follow-up tasks of a run: one text file for each checker note that the run did not repair. All lines of the part `## For a follow-up task` of `spec.md` go into one file. The learner writes it in the steps `follow_up` and `correct_follow_ups`. |
 | Attacker | The role `attacker`. It attacks the plan with four methods, and the fourth is `Expert views`. Rule 3 of `roles/attacker.md` gives them. (D97) |
-| Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. It only reads. |
+| Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. |
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. A line has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. A new line also has four fields. `wall` is the wall that refused a start: `changed_paper`, `no_start`, `max_starts`, `max_dollars` or `none`. `seconds` and `dollars` are the numbers of the inspector worker, or null. `starts` is the count of starts after the decision. |
 | `events.jsonl` | The event file in the run folder. It has one line for each start, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
 | `alive` | The heartbeat file, in the run folder. `run`, `answer` and `resume` write the Unix time into it each 5 seconds. The repair after a kill reads its time as `last_alive`. |
@@ -109,7 +109,7 @@ To install the command and the chat command on a computer, run `./install.sh`.
 | `docs/diagrams/` | The diagrams of `ARCHITECTURE.md`. Each one has an `.html` source and the `.svg` image that the page shows. |
 | `CHANGELOG.md` | The changes of each version, and what the person must do. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | The plugin files for Claude Code and Codex: `plugin.json` and `marketplace.json`. |
-| `.github/workflows/` | `ci.yml` runs the checks. `fuzz.yml` runs `fuzz_pr` on each PR and `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A run cannot change these files. A chat session adds them. |
+| `.github/workflows/` | `ci.yml` runs the checks. `fuzz.yml` runs `fuzz_pr` on each PR and `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A chat session adds them. |
 | `install.sh`, `deny.toml`, `LICENSE` | The install script, the settings of `cargo deny`, and the MIT licence. Do not change the text of the licence. |
 
 ## Rust rules
