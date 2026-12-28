@@ -1909,8 +1909,8 @@ Date: 2026-12-28. The person asked for faster runs. Run data showed four causes 
 - The builder can have a bad run of only some tests, for example with an incorrect target name. A full good run removes it. A bad run of a checker stays.
 - `test_before` used 6.4 hours in two days. The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version.
 - A repair of the PR text started all checkers again. With `keep_if_only`, the good results stay. A checker that reads the changed paper runs again.
-- The attacker ran the full tests at each attack. Now it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause was lost. It now writes the output to a file.
+- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
+- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
 
 ## D149. A queue task can wait for an earlier queue task
 
@@ -1945,5 +1945,3 @@ Date: 28 December 2026, as a part of issue #149
   - The steps `follow_up` and `correct_follow_ups` come after the push. Thus no commit of the learner goes to GitHub before a new check.
 
 Rule: docs/rules/safety.md, the line with the mark D149
-- The attacker ran the full tests at each attack. At this time it runs only the new, changed and bad tests. `check_tests` runs them all after the build.
-- A worker cut the output of a test run with a pipe, and the cause did not stay. It writes the output to a file at this time.
