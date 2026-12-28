@@ -110,7 +110,7 @@ function panels() {
 // All questions for the person, in one box.
 function waiting(S, l) {
   if (l.length === 1) { const r = l[0], p = P(S, `${r.name}: ${low(question(r.open))}`, 'ask', r.open.id); p.append(el('p', '', at == null ? `Waits for your answer for ${dur(now() - r.open.start)}.` : `It waited for an answer at ${hm(at)}.`), button('Look at it', () => go(r, r.open))); }
-  else if (l.length) { const p = P(S, at == null ? `${l.length} questions wait for you` : `${l.length} questions waited`, 'ask', l.map(r => r.open.id).join()); l.forEach(r => p.append(row('', r.name, question(r.open), dur(now() - r.open.start), 'due', () => go(r, r.open)))); }
+  else if (l.length) { const p = P(S, at == null ? `${l.length} questions wait for you` : `${l.length} questions waited`, 'ask', l.map(r => r.open.id).join()), s = el('div', 's'); p.append(s); l.forEach(r => s.append(row('', r.name, question(r.open), dur(now() - r.open.start), 'due', () => go(r, r.open)))); }
 }
 function homePanels(L, Q, list) {
   const wait = list.filter(r => r.open?.kind === 'gate'); waiting(L, wait); orderPanel(L);
@@ -129,9 +129,9 @@ function taskPanels(L, Q, r) {
 function answers(r) { const f = el('div', 'two'); f.append(button('Yes', () => propose({ do: 'answer', task: r.id, yes: true })), button('No', () => { noTo = r.id; $('#q').placeholder = 'Tell me what is wrong. I send it with the no.'; $('#q').focus(); }), el('span', 'sub', 'Or answer in the factory chat.')); return f; }
 let noTo = null; async function propose(q) { stop(); const p = await post('propose', q).then(p => p.json()).catch(() => ({ say: 'My server gives no answer.' })); if (p.card) { deal = p.card; dealCard(); } else { V.at = 0; say(p.say); } }
 function orderPanel(L) {
-  const o = D.order; if (!o || at != null || o.ended && seenOrder === o.until) return; const name = id => R.find(r => r.id === id)?.name || memAt(id)?.run[4] || 'A task', p = P(L, o.ended ? 'While you were away' : `I keep ${many(o.runs.length, 'task')} going until ${hm(o.until)}`, 'order', `order ${o.until} ${!!o.ended}`); if (o.ended) p.append(el('p', 'sub', o.ended));
-  o.log.slice(-4).reverse().forEach(([t, id, x]) => p.append(row(hm(t), name(id), brief(x, 120), '', '', R.some(r => r.id === id) ? () => go(R.find(r => r.id === id)) : null))); if (!o.log.length) p.append(el('p', 'sub', o.ended ? 'No task needed me.' : `${o.runs.map(name).join(', ')}. Nothing needed me yet.`));
-  if (o.log.length > 4 || o.log.some(l => brief(l[2], 120) !== l[2].trim())) p.append(button('Read it all', () => page('What I did for you', [el('div', 'read', o.log.map(([t, id, x]) => `${hm(t)}  ${name(id)} ${x}`).join('\n'))]), 'link more')); p.append(button(o.ended ? 'Close' : 'End it', () => { if (o.ended) { seenOrder = o.until; try { localStorage.setItem('jarvis-order', o.until); } catch { } panels(); } else propose({ do: 'end' }); }));
+  const o = D.order, shown_ = innerHeight < 950 ? 2 : 4; if (!o || at != null || o.ended && seenOrder === o.until) return; const name = id => R.find(r => r.id === id)?.name || memAt(id)?.run[4] || 'A task', p = P(L, o.ended ? 'While you were away' : `I keep ${many(o.runs.length, 'task')} going until ${hm(o.until)}`, 'order', `order ${o.until} ${!!o.ended}`); if (o.ended) p.append(el('p', 'sub', o.ended));
+  o.log.slice(-shown_).reverse().forEach(([t, id, x]) => p.append(row(hm(t), name(id), brief(x, 120), '', '', R.some(r => r.id === id) ? () => go(R.find(r => r.id === id)) : null))); if (!o.log.length) p.append(el('p', 'sub', o.ended ? 'No task needed me.' : `${o.runs.map(name).join(', ')}. Nothing needed me yet.`));
+  if (o.log.length > shown_ || o.log.some(l => brief(l[2], 120) !== l[2].trim())) p.append(button('Read it all', () => page('What I did for you', [el('div', 'read', o.log.map(([t, id, x]) => `${hm(t)}  ${name(id)} ${x}`).join('\n'))]), 'link more')); p.append(button(o.ended ? 'Close' : 'End it', () => { if (o.ended) { seenOrder = o.until; try { localStorage.setItem('jarvis-order', o.until); } catch { } panels(); } else propose({ do: 'end' }); }));
 }
 let seenOrder = 0; try { seenOrder = +localStorage.getItem('jarvis-order'); } catch { }
 // The card of an action: one at a time. Its words come from the files of the task.
@@ -289,7 +289,7 @@ function hear(text) {
 $('#q').placeholder = hint();
 $('#f').onsubmit = e => { e.preventDefault(); const t = $('#q').value; $('#q').value = ''; hear(t); }; $('#mic').onclick = () => { if (!D.ears) return V.on.trouble('My ears are not set up on this computer yet. You can type to me.'); openEars(); }; $('#mute').onclick = () => { mute(!V.muted); $('#mute').style.opacity = V.muted ? .35 : 1; };
 const joinUp = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
-function plainGreeting() { const w = R.filter(r => r.open?.kind === 'gate'), o = R.filter(r => r.open?.kind === 'worker'); return `Hello, ${D.you}. ${w.length ? `${joinUp(w.map(r => r.name))} ${w.length === 1 ? 'waits' : 'wait'} for your answer.` : 'Nothing waits for you.'} ${many(o.length, 'task')} at work.`; }
+function plainGreeting() { const w = R.filter(r => r.open?.kind === 'gate'), o = R.filter(r => r.open?.kind === 'worker'); return `Hello, ${D.you}. ${w.length ? `${w.length > 3 ? many(w.length, 'task') : joinUp(w.map(r => r.name))} ${w.length === 1 ? 'waits' : 'wait'} for your answer.` : 'Nothing waits for you.'} ${many(o.length, 'task')} at work.`; }
 
 // ---------- the tour: for a new user, with the tasks of this factory. The person sets the speed, and can ask or leave at each stop.
 let tour = null; const seen = v => { try { if (v) localStorage.setItem('jarvis-tour', v); return localStorage.getItem('jarvis-tour'); } catch { return 'no'; } };
