@@ -342,6 +342,12 @@ assert 'THE TEST' in str(facts.find('THE TEST', str))
 os.makedirs(d + '/papers/odd\n')
 os.link(home + '/private', d + '/papers/odd\n/a.rs')
 assert 'PRIVATE' not in str(facts.find('PRIVATE WORDS', str))
+# A link in the project itself: a document, and the folder of the documents.
+os.makedirs(home + '/hidden')
+open(home + '/hidden/a.md', 'w').write('PRIVATE WORDS')
+os.symlink(home + '/hidden/a.md', shop + '/x.md')
+os.symlink(home + '/hidden', shop + '/docs')
+assert 'PRIVATE' not in str(facts.find('PRIVATE WORDS', str))
 # A link in the middle of a path also gives no text.
 os.symlink(d + '/papers/tests', home + '/middle')
 assert facts.plain_text(d + '/papers/tests/check.rs') == 'THE TEST'

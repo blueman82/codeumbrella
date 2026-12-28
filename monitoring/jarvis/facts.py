@@ -511,10 +511,11 @@ def find(text, name, hidden=()):
     for p in projects(hidden):
         if p['hidden']:
             continue
-        base = p['runs'][:-len('runs/')]
-        root = base[:-len('.codeumbrella/')]
+        # Only the project folder can be behind a link. A link in the project gives no text.
+        root = os.path.realpath(p['runs'][:-len('.codeumbrella/runs/')]) + '/'
+        base = root + '.codeumbrella/'
         # `recall.txt` can hold text of a different project, so it stays out.
-        where = [os.path.realpath(x) for x in [p['runs'], *glob.glob(base + '*.yaml'), base + 'lessons.md', base + 'roles', base + 'queue', root + 'docs', *glob.glob(root + '*.md')] if os.path.exists(x)]
+        where = [x for x in [base + 'runs', *glob.glob(base + '*.yaml'), base + 'lessons.md', base + 'roles', base + 'queue', root + 'docs', *glob.glob(root + '*.md')] if os.path.exists(x) and not os.path.islink(x)]
         # A worker can write some of these files. So grep gives only their names, and the safe read gives the text.
         for path in filter(None, grep(where, '-rl', '--exclude-dir=work', '--exclude-dir=clean', '--exclude=recall.txt', '--exclude=lock', '--exclude=*.trace.jsonl').split('\0')):
             try:
