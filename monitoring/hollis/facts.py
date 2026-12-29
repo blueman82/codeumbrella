@@ -277,6 +277,11 @@ def status_of(state, log, runs):
     return 'Listed' if good(log, 'queue_tasks') and not good(log, 'merge_goal') else 'Done'
 
 
+def stops(log, n, state):
+    """A bad line that stopped the run: the same step comes next, after a new start, or nothing comes next. Else its result only picked the next step."""
+    return not log[n]['ok'] and (log[n + 1]['step'] == log[n]['step'] if n + 1 < len(log) else state.get('at') == log[n]['step'])
+
+
 def read_run(project, rid, state, plain):
     d = project['runs'] + rid + '/'
     log, events, inspector = lines(d + 'log.jsonl'), lines(d + 'events.jsonl'), lines(d + 'inspector.jsonl')
@@ -297,7 +302,7 @@ def read_run(project, rid, state, plain):
         elif n and n > 1:
             name += f', try {n}'
         items.append(dict(id=f'{key}/{step}/{count[step]}', step=step, kind=kind, job=job, name=name, start=start, end=end,
-                          bad=bool(bad and job != 'attack'), again=n, own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note=''))
+                          bad=bool(bad and job != 'attack'), again=n, own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note='', line=place))
 
     # Each step with a question. A new sheet can have questions that this code does not know.
     gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
@@ -320,11 +325,11 @@ def read_run(project, rid, state, plain):
             start = after_waits(step, end - round(x['seconds'] * 1000), end)
             add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x, n)
             items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
-        elif step in TROUBLE and not x['ok'] or local and step in CHECKS:
+        elif step in TROUBLE and not x['ok'] or local and step in CHECKS or stops(log, n, state):
             add(step, 'command', after_waits(step, end - round(x['seconds'] * 1000), end), end, not x['ok'], x.get('summary'), place=n)
         elif x['ok'] and (step in MERGED or old_merge and step == 'merge'):  # only this step knows that the change is in the main branch. It starts with the merge command before it.
             first = next((y for y in reversed(log[:n]) if y['step'] == MERGED.get(step)), x)
-            add(step, 'merge', ms(first['time']) - round(first['seconds'] * 1000), end, False, '')
+            add(step, 'merge', ms(first['time']) - round(first['seconds'] * 1000), end, False, '', place=n)
             items[-1]['name'] = 'Merged'
     asked, seen = None, {}
     for e in events:

@@ -13,6 +13,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - Hollis shows the merge as the last step of a task, in green. After your answer to a question, its panel also shows what came next.
+- Hollis shows each command that stopped a task, for example a bad push or a bad merge. Before, a second try hid some of them.
 
 ## [0.4.0] - 2026-12-29
 
