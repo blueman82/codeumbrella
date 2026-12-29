@@ -14,6 +14,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- A click on a project that is at work opens its task or its goal. With two or more tasks at work, they show below its name. Click on one to open it.
 - The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
 - The PR text of a goal has no link to a chat with an AI.
 - A goal stops if the work of a task is not in the trial branch.

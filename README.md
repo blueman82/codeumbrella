@@ -416,7 +416,7 @@ The status shows one fact on each line: the run, the status, the note, the step 
 
 ## After you install a new version
 
-To install it, run `git pull` and then `./install.sh` in the codeumbrella folder. `CHANGELOG.md` tells if a version has a special step.
+To install it, run `git pull` and then `./install.sh` in the codeumbrella folder. `CHANGELOG.md` tells if a version has a special step. The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Then run `codeumbrella init --update` in your project. It keeps a copy of each default in `.codeumbrella/defaults`. The update merges your changes with the changes of the new default. It removes a default line that the new version does not have. A project from a version before has no copies, so its first update keeps each changed file as `.before`.
 
