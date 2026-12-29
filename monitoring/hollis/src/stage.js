@@ -78,39 +78,64 @@ export const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 128).rotateX(-M
 // ---------- Hologram 1: blocks of light on a ring. One block is one step or one action.
 const block = new THREE.BoxGeometry(1, 1, 1, 96, 1, 1);
 const HOLO = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;
-  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,1.),0.,1.);vCell=(position.x+.5)*g*aR.w;float a=aA.x+(aA.y-aA.x)*g*(position.x+.5);float r=mix(aR.x,aR.y,position.y+.5);vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,position.z*aR.z+aA.z)*step(aT.x,uT);vOn=aOn;p.z+=(1.-uIn)*sin(a*9.)*.9;vec2 t=vec2(d.y,-d.x);
+  void main(){float g=clamp((uT-aT.x)/max(aA.w-aT.x,1.),0.,1.);vCell=(position.x+.5)*g*aR.w;float a=aA.x+(aA.y-aA.x)*g*(position.x+.5);float r=mix(aR.x,aR.y,position.y+.5);vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,position.z*aR.z+aA.z)*step(aT.x,uT);vOn=aOn;p.z+=(1.-uIn)*sin(a*9.)*.9;vec2 t=vec2(d.y,-d.x);
   vec4 m=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*vec3(t*normal.x+d*normal.y,normal.z));vE=normalize(-m.xyz);vC=aCol;vB=position;vNow=step(aT.x,uT)*step(uT,aT.y+1.);vY=m.y;gl_Position=projectionMatrix*m;}`,
 f: `uniform float uC,uA,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;float h1(float x){return fract(sin(x*91.7)*4375.5);}
-  void main(){float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vE))),0.,1.),2.);vec3 q=abs(vB)*2.;vec2 fw=max(fwidth(q.xy),1e-4);float ed=max(smoothstep(1.-fw.y*2.,1.,q.y),smoothstep(1.-fw.x*2.,1.,q.x));float scan=.8+.2*sin(vY*46.-uC*5.);
-  float cw=max(fwidth(vCell),1e-4),cf=fract(vCell),id=floor(vCell);float lineC=(1.-smoothstep(cw,cw*2.2,min(cf,1.-cf)))*step(cw,.4)*step(1.5,vCell+1.);float lit=mix(.45,1.5,h1(id+vC.r*7.))*(.8+.2*sin(uC*1.3+id*2.1));float hatch=.55+.45*step(.5,fract(q.y*3.+vCell*2.))*step(cw,.12);
+  void main(){float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vE))),0.,1.),2.);vec3 q=abs(vB)*2.;vec2 fw=max(fwidth(q.xy),1e-4);float ed=max(smoothstep(1.-fw.y*2.,1.,q.y),smoothstep(1.-fw.x*2.,1.,q.x));float scan=.8+.2*sin(vY*46.-uC*5.*vNow);
+  float cw=max(fwidth(vCell),1e-4),cf=fract(vCell),id=floor(vCell);float lineC=(1.-smoothstep(cw,cw*2.2,min(cf,1.-cf)))*step(cw,.4)*step(1.5,vCell+1.);float lit=mix(.45,1.5,h1(id+vC.r*7.))*(.8+.2*sin(uC*1.3*vNow+id*2.1));float hatch=.55+.45*step(.5,fract(q.y*3.+vCell*2.))*step(cw,.12);
   float b=(.055*lit*hatch+f*.22+min(ed,1.)*.62+lineC*.30)*scan;b*=1.+vNow*(.8+.4*sin(uC*5.));b*=vOn>1.5?2.6:vOn;gl_FragColor=vec4(min(vC*b*.8,vec3(vOn>1.5?1.3:.95))*uA*uIn,1.);}` };
 
 // ---------- Hologram 2: panes of glass on the wall of a drum. Each pane has a thin bright edge and a calm inside.
 const pane = new THREE.PlaneGeometry(1, 1, 40, 1);
 const DRUM = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
-  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,.5),0.,1.);float w=(aA.y-aA.x)*g;if(aOn>1.5)w=min(w,-.05);float a=aA.x+w*(position.x+.5);float r=aR.x+aOn*.0+step(1.5,aOn)*.16;vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,aA.z+position.y*aR.y+(1.-uIn)*sin(aA.x*5.)*3.)*step(aT.x,uT);
+  void main(){float g=clamp((uT-aT.x)/max(aA.w-aT.x,.5),0.,1.);float w=(aA.y-aA.x)*g;if(aOn>1.5)w=min(w,-.05);float a=aA.x+w*(position.x+.5);float r=aR.x+aOn*.0+step(1.5,aOn)*.16;vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,aA.z+position.y*aR.y+(1.-uIn)*sin(aA.x*5.)*3.)*step(aT.x,uT);
   vS=vec2(abs(w)*r,aR.y);vP=position.xy*vS;vC=aCol;vOn=aOn;vThink=aR.z;vF=normalize(normalMatrix*vec3(d,0.)).z;vNow=step(aT.x,uT)*step(uT,aT.y+1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
 f: `uniform float uC,uA,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
   void main(){vec2 h=vS*.5;float c=min(.07,min(h.x,h.y));vec2 q=abs(vP)-h+c;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-c,px=max(fwidth(d),1e-4);if(d>px)discard;
   float edge=1.-smoothstep(px*.8,px*2.4,abs(d+px)),inside=smoothstep(0.,-.35,d);float line=.5+.5*sin((vP.y+h.y)*70.);float t=vP.x+h.x;float beat=1.-smoothstep(0.,max(fwidth(t)*1.5,.01),abs(fract(t*2.)-.5)*.5);
-  float wave=.5+.5*sin(vP.x*7.-uC*1.6+sin(vP.y*9.+uC)*1.5);float fill=mix(.20+.07*line+beat*.08,.05+.09*wave*wave,vThink);float b=mix(fill*(1.-inside*.25)+edge*.75,fill+edge*.22,vThink*step(vOn,1.5));
+  float wave=.5+.5*sin(vP.x*7.-uC*1.6*vNow+sin(vP.y*9.+uC*vNow)*1.5);float fill=mix(.20+.07*line+beat*.08,.05+.09*wave*wave,vThink);float thr=0.,go=uC*.9*vNow;for(int i=0;i<7;i++){float n=float(i),y=h.y*.86*sin(n*2.4+vP.x*(1.1+n*.23)+sin(vP.x*2.7+n)*.6-go*.35);float e=abs(vP.y-y)/max(fwidth(vP.y),1e-4);thr+=(1.-smoothstep(.4,1.9,e))*(.35+.65*pow(fract(vP.x*.55+n*.37-go*.5),4.));}thr*=smoothstep(0.,.06,h.x-abs(vP.x)+.03);float b=mix(.1+thr*1.15,.02+thr*.34,vThink)+edge*step(1.5,vOn)*.8+vNow*exp(-(h.x-vP.x)*(h.x-vP.x)*30.)*.9*(1.-vThink*.4);
   b*=vF>0.?1.:.12;b*=vOn>1.5?1.75:vOn;b*=1.+vNow*(.5+.4*sin(uC*5.));gl_FragColor=vec4(min(vC*b,vec3(1.1))*uA*uIn,1.);}` };
 
 export function hologram(list, drum) {
   const base = drum ? pane : block, g = new THREE.InstancedBufferGeometry(), c = new THREE.Color(); g.index = base.index; g.setAttribute('position', base.attributes.position); if (!drum) g.setAttribute('normal', base.attributes.normal); g.instanceCount = list.length;
   const at = (n, s, f) => { const a = new Float32Array(list.length * s); list.forEach((b, k) => a.set(f(b), k * s)); const q = new THREE.InstancedBufferAttribute(a, s); g.setAttribute(n, q); return q; };
-  at('aA', 4, b => [b.a0, b.a1, b.z || 0, 0]); at('aR', 4, b => drum ? [b.r, b.h, b.think ? 1 : 0, 0] : [b.r0, b.r1, b.h, b.n || 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => { c.set(b.c).multiplyScalar(b.b ?? 1); return [c.r, c.g, c.b]; });
+  at('aA', 4, b => [b.a0, b.a1, b.z || 0, b.end ?? b.t1]); at('aR', 4, b => drum ? [b.r, b.h, b.think ? 1 : 0, 0] : [b.r0, b.r1, b.h, b.n || 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => { c.set(b.c).multiplyScalar(b.b ?? 1); return [c.r, c.g, c.b]; });
   const on = at('aOn', 1, () => [1]), u = { uT: U.uT, uC: U.uC, uA: { value: 1 }, uIn: { value: 1 } }, k = drum ? DRUM : HOLO, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...add, side: 2, uniforms: u, vertexShader: k.v, fragmentShader: k.f }));
   m.frustumCulled = false; m.userData = { list, on, u }; return m;
 }
 
-// ---------- The memory: a town of glass round the brain. One block is one task of the past, and a higher block cost more.
+// ---------- The light of the streams, for the other views: threads, sparks, and a head where the work is at this moment.
+// `ring`: one stream round the ball, a length for each step. `spark`: one thin light for each task of the past, with its end as the head.
+const base = (n, f) => { const a = new Float32Array(n * 3); for (let k = 0; k < n; k++) a.set(f(k), k * 3); return new THREE.BufferAttribute(a, 3); }, uPx = U.uLight = { value: 1 }, PIN = { ring: [30, 72, 300], spark: [7, 10, 1] };
+const FLOW = `attribute vec3 a;attribute vec4 aA,aR;attribute vec2 aT;attribute vec3 aCol,aHead;attribute float aOn;uniform float uT,uIn,uC,uPx,uA;varying vec3 vC;varying float vB;
+  float now(){return step(aT.x,uT)*step(uT,aT.y+1.);}float grown(){return clamp((uT-aT.x)/max(aA.w-aT.x,1.),0.,1.);}
+  vec3 ring(float s,float ph,float rad){float g=aA.x+(aA.y-aA.x)*grown()*s,w=mix(.13,aR.z,pow(max(sin(3.1416*min(s,mix(1.,.62,now()))),0.),.8))*rad,t=ph+g*6.+uC*.12*now()+sin(g*9.+ph*2.)*.6,r=(aR.x+aR.y)*.5+cos(t)*w*.7;return vec3(sin(g)*r,cos(g)*r,aA.z+sin(t)*w+(1.-uIn)*sin(g*9.)*.9);}
+  vec3 spark(float s,float ph,float rad){float g=(aA.x+aA.y)*.5,r=(aR.x+aR.y)*.5+cos(ph)*rad*.09*(1.-s);return vec3(sin(g+sin(ph)*rad*.014*(1.-s))*r,cos(g)*r,s*aR.z);}
+  float on(){return (aOn>1.5?2.4:aOn)*step(aT.x,uT)*uA;}`;
+const LIGHT = { // [threads, sparks, head] of each kind
+  ring: [`vec3 p=ring(a.x,a.y,a.z);float d=mix(1.,step(.42,fract((aA.x+(aA.y-aA.x)*a.x)*9.)),step(.5,aR.w)*step(aR.w,1.5));vB=(.2+.4*pow(fract(a.x*3.-uC*.3*now()+a.y*.7),5.)+now()*.5*pow(a.x,6.))*d;vC=aCol;`,
+    `float s=fract(a.x+uC*(.03+.05*fract(a.y*7.))*now());vec3 p=ring(s,a.y,sqrt(fract(a.y*3.7)));vB=.2+a.z*1.1;vC=mix(aCol,vec3(1.),.35);float z=.025+.075*pow(a.z,4.);`,
+    `float bad=step(1.5,aR.w);vec3 p=ring(mix(1.,.5,bad),0.,0.);vB=max(now()*1.25,bad);vC=aCol;float z=1.3;`],
+  spark: [`vec3 p=spark(a.x,a.y,a.z);vB=.12+.6*a.x*a.x;vC=aCol;`, `vec3 p=vec3(0.);vB=0.;vC=aCol;float z=0.;`, `vec3 p=spark(1.,0.,0.);vB=.85+now()*(.6+.4*sin(uC*4.));vC=aHead;float z=.5+now()*.5;`] };
+const SHINE = ['varying vec3 vC;varying float vB;void main(){gl_FragColor=vec4(vC*vB,1.);}', 'varying vec3 vC;varying float vB;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(vC*vB*(1.-smoothstep(.05,.5,r)),1.);}',
+  'varying vec3 vC;varying float vB;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4((mix(vC,vec3(1.),1.-smoothstep(0.,.2,r))*exp(-r*r*22.)*1.5+vC*exp(-r*5.)*.3)*(1.-smoothstep(.6,1.,r))*vB,1.);}'];
+export function light(list, kind) {
+  const [T, S, D] = PIN[kind], g = new THREE.Group(), c = new THREE.Color(), rgb = (x, b = 1) => { c.set(x).multiplyScalar(b); return [c.r, c.g, c.b]; }, u = { uT: U.uT, uC: U.uC, uPx, uA: { value: 1 }, uIn: { value: 1 } }, each = {};
+  const at = (n, s, f) => { const a = new Float32Array(list.length * s); list.forEach((b, k) => a.set(f(b), k * s)); each[n] = new THREE.InstancedBufferAttribute(a, s); };
+  at('aA', 4, b => [b.a0, b.a1, b.z || 0, b.end ?? b.t1]); at('aR', 4, b => [b.r0, b.r1, b.h, b.bad ? 2 : b.dash ? 1 : 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => rgb(b.c, b.b)); at('aHead', 3, b => rgb(b.head || b.c)); at('aOn', 1, () => [1]);
+  const bits = [base(T * S * 2, k => [((k >> 1) % S + k % 2) / S, Math.floor(k / 2 / S) * 2.39996, Math.sqrt((Math.floor(k / 2 / S) + .5) / T)]), base(D, () => [Math.random(), Math.random() * 6.283, Math.random()]), base(1, () => [0, 0, 0])];
+  bits.forEach((a, k) => { const q = new THREE.InstancedBufferGeometry(); q.setAttribute('a', a); q.setAttribute('position', a); for (const n in each) q.setAttribute(n, each[n]); q.instanceCount = list.length;
+    const m = new (k ? THREE.Points : THREE.LineSegments)(q, new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: `${FLOW} void main(){${LIGHT[kind][k]}vB*=on();vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;${k ? 'gl_PointSize=uPx*z/-m.z;' : ''}}`, fragmentShader: SHINE[k] })); m.frustumCulled = false; g.add(m); });
+  g.userData = { list, on: each.aOn, u }; return g;
+}
+
+// ---------- The memory: a town of light round the brain. One light is one task of the past, and a higher light cost more.
 // One slice is one project. One street is one week: the first week is near the brain. A longer street had more tasks.
 const IN = 3.7, OUT = 8.6, WEEK = 6048e5;
 // The states of a task that ended, with the words for the person. `Trial` is a task of a goal, and it merges with its goal.
 export const ENDS = { Done: 'Merged', Stopped: 'Stopped', Listed: 'Tasks in the queue', Trial: 'Complete, not merged' }, over = s => s in ENDS;
 export const MEMORY = { IN, OUT };
-export function memory(P) {
+export function memory(P, works) { // `works` tells if a worker is at work for that task at this moment
   const first = Math.min(...P.map(p => p.runs[0][0])), last = Math.max(...P.map(p => p.runs.at(-1)[0])), d0 = new Date(first); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - (d0.getDay() + 6) % 7);
   const each = Math.ceil(((last - d0) / WEEK + .01) / 8), rows = Math.floor((last - d0) / WEEK / each) + 1, high = (OUT - IN) / Math.max(rows, 4), street = t => Math.floor((t - d0) / WEEK / each), gap = P.length > 1 ? .1 : 0, least = Math.min(.3, 4 / P.length), wide = TAU - P.length * (gap + least) - .16, inner = k => OUT - (rows - k) * high; let a = -.55, w = .62;
   // The project with the fullest street gets the widest slice, so the blocks fill the circle.
@@ -118,9 +143,9 @@ export function memory(P) {
   const slices = P.map((p, i) => { const s = { p, a0: a, a1: a + least + wide * need[i] / sum, streets: {} }; s.mid = (s.a0 + s.a1) / 2; a = s.a1 + gap; p.runs.forEach(run => (s.streets[street(run[0])] ??= []).push(run)); return s; });
   slices.forEach(s => Object.entries(s.streets).forEach(([k, l]) => { w = Math.min(w, (s.a1 - s.a0) * (inner(+k) + high / 2) / l.length); }));
   const all = [], list = []; slices.forEach(s => Object.entries(s.streets).forEach(([k, l]) => { const r0 = inner(+k) + high * .1, r1 = r0 + high * .72, r = (r0 + r1) / 2; l.forEach((run, q) => { const a = s.a0 + (q + .5) * w / r, h = .07 + .17 * Math.sqrt(run[2]), stopped = run[1] === 'Stopped', live = !over(run[1]);
-    all.push({ p: s.p, run, h, at: new THREE.Vector3(Math.sin(a) * r, h, -Math.cos(a) * r) }); list.push({ a0: a - w * .43 / r, a1: a + w * .43 / r, r0, r1, z: h / 2, h, t0: -1e9, t1: live ? 1e9 : -1e8, c: stopped ? '#ff2f87' : live ? '#ffb547' : '#5fc9ff', b: stopped ? .45 + .55 * Math.exp((run[0] - Date.now()) / 2592e5) : live ? .8 : .5 }); }); }));
-  const g = new THREE.Group(), m = hologram(list), deco = new THREE.Group(); m.rotation.x = deco.rotation.x = -Math.PI / 2; g.add(m, deco); const weeks = [];
-  for (let k = 0; k < rows; k++) { weeks.push([+d0 + k * each * WEEK, inner(k) + high / 2]); slices.forEach(s => deco.add(circle(inner(k) + high * .02, '#4fd6ff', .3, 0, s.a0, s.a1))); } slices.forEach(s => deco.add(circle(OUT + .12, '#8fe9ff', .8, 0, s.a0, s.a1)));
+    all.push({ p: s.p, run, h, at: new THREE.Vector3(Math.sin(a) * r, h, -Math.cos(a) * r) }); list.push({ a0: a - w * .43 / r, a1: a + w * .43 / r, r0, r1, z: h / 2, h, t0: -1e9, t1: live && works(run[6]) ? 1e9 : -1e8, c: s.p.hue || '#5fc9ff', b: stopped || live ? .9 : .6, head: stopped ? '#ff2f7d' : run[1] === 'Waiting' ? '#ff6a1c' : live && works(run[6]) ? '#ffffff' : run[1] === 'Done' ? '#8effa8' : '#9fb8d8' }); }); }));
+  const g = new THREE.Group(), m = light(list, 'spark'), deco = new THREE.Group(); m.rotation.x = deco.rotation.x = -Math.PI / 2; g.add(m, deco); const weeks = [];
+  for (let k = 0; k < rows; k++) { weeks.push([+d0 + k * each * WEEK, inner(k) + high / 2]); slices.forEach(s => deco.add(circle(inner(k) + high * .02, s.p.hue || '#4fd6ff', .22, 0, s.a0, s.a1))); } slices.forEach(s => deco.add(circle(OUT + .12, s.p.hue || '#8fe9ff', .7, 0, s.a0, s.a1)));
   return { g, m, all, slices, weeks, deco, on: m.userData.on, u: m.userData.u, open: 0 };
 }
 export const circle = (r, c, b, z = 0, a0 = 0, a1 = TAU, seg = 220) => { const p = []; for (let i = 0; i <= seg; i++) { const a = a0 + (a1 - a0) * i / seg; p.push(new THREE.Vector3(Math.sin(a) * r, Math.cos(a) * r, z)); } return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), new THREE.LineBasicMaterial({ ...add, color: new THREE.Color(c).multiplyScalar(b) })); };

@@ -4,7 +4,7 @@ import { call } from './voice.js';
 
 // R0 is the rim of the ball, so a blade grows out of him. BALL is his size for that rim. FAR is where the names stand.
 const R0 = 3.4, LONG = 1.8, MOST = 10, FAR = R0 + LONG + .25; export const BALL = R0 / 1.25;
-const Q = [['Where does the money go?', '#ffab3d'], ['How long do tasks wait for you?', '#6fd8ff'], ['What goes wrong, and who repairs it?', '#ff7a5c'], ['How good is the first try?', '#7df0b0'], ['Claude or Codex?', '#c3a8ff'], ['Is the factory well?', '#8fe9ff'], ['Other numbers', '#e9d9a8']];
+const Q = [['Where does the money go?', '#ffab3d'], ['How long do tasks wait for you?', '#6fd8ff'], ['What goes wrong, and who repairs it?', '#ff6b98'], ['How good is the first try?', '#6fe0e8'], ['Claude or Codex?', '#c3a8ff'], ['Is the factory well?', '#8fe9ff'], ['Other numbers', '#e9d9a8']];
 const GROUP = { Cost: 0, 'Waits and stops': 1, Quality: 3, Health: 5, Walls: 2, 'Kills and clock': 5 };
 
 // ---------- plain words
@@ -143,7 +143,7 @@ export function numbers(h) { // h: what main.js lends to this view. h.tall tells
     fragmentShader: `uniform vec3 uCol;uniform float uC,uA;varying vec2 p;varying float L,F,K,W,b,on,id;
     void main(){float u=abs(p.x)/(W*.5),px=max(fwidth(u),.001);float body=(1.-smoothstep(1.-px,1.+px,u))*step(0.,p.y)*step(p.y,F),glow=exp(-u*u*.3)*smoothstep(-.18,.05,p.y)*(1.-smoothstep(F,F+.3,p.y));
     float along=clamp(p.y/max(F,.01),0.,1.),flow=.85+.15*sin(p.y*9.-uC*3.+id*2.);float core=exp(-u*u*14.);
-    vec3 c=uCol*body*(.22+.55*along)*flow+uCol*glow*.3+mix(uCol,vec3(1.),.65)*core*body*.55;
+    float thr=0.;for(int i=0;i<9;i++){float n=float(i),q=W*.62*sin(n*2.4+p.y*(2.2+n*.3)+sin(p.y*4.+n)*.5-uC*.25)*(.35+.65*along);float e=abs(p.x-q)/max(fwidth(p.x),1e-4);thr+=(1.-smoothstep(.4,1.9,e))*(.3+.9*pow(fract(p.y*.9+n*.37-uC*.35),4.));}thr*=step(-.1,p.y)*step(p.y,F);vec3 c=uCol*thr*.95+uCol*glow*.22+mix(uCol,vec3(1.),.5)*core*body*.18;
     float ghost=step(0.,p.y)*step(p.y,L)*step(F,p.y)*(smoothstep(1.-px*3.,1.-px,u)*(1.-smoothstep(1.,1.+px,u))*.55+body+step(u,1.)*.05);c+=uCol*ghost;
     vec2 q=vec2(p.x,p.y-F);float tip=exp(-dot(q,q)/(W*W*.2+.002));c+=mix(uCol,vec3(1.),.75)*tip*(F>.015?.9:.45);
     if(K>0.){float k=1.-smoothstep(.018,.034,abs(p.y-K));c+=vec3(1.,.97,.9)*k*step(u,2.1)*.9;}
