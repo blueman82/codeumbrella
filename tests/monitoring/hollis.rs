@@ -388,6 +388,8 @@ try:
     assert show([dict(name='a.jpg', parts=[picture])], far=True)[0] == 403 and ask('POST', '/ask', 'x' * 20001, **good)[0] == 403
     large = json.dumps(dict(text='What?', files=[dict(name='a.jpg', parts=[picture])]))
     assert ask('POST', '/show', large, **{**good, 'X_Hollis_Body': '0' * 64})[0] == 401 and ask('POST', '/show', large, **{**good, 'X_Hollis_Sign': ''})[0] == 401
+    # The page gets the answer also when it is not done with the send.
+    assert ask('POST', '/show', 'x' * 8_000_000, **{**good, 'X_Hollis_Sign': ''})[0] == 401
     assert len(got()) == count and names() == [], 'a bad file came to the AI'
     code, text = show([dict(name='@/Secret\u202eb.jpg', parts=[picture]), dict(name='paper.pdf', parts=[pdf, note])], 'Put it in the queue')
     command, eyes, parts = got()[-1]
@@ -723,6 +725,7 @@ second = shop + '/.codeumbrella/queue/02-second.txt'
 open(second, 'w').write('Make the second.\nNeeds: 01-first.txt\n')
 places = lambda: next(p for p in facts.data(facts.Known)['factory']['projects'] if p['name'] == 'shop')
 assert places()['held'] == [None, 'Waits for “Make the first”, which is in the queue too'], places()
+assert places()['queued'] == ['01-first.txt', '02-second.txt'], 'a click on a task of the queue opens its file'
 assert 'QUEUE of shop: "Make the second" cannot start now. Waits for “Make the first”' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
 open(first, 'a').write('Needs: 00-before.txt\n')
 assert 'waits for an earlier task' in refused(card, dict(do='next', project='shop'))

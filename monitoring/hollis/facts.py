@@ -558,7 +558,7 @@ def factory(places, runs, plain):
         first = {} if p['hidden'] else {os.path.basename(f): (plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])}
         first = {f: plain.get(x, 'name') or short(words.clean(x)) for f, x in first.items() if x}
         stay, tasks = held(p['runs'][:-5]) if first else {}, {**first, **{r[6].split('/')[1]: r[4] for r in out[p['name']]['runs']}}
-        out[p['name']].update(queue=list(first.values()), held=['It can wait for an earlier task' if stay is None else stay.get(f) and why_held(stay[f], tasks) for f in first])
+        out[p['name']].update(queue=list(first.values()), queued=list(first), held=['It can wait for an earlier task' if stay is None else stay.get(f) and why_held(stay[f], tasks) for f in first])
     age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
