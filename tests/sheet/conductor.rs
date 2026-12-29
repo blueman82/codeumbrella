@@ -785,27 +785,6 @@ fn a_change_of_a_worker_does_not_get_into_the_trial_branch() {
     assert_eq!(git(&work, &args), "");
 }
 
-/// A replace ref in the git folder of the work copy changes what a commit
-/// holds. A worker can write one for a commit that the copy does not have yet.
-#[test]
-fn a_replace_ref_of_a_worker_does_not_get_into_the_trial_branch() {
-    let world = World::new();
-    world.step("open_trial", GOAL).unwrap();
-    world.step("copy_trial", GOAL).unwrap();
-    let work = world.run(GOAL).join("work");
-    fs::write(work.join("own.txt"), "own\n").unwrap();
-    git(&work, &["add", "own.txt"]);
-    git(&work, &["commit", "--quiet", "-m", "own"]);
-    let part = world.commit(TRIAL, "part.txt", "a part\n");
-    world.commit("master", "new.txt", "new\n");
-    let name = format!("refs/replace/{part}");
-    git(&work, &["update-ref", &name, "HEAD"]);
-    world.step("copy_trial", GOAL).unwrap();
-    let origin = world.base.join("origin.git");
-    let args = ["ls-tree", "--name-only", &world.tip(TRIAL)];
-    assert_eq!(git(&origin, &args), "first.txt\nnew.txt\npart.txt");
-}
-
 /// The PR goes to the default branch, and the merge gets the tested commit.
 #[test]
 fn the_pr_of_the_goal_has_the_tested_commit() {

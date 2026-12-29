@@ -566,8 +566,8 @@ pub fn trial_branch(goal: &str) -> String {
     format!("codeumbrella/{goal}")
 }
 
-/// A `git` command in the folder `dir` that starts no hook and no other
-/// command of a config, and uses no network.
+/// A `git` command in the folder `dir` that starts no hook and no
+/// command of a config. It uses no network.
 #[must_use]
 pub fn walled_git(dir: &Path) -> Command {
     let mut git = Command::new("git");
@@ -1464,7 +1464,8 @@ impl Run {
             note.push_str("The goal has no example. ");
         }
         for example in found {
-            let _ = write!(note, "{example} ");
+            note.push_str(example);
+            note.push(' ');
         }
         if test_line(&self.state.task).is_none() {
             note.push_str("The goal has no test command. ");

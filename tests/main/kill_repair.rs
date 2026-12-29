@@ -860,3 +860,28 @@ fn a_waiting_run_with_no_lock_is_not_repaired() {
     lacks(&status, REPAIRED);
     assert_eq!(bytes(&dir, &id), state);
 }
+
+/// A kill gives the run of a task no note. The status of its goal still tells
+/// why the task waits.
+#[test]
+fn the_status_of_a_goal_tells_the_cause_of_a_killed_task_run() {
+    let dir = setup();
+    let (task, _) = dead_run(&dir);
+    let run = run_dir(&dir, &task);
+    let mut state = load(&dir, &task);
+    state["note"] = Value::String(String::new());
+    save(&dir, &task, &state);
+    fs::write(run.join("task.txt"), "a task").unwrap();
+    let line = r#"{"event": "started", "queue_file": "01-a.txt"}"#;
+    fs::write(run.join("events.jsonl"), format!("{line}\n")).unwrap();
+    let goal = waiting(&dir);
+    let mut state = load(&dir, &goal);
+    state["conducting"] = Value::Bool(true);
+    state["goal_tasks"] = serde_json::json!({"01-a.txt": 1});
+    save(&dir, &goal, &state);
+    let status = cu(&dir, &["status", &goal]);
+    says(
+        &status,
+        "Waits:    01-a.txt  the command of its run ended\n",
+    );
+}

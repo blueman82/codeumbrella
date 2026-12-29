@@ -275,7 +275,7 @@ Set by: a test, 17 November 2026
 
 - A live test on 17 November 2026 showed the cause. A Codex attacker gave 5 bad results for a small task, and the run stopped.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "For Claude, the settings of the attacker are"
+Rule: docs/rules/safety.md, part Planning and the attacker: "For Claude, the attacker has the settings of"
 
 ## D34. Resume for a known cause
 

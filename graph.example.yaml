@@ -789,11 +789,11 @@ steps:
     next: look_at_tests
     on_bad: correct_words
 
-  # A planner corrects only the sentences that the check named. It keeps the
-  # meaning of each sentence. In a usual run, the attacker does not look again.
+  # A planner corrects only the sentences that the check named, and keeps the
+  # meaning of each one. In a usual run, the attacker does not look again.
   # In a run of a goal, the supervisor starts the last attack step again. Then
-  # the check runs again. A try counts only for a violation that came before, as the
-  # comment of `plan` tells. After the third such try the run stops.
+  # the check runs again. A try counts only for a violation that came before,
+  # as the comment of `plan` tells. After the third such try the run stops.
   correct_words:
     role: planner
     provider: claude
@@ -5043,7 +5043,8 @@ steps:
           vg() { GIT_ALLOW_PROTOCOL=none GIT_INDEX_FILE=$index/index g --git-dir="$PWD/$c/.git" --work-tree="$PWD/$w" "$@"; }
           vg read-tree "$sha" || exit 1
           vg update-index -q --refresh > /dev/null
-          changed=$(vg -c core.quotePath=false diff-index --name-only "$sha") || exit 1
+          # In a nested git folder, git can start a command of the config there.
+          changed=$(vg -c core.quotePath=false diff-index --ignore-submodules=all --name-only "$sha") || exit 1
           [ -z "$changed" ] || no "the work copy has a change with no commit in: $changed."
           tip=$(GIT_ALLOW_PROTOCOL=none g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
           [ "$tip" = "$sha" ] || no "the branch $trial on origin is at $tip, not at the tested commit $sha."

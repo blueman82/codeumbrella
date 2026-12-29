@@ -246,7 +246,7 @@ fn given_options(matches: &ArgMatches, cli: &Cli) -> Vec<String> {
 }
 
 /// The run folder of the task `file` of the goal `goal`, or none for a task
-/// that has no run yet.
+/// with no run yet.
 fn goal_task_target(runs: &Path, goal: &str, file: &str) -> Result<Option<PathBuf>> {
     let held = Run::open(run_folder(runs, goal)?)?.state.goal_tasks;
     ensure!(
@@ -1405,6 +1405,7 @@ fn task_cause(runs: &Path, goal: &Run, name: &str) -> Result<String> {
             match state.status {
                 Status::Waiting if !state.goal_cause.is_empty() => state.goal_cause,
                 Status::Done => "its run has no record of a merge".to_owned(),
+                Status::Running => "the command of its run ended".to_owned(),
                 _ => state.note,
             }
         }
@@ -1444,7 +1445,7 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
         };
         lines.push(line);
     }
-    let all = count(run.state.goal_tasks.len() as u64, "task");
+    let all = count(run.state.goal_tasks.len(), "task");
     lines.insert(0, ("Goal:", format!("{done} of {all}")));
     Ok(lines)
 }
@@ -1773,8 +1774,8 @@ fn run_of_task(runs: &Path, name: &str) -> Result<Option<PathBuf>> {
     Ok(back)
 }
 
-/// The cause that holds the queue task `file` for the goal that has it in its
-/// notebook, if there is one.
+/// The cause that holds the queue task `file`, if the notebook of a goal has
+/// that task.
 fn held_by_goal(runs: &Path, file: &Path) -> Result<Option<String>> {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let has = |dir: &PathBuf| {

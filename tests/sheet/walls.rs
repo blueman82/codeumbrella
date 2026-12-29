@@ -695,3 +695,118 @@ fn the_check_of_the_default_sheet_is_a_fan_with_five_checkers() {
     assert_eq!(role("check_security"), "security");
     assert_eq!(role("check_use"), "user");
 }
+
+// ---------------------------------------------------------------------
+// The work copy of a goal
+// ---------------------------------------------------------------------
+
+/// The trial branch of the goal `run-1`.
+const TRIAL: &str = "codeumbrella/run-1";
+
+/// Sets a name and an email for git, and no settings of the computer.
+fn git_values(command: &mut Command) {
+    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
+    for who in ["AUTHOR", "COMMITTER"] {
+        command.env(format!("GIT_{who}_NAME"), "t");
+        command.env(format!("GIT_{who}_EMAIL"), "t@t");
+    }
+}
+
+/// Runs a good `git` command in `dir`. Gives its output.
+fn git(dir: &Path, args: &[&str]) -> String {
+    let mut command = Command::new("git");
+    git_values(command.arg("-C").arg(dir).args(args));
+    let done = common::output(&mut command);
+    assert!(done.status.success(), "git {args:?}: {}", out(&done));
+    String::from_utf8_lossy(&done.stdout).trim().to_owned()
+}
+
+/// Adds a file to the repo `dir` and commits it.
+fn commit(dir: &Path, name: &str) {
+    fs::write(dir.join(name), format!("{name}\n")).unwrap();
+    git(dir, &["add", name]);
+    git(dir, &["commit", "--quiet", "-m", name]);
+}
+
+/// Runs the first command of a step for the goal `run-1`. It must be good.
+fn goal_step(dir: &Path, name: &str) {
+    let graph = common::default_sheet();
+    let words = graph.step(name).unwrap().run[0].iter();
+    let words: Vec<String> = words.map(|w| w.replace("{run}", "run-1")).collect();
+    let mut command = Command::new(&words[0]);
+    command.args(&words[1..]).current_dir(dir);
+    git_values(&mut command);
+    let done = common::output(&mut command);
+    assert!(done.status.success(), "{name}: {}", out(&done));
+}
+
+/// A project with a bare `origin` and the trial branch of the goal `run-1`.
+fn goal_project() -> common::TempDir {
+    let dir = common::temp_folder("goal-walls");
+    let branch = "--initial-branch=master";
+    git(&dir, &["init", "--quiet", "--bare", branch, "origin.git"]);
+    git(&dir, &["init", "--quiet", branch]);
+    let origin = dir.join("origin.git").display().to_string();
+    git(&dir, &["remote", "add", "origin", &origin]);
+    commit(&dir, "first.txt");
+    git(&dir, &["push", "--quiet", "origin", "master"]);
+    let run = dir.join(".codeumbrella/runs/run-1");
+    fs::create_dir_all(&run).unwrap();
+    fs::write(run.join("state.json"), r#"{"task": "Make it."}"#).unwrap();
+    goal_step(&dir, "open_trial");
+    dir
+}
+
+/// A replace ref in the git folder of the work copy changes what a commit
+/// holds. A worker can write one for a commit that the copy does not have yet.
+#[test]
+fn a_replace_ref_of_a_worker_does_not_get_into_the_trial_branch() {
+    let dir = goal_project();
+    goal_step(&dir, "copy_trial");
+    let work = dir.join(".codeumbrella/runs/run-1/work");
+    commit(&work, "own.txt");
+    // The trial branch and the default branch each get a new commit.
+    git(&dir, &["checkout", "--quiet", "-b", "part"]);
+    commit(&dir, "part.txt");
+    let part = git(&dir, &["rev-parse", "HEAD"]);
+    let to = format!("part:refs/heads/{TRIAL}");
+    git(&dir, &["push", "--quiet", "origin", &to]);
+    git(&dir, &["checkout", "--quiet", "master"]);
+    commit(&dir, "new.txt");
+    git(&dir, &["push", "--quiet", "origin", "master"]);
+    let name = format!("refs/replace/{part}");
+    git(&work, &["update-ref", &name, "HEAD"]);
+    goal_step(&dir, "copy_trial");
+    let args = ["ls-tree", "--name-only", TRIAL];
+    let files = git(&dir.join("origin.git"), &args);
+    assert_eq!(files, "first.txt\nnew.txt\npart.txt");
+}
+
+/// A worker can write the config of a git folder in the work copy. A step with
+/// no sandbox must not start a filter of that config.
+#[test]
+fn a_filter_of_a_nested_git_folder_does_not_start_before_the_pr_of_a_goal() {
+    let dir = goal_project();
+    git(&dir, &["checkout", "--quiet", "-b", "part"]);
+    let link = format!("160000,{},sub", git(&dir, &["rev-parse", "HEAD"]));
+    git(&dir, &["update-index", "--add", "--cacheinfo", &link]);
+    git(&dir, &["commit", "--quiet", "-m", "sub"]);
+    let to = format!("part:refs/heads/{TRIAL}");
+    git(&dir, &["push", "--quiet", "origin", &to]);
+    goal_step(&dir, "copy_trial");
+    let sub = dir.join(".codeumbrella/runs/run-1/work/sub");
+    git(&sub, &["init", "--quiet"]);
+    commit(&sub, "a.txt");
+    fs::write(sub.join(".gitattributes"), "* filter=own\n").unwrap();
+    let mark = dir.join("mark");
+    let filter = format!("touch '{}'; cat", mark.display());
+    git(&sub, &["config", "filter.own.clean", &filter]);
+    // The new text has the same size, so git must read the file.
+    fs::write(sub.join("a.txt"), "b.txt\n").unwrap();
+    goal_step(&dir, "open_goal_pr");
+    assert!(!mark.exists(), "the filter started");
+    // The filter operates, so the check above can become bad.
+    git(&sub, &["status", "--porcelain"]);
+    assert!(mark.exists(), "the filter does not operate");
+}
