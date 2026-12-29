@@ -553,7 +553,8 @@ const LOCK: &str = "version = 4\n\n[[package]]\nname = \"anyhow\"\nversion = \"1
 const PLUGIN: &str = "{\n  \"name\": \"codeumbrella\",\n  \"version\": \"0.7.3\"\n}\n";
 
 /// A bare folder as `origin`, and a clone of it as the work copy. `origin`
-/// has the branch master with the four files of the old version.
+/// has the branch master with the four files of the old version, and a
+/// `CHANGELOG.md` with no new line.
 fn copy_with_origin() -> (common::TempDir, PathBuf) {
     let base = folder();
     let origin = base.join("origin.git");
@@ -566,6 +567,7 @@ fn copy_with_origin() -> (common::TempDir, PathBuf) {
     fs::create_dir_all(seed.join(".claude-plugin")).unwrap();
     fs::create_dir_all(seed.join(".codex-plugin")).unwrap();
     git(&seed, &["init", "--quiet", "--initial-branch=master"]);
+    fs::write(seed.join("CHANGELOG.md"), "## [Unreleased]\n").unwrap();
     fs::write(seed.join("Cargo.toml"), TOML).unwrap();
     fs::write(seed.join("Cargo.lock"), LOCK).unwrap();
     fs::write(seed.join(".claude-plugin/plugin.json"), PLUGIN).unwrap();
