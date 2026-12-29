@@ -5018,16 +5018,16 @@ steps:
           # Each line is: the name of a task file, a tab and its run folder. The
           # newest run comes last.
           task_map() {
-            set --
+            # Each file goes to `jq` alone. A last line with no line end then
+            # changes no line of a different file.
             for f in .codeumbrella/runs/*/events.jsonl; do
-              [ ! -f "${f%events.jsonl}task.txt" ] || set -- "$@" "$f"
+              [ -f "${f%events.jsonl}task.txt" ] || continue
+              jq -Rrn --arg run "${f%/events.jsonl}" 'reduce (inputs | fromjson?) as $e ({};
+                  if $e.event == "requeued" then .back = true
+                  elif $e.event == "started" then .name = $e.queue_file else . end)
+                | select(.back != true and .name != null)
+                | "\(.name)\t\($run)"' "$f" || return 1
             done
-            [ $# -gt 0 ] || return 0
-            jq -Rrn 'reduce (inputs | {f: input_filename, e: (fromjson?)}) as $x ({};
-                if $x.e.event == "requeued" then .[$x.f].back = true
-                elif $x.e.event == "started" then .[$x.f].name = $x.e.queue_file else . end)
-              | to_entries[] | select(.value.back != true and .value.name != null)
-              | "\(.value.name)\t\(.key | rtrimstr("/events.jsonl"))"' "$@"
           }
           # Writes `$tmp/tasks`: the name, the run folder and the merge commit of each
           # task of the goal. Stops if a task is not in the trial branch.
@@ -5087,17 +5087,29 @@ steps:
             while IFS=$tab read -r task run commit; do
               spec=$run/papers/spec/spec.md
               if [ -f "$spec" ] && [ ! -L "$spec" ] && [ ! -L "$run/papers" ] && [ ! -L "$run/papers/spec" ]; then
-                # A `#` line in a fenced code block is no heading. A fence with
-                # no end can hide the part, so the steps are then not known.
-                n=$task awk '{ s = $0; sub(/^ ? ? ?/, "", s) }
+                # The part starts at a heading of level 2 or 3 that starts with
+                # `For the person`. It ends at the next heading of its level or
+                # of a higher level. A `#` line in a fenced code block is no
+                # heading. A fence with no end can hide the part, so the steps
+                # are then not known.
+                n=$task u=$tmp/unknown awk '{ s = $0; sub(/^ ? ? ?/, "", s) }
                   match(s, /^(````*|~~~~*)/) {
                     m = substr(s, 1, RLENGTH); rest = substr(s, RLENGTH + 1)
                     if (fence == "") { if (substr(m, 1, 1) != "`" || !index(rest, "`")) fence = m }
                     else if (index(m, fence) == 1 && rest ~ /^[ \t\r]*$/) fence = ""
                   }
-                  fence == "" && /^##?([ \t\r]|$)/ { on = /^## For the person[ \t\r]*$/; next }
-                  on && !/^[ \t\r]*$/ { print ENVIRON["n"] ": " $0 }
-                  END { if (fence != "") print ENVIRON["n"] ": manual steps are not known" }' "$spec" >> "$tmp/manual" || exit 1
+                  fence == "" && match(s, /^##*/) && RLENGTH <= 6 {
+                    deep = RLENGTH; rest = substr(s, deep + 1)
+                    if (rest ~ /^([ \t\r]|$)/) {
+                      if ((deep == 2 || deep == 3) && rest ~ /^[ \t]+For the person/) {
+                        if (!level || deep < level) level = deep
+                        next
+                      }
+                      if (deep <= level) { level = 0; next }
+                    }
+                  }
+                  level && !/^[ \t\r]*$/ { print ENVIRON["n"] ": " $0 }
+                  END { if (fence != "") print ENVIRON["n"] ": manual steps are not known" >> ENVIRON["u"] }' "$spec" >> "$tmp/manual" || exit 1
               else
                 printf '%s: manual steps are not known\n' "$task" >> "$tmp/unknown"
               fi
@@ -5146,6 +5158,17 @@ steps:
               printf '%s\n' "$none"
             fi
           }
+          # Removes each link to a chat with an AI. A link of a chat host has two
+          # or more path parts. A link of the other starts has more text after it.
+          # With no `http`, the host must not be a part of a longer name.
+          no_chat_jq='def no_chat: gsub("(?:https?://(?:www\\.)?|(?<![A-Za-z0-9./-])(?:www\\.)?)"
+            + "(?:(?:claude\\.ai|chatgpt\\.com|chat\\.openai\\.com|gemini\\.google\\.com|jules\\.google\\.com"
+            + "|copilot\\.microsoft\\.com|grok\\.com|perplexity\\.ai|meta\\.ai|poe\\.com|chat\\.deepseek\\.com"
+            + "|chat\\.mistral\\.ai|chat\\.qwen\\.ai|kimi\\.com|app\\.devin\\.ai)"
+            + "/[^/?#\\s()\\[\\]{}\"\u0027<>`]+/[^\\s()\\[\\]{}\"\u0027<>`]+"
+            + "|(?:g\\.co/gemini/share/|aistudio\\.google\\.com/app/prompts/|aistudio\\.google\\.com/prompts/"
+            + "|github\\.com/copilot/|x\\.com/i/grok|huggingface\\.co/chat/|ampcode\\.com/threads/|cursor\\.com/agents)"
+            + "[^\\s()\\[\\]{}\"\u0027<>`]+)"; "[chat link removed]"; "i");'
           no_steps="No task has a manual step."
           no_not_run='No line `Not run:`.'
           no_changes="No approved test of a task changed after its merge."
@@ -5191,7 +5214,9 @@ steps:
   # `HEAD` and the branch of `work` must be at the tested commit, and each
   # task must be in the trial branch. The PR text has each task with its merge
   # commit and the tested commit. It tells only the tests and examples that
-  # the notebook proves. It also has three lists with a limit of size.
+  # the notebook proves. It also has three lists with a limit of size, and a
+  # line tells each cut. The body and the title have no link to a chat with an
+  # AI. The manual steps are below each heading `For the person` of level 2 or 3.
   open_goal_pr:
     type: command
     run:
@@ -5226,7 +5251,8 @@ steps:
           (export GIT_ALLOW_PROTOCOL=none; g -C "$c" update-ref "refs/heads/$trial" "$sha") || exit 1
           p=$r/papers/pr
           rm -rf "$p" && mkdir -p "$p" || exit 1
-          title=$(jq -er '.task | split("\n")[0] | .[:200]' "$r/state.json") || exit 1
+          # The link goes away before the cut, so no part of it stays.
+          title=$(jq -er "$no_chat_jq"'.task | split("\n")[0] | no_chat | .[:200]' "$r/state.json") || exit 1
           printf '%s\n' "$title" > "$p/title.txt" || exit 1
           goal_lists "$sha"
           jq -r '.task' "$r/state.json" > "$tmp/task" || exit 1
@@ -5240,13 +5266,17 @@ steps:
           examples=$(jq -r "$examples_jq"'
             examples | if . == [] then "The goal has no example."
             else "Examples: \(map(select(.good)) | length) of \(length) good." end' "$r/state.json") || exit 1
-          # A list of the PR has a limit of size. The question shows all.
+          # A list of the PR has a limit of size. The question shows all. Only
+          # the PR has no link to a chat with an AI.
           short_part() {
             full=$1
             shift
             part "$@" > "$tmp/list" || exit 1
-            jq -rRn --arg full "$full" '[inputs]
+            jq -rRn --arg full "$full" "$no_chat_jq"'[inputs | no_chat]
+              | ([.[:50][] | select(length > 300)] | length) as $cut
               | (.[:50][] | if length > 300 then .[:300] + " ..." else . end),
+                (if $cut > 0 then "    This list cuts \($cut) of its lines at 300 characters. \($full)"
+                 else empty end),
                 (if length > 50 then "    This list leaves out \(length - 50) of its lines. \($full)"
                  else empty end)' "$tmp/list" || exit 1
           }
@@ -5282,7 +5312,9 @@ steps:
   #
   # The step stops if the trial branch on `origin`, `work` or the files
   # `pushed` and `tested` are not at the tested commit. It also stops if a task
-  # is not in the trial branch. The text has the same three lists as the PR.
+  # is not in the trial branch. The text has the same three lists as the PR,
+  # in full and with each link. The second line has the counts, and it tells
+  # each task with no known manual step or changed test.
   show_goal:
     type: command
     run:
@@ -5310,7 +5342,17 @@ steps:
           at_tested "$sha"
           check_tasks
           goal_lists "$sha"
-          counts="Manual steps: $(($(wc -l < "$tmp/manual"))). Not run: $(($(wc -l < "$tmp/notrun"))). Changed tests: $(($(wc -l < "$tmp/changed")))."
+          # A count of 0 must not hide a task with no known fact.
+          count() {
+            n=$(($(wc -l < "$1"))) u=$(($(wc -l < "$2")))
+            if [ "$u" = 0 ]; then
+              echo "$n."
+              return
+            fi
+            [ "$n" = 0 ] && n= || n="$n, and "
+            echo "${n}not known for $u of $(($(wc -l < "$tmp/tasks"))) tasks."
+          }
+          counts="Manual steps: $(count "$tmp/manual" "$tmp/unknown") Not run: $(($(wc -l < "$tmp/notrun"))). Changed tests: $(count "$tmp/changed" "$tmp/unlisted")"
           jq -r --arg next "$next" --arg counts "$counts" "$examples_jq"'
             (.results.check_goal_pr.summary // "") as $checks
             | ($checks | split("\n") | map(select(startswith("https://")))[0] // "none") as $link
