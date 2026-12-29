@@ -34,7 +34,7 @@ export function streams(h) {
   const { el, still } = h, box = el('div'), make = (t, id) => { const e = el(t); e.id = id; box.append(e); return e; }; box.id = 'home'; document.querySelector('#tags').after(box);
   const sum = make('nav', 'sum'), menu = make('nav', 'menu'), names = make('div', 'names'), queue = make('button', 'queued'), calm = make('div', 'calm'), gate = make('section', 'gate'), rows = make('div', 'rows'), day = make('div', 'day'), past = make('canvas', 'past');
   sum.setAttribute('aria-label', 'The factory at this moment'); menu.setAttribute('aria-label', 'More of the factory'); queue.onclick = () => h.act('queue'); gate.setAttribute('role', 'status'); gate.inert = true; past.setAttribute('role', 'img'); past.setAttribute('aria-label', 'Your history. One column is one day. Green merged, pink stopped. A click opens my memory.');
-  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', vis = 0, foot0 = 102;
+  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', vis = 0, tap = -1, foot0 = 102;
 
   // ---------- the tasks
   function start(r) {
@@ -52,8 +52,8 @@ export function streams(h) {
     S.forEach(tell); const max = Math.max(3, ...S.map(t => t.slot + 1)); if (max !== slots && S.length) slots = l.length > slots || max > slots ? max : slots; if (!S.length || S.every(t => t.slot < 3) && slots > 3) slots = 3; // the lines go near each other again only when there is space
     first = false; history(); question(); head();
   }
-  const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', merge: ' ok' })[t.mood] || '';
-  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children, put = (n, x) => { if (n.textContent !== x) n.textContent = x; }; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8', merge: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
+  const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', silent: ' bad' })[t.mood] || '';
+  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children, put = (n, x) => { if (n.textContent !== x) n.textContent = x; }; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one ? ' one' : ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
 
   // ---------- the words: the counts, the doors to the lists, and the question
   function head() {
@@ -81,14 +81,14 @@ export function streams(h) {
     g.globalAlpha = .9; g.fillStyle = '#b4d3e4'; g.textAlign = 'right'; g.fillText('Today', w, H - 3); g.textAlign = 'left'; g.globalAlpha = .3; g.fillRect(0, base, w, 1); g.globalAlpha = 1;
   }
   const say = (s, ms) => { day.textContent = s; clearTimeout(say.t); if (ms) say.t = setTimeout(() => { day.textContent = ''; }, ms); };
-  past.onpointermove = past.onpointerdown = e => { const i = clamp(Math.floor(e.offsetX / past.clientWidth * days.length), 0, days.length - 1), d = days[i]; if (!d) return; hot = i; dirty = true; say(`${new Date(d.t).toLocaleString('en-GB', { day: 'numeric', month: 'long' })}: ${d.ok} merged${d.bad ? `, ${d.bad} stopped` : ''}${d.usd ? `, ${h.usd(d.usd)}` : ''}`); };
-  past.onpointerleave = () => { hot = -1; dirty = true; say(''); }; past.onclick = () => h.act('memory');
+  past.onpointermove = past.onpointerdown = e => { const i = clamp(Math.floor(e.offsetX / past.clientWidth * days.length), 0, days.length - 1), d = days[i]; if (!d) return; hot = say.last = i; dirty = true; say(`${new Date(d.t).toLocaleString('en-GB', { day: 'numeric', month: 'long' })}: ${d.ok} merged${d.bad ? `, ${d.bad} stopped` : ''}${d.usd ? `, ${h.usd(d.usd)}` : ''}`); };
+  past.onpointerleave = e => { if (e.pointerType === 'touch') return setTimeout(() => { if (hot === say.last) { hot = tap = -1; dirty = true; say(''); } }, 4000); hot = -1; dirty = true; say(''); }; past.onclick = e => { if (e.pointerType !== 'touch' || tap === say.last) return h.act('memory'); tap = say.last; }; // on a phone, the first tap shows the day
 
   // ---------- where the light goes. All sizes come from the window, as pixels.
   const edge = () => h.narrow() ? 0 : F.drawer ? 384 : 0;
   function room() { const w = V.w, H = V.h = innerHeight; V.w = innerWidth; const n = h.narrow(), foot = Math.max(n ? 178 : 176, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; return { w: V.w, top, foot, b: H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? gate.offsetHeight + 10 : 0)), cx: (V.w - edge()) / 2 }; }
   function place(t) {
-    const n = slots, k = n === 1 ? .5 : t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, W = V.w - edge(), side = Math.min(V.cx, W - V.cx), low = V.h - 176 - 92, high = 150;
+    const n = slots, k = n === 1 ? .5 : t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, W = V.w - edge(), side = Math.min(V.cx, W - V.cx), low = V.h - 176 - 92, high = document.body.classList.contains('deep') ? 226 : 190;
     u.uA.value.set(T ? -(V.cy - foot0 - 8) / q : -(V.cx - 8) / q, T ? (1 - 2 * k) * side * .8 / q : (V.cy - (high + (low - high) * k)) / q, (k - .4) * 3);
     const far = T ? V.h - V.foot - Math.min(V.h * .3, 262) + 18 - V.cy : Math.min(side * .6, side - 292, (V.cy - 96) / .56); u.uB.value.set(Math.max(40, far) / q, half - 2 * half * k, Math.min(.26, 1.05 / n), (.5 - k) * 2.4); u.uC.value.set((V.w - (T ? 24 : 44) - V.cx) / q, (V.cy - (V.h - 122)) / q, .6);
   }
@@ -99,8 +99,8 @@ export function streams(h) {
   // Two names never lie on each other: each side goes from the top to the bottom, and a name moves down if there is no space.
   function label() {
     const L = [], R = [], W = V.w - edge(); for (const t of S) { const left = t.p < Q1 + .01, [x, y] = at(left ? .035 : (Q1 + Q2) / 2, t); t.h ||= t.tag.offsetHeight; (left ? L : R).push({ t, x: left ? 28 : Math.min(W - 262, x + 30), y: left ? y - t.h - (t.mood === 'ask' ? 32 : 20) : y - t.h / 2 }); }
-    for (const l of [L, R]) { l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : 0); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
-    for (const { t, x, y } of [...L, ...R]) { t.tag.classList.toggle('one', slots > 4); t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; t.tag.style.opacity = t.leave && t.mood !== 'done' ? 0 : F.asks.length && !['ask', 'stopped', 'repair'].includes(t.mood) ? .62 : 1; }
+    for (const l of [L, R]) { const one = l.length * 90 > V.h - 252; for (const q of l) if (q.t.one !== one) { q.t.one = one; q.t.tag.classList.toggle('one', one); q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : 0); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
+    for (const { t, x, y } of [...L, ...R]) { t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; t.tag.style.opacity = t.leave && t.mood !== 'done' ? 0 : F.asks.length && !['ask', 'stopped', 'repair'].includes(t.mood) ? .62 : 1; }
   }
   function frame(dt, view, show, gain, lit) {
     vis = show; group.visible = show > .01; box.classList.toggle('off', show < .5); box.inert = show < .5; if (!group.visible) return; Object.assign(V, view, { foot: room().foot }); uTall.value = h.narrow() ? 1 : 0; uPx.value = renderer.domElement.height * 2.166 * K * (uTall.value ? 1.3 : 1);
@@ -108,8 +108,8 @@ export function streams(h) {
     for (const t of [...S]) {
       const u = t.u, ask = t.mood === 'ask', bad = t.mood === 'stopped' || t.mood === 'repair', rest = ['busy', 'silent', 'stopped'].includes(t.mood), step = t.p - u.uHead.value; if (t.leave) { t.leave -= dt; if (t.leave <= 0) { end(t); continue; } } place(t);
       u.uT.value += dt * (rest || still || F.at != null ? 0 : ask ? .3 : 1); u.uHead.value += t.mood === 'done' ? Math.min(step, dt * .09 + step * dt * .9) : step * (1 - Math.exp(-dt * (still ? 60 : F.at != null ? 9 : 1.6))); if (t.mood === 'done' && !t.fell && u.uHead.value > .975) { t.fell = true; flash = 4; dirty = true; dayKey = ''; history(); }
-      u.uDam.value += ((ask ? 1 : 0) - u.uDam.value) * k; u.uGap.value = t.mood === 'silent' ? 1 : 0; u.uDim.value += ((ask ? t.id === front ? .62 : .42 : bad ? .6 : ['done', 'merge'].includes(t.mood) ? .85 : t.mood === 'busy' ? .26 : a0 ? .16 : lit === t.id ? .9 : .55) - u.uDim.value) * k; u.uBase.value += ((slots > 4 ? .014 : .024) - u.uBase.value) * k;
-      t.in = Math.min(1, (t.in || 0) + dt * 1.2); u.uFade.value = (t.leave ? Math.min(1, t.leave / (t.mood === 'done' ? 1.5 : .8)) : t.in) * show * gain; u.uCol.value.lerp(ask ? YOU : bad ? BAD : ['done', 'merge'].includes(t.mood) ? OK : t.own, k);
+      u.uDam.value += ((ask ? 1 : 0) - u.uDam.value) * k; u.uGap.value = t.mood === 'silent' ? 1 : 0; u.uDim.value += ((ask ? t.id === front ? .62 : .42 : bad ? .6 : t.mood === 'done' ? .85 : t.mood === 'busy' ? .26 : a0 ? .16 : lit === t.id ? .9 : .55) - u.uDim.value) * k; u.uBase.value += ((slots > 4 ? .014 : .024) - u.uBase.value) * k;
+      t.in = Math.min(1, (t.in || 0) + dt * 1.2); u.uFade.value = (t.leave ? Math.min(1, t.leave / (t.mood === 'done' ? 1.5 : .8)) : t.in) * show * gain; u.uCol.value.lerp(ask ? YOU : bad ? BAD : t.mood === 'done' ? OK : t.own, k);
     }
     label(); if (dirty) draw();
   }

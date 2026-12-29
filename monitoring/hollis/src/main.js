@@ -6,7 +6,7 @@ import { numbers, BALL } from './numbers.js';
 import { files } from './files.js';
 import { goals } from './goal.js';
 import { streams, TINT } from './streams.js';
-import { way, Q2 } from './way.js';
+import { way } from './way.js';
 import { gifts } from './give.js';
 import { V, away, begin, touch, speaker, join, door, faceDoor, setFace, call, post, pair, ask, say, stop, starts, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
@@ -166,27 +166,28 @@ function board(list) {
 // The first screen has the streams. The lists of all tasks, problems and projects open at the right, one at a time.
 let drawer = null, unseen = null; try { unseen = JSON.parse(localStorage.getItem('hollis-hidden')) || []; } catch { unseen = []; }
 const lists = (name = null) => { drawer = drawer === name ? null : name; if (!drawer) view.project = null; full = !!drawer && drawer !== 'all' && drawer !== 'projects'; fresh = true; blip(1300, .04); panels(); tags(); }, lastOf = r => r.items.at(-1)?.stop || 0, hideKey = r => `${r.id} ${r.items.length}`;
-const usual = i => usualOf(i)?.[1], sayNo = r => { noTo = r.id; noStep = r.open?.step; $('#q').placeholder = `What is wrong with “${r.name}”? I send it with the no.`; $('#q').focus(); }, noNo = () => { if (!noTo) return; noTo = null; $('#q').placeholder = hint(); };
+const usual = i => usualOf(i)?.[1], sayNo = r => { noTo = r.id; noStep = r.open?.step; $('#q').placeholder = 'Tell me what is wrong'; you(''); $('#say').textContent = `What is wrong with “${r.name}”? Write it here, and I send it with the no.`; $('#q').focus(); }, noNo = () => { if (!noTo) return; noTo = null; $('#say').replaceChildren(); $('#q').placeholder = hint(); };
 // What each stream shows: where the task is, what it does, and its colour.
 function lights(list) {
   const out = list.filter(r => r.items.length).map(r => {
     const f = R.find(q => q.id === r.id), end = lastOf(f), live = at == null ? !over(r.status) : at < end || !over(f.status), o = live ? r.open : null; if (!live && (r.status !== 'Stopped' || now() - end > 14 * 36e5 || unseen.includes(hideKey(f)))) return;
-    const p = way(r, now(), usual), mood = !live ? 'stopped' : o?.kind === 'gate' ? 'ask' : o?.kind === 'wait' ? 'busy' : r.quiet && at == null ? 'silent' : o?.step === 'repair' ? 'repair' : p > Q2 + .01 ? 'merge' : 'work', step = r.items.findLast(i => i.kind !== 'wait' && i.step !== 'inspector')?.name;
+    const p = way(r, now(), usual), mood = !live ? 'stopped' : o?.kind === 'gate' ? 'ask' : o?.kind === 'wait' ? 'busy' : r.quiet && at == null ? 'silent' : o?.step === 'repair' ? 'repair' : 'work', step = r.items.findLast(i => i.kind !== 'wait' && i.step !== 'inspector')?.name;
     return { id: r.id, name: r.name, sub: r.project, tint: r.hue, p, mood, open: o, hidden: r.hidden, words: mood === 'stopped' ? `${r.parked ? 'Parked' : 'Stopped'}${step ? ` at “${low(step.replace(/^Question: /, ''))}”` : ''}` : mood === 'silent' ? 'Gives no sign of life' : mood === 'ask' ? `${at == null ? 'Waits' : 'Waited'} for your answer, ${dur(now() - o.start)}` : o ? `${o.name}, ${dur(now() - o.start)}` : 'Between two steps' };
-  }).filter(Boolean), rank = { ask: 0, stopped: 2 }; out.sort((a, b) => (rank[a.mood] ?? 1) - (rank[b.mood] ?? 1)); const late = out.filter(r => r.mood === 'stopped').slice(3); return out.filter(r => !late.includes(r));
+  }).filter(Boolean), rank = { ask: 0, stopped: 2 }; out.sort((a, b) => (rank[a.mood] ?? 1) - (rank[b.mood] ?? 1)); const late = out.filter(r => r.mood === 'stopped').slice(3); return Object.assign(out.filter(r => !late.includes(r)), { late: late.length });
 }
 function shine(all) {
-  const list = lights(all), c = counts(all), sum = k => c.reduce((n, p) => n + p[k], 0), n = m => list.filter(r => r.mood === m).length, bad = all.reduce((k, r) => k + r.bad.length, 0), o = at == null && D.order, wait = sum('wait'), dead = sum('dead'), hold = sum('paused'), stop_ = n('stopped'), more_ = Math.max(0, list.length - 8) + (at == null ? D.more || 0 : 0);
+  const list = lights(all), c = counts(all), sum = k => c.reduce((n, p) => n + p[k], 0), n = m => list.filter(r => r.mood === m).length, bad = all.reduce((k, r) => k + r.bad.length, 0), o = at == null && D.order, wait = sum('wait'), dead = sum('dead'), hold = sum('paused'), stop_ = n('stopped') + list.late, more_ = Math.max(0, list.length - 8) + list.late + (at == null ? D.more || 0 : 0);
   flow.update({ list, at, runs: D.factory.projects.flatMap(p => p.runs), asks: at == null ? list.filter(r => r.mood === 'ask') : [], done: id => R.find(r => r.id === id)?.status === 'Done', queue: at == null ? sum('queue') : 0, quiet: !list.length && at == null && !D.unread?.length && !wait && !sum('work'), drawer,
     counts: [[sum('work'), 'at work', '', 'projects'], wait && [wait, at != null ? 'waited for you' : wait === 1 ? 'waits for you' : 'wait for you', 'you', 'wait'], hold && [hold, hold === 1 ? 'waits for the computer' : 'wait for the computer', '', 'projects'], dead && [dead, 'no sign of life', 'bad', 'projects'], stop_ && [stop_, 'stopped', 'bad', 'stopped'], more_ && [more_, 'more not shown', '', 'projects'], phone() && sum('queue') && [sum('queue'), 'queued', '', 'queue'], o && !(o.ended && seenOrder === o.until) && ['', o.ended ? 'While you were away' : `I keep ${many(o.runs.length, 'task')} going until ${hm(o.until)}`, 'order', 'order']].filter(Boolean),
     menu: phone() || tall() ? [['', drawer ? 'Close' : 'All', '', drawer || 'all']] : [['', 'Projects', '', 'projects'], [bad || '', bad === 1 ? 'problem' : bad ? 'problems' : 'Problems', '', 'problems'], ['', 'My memory', '', 'memory'], ['', 'The numbers', '', 'numbers']] });
 }
 function touched(a, id) {
-  const r = R.find(r => r.id === id), l = m => R.filter(m); if (a === 'open') return r && open_(r); if (a === 'front') return noTo && noTo !== id && noNo(); if (a === 'yes') return propose({ do: 'answer', task: id, step: r?.open?.step, yes: true }); if (a === 'no') return r && sayNo(r); if (a === 'see') return r && go(r, r.open);
-  if (a === 'memory' || a === 'numbers') { setTime(null); return go(null, null, { page: a }); } if (a === 'wait' || a === 'stopped') { const w = l(a === 'wait' ? r => r.open?.kind === 'gate' : r => r.status === 'Stopped' && !unseen.includes(hideKey(r))); if (w.length === 1) return a === 'wait' ? go(w[0], w[0].open) : go(w[0]); return lists('projects'); } lists(a);
+  const r = R.find(r => r.id === id), l = m => R.filter(m); if (a === 'open') return r && open_(r); if (a === 'front') return noTo && noTo !== id && noNo(); if (a === 'yes') return propose({ do: 'answer', task: id, step: r?.open?.step, yes: true }); if (a === 'no') return r && sayNo(r); if (a === 'see') { const part = { look_at_tests: 'tests', approval: 'pr' }[r?.open?.step]; return !r ? 0 : part && !r.hidden ? openFiles(id, part) : r.open?.step === 'look_at_tasks' ? openGoal(id) : go(r, r.open); }
+  if (a === 'memory' || a === 'numbers') { setTime(null); return go(null, null, { page: a }); } if (a === 'wait' || a === 'stopped') { const w = l(a === 'wait' ? r => r.open?.kind === 'gate' : r => r.status === 'Stopped' && !unseen.includes(hideKey(r))); if (w.length === 1) return a === 'wait' ? go(w[0], w[0].open) : go(w[0]); return lists(a); } lists(a);
 }
 function homePanels(L, Q, all) {
   if (!drawer) return; const list = view.project ? all.filter(r => r.project === view.project) : all, is = (...k) => k.includes(drawer) || drawer === 'all', f = D.factory.projects; if (is('order')) orderPanel(Q);
+  if (is('wait', 'stopped') && drawer !== 'all') taskList(Q, all.filter(r => drawer === 'wait' ? r.open?.kind === 'gate' : r.status === 'Stopped' && gone(r)));
   if (is('projects')) { P(Q, 'Projects').append(board(all)); taskList(Q, list); }
   if (is('problems')) { const bad = list.flatMap(r => r.bad).sort((a, c) => c.stop - a.stop).slice(0, 30), b = P(Q, bad.length ? 'Latest problems' : 'No problems', 'grow'), s = el('div', 's'); few(bad, 3).forEach(q => s.append(row(hm(q.stop), q.run.name, `${q.name.replace('?', '')}. ${why(q)}`, '', 'bad', () => go(q.run, q)))); if (!bad.length) s.append(el('p', 'sub', 'No step of these tasks ended badly.')); b.append(s); more(b, bad.length, 3, 'problems'); }
   const next = at == null && (is('queue') || view.project) ? f.filter(p => !view.project || p.name === view.project).flatMap(p => (p.queue || []).map((n, k) => [n, p.name, p.held?.[k], p.queued?.[k]])) : [], stay = next.filter(n => n[2]).length;
@@ -309,7 +310,7 @@ function inside(keep) {
 let came = false; const num = numbers({ el, button, row, page: (...a) => page(...a), P: (...a) => P(...a), D: () => D, open: async id => { came = true; await openOld(id); }, render: () => { panels(); tags(); }, tags: () => tags(), blip, still, phone: () => phone(), tall: () => tall() });
 // The files. A close goes back to the view from before.
 let from = null; const fil = files({ leaf, el, button, hm, date, still, phone: () => phone(), runs: () => D.factory.projects.flatMap(p => p.runs), tasks: p => D.factory.projects.find(x => x.name === p), leave: () => back(), blip, whoosh });
-function openFiles(id) { if (view.page !== 'files') from = view; stop(); setTime(null); go(null, null, { page: 'files' }); fil.show(id); }
+function openFiles(id, part) { if (view.page !== 'files') from = view; stop(); setTime(null); go(null, null, { page: 'files' }); fil.show(id, part); }
 // `up` is the goal that the person came from.
 let up = null; const gol = goals({ el, button, dur, usd, many, still, phone: () => phone(), leave: () => back(), openTask: (id, plain) => { up = view.page === 'goal' ? goalId : up; const r = R.find(r => r.id === id); if (r) go(r); else openOld(id); }, openPlan: id => openFiles(id), propose: q => propose(q), blip, whoosh }); let goalId = '';
 function openGoal(id) { stop(); setTime(null); goalId = id; go(null, null, { page: 'goal' }); gol.show(id); }
@@ -358,7 +359,7 @@ canvas.addEventListener('wheel', e => { e.preventDefault(); if (view.page === 'n
 addEventListener('keydown', e => {
   if ($('#raw').open) return;
   if (tour && !tour.away && document.activeElement.tagName !== 'INPUT') { if (e.key === 'Escape') return endTour(); if (tour.n >= 0 && e.key === 'ArrowRight') return tourTo(tour.n + 1); if (tour.n > 0 && e.key === 'ArrowLeft') return tourTo(tour.n - 1); }
-  if (e.key === 'Escape' && noTo) { noTo = null; $('#q').placeholder = hint(); return $('#q').blur(); } if (e.key === 'Escape' && deal) return drop();
+  if (e.key === 'Escape' && noTo) { noNo(); return $('#q').blur(); } if (e.key === 'Escape' && deal) return drop();
   if (e.key === 'Escape') { if (V.state === 'speaks' || V.state === 'thinks') return stop(); if (V.open) return closeEars(); back(); $('#q').blur(); return; } if (document.activeElement.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
   if (view.page === 'numbers' && num.key(e)) return;
   if (e.key === ' ' && document.activeElement === document.body) { e.preventDefault(); $('#mic').click(); } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const d = e.key === 'ArrowRight' ? 1 : -1, n = R[R.indexOf(view.task) + d]; if (Drum.drum) moment(Drum.drum.seen + d); else if (view.item) { const q = view.item.run.items[view.item.k + d]; if (q) go(q.run, q); } else if (n) go(n); } else if (/^[a-z]$/i.test(e.key)) $('#q').focus();
