@@ -350,7 +350,7 @@ Set by: an incident, 20 November 2026
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. Cause: on 20 November 2026 two PRs of two runs could change the same file or get the same version. A worker can write that config.
 - After a yes, master can change again. Then `join_master` merges it first, in the copy `clean/joined` (D140). A bad result of that path goes to `take_master`.
 
-Rule: docs/rules/safety.md, part Builds and merges: "`take_master` merges the newest master into the branch"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`take_master` merges the newest master into the branch"
 
 ## D43. Config names that pass
 
@@ -358,7 +358,7 @@ Set by: a test, 21 November 2026
 
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. A test on 21 November 2026 showed the cause. Four other entries ran a command of the work copy with no sandbox, for example `core.sshCommand`. The step `mark` has `-c core.hooksPath=/dev/null`, because it ran a hook in that test.
 
-Rule: docs/rules/safety.md, part Builds and merges: "`take_master` and the version script let through only"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`take_master` and the version script let through only"
 
 ## D44. Newest master before the merge
 
@@ -366,7 +366,7 @@ Set by: an incident, 20 November 2026
 
 - `same_master` gives a good result only if the pushed branch has the newest master. Cause: on 20 November 2026 master could change while the person looked at the PR. At that time, only `same_master` went to `merge`. Since D140, `wait_for_joined_checks` also goes to `merge`.
 
-Rule: docs/rules/safety.md, part Builds and merges: "`same_master` gives a good result only if the"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`same_master` gives a good result only if the"
 
 ## D45. Tries after a yes at approval
 
@@ -376,7 +376,7 @@ Set by: the person, 28 November 2026
 - The cause: a yes sent the run to `take_master` with a count that the first merge used.
 - So a new master after a yes stopped two runs of this project: PR 69 and PR 74. The code and the checks were good.
 
-Rule: docs/rules/safety.md, part Builds and merges: "Each answer at `approval` gives `take_master`, `same_master` and `fix_merge`"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "Each answer at `approval` gives `take_master`, `same_master` and `fix_merge`"
 
 ## D46. work_was_done before take_master
 
@@ -384,7 +384,7 @@ Set by: an incident, 20 November 2026
 
 - `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. Cause: on 20 November 2026 the commits of `set_version` and `take_master` hid a builder that did nothing.
 
-Rule: docs/rules/safety.md, part Builds and merges: "`work_was_done` comes before `take_master` and counts only the"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`work_was_done` comes before `take_master` and counts only the"
 
 ## D47. The user checker
 
@@ -499,7 +499,7 @@ Set by: an incident, 19 November 2026
 
 - On 19 November 2026 a PR had the branch name as its title. Its text had only the commit lines.
 
-Rule: docs/rules/safety.md, part The PR text: "`open_pr` opens the PR with the title of"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`open_pr` opens the PR with the title of"
 
 ## D61. The writer corrects the PR text
 
@@ -667,7 +667,7 @@ Set by: no one named, 28 November 2026
 
 - A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. The date is 28 November 2026.
 
-Rule: docs/rules/safety.md, part Builds and merges: "A bad result of `fix_merge` goes to `fix_merge`"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "A bad result of `fix_merge` goes to `fix_merge`"
 
 ## D81. A plan with an open merge
 
@@ -675,7 +675,7 @@ Set by: an incident, no date
 
 - The cause: a run of this project stopped at `plan` with an open merge. The plan cannot complete a merge.
 
-Rule: docs/rules/safety.md, part Builds and merges: "In `fix_merge`, the builder commits the merge when"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "In `fix_merge`, the builder commits the merge when"
 
 ## D82. No transcript link
 
@@ -1105,7 +1105,7 @@ Set by: the person, 25 December 2026, in issue 158
   - "The check cannot see why the run came back. A bad repair that goes to the plan gets the same path."
   - "One rules page is for Claude and Codex."
 
-Rule: docs/rules/safety.md, part Builds and merges: "A merge with a `conflict` stays open for `fix_merge`"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "A merge with a `conflict` stays open for `fix_merge`"
 
 ## D114. An approved test that a merge made incorrect goes to the planner
 
@@ -1131,7 +1131,7 @@ Set by: the person, 25 December 2026, in issue 158
   - "The reviewer finds the check number of `check_review` in `../log.jsonl`." The sentence about a first check after it went out too.
 - The two lines about `on_bad: plan` of `build` and `repair` became one line.
 
-Rule: docs/rules/safety.md, part Builds and merges: "`look_for_outdated_test` accepts a proof only for a committed merge"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`look_for_outdated_test` accepts a proof only for a committed merge"
 
 ## D115. The commit of the attacker after a merge, and the limit of a task
 
@@ -1181,7 +1181,7 @@ Set by: the person, 25 December 2026, in issue 159
   - "These four rules pages also tell the workers to use the active voice and no semicolon." The four pages have that rule.
   - "Thus the person gets the cause with each stop."
 
-Rule: docs/rules/safety.md, part Builds and merges: "`wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch"
 
 ## D117. A removal from the merge queue stops the run
 
@@ -1206,7 +1206,7 @@ Set by: the person, 25 December 2026, in issue 159
   - "The same id in two folders is possible, but the chance is small. `run` makes no call to GitHub. (D6)"
   - "A worker with no cost adds nothing to that sum. So a run where no worker gives a cost has only the limit of starts."
 
-Rule: docs/rules/safety.md, part Builds and merges: "After a removal from the merge queue, only the word of the person starts a new merge."
+Rule: docs/rules/merge.md, part Walls of the merge steps: "After a removal from the merge queue, only the word of the person starts a new merge."
 
 ## D118. An incorrect test command gets a second check
 
@@ -1280,7 +1280,7 @@ Set by: the person, 25 December 2026, in issue 162
   - Each of these two corrections uses one try of `repair` and needs no person. With no try, the run stops at `repair`.
   - If the run stopped after a good `check` and before `approval`, it stops at `open_pr`. The note gives the next step. The run then goes from `write_pr` to the checks again.
 
-Rule: docs/rules/safety.md, part The PR text: "`size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading"
+Rule: docs/rules/merge.md, part Walls of the merge steps: "`size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading"
 
 ## D121. A checker with no result does not remove the results of the other checkers
 
@@ -2228,22 +2228,6 @@ The cause: on 27 December 2026, six runs stayed at their first test. The compute
 
 Rule: the comments of `graph.example.yaml`.
 
-## D157. One yes for a goal starts its task runs
-
-Date: 27 December 2026 for the task, and 29 December 2026 for the work.
-
-The cause: the person had to start each task of a goal, and answer its two questions.
-
-- The structure: code of the supervisor starts, watches and answers the runs. Each task run is a different `codeumbrella` command. We refused a shell text in a step, because a project can change its walls. We refused threads in one command, because a stop of one run then ends all runs.
-- A follow-up: a fault does not become a new task in this work. It has three parts. A fault becomes a new task. There is a maximum of such tasks. After the maximum, the person gets a question. A bad test stops the goal, and the person sees a bad example at the last question.
-- The block is opt-in. So the default path of a goal stays as it is.
-- The rule gives only a yes. A question that comes again gets a new yes only if the work changed, and 3 yeses at the maximum.
-- A run of a goal sets no version. Only `copy_trial` sets it, so two task runs make no `conflict`.
-- `codeumbrella clean` keeps the copies of a stopped goal and of its open task runs.
-- A commit can get into a branch after the last question. Then the goal goes back to `copy_trial`, and you see a new question.
-
-Rule: docs/rules/sheet.md, the part "The conductor".
-
 ## D157. The step `recall` reads the task from the notebook
 
 Date: 29 December 2026
@@ -2270,3 +2254,19 @@ Date: 29 December 2026
 - `test-cover` also gave the exit status 4 for some commands that run tests. Two examples are `--tests --test nope` and `--test --test b`. `cargo` runs tests with them, so the script gives no 4 for them.
 
 Rule: docs/rules/sheet.md, the line about `full_tests` and `test-cover`.
+
+## D159. One yes for a goal starts its task runs
+
+Date: 27 December 2026 for the task, and 29 December 2026 for the work.
+
+The cause: the person had to start each task of a goal, and answer its two questions.
+
+- The structure: code of the supervisor starts, watches and answers the runs. Each task run is a different `codeumbrella` command. We refused a shell text in a step, because a project can change its walls. We refused threads in one command, because a stop of one run then ends all runs.
+- A follow-up: a fault does not become a new task in this work. It has three parts. A fault becomes a new task. There is a maximum of such tasks. After the maximum, the person gets a question. A bad test stops the goal, and the person sees a bad example at the last question.
+- The block is opt-in. So the default path of a goal stays as it is.
+- The rule gives only a yes. A question that comes again gets a new yes only if the work changed, and 3 yeses at the maximum.
+- A run of a goal sets no version. Only `copy_trial` sets it, so two task runs make no `conflict`.
+- `codeumbrella clean` keeps the copies of a stopped goal and of its open task runs.
+- A commit can get into a branch after the last question. Then the goal goes back to `copy_trial`, and you see a new question.
+
+Rule: docs/rules/sheet.md, the part "The conductor".

@@ -32,7 +32,9 @@ After the build, the role `writer` adds the version line and the files of each a
 
 The writer keeps a checklist in the file `checklist.md`, which does not go to GitHub. Each item has `[x]`, or `[ ]` with a cause. The reviewer compares the PR text with the change. The manual steps for you are in the part `## For the person` of `spec.md`. At the PR stop, the chat shows you the title, each open item and each manual step.
 
-The GitHub checks start only after the PR is there. The step `show_github_checks` waits for them, with a time limit. It writes the result and the link of each check at the end of the PR text. A bad check of `GitHub Actions` goes to `repair` with the end of its log, and you get no question. If not, you get the PR question, with the count of good and bad checks. These checks can also run on your computer, as the part `Run the checks before a merge on this computer` tells.
+The GitHub checks start only after the PR is there. The step `show_github_checks` waits for them, with a time limit. It writes the result and the link of each check at the end of the PR text. A bad check of `GitHub Actions` goes to `repair` with the end of its log, and you get no question. If not, you get the PR question, with the count of good and bad checks.
+
+A goal is different: a bad check of its last PR stops the goal. These checks can also run on your computer, as the part `Run the checks before a merge on this computer` tells.
 
 Steps with no AI look for work. After your yes for the tests, the step `mark` keeps the commit of that moment. It also records builder work that no check saw, in `new-work.bundle`. It does this only while the run folder has no such file. The step `copy_tests` then commits the paper tests and moves that mark.
 
@@ -106,7 +108,7 @@ After your yes, the factory runs the tasks, `max_runs` at the same time, and you
 
 The last question is `approve_goal`. Answer it with `codeumbrella answer <run-id> approve_goal yes`, or `no "why"`. Only your yes merges the goal.
 
-A task run that stops or waits holds only the tasks that need it. `codeumbrella status <goal run id>` shows the cause and the next commands. Repair that run, then run `codeumbrella resume <goal run id>`.
+A task run that stops or waits holds only the tasks that need it. `codeumbrella status <goal run id>` shows the cause and the next commands. For that run, use `codeumbrella resume` or `codeumbrella requeue`, and change no `state.json`. Then run `codeumbrella resume <goal run id>`.
 
 ## The queue
 
@@ -265,7 +267,7 @@ What occurs in a run:
 - The PR question shows the results and their commit. The folder `local-output` in the run folder has the output of each check.
 - A command step sends each result to GitHub as a commit status, with the name of the check. So the rule of your repository can stay.
 - After a new commit of the default branch, the checks run again on the new commit.
-- A bad check goes to `repair` with the end of its output, and you get no question. With no new commit from the repair, the PR question shows the bad check.
+- A bad check goes to `repair` with the end of its output, and you get no question. With no new commit from the repair, the PR question shows the bad check. A goal stops at a bad check of its last PR.
 - A bad check stops the merge. A check that runs for more than 3600 seconds is bad.
 - A fault of the setup stops the run, for example a stopped Docker or an image that Docker cannot get. Correct it, and then use `resume`.
 - `merge` stops if the files of a check changed after its run.

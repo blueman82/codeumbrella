@@ -421,9 +421,9 @@ impl Graph {
     /// `max_tries`. So do a `history` on a person step, a `history` command
     /// with no words, and a bad `again_model`.
     ///
-    /// A block `conductor` gives an error for a `max_runs` of 0, a name that
-    /// is not a step, no line `goal`, or a path that does not fit. A step of
-    /// the type `runs` has no line of a different type.
+    /// A block `conductor` gives an error for these faults. The `max_runs` is
+    /// 0, or a name is not a step. The sheet has no line `goal`, or a path
+    /// does not fit. A step of the type `runs` has no line of a different type.
     ///
     /// A block `busy` gives an error for a `max_load` that is not above 0. It
     /// gives one for a `max_wait_minutes` that is not above 0 or is above 1440.

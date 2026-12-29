@@ -374,8 +374,8 @@ fn main() -> Result<()> {
     out.error.map_or(Ok(()), Err)
 }
 
-/// Tells if the task run of a goal has work: it is new, a kill stopped it, or
-/// the rule says yes to its question.
+/// Tells if the task run of a goal has work. A new run and a run that a kill
+/// stopped have work. So does a run with a question that the rule answers yes.
 fn goes_on(run: &mut Run, graph: &Graph) -> Result<bool> {
     match run.state.status {
         Status::Running => Ok(true),
@@ -1449,8 +1449,9 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
     Ok(lines)
 }
 
-/// Tells if `clean` with no run id keeps the copies of the run in `dir`: a
-/// stopped goal uses them, or it is a task run of a goal that is not `Done`.
+/// Tells if `clean` with no run id keeps the copies of the run in `dir`. It
+/// keeps the copies of a stopped goal. It also keeps those of a task run until
+/// its goal is `Done`.
 fn used_by_goal(runs: &Path, dir: &Path) -> bool {
     let Ok(run) = Run::open(dir.to_path_buf()) else {
         return false;
@@ -1461,8 +1462,9 @@ fn used_by_goal(runs: &Path, dir: &Path) -> bool {
         || run.state.status != Status::Done && run.state.goal.as_ref().is_some_and(open)
 }
 
-/// Gives an error if the run in `dir` is not a goal at its task runs, or if a
-/// different command than the one that started this command works on it.
+/// Gives an error if the run in `dir` is not a goal at its task runs. It also
+/// gives one if a different command works on the goal. Only the command that
+/// started this command can work on it.
 fn check_conductor(dir: &Path, graph: &Graph) -> Result<()> {
     let state = Run::open(dir.to_path_buf())?.state;
     let step = state.at.as_deref().and_then(|at| graph.steps.get(at));
@@ -1556,7 +1558,7 @@ impl Conductor {
                     return Ok(self.after_kill.insert(name.to_owned()));
                 }
                 let state = Run::open(dir.clone())?.state;
-                // With no cause, the rule did not look at this question: the
+                // With no cause, the rule did not look at this question. The
                 // person can start the run while its command ends.
                 let changed =
                     state.goal_cause.is_empty() || self.looked.get(name) != Some(&notebook(&dir));
@@ -1747,8 +1749,8 @@ fn check_need(runs: &Path, name: &str) -> Result<String> {
 }
 
 /// The newest run that got the queue task `name`. A run with no `task.txt` did
-/// not get the task. A run whose task went back to the queue comes after each
-/// other run, because two ids of the same second are in no sequence.
+/// not get the task. A task can go back to the queue. Its run then comes after
+/// each other run, because two ids of the same second are in no sequence.
 fn run_of_task(runs: &Path, name: &str) -> Result<Option<PathBuf>> {
     let is_start = |l: &Value| l["event"] == "started" && l["queue_file"] == name;
     let mut back = None;

@@ -67,7 +67,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107) 
   - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
-  - A goal also does this.
+  - After a kill, a goal also does this, one time for each goal start.
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
 - A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it. The repair starts. (D128)
@@ -171,7 +171,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
-- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests. A goal run can have 3 more.
+- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests. A task run of a goal can have 3 more.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.
@@ -236,7 +236,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call there has `-c core.fsmonitor=false`.
 - `work_was_done` is no wall against a worker that cheats, because a worker can write in `.git` of its copy.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
-- A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) In a goal, the trial branch on `origin` must.
+- A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety checker and the `security` checker read that page for a change of these steps.
 - After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs.

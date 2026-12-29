@@ -18,7 +18,7 @@ The project does not follow Semantic Versioning.
 1. Run `./install.sh` first. An earlier command refuses a sheet with the new type.
 2. Then run `codeumbrella init --update` in each project.
 
-## 0.1.157 - 2026-12-29
+## 0.1.159 - 2026-12-29
 
 ### Changed
 

@@ -1107,7 +1107,7 @@ impl Run {
     /// goal, and the first write of the notebook has the id.
     ///
     /// # Errors
-    /// Gives an error if the folder or the notebook cannot be written.
+    /// Gives an error if it cannot write the folder or the notebook.
     pub fn start_in_goal(
         dir: PathBuf,
         task: &str,

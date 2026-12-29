@@ -261,7 +261,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - The block `conductor` turns the conductor on. It is one line at the top of `graph.yaml`: `conductor: {max_runs: 2, after: queue_tasks, next: open_trial, again: copy_trial}`. Add it only when the person says so.
 - With the block, the yes at `look_at_tasks` also starts the runs of the tasks. Do not use `run --next` for them.
 - Status `Waiting` at the step `approve_goal`: show the person the note with the examples and the PR link. Answer only with the word of the person.
-- With the block, a task run can stop or wait. `status` of the goal shows the cause and the next commands. After a repair, run `codeumbrella resume <goal run id>` only after the person says yes.
+- With the block, a task run can stop or wait. `status` of the goal shows the cause and the next commands. For a stopped task run, use `resume` or `requeue` for it, and then `resume` of the goal. Run each one only after the person says yes. Change no `state.json`.
 - A yes at `look_at_tasks` puts the tasks into the queue. A no gives the text of the person to the worker, which writes a new list.
 - After three bad lists, the note shows the list and not the fault. Read the last line of `sequence_tasks` in `log.jsonl`.
 - Status `Done` of a goal with the block `conductor`: tell the person that the PR of the goal merged. Tell the person to run `git pull`.

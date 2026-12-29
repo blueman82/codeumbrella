@@ -266,9 +266,9 @@ steps:
           cp "$f" "$r/lessons.before.md" || exit 1
           goal=$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null) || goal=
           [ -n "$goal" ] || exit 0
-          # A run of a goal. Its work copy is made new from the folder `clean`
-          # of the goal run, at the newest commit of the trial branch. It gets
-          # only the config names of a clean clone.
+          # A run of a goal. Here the step makes its work copy new from the
+          # folder `clean` of the goal run. The copy is at the newest commit of
+          # the trial branch. It gets only the config names of a clean clone.
           export GIT_ALLOW_PROTOCOL=file
           w=$r/work
           from=.codeumbrella/runs/$goal/clean
@@ -653,8 +653,8 @@ steps:
   # bad result only with a cause that a person can act on.
   # The attacker builds the tests and runs only the new, changed and bad ones.
   # `check_tests` runs the full test command one time after the build.
-  # In a run of a goal, a bad attack or a plan that changed after the attack
-  # starts the last attack step again, 3 more times at the maximum.
+  # A run of a goal can start the last attack step again, 3 more times at the
+  # maximum. A bad attack or a new change of the plan does that.
   attack_plan:
     role: attacker
     provider: claude
@@ -790,9 +790,9 @@ steps:
     on_bad: correct_words
 
   # A planner corrects only the sentences that the check named. It keeps the
-  # meaning of each sentence. The attacker does not look again, but in a run of
-  # a goal the supervisor starts the last attack step again. Then the check
-  # runs again. A try counts only for a violation that came before, as the
+  # meaning of each sentence. In a usual run, the attacker does not look again.
+  # In a run of a goal, the supervisor starts the last attack step again. Then
+  # the check runs again. A try counts only for a violation that came before, as the
   # comment of `plan` tells. After the third such try the run stops.
   correct_words:
     role: planner
@@ -4912,7 +4912,7 @@ steps:
           unset GIT_ALLOW_PROTOCOL
           g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin
           g -C "$c" remote set-head origin --auto > /dev/null
-          g -C "$c" rev-parse --verify --quiet refs/remotes/origin/codeumbrella/{run} > /dev/null && exit 0
+          (export GIT_ALLOW_PROTOCOL=none; g -C "$c" rev-parse --verify --quiet refs/remotes/origin/codeumbrella/{run} > /dev/null) && exit 0
           g -C "$c" push --quiet --no-follow-tags origin refs/remotes/origin/HEAD:refs/heads/codeumbrella/{run}
           # A clone of one branch gets the new branch only with this refspec.
           g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --recurse-submodules=no origin
@@ -4924,8 +4924,9 @@ steps:
     type: runs
     next: copy_trial
 
-  # No AI. This step merges the newest default branch into the trial branch in
-  # `work` of the goal run, sets the version, and pushes only the trial branch.
+  # No AI. This step works in `work` of the goal run. It merges the newest
+  # default branch into the trial branch. Then it sets the version and pushes
+  # only the trial branch.
   # A merge with a `conflict` or an error of `.codeumbrella/set-version` stops
   # the goal, and then no branch changes.
   #
@@ -4936,10 +4937,9 @@ steps:
   #     A filter in the config can start a command.
   #   - Each `git` command in `work` has no hooks, no file monitor and no
   #     signature, and it cannot use the network. So has the version script.
+  #   - After that check, the step removes `work` and makes it new. So no
+  #     file, commit, object or replace ref of a worker gets into the merge.
   #   - `work` gets commits only from the clean copy. The push starts there.
-  #   - With no git folder of its own, the step makes `work` new.
-  #   - The index is new, and `work` moves to the trial commit before the
-  #     merge. So no change or commit of a worker gets into the merge.
   copy_trial:
     type: command
     run:
@@ -4965,15 +4965,12 @@ steps:
             n=$(wg config --local --includes --list --name-only) || no "refused, git cannot read the config of the work copy. Remove the folder $PWD/$w. $next"
             n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
             [ -z "$n" ] || no "refused, the config of the work copy has: $n. Remove the folder $PWD/$w. $next"
-          else
-            rm -rf "$w" && g init --quiet "$w" && wg remote add origin "$PWD" || exit 1
           fi
+          rm -rf "$w" && g init --quiet "$w" && wg remote add origin "$PWD" || exit 1
           (export GIT_ALLOW_PROTOCOL=file
             wg fetch --quiet --no-tags --recurse-submodules=no "$PWD/$c" "+$default:$default" "+refs/remotes/origin/$trial:refs/remotes/origin/$trial") || exit 1
-          # A new index has no mark that hides a change of a file.
-          rm -f "$w/.git/index" "$w/.git/index.lock" "$w/.git/MERGE_HEAD" "$w/.git/MERGE_MSG" "$w/.git/MERGE_MODE" "$w/.git/info/attributes"
-          ! wg rev-parse --verify --quiet HEAD > /dev/null || wg read-tree HEAD || exit 1
-          wg checkout --quiet -f -B "$trial" "$tip" || exit 1
+          wg symbolic-ref refs/remotes/origin/HEAD "$default" || exit 1
+          wg checkout --quiet -B "$trial" "$tip" || exit 1
           if ! out=$(wg merge --quiet --no-edit --no-verify "$default" 2>&1); then
             files=$(wg -c core.quotePath=false diff --name-only --diff-filter=U)
             wg merge --abort > /dev/null 2>&1
@@ -5048,11 +5045,11 @@ steps:
           vg update-index -q --refresh > /dev/null
           changed=$(vg -c core.quotePath=false diff-index --name-only "$sha") || exit 1
           [ -z "$changed" ] || no "the work copy has a change with no commit in: $changed."
-          tip=$(g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
+          tip=$(GIT_ALLOW_PROTOCOL=none g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
           [ "$tip" = "$sha" ] || no "the branch $trial on origin is at $tip, not at the tested commit $sha."
           printf '%s\n' "$sha" > "$r/pushed" || exit 1
           printf '%s\n' "$sha" > "$r/tested" || exit 1
-          g -C "$c" update-ref "refs/heads/$trial" "$sha" || exit 1
+          (export GIT_ALLOW_PROTOCOL=none; g -C "$c" update-ref "refs/heads/$trial" "$sha") || exit 1
           p=$r/papers/pr
           rm -rf "$p" && mkdir -p "$p" || exit 1
           title=$(jq -er '.task | split("\n")[0] | .[:200]' "$r/state.json") || exit 1
@@ -5069,9 +5066,9 @@ steps:
     run: *github_checks_run
     next: show_goal
 
-  # No AI. This step writes the text of the last question from the notebooks:
-  # each example with its result, the checks, and the cost of all runs of the
-  # goal. It uses no `gh`.
+  # No AI. This step writes the text of the last question from the notebooks.
+  # The text has each example with its result. It also has the checks and the
+  # cost of all runs of the goal. The step uses no `gh`.
   show_goal:
     type: command
     run:
