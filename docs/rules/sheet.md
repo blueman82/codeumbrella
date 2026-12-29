@@ -92,6 +92,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
 - `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.
 - `recall` searches 10 files of the task at the maximum. It opens 3 hits of each search at the maximum.
+- `recall` reads the task text from the field `task` of `state.json` in the run folder. (D157)
+- If `recall` made no search, its result tells the cause. (D157)
 - An error of `muninn` or of `jq` gives one line in the file, and the result stays good. Only a write error of the file gives a bad result.
 - A command step has no time limit. So a `muninn` with no end stops the run with no message.
 - The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line.

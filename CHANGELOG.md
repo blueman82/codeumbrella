@@ -6,6 +6,18 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Fixed
+
+- The step `recall` also finds hits for a task that you give directly, with `codeumbrella run "<task>"`. Before, it made no search for such a run.
+- If the step makes no search, its result tells the cause.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Then run `codeumbrella init --update` in each project.
+
+## 0.1.157 - 2026-12-29
+
 ### Changed
 
 - The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, nothing changes.
