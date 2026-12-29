@@ -471,6 +471,7 @@ try:
     assert not any(x.get('permit') for x in out) and said == 'The answer was deny for r1.', out
     sys.path.insert(0, hollis)
     import server as code
+    os.environ['PATH'] = home + '/bin:' + os.environ['PATH']
     code.PATIENCE = 1  # no answer in time is a no
     asked, mind = [], code.Mind('opus', 'friend')
     def wait():
