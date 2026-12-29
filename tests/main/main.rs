@@ -10,6 +10,7 @@ mod conductor;
 mod disk_space;
 mod folder_lock;
 mod goal;
+mod goal_kills;
 mod init_update;
 mod kill_repair;
 mod needs;
