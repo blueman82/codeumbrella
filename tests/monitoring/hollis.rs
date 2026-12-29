@@ -783,6 +783,8 @@ assert r['local'] and [(i['name'], i['checks'], i['bad']) for i in r['items']] =
 merge = [line('merge'), line('wait_for_merge')]
 key, d = run(9, status='Done', at=None, log=merge)
 assert [(i['name'], i['kind'], i['bad']) for i in facts.record(key)['items']] == [('Merged', 'merge', False)], facts.record(key)['items']
+key, d = run(9, status='Done', at=None, log=merge[:1])  # an earlier sheet
+assert [i['name'] for i in facts.record(key)['items']] == ['Merged']
 key, d = run(9, status='Stopped', at='wait_for_merge', log=[merge[0], line('wait_for_merge', False)])
 assert 'Merged' not in [i['name'] for i in facts.record(key)['items']]
 
