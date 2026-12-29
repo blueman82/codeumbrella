@@ -520,6 +520,19 @@ def handler(o):
                     o.speaker = page, time.time()
                 return page == o.speaker[0]
 
+        def drain(self, size):
+            """Reads the rest of a refused request and keeps nothing of it. Without this, the page can miss the answer. It stops after ten seconds."""
+            self.close_connection, end = True, time.time() + 10
+            self.connection.settimeout(5)
+            try:
+                while size > 0 and time.time() < end:
+                    part = self.rfile.read(min(size, 65536))
+                    if not part:
+                        return
+                    size -= len(part)
+            except OSError:
+                pass
+
         def do_POST(self):
             # Only this page may use the AI and the voice. A different site in the same browser gets an error.
             size, kind = int(self.headers.get('Content-Length') or 0), self.headers.get('Content-Type')
@@ -528,14 +541,15 @@ def handler(o):
             most = large or 3_000_000 if large or self.path == '/hear' else 200_000 if sound else 20_000
             away = o.phone.here(self.headers)
             if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and not self.local() or not 0 < size <= most or kind != ('audio/wav' if sound else 'image/heic' if self.path == '/heic' else 'application/json'):
-                return self.send_error(403)
+                self.send_error(403)
+                return self.drain(size)
             if self.path in (('/knock', '/wake', '/phone') if away else ('/face',)):
                 return self.send_error(403)  # these open a page on this computer, or let a phone in
             digest = self.headers.get('X-Hollis-Body') if large else None
             # The sign of a large request comes before its body. So a worker cannot fill the memory, and a slow phone is not too late.
             if large and not self.known(digest=digest or '-'):
-                self.close_connection = True
-                return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
+                self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
+                return self.drain(size)
             self.connection.settimeout(30 if large else None)
             body = self.rfile.read(size)
             if large and hashlib.sha256(body).hexdigest() != digest:

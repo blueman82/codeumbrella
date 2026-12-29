@@ -20,12 +20,15 @@ The project does not follow Semantic Versioning.
 - A goal stops if the work of a task is not in the trial branch.
 - It also stops if the tests and the PR would use different commits.
 - After a kill of only the command of a task, the goal starts that task again one time.
+- A click on a task in the queue opens its text. The folder `Queue` in `Files` shows the names of the tasks.
 - A click on a project that is at work opens its task or its goal. With two or more tasks at work, the page shows only that project, as before.
 
 ### Fixed
 
 - Two commands can no longer work on one run when `ps` does not find the first one.
 - The work copies use the git name and email of the project.
+- The lock screen also shows when Hollis refuses a large file.
+- With all tasks of the queue open, the list of the tasks above it stays in view.
 - A text with `@` and a path no longer puts that file into the talk with Hollis.
 - Hollis no longer shows such a task or goal as work that goes on.
 - Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays away from them.
