@@ -303,7 +303,9 @@ try:
     assert enters(sign=signs(new, f'phone\n{boot}')) == face_key and enters(sign=signs(other, f'phone\n{boot}')) == 403
     # The computer can end a pause also. A new code puts out the phone, its Face ID and its pause.
     assert phone_box(pause=True)['paused'] and not phone_box(pause=False)['paused'] and phone_box(pause=True)['paused']
-    phone_key = enters(code=phone_box(new=True)['code'], public=public)
+    code = phone_box(new=True)['code']
+    assert door()[0] == 'open' and phone_box()['paused'] and enters(sign=signs(new, f'phone\n{boot}')) == 403, 'a new phone gets no field for its code'
+    phone_key = enters(code=code, public=public)
     assert phone_box() == dict(on=True, face=False, paused=False) and enters(**back(own, public)) == 403
     # The off button puts the phone out at once.
     assert ask('POST', '/phone', '{"off": true}', **good)[0] == 200 and not os.path.exists(folder + '/phone.json')

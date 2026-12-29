@@ -133,7 +133,8 @@ class Phone:
         face = self.held.get('face') or {}
         text = int(time.time()).to_bytes(8, 'big') + os.urandom(16)
         question = base64.urlsafe_b64encode(text + hmac.new(self.secret, text, 'sha256').digest()).decode()
-        return ' '.join(['paused' if self.held.get('paused') else 'setup' if time.time() < self.setup else 'open', face.get('id', '-'), question])
+        coded = self.code and time.time() < self.until  # a new phone must get the field for its code, also in a pause
+        return ' '.join(['paused' if self.held.get('paused') and not coded else 'setup' if time.time() < self.setup else 'open', face.get('id', '-'), question])
 
     def set_face(self, q):
         """Keeps the passkey, only in the time after a code. Its first signature must be good: a fault must show at home, not when the person is away."""
