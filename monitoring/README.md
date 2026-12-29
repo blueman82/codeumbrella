@@ -102,12 +102,25 @@ You can also use these commands:
 - To wake Hollis with your voice, click `Wake me with your voice` on his first screen and allow the microphone. Then say `Wake up, Hollis`. After his greeting, he listens for your answer. The words also open Hollis after he starts again. Then he greets you, and he listens after you click the microphone. To have this on in each browser from the start, make the empty file `~/.local/share/codeumbrella/hollis/wake-word`. It uses the ears, so `switch on` must get them first.
 - To use Hollis on your phone, install Tailscale on the two devices, and sign in with the same account. Then click the button with the phone, near the question mark. It shows an address and a code. Open the address on the phone, and type the code one time. The address works only while the computer and Hollis are on.
 - With two open pages of Hollis, only the page that you touched last hears you and speaks.
-- The same button has `Turn off the phone`. Use it immediately if the phone goes away. A person with your open phone can do there all that you can do.
+- After the code, the phone shows `Set up Face ID`. Do this at home. Then you can click `Pause the phone` on the computer. `Turn on with Face ID` on the phone ends the pause, also when you are away. The phone also accepts its passcode. If the browser of the phone erases its keys, `Open with Face ID` lets you in with no new code.
+- A pause stops only the phone. Your tasks and an `order` go on. With no Face ID, there is no pause.
+- The same button has `Remove this phone`. Use it immediately if the phone goes away. Then only a new code from the computer lets a phone in. A person with your open phone can do there all that you can do.
+- Face ID cannot help if the computer is off or sleeps, or if nobody logged in after a restart. A new name of the computer in Tailscale also ends it: remove the phone, and use a new code. The Face ID key can also go to your other devices with the same Apple account.
 - `monitoring/hollis/switch off` stops Hollis and removes the copy. Its data and its voice stay.
 
 The next `./install.sh` also updates a Hollis that is on. If the new version does not start, the version from before starts again.
 
 To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go to `http://127.0.0.1:8851` and click `Open Hollis`.
+
+The files: click the button with the folder, or say "Show the files". You see the folders and files of each project, and you can only look.
+
+- `Files` on a task or a step opens the plan of that task.
+- The search looks at the names of files and tasks in one project. It does not look in `.git`, `target`, `node_modules`, `worktrees`, `work` and `clean`.
+- A file such as `.env` or `server.pem` stays closed. It can hold a key or a password. `recall.txt` stays closed too, because it can hold text of a different project.
+- In other files, a key or a password that Hollis knows shows as `(a secret)`. It is possible that a password in an unusual layout shows.
+- Hollis follows no link. A project with hidden text and the folder `.git` do not show.
+- A long file shows only its first 300,000 characters. A file that is no text does not show.
+- The text does not go to the AI.
 
 The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run.
 

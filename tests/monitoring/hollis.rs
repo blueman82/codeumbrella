@@ -160,7 +160,7 @@ try:
     assert code == 200
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     # A worker can reach the address. With no key it gets nothing, and it cannot act.
-    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
+    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('GET', '/files.json?open'), ('GET', '/find.json?open/task'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
         assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
     # The button of the locked page opens one tab with a new code. The answer holds nothing, and a different site gets an error.
     folder = home + '/share/codeumbrella/hollis'
@@ -198,10 +198,10 @@ try:
     # The phone. Before the button on this computer, its name in a request gets nothing.
     away = dict(Host=f'mac.net.example:{port}', Origin=f'https://mac.net.example:{port}', Content_Type='application/json', Tailscale_User_Login='me@example')
     assert ask('GET', '/', **away)[0] == 403 and ask('POST', '/phone', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 401, 'the door is open'
-    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['link'] == 'https://login.tailscale.com/f/serve?node=a' and 'code' not in out and ask('GET', '/', **away)[0] == 403, out
     open(home + '/https', 'w').close()
-    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['address'] == away['Origin'] and re.fullmatch(r'[2-9A-Z]{8}', out['code']) and f'serve --yes --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
     assert ask('GET', '/', **away)[0] == 200 and out['code'] not in ask('GET', '/', **away)[1]
     for bad in (dict(Tailscale_User_Login='other@example'), dict(Tailscale_User_Login=''), dict(Tailscale_Funnel_Request='?1'), dict(Host='bad.example'), dict(Host=f'127.0.0.1:{port}')):
@@ -254,7 +254,7 @@ try:
     assert speaks('desk') and not speaks('hand', **away), 'no page speaks after one closed'
     key = computer
     # Bad codes do not use up a code, and do not put the phone out. A second phone takes the place of the first one.
-    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['on'] and [enters(code='x', public=wrong) for _ in range(9)] == [403] * 9 and enters(sign=signs(mine, f'phone\n{boot}')) == phone_key
     assert enters(code=out['code'], public=wrong) not in (403, phone_key) and enters(sign=signs(mine, f'phone\n{boot}')) == 403, 'two phones are in'
     phone_key = enters(sign=signs(other, f'phone\n{boot}'))
@@ -263,6 +263,63 @@ try:
     long.start()
     while not os.path.exists(home + '/long') or not open(home + '/long').read(): time.sleep(.1)
     key = computer
+    # A pause needs a Face ID, so that the phone can always come back from away. The phone sets it up in the ten minutes after its code.
+    def phone_box(**q): return json.loads(ask('POST', '/phone', json.dumps(q), **good)[1])
+    def door():
+        return re.search('name="door" content="([^"]*)"', ask('GET', '/', **away)[1])[1].split(' ')
+    def url(b): return base64.urlsafe_b64encode(b).decode().rstrip('=')
+    def passkey(secret, question, origin=away['Origin'], site='mac.net.example', flags=5, kind='webauthn.get'):
+        client = json.dumps(dict(type=kind, challenge=url(question), origin=origin)).encode()
+        about = hashlib.sha256(site.encode()).digest() + bytes([flags]) + bytes(4)
+        x = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', secret], input=about + hashlib.sha256(client).digest(), check=True, capture_output=True).stdout
+        return dict(client=url(client), about=url(about), sign=url(x))
+    def face(secret, public, **more):
+        global key
+        key = phone_key
+        code, text = ask('POST', '/face', json.dumps(dict(id='A' * 27, face=url(base64.b64decode(public)), question=url(b'q' * 32), **passkey(secret, b'q' * 32, **more))), **away)
+        key = computer
+        return json.loads(text)['good'] if code == 200 else code
+    def back(secret, public, sent=None, **more):
+        asked = door()[2]
+        bound = hashlib.sha256(base64.urlsafe_b64decode(asked) + base64.b64decode(public)).digest()
+        return dict(question=asked, public=sent or public, **passkey(secret, bound, **more))
+    key = computer
+    assert phone_box() == dict(on=True, face=False, paused=False) and 'say' in phone_box(pause=True) and door()[:2] == ['setup', '-']
+    (own, own_public), (new, new_public) = pair_of_keys('own'), pair_of_keys('new')
+    assert not face(other, own_public) and not face(own, own_public, flags=1) and face(own, own_public) and not face(own, own_public), 'a bad Face ID, or a second one'
+    assert ask('POST', '/face', '{}', **good)[0] == 403 and door()[:2] == ['open', 'A' * 27]
+    # The pause ends the answer for the phone, and refuses its keys. To look at the box changes nothing.
+    early, seen = back(own, public), phone_box(new=True)['code']
+    assert phone_box(pause=True) == dict(on=True, face=True, paused=True) and phone_box()['paused'] and door()[0] == 'paused' and 'code' not in phone_box()
+    key = phone_key
+    assert ask('GET', '/data.json', **away)[0] == 401 and enters(sign=signs(other, f'phone\n{boot}')) == 403, 'the phone is in after the pause'
+    key = computer
+    for bad in (early, back(new, public), back(own, public, wrong), back(own, public, flags=1), back(own, public, flags=4), back(own, public, origin='https://bad.example'), back(own, public, site='bad.example'), back(own, public, kind='webauthn.create'), {**back(own, public), 'question': 'AAAA'}, {**back(own, public), 'sign': 'AAAA'}):
+        assert enters(**bad) == 403 and phone_box()['paused'], bad
+    assert enters(code=seen, public=wrong) == 403 and phone_box()['paused'], 'a code from before the pause ends it'
+    # A question that this server did not write, or that is older than two minutes, gets nothing.
+    sys.path.insert(0, home + '/hollis')
+    import phone, types
+    p, clock = phone.Phone(home, 1), phone.time
+    p.held = dict(json.load(open(folder + '/phone.json')))
+    def tries(age=0, change=0):
+        phone.time = types.SimpleNamespace(time=lambda: time.time() - age)
+        asked = base64.urlsafe_b64decode(p.door().split(' ')[2])
+        phone.time = clock
+        asked = asked[:-1] + bytes([asked[-1] ^ change])
+        return p.returns(dict(question=url(asked), public=public, **passkey(own, hashlib.sha256(asked + base64.b64decode(public)).digest())))
+    assert [tries(), tries(change=1), tries(age=130), tries(age=-60)] == [True, False, False, False]
+    # The Face ID ends the pause one time, for the phone that made the new keys.
+    turn = back(own, new_public)
+    face_key = enters(**turn)
+    assert face_key not in (403, phone_key) and enters(**turn) == 403 and phone_box() == dict(on=True, face=True, paused=False)
+    assert enters(sign=signs(new, f'phone\n{boot}')) == face_key and enters(sign=signs(other, f'phone\n{boot}')) == 403
+    # The computer can end a pause also. A new code puts out the phone, its Face ID and its pause.
+    assert phone_box(pause=True)['paused'] and not phone_box(pause=False)['paused'] and phone_box(pause=True)['paused']
+    code = phone_box(new=True)['code']
+    assert door()[0] == 'open' and phone_box()['paused'] and enters(sign=signs(new, f'phone\n{boot}')) == 403, 'a new phone gets no field for its code'
+    phone_key = enters(code=code, public=public)
+    assert phone_box() == dict(on=True, face=False, paused=False) and enters(**back(own, public)) == 403
     # The off button puts the phone out at once.
     assert ask('POST', '/phone', '{"off": true}', **good)[0] == 200 and not os.path.exists(folder + '/phone.json')
     long.join(120)
@@ -277,7 +334,7 @@ try:
             time.sleep(.1)
     assert link(False), 'the path stays after the off button'
     # The path lives only with the server, so that no worker can take its place for the phone.
-    enters(code=json.loads(ask('POST', '/phone', '{}', **good)[1])['code'], public=public)
+    enters(code=json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])['code'], public=public)
     first_path = link(True)
     ask('GET', '/data.json')
     again = last
@@ -392,6 +449,9 @@ try:
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
         return int(open(home + '/server').read())
+    # A pause stays after an error, and the Face ID ends it also then.
+    phone_key = enters(sign=signs(mine, f'phone\n{boot}'))
+    assert face(own, own_public) and phone_box(pause=True)['paused']
     old, sent = child(), None
     assert old not in (server.pid, os.getpid()), old
     ask('GET', '/data.json')
@@ -405,7 +465,8 @@ try:
         if link(True) != first_path: break
         time.sleep(.1)
     assert link(True) not in (None, first_path), 'no new path after an error'
-    assert enters(sign=signs(mine, f'phone\n{boot}')) not in (403, phone_key), 'the phone cannot come back after an error'
+    assert enters(sign=signs(mine, f'phone\n{boot}')) == 403 and door()[0] == 'paused', 'the pause ended with an error'
+    assert enters(**back(own, public)) not in (403, phone_key), 'the phone cannot come back after an error'
     assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
     code, text = ask('GET', '/data.json')
     data = json.loads(text)
@@ -437,6 +498,8 @@ try:
     assert [p['hidden'] for p in facts.projects()] == [False, True], 'also after the database goes away'
     assert ask('GET', '/record.json?secret/run-1764583200-0001')[0] == 404
     assert ask('GET', '/record.json?open/run-1764583200-0001')[0] == 200
+    assert '.codeumbrella' in ask('GET', '/files.json?open')[1] and 'log.jsonl' in ask('GET', '/find.json?open/log')[1]
+    assert ask('GET', '/files.json?secret')[0] == 404 and 'secret' not in ask('GET', '/files.json?')[1] + ask('GET', '/find.json?secret/task')[1]
     for path in ('/server.py', '/../server.py', '/record.json?../../etc/passwd'):
         assert ask('GET', path)[0] == 404, path
     # A different website gets no data, no voice and no AI.
@@ -963,4 +1026,78 @@ fn only_the_page_of_the_person_gets_the_facts_and_a_card() {
 #[test]
 fn hollis_acts_only_after_a_yes_and_only_if_nothing_changed() {
     python(ACTS);
+}
+
+/// The files of the projects: only text of a usual file in an open project, and no secret.
+const FILES: &str = r#"
+import os, sys
+root, home = sys.argv[1], sys.argv[2]
+sys.path.insert(0, root + '/monitoring/hollis/')
+places = [home + '/open', home + '/secret']
+run = '/.codeumbrella/runs/run-1764583200-0001'
+def put(path, text, how='w'):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, how).write(text)
+put(places[1] + run + '/task.txt', 'secret task')
+put(home + '/private.txt', 'private words')
+o = places[0]
+put(o + run + '/papers/spec/spec.md', '# The plan of a task')
+put(o + run + '/recall.txt', 'words of a different project')
+put(o + '/.git/config', 'url')
+put(o + '/.env.local', 'NAME=1'); put(o + '/server.pem', 'x'); put(o + '/.ssh/config', 'x')
+put(o + '/src/a.py', 'token = "ghp_' + 'a1' * 15 + '"\nfn a_test_with_a_very_long_name_that_tells_all_that_the_test_does_and_more_than_that() {}')
+for x in ('prod.env', 'client_secret.json', 'app.secrets.yml', 'AuthKey_A1.p8', 'service-account.json', 'deploy_id_rsa', 'credentials', '.env', 'credentials.csv', 'aws_credentials', 'credentials.json.bak', '.env-prod', '.env_local', 'id_ed25519_work', '.environment', '.env.example', 'secrets.rs', 'id_rsa_test.rs'):
+    put(o + '/names/' + x, 'words')
+put(o + '/keys.txt', 'ghp_' + 'a1' * 18 + '\nAWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG\npassword' + ' ' * 90 + ': wJalrXUtnFEMI2\nsecret' + '\\\\"' * 30 + ': "wJalrXUtnFEMI3"')
+put(o + '/edge.txt', 'x ' * (150000 - 8) + 'ghp_' + 'a1B' * 12)
+# Before the cut, these texts get shorter: keys go out, and one character has more bytes.
+put(o + '/edge2.txt', 'ghp_' + 'a1B' * 700 + ' ' + ('ghp_' + 'a1B' * 12 + ' ') * 9000)
+put(o + '/edge3.txt', 'é ' * 100000 + 'x' * (4096 - 10) + ' ghp_' + 'a1B' * 12 + 'x' * 9000)
+put(o + '/large.txt', 'a line of text\n' * 40000)
+put(o + '/picture.png', b'\x89PNG\0\0', 'wb')
+put(o + '/inner/file.txt', 'inner words'); put(o + '/node_modules/plan.txt', 'x')
+put(home + '/second.txt', 'private words'); os.symlink(home + '/second.txt', o + '/link.txt'); os.symlink(home, o + '/out'); os.link(home + '/private.txt', o + '/hard.txt'); os.mkfifo(o + '/pipe')
+put(home + '/config/codeumbrella/projects', '\n'.join(places))
+os.environ.update(XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share')
+import facts
+hidden = ['secret', o + '/inner']
+look = lambda path: facts.files(path, ['secret'])
+text = lambda path: (look(path) or {}).get('text')
+assert look('')['list'] == [['open', 'folder', None, 0, '']], 'the name of a hidden project shows'
+names = {x[0]: x for x in look('open')['list']}
+assert '.git' not in names and names['src'][1:3] == ['folder', 1] and names['large.txt'][1] == 'file', names
+assert all(names[x][1] == 'closed' for x in ('.env.local', 'server.pem', '.ssh', 'link.txt', 'out', 'pipe')), names
+assert text('open' + run + '/papers/spec/spec.md') == '# The plan of a task'
+assert look('open' + run + '/papers/spec/spec.md')['label'] == 'The plan'
+for path in ('secret', 'secret' + run + '/task.txt', 'open/../secret' + run + '/task.txt', 'open/..', 'open//etc/hosts', 'open/.', 'open/.git/config', 'open/.GIT/config', 'other', 'open/no.txt', 'open/large.txt/x', '../open'):
+    assert look(path) is None, path
+for path in ('.env.local', 'server.pem', '.ssh/config', '.ssh', run[1:] + '/recall.txt', 'link.txt', 'out/second.txt', 'hard.txt', 'pipe', 'picture.png'):
+    assert 'text' not in (look('open/' + path) or {}) and 'list' not in (look('open/' + path) or {}), path
+code = text('open/src/a.py')
+assert 'ghp_' not in code and '(a secret)' in code and 'a_test_with_a_very_long_name' in code, code
+assert sorted(x[0] for x in look('open/names')['list'] if x[1] == 'file') == ['.env.example', '.environment', 'id_rsa_test.rs', 'secrets.rs'], look('open/names')
+assert 'ghp_' not in text('open/keys.txt') and 'wJalr' not in text('open/keys.txt'), text('open/keys.txt')
+for x in ('edge', 'edge2', 'edge3'):
+    assert look(f'open/{x}.txt')['cut'] or x == 'edge', x
+    assert 'ghp' not in text(f'open/{x}.txt'), 'a part of a key at the cut shows: ' + x
+large = look('open/large.txt')
+assert large['cut'] and len(large['text']) == facts.MOST and large['size'] == 600000 and not look('open/src/a.py')['cut']
+# A hostile text of the full size does not keep the search for secrets busy. Before the limits, it took minutes.
+import time
+for word in ('eyJaaaaaaaaaa', 'password= ', 'password' + ' ' * 60, 'secret\"', 'secret' + '\"' * 90, '-----BEGIN '):
+    start = time.process_time(); facts.shown((word * facts.MOST)[:facts.MOST])
+    assert time.process_time() - start < 5, word
+# A hidden project in the folder of an open project stays hidden too.
+assert facts.files('open/inner/file.txt', hidden) is None and 'inner' not in [x[0] for x in facts.files('open', hidden)['list']]
+assert not facts.find_file('open/file.txt', hidden)['list'] and facts.find_file('open/file.txt', ['secret'])['list']
+found = facts.find_file('open/THE plan', ['secret'])['list']
+assert [x[0] for x in found] == [run[1:] + '/papers/spec/spec.md'] and found[0][4] == 'The plan', found
+assert not facts.find_file('secret/task', ['secret'])['list'] and not facts.find_file('open/', ['secret'])['list']
+for word in ('recall', 'env.local', 'pem', 'config', 'link', 'private'):
+    assert not facts.find_file('open/' + word, ['secret'])['list'], word
+"#;
+
+#[test]
+fn the_files_show_only_text_of_an_open_project_and_no_secret() {
+    python(FILES);
 }

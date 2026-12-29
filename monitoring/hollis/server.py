@@ -42,7 +42,7 @@ DO: {"do":"start","project":"name","text":"the task"} or "queue" in place of "st
 DO: {"do":"next","project":"name"} starts the first task of the queue that does not wait for an earlier task.
 DO: {"do":"order","tasks":["T3","T4"],"until":"07:00"} when {you} goes away and wants tasks to go on with no wait. You then answer their questions. Name the open tasks that {you} means. DO: {"do":"end"} ends that order.
 If you do not know which task or what {you} wants, ask in one short sentence. You also have the tools of Claude Code on this computer. Use them when {you} asks for something that they can do, and say in plain words what you did. For the factory, always use DO, and never a command or a file: {you} agrees on the card.
-If your answer is not one of these lines, its first line is always SCREEN: and one of: none, home, memory (all projects and their whole history), numbers (all costs, times and results as light), replay, tour (a short guide for a new user), T1 (a task), T1.4 (a step), 14:30 (a time). Use something other than none only when {you} asks to see or open something, or asks about one task or step. An older task shows in your memory. For an event it is always none. Then a new line, and then only the words you speak."""
+If your answer is not one of these lines, its first line is always SCREEN: and one of: none, home, memory (all projects and their whole history), numbers (all costs, times and results as light), replay, files (all folders and files of the projects, only to look at; the plan of a task is there as The plan), tour (a short guide for a new user), T1 (a task), T1.4 (a step), 14:30 (a time). Use something other than none only when {you} asks to see or open something, or asks about one task or step. An older task shows in your memory. For an event it is always none. Then a new line, and then only the words you speak."""
 
 
 def person():
@@ -373,7 +373,7 @@ class Mind:
     def screen(self, line, d):
         """The screen move of the answer, only if it is on the list and its target exists."""
         move = line.partition(':')[2].strip()
-        if move in ('home', 'memory', 'numbers', 'replay', 'tour'):
+        if move in ('home', 'memory', 'numbers', 'replay', 'tour', 'files'):
             return dict(go=move)
         key, k = self.key(move)
         r = key and next((r for r in d['runs'] if r['id'] == key), None)
@@ -425,7 +425,8 @@ def handler(o):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
-                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/hollis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><meta name="wake" content="{wake_words(o)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+                door = '' if self.local() else f'<meta name="door" content="{o.phone.door()}">'
+                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/hollis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}">{door}<meta name="wake" content="{wake_words(o)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
             if not self.known():
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             if path == '/data.json':
@@ -442,6 +443,9 @@ def handler(o):
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             if path == '/raw.json':
                 r = facts.raw(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text)
+                return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
+            if path in ('/files.json', '/find.json'):
+                r = (facts.files if path == '/files.json' else facts.find_file)(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text)
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             self.send_error(404)
 
@@ -485,13 +489,13 @@ def handler(o):
             away = o.phone.here(self.headers)
             if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and not self.local() or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
                 return self.send_error(403)
-            if away and self.path in ('/knock', '/wake', '/phone'):
+            if self.path in (('/knock', '/wake', '/phone') if away else ('/face',)):
                 return self.send_error(403)  # these open a page on this computer, or let a phone in
             body = self.rfile.read(size)
             if self.path not in ('/pair', '/knock', '/wake') and not self.known(body):
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone}[self.path](body)
+                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone, '/face': self.face}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
@@ -563,8 +567,16 @@ def handler(o):
         def phone(self, body):
             """The button for the phone, only on this computer."""
             with o.phone.lock:
-                out = o.phone.close() if json.loads(body).get('off') else o.phone.open()
-            self.reply(200, 'application/json', json.dumps(dict(out, on=bool(o.phone.held.get('public')))).encode())
+                q = json.loads(body)
+                out = o.phone.close() if q.get('off') else o.phone.open() if q.get('new') else o.phone.pause(q['pause'] is True) if 'pause' in q else {}
+                out = dict(out, **o.phone.state())
+            self.reply(200, 'application/json', json.dumps(out).encode())
+
+        def face(self, body):
+            """The phone sets up its Face ID, in the first ten minutes after its code."""
+            with o.phone.lock:
+                good = self.key == o.phone.key and o.phone.set_face(json.loads(body))
+            self.reply(200, 'application/json', json.dumps(dict(good=good)).encode())
 
         def drop(self, body):
             o.acts.card = None

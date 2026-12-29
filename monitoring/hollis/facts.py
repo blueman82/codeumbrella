@@ -670,7 +670,8 @@ def steps(r, t, d):
 
 
 # ---------- for the AI: each record of the factory, on its request. Text goes to Claude, so keys and passwords go out first.
-SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,}\.[\w.-]+|-----BEGIN[^-]*PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]*\s*[:= ]\s*["'\\]*)(?=\S*\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
+# No part reads the same characters again and again, so a hostile text cannot keep this search busy for minutes.
+SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,2000}\.[\w.-]+|-----BEGIN[^-]{0,80}PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)(?:_[a-z_]{1,20})?["'\\]*(?:\s*[:=]\s*|\s+)["'\\]*)(?=\S{0,200}\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
 
 
 def safe(text, most):
@@ -899,3 +900,119 @@ def told(charts):
         if len(x['rows']) > 25:
             out.append(f"  and {len(x['rows']) - 25} more rows. Use COUNT for them.")
     return out
+
+
+# ---------- the files of the projects, only to look at. The person opens them on the page. The AI does not get them.
+# `recall.txt` can hold text of a different project. The other names usually hold keys and passwords.
+# A file of code can have such a name, so it opens.
+CLOSED = re.compile(r'(?i)(?!.*\.(example|sample|template|rs|py|js|mjs|cjs|jsx|ts|tsx|go|rb|java|kt|swift|c|h|cpp|cs|php|sh|md|html|css)$)(\.env([^a-z].*)?|.*\.env|\.envrc|\.(ssh|aws|gnupg|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|.*\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|tfvars|tfstate)|.*id_(rsa|dsa|ecdsa|ed25519).*|.*(credential|secret|service.?account).*|recall\.txt)$')
+MOST = 300_000  # characters of one file
+SKIP = {'.git', 'target', 'node_modules', 'worktrees', 'work', 'clean'}  # the search does not look in these folders
+
+
+def shown(text, end=None):
+    """The text up to the character `end`, with no secret in it. A secret that goes past `end` goes out in full.
+    A long name of a test is no secret."""
+    out, at, end = [], 0, len(text) if end is None else end
+    for m in SECRET.finditer(text):
+        if m.start() >= end:
+            break
+        if not ('_' in m[0] and re.fullmatch(r'(?!gh)[a-z0-9_/]+', m[0])):
+            out += [text[at:m.start()], '(a secret)']
+            at = m.end()
+    return ''.join(out) + text[at:end]
+
+
+def files(key, hidden=()):
+    """One folder or one text of a project (`project/folder/file`), or the list of the projects. None if it is not there.
+    It opens each part of the path from the open folder before it, and it follows no link. Thus nothing leads out of the project."""
+    name, *parts = key.split('/')
+    if not key:
+        return dict(list=[[p['name'], 'folder', None, 0, ''] for p in projects(hidden) if not p['hidden']])
+    place = next((p['runs'].split('/.codeumbrella/')[0] for p in projects(hidden) if p['name'] == name and not p['hidden']), None)
+    if not place or any(x in ('', '.', '..') or x.casefold() == '.git' for x in parts) or '\0' in key or private('/'.join([place, *parts]), hidden):
+        return None
+    if any(CLOSED.match(x) for x in parts):
+        return dict(note='This file stays closed, because it can hold a key, a password or text of a different project.')
+    held = [os.open(place, os.O_RDONLY | os.O_DIRECTORY)]
+    try:
+        for k, x in enumerate(parts):
+            held.append(os.open(x, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_DIRECTORY if k < len(parts) - 1 else 0), dir_fd=held[-1]))
+        found = os.fstat(held[-1])
+        if stat.S_ISDIR(found.st_mode):
+            return folder(held[-1], '/'.join([place, *parts]), hidden)
+        if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
+            return dict(note='This is no usual file, so it stays closed.')
+        data = b''
+        while len(data) < MOST + 4096 and (more := os.read(held[-1], MOST + 4096 - len(data))):
+            data += more
+        about = dict(size=found.st_size, time=round(found.st_mtime * 1000), label=label('/'.join(parts)))
+        if b'\0' in data:
+            return dict(about, note='This file is no text.')
+        text, cut = data.decode(errors='replace'), len(data) == MOST + 4096
+        # The last 4096 characters of a cut file do not show, because a key there can have its end in the next part.
+        return dict(about, text=shown(text, len(text) - 4096 if cut else None), cut=cut)
+    except OSError:
+        return None
+    finally:
+        for x in held:
+            os.close(x)
+
+
+def folder(at, path, hidden):
+    """The entries of an open folder: name, kind, size or count of entries, time, and the plain name of a known file."""
+    out = []
+    for x in os.listdir(at):
+        try:
+            s = os.stat(x, dir_fd=at, follow_symlinks=False)
+            if x.casefold() == '.git' or x == '.DS_Store' or stat.S_ISDIR(s.st_mode) and private(f'{path}/{x}', hidden):
+                continue
+            kind, size = 'closed', None
+            if stat.S_ISDIR(s.st_mode) and not CLOSED.match(x):
+                kind, inner = 'folder', os.open(x, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=at)
+                try:
+                    size = len(os.listdir(inner))
+                finally:
+                    os.close(inner)
+            elif stat.S_ISREG(s.st_mode) and not CLOSED.match(x):
+                kind, size = 'file', s.st_size
+            out.append([x, kind, size, round(s.st_mtime * 1000), label(f'{path}/{x}')])
+        except OSError:
+            pass  # it went away, or this user cannot read it
+    out.sort(key=lambda x: (x[1] != 'folder', x[0].casefold()))
+    return dict(list=out[:2000], more=max(0, len(out) - 2000))
+
+
+def label(path):
+    """The plain name of a paper or a record of a run. Other files keep their name."""
+    m = re.search(r'\.codeumbrella/runs/run-[\w-]+/(.+)$', path)
+    return next((said for x, said in PAPERS if m and re.fullmatch(x, m[1])), '')
+
+
+PAPERS = [(r'task\.txt', 'The task'), (r'papers/spec/spec\.md', 'The plan'), (r'papers/spec', 'The plan and its files'), (r'papers/tests', 'The planned tests'), (r'papers/pr', 'The PR text'),
+          (r'papers/pr/title\.txt', 'The title of the PR'), (r'papers/pr/body\.md', 'The text of the PR'), (r'papers/pr/checklist\.md', 'The checklist'), (r'papers/lessons(/lessons\.md)?', 'The lessons'),
+          (r'papers/follow_ups', 'The next tasks'), (r'papers', 'The papers'), (r'state\.json', 'The notebook'), (r'log\.jsonl', 'The log'), (r'events\.jsonl', 'The events'), (r'inspector\.jsonl', 'The record of the inspector')]
+
+
+def find_file(key, hidden=()):
+    """The files of one project that have all the words in their path or plain name: `project/words`. The best names come first, and then the newest."""
+    name, _, said = key.partition('/')
+    parts, place = said.casefold().split(), next((p['runs'].split('/.codeumbrella/')[0] for p in projects(hidden) if p['name'] == name and not p['hidden']), None)
+    if not parts or not place:
+        return dict(list=[])
+    out, end = [], time.time() + 4
+    for root, dirs, names, at in os.fwalk(place):
+        dirs[:] = [x for x in dirs if x not in SKIP and not CLOSED.match(x) and not private(f'{root}/{x}', hidden)] if time.time() < end else []
+        for x in names:
+            path = f'{root}/{x}'[len(place) + 1:]
+            plain = label(path)
+            if not CLOSED.match(x) and all(w in f'{path} {plain}'.casefold() for w in parts):
+                try:
+                    s = os.stat(x, dir_fd=at, follow_symlinks=False)
+                except OSError:
+                    continue
+                if stat.S_ISREG(s.st_mode):
+                    out.append([path, 'file', s.st_size, round(s.st_mtime * 1000), plain])
+    # ponytail: it reads all the folders for each search, at most 4 seconds. An index is for larger projects.
+    best = lambda x: 0 if all(w in x[4].casefold() for w in parts) else 1 if all(w in os.path.basename(x[0]).casefold() for w in parts) else 2
+    return dict(list=sorted(out, key=lambda x: (best(x), -x[3]))[:60], more=max(0, len(out) - 60))
