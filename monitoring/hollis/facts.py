@@ -656,8 +656,8 @@ def steps(r, t, d):
 
 
 # ---------- for the AI: each record of the factory, on its request. Text goes to Claude, so keys and passwords go out first.
-# Each part has a limit, so a hostile text cannot keep this search busy for minutes.
-SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,2000}\.[\w.-]+|-----BEGIN[^-]{0,80}PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]{0,8}\s{0,20}[:= ]\s{0,20}["'\\]{0,8})(?=\S{0,200}\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
+# No part reads the same characters again and again, so a hostile text cannot keep this search busy for minutes.
+SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,2000}\.[\w.-]+|-----BEGIN[^-]{0,80}PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)(?:_[a-z_]{1,20})?["'\\]*(?:\s*[:=]\s*|\s+)["'\\]*)(?=\S{0,200}\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
 
 
 def safe(text, most):
@@ -890,14 +890,14 @@ def told(charts):
 
 # ---------- the files of the projects, only to look at. The person opens them on the page. The AI does not get them.
 # `recall.txt` can hold text of a different project. The other names usually hold keys and passwords.
-CLOSED = re.compile(r'(?i)\.env|\.(ssh|aws|gnupg|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)$|.*\.(pem|key|p12|pfx|jks|keystore|kdbx|tfvars|tfstate)$|id_(rsa|dsa|ecdsa|ed25519)|.*credentials|secrets?(\.\w+)?$|recall\.txt$')
+CLOSED = re.compile(r'(?i)(?!.*\.(example|sample|template)$)(\.env(\..+)?|.*\.env|\.envrc|\.(ssh|aws|gnupg|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|.*\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|tfvars|tfstate)|.*id_(rsa|dsa|ecdsa|ed25519)|.*(credentials?|secrets?|service.?account)[\w.-]*\.(json|ya?ml|toml|ini|cfg|conf|txt|xml|properties)|(credentials|secrets?)|recall\.txt)$')
 MOST = 300_000  # characters of one file
 SKIP = {'.git', 'target', 'node_modules', 'worktrees', 'work', 'clean'}  # the search does not look in these folders
 
 
 def shown(text):
     """A text with no secret in it. A long name of a test is no secret."""
-    return SECRET.sub(lambda m: m[0] if '_' in m[0] and re.fullmatch(r'[a-z0-9_/]+', m[0]) else '(a secret)', text)
+    return SECRET.sub(lambda m: m[0] if '_' in m[0] and re.fullmatch(r'(?!gh)[a-z0-9_/]+', m[0]) else '(a secret)', text)
 
 
 def files(key, hidden=()):
@@ -921,12 +921,12 @@ def files(key, hidden=()):
         if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
             return dict(note='This is no usual file, so it stays closed.')
         data = b''
-        while len(data) <= MOST and (more := os.read(held[-1], MOST + 1 - len(data))):
+        while len(data) < MOST + 4096 and (more := os.read(held[-1], MOST + 4096 - len(data))):  # the end of a key at the cut is in the 4096
             data += more
         about = dict(size=found.st_size, time=round(found.st_mtime * 1000), label=label('/'.join(parts)))
         if b'\0' in data:
             return dict(about, note='This file is no text.')
-        return dict(about, text=shown(data[:MOST].decode(errors='replace')), cut=len(data) > MOST)
+        return dict(about, text=shown(data.decode(errors='replace'))[:MOST], cut=len(data) > MOST)
     except OSError:
         return None
     finally:
