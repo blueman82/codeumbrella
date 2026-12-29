@@ -71,7 +71,7 @@ Sheet change: each worker step and the line `inspector` need `provider:`, `model
 
 const DEFAULTS: &[(&str, &str)] = defaults! {
     "planner", "attacker", "builder", "checker", "safety", "reviewer",
-    "security", "simplifier", "user", "learner", "writer", "inspector"
+    "security", "simplifier", "user", "learner", "writer", "inspector", "task_planner"
 };
 
 /// A software factory: it puts code into main after the tests and your approval.
@@ -155,6 +155,8 @@ enum Cmd {
         #[arg(long)]
         next: bool,
     },
+    /// Start a run that divides a large goal into small tasks for the queue.
+    Goal { goal: String },
     /// Show the tasks that wait in the queue, and why a task is held.
     Queue,
     /// Remove the copies of each Done or Stopped run, or of one such run.
@@ -169,7 +171,7 @@ enum Cmd {
     /// Answer the open question of a run, then continue.
     Answer {
         run: String,
-        /// The step that has the question: `look_at_tests` or `approval`.
+        /// The step that has the question: `look_at_tests`, `approval` or `look_at_tasks`.
         step: String,
         answer: YesNo,
         #[arg(default_value = "")]
@@ -215,7 +217,7 @@ fn main() -> Result<()> {
     // A run step must not stop at a print, so these commands keep a print error.
     let keep = matches!(
         cli.command,
-        Cmd::Run { .. } | Cmd::Answer { .. } | Cmd::Resume { .. }
+        Cmd::Run { .. } | Cmd::Goal { .. } | Cmd::Answer { .. } | Cmd::Resume { .. }
     );
     let mut out = Out { keep, error: None };
     let target = match &cli.command {
@@ -243,7 +245,7 @@ fn main() -> Result<()> {
             return show(&run, others, &mut out);
         }
         Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(runs.join(run)),
-        Cmd::Run { .. } => None,
+        Cmd::Run { .. } | Cmd::Goal { .. } => None,
     };
     // An answer and a resume take the lock before they read the notebook.
     let lock = target
@@ -261,9 +263,13 @@ fn main() -> Result<()> {
             Ok(lock)
         })
         .transpose()?;
-    let graph = Graph::load(&cli.sheet, &cli.roles)?;
+    let mut graph = Graph::load(&cli.sheet, &cli.roles)?;
+    if let Cmd::Goal { goal } = &cli.command {
+        set_goal_start(&mut graph, goal, &cli.sheet)?;
+    }
     let (mut run, _lock) = match (&cli.command, target.zip(lock)) {
         (Cmd::Run { task, .. }, _) => start_run(&cli, &runs, task.as_deref(), &graph, &mut out)?,
+        (Cmd::Goal { goal }, _) => start_run(&cli, &runs, Some(goal), &graph, &mut out)?,
         (_, held) => {
             let (dir, lock) = held.context("no run")?;
             (Run::open(dir)?, lock)
@@ -282,7 +288,7 @@ fn main() -> Result<()> {
         Cmd::Resume { by, .. } => resume(&mut run, *by),
         _ => {}
     }
-    if matches!(cli.command, Cmd::Run { .. }) {
+    if matches!(cli.command, Cmd::Run { .. } | Cmd::Goal { .. }) {
         let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
         out.line(&format!("{:<10}{id}", "Run:"))?;
     }
@@ -292,6 +298,17 @@ fn main() -> Result<()> {
     // A step error comes first. Then the kept print error comes.
     show(&run, 0, &mut out)?;
     out.error.map_or(Ok(()), Err)
+}
+
+/// Makes the step of the line `goal` of the sheet the first step, so the start
+/// writes the notebook one time. It refuses an empty goal.
+fn set_goal_start(graph: &mut Graph, goal: &str, sheet: &Path) -> Result<()> {
+    ensure!(!goal.trim().is_empty(), "the goal is empty");
+    let shown = sheet.display();
+    graph.start = graph.goal.clone().with_context(|| {
+        format!("the sheet {shown} has no line `goal:`. Run `codeumbrella init --update`.")
+    })?;
+    Ok(())
 }
 
 /// Makes the folder and the notebook of a new run, and gives the run with its

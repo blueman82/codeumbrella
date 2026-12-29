@@ -80,6 +80,20 @@ The plugin brings only the chat command `/codeumbrella`. The `codeumbrella` comm
 
 On a Mac with Apple hardware, `./install.sh` first tries to download the built command of your commit. The file comes from the public GitHub release of the version in `Cargo.toml`, if that release is from your commit. The script compares its checksum. With a bad checksum, it downloads the file one more time. With no good file, it builds the command on your computer with Rust. If a tool is not on the computer, the script tells you how to install it, and then it stops.
 
+## A goal
+
+A goal is a large task. `codeumbrella goal "<goal>"` divides it into small tasks. A worker that only reads proposes them, and the supervisor sets their sequence. Put a line `Test command: <command>` into the goal. Each task then gets it.
+
+The run stops at the question `look_at_tasks`, which is its own question. It shows the number of tasks, the command lines and each task in sequence. The full text of each task is in `.codeumbrella/runs/<run-id>/papers/tasks/`. You can change these files before your answer.
+
+Answer with `codeumbrella answer <run-id> look_at_tasks yes`, or `no "why"`. A yes puts the tasks into the queue and starts none. A no gives your text to the worker, which writes a new list. Start the first task with `codeumbrella run --next`.
+
+A queue name starts with the run id of the goal, so the name tells the goal of a task. Earlier files of the queue can start before the tasks of a goal. A follow-up task can have a file name that starts with `~`, and a goal task starts before it.
+
+After three bad lists, the note shows the list and not the fault. Read the last line of `sequence_tasks` in `log.jsonl` of the run.
+
+In Hollis, `My memory` shows `At work` for a goal that is `Done`.
+
 ## The queue
 
 The folder `.codeumbrella/queue/` holds one text file for each task that waits. The file name sets the sequence, for example `01-clean-up.txt` before `02-pr-text.txt`. A line `Files: a.rs, b.rs` in a file names the files of the task. `codeumbrella queue` shows each file name with its `Files:` line, and its `Purpose:` line below.
@@ -126,7 +140,7 @@ A folder from an earlier version can have only `task.txt`. `status` then tells y
 In a chat, these rules apply:
 
 - Before the first run of a project, the chat looks for copies of other files. It looks in `.github`, `.claude` and `.codeumbrella`. It offers a symbolic link only for some `.md` files in `.claude`. A symbolic link is a file that points to a different file. After your yes, it pushes a branch with the links and opens a PR. You merge that PR.
-- After a run is `Done`, the chat starts the next task. It starts 3 tasks by itself at the maximum. Then it shows you each task that waits.
+- After the run of a task is `Done`, the chat starts the next task. It starts 3 tasks by itself at the maximum. Then it shows you each task that waits.
 - A run can stop at a plan step with no paper to correct, after new commits. The chat then starts that task again, one time only. It writes the cause as a task for a queue, or gives it to you.
 - For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. If the note names two or more checkers, each of them must have that cause. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
 - The chat first waits until the server answers, or until the GitHub checks end. A bad check goes to you. A second stop of the same step with the same cause comes to you. The chat tells you each such `resume` in one line, at the next question.
@@ -168,7 +182,7 @@ A cleaned run cannot continue with `resume`.
 - The test command works in the sandbox. No worker runs the full check. Before the PR question, the step `show_github_checks` reads the GitHub checks of the PR. With no GitHub check, the chat offers to run the full check. GitHub starts no checks for a PR with a merge `conflict`. Then the note names the `conflict`, and the chat makes no such offer.
 - With `checks: local`, the chat also makes no offer to run the full check.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
-- After status Done, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
+- After status Done of a task, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
 
 ### Run a project check before the PR
 
@@ -376,7 +390,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
    - In a terminal: `codeumbrella run "<task>"`
 4. When the run stops, answer yes or no:
    - In a chat, tell the chat your answer.
-   - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests` or `approval`.
+   - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval` or `look_at_tasks`.
 
 To see where a run is, run `codeumbrella status`. To wait until it ends, run `codeumbrella status --wait <run-id>`.
 

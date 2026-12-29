@@ -222,6 +222,10 @@ inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, ma
 # The name of the first step.
 start: copy
 
+# The first step of a run that `codeumbrella goal "<goal>"` starts. Remove this
+# line, and that command gives an error. The five steps of a goal are at the end.
+goal: copy_goal
+
 steps:
   # The workers write in a copy of the project in the run folder. A run does
   # not change your project folder or its branch. After status Done, get the
@@ -247,6 +251,12 @@ steps:
         - -c
         - |
           r=.codeumbrella/runs/{run}
+          eval "$1"
+          f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null
+          cp "$f" "$r/lessons.before.md"
+        - sh
+        - &limit_needs_test |
+          r=.codeumbrella/runs/{run}
           t=$(jq -er .task "$r/state.json" 2>/dev/null) || t=
           nl=$(printf '\nx'); nl=${nl%x}
           case $nl$t in
@@ -257,8 +267,6 @@ steps:
               rm -rf "$r/work" && mkdir "$r/work"
               exit 1 ;;
           esac
-          f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null
-          cp "$f" "$r/lessons.before.md"
     next: test_before
 
   # A checker runs the `Test command:` of the task in the sandbox of the
@@ -4579,3 +4587,216 @@ steps:
             [ "$(cat "$m")" = "{run}" ] && rm -r "$p"
           done
           exit 0
+
+  # The five steps of a goal. A goal is a large task. These steps divide it into
+  # small tasks and put them into the queue. No step of a task goes to them, and
+  # they go to no step of a task. So a goal cannot push or merge.
+
+  # A copy of the project for the worker of a goal. A goal with a line
+  # `Limit check:` and no line `Test command:` stops here, as at `copy`.
+  copy_goal:
+    type: command
+    run:
+      - [git, clone, --quiet, --no-hardlinks, ., ".codeumbrella/runs/{run}/work"]
+      - [sh, -c, *limit_needs_test]
+    next: propose_tasks
+
+  # A worker reads the project and gives the list of the small tasks as its
+  # summary. It writes no file. A goal that is not clear stops the run.
+  propose_tasks:
+    role: task_planner
+    provider: claude
+    model: opus
+    effort: medium
+    max_tries: 3
+    next: sequence_tasks
+
+  # No AI. This step checks the list and sets the sequence of the tasks. It
+  # writes one file for each task into the paper `tasks`. It runs no text of a
+  # task or of the goal. A task comes after each task that its lines `Needs:`
+  # name. If two or more tasks can come next, the first one in the list comes
+  # next.
+  #
+  # A fault of the list gives the exit code 3, and the worker writes the list
+  # again. Each other error stops the run here. So each call of `jq` turns its
+  # own exit code into 1.
+  sequence_tasks:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -euf
+          r=.codeumbrella/runs/{run}
+          list=$(jq -c --arg id "{run}" '
+            def bad: . < 32 and . != 9 or . >= 127 and . < 160 or . == 1564 or . == 8206 or . == 8207
+              or . >= 8232 and . <= 8238 or . >= 8294 and . <= 8297;
+            def trim: sub("^[ \t]+"; "") | sub("[ \t]+$"; "");
+            def shown: explode | map(if bad then 63 else . end) | implode;
+            def blank: test("^[ \t]*$");
+            def is_text: (startswith("Purpose:") or startswith("Files:") or startswith("Needs:") or blank) | not;
+            def is_command: startswith("Test command:") or startswith("Full check:") or startswith("Limit check:");
+            def of($field): [.lines[] | select(startswith($field)) | ltrimstr($field) | trim];
+            def edges: if . == [] then . elif .[0] | blank then .[1:] | edges
+              elif .[-1] | blank then .[:-1] | edges else . end;
+
+            def fault($names):
+              . as $t | ($t.name | shown) as $n | of("Files:") as $files
+              | if any(($t.name, $t.lines[]) | explode[]; bad) then
+                  "the task \($n) has a control character or a direction character"
+                elif $t.name | test("^[a-z0-9-]+\\.txt$") | not then
+                  "the name of the task \($n) can have only a-z, 0-9 and `-`, then `.txt`"
+                elif $t.name | startswith("-") then "the name of the task \($n) starts with `-`"
+                elif $t.name | length > 100 then "the name of the task \($n) has more than 100 characters"
+                elif [$names[] | select(. == $t.name)] | length > 1 then "two tasks have the name \($n)"
+                elif any($t.lines[]; is_command) then
+                  first($t.lines[] | select(is_command)) as $line
+                  | "the task \($n) has a line that starts with `\($line | split(":")[0]):`. Only the goal gives this line"
+                elif ($files | length) == 0 or $files[0] == "" then "the task \($n) has no line `Files:`, or it is empty"
+                elif ($files | length) > 1 then "the task \($n) has two or more lines `Files:`"
+                elif any($files[0] | split(",")[] | trim | gsub("`"; ""); . == "" or test("\\s")) then
+                  "the line `Files:` of the task \($n) does not have the layout `path, path`"
+                elif (of("Purpose:") | .[0] // "") == "" then "the task \($n) has no line `Purpose:`, or it is empty"
+                elif any($t.lines[]; is_text) | not then "the task \($n) has no text"
+                else
+                  first((of("Needs:")[] | . as $need | select($need == $t.name or ($names | index([$need])) == null)
+                    | "the task \($n) has `Needs: \($need)`, and the list has no other task with that name"), null)
+                end;
+
+            # The names that the name `.` waits for, also through other tasks.
+            def reach($needs):
+              {seen: [], todo: ($needs[.] // [])}
+              | until(.todo == []; .todo[0] as $x | .todo |= .[1:]
+                  | if any(.seen[]; . == $x) then . else .seen += [$x] | .todo += ($needs[$x] // []) end)
+              | .seen;
+
+            # The tasks in their sequence. `left` has the tasks of a circle.
+            def sequence:
+              {left: ., done: [], stuck: false}
+              | until(.stuck;
+                  [.done[].name] as $done
+                  | first((.left | to_entries[] | select((.value | of("Needs:")) - $done == []) | .key), null) as $at
+                  | if $at == null then .stuck = true else .done += [.left[$at]] | del(.left[$at]) end);
+
+            (.task | split("\n") | map(select(is_command))) as $commands
+            | reduce (.results.propose_tasks.summary | split("\n")[]) as $line ([];
+                if $line | startswith("Task file:") then . + [{name: ($line | ltrimstr("Task file:") | trim), lines: []}]
+                elif length > 0 then .[-1].lines += [$line]
+                else . end)
+            | . as $tasks | [$tasks[].name] as $names
+            | (if $tasks == [] then "the list has no line `Task file:`"
+               elif ($tasks | length) > 99 then "the list has \($tasks | length) tasks, and 99 is the maximum"
+               else first(($tasks[] | fault($names) | select(. != null)), null) end) as $fault
+            | if $fault then {fault: $fault} else
+                ($tasks | sequence) as $order
+                | if $order.left != [] then
+                    (reduce $order.left[] as $t ({}; .[$t.name] = ($t | of("Needs:")))) as $needs
+                    | [$order.left[].name | . as $name | select(any(reach($needs)[]; . == $name))]
+                    | {fault: "these tasks wait for each other in a circle: \(join(", "))"}
+                  else
+                    ($order.done | to_entries | map((.key + 1) as $k
+                      | .value + {file: "\($id)-\(if $k < 10 then "0\($k)" else "\($k)" end)-\(.value.name)"})) as $done
+                    | (reduce $done[] as $t ({}; .[$t.name] = $t.file)) as $file
+                    | ($done | map(. as $t | .lines = [$t.lines[]
+                        | if startswith("Needs:") then "Needs: \($file[ltrimstr("Needs:") | trim])" else . end])) as $done
+                    | {tasks: [$done[] | {file, text: ((.lines | edges) + $commands | join("\n") + "\n")}],
+                       summary: ([["Tasks: \($done | length)"],
+                         (if any($commands[]; startswith("Test command:")) then [] else ["The tasks get no test run."] end),
+                         $commands,
+                         ($done[] | ["", .file, first(.lines[] | select(is_text)),
+                           (.lines[] | select(startswith("Purpose:") or startswith("Files:") or startswith("Needs:")))])]
+                         | add | join("\n") + "\n")}
+                  end
+              end' "$r/state.json") || exit 1
+          fault=$(printf '%s' "$list" | jq -r '.fault // empty') || exit 1
+          [ -z "$fault" ] || { printf '%s\n' "$fault" >&2; exit 3; }
+          d=$r/papers/tasks
+          rm -rf "$d"
+          mkdir -p "$d"
+          count=$(printf '%s' "$list" | jq '.tasks | length') || exit 1
+          i=0
+          while [ "$i" -lt "$count" ]; do
+            name=$(printf '%s' "$list" | jq -r --argjson i "$i" '.tasks[$i].file') || exit 1
+            printf '%s' "$list" | jq -j --argjson i "$i" '.tasks[$i].text' > "$d/$name" || exit 1
+            i=$((i + 1))
+          done
+          printf '%s' "$list" | jq -j .summary || exit 1
+    on_bad: propose_tasks
+    on_bad_exit: 3
+    next: look_at_tasks
+
+  # You see the list. The files of the tasks are in the paper `tasks`, and you
+  # can change them before your answer. A yes puts them into the queue. A no
+  # gives your text to the worker, which writes a new list.
+  look_at_tasks:
+    type: person
+    reset_tries:
+      - propose_tasks
+    on_bad: propose_tasks
+    next: queue_tasks
+
+  # No AI. After your yes, this step puts the tasks into the queue. It starts no
+  # task. First it copies the files of the tasks into `tasks` of the run folder.
+  # It copies only files with the names that `sequence_tasks` gives. It looks
+  # at all of them before the first move, and it replaces no file.
+  #
+  # Each stop comes before the first move into the queue, so you can repair the
+  # cause and use `resume`. After a kill, a second start moves only the files
+  # that are in `tasks` at that time.
+  queue_tasks:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -euf
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          p=$r/papers/tasks
+          d=$r/tasks
+          q=.codeumbrella/queue
+          no() { printf 'refused, %s\n' "$1" >&2; exit 1; }
+          nl=$(printf '\nx'); nl=${nl%x}
+          IFS=$nl
+          if [ ! -d "$d" ]; then
+            [ -d "$p" ] && [ ! -L "$p" ] || no "not a folder: $p"
+            odd=$(find "$p" -mindepth 1 -name "*$nl*")
+            [ -z "$odd" ] || no "a line end in a name of $p"
+            links=$(find "$p" -mindepth 1 -maxdepth 1 -type l)
+            [ -z "$links" ] || no "a link: $links"
+            rm -rf "$d.part"
+            mkdir "$d.part"
+            names=
+            for f in $(find "$p" -mindepth 1 -maxdepth 1 | sort); do
+              name=${f##*/}
+              case $name in "{run}"-[0-9][0-9]-*.txt) ;; *) continue ;; esac
+              stem=${name#"{run}"-??-}
+              stem=${stem%.txt}
+              case $stem in ''|-*|*[!a-z0-9-]*) continue ;; esac
+              [ -f "$f" ] && [ -n "$(find "$f" -prune -links 1)" ] || no "not a plain file with one link: $name"
+              cat "$f" > "$d.part/$name"
+              names="$names$name$nl"
+            done
+            [ -n "$names" ] || no "no task is in $p"
+            for name in $names; do
+              grep -q '^Files:' "$d.part/$name" || no "the task $name has no line Files:"
+              sed -n '/^Needs:/{s/^Needs://;s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' "$d.part/$name" |
+              while IFS= read -r need; do
+                printf '%s' "$names" | grep -qxF -e "$need" || no "the task $name needs $need, and that file is not in the list"
+              done
+            done
+            mv "$d.part" "$d"
+          fi
+          if [ -e "$q" ] || [ -L "$q" ]; then
+            [ -d "$q" ] && [ ! -L "$q" ] || no "the queue is not a folder: $q"
+          fi
+          files=$(find "$d" -mindepth 1 -maxdepth 1 | sort)
+          for f in $files; do
+            new=$q/${f##*/}
+            [ ! -e "$new" ] && [ ! -L "$new" ] || no "the queue has this file: $new"
+          done
+          mkdir -p "$q"
+          for f in $files; do
+            mv "$f" "$q/${f##*/}"
+          done
+          rm -rf "$r/work"

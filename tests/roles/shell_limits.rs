@@ -57,7 +57,7 @@ fn block() -> Value {
 #[test]
 fn each_claude_settings_file_has_the_env_block_with_the_two_values() {
     let found = files(".claude.json");
-    assert_eq!(found.len(), 12, "{found:?}");
+    assert_eq!(found.len(), 13, "{found:?}");
     for path in &found {
         let file = json(path);
         assert_eq!(file["env"], block(), "{}", path.display());

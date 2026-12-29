@@ -176,6 +176,9 @@ const DAY_MINUTES: f64 = 1440.0;
 pub struct Graph {
     /// The name of the first step.
     pub start: String,
+    /// The first step of a run for a goal. `None`: the sheet has no `goal` line.
+    #[serde(default)]
+    pub goal: Option<String>,
     /// The words of the STE checker command. Empty: the sheet has no `ste` line.
     #[serde(default)]
     pub ste: Vec<String>,
@@ -296,6 +299,15 @@ impl Graph {
         found
     }
 
+    /// Checks the lines `start` and `goal`.
+    fn check_first_steps(&self) -> Result<()> {
+        self.step(&self.start).context("the start line")?;
+        if let Some(goal) = &self.goal {
+            self.step(goal).context("the goal line")?;
+        }
+        Ok(())
+    }
+
     /// Checks the line `inspector`.
     fn check_inspector(&self, roles: &Path) -> Result<()> {
         let Some(line) = &self.inspector else {
@@ -348,7 +360,7 @@ impl Graph {
     /// for a name in `no_start` that is not a step, and for a bad `model` or
     /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
-        self.step(&self.start).context("the start line")?;
+        self.check_first_steps()?;
         self.check_inspector(roles)?;
         self.check_override()?;
         self.check_busy()?;

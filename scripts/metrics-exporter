@@ -613,8 +613,17 @@ class Run:
         self.started = started
 
     def status(self) -> str | None:
-        """Give the status of the notebook."""
-        return text_of(self.state, "status")
+        """Give the status of the notebook.
+
+        A goal that is `Done` is `Listed`: its tasks are in the queue, and
+        nothing merged.
+        """
+        status = text_of(self.state, "status")
+        if status == "Done" and any(
+                line.get("step") == "queue_tasks" and line.get("ok") is True
+                for _, line in self.log):
+            return "Listed"
+        return status
 
 
 def event_seq(pair: tuple[int, dict]) -> int:

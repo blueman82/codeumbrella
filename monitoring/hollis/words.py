@@ -23,6 +23,8 @@ STEP = {
     'supervisor_check': ('check', 'Check the size of the supervisor'), 'join_master': ('build', 'Merge with the main branch'),
     'check_joined': ('check', 'Check the merged code'), 'wait_for_joined_checks': ('check', 'Wait for the GitHub checks'),
     'required_checks': ('check', 'Run your own checks'), 'look_for_outdated_test': ('check', 'Look for an outdated test'),
+    'copy_goal': ('build', 'Copy the project'), 'propose_tasks': ('plan', 'Divide the goal into tasks'), 'sequence_tasks': ('check', 'Set the sequence of the tasks'),
+    'queue_tasks': ('write', 'Put the tasks in the queue'), 'look_at_tasks': ('gate', 'Question: is this the right list of tasks?'),
     'look_at_tests': ('gate', 'Question: are the tests right?'), 'approval': ('gate', 'Question: merge this change?'),
 }
 

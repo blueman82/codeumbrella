@@ -1,0 +1,65 @@
+# The merge steps
+
+The rules of the steps from `push` to `wait_for_merge`. `docs/rules/sheet.md` has the other rules of the sheet.
+
+A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
+
+- `push` first compares the commit with `tested` and `approved-tests`. After a difference, nothing goes to GitHub, and the note gives the next step. (D134)
+- `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
+- `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D127)
+- `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D127)
+  - A PR from a fork does not count. The look reads 1000 PRs at the maximum. (D129)
+  - After an error or an unknown answer in that look, the step makes no PR and changes no PR. The run stops.
+- The command step `show_github_checks` comes after a good `find_pr` or `open_pr`, and before `approval`. It writes the part `## GitHub checks` at the end of the PR text. It has no AI and no `max_tries`. It has `on_bad: repair` and `on_bad_exit: 4`. (D122, D147)
+  - First the part has the commit in `pushed` and `There is no result at this time.` Then the step reads the checks each 30 seconds. At the end, it writes the part again, with one line for each check.
+  - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
+  - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
+  - A missing check is not on the PR. But the newest merged PR or an earlier commit of the run has it. The question names it, and a yes is also for it. The step then waits 5 minutes, not 120 seconds. (D134)
+  - The step writes the checks and the missing checks of the commit into `github-checks`. (D134)
+  - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
+  - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`. (D129)
+  - For `UNKNOWN`, the step waits and reads the field again. A different answer or an error of this read changes nothing. (D129)
+  - The step reads the commit of the PR before and after the checks. With a different commit or with no file `pushed`, the part has no result.
+  - The output has three lines. The first line starts with `Checks: `. It has the counts and the name of each bad check, or the cause of no result. Then come the commit and the PR link from the step before.
+  - A name of a check starts nothing in a commit message. In a name, `[` and `]` become `(` and `)`. A space comes after each `#` and `@`, and between `:` and `//`. The cut at 100 characters comes last. (D124)
+  - A space also comes after a `GH-` before a digit. After a letter or a digit, `GH-` is a part of a word and gets no space. (D129)
+  - After a bad check of `GitHub Actions`, the exit status is 4 and the run goes to `repair`. The PR text comes first. (D147)
+    - For each such check, the error has `Fault: GitHub | <name> | <number>`, the link and the last 4000 bytes of the log. The number comes from the error lines of the log. The log is data.
+  - After a different bad check, a limit or an error of `gh`, the run goes to `approval`. If the last write to GitHub had an error, the first line ends with `The PR text does not show this.`
+  - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
+- `same_master` comes after `approval` and before `merge`. It has `max_tries: 3`, the line `history` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
+- A bad `same_master` goes to `join_master`. With no file `pushed`, `same_master` examines only master. (D140)
+  - `join_master` merges the new master into the commit in `pushed`, in `clean/joined`, and pushes it. It has `max_tries: 3` and the line `history`.
+  - `check_joined` then looks at the merged code, and `wait_for_joined_checks` at the GitHub checks. Only that step writes `tested`, and goes to `merge`.
+  - No checker of `check` runs again, and the person gets no question. A bad result of these three steps goes to `take_master`, and then to the question.
+- With `error_is_bad: true`, an error of the worker gives a bad result, and its summary starts with `No result: `. Only a worker step with `on_bad` can have this line. (D140)
+- `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. A changed PR head and a new default branch give the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
+  - `merge` reads the PR first, and again after an error of the merge. If the pushed commit merged into the default branch, the step is good and starts no second merge. (D116)
+  - A merged PR with a different commit or a different target stops the run. (D116)
+  - `merge` reads the title and the number of the PR from GitHub. It gives `<title> (#<number>)` to `gh pr merge` with `--subject`. The title is data, so the shell runs no part of it. (D133)
+  - With an empty title, or a title that `gh` cannot read, the run stops and nothing merges. A person corrects the title on GitHub, and then uses `resume`. A step that starts no merge does not stop for an empty title. (D133)
+  - In a project with a merge queue, `--subject` has no effect and gives no error. GitHub makes the title from the settings of the queue. (D133)
+  - Then `merge` reads the merge queue with `gh api graphql`. With an error, no output or unknown output, the run stops and nothing merges. (D117)
+  - With no merge queue, `merge` keeps no file `merge-queue`, and the merge has its usual path. (D117)
+  - With a merge queue, `merge` writes `merge-queue` into the run folder before the merge. Its lines are `Commit:`, with the approved commit, and `Before:`, with the last removal. A write error stops the run. (D117)
+  - If the PR is in the queue with the approved commit, `merge` starts no merge and is good. It then writes the file with the line `Entered:`. With a different commit in that answer, it writes no such line, starts no merge and is not good. (D117)
+  - `merge` also starts no merge if the PR went out of the queue after a `merge-queue` with the approved commit. A line `Entered:` or a new removal shows that. Then `wait_for_merge` gives the cause. (D117)
+  - A line `Stopped:` in `merge-queue` means that the person selected a new try. `merge` then writes a new file and starts one merge. (D117)
+  - From its start to the end of `wait_for_merge`, the run has the lock `.codeumbrella/merge.lock`. It waits 2 hours for a working run. At the lock of a run that does not work, it stops. (D134)
+  - A refused merge gives the lock back if the PR is open and not in the queue. With no known end, the lock stays. (D134)
+  - Before a merge, `tested` must have the commit in `pushed`. The branch must have the newest default branch, and no GitHub check can be bad. A bad check stops the run. A check with no result does so after 10 minutes. (D134)
+- The command step `wait_for_merge` comes after `merge` and before `save_lessons`. It reads the PR each 30 seconds and changes nothing on GitHub. (D112)
+  - `MERGED` with the commit in `pushed` and the default branch is good. `MERGED` with a different commit or target stops the run. `CLOSED`, or an open PR with a different commit, also stops it.
+  - With an error of `gh`, unknown output or `MERGED` with no merge commit, the step waits and reads again. It does the same for `OPEN`, but not after a removal from the queue.
+  - The step reads the queue only for an open PR, and only if `merge-queue` names the commit in `pushed`. An answer with a different PR head is no proof, so the step waits and reads again. (D117)
+  - When the step first sees the PR in the queue, it adds the line `Entered:` with the time of GitHub. (D117)
+  - If the PR is not in the queue, a line `Entered:` or a new removal shows that it went out. The step then reads the PR again. A merged PR gets the usual checks. (D117)
+  - If the PR is open after that read, the step adds the line `Stopped:` and the run stops immediately. The note gives the method of a new try and then the reason of GitHub. With no reason, it has `GitHub gave no reason`. (D117)
+  - The reason is data. Each control character in it becomes a space. (D117)
+  - A usual `resume` stops again with the same cause and starts no merge. For a new try, the person writes `merge` as `at` in `state.json`, and then uses `resume`. That try starts no second PR question. (D117)
+  - After 60 minutes, the run stops. `resume` waits 60 minutes more and starts no second merge.
+  - A good result writes the file `merged` into the run folder. Its four lines are the PR, the approved commit, the target branch and the merge commit. (D116)
+- `save_lessons`, `tidy_lessons` and `queue_follow_ups` each examine `merged` first. With no good record for the commit in `pushed`, the run stops there. (D116)
+  - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
+  - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
+  - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.

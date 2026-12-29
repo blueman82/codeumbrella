@@ -6,6 +6,11 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- `codeumbrella goal "<goal>"` divides a large goal into small queue tasks. A worker that only reads proposes them, and a command step sets their sequence. You give one yes to the list before a task goes into the queue.
+- The sheet has the line `goal:` and five steps for a goal. The role `task_planner` is new.
+
 ### Changed
 
 - The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, nothing changes.
@@ -16,7 +21,9 @@ The project does not follow Semantic Versioning.
 
 ### What you must do
 
-- Run `./install.sh` before the block `busy` goes into a sheet. An earlier version refuses the block.
+1. Run `./install.sh` first. An earlier command refuses a sheet with the line `goal:`.
+2. Then run `codeumbrella init --update` in each project.
+3. Run `./install.sh` before the block `busy` goes into a sheet. An earlier version refuses the block.
 
 ## 0.1.155 - 2026-12-29
 

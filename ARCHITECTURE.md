@@ -22,6 +22,7 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 | learner | a sandbox | the plan | writes lessons and lesson tests |
 | writer | a sandbox | the plan and the PR | completes the PR text only |
 | inspector | reads only | the stop note | finds the cause of a stop |
+| task planner | reads only | the goal | proposes the small tasks of a goal |
 
 - The supervisor uses your GitHub key for the push, the PR and the merge. The merge comes only after your yes.
 - The supervisor reads the sheet. It keeps the notebook, the log and a fingerprint of each paper.
@@ -38,9 +39,15 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 - A worker can read the tests paper, but it cannot change it. The builder and the checker cannot write to the papers folder.
 - The supervisor compares each paper with its fingerprint before each step.
 - The workers write in a copy of the project in the `work` folder of the run. A run does not change the project folder or its branch.
-- After status Done, the person gets the code with `git pull`. The run folder then has no `work` and no `clean` copy.
+- After status Done of a task, the person gets the code with `git pull`. The run folder then has no `work` and no `clean` copy.
 - A worker can write to the `.git` folder of its copy. Thus the supervisor gets the work into a clean copy before the push.
 - A Claude worker uses only the settings of its role, not the settings of the project.
+
+## The path of a goal
+
+`codeumbrella goal "<goal>"` starts at the line `goal:` of the sheet. `copy_goal` clones the project. The worker `propose_tasks` only reads and proposes small tasks. 
+
+The command step `sequence_tasks` checks the list and sets the sequence. The person answers `look_at_tasks`. After a yes, `queue_tasks` puts the tasks into the queue. The path ends there, and each task then has its own run.
 
 ## The path of a task
 
