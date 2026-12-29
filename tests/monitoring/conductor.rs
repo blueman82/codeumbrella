@@ -1,0 +1,268 @@
+//! Tests of Hollis and of the exporter for a goal with the block `conductor`.
+//! No worker, no AI and no network.
+//!
+//! With no `python3`, a test prints one line and ends good. But with the
+//! value `CI` in the environment, it is bad.
+
+#![deny(clippy::let_underscore_must_use)]
+
+use crate::common;
+
+use std::env;
+use std::path::Path;
+use std::process::Command;
+
+/// The start of each script: a project `shop` in a new home folder, and a
+/// function that writes a run.
+const START: &str = r"
+import json, os, subprocess, sys, time
+root, home = sys.argv[1], sys.argv[2]
+sys.path.insert(0, root + '/monitoring/hollis')
+config, share = home + '/config', home + '/share'
+os.environ.update(HOME=home, XDG_CONFIG_HOME=config, XDG_DATA_HOME=share)
+shop = home + '/shop'
+os.makedirs(shop + '/.codeumbrella/runs')
+open(shop + '/.codeumbrella/graph.yaml', 'w').close()
+os.makedirs(config + '/codeumbrella')
+open(config + '/codeumbrella/projects', 'w').write(shop + '\n')
+os.makedirs(share + '/codeumbrella/hollis')
+now, at = int(time.time()), '2025-12-01T11:10:00Z'
+
+def lines(path, items):
+    with open(path, 'w') as f:
+        f.write(''.join(json.dumps(x) + '\n' for x in items))
+
+def run(n, status, step=None, log=(), events=(), **more):
+    d = f'{shop}/.codeumbrella/runs/run-{n}'
+    os.makedirs(d + '/papers', exist_ok=True)
+    state = dict(task=f'Task {n}', status=status, at=step, since=at, note='Look')
+    state['total'] = dict(dollars=1, workers=1, seconds=1)
+    state.update(more)
+    json.dump(state, open(d + '/state.json', 'w'))
+    lines(d + '/log.jsonl', log)
+    lines(d + '/events.jsonl', events)
+    return f'shop/run-{n}'
+
+def did(step):
+    more = dict(seconds=1, worker_seconds=1, summary='It ran.')
+    return dict(step=step, ok=True, time=at, **more)
+
+import act, facts, words
+acts = act.Acts(share + '/codeumbrella/hollis', [], 'opus')
+
+def export(*options):
+    tool = root + '/scripts/metrics-exporter'
+    options = options or ('--no-notify',)
+    args = [sys.executable, '-I', '-B', tool, '--once', *options]
+    p = subprocess.run(args, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+";
+
+/// Hollis gives no card for the last question of a goal, and an order cannot
+/// answer it. Only the person merges a goal.
+const CARD: &str = r"
+key = run(1, 'Waiting', 'approve_goal')
+for more in (dict(yes=True), dict(yes=False, text='Not this')):
+    q = dict(do='answer', task=key, **more)
+    try:
+        got = acts.propose(q, 'words', lambda k: k)
+    except act.Refused as e:
+        assert 'chat' in str(e), str(e)
+    else:
+        raise AssertionError(f'a card for {more}: {got}')
+    assert acts.card is None, acts.card
+_, wait = acts.question(acts.find(key))
+assert wait, 'an order can answer the question'
+";
+
+/// Hollis has a name for each new step.
+const NAMES: &str = r"
+steps = '''open_trial do_tasks copy_trial test_goal try_goal open_goal_pr
+check_goal_pr show_goal approve_goal merge_goal wait_for_goal clean_goal'''
+unknown = [s for s in steps.split() if s not in words.STEP]
+assert not unknown, unknown
+kind = words.step('approve_goal')
+assert kind[0] == 'gate', kind
+";
+
+/// A goal that merged is `Done`, and a goal that only filled the queue is
+/// `Listed`. The two tools agree.
+const STATUS: &str = r"
+full = [did('queue_tasks'), did('merge_goal'), did('wait_for_goal')]
+keys = [
+    run(f'{now - 200}-1', 'Done', log=[did('queue_tasks')]),
+    run(f'{now - 100}-1', 'Done', log=full),
+]
+want = ['Listed', 'Done']
+found = [facts.record(k)['status'] for k in keys]
+assert found == want, found
+export()
+rows = facts.query('select status from runs order by run_id')
+assert [r[0] for r in rows] == want, rows
+";
+
+/// An answer of the rule is no wait for the person. An answer of the person
+/// is one.
+const WAITS: &str = r"
+def events(n, **by):
+    asked = dict(seq=1, time=at, event='asked', step='approval')
+    end = dict(seq=2, time=at, event='answered', step='approval', ok=True, **by)
+    run(n, 'Done', log=[did('merge')], events=[asked, end])
+
+events(f'{now - 200}-1', by='goal', goal='run-1')
+events(f'{now - 100}-1')
+export()
+rows = facts.query('select run_id from waits')
+assert [r[0] for r in rows] == [f'run-{now - 100}-1'], rows
+";
+
+/// A task run that is `Done` is only in the trial branch. A good `merge_goal`
+/// of its goal merges it. The order of Hollis tells the same.
+const TRIAL: &str = r"
+class Awake:
+    def terminate(self): pass
+    def wait(self): pass
+
+goal, part = f'{now - 300}-1', f'{now - 200}-1'
+listed = [did('queue_tasks')]
+run(goal, 'Running', 'do_tasks', log=listed)
+key = run(part, 'Done', log=[did('merge')], goal=f'run-{goal}')
+
+def told():
+    end = time.time() + 600
+    acts.order = dict(runs=[key], until=end, day='', log=[], tried={})
+    acts.awake = Awake()
+    acts.look()
+    order = acts.view()
+    return [x[2] for x in order['log']], order['ended'] or ''
+
+def status():
+    export()
+    sql = f'select status from runs where run_id = \'run-{part}\''
+    return [facts.record(key)['status'], facts.query(sql)[0][0]]
+
+assert status() == ['Trial', 'Trial'], status()
+texts, end = told()
+assert texts and 'is merged.' not in texts, texts
+assert 'are merged' not in end, end
+full = [*listed, did('merge_goal'), did('wait_for_goal')]
+run(goal, 'Done', log=full)
+assert status() == ['Done', 'Done'], status()
+texts, end = told()
+assert 'is merged.' in texts, texts
+";
+
+/// The work of a goal at `do_tasks` is the work of its task runs.
+const HUNG: &str = r"
+os.makedirs(home + '/bin')
+tool = home + '/bin/osascript'
+with open(tool, 'w') as f:
+    f.write('#!/bin/sh\nexit 0\n')
+os.chmod(tool, 0o755)
+os.environ['PATH'] = home + '/bin:' + os.environ['PATH']
+
+def hung():
+    export('--min-free-gb', '0')
+    rows = facts.query('select key from notices')
+    return [r[0] for r in rows if r[0].startswith('hung:')]
+
+goal, part = f'{now - 9000}-1', f'{now - 8000}-1'
+run(goal, 'Running', 'do_tasks', log=[did('queue_tasks')])
+fresh = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+run(part, 'Running', 'build', goal=f'run-{goal}', since=fresh)
+assert hung() == [], hung()
+run(part, 'Stopped', 'build', goal=f'run-{goal}')
+assert hung() == [f'hung:shop:run-{goal}'], hung()
+";
+
+/// `run --next` starts no task of a goal, so Hollis offers the task after it.
+const QUEUE: &str = r"
+goal = f'{now - 300}-1'
+name = f'run-{goal}-01-a.txt'
+empty = dict(tries={}, results={}, prints={}, answer=None, last=None)
+run(goal, 'Stopped', 'do_tasks', goal_tasks={name: 1}, **empty)
+os.makedirs(shop + '/.codeumbrella/queue')
+for file, text in ((name, 'Make part a\n'), ('zz-own.txt', 'Make my own part\n')):
+    with open(shop + '/.codeumbrella/queue/' + file, 'w') as f:
+        f.write(text)
+first = acts.free(shop)[0]
+assert first.endswith('/zz-own.txt'), first
+said = [x for x in acts.lines() if x.startswith('QUEUE')]
+assert 'Make my own part' in said[0], said
+assert 'Make part a' not in said[0], said
+";
+
+/// The order of the person to Hollis answers no question of a task run.
+const ORDER: &str = r"
+own = run(1, 'Waiting', 'look_at_tests')
+part = run(2, 'Waiting', 'look_at_tests', goal='run-9')
+_, wait = acts.question(acts.find(own))
+assert wait == [], wait
+_, wait = acts.question(acts.find(part))
+assert wait, 'an order can answer the question'
+";
+
+/// Runs a script of this file with `python3`. The built command is the first
+/// `codeumbrella` of the `PATH`.
+#[allow(clippy::print_stderr)]
+fn python(script: &str) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let home = common::temp_folder("conductor-card");
+    let mut command = Command::new("python3");
+    let tool = Path::new(env!("CARGO_BIN_EXE_codeumbrella"));
+    let folder = tool.parent().expect("the folder of the command");
+    let path = env::var("PATH").unwrap_or_default();
+    command.env("PATH", format!("{}:{path}", folder.display()));
+    let script = format!("{START}{script}");
+    command.args(["-I", "-B", "-c", &script]);
+    match command.arg(root).arg(&*home).output() {
+        Ok(out) => {
+            let error = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{error}");
+        }
+        Err(e) if env::var_os("CI").is_none() => {
+            eprintln!("skipped: no python3: {e}");
+        }
+        Err(e) => panic!("no python3: {e}"),
+    }
+}
+
+#[test]
+fn hollis_gives_no_card_for_the_last_question_of_a_goal() {
+    python(CARD);
+}
+
+#[test]
+fn hollis_has_a_name_for_each_step_of_a_goal() {
+    python(NAMES);
+}
+
+#[test]
+fn a_merged_goal_is_done_and_not_listed() {
+    python(STATUS);
+}
+
+#[test]
+fn an_answer_of_the_goal_is_no_wait_for_the_person() {
+    python(WAITS);
+}
+
+#[test]
+fn a_task_run_is_merged_only_after_the_merge_of_its_goal() {
+    python(TRIAL);
+}
+
+#[test]
+fn a_goal_with_no_work_for_a_long_time_is_hung() {
+    python(HUNG);
+}
+
+#[test]
+fn hollis_offers_no_task_of_a_goal() {
+    python(QUEUE);
+}
+
+#[test]
+fn an_order_answers_no_question_of_a_task_run() {
+    python(ORDER);
+}

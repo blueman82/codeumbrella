@@ -275,7 +275,7 @@ fn the_sheet_check_knows_the_line_reset_tries() {
 /// The two person steps of a task give new tries after an answer. Each step
 /// of a task with `max_tries` gets them, as it runs again in a new cycle.
 /// Only `open_pr` is not in the lines: it runs once, before the PR question.
-/// The person step of a goal gives new tries to the worker of a goal only.
+/// The person steps of a goal give new tries to the steps of a goal only.
 #[test]
 fn the_default_sheet_resets_each_step_with_tries() {
     let graph = sheet();
@@ -284,7 +284,7 @@ fn the_default_sheet_resets_each_step_with_tries() {
         .iter()
         .filter(|(_, step)| step.max_tries.is_some())
         .map(|(name, _)| name.as_str())
-        .filter(|name| !["open_pr", "propose_tasks"].contains(name))
+        .filter(|name| !["open_pr", "propose_tasks", "copy_trial"].contains(name))
         .collect();
     want.sort_unstable();
     for (name, step) in &graph.steps {
@@ -293,6 +293,7 @@ fn the_default_sheet_resets_each_step_with_tries() {
         let expected = match name.as_str() {
             "look_at_tests" | "approval" => want.clone(),
             "look_at_tasks" => vec!["propose_tasks"],
+            "approve_goal" => vec!["copy_trial"],
             _ => Vec::new(),
         };
         assert_eq!(got, expected, "{name}");

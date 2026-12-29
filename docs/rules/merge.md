@@ -4,6 +4,8 @@ The rules of the steps from `push` to `wait_for_merge`. `docs/rules/sheet.md` ha
 
 A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
+In a task run of a goal, the words `default branch` and `master` on this page mean the trial branch.
+
 - `push` first compares the commit with `tested` and `approved-tests`. After a difference, nothing goes to GitHub, and the note gives the next step. (D134)
 - `push` also writes the full SHA of the pushed commit into the file `pushed` in the run folder. `find_pr` and `open_pr` send `title.txt` and `body.md` to GitHub with no change, and print the SHA before the PR link. With no such file, they print a line `No SHA:`. (D112)
 - `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D127)
@@ -29,11 +31,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - Only a refused paper `pr` stops the run here. Each start reads `body.md` one time, right after its checks, and does not change that file. So `resume` can start the step again. A change of `body.md` in the wait does not go to GitHub.
 - `same_master` comes after `approval` and before `merge`. It has `max_tries: 3`, the line `history` and two checks. The run branch must have the newest master. The run branch on GitHub must be at the commit in `pushed`. (D112)
 - A bad `same_master` goes to `join_master`. With no file `pushed`, `same_master` examines only master. (D140)
-  - `join_master` merges the new master into the commit in `pushed`, in `clean/joined`, and pushes it. It has `max_tries: 3` and the line `history`.
+  - `join_master` merges the new master into the commit in `pushed`, in `clean/joined`, and pushes it. It has `max_tries: 3` and the line `history`. In a run of a goal, it sets no version, and `copy_trial` sets it.
   - `check_joined` then looks at the merged code, and `wait_for_joined_checks` at the GitHub checks. Only that step writes `tested`, and goes to `merge`.
   - No checker of `check` runs again, and the person gets no question. A bad result of these three steps goes to `take_master`, and then to the question.
 - With `error_is_bad: true`, an error of the worker gives a bad result, and its summary starts with `No result: `. Only a worker step with `on_bad` can have this line. (D140)
-- `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. A changed PR head and a new default branch give the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112)
+- `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. A changed PR head and a new default branch give the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112) In a run of a goal, `merge` merges into the trial branch.
   - `merge` reads the PR first, and again after an error of the merge. If the pushed commit merged into the default branch, the step is good and starts no second merge. (D116)
   - A merged PR with a different commit or a different target stops the run. (D116)
   - `merge` reads the title and the number of the PR from GitHub. It gives `<title> (#<number>)` to `gh pr merge` with `--subject`. The title is data, so the shell runs no part of it. (D133)
@@ -63,3 +65,28 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
   - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
   - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.
+
+## Walls of the merge steps
+
+- `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or merge driver in its config is bad. (D42)
+- `take_master` also merges the run branch from GitHub, so it gets all checks. (D112)
+- A merge with a `conflict` stays open for `fix_merge`. In `.github`, `.claude` or `.codeumbrella`, it stops the run at the first try, with no open merge. (D113)
+- `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. `mark` has `-c core.hooksPath=/dev/null`. (D43)
+- `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only it and `wait_for_joined_checks` go to `merge`. (D44, D112, D140)
+- Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries, and `join_master` too. (D45, D102)
+- `join_master` stops if the run branch on GitHub is not at `pushed`. Its copy `clean/joined` gets commits only from the clean copy. Its push is plain. (D140)
+- After its merge commit, only version files can change. It checks the approved tests as `push` does, and the limits of `size_check`. (D140)
+- `wait_for_joined_checks` needs one good check, and no bad, open or missing one. It refuses a bad paper `pr`. Only then does it write `tested`. With `checks: local`, each local check must be good. (D140, D148)
+- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
+- `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
+- After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
+- `save_lessons`, `tidy_lessons` and `queue_follow_ups` do their work only with a good `merged`. No worker can write it. (D116)
+- A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. Only an accepted proof goes to `plan`. (D80, D114)
+- `look_for_outdated_test` accepts a proof only for a committed merge and a plain file of the paper `tests`. It runs no part of a summary as a command. (D114)
+- The same approved test can be bad again with the same commit of the default branch. Then the run stops for the person. (D114)
+- In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge. (D81)
+- `open_pr` opens the PR with the title of `title.txt` and the text of `body.md` of the paper `pr`. It does not use `--fill`. (D60)
+- After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR.
+- `find_pr` and `open_pr` run with no sandbox. They refuse a linked folder `pr`, and a symbolic or hard link for its two files.
+- `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. They also refuse an HTML comment out of code. `checklist.md` does not go to GitHub. (D120, D127)
+- `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. A check name starts nothing in a commit message. (D122, D124)

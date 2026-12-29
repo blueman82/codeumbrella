@@ -26,6 +26,10 @@ STEP = {
     'copy_goal': ('build', 'Copy the project'), 'propose_tasks': ('plan', 'Divide the goal into tasks'), 'sequence_tasks': ('check', 'Set the sequence of the tasks'),
     'queue_tasks': ('write', 'Put the tasks in the queue'), 'look_at_tasks': ('gate', 'Question: is this the right list of tasks?'),
     'look_at_tests': ('gate', 'Question: are the tests right?'), 'approval': ('gate', 'Question: merge this change?'),
+    'open_trial': ('build', 'Make the trial branch'), 'do_tasks': ('build', 'Do the tasks of the goal'), 'copy_trial': ('build', 'Merge the main branch into the trial branch'),
+    'test_goal': ('check', 'Test the goal'), 'try_goal': ('check', 'Try the examples of the goal'), 'open_goal_pr': ('build', 'Open the pull request of the goal'),
+    'check_goal_pr': ('check', 'Wait for the GitHub checks'), 'show_goal': ('write', 'Write the last question'), 'approve_goal': ('gate', 'Question: merge this goal?'),
+    'merge_goal': ('build', 'Merge the goal'), 'wait_for_goal': ('build', 'Wait for the merge'), 'clean_goal': ('build', 'Clean up'),
 }
 
 

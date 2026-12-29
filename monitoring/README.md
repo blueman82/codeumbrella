@@ -2,6 +2,8 @@
 
 This folder holds a local monitoring stack for the factory. Prometheus keeps the metrics. Grafana shows them in one dashboard. The two run in Docker on this computer.
 
+A run from before version 0.1.24 has no total.
+
 ## The files
 
 - `docker-compose.yml` starts Prometheus and Grafana. Each published address is `127.0.0.1`.
@@ -126,7 +128,7 @@ How Hollis acts:
 
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
 - A merge, a new task and an `order` need the press.
-- An `order` lets Hollis work while you are not there, for example `Keep the search box going until 07:00`. Hollis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good checks, on GitHub or on this computer. If it is not sure, the question waits for you.
+- An `order` lets Hollis work while you are not there, for example `Keep the search box going until 07:00`. Hollis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good checks, on GitHub or on this computer. If it is not sure, the question waits for you. It answers no question in a run of a goal.
 - The box of the `order` shows each answer and has the button `End it`.
 - An `order` does not touch the tasks of a different chat. Put their run ids into `~/.local/share/codeumbrella/hollis/others.txt`, one on each line. A line can also be the path of a file with run ids.
 

@@ -1,18 +1,21 @@
 //! The `codeumbrella` command.
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::parser::ValueSource;
+use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
-    end_command, hook, number, process, remove_alive, wait_notes,
+    ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status,
+    Worker, end_command, hook, next_pause, number, parent_has_lock, process, record_command,
+    remove_alive, trial_branch, wait_notes, walled_git,
 };
+use codeumbrella::graph::{Graph, Kind, Provider};
 use codeumbrella::log::{self, count, print_line};
-use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Provider};
+use codeumbrella::{claude::Claude, codex::Codex};
 use serde_json::{Value, json};
 use std::io::{self, ErrorKind, Write};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{collections::BTreeMap, fs::DirEntry, os::unix::fs::MetadataExt};
-use std::{env, fs, path::Path, path::PathBuf, process::Command};
+use std::{collections::BTreeMap, collections::BTreeSet, fs::DirEntry, os::unix::fs::MetadataExt};
+use std::{env, fs, path::Path, path::PathBuf, process::Child, process::Command, process::Stdio};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// The folder in a project that holds the sheet, the rules pages and the runs.
@@ -98,6 +101,8 @@ struct Cli {
 struct Mixed {
     /// The maximum time of a worker with no new output.
     time_limit: Duration,
+    /// The options that the person gave. Each task command of a goal gets them.
+    options: Vec<String>,
 }
 
 impl Worker for Mixed {
@@ -115,6 +120,12 @@ impl Worker for Mixed {
                 (Err(error), Numbers::default())
             }
         }
+    }
+
+    fn tasks(&self, run: &mut Run, graph: &Graph) -> Result<Outcome> {
+        let line = graph.conductor.as_ref();
+        let line = line.context("the sheet has no block conductor")?;
+        conduct(run, usize::try_from(line.max_runs)?, &self.options)
     }
 }
 
@@ -193,6 +204,9 @@ enum Cmd {
         #[arg(long)]
         not_merged: bool,
     },
+    /// One task run of a goal. Only the command of a goal starts it.
+    #[command(hide = true)]
+    GoalTask { goal: String, file: String },
     /// The hook of the builder. Only the tool of a worker starts it.
     #[command(hide = true)]
     Hook,
@@ -211,13 +225,70 @@ enum YesNo {
     No,
 }
 
+/// The options of the command line that a task run of a goal also gets. It
+/// gets only those that the person gave.
+fn given_options(matches: &ArgMatches, cli: &Cli) -> Vec<String> {
+    let given = |id| matches.value_source(id) == Some(ValueSource::CommandLine);
+    let options = [
+        ("sheet", "--sheet", cli.sheet.display().to_string()),
+        ("roles", "--roles", cli.roles.display().to_string()),
+        (
+            "step_minutes",
+            "--step-minutes",
+            cli.step_minutes.to_string(),
+        ),
+        ("min_free_gb", "--min-free-gb", cli.min_free_gb.to_string()),
+    ];
+    (options.into_iter())
+        .filter(|(id, ..)| given(id))
+        .flat_map(|(_, name, value)| [name.to_owned(), value])
+        .collect()
+}
+
+/// The run folder of the task `file` of the goal `goal`, or none for a task
+/// with no run yet.
+fn goal_task_target(runs: &Path, goal: &str, file: &str) -> Result<Option<PathBuf>> {
+    let held = Run::open(run_folder(runs, goal)?)?.state.goal_tasks;
+    ensure!(
+        held.contains_key(file),
+        "the goal {goal} has no task {file}"
+    );
+    if queue_file(file).exists() {
+        return Ok(None);
+    }
+    let dir = run_of_task(runs, file)?;
+    Ok(Some(
+        dir.with_context(|| format!("no run has the task {file}"))?,
+    ))
+}
+
+/// Repairs the run after a kill, and gives its lock.
+fn lock_run(cli: &Cli, dir: &Path, out: &mut Out) -> Result<Lock> {
+    repair(dir, out)?;
+    let busy = "another command works on this run";
+    let _folder = FolderLock::take(fs::File::open(dir)?).context(busy)?;
+    let lock = Lock::take(dir)?;
+    ensure!(!stop_pending(dir)?, "the run still has commands to stop");
+    // With the lock, no `requeue` can come between this check and the start.
+    if let Cmd::Resume { run, .. } = &cli.command {
+        check_owner(dir, run)?;
+    }
+    Ok(lock)
+}
+
 fn main() -> Result<()> {
-    let cli = Cli::parse();
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches)?;
+    let options = given_options(&matches, &cli);
     let runs = env::current_dir()?.join(HOME).join("runs");
     // A run step must not stop at a print, so these commands keep a print error.
     let keep = matches!(
         cli.command,
-        Cmd::Run { .. } | Cmd::Goal { .. } | Cmd::Answer { .. } | Cmd::Resume { .. }
+        Cmd::Run { .. }
+            | Cmd::Goal { .. }
+            | Cmd::Answer { .. }
+            | Cmd::Resume { .. }
+            | Cmd::GoalTask { .. }
     );
     let mut out = Out { keep, error: None };
     let target = match &cli.command {
@@ -246,30 +317,26 @@ fn main() -> Result<()> {
         }
         Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(runs.join(run)),
         Cmd::Run { .. } | Cmd::Goal { .. } => None,
+        Cmd::GoalTask { goal, file } => goal_task_target(&runs, goal, file)?,
     };
     // An answer and a resume take the lock before they read the notebook.
-    let lock = target
-        .as_deref()
-        .map(|dir| {
-            repair(dir, &mut out)?;
-            let busy = "another command works on this run";
-            let _folder = FolderLock::take(fs::File::open(dir)?).context(busy)?;
-            let lock = Lock::take(dir)?;
-            ensure!(!stop_pending(dir)?, "the run still has commands to stop");
-            // With the lock, no `requeue` can come between this check and the start.
-            if let Cmd::Resume { run, .. } = &cli.command {
-                check_owner(dir, run)?;
-            }
-            Ok(lock)
-        })
-        .transpose()?;
+    let lock = target.as_deref().map(|dir| lock_run(&cli, dir, &mut out));
+    let lock = lock.transpose()?;
     let mut graph = Graph::load(&cli.sheet, &cli.roles)?;
     if let Cmd::Goal { goal } = &cli.command {
         set_goal_start(&mut graph, goal, &cli.sheet)?;
     }
+    if let Cmd::GoalTask { goal, .. } = &cli.command {
+        check_conductor(&run_folder(&runs, goal)?, &graph)?;
+    }
     let (mut run, _lock) = match (&cli.command, target.zip(lock)) {
-        (Cmd::Run { task, .. }, _) => start_run(&cli, &runs, task.as_deref(), &graph, &mut out)?,
-        (Cmd::Goal { goal }, _) => start_run(&cli, &runs, Some(goal), &graph, &mut out)?,
+        (Cmd::Run { task, .. }, _) => {
+            start_run(&cli, &runs, task.as_deref(), None, &graph, &mut out)?
+        }
+        (Cmd::Goal { goal }, _) => start_run(&cli, &runs, Some(goal), None, &graph, &mut out)?,
+        (Cmd::GoalTask { goal, file }, None) => {
+            start_run(&cli, &runs, None, Some((goal, file)), &graph, &mut out)?
+        }
         (_, held) => {
             let (dir, lock) = held.context("no run")?;
             (Run::open(dir)?, lock)
@@ -285,19 +352,43 @@ fn main() -> Result<()> {
             ensure!(at == step, "the run is at {at}, not at {step}");
             run.answer(*answer == YesNo::Yes, text)?;
         }
-        Cmd::Resume { by, .. } => resume(&mut run, *by),
+        Cmd::Resume { by, .. } => resume(&mut run, *by, &graph),
         _ => {}
     }
-    if matches!(cli.command, Cmd::Run { .. } | Cmd::Goal { .. }) {
+    let task_run = matches!(cli.command, Cmd::GoalTask { .. });
+    if task_run || matches!(cli.command, Cmd::Run { .. } | Cmd::Goal { .. }) {
         let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
         out.line(&format!("{:<10}{id}", "Run:"))?;
     }
     run.position = position();
     let time_limit = Duration::from_secs(cli.step_minutes * 60);
-    run.go(&graph, &cli.roles, &Mixed { time_limit })?;
+    if !task_run || goes_on(&mut run, &graph)? {
+        let worker = Mixed {
+            time_limit,
+            options,
+        };
+        run.go(&graph, &cli.roles, &worker)?;
+    }
     // A step error comes first. Then the kept print error comes.
     show(&run, 0, &mut out)?;
     out.error.map_or(Ok(()), Err)
+}
+
+/// Tells if the task run of a goal has work. A new run and a run that a kill
+/// stopped have work. So does a run with a question that the rule answers yes.
+fn goes_on(run: &mut Run, graph: &Graph) -> Result<bool> {
+    match run.state.status {
+        Status::Running => Ok(true),
+        Status::Waiting => run.apply_rule(graph),
+        Status::Stopped if killed(&run.dir)? => {
+            if let Some(at) = &run.state.at {
+                run.state.tries.remove(at);
+                log::event(&run.dir, "resumed", json!({"step": at, "by": "goal"}));
+            }
+            Ok(true)
+        }
+        Status::Stopped | Status::Done => Ok(false),
+    }
 }
 
 /// Makes the step of the line `goal` of the sheet the first step, so the start
@@ -317,14 +408,25 @@ fn start_run(
     cli: &Cli,
     runs: &Path,
     task: Option<&str>,
+    of_goal: Option<(&str, &str)>,
     graph: &Graph,
     out: &mut Out,
 ) -> Result<(Run, Lock)> {
     // Before the run folder and the queue: a refused run changes nothing.
     check_space(cli.min_free_gb)?;
-    let (task, queued) = match task {
-        Some(task) => (task.to_owned(), None),
-        None => next_task(runs, out)?,
+    let (task, queued) = match (task, of_goal) {
+        (Some(task), _) => (task.to_owned(), None),
+        (None, Some((goal, name))) => {
+            let file = queue_file(name);
+            let text = task_text(&file)?;
+            let conductor = Run::open(run_folder(runs, goal)?)?.state;
+            ensure!(
+                conductor.same_as_yes(name, text.as_bytes()),
+                "the task {name} changed after the yes"
+            );
+            (text, Some(file))
+        }
+        (None, None) => next_task(runs, out)?,
     };
     let dir = new_run_dir(runs)?;
     let name = queued.as_ref().and_then(|f| f.file_name());
@@ -340,14 +442,18 @@ fn start_run(
         } else {
             log::event(&dir, "started", started);
         }
-        let run = Run::start(dir.clone(), &task, graph)?;
+        let goal = of_goal.map(|(goal, _)| goal.to_owned());
+        let run = Run::start_in_goal(dir.clone(), &task, graph, goal)?;
         // The move decides which command gets the task. It comes last, so a kill
         // leaves the task in the queue or in a run with all its files.
         if let Some(file) = &queued {
             // The branch or the earlier run can change after the first check.
-            check_needs(runs, &task)
-                .map(drop)
-                .map_err(|e| anyhow!("the task is held: {}", hide(&format!("{e:#}"))))?;
+            // The command of a goal looks at the lines `Needs:` of its tasks.
+            if of_goal.is_none() {
+                check_needs(runs, &task)
+                    .map(drop)
+                    .map_err(|e| anyhow!("the task is held: {}", hide(&format!("{e:#}"))))?;
+            }
             fs::rename(file, dir.join("task.txt"))
                 .map_err(|e| anyhow!("cannot move {}: {e}", hide(&file.display().to_string())))?;
         }
@@ -468,11 +574,26 @@ fn check_owner(dir: &Path, id: &str) -> Result<()> {
 }
 
 /// Gives the stopped step of the run new tries, and writes who did it.
-fn resume(run: &mut Run, by: By) {
-    if let Some(at) = &run.state.at {
-        run.state.tries.remove(at);
-        let by = if by == By::Chat { "chat" } else { "person" };
-        log::event(&run.dir, "resumed", json!({"step": at, "by": by}));
+fn resume(run: &mut Run, by: By, graph: &Graph) {
+    let Some(at) = run.state.at.clone() else {
+        return;
+    };
+    run.state.tries.remove(&at);
+    // The rule of a goal looks at the question of this new try again.
+    run.state.goal_cause.clear();
+    let by = if by == By::Chat { "chat" } else { "person" };
+    log::event(&run.dir, "resumed", json!({"step": at, "by": by}));
+    // A goal that stopped between `again` and its next question starts at
+    // `again`, so the earlier steps see a repair.
+    let line = graph.conductor.as_ref().filter(|_| run.state.conducting);
+    if let Some(line) = line {
+        let path = graph.path(&line.again);
+        let person = |n: &&str| graph.steps.get(*n).is_some_and(|s| s.kind == Kind::Person);
+        let found = path.iter().position(|n| *n == at);
+        if found.is_some_and(|i| !path[..=i].iter().any(person)) {
+            run.state.tries.remove(&line.again);
+            run.state.at = Some(line.again.clone());
+        }
     }
 }
 
@@ -534,7 +655,8 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     let (mut freed, mut complete) = (0_u64, true);
     for dir in dirs {
         let real = fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir());
-        if !real || !status_of(&dir).is_some_and(ended) {
+        let held = only.is_none() && used_by_goal(runs, &dir);
+        if !real || held || !status_of(&dir).is_some_and(ended) {
             continue;
         }
         let id = dir.file_name().unwrap_or_default().to_string_lossy();
@@ -967,8 +1089,33 @@ fn is_runner((pid, start): (u32, &str)) -> Result<bool> {
     Ok(live.split_whitespace().eq(start.split_whitespace()))
 }
 
-/// Ends the command of an active run and its workers, removes the lock and writes Stopped.
+/// Ends an active run. For a goal, it then ends each of its task runs.
 fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
+    let goal = Run::open(dir.to_path_buf())?.state;
+    if goal.goal_tasks.is_empty() {
+        return stop_run(dir, id, out);
+    }
+    let runs = dir.parent().context("the run has no runs folder")?;
+    let tasks = || -> Result<Vec<PathBuf>> {
+        let active = |dir: &PathBuf| {
+            Run::open(dir.clone())
+                .is_ok_and(|r| r.state.goal.as_deref() == Some(id) && !ended(r.state.status))
+        };
+        Ok(sorted(runs)?.into_iter().filter(active).collect())
+    };
+    // A goal that ended can still have a task run that did not end.
+    if !ended(goal.status) || stop_pending(dir)? || tasks()?.is_empty() {
+        // The command of the goal ends first, so it starts no new task run.
+        stop_run(dir, id, out)?;
+    }
+    for task in tasks()? {
+        stop_run(&task, &run_id(&task), out)?;
+    }
+    Ok(())
+}
+
+/// Ends the command of an active run and its workers, removes the lock and writes Stopped.
+fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     let hint = format!("Wait until it ends, then run codeumbrella stop {id} again.");
     let busy = || format!("another command works on the run {id}. {hint}");
     let folder = fs::File::open(dir).with_context(|| format!("cannot open run {id}"))?;
@@ -1082,6 +1229,11 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
             line(out, "Note:", &wait)?;
         }
     }
+    if state.conducting {
+        for (name, value) in goal_lines(run)? {
+            line(out, name, &hide(&value))?;
+        }
+    }
     if total.workers > 0 {
         line(out, "Workers:", &total.workers.to_string())?;
         let time = format!("{:.1} worker minutes", total.seconds / 60.0);
@@ -1109,6 +1261,431 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     }
     let log = run.dir.join("log.jsonl");
     line(out, "More:", &log.display().to_string())
+}
+
+/// The path of the queue file `name`.
+fn queue_file(name: &str) -> PathBuf {
+    Path::new(HOME).join("queue").join(name)
+}
+
+/// The name of the run in the folder `dir`.
+fn run_id(dir: &Path) -> String {
+    dir.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Where one task of a goal is.
+enum Task {
+    /// Its file is in the queue.
+    Queued,
+    /// Its run is `Done` with a record of this merge commit.
+    Complete(PathBuf, String),
+    /// A live command works on its run.
+    AtWork(PathBuf),
+    /// Its run is not complete, and no command works on it.
+    Idle(PathBuf),
+    /// The queue and the runs do not have it.
+    Gone,
+}
+
+/// The commit in the text of a record of a merge.
+fn merge_commit(record: &str) -> Option<&str> {
+    let commit = record.lines().find_map(|l| l.strip_prefix("Merge commit:"));
+    commit.map(str::trim)
+}
+
+/// Looks in the queue and in the run folders for the task `name`.
+fn task_of(runs: &Path, name: &str) -> Result<Task> {
+    if queue_file(name).exists() {
+        return Ok(Task::Queued);
+    }
+    let Some(dir) = run_of_task(runs, name)? else {
+        return Ok(Task::Gone);
+    };
+    // With no answer of `ps`, the command of a lock can be live.
+    let live = |text: String| holder(&text).is_none_or(|h| is_runner(h).unwrap_or(true));
+    if fs::read_to_string(dir.join("lock")).is_ok_and(live) {
+        return Ok(Task::AtWork(dir));
+    }
+    let done = Run::open(dir.clone())?.state.status == Status::Done;
+    let record = fs::read_to_string(dir.join("merged")).unwrap_or_default();
+    Ok(match merge_commit(&record).filter(|_| done) {
+        Some(commit) => Task::Complete(dir, commit.to_owned()),
+        None => Task::Idle(dir),
+    })
+}
+
+/// The paths of the line `Files:` of a task. A folder contains its files, and
+/// capital letters make no difference. A path with `*` counts as the folder
+/// before the `*`.
+fn task_paths(text: &str) -> Vec<String> {
+    let Some(line) = text.lines().find_map(|l| l.strip_prefix("Files:")) else {
+        return Vec::new();
+    };
+    let path = |path: &str| {
+        let path = path.replace('`', "").trim().to_lowercase();
+        let path = path.strip_prefix("./").unwrap_or(&path);
+        let path = match path.split_once('*') {
+            Some((before, _)) => before.rsplit_once('/').map_or("", |(folder, _)| folder),
+            None => path,
+        };
+        path.trim_end_matches('/').to_owned()
+    };
+    line.split(',').map(path).collect()
+}
+
+/// Tells if two tasks have a path in common.
+fn same_files(one: &str, two: &str) -> bool {
+    let inside = |a: &str, b: &str| {
+        a.is_empty() || a == b || b.strip_prefix(a).is_some_and(|r| r.starts_with('/'))
+    };
+    let two = task_paths(two);
+    let paths = task_paths(one);
+    paths
+        .iter()
+        .any(|a| two.iter().any(|b| inside(a, b) || inside(b, a)))
+}
+
+/// Tells if the trial branch in the clean copy of the goal has `commit`.
+fn in_trial(goal: &Path, commit: &str) -> bool {
+    let branch = format!("refs/remotes/origin/{}", trial_branch(&run_id(goal)));
+    let mut git = walled_git(&goal.join("clean"));
+    git.args(["merge-base", "--is-ancestor", commit, &branch]);
+    git.output().is_ok_and(|o| o.status.success())
+}
+
+/// Gets the new commits of the trial branch into the clean copy of the goal.
+fn fetch_trial(goal: &Path) -> Result<()> {
+    let branch = trial_branch(&run_id(goal));
+    let mut git = walled_git(&goal.join("clean"));
+    git.env_remove("GIT_ALLOW_PROTOCOL");
+    git.args(["fetch", "--quiet", "--recurse-submodules=no", "origin"]);
+    git.arg(format!("+refs/heads/{branch}:refs/remotes/origin/{branch}"));
+    let out = git.output().context("cannot start git")?;
+    let error = String::from_utf8_lossy(&out.stderr);
+    let error = error.trim();
+    ensure!(
+        out.status.success(),
+        "cannot read the trial branch {branch} from origin: {error}"
+    );
+    Ok(())
+}
+
+/// The first line `Needs:` of the task `text` that is not complete on the
+/// trial branch.
+fn open_need(runs: &Path, goal: &Path, text: &str) -> Result<Option<String>> {
+    for need in text.lines().filter_map(|l| l.strip_prefix("Needs:")) {
+        let need = need.trim();
+        if !matches!(task_of(runs, need)?, Task::Complete(_, c) if in_trial(goal, &c)) {
+            return Ok(Some(need.to_owned()));
+        }
+    }
+    Ok(None)
+}
+
+/// Why the task `name` of the goal `goal` is not complete.
+fn task_cause(runs: &Path, goal: &Run, name: &str) -> Result<String> {
+    Ok(match task_of(runs, name)? {
+        Task::Queued => {
+            let text = task_text(&queue_file(name))?;
+            if !goal.state.same_as_yes(name, text.as_bytes()) {
+                "the task changed after the yes".to_owned()
+            } else if let Some(cause) = goal.state.goal_failed.get(name) {
+                cause.clone()
+            } else if let Some(need) = open_need(runs, &goal.dir, &text)? {
+                format!("it needs {need}")
+            } else {
+                "it did not start".to_owned()
+            }
+        }
+        Task::AtWork(_) => "a command still works on its run".to_owned(),
+        Task::Idle(dir) => {
+            let state = Run::open(dir)?.state;
+            match state.status {
+                Status::Waiting if !state.goal_cause.is_empty() => state.goal_cause,
+                Status::Done => "its run has no record of a merge".to_owned(),
+                Status::Running => "the command of its run ended".to_owned(),
+                _ => state.note,
+            }
+        }
+        Task::Complete(..) => "it is complete".to_owned(),
+        Task::Gone => "the queue and the runs do not have it".to_owned(),
+    })
+}
+
+/// The lines of `status` about the tasks of a goal.
+fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
+    let runs = run.dir.parent().context("the run has no runs folder")?;
+    let goal = run_id(&run.dir);
+    let (mut lines, mut done) = (Vec::new(), 0);
+    for name in run.state.goal_tasks.keys() {
+        let line = match task_of(runs, name)? {
+            Task::Complete(dir, _) => {
+                done += 1;
+                ("Done:", format!("{name}  {}", run_id(&dir)))
+            }
+            Task::AtWork(dir) => {
+                let id = run_id(&dir);
+                let at = Run::open(dir)?.state.at.unwrap_or_default();
+                ("At work:", format!("{name}  {id}  {at}"))
+            }
+            Task::Idle(dir) if Run::open(dir.clone())?.state.status == Status::Waiting => {
+                let id = run_id(&dir);
+                let state = Run::open(dir)?.state;
+                let (at, cause) = (state.at.unwrap_or_default(), state.goal_cause);
+                let next =
+                    format!("codeumbrella answer {id} {at} yes|no  codeumbrella resume {goal}");
+                ("Waits:", format!("{name}  {id}  {cause}  {next}"))
+            }
+            _ => (
+                "Waits:",
+                format!("{name}  {}", task_cause(runs, run, name)?),
+            ),
+        };
+        lines.push(line);
+    }
+    let all = count(run.state.goal_tasks.len(), "task");
+    lines.insert(0, ("Goal:", format!("{done} of {all}")));
+    Ok(lines)
+}
+
+/// Tells if `clean` with no run id keeps the copies of the run in `dir`. It
+/// keeps the copies of a stopped goal. It also keeps those of a task run until
+/// its goal is `Done`.
+fn used_by_goal(runs: &Path, dir: &Path) -> bool {
+    let Ok(run) = Run::open(dir.to_path_buf()) else {
+        return false;
+    };
+    let open =
+        |goal: &String| Run::open(runs.join(goal)).is_ok_and(|g| g.state.status != Status::Done);
+    run.state.conducting && run.state.status == Status::Stopped
+        || run.state.status != Status::Done && run.state.goal.as_ref().is_some_and(open)
+}
+
+/// Gives an error if the run in `dir` is not a goal at its task runs. It also
+/// gives one if a different command works on the goal. Only the command that
+/// started this command can work on it.
+fn check_conductor(dir: &Path, graph: &Graph) -> Result<()> {
+    let state = Run::open(dir.to_path_buf())?.state;
+    let step = state.at.as_deref().and_then(|at| graph.steps.get(at));
+    let runs = step.is_some_and(|s| s.kind == Kind::Runs);
+    ensure!(
+        state.status == Status::Running && runs && parent_has_lock(dir),
+        "only the command of a goal starts this command, while it does its task runs"
+    );
+    Ok(())
+}
+
+/// The command of one task run that works, and its record in the run folder.
+struct Working {
+    child: Child,
+    record: Option<PathBuf>,
+}
+
+/// Starts the command of the task `name`. Its output goes into a file of the
+/// goal run.
+fn start_task(goal: &Path, name: &str, options: &[String]) -> Result<Working> {
+    let folder = goal.join("task-output");
+    fs::create_dir_all(&folder).with_context(|| format!("cannot make {}", folder.display()))?;
+    let path = folder.join(format!("{name}.log"));
+    let mut file = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&path)
+        .with_context(|| format!("cannot open {}", path.display()))?;
+    let mut args = options.to_vec();
+    args.extend(["goal-task".to_owned(), run_id(goal), name.to_owned()]);
+    print_line(&mut file, &format!("codeumbrella {}", args.join(" ")))?;
+    let child = Command::new(env::current_exe()?)
+        .args(&args)
+        .stdin(Stdio::null())
+        .stdout(file.try_clone()?)
+        .stderr(file)
+        .spawn()
+        .context("cannot start the command of a task")?;
+    // A new start of the goal ends each recorded command that is live.
+    let record = record_command(child.id(), goal);
+    Ok(Working { child, record })
+}
+
+/// The last line of the output of the command of the task `name`.
+fn last_output(goal: &Path, name: &str) -> String {
+    let path = goal.join("task-output").join(format!("{name}.log"));
+    let text = fs::read_to_string(path).unwrap_or_default();
+    let line = text.lines().rfind(|l| !l.trim().is_empty());
+    hide(line.unwrap_or("its command gave no output"))
+}
+
+/// Tells if the run in `dir` stopped because of a kill of its command.
+fn killed(dir: &Path) -> Result<bool> {
+    let stopped = Run::open(dir.to_path_buf())?.state.status == Status::Stopped;
+    let lines = events(dir)?;
+    let last = lines.iter().rfind(|l| l["event"] == "stopped");
+    Ok(stopped && last.is_some_and(|l| l["why"] == "kill"))
+}
+
+/// The state of the notebook of a run as text.
+fn notebook(dir: &Path) -> String {
+    fs::read_to_string(dir.join("state.json")).unwrap_or_default()
+}
+
+/// What the command of a goal knows about its task commands.
+#[derive(Default)]
+struct Conductor {
+    working: BTreeMap<String, Working>,
+    /// The tasks that went on after a kill. Each one does that one time.
+    after_kill: BTreeSet<String>,
+    /// The notebook of each task run at the end of its last command.
+    looked: BTreeMap<String, String>,
+}
+
+impl Conductor {
+    /// Tells if the task `name` needs a new command now.
+    fn ready(&mut self, goal: &Run, runs: &Path, name: &str, out: &mut Out) -> Result<bool> {
+        if self.working.contains_key(name) || goal.state.goal_failed.contains_key(name) {
+            return Ok(false);
+        }
+        match task_of(runs, name)? {
+            Task::Queued => {
+                let text = task_text(&queue_file(name))?;
+                Ok(goal.state.same_as_yes(name, text.as_bytes())
+                    && open_need(runs, &goal.dir, &text)?.is_none()
+                    && !self.file_in_use(goal, runs, &text)?)
+            }
+            Task::Idle(dir) => {
+                repair(&dir, out)?;
+                if killed(&dir)? {
+                    return Ok(self.after_kill.insert(name.to_owned()));
+                }
+                let state = Run::open(dir.clone())?.state;
+                // With no cause, the rule did not look at this question. The
+                // person can start the run while its command ends.
+                let changed =
+                    state.goal_cause.is_empty() || self.looked.get(name) != Some(&notebook(&dir));
+                Ok(state.status == Status::Waiting && changed)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// Tells if a task run at work changes a file of the task `text`. Two runs
+    /// that work at the same time do not change the same file.
+    fn file_in_use(&self, goal: &Run, runs: &Path, text: &str) -> Result<bool> {
+        for other in goal.state.goal_tasks.keys() {
+            let theirs = match task_of(runs, other)? {
+                Task::AtWork(dir) => dir.join("task.txt"),
+                // A new command did not move the file into its run yet.
+                Task::Queued if self.working.contains_key(other) => queue_file(other),
+                Task::Idle(dir) if self.working.contains_key(other) => dir.join("task.txt"),
+                _ => continue,
+            };
+            let theirs = match fs::read_to_string(theirs) {
+                Ok(theirs) => theirs,
+                // The command moved the file between the two reads.
+                Err(_) => match run_of_task(runs, other)? {
+                    Some(dir) => task_text(&dir.join("task.txt"))?,
+                    None => continue,
+                },
+            };
+            if same_files(text, &theirs) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Waits until one or more commands end, and keeps what they did.
+    fn collect(&mut self, goal: &mut Run, runs: &Path, out: &mut Out) -> Result<()> {
+        let mut pause = FIRST_PAUSE;
+        let ended = loop {
+            let mut ended = Vec::new();
+            for (name, working) in &mut self.working {
+                if let Some(status) = working.child.try_wait()? {
+                    ended.push((name.clone(), status.success()));
+                }
+            }
+            if !ended.is_empty() {
+                break ended;
+            }
+            std::thread::sleep(pause);
+            pause = next_pause(pause);
+        };
+        for (name, good) in ended {
+            if let Some(record) = self.working.remove(&name).and_then(|w| w.record) {
+                remove(&record)?;
+            }
+            let status = match run_of_task(runs, &name)? {
+                Some(dir) if good && !queue_file(&name).exists() => {
+                    self.looked.insert(name.clone(), notebook(&dir));
+                    format!("{:?}", Run::open(dir)?.state.status)
+                }
+                // With its file in the queue, or after an error of its command,
+                // the task does not start again.
+                _ => {
+                    let cause = last_output(&goal.dir, &name);
+                    goal.state.goal_failed.insert(name.clone(), cause);
+                    goal.save()?;
+                    "did not start".to_owned()
+                }
+            };
+            out.line(&format!("End: {name}  {status}"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Does the task runs of the goal `goal`, up to `max` at the same time. A bad
+/// result tells each task that is not complete, with its cause.
+fn conduct(goal: &mut Run, max: usize, options: &[String]) -> Result<Outcome> {
+    let runs = goal.dir.parent().context("the run has no runs folder")?;
+    let runs = runs.to_path_buf();
+    let names: Vec<String> = goal.state.goal_tasks.keys().cloned().collect();
+    // A print error must not stop the task runs.
+    let mut out = Out {
+        keep: true,
+        error: None,
+    };
+    goal.state.goal_failed.clear();
+    let mut conductor = Conductor::default();
+    let mut no_fetch = None;
+    loop {
+        let open = |n: &String| {
+            !conductor.working.contains_key(n)
+                && !matches!(task_of(&runs, n), Ok(Task::Complete(..)))
+        };
+        if no_fetch.is_none() && names.iter().any(open) {
+            no_fetch = fetch_trial(&goal.dir).err();
+        }
+        for name in names.iter().filter(|_| no_fetch.is_none()) {
+            if conductor.working.len() < max && conductor.ready(goal, &runs, name, &mut out)? {
+                let working = start_task(&goal.dir, name, options)?;
+                out.line(&format!("Start: {name}"))?;
+                conductor.working.insert(name.clone(), working);
+            }
+        }
+        if conductor.working.is_empty() {
+            break;
+        }
+        conductor.collect(goal, &runs, &mut out)?;
+    }
+    let mut left = Vec::new();
+    for name in &names {
+        if !matches!(task_of(&runs, name)?, Task::Complete(..)) {
+            left.push(format!("{name}: {}", hide(&task_cause(&runs, goal, name)?)));
+        }
+    }
+    if left.is_empty() {
+        let summary = "All tasks of the goal are complete.".to_owned();
+        return Ok(Outcome { ok: true, summary });
+    }
+    let error = no_fetch.map_or_else(String::new, |e| format!("\n{}", hide(&format!("{e:#}"))));
+    let step = goal.state.at.as_deref().unwrap_or_default();
+    let left = left.join("\n");
+    // The causes come first, because `status` cuts a long note.
+    let summary = format!("Step {step}: tasks are not complete.\n{left}{error}");
+    Ok(Outcome { ok: false, summary })
 }
 
 /// The files of the queue, in the sequence of their names.
@@ -1142,18 +1719,7 @@ fn check_needs(runs: &Path, text: &str) -> Result<Vec<String>> {
 fn check_need(runs: &Path, name: &str) -> Result<String> {
     let waits = |f: &PathBuf| f.file_name() == Some(name.as_ref());
     ensure!(!queued()?.iter().any(waits), "{name} is in the queue");
-    let is_start = |l: &Value| l["event"] == "started" && l["queue_file"] == name;
-    let mut newest = None;
-    for dir in sorted(runs)?.into_iter().rev().filter(|d| d.is_dir()) {
-        // A run with no `task.txt` did not get the task.
-        let task = dir.join("task.txt");
-        let has_task = task.try_exists();
-        let has_task = has_task.with_context(|| format!("cannot read {}", task.display()))?;
-        if has_task && events(&dir)?.iter().any(is_start) {
-            newest = Some(dir);
-            break;
-        }
-    }
+    let newest = run_of_task(runs, name)?;
     let dir = newest.with_context(|| format!("no task has the name {name}"))?;
     let id = dir.file_name().unwrap_or_default().to_string_lossy();
     let status = Run::open(dir.clone())?.state.status;
@@ -1171,9 +1737,8 @@ fn check_need(runs: &Path, name: &str) -> Result<String> {
     );
     let record = bytes(&dir.join("merged"))?.unwrap_or_default();
     let record = String::from_utf8_lossy(&record);
-    let commit = record.lines().find_map(|l| l.strip_prefix("Merge commit:"));
-    let commit = commit.with_context(|| format!("the run {id} of {name} has no record of a merge"));
-    let commit = commit?.trim();
+    let commit = merge_commit(&record)
+        .with_context(|| format!("the run {id} of {name} has no record of a merge"))?;
     let mut git = Command::new("git");
     git.args(["merge-base", "--is-ancestor", commit, "HEAD"]);
     let found = git.output().context("cannot start git")?;
@@ -1184,6 +1749,45 @@ fn check_need(runs: &Path, name: &str) -> Result<String> {
     );
     ensure!(found.status.success(), "{}", cause.trim_end());
     Ok(id.into_owned())
+}
+
+/// The newest run that got the queue task `name`. A run with no `task.txt` did
+/// not get the task. A task can go back to the queue. Its run then comes after
+/// each other run, because two ids of the same second are in no sequence.
+fn run_of_task(runs: &Path, name: &str) -> Result<Option<PathBuf>> {
+    let is_start = |l: &Value| l["event"] == "started" && l["queue_file"] == name;
+    let mut back = None;
+    for dir in sorted(runs)?.into_iter().rev().filter(|d| d.is_dir()) {
+        let task = dir.join("task.txt");
+        let has_task = task.try_exists();
+        let has_task = has_task.with_context(|| format!("cannot read {}", task.display()))?;
+        if !has_task {
+            continue;
+        }
+        let lines = events(&dir)?;
+        if !lines.iter().any(is_start) {
+            continue;
+        }
+        if !lines.iter().any(|l| l["event"] == "requeued") {
+            return Ok(Some(dir));
+        }
+        back = back.or(Some(dir));
+    }
+    Ok(back)
+}
+
+/// The cause that holds the queue task `file`, if the notebook of a goal has
+/// that task.
+fn held_by_goal(runs: &Path, file: &Path) -> Result<Option<String>> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let has = |dir: &PathBuf| {
+        Run::open(dir.clone()).is_ok_and(|r| r.state.goal_tasks.contains_key(name.as_ref()))
+    };
+    let goal = sorted(runs)?.into_iter().find(has);
+    Ok(goal.map(|dir| {
+        let id = run_id(&dir);
+        format!("the goal {id} starts this task. To do it alone, give its file a new name.")
+    }))
 }
 
 /// Prints for each task that waits: the file name and its `Files:` line. A task
@@ -1203,6 +1807,10 @@ fn queue(runs: &Path, out: &mut Out) -> Result<()> {
         out.line(&format!("{name}  {}", files.trim()))?;
         if let Some(purpose) = text.lines().find(|l| l.starts_with("Purpose:")) {
             out.line(&format!("  {}", hide(purpose).trim()))?;
+        }
+        if let Some(cause) = held_by_goal(runs, &path)? {
+            out.line(&format!("  Held: {cause}"))?;
+            continue;
         }
         match check_needs(runs, &text) {
             Ok(done) => done.iter().try_for_each(|d| out.line(&format!("  {d}")))?,
@@ -1239,6 +1847,11 @@ fn next_task(runs: &Path, out: &mut Out) -> Result<(String, Option<PathBuf>)> {
     ensure!(!files.is_empty(), "the queue is empty");
     for file in files {
         let text = task_text(&file)?;
+        if let Some(cause) = held_by_goal(runs, &file)? {
+            let name = hide(&file.file_name().unwrap_or_default().to_string_lossy());
+            out.line(&format!("Held: {name}: {cause}"))?;
+            continue;
+        }
         match check_needs(runs, &text) {
             Ok(done) => {
                 done.iter().try_for_each(|d| out.line(d))?;

@@ -188,6 +188,16 @@
 #   - Remove each part that starts with a compare of {checks} and `local`. In
 #     `merge`, the command `wait_for_checks` after `else` stays.
 
+# The sheet can also have one block `conductor` at the top level:
+#
+#   conductor: {max_runs: 2, after: queue_tasks, next: open_trial, again: copy_trial}
+#
+# With it, one yes for a goal starts the runs of its tasks, `max_runs` at the
+# same time. `after` becomes a step with `next`, so the goal goes on after it.
+# `again` is the step where `resume` starts a goal that stopped between that
+# step and the next question. The default sheet has no such block. The steps
+# for it are at the end. The type `runs` of a step starts the task runs.
+#
 # Guide for `model` and `effort`.
 #   Claude models: `fable` for the hardest work with many steps; `opus` for
 #     hard work; `sonnet` for usual coding; `haiku` for simple work that
@@ -217,7 +227,7 @@
 global_override: {enabled: false, provider: claude, model: sonnet, effort: medium}
 
 # The inspector of the stops. Remove this line, and a stopped run waits for you.
-inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}
+inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}
 
 # The name of the first step.
 start: copy
@@ -253,7 +263,24 @@ steps:
           r=.codeumbrella/runs/{run}
           eval "$1"
           f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null
-          cp "$f" "$r/lessons.before.md"
+          cp "$f" "$r/lessons.before.md" || exit 1
+          goal=$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null) || goal=
+          [ -n "$goal" ] || exit 0
+          # A run of a goal. Here the step makes its work copy new from the
+          # folder `clean` of the goal run. The copy is at the newest commit of
+          # the trial branch. It gets only the config names of a clean clone.
+          export GIT_ALLOW_PROTOCOL=file
+          w=$r/work
+          from=.codeumbrella/runs/$goal/clean
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          default=$(g -C "$from" symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          trial=refs/remotes/origin/codeumbrella/$goal
+          sha=$(g -C "$from" rev-parse --verify "$trial^{commit}") || exit 1
+          url=$(g -C "$w" config remote.origin.url) || exit 1
+          rm -rf "$w" && g init --quiet "$w" && g -C "$w" remote add origin "$url" &&
+            g -C "$w" fetch --quiet --no-tags "$PWD/$from" "+$trial:$trial" "+$default:$default" &&
+            g -C "$w" symbolic-ref refs/remotes/origin/HEAD "$trial" &&
+            g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha"
         - sh
         - &limit_needs_test |
           r=.codeumbrella/runs/{run}
@@ -626,6 +653,8 @@ steps:
   # bad result only with a cause that a person can act on.
   # The attacker builds the tests and runs only the new, changed and bad ones.
   # `check_tests` runs the full test command one time after the build.
+  # A run of a goal can start the last attack step again, 3 more times at the
+  # maximum. A bad attack or a new change of the plan does that.
   attack_plan:
     role: attacker
     provider: claude
@@ -760,10 +789,11 @@ steps:
     next: look_at_tests
     on_bad: correct_words
 
-  # A planner corrects only the sentences that the check named. It keeps the
-  # meaning of each sentence. The attacker does not look again. Then the check
-  # runs again. A try counts only for a violation that came before, as the
-  # comment of `plan` tells. After the third such try the run stops.
+  # A planner corrects only the sentences that the check named, and keeps the
+  # meaning of each one. In a usual run, the attacker does not look again.
+  # In a run of a goal, the supervisor starts the last attack step again. Then
+  # the check runs again. A try counts only for a violation that came before,
+  # as the comment of `plan` tells. After the third such try the run stops.
   correct_words:
     role: planner
     provider: claude
@@ -1709,6 +1739,7 @@ steps:
   # change during a run. This step merges the newest master into the branch
   # of the run, before `learn` and `set_version`. Thus the writer and the
   # checkers see only the change of the run, and each run gets its own version.
+  # A run of a goal sets no version, and `copy_trial` sets it for the goal.
   #
   # The step also merges the branch of the run from GitHub, if it is there. A
   # different person can push a commit to that branch. Thus that commit gets
@@ -2077,13 +2108,15 @@ steps:
   # git config of the work copy. So each git call in it should have
   # `-c core.fsmonitor=false`, and a commit `-c core.hooksPath=/dev/null` and
   # `--no-verify`. Stop with an error if the copy has a git filter.
+  # A run of a goal sets no version here. `copy_trial` sets it for the goal.
   set_version:
     type: command
     run:
       - - sh
         - -c
         - |
-          sh .codeumbrella/set-version ".codeumbrella/runs/{run}/work" || exit 1
+          goal=$(jq -r '.goal // empty' .codeumbrella/runs/{run}/state.json 2> /dev/null) || goal=
+          [ -n "$goal" ] || sh .codeumbrella/set-version ".codeumbrella/runs/{run}/work" || exit 1
           t=$(jq -er .task .codeumbrella/runs/{run}/state.json) || exit 2
           nl=$(printf '\nx'); nl=${nl%x}
           case $nl$t in *"${nl}Limit check:"*) ;; *) exit 0 ;; esac
@@ -2735,7 +2768,7 @@ steps:
     run:
       - [git, init, --quiet, ".codeumbrella/runs/{run}/clean"]
       - [git, -C, ".codeumbrella/runs/{run}/clean", config, include.path, ../../../../../.git/config]
-      - [git, -C, ".codeumbrella/runs/{run}/clean", fetch, --quiet, --recurse-submodules=no, origin]
+      - [git, -C, ".codeumbrella/runs/{run}/clean", -c, "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*", fetch, --quiet, --recurse-submodules=no, origin]
       - [git, -C, ".codeumbrella/runs/{run}/clean", remote, set-head, origin, --auto]
       - [git, -C, ".codeumbrella/runs/{run}/clean", fetch, --quiet, --recurse-submodules=no, ../work, "+refs/heads/codeumbrella/{run}:refs/heads/codeumbrella/{run}"]
       - [git, -C, ".codeumbrella/runs/{run}/clean", --no-replace-objects, diff, --quiet, --no-ext-diff, --no-textconv, "refs/remotes/origin/HEAD...refs/heads/codeumbrella/{run}", --, ":(icase).github", ":(icase).claude", ":(icase).codeumbrella"]
@@ -2930,7 +2963,8 @@ steps:
     run:
       - *check_pr
       - *check_headings
-      - - env
+      - &open_the_pr
+        - env
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
         - -c
@@ -2938,7 +2972,10 @@ steps:
           open=$(gh pr list --head "codeumbrella/{run}" --state open --limit 1000 --json isCrossRepository --jq 'map(select(.isCrossRepository == false)) | length') || exit 1
           case $open in
             "" | *[!0-9]*) echo "gh gave an unknown answer in the look for an open PR, so the step made no PR." >&2; exit 1 ;;
-            0) exec sh -c "$1" sh create --head "codeumbrella/{run}" ;;
+            0)
+              f=.codeumbrella/runs/{run}/state.json goal=
+              [ ! -f "$f" ] || goal=$(jq -r '.goal // empty' "$f") || exit 1
+              exec sh -c "$1" sh create --head "codeumbrella/{run}" ${goal:+--base "codeumbrella/$goal"} ;;
             *) exec sh -c "$1" sh edit "codeumbrella/{run}" ;;
           esac
         - sh
@@ -3045,7 +3082,7 @@ steps:
   # gets no space. The cut at 100 characters comes last.
   show_github_checks:
     type: command
-    run:
+    run: &github_checks_run
       - *check_pr
       - *check_headings
       - - env
@@ -3063,7 +3100,13 @@ steps:
           part="GitHub checks"
           [ "{checks}" != local ] || part="Local checks"
           # A bad `find_pr` goes to `open_pr`, so one of the two made the lines.
-          before=$(jq -er '.results | if .find_pr.ok then .find_pr else .open_pr end | .summary' "$r/state.json") || exit 1
+          before=$(jq -er '.results | .open_goal_pr // (if .find_pr.ok then .find_pr else .open_pr end) | .summary' "$r/state.json") || exit 1
+          # A goal has no repair step here, so each stop tells its next step.
+          next= next_setup=
+          if jq -e '.results.open_goal_pr' "$r/state.json" > /dev/null; then
+            next_setup="Then type codeumbrella resume {run}."
+            next="To go on, push the repair to the branch $pr. Then type codeumbrella resume {run}."
+          fi
           # With the word `joined` as `$3`, the step is `wait_for_joined_checks`.
           mode=${3-}
           # The line of a bad `check_joined` after the last answer at `approval`.
@@ -3141,11 +3184,13 @@ steps:
             [ -s "$r/bad-checks" ] || return 0
             # One repair for each commit. A repair with no new commit cannot
             # change the check, so the person sees it.
-            if [ "$(cat "$r/github-repaired" 2> /dev/null)" = "$sha" ]; then
+            if [ -z "$next" ] && [ "$(cat "$r/github-repaired" 2> /dev/null)" = "$sha" ]; then
               told="$told The repair made no new commit."
               return 0
             fi
             write "$1"
+            # `status` cuts the text, so the next step comes first.
+            [ -z "$next" ] || printf '%s\n' "$next" >&2
             while read -r link name; do
               if [ "$link" = local ]; then
                 from=Local link="Output: $r/local-output/$name.log"
@@ -3356,7 +3401,11 @@ steps:
           # The limits: seconds for an answer of Docker, seconds for one check,
           # and bytes of the kept output of one check.
           docker_limit=60 check_limit=3600 output_limit=1000000
-          fault() { printf '%s\n' "$1" >&2; exit 5; }
+          fault() {
+            printf '%s\n' "$1" >&2
+            [ -z "${next_setup-}" ] || printf '%s\n' "$next_setup" >&2
+            exit 5
+          }
           # Examines the full list and prints the name of each check.
           names() {
             [ -d "$list" ] && [ ! -L "$list" ] || fault "there is no folder $list with the local checks"
@@ -3698,6 +3747,7 @@ steps:
   # `check_joined` and `wait_for_joined_checks`. Then `on_bad` of `same_master`
   # becomes `take_master`, and the `reset_tries` lines do not have
   # `join_master`.
+  # A run of a goal sets no version here. `copy_trial` sets it for the goal.
   join_master:
     type: command
     run:
@@ -3722,6 +3772,13 @@ steps:
           [ "$head" = "$old" ] || no "the branch codeumbrella/{run} on GitHub is at $head, not at the pushed commit $old"
           default=$(g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 1
           tip=$(g -C "$c" rev-parse --verify "$default^{commit}") || exit 1
+          # In a run of a goal, `default` is the trial branch. The copies also
+          # get the default branch, and no step of this run sets a version.
+          goal=$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null) || goal=
+          real=
+          if [ -n "$goal" ]; then
+            real=$(g -C ".codeumbrella/runs/$goal/clean" symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          fi
           # copy <folder> <commit>: a new copy at that commit, on the run branch.
           copy() {
             rm -rf "$1" && g init --quiet "$1" || exit 1
@@ -3729,17 +3786,17 @@ steps:
               value=$(g -C "$c" config "$key") || continue
               g -C "$1" config "$key" "$value" || exit 1
             done
-            g -C "$1" fetch --quiet --recurse-submodules=no "$PWD/$c" "+$default:$default" "+$track:$track" || exit 1
+            g -C "$1" fetch --quiet --recurse-submodules=no "$PWD/$c" "+$default:$default" "+$track:$track" ${real:+"+$real:$real"} || exit 1
             g -C "$1" checkout --quiet -B codeumbrella/{run} "$2" || exit 1
           }
           copy "$j" "$old"
           g -C "$j" -c merge.conflictStyle=diff3 merge --quiet --no-ff --no-edit --no-verify "$tip" >&2 ||
             no "cannot merge $default into the commit $old with no conflict"
           merged=$(g -C "$j" rev-parse HEAD) || exit 1
-          sh .codeumbrella/set-version "$j" >&2 || no "set-version gave an error"
+          [ -n "$goal" ] || sh .codeumbrella/set-version "$j" >&2 || no "set-version gave an error"
           new=$(g -C "$j" rev-parse HEAD) || exit 1
           copy "$v" "$tip"
-          sh .codeumbrella/set-version "$v" >&2 || no "set-version gave an error"
+          [ -n "$goal" ] || sh .codeumbrella/set-version "$v" >&2 || no "set-version gave an error"
           g -C "$v" diff --name-only --no-renames --no-ext-diff --no-textconv "$tip" HEAD > "$c/version-files" || exit 1
           g -C "$j" diff --name-only --no-renames --no-ext-diff --no-textconv "$merged" "$new" > "$c/changed-files" || exit 1
           bad=$(grep -Fvx -f "$c/version-files" "$c/changed-files")
@@ -3901,7 +3958,7 @@ steps:
   # each one is here only one time.
   merge:
     type: command
-    run:
+    run: &merge_run
       - - env
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
@@ -3915,6 +3972,17 @@ steps:
           eval "$2"
           eval "$3"
           eval "$4"
+          goal=
+          ! jq -e '.results.open_goal_pr' "$r/state.json" > /dev/null 2>&1 || goal=yes
+          # Stops with the cause `$1`. For a goal, the run goes back to its
+          # tests. For each other run, `$2` tells the next step.
+          no_or_back() {
+            [ -z "$goal" ] || {
+              echo "$1 Nothing merged. To go on, push the repair to the branch codeumbrella/{run}. Then type codeumbrella resume {run}." >&2
+              exit 3
+            }
+            no "$1 Nothing merged. $2"
+          }
           [ -f "$f" ] || no "no file $f with the approved commit. Nothing merged. Look at the PR."
           sha=$(cat "$f") || exit 1
           # A full SHA has 40 characters, or 64 in a repository with SHA-256.
@@ -3999,15 +4067,15 @@ steps:
               time=$(date +%s) || exit 1
               if [ $((time - start)) -ge 600 ]; then
                 [ -z "$error" ] || no "error of gh in the read of the GitHub checks for 10 minutes. Nothing merged. Use resume for a new try. ${open:+Checks with no result: $open. }The error: $error"
-                no "GitHub checks with no result after 10 minutes: $open. Nothing merged. For a new PR question that shows a missing check, write show_github_checks as the value of at in $r/state.json, then use resume."
+                no_or_back "GitHub checks with no result after 10 minutes: $open." "For a new PR question that shows a missing check, write show_github_checks as the value of at in $r/state.json, then use resume."
               fi
               sleep 30 || exit 1
             done
           }
           # Each local check must have a good result for the pushed commit.
           look_at_record() {
-            again="Nothing merged. For new checks, write show_github_checks as the value of at in $r/state.json, then use resume."
-            grep -Fxq "commit $sha" "$record" 2> /dev/null || no "the local checks have no result for the pushed commit $sha. $again"
+            again="For new checks, write show_github_checks as the value of at in $r/state.json, then use resume."
+            grep -Fxq "commit $sha" "$record" 2> /dev/null || no_or_back "the local checks have no result for the pushed commit $sha." "$again"
             all=$(names) || exit 1
             bad=$({
               sed -n 's/^bad //p; s/^late //p' "$record"
@@ -4016,7 +4084,7 @@ steps:
                 grep -Fxq "good $name" "$record" && grep -Fxq "sum $(sum_of "$name") $name" "$record" || printf '%s\n' "$name"
               done
             } | sort -u | one_line)
-            [ -z "$bad" ] || no "local checks with no good result: $bad. $again"
+            [ -z "$bad" ] || no_or_back "local checks with no good result: $bad." "$again"
           }
           # The end of the step removes the lock if `free` is `yes`.
           trap '[ "$?" = 0 ] || [ -z "$free" ] || unlock' EXIT
@@ -4042,7 +4110,7 @@ steps:
           fi
           # The PR is open and not in the queue, so no merge of this run is open.
           free=yes
-          [ "$(cat "$r/tested" 2> /dev/null)" = "$sha" ] || no "the file $r/tested does not have the pushed commit $sha, so the checks did not test it. Nothing merged. Write write_pr as the value of at in $r/state.json, then use resume."
+          [ "$(cat "$r/tested" 2> /dev/null)" = "$sha" ] || no_or_back "the file $r/tested does not have the pushed commit $sha, so the checks did not test it." "Write write_pr as the value of at in $r/state.json, then use resume."
           case $title in *[![:space:]]*) ;; *) no "the PR has an empty title. Nothing merged. Write a title for the PR on GitHub. Then use resume." ;; esac
           if [ "{checks}" = local ]; then look_at_record; else wait_for_checks; fi
           # Without `GIT_DIR`, as the other steps read the clean copy.
@@ -4208,7 +4276,7 @@ steps:
   # change of one must also change the other.
   wait_for_merge:
     type: command
-    run:
+    run: &wait_run
       - - env
         - "GIT_DIR=.codeumbrella/runs/{run}/clean/.git"
         - sh
@@ -4257,6 +4325,10 @@ steps:
                       *[!\ ]*) why="The reason of GitHub: $reason" ;;
                       *) why="GitHub gave no reason." ;;
                     esac
+                    if jq -e '.results.open_goal_pr' "$r/state.json" > /dev/null 2>&1; then
+                      echo "GitHub removed the PR from the merge queue with no merge. To go on, push the repair to the branch codeumbrella/{run}. Then type codeumbrella resume {run}. $why" >&2
+                      exit 3
+                    fi
                     no "GitHub removed the PR from the merge queue with no merge. For a new try, write merge as the value of at in state.json, then use resume. $why"
                   fi
                   if [ "$(fact Commit)" != "$sha" ]; then
@@ -4605,7 +4677,8 @@ steps:
 
   # The five steps of a goal. A goal is a large task. These steps divide it into
   # small tasks and put them into the queue. No step of a task goes to them, and
-  # they go to no step of a task. So a goal cannot push or merge.
+  # they go to no step of a task. So with no block `conductor`, a goal cannot
+  # push or merge. With the block, the steps after `queue_tasks` can.
 
   # A copy of the project for the worker of a goal. A goal with a line
   # `Limit check:` and no line `Test command:` stops here, as at `copy`.
@@ -4815,3 +4888,247 @@ steps:
             mv "$f" "$q/${f##*/}"
           done
           rm -rf "$r/work"
+
+  # The next twelve steps run only with the block `conductor`. The comment at
+  # the top of the sheet shows it. They do the tasks of a goal on one branch
+  # of `origin`, the trial branch `codeumbrella/<goal run id>`. Then you get one
+  # question. Only your yes there merges the goal into the default branch.
+  #
+  # No AI. This step makes the clean copy of the goal run, as `no_locked_files`
+  # does. It puts the trial branch at the newest commit of the default branch.
+  # A second start keeps the branch, so no merge of a task goes away.
+  open_trial:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          set -eu
+          c=.codeumbrella/runs/{run}/clean
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          export GIT_ALLOW_PROTOCOL=none
+          g init --quiet "$c"
+          g -C "$c" config include.path ../../../../../.git/config
+          unset GIT_ALLOW_PROTOCOL
+          g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin
+          g -C "$c" remote set-head origin --auto > /dev/null
+          (export GIT_ALLOW_PROTOCOL=none; g -C "$c" rev-parse --verify --quiet refs/remotes/origin/codeumbrella/{run} > /dev/null) && exit 0
+          g -C "$c" push --quiet --no-follow-tags origin refs/remotes/origin/HEAD:refs/heads/codeumbrella/{run}
+          # A clone of one branch gets the new branch only with this refspec.
+          g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --recurse-submodules=no origin
+    next: do_tasks
+
+  # No AI. The supervisor starts one run for each task of the goal. Each such
+  # run works as a usual run, but its PR goes into the trial branch.
+  do_tasks:
+    type: runs
+    next: copy_trial
+
+  # No AI. This step works in `work` of the goal run. It merges the newest
+  # default branch into the trial branch. Then it sets the version and pushes
+  # only the trial branch.
+  # A merge with a `conflict` or an error of `.codeumbrella/set-version` stops
+  # the goal, and then no branch changes.
+  #
+  # The step has no sandbox, and a worker can write `work`. So it has these
+  # walls:
+  #   - It first compares the names in the git config of `work` with the list
+  #     of `take_master`. Before that, no other `git` command starts in `work`.
+  #     A filter in the config can start a command.
+  #   - Each `git` command in `work` has no hooks, no file monitor and no
+  #     signature, and it cannot use the network. So has the version script.
+  #   - After that check, the step removes `work` and makes it new. So no
+  #     file, commit, object or replace ref of a worker gets into the merge.
+  #   - `work` gets commits only from the clean copy. The push starts there.
+  copy_trial:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          c=$r/clean
+          w=$r/work
+          trial=codeumbrella/{run}
+          next="Then type codeumbrella resume {run}."
+          no() { printf '%s\n' "$1" >&2; exit 1; }
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }
+          wg() { g --git-dir="$w/.git" --work-tree="$w" "$@"; }
+          g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 1
+          g -C "$c" remote set-head origin --auto > /dev/null || exit 1
+          export GIT_ALLOW_PROTOCOL=none
+          default=$(g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 1
+          name=${default#refs/remotes/origin/}
+          tip=$(g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
+          if [ -d "$w/.git" ] && [ ! -L "$w" ] && [ ! -L "$w/.git" ]; then
+            n=$(wg config --local --includes --list --name-only) || no "refused, git cannot read the config of the work copy. Remove the folder $PWD/$w. $next"
+            n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
+            [ -z "$n" ] || no "refused, the config of the work copy has: $n. Remove the folder $PWD/$w. $next"
+          fi
+          rm -rf "$w" && g init --quiet "$w" && wg remote add origin "$PWD" || exit 1
+          (export GIT_ALLOW_PROTOCOL=file
+            wg fetch --quiet --no-tags --recurse-submodules=no "$PWD/$c" "+$default:$default" "+refs/remotes/origin/$trial:refs/remotes/origin/$trial") || exit 1
+          wg symbolic-ref refs/remotes/origin/HEAD "$default" || exit 1
+          wg checkout --quiet -B "$trial" "$tip" || exit 1
+          if ! out=$(wg merge --quiet --no-edit --no-verify "$default" 2>&1); then
+            files=$(wg -c core.quotePath=false diff --name-only --diff-filter=U)
+            wg merge --abort > /dev/null 2>&1
+            no "cannot merge $name into $trial. Files with a conflict: ${files:-none}. $out
+          Merge the branch $name into the trial branch $trial, and push it. $next"
+          fi
+          if [ -f .codeumbrella/set-version ]; then
+            out=$(env GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false GIT_CONFIG_KEY_2=commit.gpgSign GIT_CONFIG_VALUE_2=false sh .codeumbrella/set-version "$w" 2>&1) ||
+              no "set-version gave an error: $out
+          Correct .codeumbrella/set-version. $next"
+            left=$(wg status --porcelain --untracked-files=no) || exit 1
+            [ -z "$left" ] || no "set-version left changes with no commit: $left
+          Correct .codeumbrella/set-version. $next"
+          fi
+          new=$(wg rev-parse --verify "HEAD^{commit}") || exit 1
+          wg checkout --quiet -B "$trial" "$new" || exit 1
+          (export GIT_ALLOW_PROTOCOL=file
+            g -C "$c" fetch --quiet --no-tags --recurse-submodules=no "$PWD/$w" "refs/heads/$trial") || exit 1
+          unset GIT_ALLOW_PROTOCOL
+          g -C "$c" push --quiet --no-follow-tags origin "$new:refs/heads/$trial" || exit 1
+          # `open_goal_pr` compares with this commit. No worker can write it.
+          printf '%s\n' "$new" > "$r/trial-commit" || exit 1
+          echo "Commit of the trial branch: $new."
+    max_tries: 3
+    next: test_goal
+
+  # A checker runs the `Test command:` of the goal on the trial branch. A bad
+  # result stops the goal.
+  test_goal:
+    role: checker
+    provider: claude
+    model: sonnet
+    effort: medium
+    exit_codes: true
+    full_tests: true
+    one_at_a_time: true
+    next: try_goal
+
+  # A user checker does each example of the goal on the trial branch. A bad
+  # example does not stop the goal. You see it in the last question.
+  try_goal:
+    role: user
+    provider: claude
+    model: sonnet
+    effort: medium
+    next: open_goal_pr
+
+  # No AI. This step opens the PR of the trial branch into the default branch.
+  # It stops if the trial branch has a commit that the tests did not see. It
+  # also stops if a tracked file of `work` has a change with no commit. It
+  # reads those files with the git folder of the clean copy and a new index.
+  # So no config of `work` counts.
+  open_goal_pr:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          c=$r/clean
+          w=$r/work
+          trial=codeumbrella/{run}
+          no() { printf '%s\n' "$1 To go on, push the repair to the branch $trial. Then type codeumbrella resume {run}." >&2; exit 1; }
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          sha=$(cat "$r/trial-commit") || exit 1
+          g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 1
+          index=$(mktemp -d "${TMPDIR:-/tmp}/index.XXXXXX") || exit 1
+          trap 'rm -rf "$index"' EXIT
+          vg() { GIT_ALLOW_PROTOCOL=none GIT_INDEX_FILE=$index/index g --git-dir="$PWD/$c/.git" --work-tree="$PWD/$w" "$@"; }
+          vg read-tree "$sha" || exit 1
+          vg update-index -q --refresh > /dev/null
+          # In a nested git folder, git can start a command of the config there.
+          changed=$(vg -c core.quotePath=false diff-index --ignore-submodules=all --name-only "$sha") || exit 1
+          [ -z "$changed" ] || no "the work copy has a change with no commit in: $changed."
+          tip=$(GIT_ALLOW_PROTOCOL=none g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
+          [ "$tip" = "$sha" ] || no "the branch $trial on origin is at $tip, not at the tested commit $sha."
+          printf '%s\n' "$sha" > "$r/pushed" || exit 1
+          printf '%s\n' "$sha" > "$r/tested" || exit 1
+          (export GIT_ALLOW_PROTOCOL=none; g -C "$c" update-ref "refs/heads/$trial" "$sha") || exit 1
+          p=$r/papers/pr
+          rm -rf "$p" && mkdir -p "$p" || exit 1
+          title=$(jq -er '.task | split("\n")[0] | .[:200]' "$r/state.json") || exit 1
+          printf '%s\n' "$title" > "$p/title.txt" || exit 1
+          printf '## Purpose\n\n%s\n\nThis PR has each task of the goal. The tests and the examples of the goal ran on its commit.\n' "$title" > "$p/body.md" || exit 1
+      - *open_the_pr
+    next: check_goal_pr
+
+  # No AI. The checks of the PR of the goal, with the same commands as
+  # `show_github_checks`. A bad check stops the goal. The error then tells the
+  # next step.
+  check_goal_pr:
+    type: command
+    run: *github_checks_run
+    next: show_goal
+
+  # No AI. This step writes the text of the last question from the notebooks.
+  # The text has each example with its result. It also has the checks and the
+  # cost of all runs of the goal. The step uses no `gh`.
+  show_goal:
+    type: command
+    run:
+      - - sh
+        - -c
+        - |
+          export LC_ALL=C
+          r=.codeumbrella/runs/{run}
+          next="To go on, push the repair to the branch codeumbrella/{run}. Then type codeumbrella resume {run}."
+          jq -r --arg next "$next" '
+            (.results.check_goal_pr.summary // "") as $checks
+            | ($checks | split("\n") | map(select(startswith("https://")))[0] // "none") as $link
+            | (.results.try_goal.summary // "" | split("\n") | map(rtrimstr("\r"))) as $said
+            | [.task | split("\n")[] | rtrimstr("\r") | select(test("^E[0-9]+[.:]"))
+                | . as $line | capture("^(?<n>E[0-9]+)").n as $n
+                | ([$said[] | select(startswith($n + ":") or startswith("Not run: " + $n + ":"))][0]) as $result
+                | {n: $n, line: $line, result: $result,
+                   good: ($result != null and ($result | startswith($n + ": agrees")))}] as $all
+            | ($all | map(select(.result == null))[0]) as $gone
+            | if $gone then "the example \($gone.n) has no result. \($next)\n" | halt_error(1) else . end
+            | "Examples: \($all | map(select(.good)) | length) of \($all | length) good. PR: \($link)",
+              (if $all == [] then "The goal has no example." else empty end),
+              (($all | map(select(.good | not))) + ($all | map(select(.good))) | .[] | .line, .result),
+              "", $checks' "$r/state.json" || exit 1
+          for f in .codeumbrella/runs/*/state.json; do
+            if [ "$f" = "$r/state.json" ]; then goal=; else goal={run}; fi
+            jq -r --arg goal "$goal" 'select($goal == "" or .goal == $goal) | "\(.total.dollars // 0) \(.total.seconds // 0)"' "$f" 2> /dev/null
+          done | awk '{ d += $1; s += $2 } END { printf "\nCost of the goal: %.2f dollars and %.1f worker minutes.\n", d, s / 60 }'
+          echo "A no merges nothing and stops the goal. To make one more change after a no, push it to the branch codeumbrella/{run}. Then type codeumbrella resume {run} and say yes. The tests and this question then come again before the merge."
+    next: approve_goal
+
+  # You see the examples and the PR of the goal, and answer yes or no. Only
+  # your yes goes to the merge.
+  approve_goal:
+    type: person
+    reset_tries:
+      - copy_trial
+    next: merge_goal
+
+  # No AI. The merge of the goal, with the same commands as `merge`. After a
+  # move of a branch, the goal goes back to `copy_trial`. The tests, the
+  # examples and the question then come again.
+  merge_goal:
+    type: command
+    run: *merge_run
+    on_bad: copy_trial
+    on_bad_exit: 3
+    next: wait_for_goal
+
+  # No AI. It waits for the merge of the goal, as `wait_for_merge` does.
+  wait_for_goal:
+    type: command
+    run: *wait_run
+    on_bad: copy_trial
+    on_bad_exit: 3
+    next: clean_goal
+
+  # No AI. It removes the two copies of the goal run after the merge.
+  clean_goal:
+    type: command
+    run:
+      - [sh, -c, "rm -rf .codeumbrella/runs/{run}/work .codeumbrella/runs/{run}/clean"]

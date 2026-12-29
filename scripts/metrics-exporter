@@ -615,15 +615,30 @@ class Run:
     def status(self) -> str | None:
         """Give the status of the notebook.
 
-        A goal that is `Done` is `Listed`: its tasks are in the queue, and
-        nothing merged.
+        A goal that is `Done` with no merge is `Listed`: its tasks are in the
+        queue. A task of a goal that is `Done` is `Trial` until the goal
+        merged.
         """
         status = text_of(self.state, "status")
-        if status == "Done" and any(
-                line.get("step") == "queue_tasks" and line.get("ok") is True
-                for _, line in self.log):
+        if status != "Done":
+            return status
+        goal = text_of(self.state, "goal")
+        if goal:
+            log = []
+            if RUN_ID_RE.match(goal) and "/" not in goal:
+                path = os.path.join(os.path.dirname(self.folder), goal)
+                log = read_lines(os.path.join(path, "log.jsonl"), Counter())
+            return "Done" if good_step(log, "merge_goal") else "Trial"
+        if good_step(self.log, "queue_tasks") and not good_step(self.log,
+                                                               "merge_goal"):
             return "Listed"
         return status
+
+
+def good_step(log: list[tuple[int, dict]], step: str) -> bool:
+    """Tell if the log has a good result of the step."""
+    return any(line.get("step") == step and line.get("ok") is True
+               for _, line in log)
 
 
 def event_seq(pair: tuple[int, dict]) -> int:
@@ -730,8 +745,10 @@ def asked_answered(run: Run) -> list[tuple[str | None, str, str | None, int]]:
                 found.append((step, text_of(event, "time"), None, 0))
             elif kind == "answered" and step in open_waits:
                 i = open_waits.pop(step)
-                found[i] = found[i][:2] + (text_of(event, "time"), 0)
-        return found
+                # The rule of a goal answers with no wait for the person.
+                found[i] = (None if event.get("by") == "goal" else
+                            found[i][:2] + (text_of(event, "time"), 0))
+        return [wait for wait in found if wait]
     for (_, before), (_, line) in zip(run.log, run.log[1:]):
         summary = text_of(line, "summary") or ""
         asked = text_of(before, "time")
@@ -1180,7 +1197,7 @@ class Pass:
         idle = 0.0
         for run in runs:
             if run.status() == "Running" and not self.slept:
-                idle = max(idle, self.running(label, run, now))
+                idle = max(idle, self.running(label, run, runs, now))
         self.add("codeumbrella_run_idle_seconds", idle, project=label)
         queue = os.path.join(key, ".codeumbrella", "queue")
         depth = [n for n in plain_files(queue) if not n.startswith(".")]
@@ -1193,10 +1210,12 @@ class Pass:
                          f"{label} {run.id}: the inspector reached "
                          f"{line['wall']}"))
 
-    def running(self, label: str, run: Run, now: float) -> float:
+    def running(self, label: str, run: Run, runs: list[Run],
+                now: float) -> float:
         """Give the idle seconds of a Running run, and add its notices.
 
-        The idle time comes from the work time (D73, D93), not `alive`.
+        The idle time comes from the work time (D73, D93), not `alive`. A
+        goal at `do_tasks` also has the work of its task runs.
         """
         alive = dead_since(run.folder, now)
         if alive is not None:
@@ -1209,6 +1228,15 @@ class Pass:
         # The work of a fan part starts after its wait.
         busy += [at for _, e in run.events if e.get("event") == "took_position"
                  and (at := parse_time(text_of(e, "time"))) is not None]
+        if text_of(run.state, "at") == "do_tasks":
+            for task in runs:
+                if text_of(task.state, "goal") != run.id:
+                    continue
+                if paused(task, now):
+                    return 0.0
+                busy += newest_work(task)
+                at = parse_time(text_of(task.state, "since"))
+                busy += [at] if at is not None else []
         if not busy:
             return 0.0
         idle = now - max(busy)

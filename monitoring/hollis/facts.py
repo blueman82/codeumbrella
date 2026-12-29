@@ -262,11 +262,18 @@ def wait_text(w, end):
     return text
 
 
-def status_of(state, log):
-    """The status for a person. A goal that is `Done` is `Listed`: its tasks are in the queue, and nothing merged."""
-    if state['status'] == 'Done' and any(x.get('step') == 'queue_tasks' and x.get('ok') is True for x in log):
-        return 'Listed'
-    return state['status']
+def status_of(state, log, runs):
+    """The status for a person. `runs` is the folder of the runs of the project.
+    A goal that is `Done` with no merge is `Listed`: its tasks are in the queue.
+    A task of a goal that is `Done` is `Trial` until the goal merged."""
+    if state['status'] != 'Done':
+        return state['status']
+    good = lambda of, step: any(x.get('step') == step and x.get('ok') is True for x in of)
+    goal = state.get('goal')
+    if goal:
+        merged = re.fullmatch(r'run-[\w-]+', str(goal)) and good(lines(runs + goal + '/log.jsonl'), 'merge_goal')
+        return 'Done' if merged else 'Trial'
+    return 'Listed' if good(log, 'queue_tasks') and not good(log, 'merge_goal') else 'Done'
 
 
 def read_run(project, rid, state, plain):
@@ -362,7 +369,7 @@ def read_run(project, rid, state, plain):
     whole = ' '.join(re.split(r'\n\s*\n|\n(?=[A-Z][\w ]*:)', state['task'].strip())[0].split())
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
-    r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=status_of(state, log), began=start_of(rid),
+    r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=status_of(state, log, project['runs']), began=start_of(rid),
              next='', since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     if state['status'] == 'Running':
@@ -481,14 +488,21 @@ def queue(place):
     return [f for f in sorted(glob.glob(glob.escape(place + 'queue') + '/*.txt')) if not os.path.islink(f)]
 
 
+def goal_tasks(place):
+    """Each queue file that a goal has in its notebook. `run --next` starts none of them."""
+    states = [cached(f, read_state) for f in glob.glob(glob.escape(place + 'runs') + '/run-*/state.json')]
+    return {name for s in states if isinstance(s, dict) for name in s.get('goal_tasks') or {}}
+
+
 def held(place, wait=2):
     """Each queue file that waits for an earlier task, with the cause, as the factory tells it. None if it does not tell in `wait` seconds."""
     needs = []
     for f in sorted(os.listdir(place + 'queue')) if os.path.isdir(place + 'queue') else []:  # as the factory: also with no `.txt`, or with a dot first
         with contextlib.suppress(OSError):  # a link, a folder, or a file that started a moment ago
             needs += [f] if re.search(r'^Needs:', plain_text(f'{place}queue/{f}') or '', re.M) else []
+    goals = dict.fromkeys(goal_tasks(place), 'a goal starts this task')
     if not needs:
-        return {}
+        return goals
     was = HELD.get(place)
     if not was or was[0] != needs or time.time() - was[1] > 15:
         try:
@@ -504,7 +518,7 @@ def held(place, wait=2):
             elif name and l.startswith('  Held: '):
                 out[name] = l[8:]
         was = HELD[place] = (needs, time.time(), {n: c for n, c in out.items() if c} if len(out) == len(needs) else None)
-    return was[2]
+    return None if was[2] is None else {**was[2], **goals}
 
 
 def why_held(cause, tasks):
@@ -527,7 +541,7 @@ def factory(places, runs, plain):
         t = s.get('total') or {}
         task = s['task'].split('\n')[0]
         name = 'Hidden task' if p['hidden'] else plain.get(task, 'name', last=True) or short(words.clean(task))
-        status = status_of(s, lines(p['runs'] + rid + '/log.jsonl') if s['status'] == 'Done' else [])
+        status = status_of(s, lines(p['runs'] + rid + '/log.jsonl') if s['status'] == 'Done' else [], p['runs'])
         out[p['name']]['runs'].append([start_of(rid), status, round(t.get('dollars') or 0, 2), round(t.get('seconds') or 0), name,
                                       '' if p['hidden'] else words.clean(task)[:150], p['name'] + '/' + rid])
     waits = {n: (c, s) for n, c, s in query("select replace(project, rtrim(project, replace(project, '/', '')), ''), count(*), avg(seconds) from waits where answered is not null group by 1")}
@@ -616,7 +630,7 @@ def past(d):
     return [f"DAY {k[0]:%A %d %B %Y}, {k[1]}: {n} tasks started, " + ', '.join(f'{c} {RESULT.get(s, s)}' for s, c in by.items()) + f', {cost:.2f} dollars.' for k, (n, by, cost) in sorted(days.items())] + [l for _, l in sorted(out)[-800:]]
 
 
-RESULT = dict(Done='merged', Stopped='stopped', Running='at work', Waiting='waits for an answer')
+RESULT = dict(Done='merged', Trial='in the trial branch', Stopped='stopped', Running='at work', Waiting='waits for an answer')
 
 
 def brief(d):

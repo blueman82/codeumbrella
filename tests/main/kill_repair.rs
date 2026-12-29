@@ -860,3 +860,60 @@ fn a_waiting_run_with_no_lock_is_not_repaired() {
     lacks(&status, REPAIRED);
     assert_eq!(bytes(&dir, &id), state);
 }
+
+/// A kill gives the run of a task no note. The status of its goal still tells
+/// why the task waits.
+#[test]
+fn the_status_of_a_goal_tells_the_cause_of_a_killed_task_run() {
+    let dir = setup();
+    let (task, _) = dead_run(&dir);
+    let run = run_dir(&dir, &task);
+    let mut state = load(&dir, &task);
+    state["note"] = Value::String(String::new());
+    save(&dir, &task, &state);
+    fs::write(run.join("task.txt"), "a task").unwrap();
+    let line = r#"{"event": "started", "queue_file": "01-a.txt"}"#;
+    fs::write(run.join("events.jsonl"), format!("{line}\n")).unwrap();
+    let goal = waiting(&dir);
+    let mut state = load(&dir, &goal);
+    state["conducting"] = Value::Bool(true);
+    state["goal_tasks"] = serde_json::json!({"01-a.txt": 1});
+    save(&dir, &goal, &state);
+    let status = cu(&dir, &["status", &goal]);
+    says(
+        &status,
+        "Waits:    01-a.txt  the command of its run ended\n",
+    );
+}
+
+/// A command of the person can work on a task run when the goal ends. The note
+/// of the goal must not tell that this command ended.
+#[test]
+fn a_goal_tells_that_a_command_works_on_its_task_run() {
+    let dir = setup();
+    // The block `conductor` needs a step of the type runs after the list.
+    let sheet = format!(
+        "conductor: {{max_runs: 2, after: ask, next: work, again: try}}\ngoal: copy\n{SHEET}  \
+         work: {{type: runs, next: try}}\n  try: {{type: command, run: [[\"true\"]]}}\n"
+    );
+    fs::write(dir.join(".codeumbrella/graph.yaml"), sheet).unwrap();
+    let mut cleanup = Cleanup::default();
+    let (task, _) = with_lock(&dir, "Running", &sleeper(&mut cleanup).to_string());
+    let run = run_dir(&dir, &task);
+    fs::write(run.join("task.txt"), "a task").unwrap();
+    let line = r#"{"event": "started", "queue_file": "01-a.txt"}"#;
+    fs::write(run.join("events.jsonl"), format!("{line}\n")).unwrap();
+    let goal = waiting(&dir);
+    let mut state = load(&dir, &goal);
+    state["at"] = Value::String("work".to_owned());
+    state["status"] = Value::String("Stopped".to_owned());
+    state["conducting"] = Value::Bool(true);
+    state["goal_tasks"] = serde_json::json!({"01-a.txt": 1});
+    save(&dir, &goal, &state);
+    tool(&dir, "ps", PS_BAD);
+    let done = cu(&dir, &["--min-free-gb", "0", "resume", &goal]);
+    // The cause comes before the fetch error, whose length the path sets.
+    let cause = "01-a.txt: a command still works on its run cannot read the trial branch";
+    says(&done, cause);
+    lacks(&done, "the command of its run ended");
+}

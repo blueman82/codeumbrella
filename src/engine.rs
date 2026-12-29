@@ -157,6 +157,19 @@ const ERROR_CHARS: usize = 200;
 /// This many stops of a part at the maximum time limit count as its run.
 const MAX_STOPS: usize = 2;
 
+/// The questions of a run that the rule of the supervisor answers in a goal.
+const TESTS: &str = "look_at_tests";
+const APPROVAL: &str = "approval";
+
+/// The question about the tasks of a goal.
+const LIST: &str = "look_at_tasks";
+
+/// The maximum number of new attacks before one question of a run of a goal.
+const MAX_ATTACKS: u32 = 3;
+
+/// The maximum number of yeses of the rule for one question.
+const MAX_YES: u32 = 3;
+
 /// What one call of `Run::step` gives back.
 enum Did {
     /// The step ended with this result.
@@ -165,6 +178,8 @@ enum Did {
     Waits,
     /// A problem stopped the run. The text is the stop note.
     Stop(String),
+    /// The run goes to this step with no result.
+    Goes(String),
 }
 
 /// For each paper, the fingerprint of each of its files.
@@ -221,6 +236,15 @@ pub trait Worker: Sync {
     /// The default gives no numbers.
     fn run_counted(&self, job: &Job) -> (Result<Outcome>, Numbers) {
         (self.run(job), Numbers::default())
+    }
+
+    /// Does the task runs of the goal run `run`. A bad result has the note of
+    /// the tasks that are not complete.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot do the task runs.
+    fn tasks(&self, run: &mut Run, _graph: &Graph) -> Result<Outcome> {
+        bail!("no task run can start for {}", run.dir.display())
     }
 }
 
@@ -496,6 +520,104 @@ pub struct State {
     /// run. An older notebook has none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untested: bool,
+    /// The id of the goal run. Only a task run of a goal has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// For a goal run, the task files of the yes, each with its fingerprint.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub goal_tasks: BTreeMap<String, u64>,
+    /// `true`: the goal run came to its task runs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conducting: bool,
+    /// For a goal run, why the command of a task did not start it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub goal_failed: BTreeMap<String, String>,
+    /// Why the rule gave no answer to the question of a task run.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub goal_cause: String,
+    /// For each question of a task run, the work of its last answer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub goal_work: BTreeMap<String, String>,
+    /// For each question of a task run, the count of the yeses of the rule.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub goal_yes: BTreeMap<String, u32>,
+    /// The count of the new attacks before the question of this moment.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub attacks: u32,
+}
+
+impl State {
+    /// Tells if `text` is the text that the task file `name` of this goal run
+    /// had at the yes.
+    #[must_use]
+    pub fn same_as_yes(&self, name: &str, text: &[u8]) -> bool {
+        self.goal_tasks.get(name) == Some(&text_print(text))
+    }
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // `serde` gives a reference.
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// The name of the trial branch of the goal run `goal`.
+#[must_use]
+pub fn trial_branch(goal: &str) -> String {
+    format!("codeumbrella/{goal}")
+}
+
+/// A `git` command in the folder `dir` that starts no hook and no
+/// command of a config. It uses no network.
+#[must_use]
+pub fn walled_git(dir: &Path) -> Command {
+    let mut git = Command::new("git");
+    git.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.fsmonitor=false",
+    ]);
+    git.env("GIT_ALLOW_PROTOCOL", "none").arg("-C").arg(dir);
+    git
+}
+
+/// One number for the text of a task.
+fn text_print(text: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The lines of the goal text `task` that give an example: `E`, a number, and
+/// `.` or `:`.
+fn examples(task: &str) -> impl Iterator<Item = &str> {
+    task.lines().map(str::trim_end).filter(|line| {
+        let rest = line.strip_prefix('E').unwrap_or_default();
+        let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+        after.len() < rest.len() && after.starts_with(['.', ':'])
+    })
+}
+
+/// Tells if the command that started this command has the file `lock` of the
+/// run folder `dir`.
+#[must_use]
+pub fn parent_has_lock(dir: &Path) -> bool {
+    let text = fs::read_to_string(dir.join("lock")).unwrap_or_default();
+    text.lines().next().and_then(number) == Some(std::os::unix::process::parent_id())
+}
+
+/// The JSON lines of a file of a run. A file that is not there has none.
+fn json_lines(path: &Path) -> Vec<Value> {
+    let text = fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
+}
+
+/// The first line of `text`, cut at `LAST_CHARS` characters.
+fn one_line(text: &str) -> String {
+    let first = text.lines().next().unwrap_or_default();
+    first.chars().take(LAST_CHARS).collect()
 }
 
 /// The lock of one run: the file `lock` in the run folder. Only one command
@@ -622,21 +744,27 @@ fn start_time(id: u32, env: &[(&str, &str)]) -> Option<String> {
 /// `worker.<number>` in the run folder `dir` holds the start time of the
 /// command. So a later command can end it after a kill of the supervisor.
 pub(crate) fn with_record<T>(id: u32, dir: &Path, work: impl FnOnce() -> T) -> T {
-    let file = dir.join(format!("worker.{id}"));
-    // With no start time, or with a write error, the command works with no
-    // record. No start time is usual in a sandbox, so only the error gets a line.
-    let made = start_time(id, &[]).is_some_and(|start| {
-        let written = fs::write(&file, start).inspect_err(|e| {
-            let line = format!("cannot write the record {}: {e}", file.display());
-            log::warn(&line);
-        });
-        written.is_ok()
-    });
+    let file = record_command(id, dir);
     let result = work();
-    if made {
+    if let Some(file) = file {
         remove_or_print(&file);
     }
     result
+}
+
+/// Writes the record `worker.<number>` of the command `id` into the run folder
+/// `dir`, and gives its path. With no start time, or with a write error, the
+/// command works with no record.
+#[must_use]
+pub fn record_command(id: u32, dir: &Path) -> Option<PathBuf> {
+    let file = dir.join(format!("worker.{id}"));
+    // No start time is usual in a sandbox, so only the write error gets a line.
+    let start = start_time(id, &[])?;
+    let written = fs::write(&file, start).inspect_err(|e| {
+        let line = format!("cannot write the record {}: {e}", file.display());
+        log::warn(&line);
+    });
+    written.is_ok().then_some(file)
 }
 
 /// The trace file and the error file of the next try of the step `step` in
@@ -972,6 +1100,20 @@ impl Run {
     /// # Errors
     /// Gives an error if the folder or the notebook cannot be written.
     pub fn start(dir: PathBuf, task: &str, graph: &Graph) -> Result<Self> {
+        Self::start_in_goal(dir, task, graph, None)
+    }
+
+    /// Starts a new run as `start` does. With `goal`, it is a task run of that
+    /// goal, and the first write of the notebook has the id.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the folder or the notebook.
+    pub fn start_in_goal(
+        dir: PathBuf,
+        task: &str,
+        graph: &Graph,
+        goal: Option<String>,
+    ) -> Result<Self> {
         fs::create_dir_all(dir.join("papers"))?;
         fs::create_dir_all(dir.join("work"))?;
         let mut run = Self {
@@ -983,6 +1125,7 @@ impl Run {
             waited: Duration::ZERO,
         };
         task.clone_into(&mut run.state.task);
+        run.state.goal = goal;
         run.state.at = Some(graph.start.clone());
         run.save()?;
         Ok(run)
@@ -1042,6 +1185,14 @@ impl Run {
         }
         let summary = format!("The person said {}. {text}", if ok { "yes" } else { "no" });
         self.state.answer = Some(Outcome { ok, summary });
+        if self.state.goal.is_some() {
+            // The answer of the person counts as the last answer.
+            let step = self.state.at.clone().unwrap_or_default();
+            let work = self.question_work(&step);
+            self.state.goal_work.insert(step, work);
+            self.state.goal_cause.clear();
+            self.state.attacks = 0;
+        }
         self.save()?;
         let step = self.state.at.as_deref().unwrap_or_default();
         log::event(&self.dir, "answered", json!({"step": step, "ok": ok}));
@@ -1093,7 +1244,17 @@ impl Run {
                     }
                     note
                 }
-                Ok(Did::Waits) => return self.save(),
+                Ok(Did::Waits) => {
+                    if self.apply_rule(graph)? {
+                        continue;
+                    }
+                    return self.save();
+                }
+                Ok(Did::Goes(step)) => {
+                    self.state.at = Some(step);
+                    self.save()?;
+                    continue;
+                }
                 Ok(Did::Stop(note)) => note,
                 Err(error) => {
                     let note = format!("Step {name}: {error:#}");
@@ -1109,6 +1270,222 @@ impl Run {
         self.halt(Status::Done, "All steps are complete.".to_owned())?;
         log::event(&self.dir, "done", json!({}));
         Ok(())
+    }
+
+    /// The rule of the supervisor for a question of a task run. It answers
+    /// only while the command of its goal works and started this command.
+    /// With each condition, it records a yes and gives `true`. If not, the
+    /// notebook gets the cause.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the notebook.
+    pub fn apply_rule(&mut self, graph: &Graph) -> Result<bool> {
+        let Some(goal) = self.state.goal.clone() else {
+            return Ok(false);
+        };
+        let Some(dir) = self.dir.parent().map(|runs| runs.join(&goal)) else {
+            return Ok(false);
+        };
+        let Ok(conductor) = Self::open(dir.clone()) else {
+            return Ok(false);
+        };
+        let works = conductor.state.status == Status::Running && parent_has_lock(&dir);
+        if self.state.status != Status::Waiting || !works {
+            return Ok(false);
+        }
+        let step = self.state.at.clone().unwrap_or_default();
+        let work = self.question_work(&step);
+        if let Err(cause) = self.judge(&step, &work, graph, &conductor.state) {
+            self.state.goal_cause = one_line(&format!("{step}: {cause}"));
+            self.save()?;
+            return Ok(false);
+        }
+        self.state.goal_work.insert(step.clone(), work);
+        *self.state.goal_yes.entry(step.clone()).or_default() += 1;
+        self.state.goal_cause.clear();
+        self.state.attacks = 0;
+        let summary = format!("The yes of the goal {goal} gave this answer.");
+        self.state.answer = Some(Outcome { ok: true, summary });
+        self.halt(Status::Running, String::new())?;
+        let fields = json!({"step": step, "ok": true, "by": "goal", "goal": goal});
+        log::event(&self.dir, "answered", fields);
+        Ok(true)
+    }
+
+    /// What the answer to the question of `step` is for.
+    fn question_work(&self, step: &str) -> String {
+        if step == APPROVAL {
+            let pushed = fs::read_to_string(self.dir.join("pushed")).unwrap_or_default();
+            return pushed.trim().to_owned();
+        }
+        let print = |paper| fingerprint(&self.paper(paper)).ok();
+        format!("{:?} {:?}", print("spec"), print("tests"))
+    }
+
+    /// Gives the cause if the rule cannot say yes to the question of `step`.
+    fn judge(&self, step: &str, work: &str, graph: &Graph, goal: &State) -> Result<(), String> {
+        let lines = json_lines(&self.dir.join(log::EVENTS));
+        let started = lines.iter().find(|l| l["event"] == "started");
+        let name = started.and_then(|l| l["queue_file"].as_str());
+        let task = fs::read(self.dir.join("task.txt")).ok();
+        if !(name.zip(task)).is_some_and(|(name, task)| goal.same_as_yes(name, &task)) {
+            return Err("the task changed after the yes".to_owned());
+        }
+        match step {
+            TESTS => self.judge_tests(graph)?,
+            APPROVAL => self.judge_approval(graph)?,
+            _ => return Err(format!("the rule does not answer the question {step}")),
+        }
+        if self.state.goal_work.get(step).is_some_and(|w| w == work) {
+            return Err("the question came a second time with the same work".to_owned());
+        }
+        if self.state.goal_yes.get(step).is_some_and(|n| *n >= MAX_YES) {
+            return Err(format!("the rule said yes {MAX_YES} times"));
+        }
+        Ok(())
+    }
+
+    /// The last line of the log of a step with the role `attacker`. `true`: a
+    /// step that writes `spec` or `tests` ended after it.
+    fn last_attack(&self, graph: &Graph) -> Option<(Value, bool)> {
+        let lines = json_lines(&self.dir.join("log.jsonl"));
+        let step = |line: &Value| line["step"].as_str().and_then(|n| graph.steps.get(n));
+        let is_attack = |l: &Value| step(l).is_some_and(|s| s.role.as_deref() == Some("attacker"));
+        let at = lines.iter().rposition(is_attack)?;
+        let writes = |l: &Value| {
+            step(l).is_some_and(|s| s.writes.iter().any(|w| w == "spec" || w == "tests"))
+        };
+        let changed = lines[at + 1..].iter().any(writes);
+        Some((lines[at].clone(), changed))
+    }
+
+    /// The conditions of the rule for the question about the tests.
+    fn judge_tests(&self, graph: &Graph) -> Result<(), String> {
+        let Some((attack, changed)) = self.last_attack(graph) else {
+            return Err("there is no result of an attacker".to_owned());
+        };
+        let same = ["spec", "tests"].into_iter().all(|paper| {
+            self.state.prints.get(paper).copied() == fingerprint(&self.paper(paper)).ok()
+        });
+        if changed || !same {
+            return Err("the spec or a test changed after the attack".to_owned());
+        }
+        let summary = attack["summary"].as_str().unwrap_or_default();
+        if attack["ok"] != true || summary.starts_with("Not complete:") {
+            return Err(one_line(summary));
+        }
+        Ok(())
+    }
+
+    /// The conditions of the rule for the question about the PR.
+    fn judge_approval(&self, graph: &Graph) -> Result<(), String> {
+        let fans: Vec<&String> = (graph.steps.iter())
+            .filter(|(_, s)| s.kind == Kind::Fan)
+            .map(|(name, _)| name)
+            .collect();
+        if fans.is_empty() {
+            return Err("the sheet has no fan step".to_owned());
+        }
+        for name in fans {
+            match self.state.results.get(name) {
+                None => return Err(format!("there is no result of {name}")),
+                Some(result) if !result.ok => return Err(format!("a bad result of {name}")),
+                Some(_) => {}
+            }
+        }
+        let goal = self.state.goal.as_deref().unwrap_or_default();
+        let mut git = walled_git(&self.dir.join("clean"));
+        git.args(["symbolic-ref", "refs/remotes/origin/HEAD"]);
+        let out = git.output().map_err(|e| format!("cannot start git: {e}"))?;
+        let target = String::from_utf8_lossy(&out.stdout);
+        let target = target.trim().trim_start_matches("refs/remotes/origin/");
+        if target != trial_branch(goal) {
+            return Err(format!(
+                "the target is the branch {target}, not the trial branch"
+            ));
+        }
+        let pushed = self.question_work(APPROVAL);
+        match graph.checks {
+            Checks::Github => self.judge_github(&pushed),
+            Checks::Local => self.judge_local(&pushed),
+        }
+    }
+
+    /// The record of the GitHub checks for the commit `pushed`.
+    fn judge_github(&self, pushed: &str) -> Result<(), String> {
+        let none = || "there is no good check for the pushed commit".to_owned();
+        let lines = json_lines(&self.dir.join("github-checks"));
+        let record = lines.iter().rfind(|l| l["commit"] == pushed);
+        let record = record.ok_or_else(none)?;
+        let list = |key: &str| record[key].as_array().map_or(&[][..], Vec::as_slice);
+        let name = |check: &Value| check["name"].as_str().unwrap_or_default().to_owned();
+        for check in list("checks") {
+            let result = check["result"].as_str().unwrap_or_default();
+            if result != "good" && result != "skipped" {
+                return Err(format!("the check {} has the result {result}", name(check)));
+            }
+        }
+        if let Some(check) = list("missing").first() {
+            return Err(format!("the check {} is missing", name(check)));
+        }
+        let good = list("checks").iter().any(|c| c["result"] == "good");
+        if good { Ok(()) } else { Err(none()) }
+    }
+
+    /// The record of the local checks for the commit `pushed`.
+    fn judge_local(&self, pushed: &str) -> Result<(), String> {
+        let none = || "there is no good check for the pushed commit".to_owned();
+        let text = fs::read_to_string(self.dir.join("local-checks")).unwrap_or_default();
+        if text.lines().next() != Some(&format!("commit {pushed}")) {
+            return Err(none());
+        }
+        let bad = |l| {
+            let l: &str = l;
+            l.strip_prefix("bad ").or_else(|| l.strip_prefix("late "))
+        };
+        if let Some(name) = text.lines().find_map(bad) {
+            return Err(format!("the check {name} has a bad result"));
+        }
+        let good = text.lines().any(|l| l.starts_with("good "));
+        if good { Ok(()) } else { Err(none()) }
+    }
+
+    /// The text of the question about the tasks of a goal with the block
+    /// `conductor`.
+    fn list_note(&self, max_runs: u32) -> String {
+        let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
+        let runs = log::count(u64::from(max_runs), "run");
+        let branch = trial_branch(&id);
+        let mut note = format!(
+            "This yes also starts the runs of these tasks. {runs} at the same time, into the trial branch {branch}. "
+        );
+        let found: Vec<&str> = examples(&self.state.task).collect();
+        if found.is_empty() {
+            note.push_str("The goal has no example. ");
+        }
+        for example in found {
+            note.push_str(example);
+            note.push(' ');
+        }
+        if test_line(&self.state.task).is_none() {
+            note.push_str("The goal has no test command. ");
+        }
+        note
+    }
+
+    /// The task files of the paper `tasks` of a goal run, with their
+    /// fingerprints.
+    fn goal_task_prints(&self) -> Result<BTreeMap<String, u64>> {
+        let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
+        let start = format!("{id}-");
+        let mut found = BTreeMap::new();
+        for file in files(&self.paper("tasks"))? {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            if name.starts_with(&start) {
+                found.insert(name.into_owned(), text_print(&fs::read(&file)?));
+            }
+        }
+        Ok(found)
     }
 
     /// Gives a stop of the step `name` to the inspector of the sheet, and
@@ -1248,30 +1625,17 @@ impl Run {
         // Before each step, also a step for the person: no paper changed.
         self.check_papers(step)?;
         if step.kind == Kind::Person {
-            let answer = self.state.answer.take();
-            if answer.is_none() {
-                // All commands of `skip_if` are good: no question.
-                if let Some(skip) = self.skipped(name, step, graph)? {
-                    return Ok(Did::Result(skip));
-                }
-                let last = before.map_or_else(String::new, |o| o.summary);
-                let papers = self.paper("").display().to_string();
-                let head = self.head();
-                let note = format!(
-                    "{head}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
-                );
-                self.halt(Status::Waiting, note)?;
-                log::event(&self.dir, "asked", json!({"step": name}));
-            }
-            // Each answer of the person, yes or no, starts a new cycle: the named
-            // steps get new tries. Only a yes gives the inspector new starts.
-            if let Some(a) = &answer {
-                for reset in &step.reset_tries {
-                    self.state.tries.insert(reset.clone(), 0);
-                }
-                self.state.starts *= u32::from(!a.ok);
-            }
-            return Ok(answer.map_or(Did::Waits, Did::Result));
+            return self.ask(name, step, graph, before);
+        }
+        if step.kind == Kind::Runs {
+            self.state.conducting = true;
+            self.save()?;
+            let done = worker.tasks(self, graph)?;
+            return Ok(if done.ok {
+                Did::Result(done)
+            } else {
+                Did::Stop(done.summary)
+            });
         }
         // Before `skip_if`: it then sees the result of the run before.
         self.wait_to_start(name, step, graph)?;
@@ -1341,6 +1705,66 @@ impl Run {
         }
         self.state.seen.insert(name.to_owned(), self.snapshot());
         Ok(Did::Result(outcome))
+    }
+
+    /// Does a step of the person: asks the question, or takes the answer.
+    /// `before` is the result of the step before.
+    fn ask(
+        &mut self,
+        name: &str,
+        step: &Step,
+        graph: &Graph,
+        before: Option<Outcome>,
+    ) -> Result<Did> {
+        let answer = self.state.answer.take();
+        if answer.is_none() {
+            // The attack was for an earlier plan: the attacker looks again.
+            if name == TESTS
+                && self.state.goal.is_some()
+                && self.state.attacks < MAX_ATTACKS
+                && self.last_attack(graph).is_some_and(|(_, changed)| changed)
+            {
+                return self.attack_again(graph).map(Did::Goes);
+            }
+            // All commands of `skip_if` are good: no question.
+            if let Some(skip) = self.skipped(name, step, graph)? {
+                return Ok(Did::Result(skip));
+            }
+            let last = before.map_or_else(String::new, |o| o.summary);
+            let papers = self.paper("").display().to_string();
+            let head = self.head();
+            let goal = graph.conductor.as_ref().filter(|_| name == LIST);
+            let goal = goal.map_or_else(String::new, |c| self.list_note(c.max_runs));
+            let note = format!(
+                "{head}{goal}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
+            );
+            self.halt(Status::Waiting, note)?;
+            log::event(&self.dir, "asked", json!({"step": name}));
+        }
+        // Each answer of the person, yes or no, starts a new cycle: the named
+        // steps get new tries. Only a yes gives the inspector new starts.
+        if let Some(a) = &answer {
+            for reset in &step.reset_tries {
+                self.state.tries.insert(reset.clone(), 0);
+            }
+            self.state.starts *= u32::from(!a.ok);
+            if a.ok && name == LIST && graph.conductor.is_some() {
+                self.state.goal_tasks = self.goal_task_prints()?;
+            }
+        }
+        Ok(answer.map_or(Did::Waits, Did::Result))
+    }
+
+    /// Counts a new attack, gives its correction step new tries, and gives
+    /// the name of the last attack step.
+    fn attack_again(&mut self, graph: &Graph) -> Result<String> {
+        let (attack, _) = self.last_attack(graph).context("there is no attack")?;
+        let name = attack["step"].as_str().unwrap_or_default().to_owned();
+        if let Some(fix) = &graph.step(&name)?.on_bad {
+            self.state.tries.insert(fix.clone(), 0);
+        }
+        self.state.attacks += 1;
+        Ok(name)
     }
 
     /// Checks that each paper is as its writer left it. It does not compare a
@@ -1918,7 +2342,10 @@ impl Run {
                         .replace("{macos_opt_in}", &macos),
                 ],
             };
-            let words: Vec<String> = words.iter().flat_map(fill).collect();
+            let mut words: Vec<String> = words.iter().flat_map(fill).collect();
+            if let Some(goal) = &self.state.goal {
+                to_trial(&mut words, &trial_branch(goal));
+            }
             let (first, others) = words.split_first().context("a command has no words")?;
             let out = Command::new(first)
                 .args(others)
@@ -1958,6 +2385,21 @@ impl Run {
         self.state.status = status;
         self.state.note = note;
         self.save()
+    }
+}
+
+/// Makes the trial branch the target of each `set-head origin --auto`, also
+/// in a shell text.
+fn to_trial(words: &mut [String], branch: &str) {
+    let text = "set-head origin --auto";
+    let new = format!("set-head origin {branch}");
+    for i in 0..words.len() {
+        let own = i >= 2 && words[i - 2] == "set-head" && words[i - 1] == "origin";
+        if own && words[i] == "--auto" {
+            branch.clone_into(&mut words[i]);
+        } else {
+            words[i] = words[i].replace(text, &new);
+        }
     }
 }
 

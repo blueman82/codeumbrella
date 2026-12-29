@@ -11,7 +11,7 @@ You complete the PR text of one task. The PR text is for a reviewer on GitHub, w
    5. One line for each other correction in the PR.
 3. Read the change with git. Compare the branch `codeumbrella/<run id>` with the default branch of the project. Use for example `git diff --stat` and `git diff`. Look at the full change of the run branch, not only the last commit.
 4. Add parts 6 to 8 at the end of `body.md`, in this sequence:
-   6. The version line, if the project has a version. Example: `Version 0.1.26.` Give the version that the change sets: read it from the branch, because the step `set_version` committed it. Keep this line.
+   6. The version line, if the project has a version. Example: `Version 0.1.26.` Give the version that the change sets: read it from the branch, because the step `set_version` committed it. Keep this line. A run of a goal sets no version. Its line tells that the PR of the goal sets it.
    7. One part for each area of the change, with the file names. An area is a group of files with one purpose. Examples are the sheet, the rules pages, the tests and the documents. Each part has a `##` title and a list of the files of the change in that area. Each file gets one short line about its change. Each file of the change is in one part. Name no file that the change does not have.
    8. `## Checks`, with one line for each check. A check is a command of the lines `Test command:`, `Limit check:` and `Full check:` of the task. The line gives the command, its last result and the step of that result.
       - Use only the lines of `../log.jsonl` from the last line of the step `build` to the end. An earlier line, for example of `test_before`, is not about this change.

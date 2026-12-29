@@ -8,6 +8,10 @@ The project does not follow Semantic Versioning.
 
 ### Added
 
+- The sheet can have the block `conductor`. Then one yes for a goal starts the runs of its tasks, and the factory answers their questions.
+- The tasks go into a trial branch. At the end, the factory tests the goal, does its examples and asks you one question.
+- The default sheet has 12 new steps and a new type `runs`. With no block, nothing changes.
+- Hollis, the exporter and Grafana know the new steps. A task of a goal has the status `Trial` until the goal merged.
 - You can turn on Hollis from your phone when you are away. The phone uses Face ID or its passcode. Set it up one time at home, after the code.
 - Hollis has the button `Files`. It shows the folders and files of your projects, and you can only look. A task and a step also have it, and there it opens the plan of that task. A JSON or JSONL file shows as parts that open. It works on the phone too.
 - A file that can hold a key or a password stays closed. In other files, Hollis hides the keys and passwords that it finds.
@@ -23,8 +27,9 @@ The project does not follow Semantic Versioning.
 
 ### What you must do
 
-1. Run `./install.sh`.
-2. A phone from before has no Face ID. Click `Get a new code`, type the code on the phone, and set up Face ID.
+1. Run `./install.sh` first. An earlier command refuses a sheet with the new type.
+2. Then run `codeumbrella init --update` in each project.
+3. A phone from before has no Face ID. Click `Get a new code`, type the code on the phone, and set up Face ID.
 
 ## 0.1.159 - 2026-12-29
 
