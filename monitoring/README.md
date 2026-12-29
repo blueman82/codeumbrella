@@ -165,6 +165,10 @@ To change the page, edit `hollis/src/`. Then run `npm ci && npm run build` in `m
 
 `python3 -B monitoring/hollis/check_records.py` compares the records of all your runs with what Hollis shows. It prints one line for each fault, with no text of a task. A step that is not on the page has its reason in that file.
 
+`node monitoring/hollis/check_clicks.mjs` is the click robot. It opens Hollis with an invented factory in a hidden Chrome, on the sizes of a Mac and a phone. It clicks for 45 seconds and prints each fault, for example a click that does nothing or a text on a different text. It opens no task of yours.
+
+`--seconds` sets the time. `--seed` does the clicks of an earlier run again. `--out` keeps a picture of each fault.
+
 ## Waits for the computer
 
 A run waits while the computer is too busy, or while a different run tests. The row `Waits and stops` of the dashboard shows these waits:

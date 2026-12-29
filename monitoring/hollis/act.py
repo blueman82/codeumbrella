@@ -201,7 +201,8 @@ class Acts:
                 wait.append(f'{len(opened)} points of the checklist are open')
             more += [['The change', paper('pr/title.txt') + '\n\n' + paper('pr/body.md')], ['Open points', '\n'.join(opened)], ['The checks of the examples', last('check_use')]]
         elif step == 'look_at_tests':
-            tests = '\n\n'.join(f'{x[6:]}\n{found[x]}' for x in found or {} if x.startswith('tests/'))
+            bar = '`' * 9  # the code of a test is code on the page, also with such marks in it
+            tests = '\n\n'.join(f'## {x[6:]}\n{found[x]}' if x.endswith('.md') else f'## {x[6:]}\n{bar}\n{found[x]}\n{bar}' for x in found or {} if x.startswith('tests/'))
             more += [['Decisions', part(spec, 'Decisions')], ['The tests', tests], ['The plan', spec]]
         elif step == 'approve_goal':
             wait.append('only you can answer the last question of a goal')
