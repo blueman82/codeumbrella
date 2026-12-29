@@ -1046,10 +1046,13 @@ put(o + run + '/recall.txt', 'words of a different project')
 put(o + '/.git/config', 'url')
 put(o + '/.env.local', 'NAME=1'); put(o + '/server.pem', 'x'); put(o + '/.ssh/config', 'x')
 put(o + '/src/a.py', 'token = "ghp_' + 'a1' * 15 + '"\nfn a_test_with_a_very_long_name_that_tells_all_that_the_test_does_and_more_than_that() {}')
-for x in ('prod.env', 'client_secret.json', 'app.secrets.yml', 'AuthKey_A1.p8', 'service-account.json', 'deploy_id_rsa', 'credentials', '.env', '.env.example', 'secrets.rs', 'id_rsa_test.rs'):
+for x in ('prod.env', 'client_secret.json', 'app.secrets.yml', 'AuthKey_A1.p8', 'service-account.json', 'deploy_id_rsa', 'credentials', '.env', 'credentials.csv', 'aws_credentials', 'credentials.json.bak', '.env-prod', '.env_local', 'id_ed25519_work', '.environment', '.env.example', 'secrets.rs', 'id_rsa_test.rs'):
     put(o + '/names/' + x, 'words')
 put(o + '/keys.txt', 'ghp_' + 'a1' * 18 + '\nAWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG\npassword' + ' ' * 90 + ': wJalrXUtnFEMI2\nsecret' + '\\\\"' * 30 + ': "wJalrXUtnFEMI3"')
 put(o + '/edge.txt', 'x ' * (150000 - 8) + 'ghp_' + 'a1B' * 12)
+# Before the cut, these texts get shorter: keys go out, and one character has more bytes.
+put(o + '/edge2.txt', 'ghp_' + 'a1B' * 700 + ' ' + ('ghp_' + 'a1B' * 12 + ' ') * 9000)
+put(o + '/edge3.txt', 'é ' * 100000 + 'x' * (4096 - 10) + ' ghp_' + 'a1B' * 12 + 'x' * 9000)
 put(o + '/large.txt', 'a line of text\n' * 40000)
 put(o + '/picture.png', b'\x89PNG\0\0', 'wb')
 put(o + '/inner/file.txt', 'inner words'); put(o + '/node_modules/plan.txt', 'x')
@@ -1072,9 +1075,11 @@ for path in ('.env.local', 'server.pem', '.ssh/config', '.ssh', run[1:] + '/reca
     assert 'text' not in (look('open/' + path) or {}) and 'list' not in (look('open/' + path) or {}), path
 code = text('open/src/a.py')
 assert 'ghp_' not in code and '(a secret)' in code and 'a_test_with_a_very_long_name' in code, code
-assert sorted(x[0] for x in look('open/names')['list'] if x[1] == 'file') == ['.env.example', 'id_rsa_test.rs', 'secrets.rs'], look('open/names')
+assert sorted(x[0] for x in look('open/names')['list'] if x[1] == 'file') == ['.env.example', '.environment', 'id_rsa_test.rs', 'secrets.rs'], look('open/names')
 assert 'ghp_' not in text('open/keys.txt') and 'wJalr' not in text('open/keys.txt'), text('open/keys.txt')
-assert 'ghp_' not in text('open/edge.txt'), 'a part of a key at the cut shows'
+for x in ('edge', 'edge2', 'edge3'):
+    assert look(f'open/{x}.txt')['cut'] or x == 'edge', x
+    assert 'ghp' not in text(f'open/{x}.txt'), 'a part of a key at the cut shows: ' + x
 large = look('open/large.txt')
 assert large['cut'] and len(large['text']) == facts.MOST and large['size'] == 600000 and not look('open/src/a.py')['cut']
 # A hostile text of the full size does not keep the search for secrets busy. Before the limits, it took minutes.

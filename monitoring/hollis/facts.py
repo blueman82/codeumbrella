@@ -890,14 +890,23 @@ def told(charts):
 
 # ---------- the files of the projects, only to look at. The person opens them on the page. The AI does not get them.
 # `recall.txt` can hold text of a different project. The other names usually hold keys and passwords.
-CLOSED = re.compile(r'(?i)(?!.*\.(example|sample|template)$)(\.env(\..+)?|.*\.env|\.envrc|\.(ssh|aws|gnupg|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|.*\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|tfvars|tfstate)|.*id_(rsa|dsa|ecdsa|ed25519)|.*(credentials?|secrets?|service.?account)[\w.-]*\.(json|ya?ml|toml|ini|cfg|conf|txt|xml|properties)|(credentials|secrets?)|recall\.txt)$')
+# A file of code can have such a name, so it opens.
+CLOSED = re.compile(r'(?i)(?!.*\.(example|sample|template|rs|py|js|mjs|cjs|jsx|ts|tsx|go|rb|java|kt|swift|c|h|cpp|cs|php|sh|md|html|css)$)(\.env([^a-z].*)?|.*\.env|\.envrc|\.(ssh|aws|gnupg|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|.*\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|tfvars|tfstate)|.*id_(rsa|dsa|ecdsa|ed25519).*|.*(credential|secret|service.?account).*|recall\.txt)$')
 MOST = 300_000  # characters of one file
 SKIP = {'.git', 'target', 'node_modules', 'worktrees', 'work', 'clean'}  # the search does not look in these folders
 
 
-def shown(text):
-    """A text with no secret in it. A long name of a test is no secret."""
-    return SECRET.sub(lambda m: m[0] if '_' in m[0] and re.fullmatch(r'(?!gh)[a-z0-9_/]+', m[0]) else '(a secret)', text)
+def shown(text, end=None):
+    """The text up to the character `end`, with no secret in it. A secret that goes past `end` goes out in full.
+    A long name of a test is no secret."""
+    out, at, end = [], 0, len(text) if end is None else end
+    for m in SECRET.finditer(text):
+        if m.start() >= end:
+            break
+        if not ('_' in m[0] and re.fullmatch(r'(?!gh)[a-z0-9_/]+', m[0])):
+            out += [text[at:m.start()], '(a secret)']
+            at = m.end()
+    return ''.join(out) + text[at:max(at, end)]
 
 
 def files(key, hidden=()):
@@ -921,12 +930,14 @@ def files(key, hidden=()):
         if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
             return dict(note='This is no usual file, so it stays closed.')
         data = b''
-        while len(data) < MOST + 4096 and (more := os.read(held[-1], MOST + 4096 - len(data))):  # the end of a key at the cut is in the 4096
+        while len(data) < MOST + 4096 and (more := os.read(held[-1], MOST + 4096 - len(data))):
             data += more
         about = dict(size=found.st_size, time=round(found.st_mtime * 1000), label=label('/'.join(parts)))
         if b'\0' in data:
             return dict(about, note='This file is no text.')
-        return dict(about, text=shown(data.decode(errors='replace'))[:MOST], cut=len(data) > MOST)
+        text, cut = data.decode(errors='replace'), len(data) == MOST + 4096
+        # The last 4096 characters of a cut file do not show, because a key there can have its end in the next part.
+        return dict(about, text=shown(text, len(text) - 4096 if cut else None), cut=cut)
     except OSError:
         return None
     finally:
