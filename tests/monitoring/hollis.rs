@@ -1049,7 +1049,7 @@ put(o + '/src/a.py', 'token = "ghp_' + 'a1' * 15 + '"\nfn a_test_with_a_very_lon
 put(o + '/large.txt', 'a line of text\n' * 40000)
 put(o + '/picture.png', b'\x89PNG\0\0', 'wb')
 put(o + '/inner/file.txt', 'inner words'); put(o + '/node_modules/plan.txt', 'x')
-os.symlink(home + '/private.txt', o + '/link.txt'); os.symlink(home, o + '/out'); os.link(home + '/private.txt', o + '/hard.txt'); os.mkfifo(o + '/pipe')
+put(home + '/second.txt', 'private words'); os.symlink(home + '/second.txt', o + '/link.txt'); os.symlink(home, o + '/out'); os.link(home + '/private.txt', o + '/hard.txt'); os.mkfifo(o + '/pipe')
 put(home + '/config/codeumbrella/projects', '\n'.join(places))
 os.environ.update(XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share')
 import facts
@@ -1064,7 +1064,7 @@ assert text('open' + run + '/papers/spec/spec.md') == '# The plan of a task'
 assert look('open' + run + '/papers/spec/spec.md')['label'] == 'The plan'
 for path in ('secret', 'secret' + run + '/task.txt', 'open/../secret' + run + '/task.txt', 'open/..', 'open//etc/hosts', 'open/.', 'open/.git/config', 'open/.GIT/config', 'other', 'open/no.txt', 'open/large.txt/x', '../open'):
     assert look(path) is None, path
-for path in ('.env.local', 'server.pem', '.ssh/config', '.ssh', run[1:] + '/recall.txt', 'link.txt', 'out/private.txt', 'hard.txt', 'pipe', 'picture.png'):
+for path in ('.env.local', 'server.pem', '.ssh/config', '.ssh', run[1:] + '/recall.txt', 'link.txt', 'out/second.txt', 'hard.txt', 'pipe', 'picture.png'):
     assert 'text' not in (look('open/' + path) or {}) and 'list' not in (look('open/' + path) or {}), path
 code = text('open/src/a.py')
 assert 'ghp_' not in code and '(a secret)' in code and 'a_test_with_a_very_long_name' in code, code

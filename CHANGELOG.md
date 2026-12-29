@@ -9,11 +9,17 @@ The project does not follow Semantic Versioning.
 ### Added
 
 - You can turn on Hollis from your phone when you are away. The phone uses Face ID or its passcode. Set it up one time at home, after the code.
+- Hollis has the button `Files`. It shows the folders and files of your projects, and you can only look. A task and a step also have it, and there it opens the plan of that task. It works on the phone too.
+- A file that can hold a key or a password stays closed. In other files, Hollis hides the keys and passwords that it finds.
 
 ### Changed
 
 - The button with the phone has `Pause the phone` and `Remove this phone`. Before, it had only `Turn off the phone`, and then you could not come back from away.
 - A click on that button changes nothing if you have a phone. A new code comes only after a click on `Add a new phone` or `Get a new code`.
+
+### Fixed
+
+- While Hollis talks, the label `Start` of a step no longer covers the words.
 
 ### What you must do
 
