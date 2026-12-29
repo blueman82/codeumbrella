@@ -11,6 +11,7 @@ mod disk_space;
 mod folder_lock;
 mod goal;
 mod goal_kills;
+mod goal_page;
 mod init_update;
 mod kill_repair;
 mod needs;
