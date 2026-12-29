@@ -6,9 +6,28 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
+- Hollis shows a goal as a picture: its tasks go in their sequence into the ball. Click on a task to see its text, its result, its cause and the task that it waits for. The phone shows a list.
+- You can give Hollis pictures, videos and files. Drop them on the page, paste them, or click `+`. On the phone, `+` opens Photos, the camera or Files. An AI with no tools looks at them. Click `Forget the files` when you are done.
+
 ### Changed
 
+- A click on a task in the queue opens its text. The folder `Queue` in `Files` shows the names of the tasks.
+- A click on a project that is at work opens its task or its goal. With two or more tasks at work, the page shows only that project, as before.
 - The version number shows the type of the change. A repair changes the last number. A new or changed thing changes the middle number. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+
+### Fixed
+
+- The lock screen also shows when Hollis refuses a large file.
+- With all tasks of the queue open, the list of the tasks above it stays in view.
+- A text with `@` and a path no longer puts that file into the talk with Hollis.
+- Hollis no longer shows such a task or goal as work that goes on.
+- Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays away from them.
+- Each file in `Files` uses the full width of the window, and a line of code stays one line. A very long line moves to the side.
+- A file above 300 KB in `Files` has the button `Show more of this file`. Before, only its first part was there.
+- The name of a project stays on one line in the list of the projects.
 
 ## [0.1.161] - 2026-12-29
 
