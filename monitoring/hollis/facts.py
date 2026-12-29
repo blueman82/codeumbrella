@@ -3,10 +3,6 @@ import contextlib, glob, hashlib, json, os, pathlib, re, socket, sqlite3, stat, 
 from datetime import datetime
 
 import words
-
-# The waits of a run have one home, with the metrics exporter. No cache file goes there.
-sys.dont_write_bytecode = True
-sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / 'scripts'))
 from run_waits import dead_since, pauses
 
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')

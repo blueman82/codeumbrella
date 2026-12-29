@@ -1854,8 +1854,14 @@ fn the_server_gives_the_metrics_on_the_local_port() {
     let text = fs::read_to_string(script()).unwrap();
     let usual = "\nTICK_SECONDS = 15\n";
     assert_eq!(text.matches(usual).count(), 1, "the usual time is not 15");
-    let copy = dir.join("quick-exporter");
+    let copy = dir.join("scripts/quick-exporter");
     write(&copy, &text.replace(usual, "\nTICK_SECONDS = 3\n"));
+    // The script reads this module from the folder of Hollis.
+    let module = "monitoring/hollis/run_waits.py";
+    write(
+        &dir.join(module),
+        &fs::read_to_string(root().join(module)).unwrap(),
+    );
     let mut cmd = exporter_of(&dir, &copy);
     cmd.args(["--no-notify", "--port", &port]);
     cmd.arg("--db").arg(db(&dir));

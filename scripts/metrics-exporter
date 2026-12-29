@@ -37,10 +37,9 @@ import threading
 import time
 from collections.abc import Iterator
 
-# The script runs with `-I`, so its folder is not on the path. It writes no
-# cache file into that folder.
+# The waits of a run have one home, with Hollis. No cache file goes there.
 sys.dont_write_bytecode = True
-sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "monitoring/hollis"))
 from run_waits import dead_since, pauses  # noqa: E402
 
 PORT = 9477
