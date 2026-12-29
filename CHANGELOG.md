@@ -25,6 +25,7 @@ The project does not follow Semantic Versioning.
 ### Fixed
 
 - Hollis no longer shows such a task or goal as work that goes on.
+- Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays above them.
 - While Hollis talks, the label `Start` of a step no longer covers the words.
 
 ### What you must do
