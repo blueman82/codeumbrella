@@ -10,6 +10,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
+### Fixed
+
+- Hollis shows the merge as the last step of a task, in green. After your answer to a question, its panel also shows what came next.
+
 ## [0.4.0] - 2026-12-29
 
 ### Changed
@@ -27,7 +31,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - Hollis continues to speak when you click a task, a name or a button. A click on the ball, a click next to the tasks, or Escape stops the voice.
 - A task with no sign of life does not show `At work`, also in a goal.
-- Hollis shows the merge as the last step of a task, in green. After your answer to a question, its panel also shows what came next.
 - After a write error, `scripts/measure-rules` prints the path of the scratch project and the result.
 - A last line that is not complete in a result file no longer stops `scripts/measure-rules`.
 - `scripts/measure-rules` prints the path of a scratch folder that it cannot remove.
