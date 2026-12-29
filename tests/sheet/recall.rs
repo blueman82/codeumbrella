@@ -6,6 +6,7 @@
 
 use crate::common;
 
+use codeumbrella::engine::Run;
 use codeumbrella::graph::Kind;
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
@@ -32,6 +33,31 @@ const CODEX_KEYS: [&str; 4] = [
 
 /// The labels of the counts in the line of the step, in its sequence.
 const LABELS: [&str; 5] = ["searches", "refs", "opens", "errors", "knowledge notes"];
+
+/// The words before the cause, if the step made no search.
+const NO_SEARCH: &str = "no search";
+
+/// The cause for a notebook that gives no task.
+const UNREADABLE: &str = "cannot read the task in state.json";
+
+/// The cause for a first line that can be an option of `muninn`.
+const DASH: &str = "the first line of the task starts with `-`";
+
+/// The cause for a task with no text.
+const EMPTY: &str = "the task has no text";
+
+/// Notebooks that give no task text.
+const BAD_NOTEBOOKS: [&str; 6] = [
+    "",
+    "not json",
+    "{}",
+    r#"["a task"]"#,
+    r#"{"task": null}"#,
+    r#"{"task": 7}"#,
+];
+
+/// A first line with characters that JSON or a shell can change.
+const ODD: &str = r#"Say "é" at C:\new\t, 100%s of $HOME."#;
 
 /// A simulated `muninn`. It writes each call into `$CU_DATA/calls.txt`: the
 /// folder of the call and each word, each in brackets. A call from a
@@ -143,14 +169,21 @@ fn answer(dir: &Path, name: &str, text: &str) {
     fs::write(file, text).unwrap();
 }
 
-/// A project folder with `task.txt` and a work copy in the run folder.
+/// The run folder of the test.
+fn run_folder(dir: &Path) -> PathBuf {
+    dir.join(".codeumbrella/runs").join(ID)
+}
+
+/// A project folder with a run of `task`. The supervisor makes the notebook
+/// and the folder `work`, as for a task that the person gives directly.
+/// So the run folder has no `task.txt`.
+///
 /// A simulated `muninn` is in its folder `bin`. Each first page finds
 /// the hits `refs`, with no more pages.
 fn project(task: &str, refs: &[&str]) -> common::TempDir {
     let dir = common::temp_folder("recall");
-    let run = dir.join(".codeumbrella/runs").join(ID);
-    fs::create_dir_all(run.join("work")).unwrap();
-    fs::write(run.join("task.txt"), task).unwrap();
+    let run = run_folder(&dir);
+    Run::start(run, task, &common::default_sheet()).unwrap();
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).unwrap();
     common::put_tool(&bin, "muninn", &format!("#!/bin/sh\n{MUNINN}\n"));
@@ -250,6 +283,28 @@ fn check_line(out: &Output, want: [usize; 5]) {
     }
     let path = format!("{ID}/recall.txt");
     assert!(line.contains(&path), "{line}");
+}
+
+/// Checks a good result of a step that made no search. The full line of
+/// the step is fixed. The file has the cause in one line, below the first
+/// line about the hits.
+fn check_no_search(out: &Output, dir: &Path, errors: usize, cause: &str) {
+    assert!(out.status.success(), "{}", show(out));
+    let head = format!("recall: {NO_SEARCH} ({cause}), 0 searches, 0 refs");
+    let counts = format!("0 opens, {errors} errors, 0 knowledge notes");
+    let path = format!(".codeumbrella/runs/{ID}/recall.txt");
+    let want = format!("{head}, {counts}, {path}");
+    assert_eq!(lines(out), [want], "{}", show(out));
+    let file = recall(dir);
+    let first = file.lines().next().unwrap_or_default();
+    for word in ["data", "instruction"] {
+        assert!(first.contains(word), "{word}: {file}");
+    }
+    assert!(!first.contains(cause), "{cause}: {file}");
+    let times = file.lines().filter(|l| l.contains(cause)).count();
+    assert_eq!(times, 1, "{cause}: {file}");
+    let found = calls(dir);
+    assert!(found.is_empty(), "{found:?}");
 }
 
 /// The calls of the simulated `muninn`, in their sequence.
@@ -388,6 +443,106 @@ fn recall_searches_the_first_line_and_each_file_and_opens_each_hit_one_time() {
     }
 }
 
+/// A run of the queue also has a file `task.txt`. The step does not read it.
+#[test]
+fn the_task_comes_from_the_notebook_and_not_from_task_txt() {
+    let dir = project(TASK, &["r-a"]);
+    let file = run_folder(&dir).join("task.txt");
+    fs::write(file, "Other text.\nFiles: other.rs\n").unwrap();
+    let out = run_step(&dir, &with_muninn(&dir));
+    assert!(out.status.success(), "{}", show(&out));
+    let calls = calls(&dir);
+    assert_eq!(of(&calls, "search").len(), 8, "{calls:?}");
+    for word in QUERIES {
+        assert_eq!(count(&calls, "search", word), 2, "{word}: {calls:?}");
+    }
+    for word in ["Other text.", "other.rs"] {
+        assert!(!uses(&calls, word), "{word}: {calls:?}");
+    }
+}
+
+/// The notebook is JSON, so it has `\"` and `\\` in such a text. `muninn`
+/// gets the characters of the person.
+#[test]
+fn muninn_gets_each_character_of_the_first_line_as_the_person_wrote_it() {
+    let dir = project(&format!("{ODD}\nFiles: a.rs\n"), &[]);
+    let out = run_step(&dir, &with_muninn(&dir));
+    assert!(out.status.success(), "{}", show(&out));
+    let calls = calls(&dir);
+    assert_eq!(of(&calls, "search").len(), 4, "{calls:?}");
+    assert_eq!(count(&calls, "search", ODD), 2, "{calls:?}");
+    assert_eq!(count(&calls, "search", "a.rs"), 2, "{calls:?}");
+    let file = recall(&dir);
+    assert!(file.contains(ODD), "{file}");
+}
+
+#[test]
+fn empty_lines_before_the_first_line_of_the_task_do_not_count() {
+    let task = "\n  \n  Fix it.  \nMore text.\nFiles: a.rs\n";
+    let dir = project(task, &[]);
+    let out = run_step(&dir, &with_muninn(&dir));
+    assert!(out.status.success(), "{}", show(&out));
+    let calls = calls(&dir);
+    assert_eq!(of(&calls, "search").len(), 4, "{calls:?}");
+    for word in ["Fix it.", "a.rs"] {
+        assert_eq!(count(&calls, "search", word), 2, "{word}: {calls:?}");
+    }
+}
+
+/// The line of the step gives the cause, but no text of the task.
+#[test]
+fn a_task_with_only_texts_with_a_dash_tells_why_there_is_no_search() {
+    let second = "\n  --all-projects  \nFiles: -x.rs, --raw\n";
+    for task in ["- Fix it.\n", second] {
+        let dir = project(task, &["r-a"]);
+        let out = run_step(&dir, &with_muninn(&dir));
+        check_no_search(&out, &dir, 0, DASH);
+        let said = lines(&out);
+        for word in ["Fix it.", "--all-projects", "-x.rs", "--raw"] {
+            assert!(!said[0].contains(word), "{word}: {said:?}");
+        }
+    }
+}
+
+#[test]
+fn a_task_with_no_text_tells_why_there_is_no_search() {
+    for task in ["", " \n\t\n"] {
+        let dir = project(task, &["r-a"]);
+        let out = run_step(&dir, &with_muninn(&dir));
+        check_no_search(&out, &dir, 0, EMPTY);
+    }
+}
+
+#[test]
+fn a_notebook_with_no_task_text_tells_why_there_is_no_search() {
+    for text in BAD_NOTEBOOKS {
+        let dir = project(TASK, &["r-a"]);
+        let file = run_folder(&dir).join("state.json");
+        fs::write(file, text).unwrap();
+        let out = run_step(&dir, &with_muninn(&dir));
+        check_no_search(&out, &dir, 1, UNREADABLE);
+    }
+}
+
+#[test]
+fn a_run_folder_with_no_notebook_tells_why_there_is_no_search() {
+    let dir = project(TASK, &["r-a"]);
+    let run = run_folder(&dir);
+    fs::remove_file(run.join("state.json")).unwrap();
+    fs::write(run.join("task.txt"), TASK).unwrap();
+    let out = run_step(&dir, &with_muninn(&dir));
+    check_no_search(&out, &dir, 1, UNREADABLE);
+}
+
+/// The exit code 127 is the one of a command that is not there.
+#[test]
+fn a_computer_with_no_good_jq_tells_why_there_is_no_search() {
+    let dir = project(TASK, &["r-a"]);
+    common::put_tool(&dir.join("bin"), "jq", "#!/bin/sh\nexit 127\n");
+    let out = run_step(&dir, &with_muninn(&dir));
+    check_no_search(&out, &dir, 1, UNREADABLE);
+}
+
 #[test]
 fn each_search_runs_from_the_project_folder_and_then_from_the_work_copy() {
     let dir = project("Fix it.\n", &["r-a"]);
@@ -479,6 +634,7 @@ fn the_line_of_the_step_has_no_text_of_a_hit() {
     assert!(!said[0].contains("SNIP"), "{said:?}");
     assert!(!said[0].contains("OPENED"), "{said:?}");
     assert!(!said[0].contains("no muninn"), "{said:?}");
+    assert!(!said[0].contains(NO_SEARCH), "{said:?}");
 }
 
 #[test]
@@ -512,7 +668,7 @@ fn recall_writes_a_new_file_in_place_of_the_file_of_before() {
         names.push(name.to_string_lossy().into_owned());
     }
     names.sort();
-    assert_eq!(names, ["recall.txt", "task.txt", "work"]);
+    assert_eq!(names, ["papers", "recall.txt", "state.json", "work"]);
 }
 
 #[test]
@@ -672,6 +828,9 @@ fn a_first_line_that_starts_with_a_dash_gives_no_search() {
     let mut words = calls.iter().flat_map(|c| &c.words);
     let used = words.any(|w| w.contains("--all-projects"));
     assert!(!used, "{calls:?}");
+    // The step searched for the file, so its line gives no cause.
+    let said = lines(&out);
+    assert!(!said[0].contains(NO_SEARCH), "{said:?}");
 }
 
 #[test]

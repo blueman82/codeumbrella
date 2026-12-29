@@ -2224,3 +2224,18 @@ The cause: on 27 December 2026, six runs stayed at their first test. The compute
 - The exporter keeps these waits in the new table `pauses`. We refused the table `waits`, because its numbers of the questions must stay correct.
 
 Rule: the comments of `graph.example.yaml`.
+
+## D157. The step `recall` reads the task from the notebook
+
+Date: 29 December 2026
+
+- The cause: `recall` read the task from `task.txt`, which only `run --next` makes. A run from `codeumbrella run "<task>"` got a good result with no search and no warning. From 27 to 29 December 2026, eight of eight such runs gave this result.
+- Solution A: the step reads the field `task` of `state.json`, which each run has. Solution B: the supervisor also writes `task.txt` for a direct task. We refused B. It is new Rust code, and it puts the same text into a second file. A run from before the change has no such file. With B, `codeumbrella queue` can also show a direct run with no ended step as `Not started:`.
+- The first line is the first line that is not empty, as in the question note. A direct task can start with an empty line.
+- With `muninn` on the computer, the step has three causes for no text to give it. Each one gets its own text.
+  - `jq` gives no task text from the notebook.
+  - The first line starts with `-`, and the task names no file.
+  - The task has no text.
+- A step with no search tells the cause, and its result stays good. The hits are a help, not a wall (D105).
+
+Rule: docs/rules/sheet.md, the lines about `recall`.
