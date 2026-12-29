@@ -11,6 +11,20 @@ async function enter(body) { const p = await fetch('pair', { method: 'POST', hea
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), EC = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' };
 async function returns() { const own = await store('readonly', s => s.get('phone')).catch(() => null); return !!own && enter({ sign: b64(await crypto.subtle.sign(EC, own, bytes(`phone\n${boot}`))) }); }
 export async function join(code) { const pair = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']); if (!await enter({ code, public: b64(await crypto.subtle.exportKey('spki', pair.publicKey)) })) return false; await store('readwrite', s => s.put(pair.privateKey, 'phone')); return true; }
+// Face ID (a passkey). It ends a pause, and it lets the phone in if Safari erased its pair of keys. Its signature has the new public half in it, so nobody can put a different phone in its place.
+const [state, face, question] = (document.querySelector('meta[name=door]')?.content || 'open - ').split(' '), url = b => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), raw = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+export const door = { state, face: face !== '-', at: Date.now() };
+async function signs(id, challenge) { const r = (await navigator.credentials.get({ publicKey: { rpId: location.hostname, challenge, allowCredentials: [{ type: 'public-key', id: raw(id) }], userVerification: 'required' } })).response; return { client: url(r.clientDataJSON), about: url(r.authenticatorData), sign: url(r.signature) }; }
+// All that takes time comes before the tap: Safari wants Face ID to start directly from it.
+export async function faceDoor() {
+  const pair = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']), half = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)), asked = raw(question), bound = await crypto.subtle.digest('SHA-256', new Uint8Array([...asked, ...half]));
+  return async () => { if (!await enter({ question, public: b64(half), ...await signs(face, bound) })) return false; await store('readwrite', s => s.put(pair.privateKey, 'phone')); return true; };
+}
+let made = null; // after an error in the test, the next tap does only the test
+export async function setFace() {
+  if (!made) { const c = await navigator.credentials.create({ publicKey: { rp: { id: location.hostname, name: 'Hollis' }, user: { id: bytes('hollis'), name: 'Hollis', displayName: 'Hollis' }, challenge: crypto.getRandomValues(new Uint8Array(32)), pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, attestation: 'none' } }); made = { id: c.id, face: url(c.response.getPublicKey()) }; }
+  const test = crypto.getRandomValues(new Uint8Array(32)), p = await post('face', { ...made, question: url(test), ...await signs(made.id, test) }); return p.ok && (await p.json()).good;
+}
 export async function call(path, o = {}, again = true) {
   const body = o.body == null ? new Uint8Array() : typeof o.body === 'string' ? bytes(o.body) : new Uint8Array(o.body), nonce = crypto.randomUUID(), at = Math.floor(Date.now() / 1000);
   const sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, hex(await crypto.subtle.digest('SHA-256', body))].join('\n')))) : '';

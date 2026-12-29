@@ -6,6 +6,22 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- You can turn on Hollis from your phone when you are away. The phone uses Face ID or its passcode. Set it up one time at home, after the code.
+
+### Changed
+
+- The button with the phone has `Pause the phone` and `Remove this phone`. Before, it had only `Turn off the phone`, and then you could not come back from away.
+- A click on that button changes nothing if you have a phone. A new code comes only after a click on `Add a new phone` or `Get a new code`.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. A phone from before has no Face ID. Click `Get a new code`, type the code on the phone, and set up Face ID.
+
+## 0.1.159 - 2026-12-29
+
 ### Changed
 
 - A checker command that names no test target no longer needs a good run after it. The good runs before and after it count together.
