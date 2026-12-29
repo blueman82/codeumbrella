@@ -14,6 +14,7 @@ RINGS = 6   # active runs come first, and then the newest ones
 # Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
 TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks', 'show_github_checks', 'wait_for_joined_checks')
 CHECKS = TROUBLE[-2:]  # these steps run the checks on this computer, if the sheet has the line `checks: local`
+MERGED = dict(wait_for_merge='merge', wait_for_goal='merge_goal')  # the step that sees the merge, and the command that did it
 CACHE = {}
 HELD = {}
 HIDDEN = {}  # the projects with hidden text, from the last good reading
@@ -319,6 +320,10 @@ def read_run(project, rid, state, plain):
             items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
         elif step in TROUBLE and not x['ok'] or local and step in CHECKS:
             add(step, 'command', after_waits(step, end - round(x['seconds'] * 1000), end), end, not x['ok'], x.get('summary'), place=n)
+        elif step in MERGED and x['ok']:  # only this step knows that the change is in the main branch. It starts with the merge command before it.
+            first = next((y for y in reversed(log[:n]) if y['step'] == MERGED[step]), x)
+            add(step, 'merge', ms(first['time']) - round(first['seconds'] * 1000), end, False, '')
+            items[-1]['name'] = 'Merged'
     asked, seen = None, {}
     for e in events:
         if e['event'] == 'asked':
