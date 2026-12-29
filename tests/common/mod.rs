@@ -301,7 +301,16 @@ pub fn sheet_reads() -> u32 {
 /// Panics if the text has the path of the temp folder. Also panics if the
 /// computer cannot write the file or the link.
 pub fn put_tool(folder: &Path, name: &str, text: &str) -> PathBuf {
-    tool_in(&Path::new(BUILD).join("tools"), folder, name, text)
+    // On macOS, `/bin/sh` starts a second shell. `dash` starts in half the
+    // time, and these commands are simulations, not the code under test.
+    let shared = Path::new(BUILD).join("tools");
+    match text.strip_prefix("#!/bin/sh\n") {
+        Some(body) if Path::new("/bin/dash").exists() => {
+            let text = format!("#!/bin/dash\n{body}");
+            tool_in(&shared, folder, name, &text)
+        }
+        _ => tool_in(&shared, folder, name, text),
+    }
 }
 
 /// Does the work of [`put_tool`] with the shared files in `shared`.
