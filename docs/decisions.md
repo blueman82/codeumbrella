@@ -348,6 +348,7 @@ Rule: docs/rules/safety.md, part Builds and merges: "`run --next` starts while a
 Set by: an incident, 20 November 2026
 
 - `take_master` merges the newest master into the branch with a merge commit. The push stays plain. It has no rebase and no forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or a merge driver in the config of the work copy gives a bad result. Cause: on 20 November 2026 two PRs of two runs could change the same file or get the same version. A worker can write that config.
+- After a yes, master can change again. Then `join_master` merges it first, in the copy `clean/joined` (D140). A bad result of that path goes to `take_master`.
 
 Rule: docs/rules/safety.md, part Builds and merges: "`take_master` merges the newest master into the branch"
 
@@ -363,7 +364,7 @@ Rule: docs/rules/safety.md, part Builds and merges: "`take_master` and the versi
 
 Set by: an incident, 20 November 2026
 
-- `same_master` gives a good result only if the pushed branch has the newest master. Cause: on 20 November 2026 master could change while the person looked at the PR. Only `same_master` goes to `merge`.
+- `same_master` gives a good result only if the pushed branch has the newest master. Cause: on 20 November 2026 master could change while the person looked at the PR. At that time, only `same_master` went to `merge`. Since D140, `wait_for_joined_checks` also goes to `merge`.
 
 Rule: docs/rules/safety.md, part Builds and merges: "`same_master` gives a good result only if the"
 
@@ -2133,13 +2134,15 @@ The four causes come from one more full run of each version, with timers that ar
 
 | Cause | Before | After |
 |---|---|---|
-| Setup: the five shared setups | 468 times, 953.0 s | 437 times, 26.4 s |
+| Setup: the five shared setups at the time of the measurement | 468 times, 953.0 s | 437 times, 26.4 s |
 | Sheet read: the default sheet | 2571 times, 28.7 s | 13 times, 0.2 s |
 | Command starts: new command files | 6329 files | 988 files |
 | Pauses in the Rust code of the tests | 1512 waits, 138.3 s | 1834 waits, 50.3 s |
 | Wait for a worker | 567 waits, 373.9 s | 569 waits, 228.1 s |
 
 The timer of the sheet counts only the test commands. The timer of the setups also counts the copies.
+
+The measured numbers are from before the last repair. That repair merged two of the five setups: `copy_repairs.rs` uses the setup of `copy_tests.rs`. So `tests/sheet/` has four shared setups at this time.
 
 Rule: AGENTS.md, part Rust rules: "A test waits with `wait_for`, and gets the default sheet and its tools from `tests/common/mod.rs`."
 
@@ -2234,7 +2237,7 @@ Date: 29 December 2026
 - The first line is the first line that is not empty, as in the question note. A direct task can start with an empty line.
 - With `muninn` on the computer, the step has three causes for no text to give it. Each one gets its own text.
   - `jq` gives no task text from the notebook.
-  - The first line starts with `-`, and the task names no file.
+  - The first line starts with `-`, and no file gives a text. The task names no file, or each file that it names starts with `-`.
   - The task has no text.
 - A step with no search tells the cause, and its result stays good. The hits are a help, not a wall (D105).
 
