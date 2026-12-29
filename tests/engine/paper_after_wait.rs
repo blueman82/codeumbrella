@@ -1,6 +1,8 @@
 //! A paper that changes while a step waits for the load stops the run. A
 //! simulated `sysctl` and `claude` do the work. No AI, no network.
 
+#![deny(clippy::let_underscore_must_use)]
+
 use crate::common;
 
 use std::path::Path;
