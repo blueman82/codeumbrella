@@ -104,7 +104,7 @@ Run all four `cargo` commands before you say that work is complete.
 | `monitoring/` | Prometheus, Grafana and its dashboards, and `hollis/`, a page that tells and drives the runs. See its `README.md`. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
-| `.cargo/` | `config.toml`: `cargo test` and `cargo run` put the real `git` first on `PATH`. |
+| `.cargo/` | `config.toml`: `cargo test` and `cargo run` put the installed `git` first on `PATH`. |
 | `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls. |
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
 | `ARCHITECTURE.md`, `README.md` | The diagrams of the factory with their notes, and the guide for a new person. |

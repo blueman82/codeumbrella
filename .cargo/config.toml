@@ -1,4 +1,4 @@
-# `cargo test` starts each test with the real `git` first on `PATH`. A wrapper
+# `cargo test` starts each test with the installed `git` first on `PATH`. A wrapper
 # or the macOS shim `/usr/bin/git` adds a start of a command to each call.
 [target.'cfg(unix)']
 runner = ["sh", "-c", 'd=$(git --exec-path 2>/dev/null) && PATH="$d:$PATH"; exec "$@"', "sh"]
