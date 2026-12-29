@@ -163,6 +163,8 @@ What goes where:
 
 To change the page, edit `hollis/src/`. Then run `npm ci && npm run build` in `monitoring/hollis`. A test fails if `hollis.html` is older than its sources.
 
+`python3 -B monitoring/hollis/check_records.py` compares the records of all your runs with what Hollis shows. It prints one line for each fault, with no text of a task. A step that is not on the page has its reason in that file.
+
 ## Waits for the computer
 
 A run waits while the computer is too busy, or while a different run tests. The row `Waits and stops` of the dashboard shows these waits:
