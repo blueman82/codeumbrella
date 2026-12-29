@@ -906,7 +906,7 @@ def shown(text, end=None):
         if not ('_' in m[0] and re.fullmatch(r'(?!gh)[a-z0-9_/]+', m[0])):
             out += [text[at:m.start()], '(a secret)']
             at = m.end()
-    return ''.join(out) + text[at:max(at, end)]
+    return ''.join(out) + text[at:end]
 
 
 def files(key, hidden=()):
