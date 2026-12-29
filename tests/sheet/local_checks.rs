@@ -6,7 +6,7 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
-use crate::merge_checks::{base, clock, tool};
+use crate::merge_checks::{base, clock};
 use crate::merge_head::Flow;
 
 use anyhow::Result;
@@ -64,6 +64,7 @@ const REAL: [&str; 17] = [
 /// `GH_TOKEN` must not get to a check.
 const WRAP: &str = r#"cd "$1" && PATH="$2:$PATH" && HOME="$3" && GH_TOKEN=a-key &&
 XDG_DATA_HOME="$3/xdg-data" && export PATH HOME GH_TOKEN XDG_DATA_HOME &&
+export CU_PROJECT="$1" CU_DATA="$2/../data" CU_SERVER="$2/../server.git" &&
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null &&
 shift 3 && exec "$@""#;
 
@@ -73,7 +74,7 @@ shift 3 && exec "$@""#;
 ///   the context. It also gets a line `merge` for each start of a merge.
 /// - `refuse-status` is the error text of each send of a status.
 const GH: &str = r#"#!/bin/sh
-d="DATA"
+d=$CU_DATA
 if [ "$1 $2" = "pr merge" ]; then echo merge >> "$d/statuses"; fi
 if [ "$1" != api ] || [ "$2" = graphql ]; then exec "$0-flow" "$@"; fi
 path=
@@ -105,7 +106,7 @@ printf '%s %s %s\n' "${path##*/}" "$state" "$context" >> "$d/statuses"
 /// The simulated `sandbox-exec`. It has no walls. The file `profile` gets the
 /// rules and the values. With the file `sandbox-off`, it starts nothing.
 const SANDBOX: &str = r#"#!/bin/sh
-d="DATA"
+d=$CU_DATA
 if [ -f "$d/sandbox-off" ]; then
   echo "sandbox-exec: sandbox_apply: Operation not permitted" >&2
   exit 71
@@ -131,7 +132,7 @@ exec "$@"
 /// - `ends` gets a line for each command that ends or removes a container.
 /// - With `docker-off`, each command gives an error.
 const DOCKER: &str = r#"#!/bin/sh
-d="DATA"
+d=$CU_DATA
 if [ -f "$d/docker-off" ]; then
   echo "Cannot connect to the server of Docker" >&2
   exit 1
@@ -175,11 +176,14 @@ exec env -i PATH="$PATH" HOME="$c" TMPDIR="$c/tmp" "$@"
 
 /// The simulated `sleep`. It moves the simulated clock. It also waits a short
 /// time, so a short check ends before the time limit. With the file `fast`, it
-/// does not wait.
+/// does not wait, and each second counts as 10 seconds.
 const SLEEP: &str = r#"#!/bin/sh
-c=$(cat "DATA/clock" 2>/dev/null || echo 0)
-echo $((c + ${1%s})) > "DATA/clock"
-[ -f "DATA/fast" ] || /bin/sleep 0.05
+c=0
+[ ! -f "$CU_DATA/clock" ] || read -r c < "$CU_DATA/clock"
+n=${1%s}
+[ ! -f "$CU_DATA/fast" ] || n=$((n * 10))
+echo $((c + n)) > "$CU_DATA/clock"
+[ -f "$CU_DATA/fast" ] || exec /bin/sleep 0.05
 "#;
 
 fn roles() -> PathBuf {
@@ -281,7 +285,7 @@ impl Local {
             ("docker", DOCKER),
             ("sleep", SLEEP),
         ] {
-            tool(&flow, name, text);
+            flow.tool(name, text);
         }
         flow.remove("calls");
         let to = flow.home().join("roles");
@@ -388,7 +392,8 @@ impl Local {
     fn no_beat(&self) {
         let before = self.flow.data("beat");
         assert!(!before.is_empty(), "the check did not start");
-        thread::sleep(Duration::from_secs(1));
+        // The time of 10 lines.
+        thread::sleep(Duration::from_millis(200));
         let after = self.flow.data("beat");
         assert_eq!(after.len(), before.len(), "the check continues");
     }
@@ -843,7 +848,7 @@ fn a_bad_list_stops_the_run_before_the_first_check() {
 #[test]
 fn the_time_limit_ends_a_check() {
     let mut local = Local::new(LOCAL);
-    let command = "while :; do echo x >> DATA/beat; /bin/sleep 0.1; done\n";
+    let command = "while :; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; done\n";
     local.linux("linux", command);
     local.check("macos", command);
     local.flow.put("fast", "");
@@ -863,7 +868,7 @@ fn the_time_limit_ends_a_check() {
 #[test]
 fn no_command_of_a_check_continues_after_its_end() {
     let mut local = Local::new(LOCAL);
-    let command = "while :; do echo x >> DATA/beat; /bin/sleep 0.1; done &
+    let command = "while :; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; done &
 /bin/sleep 0.5
 ";
     local.check("test", command);

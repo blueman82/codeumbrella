@@ -7,7 +7,6 @@ use crate::common;
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Numbers, Outcome, Run, Shell, Status, Worker};
-use codeumbrella::graph::Graph;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -16,15 +15,9 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The default sheet.
-fn sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 #[test]
 fn the_default_sheet_checks_the_exit_codes_of_the_three_checker_steps() {
-    let graph = sheet();
+    let graph = common::default_sheet();
     let steps = graph.steps.iter().filter(|(_, s)| s.exit_codes);
     let names: Vec<String> = steps.map(|(n, _)| n.clone()).collect();
     let want = ["check_limit", "check_tests", "test_before"];
@@ -35,7 +28,7 @@ fn the_default_sheet_checks_the_exit_codes_of_the_three_checker_steps() {
 /// part of the step `check`, so the part has no path of its own.
 #[test]
 fn a_bad_check_tests_goes_to_repair_with_the_fan_check() {
-    let graph = sheet();
+    let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert!(check.fan.iter().any(|s| s == "check_tests"));
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
@@ -84,7 +77,7 @@ impl Worker for Sim {
 /// The run starts at `check` and ends after `no_locked_files`.
 #[test]
 fn an_incorrect_command_in_the_default_check_starts_only_check_tests_again() {
-    let mut graph = sheet();
+    let mut graph = common::default_sheet();
     let last = graph.steps.get_mut("no_locked_files").unwrap();
     last.run = vec![vec!["true".to_owned()]];
     last.next = None;

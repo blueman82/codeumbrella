@@ -1,13 +1,16 @@
 //! Tests of the temp folders of the test files. The one source of a temp
 //! folder is `temp_folder` in `tests/common/mod.rs`. Its guard removes the
-//! folder at the end of a test, also after a bad result.
+//! folder at the end of a test, also after a bad result. The guard also
+//! checks that the folder is gone. `tests/temp_folders` looks for the folders
+//! that stay after all tests.
 
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
 
+use std::env;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -25,27 +28,18 @@ const SHARED: &str = "common/mod.rs";
 /// The name of this file. Its sample texts are not code of a test.
 const OWN: &str = "project_rules/temp_cleanup.rs";
 
-/// The test files of the small run. They are short and fast. Each row
-/// has the area folder and the file.
-const SMALL: [(&str, &str); 4] = [
-    ("sheet", "attacker"),
-    ("main", "queue"),
-    ("engine", "remove_alive"),
-    ("engine", "reset_tries"),
-];
-
-/// The time limit of the child `cargo test` of the small run.
-const LIMIT: Duration = Duration::from_mins(20);
-
-/// The maximum of kept folder names in a message.
-const SHOWN: usize = 10;
-
 /// The line that turns on the Clippy check in a test file. With it,
 /// Clippy refuses `let _ =` before a guard.
 const LINT: &str = "#![deny(clippy::let_underscore_must_use)]";
 
 /// The ends of a chain that keep only the path of a guard.
 const ENDS: [&str; 3] = [".to_path_buf()", ".to_owned()", ".into()"];
+
+/// The value that gives the child test the folder that stays.
+const STAYS: &str = "CU_TEMP_CLEANUP_STAYS";
+
+/// The value that gives the child test the file for its folder name.
+const KILLED: &str = "CU_TEMP_CLEANUP_KILLED";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -167,14 +161,6 @@ fn path_only(text: &str) -> Vec<String> {
     found
 }
 
-/// The last 30 lines of the output of a command.
-fn tail(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    let lines: Vec<&str> = text.lines().collect();
-    let from = lines.len().saturating_sub(30);
-    lines[from..].join("\n")
-}
-
 /// Sends a signal with `kill` and tells if the result is good. A sandbox
 /// of a worker can refuse `kill`. Then the result is not good.
 fn signal(kind: &str, target: &str) -> bool {
@@ -201,85 +187,14 @@ fn skip() -> bool {
     skipped
 }
 
-/// Stops each `process` in the group of `child`. Then it waits for the
-/// child. When the sandbox refuses each stop, it does not wait.
-fn stop_group(child: &mut Child) {
-    let group = format!("-{}", child.id());
-    let stopped = signal("-KILL", &group) || child.kill().is_ok();
-    if stopped {
-        child.wait().expect("wait for the child");
-    }
-}
-
-/// Waits for the end of `child` and tells if its result is good. After
-/// `limit`, it stops the group of the child and gives `None`.
-fn finish(child: &mut Child, limit: Duration) -> Option<bool> {
-    let end = Instant::now() + limit;
-    loop {
-        let found = child.try_wait().expect("read the child");
-        if let Some(status) = found {
-            return Some(status.success());
-        }
-        if Instant::now() >= end {
-            stop_group(child);
-            return None;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-}
-
-/// Waits until no `process` has the number `pid`, 10 seconds at the
-/// maximum. It tells if the `process` is gone.
-fn gone(pid: &str) -> bool {
-    let end = Instant::now() + Duration::from_secs(10);
-    loop {
-        if !signal("-0", pid) {
-            return true;
-        }
-        if Instant::now() >= end {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-}
-
-/// The message for a child with a bad result, or `None` for a good one.
-/// `good` is `None` after the time limit. `line` is the command.
-fn child_problem(line: &str, good: Option<bool>, output: &str) -> Option<String> {
-    let limit = LIMIT.as_secs();
-    match good {
-        Some(true) => None,
-        Some(false) => Some(format!("a bad result of: {line}\n{output}")),
-        None => Some(format!("no end after {limit} seconds of: {line}\n{output}")),
-    }
-}
-
-/// The message for kept folders, or `None` with no kept folder. It shows
-/// `SHOWN` names at the maximum. `line` is the command.
-fn kept_problem(line: &str, kept: &[String]) -> Option<String> {
-    if kept.is_empty() {
-        return None;
-    }
-    let count = kept.len();
-    let shown: Vec<&str> = kept.iter().take(SHOWN).map(String::as_str).collect();
-    let names = shown.join(", ");
-    let head = format!("{count} folders stay after: {line}");
-    Some(format!("{head}\nthe first: {names}"))
-}
-
-/// The sorted names in `dir` that a test or `install.sh` made.
-fn kept_names(dir: &Path) -> Vec<String> {
-    let entries = fs::read_dir(dir).expect("read the temp folder");
-    let mut kept = Vec::new();
-    for entry in entries {
-        let name = entry.expect("read an entry").file_name();
-        let name = name.to_string_lossy().into_owned();
-        if name.starts_with("cu-") || name.starts_with("codeumbrella") {
-            kept.push(name);
-        }
-    }
-    kept.sort();
-    kept
+/// Starts the shell commands `lines` in their own `process` group. The
+/// output goes into the file `out`. The value `NOTE` is the path `note`.
+fn shell(lines: &str, out: &Path, note: &Path) -> Child {
+    let file = fs::File::create(out).expect("make a file");
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", lines]).env("NOTE", note);
+    command.stdin(Stdio::null()).stdout(file).process_group(0);
+    command.spawn().expect("start a shell")
 }
 
 #[test]
@@ -382,6 +297,88 @@ fn the_guard_removes_its_folder_after_a_panic() {
     }));
     assert!(done.is_err(), "no panic");
     assert!(!path.exists(), "the guard kept {}", path.display());
+}
+
+/// The parent folder has no write right, so its inner folder stays. The
+/// guard then gives a bad result with the path.
+#[test]
+fn a_folder_that_stays_is_a_bad_result_of_its_test() {
+    let base = common::temp_folder("stays");
+    let parent = base.join("locked");
+    let inner = parent.join("inner");
+    fs::create_dir_all(&inner).expect("make a folder");
+    let mode = fs::Permissions::from_mode;
+    fs::set_permissions(&parent, mode(0o555)).expect("chmod");
+    // A person with full rights (for example root) can write anyway.
+    let can_write = fs::create_dir(parent.join("probe")).is_ok();
+    let guard = common::guard(inner.clone());
+    let done = catch_unwind(AssertUnwindSafe(move || drop(guard)));
+    fs::set_permissions(&parent, mode(0o755)).expect("chmod");
+    if can_write {
+        return;
+    }
+    let cause = done.expect_err("the guard told nothing");
+    let text = cause.downcast_ref::<String>().expect("a text");
+    assert!(text.contains(&inner.display().to_string()), "{text}");
+}
+
+/// Drops a guard in a panic, only in a child of the next test. A second
+/// panic of the guard stops the child with a signal.
+#[test]
+fn panic_child() {
+    let Some(inner) = env::var_os(STAYS) else {
+        return;
+    };
+    let guard = common::guard(PathBuf::from(inner));
+    let done = catch_unwind(AssertUnwindSafe(move || {
+        let _keep = guard;
+        panic!("a bad result of a test");
+    }));
+    assert!(done.is_err(), "no panic");
+}
+
+/// The folder stays after a panic of the test. The guard then only writes
+/// the path to the error output.
+#[test]
+fn a_folder_that_stays_after_a_panic_gives_only_a_line() {
+    let base = common::temp_folder("panic-stays");
+    let parent = base.join("locked");
+    let inner = parent.join("inner");
+    fs::create_dir_all(&inner).expect("make a folder");
+    let out = base.join("out");
+    let file = fs::File::create(&out).expect("make a file");
+    let mut command = Command::new(env::current_exe().expect("own path"));
+    command.args(["temp_cleanup::panic_child", "--exact", "--nocapture"]);
+    command.env(STAYS, &inner).process_group(0);
+    command.stdin(Stdio::null()).stdout(Stdio::null());
+    command.stderr(file);
+    let mode = fs::Permissions::from_mode;
+    fs::set_permissions(&parent, mode(0o555)).expect("chmod");
+    // A person with full rights (for example root) can write anyway.
+    let can_write = fs::create_dir(parent.join("probe")).is_ok();
+    let started = command.spawn();
+    let good = started.map(|mut child| {
+        // The output file shows that the child works.
+        common::ended(&mut child, &out, common::SILENCE)
+    });
+    fs::set_permissions(&parent, mode(0o755)).expect("chmod");
+    let good = good.expect("start the child test");
+    let text = read(&out);
+    assert_eq!(good, Some(true), "{text}");
+    if can_write {
+        return;
+    }
+    assert!(text.contains(&inner.display().to_string()), "{text}");
+}
+
+/// The test can remove its folder itself. This is no fault.
+#[test]
+fn a_folder_that_the_test_removed_is_a_good_result() {
+    let dir = common::temp_folder("gone");
+    let path = dir.path().to_path_buf();
+    fs::remove_dir_all(&path).expect("remove the folder");
+    drop(dir);
+    assert!(!path.exists(), "{}", path.display());
 }
 
 #[test]
@@ -539,59 +536,136 @@ fn each_test_file_turns_on_the_clippy_check_of_let_underscore() {
 
 #[test]
 fn a_child_with_an_end_gives_its_result() {
+    let dir = common::temp_folder("result");
+    let out = dir.join("out");
     for (lines, wanted) in [("exit 0", true), ("exit 3", false)] {
-        let mut command = Command::new("/bin/sh");
-        command.args(["-c", lines]).stdin(Stdio::null());
-        command.process_group(0);
-        let mut child = command.spawn().expect("start a shell");
-        assert_eq!(finish(&mut child, LIMIT), Some(wanted), "{lines}");
+        let mut child = shell(lines, &out, &dir.join("note"));
+        let good = common::ended(&mut child, &out, common::SILENCE);
+        assert_eq!(good, Some(wanted), "{lines}");
     }
 }
 
-/// The child starts a second `process` and waits for it. The time limit
-/// stops the two. A sandbox of a worker can refuse `kill`. There, this
-/// test prints one line and ends good.
+/// The child starts a second `process` and waits for it. After 2 seconds
+/// with no output, the two stop. A sandbox of a worker can refuse `kill`.
+/// There, this test prints one line and ends good.
 #[test]
-fn a_child_with_no_end_stops_at_the_time_limit() {
+fn a_child_with_no_output_stops_with_its_group() {
     if skip() {
         return;
     }
     let dir = common::temp_folder("late");
-    let note = dir.join("pid");
-    let lines = "sleep 60 &\necho $! > \"$NOTE\"\nwait\n";
-    let mut command = Command::new("/bin/sh");
-    command.args(["-c", lines]).env("NOTE", &note);
-    command.stdin(Stdio::null()).process_group(0);
-    let mut child = command.spawn().expect("start a shell");
+    let (out, note) = (dir.join("out"), dir.join("pid"));
+    let lines = "sleep 600 &\necho $! > \"$NOTE\"\nwait\n";
     let start = Instant::now();
-    let good = finish(&mut child, Duration::from_secs(2));
+    let mut child = shell(lines, &out, &note);
+    let size = || fs::metadata(&note).map_or(0, |data| data.len());
+    let what = "the number of the child";
+    common::wait_for(common::SILENCE, what, size, || size() > 0);
+    let limit = Duration::from_secs(2);
+    let good = common::ended(&mut child, &out, limit);
     assert_eq!(good, None, "the child had an end");
-    let took = start.elapsed();
-    assert!(took < Duration::from_secs(30), "{took:?}");
     let pid = read(&note);
-    assert!(gone(pid.trim()), "the process {pid} is alive");
+    let pid = pid.trim();
+    let gone = || !signal("-0", pid);
+    common::wait_for(common::SILENCE, "the end of sleep", || 0, gone);
+    // Without a stop, the two end after 600 seconds.
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(500), "{took:?}");
+}
+
+/// The child works for a longer time than the limit, but it has output.
+#[test]
+fn a_child_with_output_does_not_stop_at_the_limit() {
+    let dir = common::temp_folder("output");
+    let out = dir.join("out");
+    let lines = "for i in $(seq 40); do echo $i; sleep .1; done";
+    let start = Instant::now();
+    let mut child = shell(lines, &out, &dir.join("note"));
+    let limit = Duration::from_secs(3);
+    let good = common::ended(&mut child, &out, limit);
+    assert_eq!(good, Some(true), "{}", read(&out));
+    assert_eq!(read(&out).lines().count(), 40);
+    assert!(start.elapsed() > limit, "the child was too short");
+}
+
+/// The command gives no output, so it stops after the limit of 1 second.
+#[test]
+fn a_command_with_no_output_gives_no_result_after_the_limit() {
+    if skip() {
+        return;
+    }
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "sleep 600"]);
+    let start = Instant::now();
+    let found = common::output_in(&mut command, Duration::from_secs(1));
+    assert!(found.is_none(), "the command had an end: {found:?}");
+    // Without a stop, the command ends after 600 seconds.
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(500), "{took:?}");
+}
+
+/// Makes a folder and then works for 600 seconds, only in a child of the
+/// next test.
+#[test]
+fn killed_child() {
+    let Some(note) = env::var_os(KILLED) else {
+        return;
+    };
+    let dir = common::temp_folder("killed-child");
+    let path = dir.path().display().to_string();
+    fs::write(note, path).expect("write a file");
+    thread::sleep(Duration::from_secs(600));
+}
+
+/// A kill keeps the folders of a test command. That is no fault of a test,
+/// so the next full check does not count them.
+#[test]
+fn a_folder_of_a_killed_test_is_not_in_the_record() {
+    if skip() {
+        return;
+    }
+    let dir = common::temp_folder("killed");
+    let (record, note) = (dir.join("record"), dir.join("note"));
+    let mut command = Command::new(env::current_exe().expect("own path"));
+    command.args(["temp_cleanup::killed_child", "--exact"]);
+    command.env(KILLED, &note).env(common::RECORD_FILE, &record);
+    command.env("TMPDIR", dir.path()).process_group(0);
+    command.stdin(Stdio::null()).stdout(Stdio::null());
+    let mut child = command.spawn().expect("start the child test");
+    let size = || fs::metadata(&note).map_or(0, |data| data.len());
+    let what = "the folder of the child";
+    common::wait_for(common::SILENCE, what, size, || size() > 0);
+    let stopped = signal("-KILL", &format!("-{}", child.id()));
+    assert!(stopped, "no kill of the child");
+    let status = child.wait().expect("wait for the child");
+    assert!(!status.success(), "the child had a good end");
+    let path = PathBuf::from(read(&note));
+    assert!(path.is_dir(), "no folder {}", path.display());
+    assert_eq!(common::take_kept(&record), Vec::<String>::new());
 }
 
 #[test]
 fn the_message_of_a_bad_child_shows_the_command() {
-    let line = "TMPDIR=/t cargo test --offline --test queue";
-    assert_eq!(child_problem(line, Some(true), "the output"), None);
-    let bad = child_problem(line, Some(false), "the output");
+    let line = "TMPDIR=/t a-command --offline --test queue";
+    let good = common::child_problem(line, Some(true), "the output");
+    assert_eq!(good, None);
+    let bad = common::child_problem(line, Some(false), "the output");
     let bad = bad.expect("no message for a bad result");
     assert!(bad.contains(line), "{bad}");
     assert!(bad.contains("the output"), "{bad}");
-    let late = child_problem(line, None, "the output");
-    let late = late.expect("no message after the time limit");
+    let late = common::child_problem(line, None, "the output");
+    let late = late.expect("no message after the limit");
     assert!(late.contains(line), "{late}");
-    assert!(late.contains("1200 seconds"), "{late}");
+    assert!(late.contains("the output"), "{late}");
+    assert!(late.contains("120 seconds"), "{late}");
 }
 
 #[test]
 fn the_message_shows_10_kept_folders_at_the_maximum() {
-    let line = "TMPDIR=/t cargo test --offline --test queue";
-    assert_eq!(kept_problem(line, &[]), None);
+    let line = "TMPDIR=/t a-command --offline --test queue";
+    assert_eq!(common::kept_problem(line, &[]), None);
     let kept: Vec<String> = (10..22).map(|n| format!("cu-kept-{n}")).collect();
-    let text = kept_problem(line, &kept).expect("no message");
+    let text = common::kept_problem(line, &kept).expect("no message");
     assert!(text.contains(line), "{text}");
     assert!(text.contains("12 folders"), "{text}");
     for name in &kept[..10] {
@@ -599,44 +673,5 @@ fn the_message_shows_10_kept_folders_at_the_maximum() {
     }
     for name in &kept[10..] {
         assert!(!text.contains(name.as_str()), "{name} in: {text}");
-    }
-}
-
-/// Runs the test files of `SMALL` with a new temp folder. Their result
-/// must be good. No folder of a test stays in that temp folder.
-#[test]
-fn a_run_of_the_small_test_files_keeps_no_folder() {
-    let tmp = common::temp_folder("small");
-    let logs = common::temp_folder("small-out");
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let mut words = vec!["test".to_owned(), "--offline".to_owned()];
-    for (area, _) in SMALL {
-        let target = area.to_owned();
-        if !words.contains(&target) {
-            words.extend(["--test".to_owned(), target]);
-        }
-    }
-    // Only the tests of the files of `SMALL` run.
-    words.push("--".to_owned());
-    for (_, name) in SMALL {
-        words.push(format!("{name}::"));
-    }
-    // A filter matches a part of a name, so `queue::` also matches `requeue::`.
-    words.extend(["--skip".to_owned(), "requeue::".to_owned()]);
-    let line = format!("TMPDIR={} {cargo} {}", tmp.display(), words.join(" "));
-    let out = fs::File::create(logs.join("out")).expect("make a file");
-    let err = out.try_clone().expect("copy a file handle");
-    let mut command = Command::new(&cargo);
-    command.args(&words).current_dir(root());
-    command.env("TMPDIR", tmp.path()).stdin(Stdio::null());
-    command.stdout(out).stderr(err).process_group(0);
-    let mut child = command.spawn().expect("start cargo");
-    let good = finish(&mut child, LIMIT);
-    let bytes = fs::read(logs.join("out")).expect("read the output");
-    if let Some(text) = child_problem(&line, good, &tail(&bytes)) {
-        panic!("{text}");
-    }
-    if let Some(text) = kept_problem(&line, &kept_names(tmp.path())) {
-        panic!("{text}");
     }
 }

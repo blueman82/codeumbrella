@@ -10,7 +10,7 @@ use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
@@ -81,14 +81,9 @@ fn list(value: &Value) -> Vec<&str> {
     items.iter().map(|v| v.as_str().expect("text")).collect()
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
-}
-
 /// The default sheet. Each command step gets a command that does nothing.
 fn quiet_sheet() -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut() {
         if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
@@ -116,7 +111,7 @@ fn goes_to(graph: &Graph, from: &str, to: &str) -> bool {
 
 #[test]
 fn no_command_of_the_sheet_uses_fill() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     for (name, step) in &graph.steps {
         for word in step.run.iter().flatten() {
             assert!(!word.starts_with("--fill"), "{name}: {word}");
@@ -126,7 +121,7 @@ fn no_command_of_the_sheet_uses_fill() {
 
 #[test]
 fn the_planner_steps_write_spec_tests_and_pr() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let mut names = vec!["plan".to_owned(), "correct_plan".to_owned()];
     names.extend([2, 3].map(|n| format!("correct_plan_{n}")));
     for name in &names {
@@ -138,7 +133,7 @@ fn the_planner_steps_write_spec_tests_and_pr() {
 
 #[test]
 fn write_pr_is_a_worker_step_of_the_writer_after_learn_and_repair() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("write_pr").unwrap();
     assert_eq!(step.kind, Kind::Worker);
     assert_eq!(step.role.as_deref(), Some("writer"));
@@ -166,7 +161,7 @@ fn write_pr_is_a_worker_step_of_the_writer_after_learn_and_repair() {
 
 #[test]
 fn check_review_reads_spec_and_pr_and_the_other_parts_keep_their_reads() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let reads = |name: &str| graph.step(name).unwrap().reads.clone();
     assert_eq!(reads("check_review"), ["spec", "pr", "lessons"]);
     assert_eq!(reads("check_tests"), ["spec", "tests"]);
@@ -183,7 +178,7 @@ fn uses_gh(words: &[String]) -> bool {
 
 #[test]
 fn each_command_with_gh_starts_with_the_word_git_dir() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let mut count = 0;
     for (name, step) in &graph.steps {
         for words in step.run.iter().filter(|w| uses_gh(w)) {
@@ -204,7 +199,7 @@ fn words_of(graph: &Graph, name: &str, from: usize) -> Vec<String> {
 
 #[test]
 fn find_pr_views_the_pr_first_and_then_puts_the_paper_into_it() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let find = graph.step("find_pr").unwrap();
     assert_eq!(find.run[0][..VIEW.len()], VIEW);
     assert!(find.run.len() >= 2, "{:?}", find.run);
@@ -220,7 +215,7 @@ fn find_pr_views_the_pr_first_and_then_puts_the_paper_into_it() {
 
 #[test]
 fn open_pr_makes_the_pr_of_the_run_branch_with_the_paper() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let open = graph.step("open_pr").unwrap();
     assert_eq!(open.next.as_deref(), Some("show_github_checks"));
     assert!(open.reads.is_empty(), "{:?}", open.reads);
@@ -489,7 +484,7 @@ fn after_a_no_at_approval_the_planner_and_the_writer_write_pr_again() {
 /// - `read-empty`: `pr list` is good and prints nothing.
 /// - `create-lost`: the next `pr create` makes the PR and gives an error.
 const GH: &str = r#"#!/bin/sh
-d="DATA"
+d="$CU_DATA"
 echo "CALL GIT_DIR=$GIT_DIR" >> "$d/gh.log"
 for a in "$@"; do
   echo "ARG $a" >> "$d/gh.log"
@@ -636,6 +631,7 @@ fn cu(dir: &Path, bin: &Path, args: &[&str]) -> Output {
     let path = format!("{}:{path}", bin.display());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir).env("PATH", path);
+    command.env("CU_DATA", bin);
     command.output().unwrap()
 }
 
@@ -659,17 +655,13 @@ fn git(dir: &Path, args: &[&str]) {
 /// A folder with the simulated `gh`.
 fn bin() -> common::TempDir {
     let dir = folder();
-    let script = GH.replace("DATA", &dir.display().to_string());
-    let path = dir.join("gh");
-    fs::write(&path, script).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).unwrap();
+    common::put_tool(&dir, "gh", GH);
     dir
 }
 
 /// The commands of a step of the default sheet, as a list for a sheet.
 fn commands(name: &str) -> String {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(name).unwrap();
     serde_json::to_string(&step.run).unwrap()
 }
@@ -950,8 +942,8 @@ const CHANGES_BODY: &str = r#"#!/bin/sh
 case "$1 $2" in
   "pr view") echo 2222222222222222222222222222222222222222 ;;
   "pr edit")
-    cat "$5" >> "LOG"
-    if [ -e "NEXT" ]; then mv -f "NEXT" "BODY"; fi
+    cat "$5" >> "$CU_LOG"
+    if [ -e "$CU_NEXT" ]; then mv -f "$CU_NEXT" "$CU_BODY"; fi
     ;;
   *) exit 1 ;;
 esac
@@ -959,7 +951,7 @@ esac
 
 #[test]
 fn a_text_that_changes_in_the_wait_for_the_checks_does_not_go_to_github() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let words = graph.step("show_github_checks").unwrap().run.last();
     let words = words.unwrap().iter().map(|w| w.replace("{run}", "run-1"));
     let words: Vec<String> = words.collect();
@@ -977,22 +969,19 @@ fn a_text_that_changes_in_the_wait_for_the_checks_does_not_go_to_github() {
             fs::write(&next, format!("## For the person\n\n{SECRET}\n")).unwrap();
         }
         let body = paper_dir(&dir, "run-1").join("body.md");
-        let mut script = CHANGES_BODY.to_owned();
-        for (word, path) in [("LOG", &log), ("NEXT", &next), ("BODY", &body)] {
-            script = script.replace(word, &path.display().to_string());
-        }
         let tools = dir.join("bin");
         fs::create_dir(&tools).unwrap();
-        fs::write(tools.join("gh"), script).unwrap();
-        let mode = fs::Permissions::from_mode(0o755);
-        fs::set_permissions(tools.join("gh"), mode).unwrap();
+        common::put_tool(&tools, "gh", CHANGES_BODY);
         let path = env::var("PATH").unwrap_or_default();
         let path = format!("{}:{path}", tools.display());
         let mut command = Command::new(&words[0]);
         command
             .args(&words[1..])
             .current_dir(&dir)
-            .env("PATH", path);
+            .env("PATH", path)
+            .env("CU_LOG", &log)
+            .env("CU_NEXT", &next)
+            .env("CU_BODY", &body);
         let out = command.output().unwrap();
         assert!(out.status.success(), "{change}: {}", all(&out));
         // The paper changed between the two texts.
@@ -1067,12 +1056,13 @@ impl Alone {
     fn step(&self, name: &str) -> Result<(), String> {
         let path = env::var("PATH").unwrap_or_default();
         let path = format!("{}:{path}", self.bin.display());
-        let graph = default_sheet();
+        let graph = common::default_sheet();
         for words in &graph.step(name).unwrap().run {
             let words = words.iter().map(|w| w.replace("{run}", ALONE));
             let words: Vec<String> = words.collect();
             let mut command = Command::new(&words[0]);
             command.args(&words[1..]).current_dir(&self.dir);
+            command.env("CU_DATA", &*self.bin);
             let out = command.env("PATH", &path).output().unwrap();
             if !out.status.success() {
                 let error = String::from_utf8_lossy(&out.stderr);
@@ -1197,6 +1187,7 @@ fn the_simulated_gh_obeys_its_maximum() {
     ];
     for (more, want) in cases {
         let mut command = Command::new(bin.join("gh"));
+        command.env("CU_DATA", &*bin);
         command.args(["pr", "list", "--json", "number", "--jq", "length"]);
         let out = command.args(more).output().unwrap();
         assert_eq!(all(&out).trim(), want, "{more:?}");
@@ -1309,15 +1300,12 @@ fn a_byte_that_is_not_utf_8_hides_no_heading() {
 #[test]
 fn an_error_of_awk_gives_a_bad_result() {
     let alone = Alone::new();
-    let awk = alone.bin.join("awk");
     let usual = pr_text("usual");
     let heading = between("## For the person");
     for code in [1, 2, 127] {
         // This `awk` is first on the PATH. It reads nothing and stops.
         let script = format!("#!/bin/sh\necho 'awk: error' >&2\nexit {code}\n");
-        fs::write(&awk, script).unwrap();
-        let mode = fs::Permissions::from_mode(0o755);
-        fs::set_permissions(&awk, mode).unwrap();
+        common::put_tool(&alone.bin, "awk", &script);
         for body in [&usual, &heading] {
             alone.body(body.as_bytes());
             for step in REFUSING {

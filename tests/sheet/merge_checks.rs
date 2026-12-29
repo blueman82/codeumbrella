@@ -23,7 +23,7 @@ const SLACK: u64 = 90;
 const HEADS: &str = "refs/heads/codeumbrella/run-1";
 
 /// A simulated `gh` in front of the one of `Flow`, which is `gh-flow`. Its
-/// files are in the folder `DATA`:
+/// files are in the folder `CU_DATA`:
 ///
 /// - `now-checks` is the answer of `pr checks`: a JSON list, `NONE` or
 ///   `ERROR`. With no such file, `gh-flow` gives the answer.
@@ -35,12 +35,12 @@ const HEADS: &str = "refs/heads/codeumbrella/run-1";
 /// - `lock-text` gets the text of the lock at the merge.
 /// - `unlocked` gets a line for each read with no lock after the merge.
 const GH: &str = r#"#!/bin/sh
-d="DATA"
-l="LOCK"
+d=$CU_DATA
+l=$CU_PROJECT/.codeumbrella/merge.lock
 get() { if [ -f "$d/$1" ]; then cat "$d/$1"; else echo "$2"; fi; }
 move() {
   [ -f "$d/$1" ] || return 0
-  git --git-dir="SERVER" update-ref "$2" "$(cat "$d/$1")"
+  git --git-dir="$CU_SERVER" update-ref "$2" "$(cat "$d/$1")"
   rm "$d/$1"
 }
 case "$1 $2" in
@@ -92,7 +92,7 @@ esac
 /// A `git` that gives an error for each fetch while `no-fetch` is there.
 const GIT: &str = r#"#!/bin/sh
 case " $* " in
-  *" fetch "*) if [ -f "DATA/no-fetch" ]; then echo "no network" >&2; exit 128; fi ;;
+  *" fetch "*) if [ -f "$CU_DATA/no-fetch" ]; then echo "no network" >&2; exit 128; fi ;;
 esac
 PATH=${PATH#*:}
 export PATH
@@ -120,16 +120,6 @@ pub fn clock(flow: &Flow) -> u64 {
     flow.data("clock").trim().parse().unwrap_or(0)
 }
 
-/// Writes a tool with the paths of the `Flow` in its text.
-pub fn tool(flow: &Flow, name: &str, text: &str) {
-    let data = base(flow).join("data").display().to_string();
-    let server = base(flow).join("server.git").display().to_string();
-    let text = text.replace("DATA", &data);
-    let text = text.replace("SERVER", &server);
-    let text = text.replace("LOCK", &lock(flow).display().to_string());
-    flow.tool(name, &text);
-}
-
 /// A run at the PR question, with the tools of this file. The run saw one
 /// good check with the name `build` and no workflow.
 pub fn ready() -> Flow {
@@ -137,8 +127,8 @@ pub fn ready() -> Flow {
     let path = base(&flow).join("bin/gh");
     let text = fs::read_to_string(path).unwrap();
     flow.tool("gh-flow", &text);
-    tool(&flow, "gh", GH);
-    tool(&flow, "git", GIT);
+    flow.tool("gh", GH);
+    flow.tool("git", GIT);
     flow
 }
 

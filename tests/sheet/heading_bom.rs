@@ -8,7 +8,7 @@ use crate::common;
 
 use codeumbrella::graph::Graph;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::{env, fs};
 
@@ -72,9 +72,7 @@ struct Project {
 
 impl Project {
     fn new() -> Self {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let sheet = root.join("graph.example.yaml");
-        let graph = Graph::load(&sheet, &root.join("roles")).unwrap();
+        let graph = common::default_sheet();
         let dir = common::temp_folder("bom");
         let run = dir.join(".codeumbrella/runs").join(ID);
         fs::create_dir_all(run.join("papers/pr")).unwrap();

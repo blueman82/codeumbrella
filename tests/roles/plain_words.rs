@@ -5,7 +5,6 @@
 
 use crate::common;
 
-use codeumbrella::graph::Graph;
 use std::path::PathBuf;
 use std::process::Command;
 use std::{env, fs};
@@ -33,11 +32,6 @@ fn folder() -> common::TempDir {
     common::temp_folder("plainwords")
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 #[test]
 fn init_writes_the_pages_with_the_new_rules() {
     let dir = folder();
@@ -60,7 +54,7 @@ fn init_writes_the_pages_with_the_new_rules() {
 
 #[test]
 fn check_review_reads_spec_pr_and_lessons() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let review = graph.step("check_review").unwrap();
     assert_eq!(review.role.as_deref(), Some("reviewer"));
     assert_eq!(review.reads, ["spec", "pr", "lessons"]);

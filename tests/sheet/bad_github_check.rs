@@ -120,9 +120,7 @@ impl World {
         let list = serde_json::to_string(checks).unwrap();
         fs::write(data.join("checks"), list).unwrap();
 
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let sheet = root.join("graph.example.yaml");
-        let mut graph = Graph::load(&sheet, &root.join("roles")).unwrap();
+        let mut graph = common::default_sheet();
         let [project, bin] = [project, bin].map(|p| p.display().to_string());
         let step = graph.steps.get_mut(STEP).unwrap();
         for words in &mut step.run {

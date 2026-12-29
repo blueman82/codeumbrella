@@ -501,22 +501,15 @@ fn modified(path: &Path) -> SystemTime {
     fs::metadata(path).unwrap().modified().unwrap()
 }
 
-/// Waits up to 2 seconds for a file. Gives `false` if it does not come.
-fn comes(path: &Path) -> bool {
-    let end = Instant::now() + Duration::from_secs(2);
-    while !path.exists() {
-        if Instant::now() > end {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-    true
+/// Waits for a file.
+fn comes(path: &Path) {
+    common::wait_for(common::SILENCE, "the file alive", || 0, || path.exists());
 }
 
 /// The number in the file `alive`. A write can be in progress, so it
 /// reads the file some times.
 fn seconds_in(path: &Path) -> f64 {
-    for _ in 0..50 {
+    for _ in 0..12_000 {
         let text = fs::read_to_string(path).unwrap_or_default();
         if let Ok(n) = text.trim().parse::<f64>() {
             return n;
@@ -531,13 +524,16 @@ fn the_heartbeat_changes_alive_on_each_tick() {
     let dir = folder();
     let path = dir.join("alive");
     let beat = Heartbeat::start(&dir, Duration::from_millis(50));
-    assert!(comes(&path), "no alive file");
+    comes(&path);
     let first = modified(&path);
-    thread::sleep(Duration::from_millis(400));
-    let later = modified(&path);
+    common::wait_for(
+        common::SILENCE,
+        "a new tick",
+        || 0,
+        || modified(&path) > first,
+    );
     let seconds = seconds_in(&path);
     drop(beat);
-    assert!(later > first, "{first:?} {later:?}");
     assert!((unix_now() - seconds).abs() < 10.0, "{seconds}");
 }
 
@@ -545,12 +541,12 @@ fn the_heartbeat_changes_alive_on_each_tick() {
 fn the_heartbeat_writes_at_once_and_ends_at_once() {
     let dir = folder();
     let path = dir.join("alive");
-    let beat = Heartbeat::start(&dir, Duration::from_secs(10));
-    assert!(comes(&path), "no alive file at the start");
+    let beat = Heartbeat::start(&dir, Duration::from_secs(600));
+    comes(&path);
     let start = Instant::now();
     drop(beat);
     let took = start.elapsed();
-    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert!(took < Duration::from_secs(120), "{took:?}");
 }
 
 #[test]
@@ -558,7 +554,7 @@ fn the_heartbeat_writes_nothing_after_its_end() {
     let dir = folder();
     let path = dir.join("alive");
     let beat = Heartbeat::start(&dir, Duration::from_millis(20));
-    assert!(comes(&path), "no alive file");
+    comes(&path);
     drop(beat);
     fs::remove_file(&path).ok();
     thread::sleep(Duration::from_millis(300));

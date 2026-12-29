@@ -6,7 +6,6 @@
 use crate::common;
 
 use serde_json::{Value, json};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -16,7 +15,7 @@ const INPUT: &str = "AAEC/3t9+w==";
 
 /// A simulated `gh`. It gives the issues through the `--jq` of the script.
 const GH: &str = r#"#!/bin/sh
-printf '%s\n' "$@" >> "DIR/gh.args"
+printf '%s\n' "$@" >> "$HOME/gh.args"
 [ "$1 $2" = "issue list" ] || exit 1
 expr=.
 while [ $# -gt 0 ]; do
@@ -26,22 +25,22 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-exec jq -r "$expr" "DIR/issues.json"
+exec jq -r "$expr" "$HOME/issues.json"
 "#;
 
 /// A simulated `codeumbrella`. Without `nohup`, the signal HUP ends it.
 const RUNNER: &str = r#"#!/bin/sh
 kill -HUP $$
-{ pwd -P; printf '%s\037' "$@"; } > "DIR/calls/tmp.$$"
-mv "DIR/calls/tmp.$$" "DIR/calls/call.$$"
+{ pwd -P; printf '%s\037' "$@"; } > "$HOME/calls/tmp.$$"
+mv "$HOME/calls/tmp.$$" "$HOME/calls/call.$$"
 "#;
 
-const CARGO: &str = "#!/bin/sh\ntouch \"DIR/cargo.ran\"\n";
+const CARGO: &str = "#!/bin/sh\ntouch \"$HOME/cargo.ran\"\n";
 
 /// A simulated `nohup`. The sandbox of a worker blocks the one of macOS.
 const NOHUP: &str = r#"#!/bin/sh
 trap '' HUP
-printf '%s\n' "$@" >> "DIR/nohup.args"
+printf '%s\n' "$@" >> "$HOME/nohup.args"
 exec "$@"
 "#;
 
@@ -58,11 +57,7 @@ fn project() -> common::TempDir {
         ("nohup", NOHUP),
     ];
     for (tool, text) in tools {
-        let path = dir.join("bin").join(tool);
-        let text = text.replace("DIR", &dir.display().to_string());
-        fs::write(&path, text).unwrap();
-        let mode = fs::Permissions::from_mode(0o755);
-        fs::set_permissions(&path, mode).unwrap();
+        common::put_tool(&dir.join("bin"), tool, text);
     }
     dir
 }
@@ -115,13 +110,14 @@ fn repair(dir: &Path, issues: &[Value], want: usize) -> Vec<Call> {
     let o = command.env("HOME", dir).output().unwrap();
     let error = String::from_utf8_lossy(&o.stderr);
     assert!(o.status.success(), "{error}");
-    for _ in 0..200 {
-        if records(dir).len() >= want {
-            break;
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
-    thread::sleep(Duration::from_millis(1500));
+    common::wait_for(
+        common::SILENCE,
+        "the commands",
+        || 0,
+        || records(dir).len() >= want,
+    );
+    // `output` also waited for the end of each command that has its output.
+    thread::sleep(Duration::from_millis(100));
     let used = fs::read_to_string(dir.join("nohup.args"));
     let used = used.unwrap_or_default();
     assert!(used.contains("codeumbrella"), "no nohup by name: {used}");

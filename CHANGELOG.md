@@ -9,11 +9,22 @@ The project does not follow Semantic Versioning.
 ### Changed
 
 - The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
+- The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
 
 ### What you must do
 
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project.
+
+## 0.1.155 - 2026-12-29
+
+### Changed
+
+- A run sees the end of a worker sooner. The supervisor looks for it after 10 milliseconds, and not only each 500 milliseconds. Each next pause is two times as long, up to 500 milliseconds.
+
+### What you must do
+
+1. Run `./install.sh`.
 
 ## 0.1.154 - 2026-12-28
 
@@ -25,10 +36,14 @@ The project does not follow Semantic Versioning.
 
 - Hollis has the logo of codeumbrella. Orange, with the two lines of the "u", shows a task that waits for you.
 - Hollis shows a problem in pink, with the sign × or with white ends. A merged task is always green.
+- Hollis shows which queue tasks wait for an earlier task, and the cause. His card starts the first task that does not wait.
+- Hollis shows the number of the try if the same fault comes back, and what the repair is for. A task with no more tries is `Parked`.
+- Hollis shows the checks on this computer as a step with its time. Their result is above the Yes button of the PR question.
 
 ### Fixed
 
 - When you look at an earlier time, the project list of Hollis tells which project waited for you. Before, it said `quiet`.
+- With `checks: local`, an `order` of Hollis can merge a task. Before, Hollis looked for the results on GitHub only.
 
 ### What you must do
 

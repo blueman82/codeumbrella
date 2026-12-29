@@ -7,7 +7,6 @@ use crate::common;
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
-use codeumbrella::graph::Graph;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -39,11 +38,8 @@ fn project() -> common::TempDir {
 }
 
 fn tool(dir: &Path, name: &str, script: &str) {
-    let bin = dir.join("bin");
-    let path = bin.join(name);
-    let script = script.replace("$PWD/bin", &bin.display().to_string());
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// The real command, with the simulated tools first on the PATH.
@@ -57,6 +53,7 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
     command.env("PATH", format!("{bin}:{old}"));
+    command.env("CU_DATA", &tools);
     command
 }
 
@@ -87,16 +84,16 @@ fn lacks(o: &Output, needle: &str) {
     assert!(!out(o).contains(needle), "{}", out(o));
 }
 
-const CLAUDE: &str = r#"echo called > "$PWD/bin/claude.$$"
+const CLAUDE: &str = r#"echo called > "$CU_DATA/claude.$$"
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
-const CODEX: &str = r#"echo called > "$PWD/bin/codex.$$"
+const CODEX: &str = r#"echo called > "$CU_DATA/codex.$$"
 while [ "$1" != "--output-last-message" ]; do shift; done
 echo '{"ok":true,"summary":"done"}' > "$2""#;
 
 /// A simulated `claude` that copies the lock file and its parent number.
-const CLAUDE_LOCK: &str = r#"cat "$PWD/bin/../.codeumbrella/runs/"*/lock > "$PWD/bin/lockcopy"
-echo $PPID > "$PWD/bin/ppid"
+const CLAUDE_LOCK: &str = r#"cat "$CU_DATA/../.codeumbrella/runs/"*/lock > "$CU_DATA/lockcopy"
+echo $PPID > "$CU_DATA/ppid"
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// A simulated `claude` that takes 2 seconds.
@@ -184,19 +181,6 @@ fn count(dir: &Path, name: &str) -> usize {
     found
 }
 
-/// Waits for a child. After `seconds`, it kills the child and fails.
-fn finish(mut child: Child, seconds: u64) -> Output {
-    let end = Instant::now() + Duration::from_secs(seconds);
-    while child.try_wait().unwrap().is_none() {
-        if Instant::now() > end {
-            child.kill().unwrap();
-            panic!("the command did not end in {seconds} seconds");
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    child.wait_with_output().unwrap()
-}
-
 fn spawn(dir: &Path, args: &[&str]) -> Child {
     let mut c = command(dir, args);
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -228,7 +212,7 @@ const STAMP: &str = "Mon Jan  1 00:00:00 2024";
 
 /// A simulated `ps` that gives one start time for each number. It also
 /// writes the path of each empty `lock` that it finds.
-const PS_FIXED: &str = r#"find .codeumbrella/runs -name lock -size 0 >> "$PWD/bin/empty"
+const PS_FIXED: &str = r#"find .codeumbrella/runs -name lock -size 0 >> "$CU_DATA/empty"
 case "$*" in *stat=*) printf 'S ' ;; esac
 echo 'Mon Jan  1 00:00:00 2024'"#;
 
@@ -247,11 +231,11 @@ steps:
 ";
 
 /// A command that waits for its record, and then copies it.
-const COPY_RECORD: &str = r#"for i in $(seq 100); do
+const COPY_RECORD: &str = r#"for i in $(seq 2400); do
     if test -s .codeumbrella/runs/*/worker.$$; then break; fi
     sleep .05
 done
-cat .codeumbrella/runs/*/worker.$$ > "$PWD/bin/record""#;
+cat .codeumbrella/runs/*/worker.$$ > "$CU_DATA/record""#;
 
 /// A project whose one step runs `script`.
 fn check_project(script: &str) -> common::TempDir {
@@ -294,9 +278,9 @@ fn bin_text(dir: &Path, name: &str) -> String {
 #[test]
 fn the_lock_has_the_start_time_of_its_command() {
     let dir = check_project(
-        r#"cat .codeumbrella/runs/*/lock > "$PWD/bin/lockcopy"
-echo $PPID > "$PWD/bin/ppid"
-ls .codeumbrella/runs/* > "$PWD/bin/files""#,
+        r#"cat .codeumbrella/runs/*/lock > "$CU_DATA/lockcopy"
+echo $PPID > "$CU_DATA/ppid"
+ls .codeumbrella/runs/* > "$CU_DATA/files""#,
     );
     tool(&dir, "ps", PS_FIXED);
     let run = cu(&dir, &RUN);
@@ -319,7 +303,7 @@ fn a_command_step_has_a_record_while_its_command_works() {
     for (exit, status) in [("exit 0", "Done"), ("exit 3", "Stopped")] {
         let dir = check_project(&format!("{COPY_RECORD}\n{exit}"));
         tool(&dir, "ps", PS_FIXED);
-        let run = finish(spawn(&dir, &RUN), 60);
+        let run = common::finish(spawn(&dir, &RUN));
         says(&run, &format!("Status:   {status}"));
         good_start(&bin_text(&dir, "record"));
         // The record goes when the command ends.
@@ -332,9 +316,9 @@ fn a_command_step_has_a_record_while_its_command_works() {
 fn with_a_bad_ps_the_step_works_with_no_record_and_the_lock_has_only_the_number() {
     let dir = check_project(
         r#"sleep .5
-ls .codeumbrella/runs/* > "$PWD/bin/files"
-cat .codeumbrella/runs/*/lock > "$PWD/bin/lockcopy"
-echo $PPID > "$PWD/bin/ppid""#,
+ls .codeumbrella/runs/* > "$CU_DATA/files"
+cat .codeumbrella/runs/*/lock > "$CU_DATA/lockcopy"
+echo $PPID > "$CU_DATA/ppid""#,
     );
     tool(&dir, "ps", PS_BAD);
     let run = cu(&dir, &RUN);
@@ -363,7 +347,7 @@ done
 echo 'Mon Jan  1 00:00:00 2024'"#;
 
 /// A command that ends good only after `PS_FOLDER` made its folder.
-const WAIT_FOLDER: &str = r"for i in $(seq 100); do
+const WAIT_FOLDER: &str = r"for i in $(seq 2400); do
     if test -d .codeumbrella/runs/*/worker.$$; then exit 0; fi
     sleep .05
 done
@@ -376,7 +360,7 @@ fn an_error_of_the_record_does_not_stop_the_step() {
     let two = "[bin/check], [touch, bin/second]";
     write_sheet(&dir, &ONE_COMMAND.replace("[bin/check]", two));
     tool(&dir, "ps", PS_FOLDER);
-    let run = finish(spawn(&dir, &RUN), 60);
+    let run = common::finish(spawn(&dir, &RUN));
     says(&run, "Status:   Done");
     // The next command of the step works too.
     assert!(dir.join("bin/second").exists(), "{}", out(&run));
@@ -398,7 +382,7 @@ fn an_error_of_the_record_does_not_stop_the_step() {
 
 #[test]
 fn a_command_of_a_step_gets_an_empty_input() {
-    let dir = check_project(r#"cat > "$PWD/bin/input""#);
+    let dir = check_project(r#"cat > "$CU_DATA/input""#);
     let mut c = command(&dir, &RUN);
     c.stdin(Stdio::piped());
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -406,7 +390,7 @@ fn a_command_of_a_step_gets_an_empty_input() {
     // This input stays open until the command ends.
     let mut input = child.stdin.take().unwrap();
     input.write_all(b"text of the person\n").unwrap();
-    let run = finish(child, 30);
+    let run = common::finish(child);
     drop(input);
     says(&run, "Status:   Done");
     assert_eq!(bin_text(&dir, "input"), "");
@@ -421,7 +405,7 @@ head -c 200000 /dev/zero | tr '\0' 'b' >&2",
     // The last command gives the summary, so the output stays small.
     let sheet = ONE_COMMAND.replace("[bin/check]", "[bin/check], [echo, small]");
     write_sheet(&dir, &sheet);
-    let run = finish(spawn(&dir, &RUN), 60);
+    let run = common::finish(spawn(&dir, &RUN));
     says(&run, "Status:   Done");
 }
 
@@ -472,7 +456,7 @@ fn status_wait_with_a_run_that_is_not_running_prints_the_status_text_at_once() {
     let id = id(&run);
     let before = bytes(&dir, &id);
     let plain = cu(&dir, &["status", &id]);
-    let wait = finish(spawn(&dir, &["status", "--wait", &id]), 20);
+    let wait = common::finish(spawn(&dir, &["status", "--wait", &id]));
     assert!(wait.status.success(), "{}", out(&wait));
     assert_eq!(out(&wait), out(&plain));
     assert_eq!(bytes(&dir, &id), before);
@@ -481,16 +465,19 @@ fn status_wait_with_a_run_that_is_not_running_prints_the_status_text_at_once() {
 /// Waits until the one run of the project has a lock file.
 fn locked_run(dir: &Path) -> String {
     let runs = dir.join(".codeumbrella/runs");
-    let end = Instant::now() + Duration::from_secs(10);
-    loop {
-        let first = fs::read_dir(&runs).ok().and_then(|mut d| d.next());
-        let entry = first.and_then(Result::ok);
-        if let Some(entry) = entry.filter(|e| e.path().join("lock").exists()) {
-            return entry.file_name().to_string_lossy().into_owned();
-        }
-        assert!(Instant::now() < end, "the run did not start");
-        thread::sleep(Duration::from_millis(20));
-    }
+    let mut found = None;
+    common::wait_for(
+        common::SILENCE,
+        "the start of the run",
+        || 0,
+        || {
+            let first = fs::read_dir(&runs).ok().and_then(|mut d| d.next());
+            let entry = first.and_then(Result::ok);
+            found = entry.filter(|e| e.path().join("lock").exists());
+            found.is_some()
+        },
+    );
+    found.unwrap().file_name().to_string_lossy().into_owned()
 }
 
 #[test]
@@ -508,12 +495,12 @@ fn status_wait_waits_for_a_live_run_and_then_prints_the_status_text() {
     let runner = spawn(&dir, &["--min-free-gb", "0", "run", "a task"]);
     let id = locked_run(&dir);
     let start = Instant::now();
-    let wait = finish(spawn(&dir, &["status", "--wait", &id]), 30);
+    let wait = common::finish(spawn(&dir, &["status", "--wait", &id]));
     let waited = start.elapsed();
     assert!(wait.status.success(), "{}", out(&wait));
     says(&wait, "Status:   Waiting");
     assert!(waited >= Duration::from_millis(500), "it did not wait");
-    let runner = finish(runner, 30);
+    let runner = common::finish(runner);
     assert!(runner.status.success(), "{}", out(&runner));
     let plain = cu(&dir, &["status", &id]);
     assert_eq!(out(&wait), out(&plain));
@@ -531,13 +518,13 @@ fn status_wait_stops_with_a_message_when_the_command_of_the_run_is_dead() {
     let lock = run_dir(&dir, &id).join("lock");
     fs::write(&lock, gone.id().to_string()).unwrap();
     let before = bytes(&dir, &id);
-    let wait = finish(spawn(&dir, &["status", "--wait", &id]), 20);
+    let wait = common::finish(spawn(&dir, &["status", "--wait", &id]));
     assert!(wait.status.success(), "{}", out(&wait));
     says(&wait, "Status:   Stopped");
     // It repairs the run: the notebook changes and the lock goes.
     assert_ne!(bytes(&dir, &id), before);
     assert!(!lock.exists(), "the lock is there");
-    let again = finish(spawn(&dir, &["status", "--wait", &id]), 20);
+    let again = common::finish(spawn(&dir, &["status", "--wait", &id]));
     assert!(again.status.success());
 }
 
@@ -556,7 +543,7 @@ fn status_wait_does_not_stop_when_the_command_of_the_run_is_alive() {
     // The run ends: the notebook says Done and the lock goes.
     set_status(&dir, &id, "Done");
     fs::remove_file(&lock).unwrap();
-    let wait = finish(wait, 20);
+    let wait = common::finish(wait);
     assert!(wait.status.success(), "{}", out(&wait));
     says(&wait, "Status:   Done");
 }
@@ -584,7 +571,7 @@ fn status_wait_stops_when_the_run_says_running_and_has_no_lock() {
     let before = bytes(&dir, &id);
     let files = listing(&folder);
     let start = Instant::now();
-    let wait = finish(spawn(&dir, &["status", "--wait", &id]), 20);
+    let wait = common::finish(spawn(&dir, &["status", "--wait", &id]));
     assert!(!wait.status.success(), "{}", out(&wait));
     // It waits about 2 seconds with no lock before it stops.
     assert!(start.elapsed() >= Duration::from_millis(1500), "too early");
@@ -617,7 +604,7 @@ fn status_wait_starts_its_count_again_when_the_lock_comes_back() {
     // The first absence would have ended at 2 seconds. The count is new.
     thread::sleep(Duration::from_millis(1100));
     assert!(wait.try_wait().unwrap().is_none(), "the count went on");
-    let wait = finish(wait, 20);
+    let wait = common::finish(wait);
     assert!(!wait.status.success(), "{}", out(&wait));
     assert!(start.elapsed() >= Duration::from_millis(4000), "too early");
     says(&wait, &format!("codeumbrella resume {id}"));
@@ -701,7 +688,7 @@ fn runs_that_start_in_the_same_second_get_different_ids() {
         .collect();
     let mut ids = BTreeSet::new();
     for child in children {
-        let run = finish(child, 60);
+        let run = common::finish(child);
         says(&run, "Status:   Done");
         ids.insert(id(&run));
     }
@@ -721,7 +708,7 @@ fn run_stops_with_a_message_when_it_cannot_make_the_run_folder() {
     // A person with full rights (for example root) can write anyway.
     let can_write = fs::create_dir(runs.join("probe")).is_ok();
     let run = (!can_write).then(|| spawn(&dir, &["--min-free-gb", "0", "run", "a task"]));
-    let result = run.map(|child| finish(child, 20));
+    let result = run.map(common::finish);
     fs::set_permissions(&runs, fs::Permissions::from_mode(0o755)).unwrap();
     let Some(run) = result else { return };
     assert!(!run.status.success(), "{}", out(&run));
@@ -857,7 +844,7 @@ impl Worker for BadSimplify {
 fn a_bad_result_of_the_step_simplify_stops_the_run() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let roles = root.join("roles");
-    let mut graph = Graph::load(&root.join("graph.example.yaml"), &roles).unwrap();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut().filter(|s| !s.run.is_empty()) {
         step.run = vec![vec!["true".to_owned()]];
     }

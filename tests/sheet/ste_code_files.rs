@@ -6,9 +6,8 @@
 
 use crate::common;
 
-use codeumbrella::graph::Graph;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
 /// Makes the run folder `$1`. The run branch adds the file `$2`, which has a
@@ -59,9 +58,7 @@ fn check(name: &str) -> (bool, usize) {
     fs::write(&checker, CHECKER).unwrap();
     let checker = ["sh".to_owned(), checker.display().to_string()];
 
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let sheet = root.join("graph.example.yaml");
-    let graph = Graph::load(&sheet, &root.join("roles")).unwrap();
+    let graph = common::default_sheet();
     let step = graph.step("ste_check").unwrap();
     let good = step.run.iter().all(|words| {
         let mut all = Vec::new();

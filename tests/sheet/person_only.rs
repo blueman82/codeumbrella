@@ -48,9 +48,7 @@ fn project() -> common::TempDir {
 /// `look_for_outdated_test` runs its command there. The tests question always
 /// comes.
 fn sheet(dir: &Path) -> Graph {
-    let roles = root().join("roles");
-    let path = root().join("graph.example.yaml");
-    let mut graph = Graph::load(&path, &roles).unwrap();
+    let mut graph = common::default_sheet();
     let full = format!("{}/.codeumbrella/runs/{{run}}", dir.display());
     for (name, step) in &mut graph.steps {
         if name == "look_for_outdated_test" {

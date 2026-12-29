@@ -12,8 +12,7 @@ use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::time::{Duration, Instant};
-use std::{env, fs, thread};
+use std::{env, fs};
 
 fn git(dir: &Path, args: &[&str]) {
     let mut command = Command::new("git");
@@ -38,12 +37,8 @@ fn project() -> common::TempDir {
 }
 
 fn tool(dir: &Path, name: &str, script: &str) {
-    let bin = dir.join("bin");
-    let path = bin.join(name);
-    let script = script.replace("$PWD/bin", &bin.display().to_string());
-    let body = format!("#!/bin/sh\n{script}\n");
-    fs::write(&path, body).unwrap();
-    set_mode(&path, 0o755);
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 fn set_mode(path: &Path, mode: u32) {
@@ -62,6 +57,7 @@ fn command(dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
     command.env("PATH", format!("{bin}:{old}"));
+    command.env("CU_DATA", &tools);
     command
 }
 
@@ -86,12 +82,12 @@ fn says(o: &Output, needle: &str) {
     assert!(out(o).contains(needle), "{}", out(o));
 }
 
-const CLAUDE: &str = r#"echo called > "$PWD/bin/claude.$$"
+const CLAUDE: &str = r#"echo called > "$CU_DATA/claude.$$"
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
-/// A simulated `claude` that writes its number and then waits 30 seconds.
-const CLAUDE_HANG: &str = r#"echo $$ > "$PWD/bin/worker.pid"
-exec sleep 30"#;
+/// A simulated `claude` that writes its number and then waits 600 seconds.
+const CLAUDE_HANG: &str = r#"echo $$ > "$CU_DATA/worker.pid"
+exec sleep 600"#;
 
 /// A simulated `ps` that gives an error and no text.
 const PS_BAD: &str = "echo 'ps: operation not permitted' >&2\nexit 1";
@@ -231,16 +227,10 @@ fn alive(pid: u32) -> bool {
     kill.status().unwrap().success()
 }
 
-/// Waits some seconds until a command is dead.
-fn dies(pid: u32) -> bool {
-    let end = Instant::now() + Duration::from_secs(5);
-    while alive(pid) {
-        if Instant::now() > end {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    true
+/// Waits until a command is dead.
+fn dies(pid: u32) {
+    let what = format!("the end of the command {pid}");
+    common::wait_for(common::SILENCE, &what, || 0, || !alive(pid));
 }
 
 /// Ends its commands when the test ends, also after a failure.
@@ -266,23 +256,10 @@ impl Drop for Cleanup {
 
 /// A live `sleep`. Its number is the one that a `lock` can hold.
 fn sleeper(cleanup: &mut Cleanup) -> u32 {
-    let child = Command::new("sleep").arg("30").spawn().unwrap();
+    let child = Command::new("sleep").arg("600").spawn().unwrap();
     let pid = child.id();
     cleanup.children.push(child);
     pid
-}
-
-/// Waits for a child. After `seconds`, it kills the child and fails.
-fn finish(mut child: Child, seconds: u64) -> Output {
-    let end = Instant::now() + Duration::from_secs(seconds);
-    while child.try_wait().unwrap().is_none() {
-        if Instant::now() > end {
-            child.kill().unwrap();
-            panic!("the command did not end in {seconds} seconds");
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    child.wait_with_output().unwrap()
 }
 
 fn spawn(dir: &Path, args: &[&str]) -> Child {
@@ -416,7 +393,7 @@ const OTHER: &str = "Sun Dec 31 08:00:00 2023";
 /// from files, and prints them in one line, as the actual `ps` does. A file
 /// that is not there gives an error.
 const PS_FACTS: &str = r#"fact() {
-    text=$(cat "$PWD/bin/ps.$1") || exit 1
+    text=$(cat "$CU_DATA/ps.$1") || exit 1
     printf '%s ' "$text"
 }
 zone=local
@@ -445,7 +422,7 @@ fn repairs(dir: &Path, lock: &str, pid: u32) {
         let (id, _) = running(dir, Some(lock));
         let mut args = words.to_vec();
         args.push(&id);
-        let status = finish(spawn(dir, &args), 20);
+        let status = common::finish(spawn(dir, &args));
         assert!(status.status.success(), "{}", out(&status));
         says(&status, "Repaired: the command of this run was dead.");
         says(&status, "Status:   Stopped");
@@ -479,7 +456,7 @@ fn a_lock_with_a_different_start_time_or_name_is_dead() {
         let lock = format!("{pid}\n{start}\n");
         repairs(&dir, &lock, pid);
         let (id, at) = running(&dir, Some(&lock));
-        let stop = finish(spawn(&dir, &["stop", &id]), 20);
+        let stop = common::finish(spawn(&dir, &["stop", &id]));
         assert!(stop.status.success(), "{}", out(&stop));
         assert_stopped(&dir, &id, &at);
         assert!(alive(pid), "stop ended the command of {lock:?}");
@@ -524,7 +501,7 @@ fn an_error_of_ps_for_the_name_or_the_start_time_changes_no_file() {
         let folder = run_dir(&dir, &id);
         let (state, files) = (bytes(&dir, &id), listing(&folder));
         for word in ["stop", "status"] {
-            let o = finish(spawn(&dir, &[word, &id]), 20);
+            let o = common::finish(spawn(&dir, &[word, &id]));
             assert!(!o.status.success(), "{fact} {word}: {}", out(&o));
             says(&o, "sandbox");
             assert_eq!(bytes(&dir, &id), state, "{fact} {word}");
@@ -572,7 +549,7 @@ fn a_write_error_of_the_record_prints_one_line_and_the_step_goes_on() {
     fs::write(sheet, LOCKED_FOLDER).unwrap();
     tool(&dir, "check", "echo $$ > bin/check.pid");
     let words = ["--min-free-gb", "0", "run", "a task"];
-    let run = finish(spawn(&dir, &words), 60);
+    let run = common::finish(spawn(&dir, &words));
     // The guard can then remove the folder, also after a bad result.
     for entry in fs::read_dir(dir.join(".codeumbrella/runs")).unwrap() {
         set_mode(&entry.unwrap().path(), 0o755);
@@ -594,6 +571,12 @@ fn has_lock(entry: &fs::DirEntry) -> bool {
     entry.path().join("lock").exists()
 }
 
+/// Waits until the test collects the dead command of the run.
+fn collect(cleanup: &mut Cleanup) {
+    let mut ended = || cleanup.children[0].try_wait().unwrap().is_some();
+    common::wait_for(common::SILENCE, "the end of the run", || 0, &mut ended);
+}
+
 /// Starts a run whose worker hangs. Gives the id of the run, the number of the
 /// command of the run and the number of the worker.
 fn active(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
@@ -607,8 +590,8 @@ fn active_with_pid(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
     cleanup.children.push(runner);
     let runs = dir.join(".codeumbrella/runs");
     let pid_file = dir.join("bin/worker.pid");
-    let end = Instant::now() + Duration::from_secs(15);
-    while Instant::now() < end {
+    let mut found = None;
+    let started = || {
         let first = fs::read_dir(&runs).ok().and_then(|mut d| d.next());
         let first = first.and_then(Result::ok);
         let pid = fs::read_to_string(&pid_file).unwrap_or_default();
@@ -617,11 +600,13 @@ fn active_with_pid(dir: &Path, cleanup: &mut Cleanup) -> (String, u32, u32) {
         if let (Some(entry), Ok(worker), true) = (first, worker, locked) {
             cleanup.pids.push(worker);
             let id = entry.file_name().to_string_lossy().into_owned();
-            return (id, runner_pid, worker);
+            found = Some((id, runner_pid, worker));
+            return true;
         }
-        thread::sleep(Duration::from_millis(20));
-    }
-    panic!("the worker did not start");
+        false
+    };
+    common::wait_for(common::SILENCE, "the start of the worker", || 0, started);
+    found.unwrap()
 }
 
 /// How many times the simulated `claude` ran to the end.
@@ -647,15 +632,11 @@ fn stop_on_an_active_run_ends_the_command_and_its_worker() {
     let first = lock.lines().next().unwrap_or_default();
     assert_eq!(first, runner.to_string(), "{lock:?}");
     let at = text(&load(&dir, &id), "at");
-    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = common::finish(spawn(&dir, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
     // The test is the parent of the command, so it collects the dead command.
-    let end = Instant::now() + Duration::from_secs(5);
-    while cleanup.children[0].try_wait().unwrap().is_none() {
-        assert!(Instant::now() < end, "the command of the run is alive");
-        thread::sleep(Duration::from_millis(50));
-    }
-    assert!(dies(worker), "the worker is alive");
+    collect(&mut cleanup);
+    dies(worker);
     assert_stopped(&dir, &id, &at);
     shows(&stop, &dir, &id, &at);
 }
@@ -691,7 +672,7 @@ fn a_different_start_time_in_the_lock_protects_the_second_run() {
     let lock = format!("{runner}\nThu Jan  1 00:00:00 2015\n");
     repairs(&first, &lock, runner);
     let (id, at) = running(&first, Some(&lock));
-    let stop = finish(spawn(&first, &["stop", &id]), 30);
+    let stop = common::finish(spawn(&first, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
     assert_stopped(&first, &id, &at);
     // The second run works as before.
@@ -706,11 +687,8 @@ fn a_different_start_time_in_the_lock_protects_the_second_run() {
 /// Waits until the live command `pid` has its record in the run folder.
 fn wait_record(dir: &Path, id: &str, pid: u32) {
     let record = run_dir(dir, id).join(format!("worker.{pid}"));
-    let end = Instant::now() + Duration::from_secs(5);
-    while !fs::metadata(&record).is_ok_and(|m| m.len() > 0) {
-        assert!(Instant::now() < end, "the command has no record");
-        thread::sleep(Duration::from_millis(20));
-    }
+    let ready = || fs::metadata(&record).is_ok_and(|m| m.len() > 0);
+    common::wait_for(common::SILENCE, "the record of the command", || 0, ready);
 }
 
 /// A lock of an earlier version has only the number.
@@ -725,14 +703,10 @@ fn stop_with_only_a_number_in_the_lock_ends_the_command() {
     let at = text(&load(&dir, &id), "at");
     let lock = run_dir(&dir, &id).join("lock");
     fs::write(lock, runner.to_string()).unwrap();
-    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = common::finish(spawn(&dir, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
-    let end = Instant::now() + Duration::from_secs(5);
-    while cleanup.children[0].try_wait().unwrap().is_none() {
-        assert!(Instant::now() < end, "the command of the run is alive");
-        thread::sleep(Duration::from_millis(50));
-    }
-    assert!(dies(worker), "the worker is alive");
+    collect(&mut cleanup);
+    dies(worker);
     assert_stopped(&dir, &id, &at);
 }
 
@@ -751,12 +725,12 @@ steps:
 
 /// A simulated `git push`. It has a child, and it adds its number to
 /// `bin/starts`. It ends good when the file `bin/go` is there, or bad after
-/// 30 seconds.
-const PUSH: &str = r"sleep 30 &
+/// 600 seconds.
+const PUSH: &str = r"sleep 600 &
 echo $! > bin/child.pid
 echo $$ >> bin/starts
 echo $$ > bin/worker.pid
-for i in $(seq 600); do
+for i in $(seq 12000); do
     if test -f bin/go; then kill $!; exit 0; fi
     sleep .05
 done
@@ -804,16 +778,16 @@ fn status_ends_the_command_of_a_step_after_a_hard_kill() {
     let dir = check_project(PUSH);
     let mut cleanup = Cleanup::default();
     let (id, push, child) = killed_push(&dir, &mut cleanup);
-    let status = finish(spawn(&dir, &["status", &id]), 30);
+    let status = common::finish(spawn(&dir, &["status", &id]));
     assert!(status.status.success(), "{}", out(&status));
     says(&status, "Repaired: the command of this run was dead.");
     says(&status, "Status:   Stopped");
-    assert!(dies(push), "the command of the step is alive");
-    assert!(dies(child), "the child of the command is alive");
+    dies(push);
+    dies(child);
     assert_eq!(records(&dir, &id), Vec::<String>::new());
     // The step then starts one time.
     fs::write(dir.join("bin/go"), "").unwrap();
-    let resume = finish(spawn(&dir, &["resume", &id]), 30);
+    let resume = common::finish(spawn(&dir, &["resume", &id]));
     assert!(resume.status.success(), "{}", out(&resume));
     says(&resume, "Status:   Done");
     assert_eq!(starts(&dir), 2);
@@ -829,23 +803,26 @@ fn resume_after_a_hard_kill_starts_only_one_command() {
     let mut cleanup = Cleanup::default();
     let (id, push, child) = killed_push(&dir, &mut cleanup);
     cleanup.children.push(spawn(&dir, &["resume", &id]));
-    let end = Instant::now() + Duration::from_secs(20);
-    while starts(&dir) < 2 {
-        assert!(Instant::now() < end, "resume did not start the step");
-        thread::sleep(Duration::from_millis(20));
-    }
+    common::wait_for(
+        common::SILENCE,
+        "the second start",
+        || 0,
+        || starts(&dir) >= 2,
+    );
     // The first command ended before the second one started.
     let both = alive(push) || alive(child);
     // `PUSH` writes this file last, so wait until it has the new number.
-    while number_text(&dir) == push.to_string() {
-        assert!(Instant::now() < end, "no number of the second command");
-        thread::sleep(Duration::from_millis(20));
-    }
+    common::wait_for(
+        common::SILENCE,
+        "the second number",
+        || 0,
+        || number_text(&dir) != push.to_string(),
+    );
     cleanup.pids.push(number_in(&dir, "bin/worker.pid"));
     cleanup.pids.push(number_in(&dir, "bin/child.pid"));
     assert!(!both, "two commands of the step work at the same time");
     fs::write(dir.join("bin/go"), "").unwrap();
-    let resume = finish(cleanup.children.pop().unwrap(), 30);
+    let resume = common::finish(cleanup.children.pop().unwrap());
     assert!(resume.status.success(), "{}", out(&resume));
     says(&resume, "Status:   Done");
     assert_eq!(starts(&dir), 2);
@@ -878,35 +855,24 @@ exec /bin/ps "$@""#,
     );
     let mut cleanup = Cleanup::default();
     let (id, runner, child) = active_with_pid(&dir, &mut cleanup);
-    let failed = finish(spawn(&dir, &["stop", &id]), 20);
+    let failed = common::finish(spawn(&dir, &["stop", &id]));
     assert!(!failed.status.success(), "{}", out(&failed));
     says(&failed, "cannot inspect processes with ps");
-    let end = Instant::now() + Duration::from_secs(3);
-    loop {
-        let state = Command::new("/bin/ps")
-            .args(["-o", "stat=", "-p", &runner.to_string()])
-            .output()
-            .unwrap();
+    let released = || {
+        let mut ps = Command::new("/bin/ps");
+        let state = ps.args(["-o", "stat=", "-p", &runner.to_string()]).output();
+        let state = state.unwrap();
         assert!(state.status.success());
-        if !String::from_utf8_lossy(&state.stdout)
-            .trim()
-            .starts_with('T')
-        {
-            break;
-        }
-        assert!(
-            Instant::now() < end,
-            "the runner stayed paused after the stop error"
-        );
-        thread::sleep(Duration::from_millis(20));
-    }
+        !out(&state).trim().starts_with('T')
+    };
+    common::wait_for(common::SILENCE, "the release of the runner", || 0, released);
     assert!(alive(child));
     assert!(run_dir(&dir, &id).join("lock").exists());
 
     fs::remove_file(dir.join("bin/ps")).unwrap();
-    let retry = finish(spawn(&dir, &["stop", &id]), 20);
+    let retry = common::finish(spawn(&dir, &["stop", &id]));
     assert!(retry.status.success(), "{}", out(&retry));
-    assert!(dies(child));
+    dies(child);
     assert_stopped(&dir, &id, "supervisor_check");
 }
 
@@ -926,14 +892,14 @@ steps:
     tool(
         &dir,
         "supervisor-check",
-        r"sh -c 'echo $$ > bin/worker.pid; exec sleep 30' &
+        r"sh -c 'echo $$ > bin/worker.pid; exec sleep 600' &
 wait",
     );
     let mut cleanup = Cleanup::default();
     let (id, _, child) = active_with_pid(&dir, &mut cleanup);
-    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = common::finish(spawn(&dir, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
-    assert!(dies(child), "the check child is alive");
+    dies(child);
     assert_stopped(&dir, &id, "supervisor_check");
 }
 
@@ -945,7 +911,7 @@ fn stop_ends_a_child_started_after_the_first_process_listing() {
     let dir = check_project(
         r"echo $$ > bin/worker.pid
 while test ! -f bin/proceed; do sleep .02; done
-sleep 30 &
+sleep 600 &
 echo $! > bin/child.pid
 wait",
     );
@@ -957,7 +923,7 @@ wait",
         if test ! -f bin/first-list; then
             /bin/ps "$@" > bin/first-list || exit $?
             : > bin/proceed
-            for i in $(seq 200); do
+            for i in $(seq 12000); do
                 if test -s bin/child.pid; then cat bin/first-list; exit; fi
                 sleep .01
             done
@@ -968,7 +934,7 @@ exec /bin/ps "$@""#,
     );
     let mut cleanup = Cleanup::default();
     let (id, _, _) = active_with_pid(&dir, &mut cleanup);
-    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = common::finish(spawn(&dir, &["stop", &id]));
     let child: u32 = fs::read_to_string(dir.join("bin/child.pid"))
         .unwrap()
         .trim()
@@ -982,10 +948,7 @@ exec /bin/ps "$@""#,
             .any(|row| row.split_whitespace().next() == Some(&child.to_string()))
     );
     assert!(stop.status.success(), "{}", out(&stop));
-    assert!(
-        dies(child),
-        "a child that started after the first process listing is alive"
-    );
+    dies(child);
     assert_stopped(&dir, &id, "supervisor_check");
 }
 
@@ -1004,9 +967,9 @@ fn reparented_stop(fail_scan: bool) {
         return;
     }
     let dir = check_project(
-        r"sleep 30 &
+        r"sleep 600 &
 echo $! > bin/child-one.pid
-sleep 30 &
+sleep 600 &
 echo $! > bin/child-two.pid
 echo $$ > bin/worker.pid
 while test ! -f bin/leave; do sleep .02; done",
@@ -1023,7 +986,7 @@ while test ! -f bin/leave; do sleep .02; done",
             /bin/ps "$@" > bin/first-list || exit $?
             : > bin/leave
             parent=$(cat bin/worker.pid)
-            for i in $(seq 200); do
+            for i in $(seq 12000); do
                 state=$(/bin/ps -o stat= -p "$parent")
                 case $state in Z*|"") cat bin/first-list; exit ;; esac
                 sleep .01
@@ -1047,7 +1010,7 @@ exec /bin/ps "$@""#,
             .unwrap()
     });
     cleanup.pids.extend(children);
-    let first = finish(spawn(&dir, &["stop", &id]), 30);
+    let first = common::finish(spawn(&dir, &["stop", &id]));
     let stop = if fail_scan {
         assert!(!first.status.success(), "{}", out(&first));
         says(&first, "cannot inspect processes with ps");
@@ -1055,7 +1018,7 @@ exec /bin/ps "$@""#,
             let receipt = run_dir(&dir, &id).join(format!("stop.{child}"));
             assert!(receipt.is_file() && alive(child));
         }
-        finish(spawn(&dir, &["stop", &id]), 30)
+        common::finish(spawn(&dir, &["stop", &id]))
     } else {
         first
     };
@@ -1066,10 +1029,7 @@ exec /bin/ps "$@""#,
         .collect();
     assert!(pids.contains(&parent) && children.iter().all(|child| pids.contains(child)));
     assert!(stop.status.success(), "{}", out(&stop));
-    assert!(
-        children.into_iter().all(dies),
-        "a reparented check command is alive"
-    );
+    children.into_iter().for_each(dies);
     assert_stopped(&dir, &id, "supervisor_check");
 }
 
@@ -1106,13 +1066,14 @@ wait"#,
         .spawn()
         .unwrap();
     let receipt = run_dir(&dir, &id).join(format!("stop.{child}"));
-    let end = Instant::now() + Duration::from_secs(4);
-    while !receipt.exists() {
-        assert!(Instant::now() < end, "stop did not record the child");
-        thread::sleep(Duration::from_millis(20));
-    }
+    common::wait_for(
+        common::SILENCE,
+        "the record of the child",
+        || 0,
+        || receipt.exists(),
+    );
     says(&cu(&dir, &["status", &id]), "Status:   Running");
-    let stop = finish(stop, 20);
+    let stop = common::finish(stop);
     assert!(!stop.status.success(), "{}", out(&stop));
     says(&stop, "did not end in 10 seconds");
     assert!(alive(child));
@@ -1143,17 +1104,15 @@ wait"#,
         .status()
         .unwrap();
     assert!(restore.success());
-    let end = Instant::now() + Duration::from_secs(4);
-    while !dir.join("bin/allow-stop").exists() {
-        assert!(
-            Instant::now() < end,
-            "the child did not restore its signal handler"
-        );
-        thread::sleep(Duration::from_millis(20));
-    }
-    let retry = finish(spawn(&dir, &["stop", &id]), 20);
+    common::wait_for(
+        common::SILENCE,
+        "the signal handler",
+        || 0,
+        || dir.join("bin/allow-stop").exists(),
+    );
+    let retry = common::finish(spawn(&dir, &["stop", &id]));
     assert!(retry.status.success(), "{}", out(&retry));
-    assert!(dies(child));
+    dies(child);
     assert_stopped(&dir, &id, "supervisor_check");
 }
 
@@ -1166,11 +1125,11 @@ fn resume_after_stop_starts_the_same_step_again() {
     let mut cleanup = Cleanup::default();
     let (id, _, _) = active(&dir, &mut cleanup);
     let at = text(&load(&dir, &id), "at");
-    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = common::finish(spawn(&dir, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
     assert_stopped(&dir, &id, &at);
     tool(&dir, "claude", CLAUDE);
-    let resume = finish(spawn(&dir, &["resume", &id]), 60);
+    let resume = common::finish(spawn(&dir, &["resume", &id]));
     assert!(resume.status.success(), "{}", out(&resume));
     says(&resume, "Status:   Waiting");
     assert_eq!(calls(&dir), 1, "the worker of the step did not start again");
@@ -1185,7 +1144,7 @@ fn stop_does_not_end_a_live_command_that_is_not_codeumbrella() {
     let mut cleanup = Cleanup::default();
     let pid = sleeper(&mut cleanup);
     let (id, at) = running(&dir, Some(&pid.to_string()));
-    let stop = finish(spawn(&dir, &["stop", &id]), 30);
+    let stop = common::finish(spawn(&dir, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
     assert!(alive(pid), "the sleep was ended");
     assert_stopped(&dir, &id, &at);

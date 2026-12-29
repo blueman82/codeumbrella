@@ -20,11 +20,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
-}
-
 /// A new empty project folder, with its full path.
 fn project() -> common::TempDir {
     common::temp_folder("check-no")
@@ -33,7 +28,7 @@ fn project() -> common::TempDir {
 /// The default sheet for a run in `dir`. The step `look_for_no` reads the
 /// log there. Each other command step does nothing.
 fn sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let full = format!("{}/.codeumbrella/runs/{{run}}", dir.display());
     for (name, step) in &mut graph.steps {
         if name == "look_for_no" {
@@ -333,7 +328,7 @@ fn look_for_no_is_bad_when_it_cannot_read_the_log() {
 
 #[test]
 fn the_default_sheet_has_check_no_between_build_and_simplify() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let build = graph.step("build").unwrap();
     assert_eq!(build.next.as_deref(), Some("look_for_no"));
     assert_eq!(build.on_bad.as_deref(), Some("look_for_outdated_test"));

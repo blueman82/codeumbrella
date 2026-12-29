@@ -13,8 +13,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::time::{Duration, Instant, SystemTime};
-use std::{env, fs, thread};
+use std::time::{Duration, SystemTime};
+use std::{env, fs};
 
 /// The folder of the factory in a project.
 const HOME: &str = ".codeumbrella";
@@ -926,20 +926,22 @@ fn held_start(dir: &Path, args: &[&str]) -> (Held, String) {
     command.stdout(Stdio::null()).stderr(Stdio::null());
     let child = command.spawn().unwrap();
     let held = Held { child, list };
-    let end = Instant::now() + Duration::from_secs(20);
-    loop {
-        let mut found = with_task(dir);
-        found.retain(|id| !before.contains(id));
-        if let Some(id) = found.pop() {
-            let run = run_dir(dir, &id);
-            let started = run.join("events.jsonl").exists();
-            if started && run.join("state.json").exists() {
-                return (held, id);
-            }
-        }
-        assert!(Instant::now() < end, "the run did not get its task");
-        thread::sleep(Duration::from_millis(5));
-    }
+    let mut started = None;
+    common::wait_for(
+        common::SILENCE,
+        "the start of the task",
+        || 0,
+        || {
+            let mut found = with_task(dir);
+            found.retain(|id| !before.contains(id));
+            started = found.pop().filter(|id| {
+                let run = run_dir(dir, id);
+                run.join("events.jsonl").exists() && run.join("state.json").exists()
+            });
+            started.is_some()
+        },
+    );
+    (held, started.unwrap())
 }
 
 /// A run whose command got a hard kill right after the move of its task.

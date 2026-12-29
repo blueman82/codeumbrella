@@ -175,17 +175,23 @@ class Acts:
             all_ = [c.get('result') for c in saved.get('checks') or []]
             good, bad, gone = all_.count('good'), all_.count('bad'), len(saved.get('missing') or [])
             open_ = len(all_) - good - bad - all_.count('skipped')
-            r['commit'] = saved.get('commit')
+            r['commit'], where = saved.get('commit'), 'on GitHub'
+            if os.path.isdir(d + 'local-output'):  # the sheet has the line `checks: local`
+                commit, here = facts.local_checks(d)
+                r['commit'], where = commit if commit and commit == sent else None, 'on this computer'
+                all_ = here if r['commit'] else []
+                # A result of GitHub for this commit counts too, if it is not good: the sheet can have lost its line since the run.
+                good, bad, open_ = all_.count('good'), bad + all_.count('bad') + all_.count('late'), open_ + all_.count('no result')
             opened = re.findall(r'^\s*- \[ \].*', paper('pr/checklist.md'), re.M)
             link = re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', note + last('open_pr'))
             r['link'] = link and link[0]
-            r['checks'] = f'{good} good and {bad} bad checks on GitHub.' if all_ else 'No result of the checks on GitHub.'
+            r['checks'] = f'{good} good and {bad} bad checks {where}.' if all_ else f'No result of the checks {where}.'
             if bad:
-                wait.append(f'{bad} checks on GitHub are bad')
+                wait.append(f'{bad} checks {where} are bad')
             elif not good:
-                wait.append('there is no good result of the checks on GitHub')
+                wait.append(f'there is no good result of the checks {where}')
             if gone or open_:
-                wait.append(f'{gone + open_} checks on GitHub have no result')
+                wait.append(f'{gone + open_} checks {where} have no result')
             if 'error of gh' in told or 'Joined code:' in told:
                 wait.append('the factory tells of a problem with the checks')
             if not link:
@@ -251,16 +257,11 @@ class Acts:
                     raise Refused('Tell me the project: ' + ', '.join(p['name'] for p in places) + '.')
                 c['project'] = p['runs'].split('/.codeumbrella/')[0]
                 if do == 'next':
-                    files = self.queue(c['project'])
-                    if not files:
-                        raise Refused('No task waits in the queue.')
+                    files = self.free(c['project'])
                     seen = folder_print(os.path.dirname(files[0]))  # before the read: a later change makes the card do nothing
                     task = task_file(files[0])
                     if any(map(os.path.islink, [os.path.dirname(files[0]), *files])) or not task.strip():
                         raise Refused('The queue has a link or a task that I cannot read, so I start nothing from it. Look at its files first.')
-                    # `run --next` starts a later task if this one is held. Then the card would show the wrong task.
-                    if any(l.startswith('Needs:') for l in task.split('\n')):
-                        raise Refused('Hollis cannot check the line `Needs:` of the first task in the queue. Start the next task in a chat.')
                     first = words.clean(task.split('\n')[0])[:140]
                     c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], seen], more=[['The task', task]])
                 else:
@@ -291,6 +292,19 @@ class Acts:
     @staticmethod
     def shown(c):
         return {k: c.get(k) for k in ('id', 'do', 'title', 'text', 'press', 'more', 'heard', 'task', 'link', 'wait')}
+
+    def free(self, project):
+        """The queue from the first task that can start. `run --next` goes past each task that waits for an earlier one."""
+        facts.HELD.pop(project + '/.codeumbrella/', None)  # ask the factory again: this answer picks the task
+        files, stay = self.queue(project), facts.held(project + '/.codeumbrella/', 10)
+        if not files:
+            raise Refused('No task waits in the queue.')
+        if stay is None:
+            raise Refused('The factory does not tell me which task of the queue can start. Start the next task in a chat.')
+        files = [f for f in files if os.path.basename(f) not in stay]
+        if not files:
+            raise Refused('Each task in the queue waits for an earlier task, so I can start none now.')
+        return files
 
     @staticmethod
     def queue(project):
@@ -341,7 +355,7 @@ class Acts:
                 return 'It waits in the queue.'
             if c.get('task') and self.mark(self.find(c['task'])) != c['mark']:
                 raise Refused('That changed after I showed it. A chat or the factory was first. Please ask me again.')
-            if c['do'] == 'next' and [*self.queue(c['project']), ''][0:1] + [folder_print(os.path.dirname(c['mark'][0]))] != c['mark']:
+            if c['do'] == 'next' and self.free(c['project'])[:1] + [folder_print(os.path.dirname(c['mark'][0]))] != c['mark']:
                 raise Refused('The queue changed after I showed it. Ask me again.')
             self.start(c['args'], c['project'], c.get('task'))
             return dict(answer='The factory has your answer.', stop='It is stopped.', resume='It goes on.').get(c['do'], 'It has started.')

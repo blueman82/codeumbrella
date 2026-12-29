@@ -26,3 +26,4 @@ mod small_repairs;
 mod speed;
 mod step_tools;
 mod work_copy;
+mod worker_wait;

@@ -15,7 +15,7 @@ use std::process::Command;
 
 /// Starts the server in a clean home folder and checks its walls.
 const CHECK: &str = r##"
-import base64, hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, threading, time
+import base64, hashlib, hmac, http.client, json, os, re, shutil, socket, subprocess, sys, threading, time
 root, home = sys.argv[1], sys.argv[2]
 hollis = root + '/monitoring/hollis/'
 sys.path.insert(0, hollis)
@@ -47,6 +47,15 @@ places = [project('open', 'Make `src/engine.rs` faster'), project('secret', 'A s
 os.makedirs(home + '/config/codeumbrella')
 open(home + '/config/codeumbrella/projects', 'w').write('/\n'.join(places) + '/\n')
 before = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
+
+# This copy differs only in three times. A quiet page loses the voice after 2 seconds and not after 10. The guard
+# waits 1 second before a new start, and a stopped answer gets 1 second to become quiet. The two have 5 seconds in the product.
+shutil.copytree(hollis, home + '/hollis')
+text = open(hollis + 'server.py').read()
+for usual, short in (('o.speaker[1] > 10)', 'o.speaker[1] > 2)'), ('begun > 60 else 5)', 'begun > 60 else 1)'), ('end = time.time() + 5\n', 'end = time.time() + 1\n')):
+    assert text.count(usual) == 1, usual
+    text = text.replace(usual, short)
+open(home + '/hollis/server.py', 'w').write(text)
 
 s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
 # This AI is simulated. It gives an order for each text, also for an event and for the text of a worker.
@@ -89,7 +98,7 @@ for line in sys.stdin:
     if 'hello' in text: sys.exit(1)
     if 'Take a long time' in text:
         import time
-        open({home!r} + '/long', 'w').write(str(os.getpid())); time.sleep(60)
+        open({home!r} + '/long', 'w').write(str(os.getpid())); time.sleep(600)
     say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
     print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
     print(json.dumps(dict(type='result')), flush=True)
@@ -119,7 +128,7 @@ for line in sys.stdin:
     print(json.dumps(dict(text='Wake up, Hollis.' if q['hint'] else base64.b64decode(q['sound']).decode())), flush=True)
 ''')
 os.chmod(home + '/share/codeumbrella/hollis/ears/bin/python', 0o755)
-server = subprocess.Popen([sys.executable, '-B', hollis + 'server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+server = subprocess.Popen([sys.executable, '-B', home + '/hollis/server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                           env=dict(HOME=home, PATH=home + '/bin:/usr/bin:/bin', XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share'))
 key, boot, last = '', '', None
 def ask(method, path, body=None, **head):
@@ -129,12 +138,12 @@ def ask(method, path, body=None, **head):
     text = '\n'.join([boot, method, path, at, once, hashlib.sha256((body or '').encode()).hexdigest()])
     head = {'X_Hollis_Sign': f"{at} {once} {hmac.new(key.encode(), text.encode(), 'sha256').hexdigest()}", **head}
     last = (method, path, body, head)
-    c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
     c.request(method, path, body, {k.replace('_', '-'): v for k, v in head.items()})
     r = c.getresponse()
     return r.status, r.read().decode(errors='replace')
 try:
-    for _ in range(100):
+    for _ in range(1200):
         try:
             ask('GET', '/'); break
         except OSError:
@@ -221,7 +230,7 @@ try:
     assert ask('GET', '/data.json', **away)[0] == 200 and ask('GET', '/data.json')[0] == 401, 'the key of the phone opens the door of the computer'
     # The phone opens no tab on the computer, and lets no phone in.
     assert [ask('POST', p, '{}', **away)[0] for p in ('/knock', '/phone')] == [403, 403] and ask('POST', '/wake', 'Wake up, Hollis.', **{**away, 'Content_Type': 'audio/wav'})[0] == 403
-    # Only one open page speaks: the one that the person used last. A quiet page loses the voice after ten seconds.
+    # Only one open page speaks: the one that the person used last. A quiet page loses the voice after its time.
     def speaks(page, **where):
         global key
         key = phone_key if where else computer
@@ -234,7 +243,7 @@ try:
         assert ask('POST', '/hear', 'Hello', **{**good, 'Content_Type': 'audio/wav', **page}) == (200, '{"text": ""}'), 'two pages hear'
         code, sound = ask('POST', '/say', '{"text": "Hello"}', **{**good, **page})
         assert code == 200 and sound.startswith('RIFF') and len(sound) < 60, 'two pages speak'
-    time.sleep(10.2)
+    time.sleep(2.2)
     assert speaks('desk') and not speaks('hand', **away), 'no page speaks after one closed'
     key = computer
     # Bad codes do not use up a code, and do not put the phone out. A second phone takes the place of the first one.
@@ -249,14 +258,14 @@ try:
     key = computer
     # The off button puts the phone out at once.
     assert ask('POST', '/phone', '{"off": true}', **good)[0] == 200 and not os.path.exists(folder + '/phone.json')
-    long.join(12)
+    long.join(120)
     assert not long.is_alive(), 'the answer for the phone goes on'
     assert ends(lambda: os.kill(int(open(home + '/long').read()), 0)), 'its AI goes on'
     key = phone_key
     assert ask('GET', '/data.json', **away)[0] == 403 and ask('GET', '/data.json')[0] == 401 and enters(sign=signs(mine, f'phone\n{boot}')) == 403
     key = computer
     def link(there):
-        for _ in range(100):
+        for _ in range(1200):
             if os.path.exists(home + '/path') == there: return open(home + '/path').read() if there else True
             time.sleep(.1)
     assert link(False), 'the path stays after the off button'
@@ -301,7 +310,7 @@ try:
         body = json.dumps(dict(text=text, **more))
         at, once = str(int(time.time())), os.urandom(8).hex()
         sign = hmac.new(key.encode(), '\n'.join([boot, 'POST', '/ask', at, once, hashlib.sha256(body.encode()).hexdigest()]).encode(), 'sha256').hexdigest()
-        c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
         c.request('POST', '/ask', body, {**{k.replace('_', '-'): v for k, v in good.items()}, 'X-Hollis-Sign': f'{at} {once} {sign}'})
         r = c.getresponse()
         for line in r:
@@ -385,7 +394,7 @@ try:
     assert code == 200 and ask('GET', '/data.json')[0] == 401
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
-    for _ in range(100):
+    for _ in range(1200):
         if link(True) != first_path: break
         time.sleep(.1)
     assert link(True) not in (None, first_path), 'no new path after an error'
@@ -437,7 +446,7 @@ finally:
     server.kill()
 assert link(False), 'the path stays after the end of Hollis'
 # The guard is gone. So its server ends too, and the address is free for the next start.
-for _ in range(100):
+for _ in range(1200):
     try:
         ask('GET', '/')
         time.sleep(.1)
@@ -478,6 +487,8 @@ def tool(name, text):
     open(f'{home}/bin/{name}', 'w').write(f'#!{sys.executable}\nimport json, os, sys\nhome, a = {home!r}, sys.argv[1:]\n{text}')
     os.chmod(f'{home}/bin/{name}', 0o755)
 tool('codeumbrella', """
+if a == ['queue']:  # the true command tells which task is held
+    os.execv(os.environ['FACTORY'], ['codeumbrella', 'queue'])
 open(home + '/calls', 'a').write(json.dumps([os.getcwd(), a]) + '\\n')
 word = next(x for x in a if x in ('run', 'answer', 'stop', 'resume'))
 if word == 'run':
@@ -506,6 +517,7 @@ def run(n, status='Waiting', at='look_at_tests', place=shop, note='Look', log=()
     json.dump(dict(task=f'Task {n}', status=status, at=at, since=f'2025-12-01T11:10:0{n % 10}Z', note=note), open(d + '/state.json', 'w'))
     open(d + '/log.jsonl', 'w').write(''.join(json.dumps(x) + '\n' for x in log))
     for x, text in files.items():
+        os.makedirs(os.path.dirname(f'{d}/{x}'), exist_ok=True)
         open(f'{d}/{x}', 'w').write(text)
     return f'{os.path.basename(place)}/run-{n}', d
 def calls():
@@ -558,15 +570,61 @@ assert card(dict(do='answer', task=key, yes=True), read=True)['press']
 key, d = run(6, place=secret)
 for q in (dict(do='stop', task=key), dict(do='stop', task='../shop/run-1'), dict(do='stop', task=None), dict(do='push', task='shop/run-5'), dict(do='start', project='secret', text='A new small task')):
     refused(card, q)
-# The next task of the queue. A first task that can be held gives no card, because the factory can start a later one.
+# The next task of the queue. The factory goes past a task that waits for an earlier one, and so does the card.
 os.makedirs(shop + '/.codeumbrella/queue')
 first = shop + '/.codeumbrella/queue/01-first.txt'
 open(first, 'w').write('Make the first.\n')
 acts.press(card(dict(do='next', project='shop'))['id'])
 assert calls()[0][1] == ['run', '--next']
+second = shop + '/.codeumbrella/queue/02-second.txt'
+open(second, 'w').write('Make the second.\nNeeds: 01-first.txt\n')
+places = lambda: next(p for p in facts.data(facts.Known)['factory']['projects'] if p['name'] == 'shop')
+assert places()['held'] == [None, 'Waits for “Make the first”, which is in the queue too'], places()
+assert 'QUEUE of shop: "Make the second" cannot start now. Waits for “Make the first”' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
 open(first, 'a').write('Needs: 00-before.txt\n')
-assert 'cannot check the line `Needs:`' in refused(card, dict(do='next', project='shop'))
-os.remove(first)
+assert 'waits for an earlier task' in refused(card, dict(do='next', project='shop'))
+assert 'nobody knows' in places()['held'][0]
+third = shop + '/.codeumbrella/queue/03-third.txt'
+open(third, 'w').write('Make the third.\n')
+c = card(dict(do='next', project='shop'))
+assert 'Make the third.' in c['text'], c
+# The first task got free after the card. Then the factory would start that one, so the card does nothing.
+open(first, 'w').write('Make the first.\n')
+assert 'changed' in refused(acts.press, c['id']) and calls() == []
+# The factory also reads a file with a dot first.
+dot = shop + '/.codeumbrella/queue/.first'
+open(dot, 'w').write('Make the hidden one.\nNeeds: 00-before.txt\n')
+c = card(dict(do='next', project='shop'))
+assert 'Make the first' in c['text'], c
+os.remove(dot)
+# With no answer of the factory, no card.
+open(first, 'a').write('Needs: 00-before.txt\n')
+os.rename(home + '/bin/codeumbrella', home + '/bin/away')
+assert 'does not tell me' in refused(card, dict(do='next', project='shop'))
+os.rename(home + '/bin/away', home + '/bin/codeumbrella')
+for x in (first, second, third):
+    os.remove(x)
+known = {'a.txt': 'The first', 'run-7': 'The seventh'}
+for cause, said in (('the run run-7 of a.txt has the status Waiting', 'Waits for “The seventh”, which waits for your answer'), ('the project folder does not have the merge commit abc of a.txt. Run `git pull`.', 'Waits for “git pull”'), ('something new', 'Waits: something new')):
+    assert facts.why_held(cause, known).startswith(said), facts.why_held(cause, known)
+
+# A repair that works again for the same fault, then a new plan, then a stop with no more tries.
+line = lambda step, ok=True, **k: dict(step=step, ok=ok, time='2025-12-01T11:00:00Z', seconds=9, **k)
+work = lambda step, ok=True, **k: line(step, ok, worker_seconds=9, **k)
+counted = lambda *l: ''.join(json.dumps(dict(number=n, faults=['x'], cycle=1, log=at)) + '\n' for n, at in l)
+key, d = run(7, status='Running', at='repair', log=[work('build'), line('size_check', False), work('repair'), line('size_check', False), work('repair'), line('size_check', False)],
+             files={'history-repair.jsonl': counted((1, 2), (2, 4), (3, 6)), 'repair.1.trace.jsonl': ''})
+assert [i['name'] for i in facts.record(key)['items'] if i['step'] == 'repair'] == ['Repair the code', 'Repair the code, try 2', 'Repair the code, try 3']
+key, d = run(8, status='Stopped', at='repair', note='Step repair: Parked: the same fault came back: x', log=[work('repair'), line('repair', False, summary='New plan: the same fault came back: x')],
+             files={'history-repair.jsonl': counted((3, 0), (0, 1), (4, 2)), 'repair.1.trace.jsonl': ''})
+r = facts.record(key)
+assert [i['name'] for i in r['items']] == ['Repair the code, try 3', 'Go back for a new plan'] and r['parked'] and r['why'].startswith('The same fault came back'), r
+key, d = run(8, status='Stopped', at='repair', note='Step repair: Parked: the cost is at the limit of 200 dollars: x', log=[work('repair')])
+assert facts.record(key)['why'].startswith('The factory put this task to the side.')
+# The checks before a merge ran on this computer.
+key, d = run(9, log=[line('show_github_checks', summary='2 good, 1 bad, on this computer. Bad: `lint`.')], files={'local-output/lint.log': ''})
+r = facts.record(key)
+assert r['local'] and [(i['name'], i['checks'], i['bad']) for i in r['items']] == [('Run the checks on this computer', [2, 1, 0], False)], r
 
 # The order. A chat keeps its own tasks.
 open(home + '/theirs', 'w').write('run-5\n')
@@ -633,6 +691,28 @@ def checks(*results, commit='abc123', more='', missing=(), pushed='abc123', firs
     return dict(at='approval', note=note, log=[dict(step='show_github_checks', ok=True, summary=note, time='2025-12-01T11:00:00Z', seconds=1)],
                 files={'pushed': pushed + '\n', 'github-checks': json.dumps(dict(commit='older', checks=[], missing=[])) + '\n' + json.dumps(saved) + '\n'})
 assert len(order('yes', **checks())) == 1
+def local(text, **more):
+    c = checks(**more)
+    return dict(c, files={'pushed': c['files']['pushed'], 'github-checks': c['files']['github-checks'], 'local-output/test.log': '', **({'local-checks': text} if text else {})})
+def summed(name, text):
+    os.makedirs(f'{shop}/.codeumbrella/local-checks/{name}', exist_ok=True)
+    open(f'{shop}/.codeumbrella/local-checks/{name}/command', 'w').write(text)
+    blob = lambda x: subprocess.run(['git', 'hash-object', '--stdin'], input=x, capture_output=True, text=True).stdout.strip()
+    return f'sum {blob("command " + blob(text) + chr(10))} {name}\n'
+one, two = summed('test', 'cargo test\n'), summed('the lint', 'lint\n')
+all_good = f'commit abc123\ngood test\n{one}good the lint\n{two}'
+assert len(order('yes', **local(all_good))) == 1
+# A bad result of GitHub for the same commit: the sheet lost its line `checks: local` after that run.
+assert order('yes', **local(all_good, missing=['x'])) == []
+bad_too = local(all_good)
+bad_too['files']['github-checks'] = checks('good', 'bad')['files']['github-checks']
+assert order('yes', **bad_too) == []
+# With checks on this computer, a good result of GitHub does not count.
+for text in ('', 'commit abc123\n', all_good.replace('good the', 'bad the'), all_good.replace('good the', 'late the'), all_good.replace('abc123', 'other1'), all_good.replace(two, ''), f'commit abc123\ngood test\n{one}'):
+    assert order('yes', **local(text)) == [], text
+# A person changed a check after its run.
+summed('test', 'cargo test --all\n')
+assert order('yes', **local(all_good)) == []
 # The note always tells of good checks here, because a worker can put such words into it. Only the record counts.
 for bad in (checks('good', 'bad'), checks('good', 'no result'), checks('skipped'), checks('good', missing=['mac-test']), checks(commit='other1'), checks(commit='other1', pushed='other1'),
             checks(pushed=''), dict(checks(), files={}), checks(more='\nNot run: an example'), checks(first='Joined code: Checks: 5 good, 0 bad.\n'), checks(first=' The list of the merged PRs has an error of gh.'),
@@ -842,6 +922,7 @@ fn python(script: &str) {
         .args(["-I", "-B", "-c", script])
         .arg(root)
         .arg(&*home)
+        .env("FACTORY", env!("CARGO_BIN_EXE_codeumbrella"))
         .output();
     match result {
         Ok(out) => assert!(

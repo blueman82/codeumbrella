@@ -2052,7 +2052,98 @@ Date: 28 December 2026, as a part of issue #149
 
 Rule: docs/rules/safety.md, the line with the mark D149
 
-## D150. The roles limit the time for test runs and measures
+## D150. The tests of the factory use less time
+
+Date: 28 December 2026. The person decided that work that makes the runs quicker comes before all other work.
+
+The causes, from the measurement below:
+
+- Five setups in `tests/sheet/` made the same git project, or went through the same steps, for each test.
+- Each test wrote its own simulated commands. macOS examines a new command file at its first start. That start took 178 milliseconds, and the second start took 4 milliseconds.
+- Each test read and parsed the default sheet again.
+- The supervisor looked for the end of a worker only each 500 milliseconds.
+- One test started a second `cargo test` with a time limit. On a busy computer, it gave 9 incorrect bad results.
+
+What the tests do at this time:
+
+- Selected: the files of a finished setup stay in memory, and each test writes its own copy. Refused: a finished folder on the disk. That folder stays after the tests.
+- Selected: no limit for test commands that work at the same time. Each command has less work, and a wait has only a limit of silence.
+- Refused: a lock for one test command at a time. The wait counts in the 20 minutes of a worker command.
+- Refused: fewer threads on a busy computer. The test tool reads its number of threads before the first test.
+- Selected: each different text of a simulated command is one shared file. The folder of a test has a link to it. Refused: one folder with all commands. Many tests write more files into their own folder `bin`.
+- The shared files are in `target/tmp` of the work copy. They stay after the tests, and `cargo clean` removes them.
+- Selected: the test target `temp_folders` does the full check of the folders that stay. Its name is the last one, so `cargo test` runs it last. Refused: a line in a script, because a person who types only `cargo test` does not get that check.
+- Selected: the record has only the paths of the folders that stay. Refused: the number of each test `process`, because a sandbox can refuse to look for it. Thus a folder of a test that works at this time gives no bad result.
+- A kill of a test command can keep folders. They are not in the record, because a kill is no fault of a test.
+- The full check does not count a folder that `install.sh` or `init --update` made. The person decided this, because these commands can work at the same time.
+- The full check makes the record empty, also after a bad result. Thus one fault gives one bad result.
+
+The measurement is from 28 December 2026, on one Mac. No other test command of this work ran at the same time. Other work on the computer was possible. The base is the commit `f6dec14`. The build is not in the times.
+
+| Full `cargo test` | Before | After |
+|---|---|---|
+| One run alone | 422 s | 198 s |
+| Two runs at the same time, in two folders | not measured | 531 s and 533 s, the two with the exit code 0 |
+
+Two runs at the same time are thus slower than two runs one after the other, which need 396 seconds. They gave no bad result.
+
+| Test target | Before | After |
+|---|---|---|
+| `sheet` | 216.7 s | 110.8 s |
+| `project_rules` | 50.0 s | 4.5 s |
+| `engine` | 34.4 s | 21.4 s |
+| `monitoring` | 30.6 s | 14.3 s |
+| `scripts` | 28.0 s | 11.4 s |
+| `claude` | 25.3 s | 7.3 s |
+| `main` | 14.3 s | 13.5 s |
+| `install` | 5.9 s | 5.9 s |
+| `roles` | 3.8 s | 3.8 s |
+| `log` | 2.0 s | 0.7 s |
+| `fuzz` | 0.6 s | 0.3 s |
+| `skills`, `graph` and `codex` | less than 0.1 s each | less than 0.1 s each |
+| `temp_folders` | not there | less than 0.1 s |
+
+The ten slowest tests before the work:
+
+| Test | Before | After |
+|---|---|---|
+| `merge_queue::the_run_waits_for_the_entry_and_keeps_it_after_a_restart` | 51.9 s | 26.3 s |
+| `temp_cleanup::a_run_of_the_small_test_files_keeps_no_folder` | 50.0 s | not there |
+| `local_checks::the_time_limit_ends_a_check` | 37.7 s | 3.4 s |
+| `merge_queue::with_no_answer_of_the_second_read_the_wait_reads_again` | 32.1 s | 10.2 s |
+| `required_checks::no_child_stays_after_the_output_limit_or_a_runner_fault` | 30.7 s | 3.2 s |
+| `hollis::only_the_page_of_the_person_gets_the_facts_and_a_card` | 29.2 s | 13.0 s |
+| `merge_queue::a_removal_with_a_different_pr_head_is_no_fact` | 28.2 s | 12.5 s |
+| `merge_lock::the_lock_stays_while_the_end_is_not_known` | 26.9 s | 13.0 s |
+| `required_checks::a_shell_with_no_process_group_starts_no_runner` | 26.5 s | 2.5 s |
+| `required_checks::no_child_of_a_good_runner_stays` | 26.4 s | 2.4 s |
+
+The ten slowest tests after the work also have these six:
+
+| Test | Before | After |
+|---|---|---|
+| `approved_tests::the_line_of_a_lesson_test_with_a_function_name_goes_to_github` | 19.6 s | 20.6 s |
+| `join_master::only_good_checks_with_a_result_are_good` | 25.9 s | 19.6 s |
+| `outdated_test::a_jq_error_in_the_new_step_stops_the_run` | 17.1 s | 14.7 s |
+| `github_checks::the_time_limit_ends_the_step_and_the_text_tells_it` | 14.6 s | 11.4 s |
+| `lessons_keep::a_step_removes_only_a_lock_of_an_ended_command_of_its_own_run` | 16.8 s | 11.0 s |
+| `builder_hook::the_hook_ends_if_its_input_stays_open` | 21.5 s | 10.9 s |
+
+The four causes come from one more full run of each version, with timers that are in no commit. The seconds are the sum of all threads, so they are more than the time on the clock.
+
+| Cause | Before | After |
+|---|---|---|
+| Setup: the five shared setups | 468 times, 953.0 s | 437 times, 26.4 s |
+| Sheet read: the default sheet | 2571 times, 28.7 s | 13 times, 0.2 s |
+| Command starts: new command files | 6329 files | 988 files |
+| Pauses in the Rust code of the tests | 1512 waits, 138.3 s | 1834 waits, 50.3 s |
+| Wait for a worker | 567 waits, 373.9 s | 569 waits, 228.1 s |
+
+The timer of the sheet counts only the test commands. The timer of the setups also counts the copies.
+
+Rule: AGENTS.md, part Rust rules: "A test waits with `wait_for`, and gets the default sheet and its tools from `tests/common/mod.rs`."
+
+## D151. The roles limit the time for test runs and measures
 
 Date: 28 December 2026
 

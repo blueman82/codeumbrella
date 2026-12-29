@@ -10,10 +10,10 @@ use anyhow::{Result, bail};
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::Value;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{LazyLock, Mutex};
 use std::{env, fs};
 
 /// The run folder, from the project folder.
@@ -102,8 +102,10 @@ pub const AGAIN: [&str; 14] = [
 ];
 
 /// Runs the words after `$2` in the folder `$1`. The simulated tools of the
-/// folder `$2` come first on the `PATH`.
+/// folder `$2` come first on the `PATH`. They get the paths of the test from
+/// the values with the start `CU_`.
 const WRAP: &str = r#"cd "$1" && PATH="$2:$PATH" && export PATH &&
+export CU_PROJECT="$1" CU_DATA="$2/../data" CU_SERVER="$2/../server.git" &&
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null &&
 shift 2 && exec "$@""#;
 
@@ -112,7 +114,7 @@ const SWAP: &str = r#"[ ! -f "$2/swap" ] || {
 git --git-dir="$1" update-ref refs/heads/codeumbrella/run-1 "$(cat "$2/swap")" &&
 rm "$2/swap"; }"#;
 
-/// The simulated `gh`. It keeps one PR in the files of the folder `DATA`:
+/// The simulated `gh`. It keeps one PR in the files of the folder `CU_DATA`:
 ///
 /// - `calls` has each call, `merges` has the commit of each good merge.
 /// - `subjects` has the title that each good merge gives to its commit.
@@ -158,14 +160,23 @@ rm "$2/swap"; }"#;
 ///   `empty` and `odd` when a queue read shows that the PR is out.
 /// - `api-head` is the head that only `gh api graphql` gives.
 const GH: &str = r#"#!/bin/sh
-d="DATA"
-s="SERVER"
-p="PROJECT/.codeumbrella"
+d=$CU_DATA
+s=$CU_SERVER
+p=$CU_PROJECT/.codeumbrella
 b=refs/heads/codeumbrella/run-1
 link=https://github.com/o/r/pull/7
 printf '%s\n' "$*" >> "$d/calls"
-get() { if [ -f "$d/$1" ]; then cat "$d/$1"; else echo "$2"; fi; }
-tip() { git --git-dir="$s" rev-parse --verify --quiet "$b"; }
+# A start of `cat` or `git` costs much more time than a `read` of the shell.
+get() {
+  v=$2
+  if [ -f "$d/$1" ]; then v=; read -r v < "$d/$1" || :; fi
+  printf '%s\n' "$v"
+}
+tip() {
+  v=
+  if [ -f "$s/$b" ] && read -r v < "$s/$b"; then echo "$v"; return; fi
+  git --git-dir="$s" rev-parse --verify --quiet "$b"
+}
 move() {
   [ -f "$d/$1" ] || return 0
   git --git-dir="$s" update-ref "$b" "$(cat "$d/$1")"
@@ -272,13 +283,13 @@ case $verb in
     if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
     there=false
     if [ -f "$d/pr" ] && [ "$(get state OPEN)" = OPEN ]; then there=true; fi
-    jq -n --argjson t "$there" --arg h "$(get head "$(tip)")" \
+    jq -nrc --argjson t "$there" --arg h "$(get head "$(tip)")" \
       --arg b "$(get base master)" --arg u "$link" --arg f "$fields" '
       [select($t) | {state: "OPEN", headRefOid: $h, number: 7, url: $u,
        headRefName: "codeumbrella/run-1", baseRefName: $b,
        isCrossRepository: false}
       | with_entries(select(.key as $k | $f | split(",") | index($k)))]
-    ' | jq -rc "$expr"
+      | '"($expr)"
     ;;
   "pr merge")
     move swap-merge
@@ -328,14 +339,14 @@ case $verb in
       base=$(get end-base "$base")
       if ! used no-commit; then m=SQUASHED; fi
     fi
-    jq -n --arg s "$state" --arg h "$h" --arg b "$base" \
+    jq -nr --arg s "$state" --arg h "$h" --arg b "$base" \
       --arg u "$link" --arg m "$m" --arg f "$fields" \
       --arg t "$(get title "A title")" '
       {state: $s, headRefOid: $h, headRefName: "codeumbrella/run-1",
        baseRefName: $b, url: $u, number: 7, title: $t,
        mergeCommit: (if $m == "" then null else {oid: $m} end)}
       | with_entries(select(.key as $k | $f | split(",") | index($k)))
-    ' | jq -r "$expr"
+      | '"($expr)"
     ;;
   "api graphql")
     if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
@@ -347,16 +358,22 @@ case $verb in
     fi
     h=$(get head "$(tip)")
     h=$(get api-head "$h")
-    out=$(python3 -I -B "$d/graphql.py" "$d" "$h" "$query" "$given" 2> "$d/api-problem") || {
-      cat "$d/api-problem" >&2
-      exit 1
-    }
+    # The same question about the same files gets the kept answer, because a
+    # start of `python3` is slow.
+    asked="$h|$given|$query|$(cd "$d" && tail -n +1 state base queue in-queue events reason-* 2>&1)"
+    if [ "$asked" != "$(cat "$d/api-asked" 2> /dev/null)" ]; then
+      python3 -I -B "$d/graphql.py" "$d" "$h" "$query" "$given" > "$d/api-answer" 2> "$d/api-problem" || {
+        cat "$d/api-problem" >&2
+        exit 1
+      }
+      printf '%s\n' "$asked" > "$d/api-asked"
+    fi
     if [ -f "$d/asked" ] && [ ! -f "$d/waiting" ] && [ ! -f "$d/in-queue" ]; then
       for kind in errors empty odd; do
         [ ! -f "$d/second-$kind" ] || mv "$d/second-$kind" "$d/$kind"
       done
     fi
-    printf '%s\n' "$out" | jq -r "$expr"
+    jq -r "$expr" "$d/api-answer"
     ;;
   *) echo "the simulated gh does not know: $verb" >&2; exit 1 ;;
 esac
@@ -519,14 +536,16 @@ print(json.dumps({"data": data}))
 
 /// The simulated `sleep`. It only moves the simulated clock.
 const SLEEP: &str = r#"#!/bin/sh
-c=$(cat "DATA/clock" 2>/dev/null || echo 0)
-echo $((c + ${1%s})) > "DATA/clock"
+c=0
+[ ! -f "$CU_DATA/clock" ] || read -r c < "$CU_DATA/clock"
+echo $((c + ${1%s})) > "$CU_DATA/clock"
 "#;
 
 /// The simulated `date`. The seconds come from the simulated clock.
 const DATE: &str = r#"#!/bin/sh
 [ "$*" = "+%s" ] || exec /bin/date "$@"
-c=$(cat "DATA/clock" 2>/dev/null || echo 0)
+c=0
+[ ! -f "$CU_DATA/clock" ] || read -r c < "$CU_DATA/clock"
 echo $((1800000000 + c))
 "#;
 
@@ -536,11 +555,6 @@ fn root() -> PathBuf {
 
 fn roles() -> PathBuf {
     root().join("roles")
-}
-
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
 }
 
 /// Runs `git` in a folder with no settings of the computer. Gives its text.
@@ -672,6 +686,18 @@ impl Worker for Sim {
     }
 }
 
+/// The count of the setups that made [`AT_APPROVAL`].
+static FULL_SETUPS: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of a run at the PR question, and the steps of its worker.
+static AT_APPROVAL: LazyLock<(common::Kept, Vec<String>)> = LazyLock::new(|| {
+    FULL_SETUPS.fetch_add(1, Ordering::SeqCst);
+    let mut flow = Flow::new();
+    flow.go_to_approval();
+    let calls = flow.sim.calls.lock().unwrap().clone();
+    (common::Kept::read(&flow.base), calls)
+});
+
 /// A server copy, a project with that `origin`, a run and the simulated
 /// tools. The sheet is the default sheet with the commands of `REAL`.
 pub struct Flow {
@@ -696,11 +722,8 @@ impl Flow {
             fs::create_dir_all(dir).unwrap();
         }
         for (name, text) in [("gh", GH), ("sleep", SLEEP), ("date", DATE)] {
-            let text = text.replace("DATA", &data.display().to_string());
-            let text = text.replace("SERVER", &server.display().to_string());
-            let text = text.replace("PROJECT", &project.display().to_string());
             let text = text.replace("SQUASHED", MERGE_COMMIT);
-            write_tool(&bin, name, &text);
+            common::put_tool(&bin, name, &text);
         }
         fs::write(data.join("graphql.py"), GRAPHQL).unwrap();
         let branch = "--initial-branch=master";
@@ -713,7 +736,7 @@ impl Flow {
         let url = server.display().to_string();
         git(&project, &["remote", "add", "origin", &url]);
         git(&project, &["push", "--quiet", "origin", "master"]);
-        let graph = default_sheet();
+        let graph = common::default_sheet();
         let run = Run::start(project.join(RUN), "a task", &graph).unwrap();
         // The step `copy` clones the project folder into `work`.
         let work = run.dir.join("work");
@@ -722,7 +745,18 @@ impl Flow {
         git(&work, &["config", "user.name", "t"]);
         git(&work, &["config", "user.email", "t@t"]);
         git(&work, &["checkout", "--quiet", "-b", BRANCH]);
+        let flow = Self::with(base, run, Vec::new());
+        flow.set_version("exit 0\n");
+        flow
+    }
+
+    /// The `Flow` for the folders in `base`. The simulated worker did the
+    /// steps `calls` before.
+    fn with(base: common::TempDir, run: Run, calls: Vec<String>) -> Self {
+        let names = ["server.git", "project", "data"];
+        let [server, project, data] = names.map(|n| base.join(n));
         let sim = Sim {
+            calls: Mutex::new(calls),
             server: server.clone(),
             ..Sim::default()
         };
@@ -731,11 +765,10 @@ impl Flow {
             server,
             project,
             data,
-            graph,
+            graph: common::default_sheet(),
             sim,
             run,
         };
-        flow.set_version("exit 0\n");
         flow.graph = flow.sheet();
         flow
     }
@@ -762,7 +795,7 @@ impl Flow {
     /// project. Each other command step does nothing. The step `merge` first
     /// moves the branch of the server, if a test wants that.
     fn sheet(&self) -> Graph {
-        let mut graph = default_sheet();
+        let mut graph = common::default_sheet();
         for (name, step) in &mut graph.steps {
             if REAL.contains(&name.as_str()) {
                 for words in &mut step.run {
@@ -803,11 +836,22 @@ impl Flow {
         self.remove("clock");
     }
 
-    /// A run that waits at the PR question.
+    /// A run that waits at the PR question. It is a copy of one shared run.
     pub fn at_approval() -> Self {
-        let mut flow = Self::new();
-        flow.go_to_approval();
-        flow
+        let (kept, calls) = &*AT_APPROVAL;
+        let base = common::temp_folder("merge");
+        kept.write(&base);
+        let run = Run::open(base.join("project").join(RUN)).unwrap();
+        // The files of the copy have new times, so git reads them again.
+        for name in ["work", "clean"] {
+            git(&run.dir.join(name), &["status", "--porcelain"]);
+        }
+        Self::with(base, run, calls.clone())
+    }
+
+    /// How many times this `process` made the shared run of `at_approval`.
+    pub fn full_setups() -> u32 {
+        FULL_SETUPS.load(Ordering::SeqCst)
     }
 
     /// Checks that the run waits at the PR question.
@@ -853,7 +897,7 @@ impl Flow {
 
     /// Writes one more simulated tool. Gives its path.
     pub fn tool(&self, name: &str, text: &str) -> PathBuf {
-        write_tool(&self.base.join("bin"), name, text)
+        common::put_tool(&self.base.join("bin"), name, text)
     }
 
     /// The folder `.codeumbrella` of the project.
@@ -1051,15 +1095,6 @@ fn first_files(project: &Path) {
     fs::write(project.join(HISTORY_FILE), HISTORY).unwrap();
     let rules = fs::read(root().join(".gitattributes")).unwrap_or_default();
     fs::write(project.join(".gitattributes"), rules).unwrap();
-}
-
-/// Writes a simulated tool into the folder `bin`. Gives its path.
-fn write_tool(bin: &Path, name: &str, text: &str) -> PathBuf {
-    let path = bin.join(name);
-    fs::write(&path, text).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).unwrap();
-    path
 }
 
 /// The log lines of a list of steps with a good result.
@@ -1513,7 +1548,7 @@ fn names_gh(word: &str) -> bool {
 fn each_command_that_names_gh_reads_the_clean_copy() {
     let git_dir = "GIT_DIR=.codeumbrella/runs/{run}/clean/.git";
     let mut found = Vec::new();
-    for (name, step) in &default_sheet().steps {
+    for (name, step) in &common::default_sheet().steps {
         for words in &step.run {
             if words.iter().any(|w| names_gh(w)) {
                 assert_eq!(words[..2], ["env", git_dir], "{name}: {words:?}");

@@ -257,11 +257,6 @@ fn sheet(text: &str) -> Graph {
     graph
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
-}
-
 /// Starts a run of the sheet `text` in `dir` and does its steps.
 fn start_in(dir: PathBuf, text: &str, task: &str, sim: &Sim) -> (Graph, Run) {
     let graph = sheet(text);
@@ -849,7 +844,7 @@ fn the_default_sheet_has_the_inspector_line() {
 
 #[test]
 fn the_default_sheet_checks_the_lessons_after_a_stop() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let next = |name: &str| graph.step(name).unwrap().next.clone();
     let on_bad = |name: &str| graph.step(name).unwrap().on_bad.clone();
     let to = |name: &str| Some(name.to_owned());
@@ -883,7 +878,7 @@ fn the_default_sheet_checks_the_lessons_after_a_stop() {
 /// Runs the commands of the step `look_for_stops` in the project `dir`.
 /// `false` means a bad result.
 fn look_for_stops(dir: &Path) -> bool {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("look_for_stops").unwrap();
     for words in &step.run {
         let fill = |w: &String| w.replace("{run}", ID);
@@ -913,7 +908,7 @@ fn look_for_stops_is_bad_only_for_a_record_with_a_line() {
 /// The default sheet with a command that does nothing in each command
 /// step. The step `look_for_stops` gets the command `word`.
 fn quiet_sheet(word: &str) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let steps = graph.steps.iter_mut();
     for (name, step) in steps.filter(|(_, s)| !s.run.is_empty()) {
         let found = name == "look_for_stops";

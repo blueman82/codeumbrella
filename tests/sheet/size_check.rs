@@ -7,7 +7,7 @@
 
 use crate::common;
 
-use codeumbrella::graph::{Graph, Kind};
+use codeumbrella::graph::Kind;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -52,15 +52,6 @@ g add -A
 g commit --quiet -m work
 [ ! -f after.sh ] || . ./after.sh
 "#;
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn default_graph() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
 
 /// A new empty project folder with a space in its name. It gives the
 /// full path.
@@ -181,7 +172,7 @@ fn check_all(dir: &Path, base: &str, extra: &str, after: &str) -> Done {
         let after = format!("{after}\n");
         fs::write(dir.join("after.sh"), after).unwrap();
     }
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let step = graph.step("size_check").expect("no step size_check");
     let run = serde_json::to_string(&step.run).unwrap();
     let setup = setup.display().to_string();
@@ -229,7 +220,7 @@ fn check(dir: &Path, extra: &str, after: &str) -> Done {
 
 #[test]
 fn the_step_comes_between_write_pr_and_ste_check() {
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let step = graph.step("size_check").expect("no step size_check");
     assert_eq!(step.kind, Kind::Command);
     assert!(step.role.is_none(), "the step has a role");

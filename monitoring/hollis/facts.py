@@ -1,5 +1,5 @@
 """Reads the run folders of all projects, and the monitoring database if it is there. It writes nothing."""
-import contextlib, glob, json, os, re, socket, sqlite3, stat, statistics, subprocess, sys, time, urllib.request
+import contextlib, glob, hashlib, json, os, pathlib, re, socket, sqlite3, stat, statistics, subprocess, sys, time, urllib.request
 from datetime import datetime
 
 import words
@@ -11,8 +11,10 @@ EXPORTER = 'http://127.0.0.1:9477/metrics'  # the numbers of this moment, which 
 LIMIT = 30  # minutes: the time limit of one worker
 RINGS = 6   # active runs come first, and then the newest ones
 # Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
-TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks')
+TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks', 'show_github_checks', 'wait_for_joined_checks')
+CHECKS = TROUBLE[-2:]  # these steps run the checks on this computer, if the sheet has the line `checks: local`
 CACHE = {}
+HELD = {}
 HIDDEN = {}  # the projects with hidden text, from the last good reading
 # The only words about an action of a hidden project. The usual words can have the name of a file.
 ACTIONS = dict(say='Writes a comment', think='Thinks', test='Runs a check', read='Reads', change='Changes a file')
@@ -187,34 +189,74 @@ def add_acts(d, items):
         i['acts'] = moments(i['acts'])
 
 
+def local_checks(d):
+    """The checks that ran on this computer before the merge: the commit, and the result of each check of the list of now.
+    A check that is new or that changed after its run has no result."""
+    try:
+        text = plain_text(d + 'local-checks') or ''
+    except OSError:
+        text = ''
+    commit, said, folder = re.match(r'commit (\w+)\n', text), text.split('\n'), d.split('/runs/')[0] + '/local-checks/'
+    blob = lambda x: hashlib.sha1(b'blob %d\0' % len(x) + x).hexdigest()  # as `git hash-object`
+    out = [x.partition(' ')[0] for x in said if x.startswith(('bad ', 'late '))]
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if os.path.isdir(folder + name) and not name.startswith('.'):
+            files = [(f, pathlib.Path(folder, name, f)) for f in ('command', 'image', 'network')]
+            made = blob(''.join(f'{f} {blob(p.read_bytes())}\n' for f, p in files if p.is_file()).encode())
+            if f'bad {name}' not in said and f'late {name}' not in said:
+                out.append('good' if f'good {name}' in said and f'sum {made} {name}' in said else 'no result')
+    return commit[1] if commit else '', out
+
+
+def tries(d, log):
+    """The number of the try for each start of a step, from the count of the factory: {(step, place in the log): number}.
+    0 is a new plan. A start that did not end yet has the place None."""
+    out = {}
+    for path in glob.glob(glob.escape(d) + 'history-*.jsonl'):
+        step, starts = os.path.basename(path)[8:-6], [x for x in lines(path) if isinstance(x.get('number'), int) and isinstance(x.get('log'), int)]
+        for x, after in zip(starts, [*starts[1:], None]):
+            place = next((n for n in range(x['log'], min(after['log'] if after else len(log), len(log))) if log[n]['step'] == step), None)
+            if place is not None or not after:
+                out[step, place] = x['number']
+    return out
+
+
 def read_run(project, rid, state, plain):
     d = project['runs'] + rid + '/'
     log, events, inspector = lines(d + 'log.jsonl'), lines(d + 'events.jsonl'), lines(d + 'inspector.jsonl')
     items, count, key = [], {}, project['name'] + '/' + rid
+    local, tried = os.path.isdir(d + 'local-output'), tries(d, log)
 
-    def add(step, kind, start, end, bad, text, x=None):
+    def add(step, kind, start, end, bad, text, x=None, place=None):
         x = x or {}
         count[step] = count.get(step, 0) + 1
         job, name = words.step(step)
         if kind == 'gate' and not name.startswith('Question'):
             name = 'Question: ' + name[0].lower() + name[1:]
+        if local and step in CHECKS:
+            name = 'Run the checks on this computer'
+        n = tried.get((step, place)) if place is not None or not end else None
+        if n == 0:
+            name = 'Go back for a new plan'
+        elif n and n > 1:
+            name += f', try {n}'
         items.append(dict(id=f'{key}/{step}/{count[step]}', step=step, kind=kind, job=job, name=name, start=start, end=end,
-                          bad=bool(bad and job != 'attack'), own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note=''))
+                          bad=bool(bad and job != 'attack'), again=n, own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note=''))
 
     # Each step with a question. A new sheet can have questions that this code does not know.
     gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
     # The first logs do not mark a worker. But each worker has its own `trace` file.
     traces = {os.path.basename(p).split('.')[0] for p in glob.glob(d + '*.1.trace.jsonl')}
-    for x in log:
+    for n, x in enumerate(log):
         step, end = x['step'], ms(x['time'])
         if step in questions or words.step(step)[0] == 'gate':
             gates.setdefault(step, []).append(x)
         elif x.get('worker_seconds') is not None or step in traces or (step == 'build' and not x['ok']):
             start = end - round(x['seconds'] * 1000)
-            add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x)
+            add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x, n)
             items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
-        elif step in TROUBLE and not x['ok']:
-            add(step, 'command', end - round(x['seconds'] * 1000), end, True, x.get('summary'))
+        elif step in TROUBLE and not x['ok'] or local and step in CHECKS:
+            add(step, 'command', end - round(x['seconds'] * 1000), end, not x['ok'], x.get('summary'), place=n)
     asked, seen = None, {}
     for e in events:
         if e['event'] == 'asked':
@@ -255,7 +297,8 @@ def read_run(project, rid, state, plain):
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
     r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
-             since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items)
+             since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
+             local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     if state['status'] == 'Running':
         try:
             r['quiet'] = time.time() - os.path.getmtime(d + 'alive') > 60
@@ -272,6 +315,8 @@ def read_run(project, rid, state, plain):
         r['why'] = f'Something from outside ended it {during}. It can be a chat, or a restart of the computer. The record does not tell more.'
     elif not cause and r['ended'].startswith('A person stopped the run'):
         r['why'] = f'You, or a chat for you, stopped it {during}.'
+    if r['parked']:
+        r['why'] = ('The same fault came back after all its tries, so the' if 'the same fault came back' in state['note'] else 'The') + ' factory put this task to the side. ' + r['why']
     r['ended'] = words.clean(r['ended'])
     live = state['status'] in ('Running', 'Waiting')
     for k, i in enumerate(items):
@@ -363,6 +408,45 @@ def queue(place):
     return [f for f in sorted(glob.glob(glob.escape(place + 'queue') + '/*.txt')) if not os.path.islink(f)]
 
 
+def held(place, wait=2):
+    """Each queue file that waits for an earlier task, with the cause, as the factory tells it. None if it does not tell in `wait` seconds."""
+    needs = []
+    for f in sorted(os.listdir(place + 'queue')) if os.path.isdir(place + 'queue') else []:  # as the factory: also with no `.txt`, or with a dot first
+        with contextlib.suppress(OSError):  # a link, a folder, or a file that started a moment ago
+            needs += [f] if re.search(r'^Needs:', plain_text(f'{place}queue/{f}') or '', re.M) else []
+    if not needs:
+        return {}
+    was = HELD.get(place)
+    if not was or was[0] != needs or time.time() - was[1] > 15:
+        try:
+            p = subprocess.run(['codeumbrella', 'queue'], cwd=os.path.dirname(place.rstrip('/')), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=wait)
+            said = p.stdout.split('\n') if p.returncode == 0 else []
+        except (OSError, subprocess.TimeoutExpired):
+            said = []
+        out, name = {}, None
+        for l in said:
+            if not l.startswith('  '):
+                name = next((n for n in needs if l.startswith(n + '  ')), None)
+                out.update({name: ''} if name else {})
+            elif name and l.startswith('  Held: '):
+                out[name] = l[8:]
+        was = HELD[place] = (needs, time.time(), {n: c for n, c in out.items() if c} if len(out) == len(needs) else None)
+    return was[2]
+
+
+def why_held(cause, tasks):
+    """The cause for a person. `tasks` gives the name of a task from its queue file or from its run."""
+    m = re.match(r'(?:the run (\S+) of .+ has the status (\w+)|(.+) is in the queue$)', cause)
+    if m:
+        there = dict(Running='is at work now', Waiting='waits for your answer', Stopped='stopped').get(m[2], f'is {m[2]}' if m[2] else 'is in the queue too')
+        return f'Waits for “{tasks.get(m[1] or m[3], "an earlier task")}”, which {there}'
+    if 'does not have the merge commit' in cause:
+        return 'Waits for “git pull”: this computer does not have the earlier change yet'
+    if cause.startswith('no task has the name'):
+        return 'Waits for a task that nobody knows. Its line “Needs:” is not correct'
+    return 'Waits: ' + words.clean(cause)[:200]
+
+
 def factory(places, runs, plain):
     """All projects: each run as [start, status, dollars, worker seconds, name, task, id], and the totals."""
     out = {p['name']: dict(name=p['name'], hidden=p['hidden'], runs=[]) for p in places}
@@ -377,8 +461,10 @@ def factory(places, runs, plain):
         p['runs'].sort()
         p['waits'], p['wait'] = waits.get(p['name'], (0, None))
     for p in places:
-        first = [] if p['hidden'] else [(plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])]
-        out[p['name']]['queue'] = [plain.get(x, 'name') or short(words.clean(x)) for x in first if x]
+        first = {} if p['hidden'] else {os.path.basename(f): (plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])}
+        first = {f: plain.get(x, 'name') or short(words.clean(x)) for f, x in first.items() if x}
+        stay, tasks = held(p['runs'][:-5]) if first else {}, {**first, **{r[6].split('/')[1]: r[4] for r in out[p['name']]['runs']}}
+        out[p['name']].update(queue=list(first.values()), held=['It can wait for an earlier task' if stay is None else stay.get(f) and why_held(stay[f], tasks) for f in first])
     age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
@@ -468,6 +554,7 @@ def brief(d):
         top = max(p['runs'], key=lambda r: r[2])
         out.append(f"PROJECT {p['name']}: {len(p['runs'])} tasks in all, " + ', '.join(f'{n} {s}' for s, n in by.items()) + f", {sum(r[2] for r in p['runs']):.0f} dollars. Most expensive: {top[4]}, {top[2]:.0f} dollars. Newest task {datetime.fromtimestamp(p['runs'][-1][0] / 1000):%d %B %H:%M}."
                    + (f" A question waited {p['wait'] / 60:.0f} minutes on average ({p['waits']} questions)." if p['wait'] else ''))
+        out += [f'QUEUE of {p["name"]}: "{n}" cannot start now. {h}.' for n, h in zip(p.get('queue', []), p.get('held', [])) if h]
     out.append(f"The monitoring (Grafana) is {'on' if d['factory']['monitoring'] else 'off'}.")
     out += [f'I cannot read the records of one task in {n} now. It can have a new format.' for n in d.get('unread', [])]
     for r in d['runs']:
@@ -485,7 +572,7 @@ def steps(r, t, d):
         out.append(f"T{t}.{n} {clock(i['start'])}-{clock(i['end'])} {i['name']}, {took:.0f} min" + (f", usually {usual[1] / 60:.0f}" if usual else '') + (f", ${i['dollars']:.2f}" if i['dollars'] else '') + (f", by {i['model']}" if i.get('model') else '')
                    + (', PROBLEM' if i['bad'] else '') + (', STILL OPEN' if not i['end'] else '') + '. ' + ' '.join(i.get('text', '').split())[:700] + (' CAUSE: ' + i['cause'][:300] if i.get('cause') else ''))
         if i['kind'] == 'gate' and i.get('checks'):
-            out.append(f"T{t}.{n} GitHub checks: {i['checks'][0]} good, {i['checks'][1]} bad, {i['checks'][2]} skipped.")
+            out.append(f"T{t}.{n} Checks {'on this computer' if r.get('local') else 'on GitHub'}: {i['checks'][0]} good, {i['checks'][1]} bad, {i['checks'][2]} skipped.")
         if not i['end']:
             out += [f"T{t}.{n} {clock(a[0])} {a[3][:240]}{' ' + a[5] if a[5] else ''}{'' if a[1] else ' (still runs)'}" for a in i.get('acts', [])[-6:]]
     return [' '.join(l.split()) for l in out]  # a line of a worker cannot look like a line of the person

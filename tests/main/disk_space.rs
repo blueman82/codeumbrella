@@ -5,7 +5,6 @@
 
 use crate::common;
 
-use codeumbrella::graph::Graph;
 use serde_json::json;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -30,10 +29,6 @@ const RECORD: [&str; 6] = [
     "new-work.bundle",
     "plan.1.trace.jsonl",
 ];
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
 
 /// A new empty folder, with its full path.
 fn folder() -> common::TempDir {
@@ -630,8 +625,7 @@ fn clean_finds_a_marked_temp_folder_through_slash_tmp() {
 /// Runs the commands of `clean_up` of the default sheet for the run `id`.
 /// `false` means a bad result.
 fn clean_up(dir: &Path, id: &str) -> bool {
-    let sheet = root().join("graph.example.yaml");
-    let graph = Graph::load(&sheet, &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     for words in &graph.step("clean_up").unwrap().run {
         let words = words.iter().map(|w| w.replace("{run}", id));
         let words: Vec<String> = words.collect();
