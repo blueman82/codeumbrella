@@ -6,6 +6,17 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Changed
+
+- The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
+## 0.1.154 - 2026-12-28
+
 ### Added
 
 - The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before. A bad local check goes to `repair`, as a bad check of `GitHub Actions` does.
