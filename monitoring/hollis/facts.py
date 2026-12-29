@@ -929,8 +929,9 @@ def shown(text, end=None):
     return ''.join(out) + text[at:end]
 
 
-def files(key, hidden=()):
+def files(key, hidden=(), times=1):
     """One folder or one text of a project (`project/folder/file`), or the list of the projects. None if it is not there.
+    `times`: how many parts of the size MOST the person wants. It always starts at the first character, so that it finds each secret.
     It opens each part of the path from the open folder before it, and it follows no link. Thus nothing leads out of the project."""
     name, *parts = key.split('/')
     if not key:
@@ -949,13 +950,13 @@ def files(key, hidden=()):
             return folder(held[-1], '/'.join([place, *parts]), hidden)
         if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
             return dict(note='This is no usual file, so it stays closed.')
-        data = b''
-        while len(data) < MOST + 4096 and (more := os.read(held[-1], MOST + 4096 - len(data))):
+        data, most = b'', MOST * min(max(times, 1), 64) + 4096
+        while len(data) < most and (more := os.read(held[-1], most - len(data))):
             data += more
         about = dict(size=found.st_size, time=round(found.st_mtime * 1000), label=label('/'.join(parts)))
         if b'\0' in data:
             return dict(about, note='This file is no text.')
-        text, cut = data.decode(errors='replace'), len(data) == MOST + 4096
+        text, cut = data.decode(errors='replace'), len(data) == most
         # The last 4096 characters of a cut file do not show, because a key there can have its end in the next part.
         return dict(about, text=shown(text, len(text) - 4096 if cut else None), cut=cut)
     except OSError:

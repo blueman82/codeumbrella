@@ -499,6 +499,7 @@ try:
     assert ask('GET', '/record.json?secret/run-1764583200-0001')[0] == 404
     assert ask('GET', '/record.json?open/run-1764583200-0001')[0] == 200
     assert '.codeumbrella' in ask('GET', '/files.json?open')[1] and 'log.jsonl' in ask('GET', '/find.json?open/log')[1]
+    assert ask('GET', '/files.json?open&4')[1] == ask('GET', '/files.json?open')[1] == ask('GET', '/files.json?open&x')[1] and ask('GET', '/files.json?secret&4')[0] == 404
     assert ask('GET', '/files.json?secret')[0] == 404 and 'secret' not in ask('GET', '/files.json?')[1] + ask('GET', '/find.json?secret/task')[1]
     for path in ('/server.py', '/../server.py', '/record.json?../../etc/passwd'):
         assert ask('GET', path)[0] == 404, path
@@ -1085,6 +1086,10 @@ kept = json.loads(text('open/data.json'))
 assert kept == dict(token='(a secret)', inner='{"api_key": "(a secret)"}', end=1), kept
 large = look('open/large.txt')
 assert large['cut'] and len(large['text']) == facts.MOST and large['size'] == 600000 and not look('open/src/a.py')['cut']
+# The person can get more of it, always from its start. A strange number gives no more than the limit.
+more = facts.files('open/large.txt', ['secret'], 4)
+assert not more['cut'] and len(more['text']) == 600000 and more['text'].startswith(large['text'])
+assert facts.files('open/large.txt', ['secret'], 0)['text'] == large['text'] and not facts.files('open/large.txt', ['secret'], 10**9)['cut']
 # A hostile text of the full size does not keep the search for secrets busy. Before the limits, it took minutes.
 import time
 for word in ('eyJaaaaaaaaaa', 'password= ', 'password' + ' ' * 60, 'secret\"', 'secret' + '\"' * 90, '-----BEGIN '):

@@ -18,8 +18,9 @@ The project does not follow Semantic Versioning.
 ### Fixed
 
 - Hollis no longer shows such a task or goal as work that goes on.
-- Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays above them.
-- A data file or a code file in `Files` uses the full width of the window. Before, the end of each long line was not there.
+- Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays away from them.
+- Each file in `Files` uses the full width of the window, and a line of code stays one line. A very long line moves to the side.
+- A file above 300 KB in `Files` has the button `Show more of this file`. Before, only its first part was there.
 - The name of a project stays on one line in the list of the projects.
 
 ## 0.1.161 - 2026-12-29
