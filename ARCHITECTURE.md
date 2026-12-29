@@ -87,10 +87,10 @@ The path has six parts. Each part has its own diagram below.
 ![Part 2: the build](docs/diagrams/path-2-build.svg)
 
 - The step `mark` writes the commit of your yes for the tests into a git name. It has no AI.
-- The builder step `build` gets the text of your yes at `look_at_tests`. The builder step `fix_merge` gets the text of your yes at `approval`.
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for builder commits that no check saw, also after a bad build. It does this only while the run folder has no `new-work.bundle`.
 - The step `copy_tests` copies the paper tests into the work copy and commits them. Then it moves that git name to its commit. It has no AI.
 - `copy_tests` also writes the list `approved-tests`. It keeps an added line for a lesson test, and an added line from the default branch.
+- The builder step `build` gets the text of your yes at `look_at_tests`. The builder step `fix_merge` gets the text of your yes at `approval`.
 - The step `look_for_no` comes after `build`. After a no of the person, its result is bad, and the run goes to `check_no`. The log shows this as bad, but it is not an error.
 - The step `check_no` is a reviewer that checks only the points of the no. One point `not found` sends the run back to `build`. After the third bad result, `build` works one more time, then the run stops.
 - The step `work_was_done` comes right after `simplify`. With no commit of `build` or `simplify` after `copy_tests` and no `new-work.bundle`, it reads the base in `first-yes.txt`. A changed file against the base is good, also if the change is only in the paper tests. With no such file, git gives an error. The run then goes to `do_work` and back to this check. After the third try of `do_work` the run stops.

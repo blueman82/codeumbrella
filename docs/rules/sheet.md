@@ -37,10 +37,10 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The worker gets the list of all earlier starts of its step, and the last line of the inspector.
 - `repair` has `again_model: {claude: opus, codex: gpt-6.2-astra}`. (D147)
 - `build` gets the text of the last `look_at_tests` answer, unless `plan` ran since. (D164)
-  - The number is the try count plus 1. Above `max_tries`, no text comes.
+  - The number is the try count + 1. Above `max_tries`, no text comes.
   - A no, a wordless yes and a goal rule give no text, and no older one.
-  - The heading is `Text of the yes at <question>, from <name>:`. Its start names `Hollis`, `the person`, `a chat`, else `the person or a chat`.
-  - Lines start with `| `, empty ones go, other control characters become spaces.
+  - Heading: `Text of the yes at <question>, from <name>:`. The start of the yes gives `Hollis`, `the person`, `a chat`, else `the person or a chat`.
+  - Lines get `| `, empty ones go, other control characters become spaces.
   - Only `jq` reads it, as data, and writes no file.
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. `open_pr` and `propose_tasks` are not in it. (D1, D45, D102, D155)

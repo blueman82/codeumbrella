@@ -2345,7 +2345,7 @@ Rule: docs/rules/sheet.md, the part "The conductor", and docs/rules/safety.md, t
 
 Set by: the person, 29 December 2026
 
-- The cause: each step gets only the result of the step before it. After a yes, a command step comes next, so no worker got the text. It stayed only in `log.jsonl`, and a correction did not get done or cost a repair.
+- The cause: each step gets only the result of the step before it. After a yes, a command step comes next, so no worker got the text. It stayed only in `log.jsonl`. Then a worker did not do a correction, or the correction cost a repair.
 - D1. `events.jsonl` has no name of who gave the text. Solution A reads the start of the text. Solution B adds `--by` to `answer`. We use A, because the supervisor stays as it is. A text with no known start names `the person or a chat`.
 - D2. Solution A is a line `history` with one `jq` command. Solution B is new code in the supervisor. We use A, because it is simpler. The count of the tries stays the same.
 - D3. A new plan can skip the tests question. Then `build` gets no text. The checkers continue to look for the points of that text.
