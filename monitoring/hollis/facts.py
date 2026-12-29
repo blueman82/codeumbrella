@@ -671,7 +671,7 @@ def steps(r, t, d):
 
 # ---------- for the AI: each record of the factory, on its request. Text goes to Claude, so keys and passwords go out first.
 # No part reads the same characters again and again, so a hostile text cannot keep this search busy for minutes.
-SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,2000}\.[\w.-]+|-----BEGIN[^-]{0,80}PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)(?:_[a-z_]{1,20})?["'\\]*(?:\s*[:=]\s*|\s+)["'\\]*)(?=\S{0,200}\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
+SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,2000}\.[\w.-]+|-----BEGIN[^-]{0,80}PRIVATE KEY.*?(-----END[^-]*-----|$)|(?P<word>(?i:(password|passwd|secret|token|api_?key|bearer)(?:_[a-z_]{1,20})?["'\\]*(?:\s*[:=]\s*|\s+)["'\\]*))(?=\S{0,200}\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
 
 
 def safe(text, most):
@@ -918,7 +918,7 @@ def shown(text, end=None):
         if m.start() >= end:
             break
         if not ('_' in m[0] and re.fullmatch(r'(?!gh)[a-z0-9_/]+', m[0])):
-            out += [text[at:m.start()], '(a secret)']
+            out += [text[at:m.end('word') if m['word'] else m.start()], '(a secret)']  # the word before it stays, so JSON stays correct
             at = m.end()
     return ''.join(out) + text[at:end]
 

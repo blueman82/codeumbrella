@@ -13,7 +13,7 @@ The project does not follow Semantic Versioning.
 - The default sheet has 12 new steps and a new type `runs`. With no block, nothing changes.
 - Hollis, the exporter and Grafana know the new steps. A task of a goal has the status `Trial` until the goal merged.
 - You can turn on Hollis from your phone when you are away. The phone uses Face ID or its passcode. Set it up one time at home, after the code.
-- Hollis has the button `Files`. It shows the folders and files of your projects, and you can only look. A task and a step also have it, and there it opens the plan of that task. It works on the phone too.
+- Hollis has the button `Files`. It shows the folders and files of your projects, and you can only look. A task and a step also have it, and there it opens the plan of that task. A JSON or JSONL file shows as parts that open. It works on the phone too.
 - A file that can hold a key or a password stays closed. In other files, Hollis hides the keys and passwords that it finds.
 
 ### Changed
