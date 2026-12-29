@@ -4,6 +4,11 @@ from datetime import datetime
 
 import words
 
+# The waits of a run have one home, with the metrics exporter. No cache file goes there.
+sys.dont_write_bytecode = True
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[2] / 'scripts'))
+from run_waits import dead_since, pauses
+
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
 SHARE = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
 DATABASE = SHARE + '/codeumbrella/metrics.db'
@@ -221,41 +226,14 @@ def tries(d, log):
     return out
 
 
-# Each of these events ends the open waits for the computer.
-PAUSE_ENDS = ('stopped', 'repaired', 'resumed', 'closed', 'done')
 WAIT_NAMES = dict(load='Waits: the computer is too busy', position='Waits for the test position')
-
-
-def pauses(events):
-    """Each wait for the computer as [the event `waits`, the event that ended it or None]."""
-    out, waiting = [], {}
-    for e in events:
-        if e['event'] == 'waits':
-            waiting[e.get('step')] = len(out)
-            out.append([e, None])
-        elif e['event'] == 'took_position' and e.get('step') in waiting:
-            out[waiting.pop(e.get('step'))][1] = e
-        elif e['event'] in PAUSE_ENDS:
-            for n in waiting.values():
-                out[n][1] = e
-            waiting.clear()
-    return out
-
-
-def dead_since(d):
-    """The time of the file `alive` of a run that gives no sign of life, or None."""
-    try:
-        at = os.path.getmtime(d + 'alive')
-    except OSError:
-        return None
-    return at if time.time() - at > 60 else None
 
 
 def work_start(d, state, events, waits):
     """The start of the open work of a Running run. None if it has none, because it only waits."""
     since = ms(state['since']) if state.get('since') else 0
-    waiting = {w.get('step') for w, end in waits if not end}
-    if waiting and (state['at'] in waiting or dead_since(d)):
+    waiting = {w.get('step') for _, w, end in waits if not end}
+    if waiting and (state['at'] in waiting or dead_since(d, time.time())):
         return None
     # A part of a fan started if it has a `trace` of this start of the fan.
     started = {os.path.basename(p).split('.')[0] for p in glob.glob(glob.escape(d) + '*.trace.jsonl') if os.path.getmtime(p) * 1000 > since} - waiting
@@ -267,11 +245,11 @@ def work_start(d, state, events, waits):
 
 def paused(d, state):
     """If a Running run waits for the computer and has no open work."""
-    if state['status'] != 'Running' or dead_since(d):
+    if state['status'] != 'Running' or dead_since(d, time.time()):
         return False
     events = lines(d + 'events.jsonl')
     waits = pauses(events)
-    return any(not end for _, end in waits) and work_start(d, state, events, waits) is None
+    return any(not end for _, _, end in waits) and work_start(d, state, events, waits) is None
 
 
 def wait_text(w, end):
@@ -350,8 +328,8 @@ def read_run(project, rid, state, plain):
     began = work_start(d, state, events, waits) if state['status'] == 'Running' and state.get('at') else None
     if began is not None:
         add(state['at'], 'worker', began, None, False, '')
-    dead = dead_since(d)
-    for n, (w, e) in enumerate(waits):
+    dead = dead_since(d, time.time())
+    for n, (_, w, e) in enumerate(waits):
         start, stop = ms(w['time']), None
         if e:
             stop = ms(e['time'])
@@ -390,7 +368,7 @@ def read_run(project, rid, state, plain):
              since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     if state['status'] == 'Running':
-        r['quiet'] = dead_since(d) is not None
+        r['quiet'] = dead_since(d, time.time()) is not None
     if project['hidden']:
         return hide(r)
     r['name'] = plain.get(first, 'name') or short(words.clean(first))

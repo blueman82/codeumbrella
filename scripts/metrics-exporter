@@ -37,6 +37,12 @@ import threading
 import time
 from collections.abc import Iterator
 
+# The script runs with `-I`, so its folder is not on the path. It writes no
+# cache file into that folder.
+sys.dont_write_bytecode = True
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+from run_waits import dead_since, pauses  # noqa: E402
+
 PORT = 9477
 HOST = "127.0.0.1"
 TICK_SECONDS = 15
@@ -50,13 +56,10 @@ TEXT_CHARS = 1000
 # The defaults of the factory: `--min-free-gb` and the step time limit.
 MIN_FREE_GB = 10.0
 GB = 1_000_000_000
-DEAD_SECONDS = 60
 HUNG_SECONDS = (30 + 10) * 60
 WALLS = ("max_starts", "max_dollars")
 PERSON_ANSWER = "The person said "
 ENDINGS = ("resumed", "requeued", "closed")
-# Each of these events ends the open waits for the computer.
-PAUSE_ENDS = ("stopped", "repaired", "resumed", "closed", "done")
 EXIT_CLASSES = {137: "sigkill", 143: "sigterm"}
 WHY_CLASSES = {"problem": "error", "person_stop": "person_stop",
                "person_no": "person_stop"}
@@ -750,47 +753,18 @@ def wait_rows(project: str, run: Run, clock: dict) -> list[dict]:
     return rows
 
 
-def pauses(events: list[tuple[int, dict]]) -> list[tuple[int, dict, dict]]:
-    """Give `(seq, waits, end)` for each wait for the computer.
-
-    `end` is the event that ended the wait, or an empty one.
-    """
-    found: list[list] = []
-    open_waits: dict[str | None, int] = {}
-    for n, event in events:
-        kind = event.get("event")
-        step = text_of(event, "step")
-        if kind == "waits":
-            open_waits[step] = len(found)
-            found.append([event_seq((n, event)), event, {}])
-        elif kind == "took_position" and step in open_waits:
-            found[open_waits.pop(step)][2] = event
-        elif kind in PAUSE_ENDS:
-            for i in open_waits.values():
-                found[i][2] = event
-            open_waits.clear()
-    return [tuple(x) for x in found]
-
-
-def dead_since(run: Run, now: float) -> float | None:
-    """Give the time of the file `alive` of a dead run, or None."""
-    alive = mtime(os.path.join(run.folder, "alive"))
-    if alive is not None and now - alive > DEAD_SECONDS:
-        return alive
-    return None
-
-
 def paused(run: Run, now: float) -> bool:
     """Tell if a run waits for the computer at this moment."""
-    return (run.status() == "Running" and dead_since(run, now) is None
-            and any(not end for _, _, end in pauses(run.events)))
+    return (run.status() == "Running" and dead_since(run.folder, now) is None
+            and any(not end for _, _, end in pauses([e for _, e in run.events])))
 
 
 def pause_rows(project: str, run: Run, clock: dict) -> list[dict]:
     """Give the rows of `pauses`, with the clock steps taken off."""
     now = time.time()
     rows = []
-    for seq, event, end in pauses(run.events):
+    for i, event, end in pauses([e for _, e in run.events]):
+        seq = event_seq(run.events[i])
         start = parse_time(text_of(event, "time"))
         ended = text_of(end, "time")
         stop = parse_time(ended)
@@ -801,7 +775,7 @@ def pause_rows(project: str, run: Run, clock: dict) -> list[dict]:
                 stop = max(alive, start)
                 ended = format_time(stop)
         elif not end and run.status() == "Running":
-            alive = dead_since(run, now)
+            alive = dead_since(run.folder, now)
             stop = now if alive is None else alive
         secs = None
         if start is not None and stop is not None:
@@ -1216,7 +1190,7 @@ class Pass:
 
         The idle time comes from the work time (D73, D93), not `alive`.
         """
-        alive = dead_since(run, now)
+        alive = dead_since(run.folder, now)
         if alive is not None:
             self.notices.append((f"dead:{label}:{run.id}:{format_time(alive)}",
                                  f"{label} {run.id}: the run is dead"))

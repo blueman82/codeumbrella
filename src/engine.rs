@@ -1246,13 +1246,7 @@ impl Run {
             self.state.no_second_check.clear();
         }
         // Before each step, also a step for the person: no paper changed.
-        // A paper that this step writes is not compared: the step writes it again.
-        let papers = step.reads.iter().chain(self.state.prints.keys());
-        for paper in papers.filter(|p| !step.writes.contains(p)) {
-            if self.state.prints.get(paper) != Some(&fingerprint(&self.paper(paper))?) {
-                bail!("the paper {paper} is {CHANGED}");
-            }
-        }
+        self.check_papers(step)?;
         if step.kind == Kind::Person {
             let answer = self.state.answer.take();
             if answer.is_none() {
@@ -1349,11 +1343,28 @@ impl Run {
         Ok(Did::Result(outcome))
     }
 
-    /// Does the waits before a step that is not a fan: each part of a fan
-    /// waits alone. After a wait, `since` is the start of the work.
+    /// Checks that each paper is as its writer left it. A paper that `step`
+    /// writes is not compared: the step writes it again.
     ///
     /// # Errors
-    /// Gives an error if it cannot write the notebook.
+    /// Gives an error that names a changed paper, or one that it cannot read.
+    fn check_papers(&self, step: &Step) -> Result<()> {
+        let papers = step.reads.iter().chain(self.state.prints.keys());
+        for paper in papers.filter(|p| !step.writes.contains(p)) {
+            if self.state.prints.get(paper) != Some(&fingerprint(&self.paper(paper))?) {
+                bail!("the paper {paper} is {CHANGED}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Does the waits before a step that is not a fan: each part of a fan
+    /// waits alone. After a wait, `since` is the start of the work, and the
+    /// papers get a new check.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the notebook, or if a paper changed
+    /// during the wait.
     fn wait_to_start(&mut self, name: &str, step: &Step, graph: &Graph) -> Result<()> {
         if step.kind == Kind::Fan {
             return Ok(());
@@ -1362,6 +1373,7 @@ impl Run {
         if !self.waited.is_zero() {
             self.state.since = Some(log::now()?);
             self.save()?;
+            self.check_papers(step)?;
         }
         Ok(())
     }
@@ -1813,7 +1825,15 @@ impl Run {
                     // Free at the end of this part. A fan part has no `skip_if`,
                     // and `test-kept` reads no result of a fan part.
                     let (_position, waited) = self.admit(name, s, graph.busy_for(name));
-                    let reply = self.work(name, s, graph, roles, worker, before, guard);
+                    let checked = if waited.is_zero() {
+                        Ok(())
+                    } else {
+                        self.check_papers(s)
+                    };
+                    let reply = match checked {
+                        Ok(()) => self.work(name, s, graph, roles, worker, before, guard),
+                        Err(e) => Worked::broke(e),
+                    };
                     Worked { waited, ..reply }
                 }
                 Err(e) => Worked::broke(e),

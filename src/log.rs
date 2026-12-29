@@ -150,7 +150,7 @@ pub fn event(dir: &Path, event: &str, fields: Value) {
 /// # Errors
 /// Gives back each read error and each write error of the file.
 pub fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
-    // Held up to the write, so no two events get the same `seq`.
+    // The lock stays until the write ends, so no two events get the same `seq`.
     let _lock = writes();
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
