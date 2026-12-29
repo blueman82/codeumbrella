@@ -18,7 +18,6 @@ mod inspector_cli;
 mod inspector_fields;
 mod kept_results;
 mod load_wait;
-mod paper_after_wait;
 mod providers;
 mod remove_alive;
 mod reset_tries;
