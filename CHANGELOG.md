@@ -27,6 +27,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- Hollis continues to speak when you click a task, a name or a button. A click on the ball, a click next to the tasks, or Escape stops the voice.
 - Two commands can no longer work on one run when `ps` does not find the first one.
 - The work copies use the git name and email of the project.
 
