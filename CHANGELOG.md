@@ -19,6 +19,7 @@ The project does not follow Semantic Versioning.
 
 ### Fixed
 
+- The lock screen also shows when Hollis refuses a large file.
 - With all tasks of the queue open, the list of the tasks above it stays in view.
 - A text with `@` and a path no longer puts that file into the talk with Hollis.
 - Hollis no longer shows such a task or goal as work that goes on.

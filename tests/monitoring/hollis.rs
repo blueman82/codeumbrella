@@ -388,6 +388,8 @@ try:
     assert show([dict(name='a.jpg', parts=[picture])], far=True)[0] == 403 and ask('POST', '/ask', 'x' * 20001, **good)[0] == 403
     large = json.dumps(dict(text='What?', files=[dict(name='a.jpg', parts=[picture])]))
     assert ask('POST', '/show', large, **{**good, 'X_Hollis_Body': '0' * 64})[0] == 401 and ask('POST', '/show', large, **{**good, 'X_Hollis_Sign': ''})[0] == 401
+    # The page gets the answer also when it is not done with the send.
+    assert ask('POST', '/show', 'x' * 8_000_000, **{**good, 'X_Hollis_Sign': ''})[0] == 401
     assert len(got()) == count and names() == [], 'a bad file came to the AI'
     code, text = show([dict(name='@/Secret\u202eb.jpg', parts=[picture]), dict(name='paper.pdf', parts=[pdf, note])], 'Put it in the queue')
     command, eyes, parts = got()[-1]
