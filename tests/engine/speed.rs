@@ -166,6 +166,17 @@ fn go_with(
     script: bool,
     change: impl FnOnce(&Path),
 ) -> (Run, common::TempDir) {
+    go_for(TASK, sheet, sim, script, change)
+}
+
+/// As `go_with`, for the task text `task`.
+fn go_for(
+    task: &str,
+    sheet: &str,
+    sim: &Sim,
+    script: bool,
+    change: impl FnOnce(&Path),
+) -> (Run, common::TempDir) {
     let top = common::temp_folder("speed");
     let graph = graph(sheet);
     let project = top.join(".codeumbrella");
@@ -177,7 +188,7 @@ fn go_with(
         )
         .unwrap();
     }
-    let mut run = Run::start(project.join("runs").join(ID), TASK, &graph).unwrap();
+    let mut run = Run::start(project.join("runs").join(ID), task, &graph).unwrap();
     let work = run.dir.join("work");
     fs::create_dir_all(work.join("tests/b")).unwrap();
     for name in ["Cargo.toml", "file", "tests/a.rs", "tests/b/main.rs"] {
@@ -338,9 +349,22 @@ fn a_kept_result_has_a_line_in_the_log() {
 }
 
 const WHOLE: (&str, i64) = ("cargo test --offline", 0);
+/// A command that names no target of the project.
+const NOPE: (&str, i64) = ("cargo test --offline --test nope", 101);
+/// A bad run of a target that exists.
+const BAD_B: (&str, i64) = ("cargo test --offline --test b", 101);
+/// Commands that start no test, because a target name is incorrect or missing.
+const WRONG: [&str; 6] = [
+    "cargo test --offline --test nope",
+    "cargo test --offline --test=nope",
+    "cargo test --offline --test nope one_name -- --exact",
+    "cargo test --offline --test a --test nope",
+    "cargo test --offline --test",
+    "cargo test --offline --test 2>&1",
+];
 
-/// A real bad test result stays bad, also with good runs after it. So a test
-/// with a random result does not become good.
+/// A bad run of a target that exists stays bad, also with good runs before it
+/// or after it. So a test with a random result does not become good.
 #[test]
 fn a_bad_run_of_a_target_that_exists_stays_bad_after_good_runs() {
     let bad = [
@@ -363,49 +387,186 @@ fn a_bad_run_of_a_target_that_exists_stays_bad_after_good_runs() {
         // A different command in the same line.
         "cargo test --offline && cargo test --offline --test nope",
         "cd sub && cargo test --offline --test nope",
+        // With `--tests`, `cargo` runs each test target and reads no name.
+        "cargo test --offline --tests --test nope",
+        "cargo test --offline --test nope --tests",
+        "cargo test --offline --tests --test=nope",
+        // A `--test` with no name, next to a target that exists.
+        "cargo test --offline --test --test b",
+        "cargo test --offline --test -q --test b",
+        "cargo test --offline --test b --test",
+        "cargo test --offline --test=b --test",
+        "cargo test --offline --test --test=b",
+        // The shell removes `2>&1`, so `cargo` does not see it.
+        "cargo test --offline --test 2>&1 --test b",
     ];
     for command in bad {
-        let commands = [FMT, (command, 101), WHOLE];
-        assert_eq!(check(&commands, true), Status::Stopped, "{command}");
+        let run = (command, 101);
+        for part in [[FMT, run, WHOLE], [FMT, WHOLE, run]] {
+            assert_eq!(check(&part, true), Status::Stopped, "{part:?}");
+        }
     }
 }
 
+/// `--all-targets` includes `--tests`. The script knows this word only if the
+/// test command of the task has it.
 #[test]
-fn a_command_that_names_no_target_is_good_with_a_whole_good_run_after_it() {
-    let wrong = [
-        "cargo test --offline --test nope",
-        "cargo test --offline --test=nope",
-        "cargo test --offline --test nope one_name -- --exact",
-        "cargo test --offline --test a --test nope",
-        "cargo test --offline --test",
-    ];
-    for command in wrong {
+fn a_bad_run_of_all_targets_stays_bad_with_a_wrong_name() {
+    let task = "Fix it.\nTest command: cargo test --offline --all-targets";
+    let whole: (&str, i64) = ("cargo test --offline --all-targets", 0);
+    let run = ("cargo test --offline --all-targets --test nope", 101);
+    for (part, status) in [
+        (vec![whole], Status::Done),
+        (vec![run, whole], Status::Stopped),
+        (vec![whole, run], Status::Stopped),
+    ] {
+        let sim = Sim::new(Change::Nothing, &part);
+        let (found, _top) = go_for(task, CHECK, &sim, true, |_| {});
+        assert_eq!(found.state.status, status, "{part:?}");
+    }
+}
+
+/// With these words, `cargo` looks for the name before it starts a test.
+#[test]
+fn a_wrong_name_next_to_a_different_target_word_starts_no_test() {
+    for command in [
+        "cargo test --offline --lib --test nope",
+        "cargo test --offline --bins --test nope",
+        "cargo test --offline --doc --test nope",
+        "cargo test --offline --examples --test nope",
+    ] {
         let bad = (command, 101);
-        assert_eq!(check(&[FMT, bad, WHOLE], true), Status::Done, "{command}");
-        assert_eq!(check(&[FMT, bad, A, B], true), Status::Done, "{command}");
-        // Only the good runs after it count.
-        for part in [vec![FMT, WHOLE, bad], vec![FMT, A, bad, B]] {
-            assert_eq!(check(&part, true), Status::Stopped, "{part:?}");
+        for part in [[FMT, bad, WHOLE], [FMT, WHOLE, bad]] {
+            assert_eq!(check(&part, true), Status::Done, "{part:?}");
         }
-        assert_eq!(check(&[FMT, bad, A], true), Status::Stopped, "{command}");
+    }
+}
+
+/// Such a command starts no test. So the good runs before it and after it
+/// count together.
+#[test]
+fn a_command_that_names_no_target_is_good_in_each_position() {
+    for command in WRONG {
+        let bad = (command, 101);
+        for part in [
+            vec![FMT, bad, A, B],
+            vec![FMT, A, bad, B],
+            vec![FMT, A, B, bad],
+            vec![FMT, bad, WHOLE],
+            vec![FMT, WHOLE, bad],
+        ] {
+            assert_eq!(check(&part, true), Status::Done, "{part:?}");
+        }
+    }
+    // Three such commands in one list.
+    assert_eq!(check(&[NOPE, FMT, A, NOPE, B, NOPE], true), Status::Done);
+}
+
+#[test]
+fn a_command_that_names_no_target_replaces_no_good_run() {
+    for part in [
+        vec![FMT, NOPE, A],
+        vec![FMT, A, NOPE],
+        vec![FMT, B, NOPE, B],
+        vec![A, NOPE, B],
+    ] {
+        assert_eq!(check(&part, true), Status::Stopped, "{part:?}");
+    }
+    for command in WRONG {
+        let bad = (command, 101);
+        let part = [FMT, bad, A];
+        assert_eq!(check(&part, true), Status::Stopped, "{part:?}");
         // With no script, the supervisor cannot know the targets.
-        assert_eq!(check(&[FMT, bad, WHOLE], false), Status::Stopped);
+        for part in [
+            vec![FMT, bad, WHOLE],
+            vec![FMT, A, bad, B],
+            vec![FMT, WHOLE, bad],
+        ] {
+            assert_eq!(check(&part, false), Status::Stopped, "{part:?}");
+        }
     }
     // The shell could not start it, or a signal killed it.
-    let killed = ("cargo test --offline --test nope", 137);
-    assert_eq!(check(&[FMT, killed, WHOLE], true), Status::Stopped);
+    for code in [126, 127, 137] {
+        let killed = (NOPE.0, code);
+        for part in [[FMT, killed, WHOLE], [FMT, WHOLE, killed]] {
+            assert_eq!(check(&part, true), Status::Stopped, "{part:?}");
+        }
+    }
+}
+
+/// The list also has a command that names no target. The message names the bad
+/// run of the target, because that run is the cause.
+#[test]
+fn a_bad_run_of_a_target_stays_bad_next_to_a_wrong_name() {
+    for part in [
+        vec![FMT, NOPE, A, BAD_B, B],
+        vec![FMT, A, NOPE, BAD_B, B],
+        vec![FMT, A, B, NOPE, BAD_B],
+        vec![FMT, BAD_B, NOPE, A, B],
+        vec![FMT, BAD_B, WHOLE, NOPE],
+    ] {
+        let sim = Sim::new(Change::Nothing, &part);
+        let (run, _top) = go(CHECK, &sim, true);
+        assert_eq!(run.state.status, Status::Stopped, "{part:?}");
+        let said = summary(&run);
+        assert!(said.contains("Exit code 101:"), "{part:?} {said}");
+        assert!(said.contains(BAD_B.0), "{part:?} {said}");
+    }
+    // The target has no good run.
+    assert_eq!(check(&[FMT, A, NOPE, BAD_B], true), Status::Stopped);
+}
+
+/// A simulated script gives the same exit status for each question.
+#[test]
+fn only_the_exit_status_4_of_the_script_makes_a_bad_command_good() {
+    for (code, status) in [
+        (0, Status::Stopped),
+        (1, Status::Stopped),
+        (3, Status::Stopped),
+        (4, Status::Done),
+    ] {
+        let sim = Sim::new(Change::Nothing, &[FMT, A, NOPE, B]);
+        let (run, _top) = go_with(CHECK, &sim, false, |top| {
+            let script = top.join(".codeumbrella/test-cover");
+            fs::write(&script, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        });
+        assert_eq!(run.state.status, status, "exit status {code}");
+    }
 }
 
 /// The script does not know each target of this project.
 #[test]
 fn a_wrong_target_stays_bad_if_the_script_cannot_know_the_targets() {
-    let nope = ("cargo test --offline --test nope", 101);
-    let sim = Sim::new(Change::Nothing, &[FMT, nope, WHOLE]);
+    for part in [[FMT, NOPE, WHOLE], [FMT, WHOLE, NOPE]] {
+        let sim = Sim::new(Change::Nothing, &part);
+        let (run, _top) = go_with(CHECK, &sim, true, |top| {
+            let work = top.join(".codeumbrella/runs").join(ID).join("work");
+            fs::write(work.join("Cargo.toml"), "[[test]]\n").unwrap();
+        });
+        assert_eq!(run.state.status, Status::Stopped, "{part:?}");
+    }
+}
+
+/// Runs the commands `part` in a project with a package below the root. That
+/// package has the test target `nope` in `file`.
+fn check_below(file: &str, part: &[(&'static str, i64)]) -> Status {
+    let sim = Sim::new(Change::Nothing, part);
     let (run, _top) = go_with(CHECK, &sim, true, |top| {
-        let work = top.join(".codeumbrella/runs").join(ID).join("work");
-        fs::write(work.join("Cargo.toml"), "[[test]]\n").unwrap();
+        let work = top.join(".codeumbrella/runs").join(ID).join("work/sub");
+        let path = work.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+        // Only a file with a different name needs its line in `Cargo.toml`.
+        let named = if file.ends_with("other.rs") {
+            "nope"
+        } else {
+            "x"
+        };
+        let text = format!("[[test]]\nname = \"{named}\"\n");
+        fs::write(work.join("Cargo.toml"), text).unwrap();
     });
-    assert_eq!(run.state.status, Status::Stopped);
+    run.state.status
 }
 
 /// A checker can go into a package below the root first. The supervisor does
@@ -413,22 +574,9 @@ fn a_wrong_target_stays_bad_if_the_script_cannot_know_the_targets() {
 #[test]
 fn a_bad_run_of_a_target_of_a_package_below_the_root_stays_bad() {
     for file in ["tests/nope.rs", "tests/nope/main.rs", "other.rs"] {
-        let nope = ("cargo test --offline --test nope", 101);
-        let sim = Sim::new(Change::Nothing, &[FMT, nope, WHOLE]);
-        let (run, _top) = go_with(CHECK, &sim, true, |top| {
-            let work = top.join(".codeumbrella/runs").join(ID).join("work/sub");
-            let path = work.join(file);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, "").unwrap();
-            // Only a file with a different name needs its line in `Cargo.toml`.
-            let named = if file.ends_with("other.rs") {
-                "nope"
-            } else {
-                "x"
-            };
-            let text = format!("[[test]]\nname = \"{named}\"\n");
-            fs::write(work.join("Cargo.toml"), text).unwrap();
-        });
-        assert_eq!(run.state.status, Status::Stopped, "{file}");
+        for part in [[FMT, NOPE, WHOLE], [FMT, WHOLE, NOPE]] {
+            let status = check_below(file, &part);
+            assert_eq!(status, Status::Stopped, "{file} {part:?}");
+        }
     }
 }

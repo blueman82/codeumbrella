@@ -64,7 +64,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The wait does not count in a limit of the worker. The event file gets `waits` and `took_position`, and `status` tells the wait.
   - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
   - With no lock file, the supervisor prints one line, and the step works.
-- With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The full part of the test command that it belongs to must have a good run after it. A bad run of a target that exists stays bad. (D154)
+- With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The good runs before and after it count together, and they must run the full part of the test command. A bad run of a target that exists stays bad. (D154, D158)
 - A worker has two time limits. `--step-minutes` is the limit with no new output, and its default is 30. The limit in total is 3 times that. (D152)
   - New output is a longer `trace` file. The stop text ends with `with no new output` or with `in total`.
   - At a limit, the supervisor first ends the commands of the worker, and then the worker. With no `ps`, it ends only the worker and prints one line.
@@ -95,6 +95,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
 - `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.
 - `recall` searches 10 files of the task at the maximum. It opens 3 hits of each search at the maximum.
+- `recall` reads the task text from the field `task` of `state.json` in the run folder. (D157)
+- If `recall` made no search, its result tells the cause. (D157)
 - An error of `muninn` or of `jq` gives one line in the file, and the result stays good. Only a write error of the file gives a bad result.
 - A command step has no time limit. So a `muninn` with no end stops the run with no message.
 - The command step `look_for_stops` has no AI. It comes after `learn` and before `set_version`. Its result is bad if `inspector.jsonl` of the run has a line.
