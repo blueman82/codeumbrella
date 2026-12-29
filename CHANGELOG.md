@@ -13,10 +13,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The top of the screen shows how many tasks are at work, wait for you or stopped. Projects, problems, memory and numbers open there. The ball stays in its position when a list opens. On the phone, `All` opens them.
 - On the phone, the names of your other tasks stay below a question. Swipe them to the side.
 - The bottom shows each day of the factory: green merged, pink stopped. You can hide a stopped task on the first screen.
+- The other views of Hollis have the same light. The steps of a task are one stream around the ball. In the memory, each light is one task.
+- The panels of Hollis are dark, and their corner lines have the colour of the project.
+- Orange is only for what waits for you, and green is only for merged work.
 
 ### Fixed
 
 - Hollis continues to speak when you click a task, a name or a button. A click on the ball, a click next to the tasks, or Escape stops the voice.
+- A task with no sign of life does not show `At work`, also in a goal.
 - After a write error, `scripts/measure-rules` prints the path of the scratch project and the result.
 - A last line that is not complete in a result file no longer stops `scripts/measure-rules`.
 - `scripts/measure-rules` prints the path of a scratch folder that it cannot remove.
