@@ -335,8 +335,8 @@ impl Graph {
     /// with no words, and a bad `again_model`.
     ///
     /// A block `busy` gives an error for a `max_load` that is not above 0. It
-    /// gives one for a `max_wait_minutes` that is not above 0 or is above 1440,
-    /// and for a name in `no_wait` that is not a step.
+    /// gives one for a `max_wait_minutes` that is not above 0 or is above 1440.
+    /// It also gives one for a name in `no_wait` that is not a step.
     ///
     /// An empty word in the `ste` line and `next` lines with no end also give
     /// an error.

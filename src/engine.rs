@@ -100,9 +100,9 @@ pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
 /// The longest pause in the wait for a worker.
 const LAST_PAUSE: Duration = Duration::from_millis(500);
 
-/// The sign: the file of a run folder that is there while a step or a fan part
-/// waits for the position of `one_at_a_time` or for the load. It has one line
-/// for each of them.
+/// The sign: a file of a run folder. It is there while a step or a fan part
+/// waits. The wait is for the position of `one_at_a_time` or for the load. The
+/// file has one line for each wait.
 pub const WAITS: &str = "waits_for_position";
 
 /// The new text of the sign, before the rename.
@@ -2105,8 +2105,9 @@ fn sysctl() -> PathBuf {
 /// `-n vm.loadavg`. It is the first number of the output.
 ///
 /// # Errors
-/// Gives an error if the command does not start, does not end before `limit`
-/// or has a bad exit code. An output with no finite number is also an error.
+/// Gives an error if the command does not start or has a bad exit code. So
+/// does a command that does not end before `limit`, and an output with no
+/// finite number.
 pub fn read_load(tool: &Path, limit: Duration) -> Result<f64> {
     let shown = tool.display();
     let mut child = Command::new(tool)
