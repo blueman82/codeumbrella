@@ -1070,6 +1070,11 @@ code = text('open/src/a.py')
 assert 'ghp_' not in code and '(a secret)' in code and 'a_test_with_a_very_long_name' in code, code
 large = look('open/large.txt')
 assert large['cut'] and len(large['text']) == facts.MOST and large['size'] == 600000 and not look('open/src/a.py')['cut']
+# A hostile text of the full size does not keep the search for secrets busy. Before the limits, it took minutes.
+import time
+for word in ('eyJaaaaaaaaaa', 'password= ', 'password' + ' ' * 60, 'secret\"', '-----BEGIN '):
+    start = time.process_time(); facts.shown((word * facts.MOST)[:facts.MOST])
+    assert time.process_time() - start < 5, word
 # A hidden project in the folder of an open project stays hidden too.
 assert facts.files('open/inner/file.txt', hidden) is None and 'inner' not in [x[0] for x in facts.files('open', hidden)['list']]
 assert not facts.find_file('open/file.txt', hidden)['list'] and facts.find_file('open/file.txt', ['secret'])['list']

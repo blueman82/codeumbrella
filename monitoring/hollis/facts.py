@@ -656,7 +656,8 @@ def steps(r, t, d):
 
 
 # ---------- for the AI: each record of the factory, on its request. Text goes to Claude, so keys and passwords go out first.
-SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,}\.[\w.-]+|-----BEGIN[^-]*PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]*\s*[:= ]\s*["'\\]*)(?=\S*\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
+# Each part has a limit, so a hostile text cannot keep this search busy for minutes.
+SECRET = re.compile(r"""gh[pousr]_\w{20,}|github_pat_\w+|sk-[\w-]{20,}|xox\w-[\w-]+|AKIA\w{16}|eyJ[\w-]{10,2000}\.[\w.-]+|-----BEGIN[^-]{0,80}PRIVATE KEY.*?(-----END[^-]*-----|$)|(?i:(password|passwd|secret|token|api_?key|bearer)["'\\]{0,8}\s{0,20}[:= ]\s{0,20}["'\\]{0,8})(?=\S{0,200}\d)[\w+/.=-]{12,}|(?<![\w+/])[\w+/]{64,}={0,2}""", re.S)
 
 
 def safe(text, most):
