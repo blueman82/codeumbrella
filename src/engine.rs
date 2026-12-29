@@ -546,6 +546,15 @@ pub struct State {
     pub attacks: u32,
 }
 
+impl State {
+    /// Tells if `text` is the text that the task file `name` of this goal run
+    /// had at the yes.
+    #[must_use]
+    pub fn same_as_yes(&self, name: &str, text: &[u8]) -> bool {
+        self.goal_tasks.get(name) == Some(&text_print(text))
+    }
+}
+
 #[allow(clippy::trivially_copy_pass_by_ref)] // `serde` gives a reference.
 fn is_zero(n: &u32) -> bool {
     *n == 0
@@ -573,8 +582,7 @@ pub fn walled_git(dir: &Path) -> Command {
 }
 
 /// One number for the text of a task.
-#[must_use]
-pub fn text_print(text: &[u8]) -> u64 {
+fn text_print(text: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
     hasher.finish()
@@ -1320,8 +1328,7 @@ impl Run {
         let started = lines.iter().find(|l| l["event"] == "started");
         let name = started.and_then(|l| l["queue_file"].as_str());
         let task = fs::read(self.dir.join("task.txt")).ok();
-        let task = task.map(|t| text_print(&t));
-        if task.is_none() || name.and_then(|n| goal.goal_tasks.get(n)).copied() != task {
+        if !(name.zip(task)).is_some_and(|(name, task)| goal.same_as_yes(name, &task)) {
             return Err("the task changed after the yes".to_owned());
         }
         match step {

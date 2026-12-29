@@ -6,7 +6,7 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, Value
 use codeumbrella::engine::{
     ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status,
     Worker, end_command, hook, next_pause, number, parent_has_lock, process, record_command,
-    remove_alive, text_print, trial_branch, wait_notes, walled_git,
+    remove_alive, trial_branch, wait_notes, walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider};
 use codeumbrella::log::{self, count, print_line};
@@ -419,9 +419,9 @@ fn start_run(
         (None, Some((goal, name))) => {
             let file = queue_file(name);
             let text = task_text(&file)?;
-            let held = Run::open(run_folder(runs, goal)?)?.state.goal_tasks;
+            let conductor = Run::open(run_folder(runs, goal)?)?.state;
             ensure!(
-                held.get(name) == Some(&text_print(text.as_bytes())),
+                conductor.same_as_yes(name, text.as_bytes()),
                 "the task {name} changed after the yes"
             );
             (text, Some(file))
@@ -1109,12 +1109,7 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         stop_run(dir, id, out)?;
     }
     for task in tasks()? {
-        let name = task
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        stop_run(&task, &name, out)?;
+        stop_run(&task, &run_id(&task), out)?;
     }
     Ok(())
 }
@@ -1295,13 +1290,10 @@ enum Task {
     Gone,
 }
 
-/// The commit of the record of the merge in the run folder `dir`.
-fn merge_commit(dir: &Path) -> Option<String> {
-    let record = fs::read_to_string(dir.join("merged")).ok()?;
-    let line = record
-        .lines()
-        .find_map(|l| l.strip_prefix("Merge commit:"))?;
-    Some(line.trim().to_owned())
+/// The commit in the text of a record of a merge.
+fn merge_commit(record: &str) -> Option<&str> {
+    let commit = record.lines().find_map(|l| l.strip_prefix("Merge commit:"));
+    commit.map(str::trim)
 }
 
 /// Looks in the queue and in the run folders for the task `name`.
@@ -1318,8 +1310,9 @@ fn task_of(runs: &Path, name: &str) -> Result<Task> {
         return Ok(Task::AtWork(dir));
     }
     let done = Run::open(dir.clone())?.state.status == Status::Done;
-    Ok(match merge_commit(&dir).filter(|_| done) {
-        Some(commit) => Task::Complete(dir, commit),
+    let record = fs::read_to_string(dir.join("merged")).unwrap_or_default();
+    Ok(match merge_commit(&record).filter(|_| done) {
+        Some(commit) => Task::Complete(dir, commit.to_owned()),
         None => Task::Idle(dir),
     })
 }
@@ -1397,7 +1390,7 @@ fn task_cause(runs: &Path, goal: &Run, name: &str) -> Result<String> {
     Ok(match task_of(runs, name)? {
         Task::Queued => {
             let text = task_text(&queue_file(name))?;
-            if goal.state.goal_tasks.get(name) != Some(&text_print(text.as_bytes())) {
+            if !goal.state.same_as_yes(name, text.as_bytes()) {
                 "the task changed after the yes".to_owned()
             } else if let Some(cause) = goal.state.goal_failed.get(name) {
                 cause.clone()
@@ -1553,8 +1546,7 @@ impl Conductor {
         match task_of(runs, name)? {
             Task::Queued => {
                 let text = task_text(&queue_file(name))?;
-                let same = goal.state.goal_tasks.get(name) == Some(&text_print(text.as_bytes()));
-                Ok(same
+                Ok(goal.state.same_as_yes(name, text.as_bytes())
                     && open_need(runs, &goal.dir, &text)?.is_none()
                     && !self.file_in_use(goal, runs, &text)?)
             }
@@ -1740,9 +1732,8 @@ fn check_need(runs: &Path, name: &str) -> Result<String> {
     );
     let record = bytes(&dir.join("merged"))?.unwrap_or_default();
     let record = String::from_utf8_lossy(&record);
-    let commit = record.lines().find_map(|l| l.strip_prefix("Merge commit:"));
-    let commit = commit.with_context(|| format!("the run {id} of {name} has no record of a merge"));
-    let commit = commit?.trim();
+    let commit = merge_commit(&record)
+        .with_context(|| format!("the run {id} of {name} has no record of a merge"))?;
     let mut git = Command::new("git");
     git.args(["merge-base", "--is-ancestor", commit, "HEAD"]);
     let found = git.output().context("cannot start git")?;
@@ -1789,7 +1780,7 @@ fn held_by_goal(runs: &Path, file: &Path) -> Result<Option<String>> {
     };
     let goal = sorted(runs)?.into_iter().find(has);
     Ok(goal.map(|dir| {
-        let id = dir.file_name().unwrap_or_default().to_string_lossy();
+        let id = run_id(&dir);
         format!("the goal {id} starts this task. To do it alone, give its file a new name.")
     }))
 }
