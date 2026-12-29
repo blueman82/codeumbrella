@@ -747,7 +747,8 @@ const CHAT_STARTS: &[&str] = &[
 ];
 
 /// These links stay. A manual step can have an address of the same host. The
-/// name of a usual host can also end with the name of a chat host.
+/// name of a usual host can also end with the name of a chat host. A path can
+/// have such a name too. The start page of a chat has no text after it.
 const USUAL: &[&str] = &[
     "https://claude.ai/install.sh",
     "https://chatgpt.com/pricing",
@@ -756,6 +757,12 @@ const USUAL: &[&str] = &[
     "https://gemini.google.com/app",
     "https://aistudio.google.com/app/apikey",
     "https://docs.perplexity.ai/guides/start",
+    "notclaude.ai/a/b.json",
+    "my-poe.com/a/b.json",
+    "tests/poe.com/a/b.json",
+    "https://huggingface.co/chat/",
+    "https://x.com/i/grok",
+    "https://cursor.com/agents",
 ];
 
 /// The text right before and right after a link. The link ends there.
@@ -807,7 +814,9 @@ fn the_goal_pr_has_no_link_to_a_chat_with_an_ai() {
         assert!(is_there, "{line}");
     }
     for link in USUAL {
-        assert!(text.contains(link), "no {link}: {text}");
+        let line = format!("- read {link}");
+        let is_there = text.lines().any(|l| l.ends_with(&line));
+        assert!(is_there, "no {link}: {text}");
     }
     assert!(shown.contains(session), "no {session}: {shown}");
 }
@@ -887,6 +896,49 @@ fn a_link_to_a_chat_at_the_cut_of_a_long_title_goes_away() {
         assert!(text.contains(&long), "{text}");
         has_none(&text, &["https://claude."]);
     }
+}
+
+/// The names of the tasks and of their tests can also have such a link.
+#[test]
+fn a_link_to_a_chat_in_the_name_of_a_task_or_a_test_goes_away() {
+    let world = goal();
+    let name = "a claude.ai/chat/1f b.txt";
+    let start = json!({"event": "started", "queue_file": name});
+    write(&world.run(TASK), "events.jsonl", &format!("{start}\n"));
+    let mut state = goal_state(TEXT, SAID);
+    state["goal_tasks"] = json!({name: 1, B: 1});
+    world.notebook(GOAL, &state);
+    let path = "tests/b chatgpt.com/c/1f.rs";
+    let list = world.run(TASK).join("approved-tests");
+    let object = "2".repeat(40);
+    fs::write(list, format!("100644 {object}\t{path}\n")).unwrap();
+    world.commit(TRIAL, path, "one\n");
+    let shown = question(&world);
+    counts(&shown, 0, 0, 1);
+    line_with(&shown, path);
+    let text = body(&world);
+    has_none(&text, CHAT_STARTS);
+    let cut = "[chat link removed]";
+    let record = fs::read_to_string(world.run(TASK).join("merged")).unwrap();
+    let commit = record.trim().rsplit(' ').next().unwrap();
+    let merge = format!("    a {cut} b.txt: {commit}");
+    assert!(text.contains(&merge), "no {merge}: {text}");
+    let change = format!("    a {cut} b.txt: tests/b {cut} changed");
+    assert!(text.contains(&change), "no {change}: {text}");
+}
+
+/// The PR shows 50 lines. A long line that it does not show has no cut.
+#[test]
+fn the_count_of_the_cut_lines_has_only_the_lines_that_the_pr_shows() {
+    let world = goal();
+    let long = "x".repeat(400);
+    let steps = "- short\n".repeat(49);
+    let text = format!("## For the person\n\n- {long}\n{steps}- {long}\n");
+    spec(&world, TASK, &text);
+    open_pr(&world);
+    let text = body(&world);
+    line_with(&text, "This list cuts 1 of its lines at 300 characters.");
+    line_with(&text, "This list leaves out 1 of its lines.");
 }
 
 /// The PR cuts a long line. The question has the full line.
