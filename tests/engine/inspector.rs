@@ -834,7 +834,8 @@ fn the_default_sheet_has_the_inspector_line() {
                 "test_before",
                 "supervisor_check",
                 "look_for_outdated_test",
-                "required_checks"
+                "required_checks",
+                "do_tasks"
             ],
             "{rel}"
         );

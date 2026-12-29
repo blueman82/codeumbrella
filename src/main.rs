@@ -1756,18 +1756,28 @@ fn check_need(runs: &Path, name: &str) -> Result<String> {
 }
 
 /// The newest run that got the queue task `name`. A run with no `task.txt` did
-/// not get the task.
+/// not get the task. A run whose task went back to the queue comes after each
+/// other run, because two ids of the same second are in no sequence.
 fn run_of_task(runs: &Path, name: &str) -> Result<Option<PathBuf>> {
     let is_start = |l: &Value| l["event"] == "started" && l["queue_file"] == name;
+    let mut back = None;
     for dir in sorted(runs)?.into_iter().rev().filter(|d| d.is_dir()) {
         let task = dir.join("task.txt");
         let has_task = task.try_exists();
         let has_task = has_task.with_context(|| format!("cannot read {}", task.display()))?;
-        if has_task && events(&dir)?.iter().any(is_start) {
+        if !has_task {
+            continue;
+        }
+        let lines = events(&dir)?;
+        if !lines.iter().any(is_start) {
+            continue;
+        }
+        if !lines.iter().any(|l| l["event"] == "requeued") {
             return Ok(Some(dir));
         }
+        back = back.or(Some(dir));
     }
-    Ok(None)
+    Ok(back)
 }
 
 /// The cause that holds the queue task `file` for the goal that has it in its
