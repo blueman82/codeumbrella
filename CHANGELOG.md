@@ -37,7 +37,7 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, nothing changes.
+- The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, no step waits for the load. With or without the block, the time of a step no longer includes its wait for the test position.
 - The block has `max_load`, `max_wait_minutes` and the optional list `no_wait`. After the maximum, the step starts, and one line tells it.
 - The values `max_load: 100, max_wait_minutes: 30` are for a computer with 12 cores. `sysctl -n hw.ncpu` gives the count of the cores.
 - Each start of each step can wait for the full maximum. So a run has no maximum in total. Runs that waited can start together.
@@ -240,6 +240,58 @@ The project does not follow Semantic Versioning.
 
 - After a clean merge of master, the run merges with no second question.
 - The question comes again after a `conflict`, a problem in the merged code, or no good GitHub check.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
+## 0.1.146 - 2026-12-28
+
+### Changed
+
+- The role pages of the builder, the checker, the learner and the reviewer agree with the limit rule. For code, only a limit with a correct cause in the spec can have no test.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Then run `codeumbrella init --update` in each project.
+
+## 0.1.145 - 2026-12-28
+
+### Changed
+
+- This version changes nothing that you see in the factory. It changes only the rules and the history of this project.
+
+## 0.1.144 - 2026-12-28
+
+### Fixed
+
+- A command unlocks the folder of its run at its end. Before, the next command on the same run sometimes gave the error `another command works on this run`.
+
+### What you must do
+
+1. Run `./install.sh`.
+
+## 0.1.143 - 2026-12-28
+
+### Changed
+
+- A removed or changed line of an approved test stops the push. Only some added lines are good, for example a line for a lesson test.
+- A run pushes and merges only the commit that the checks tested.
+- Only one run of a project merges at a time. A second run waits for the first one.
+- A merge stops at a bad GitHub check. It also stops at a missing check that the PR question did not show.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
+## 0.1.142 - 2026-12-27
+
+### Changed
+
+- The last item of the PR checklist gets `[x]` if the diff or the run log shows each sentence. Before, a test result kept it at `[ ]`.
 
 ### What you must do
 
