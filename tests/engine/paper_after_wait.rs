@@ -113,7 +113,6 @@ fn a_changed_paper_stops_the_run(two: &str) {
         },
     );
     let folder = folder.unwrap();
-    eprintln!("FOUND");
     fs::write(folder.join("papers/spec/more.md"), "changed\n").unwrap();
     fs::write(dir.join("bin/load"), "{ 1.00 3.00 2.00 }\n").unwrap();
     let out = common::finish(run);
