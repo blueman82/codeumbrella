@@ -25,7 +25,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - An answer names its step. A different step is an error.
 - The chat tells the person about a run that is not complete before it starts a new run.
 - A stopped step runs again only after a yes of the person, a `known cause`, or `Start again:` of the inspector.
-  - A goal also starts a killed task run again, one time for each goal command. With no `ps`, it does not. (D161)
+  - A goal also starts a killed task run again, one time for each goal command. With no `ps`, it does not. (D162)
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
 - The chat runs `resume` only after a yes of the person. It has no right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
@@ -64,7 +64,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 ## Locks, stop and repair
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
-- A command holds a kernel lock on `lock`. Then no command repairs or starts the run. `stop` needs `ps` to find that command. (D161)
+- A command holds a kernel lock on `lock`. Then no command repairs or starts the run. `stop` needs `ps` to find that command. (D162)
 - With no start time, `lock` has only the number, as from `stop` at a question or an earlier version. Then it gets no start time check. (D128, D130)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
   - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.

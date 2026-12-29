@@ -1763,7 +1763,7 @@ Set by: the person, 27 December 2026
 - The step `set_version` sets the version after the build. Thus a builder cannot know the version of its own change. The builder puts the new entry below `Unreleased`.
 - The next change with an entry moves the earlier entries below their version. Without this, no user sees their version. This needs no new code.
 
-Rule: rule 7 of `## Rules for growth` in `AGENTS.md`
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md` and `docs/rules/versions.md`
 
 ## D140. A clean merge of master does not repeat the checkers or the PR question
 
@@ -2280,9 +2280,23 @@ Set by: the person, 29 December 2026
 - 141 versions, from 0.1.0 to 0.1.140, had no entry. Three AI helpers wrote the entries from the commits. A fourth helper compared all of them with the commits and corrected seven faults. It did not read most of the code changes, so a small fault is possible.
 - An entry for a version with no change for a user says that. Thus each version is in the file.
 
-Rule: rule 7 of `## Rules for growth` in `AGENTS.md`
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md` and `docs/rules/versions.md`
 
-## D161. The last question of a goal tells all that the person must know
+## D161. The version number tells the type of the change
+
+Set by: the person, 29 December 2026
+
+- The cause: `scripts/set-version` always added 1 to the last number. So a large new part and a small repair looked the same.
+- The decision: the project follows Semantic Versioning. Before 1.0.0, a new line in a part that is not `Fixed` or `Security` changes the middle number. If there is no such line, the last number changes. Only the person changes the first number. No earlier version gets a new number.
+- How the script finds the lines of an earlier version had three designs. Method A compares with the tag of the last release. GitHub makes that tag only after the merge. Some copies in the sheet have no tags, and a worker can write a tag.
+- Method B compares with `CHANGELOG.md` of `origin/master`. A PR by hand can merge a line with no new version, and method B does not count that line. Method C compares with `CHANGELOG.md` of the commit on `origin/master` that set the version of today. The script uses method C.
+- The script counts equal lines in the full file, so a line that only moved is not new.
+- The limit: the step `repair` does not start the script again. After a repair that moves an entry to a different part, the number stays until the next merge of master.
+- The limit: two runs with different types of change set different numbers. The version files then have a `conflict`, as D140 tells. Solution A: `join_master` uses the version files of master. This changes the sheet and a wall of the merge. Solution B: the sheet stays as it is, and the documents tell the limit. We use B, because the second look costs time but no incorrect version merges.
+
+Rule: `docs/rules/versions.md`
+
+## D162. The last question of a goal tells all that the person must know
 
 Set by: the person, 29 December 2026
 
@@ -2294,6 +2308,8 @@ The causes, from two helpers that examined the conductor:
 - A kill of only a task command stopped the goal. With no `ps`, a `resume` could start a second command on a task run.
 - The copies of a goal did not get a git name that only the project has.
 - `open_goal_pr` did not check the branch head of `work`.
+- The person said no at the PR. Some headings of manual steps did not count, and a count of 0 hid a fact that was not known.
+- A text of a worker can have a link to a chat with an AI. The goal PR text sent it to GitHub.
 
 The decisions:
 
@@ -2301,6 +2317,9 @@ The decisions:
 - A kill starts the task again one time, because the goal then goes on with no person.
 - A kernel lock on the file `lock` stops a second command. A `ps` can give no text and no error for a live command.
 - `status` reads the clean copy of the trial branch, so it uses no network.
+- Decision 17: the goal PR text loses each link to a chat with an AI. `[chat link removed]` shows its position. A stop has no next step, because no worker can change the spec of a `Done` run. The question keeps each link, because it does not go to GitHub. The list of hosts is in the sheet.
+- A second design removed each address that is not on GitHub. A manual step must keep its usual address, so we did not use it.
+- Decision 18: a count that is not known gives the known number. It also gives the count of the tasks with no known fact. So a 0 cannot hide a manual step or a changed test.
 - A worker can move the branch of the work copy and move it back. The check does not see that.
 
 Rule: docs/rules/sheet.md, the part "The conductor", and docs/rules/safety.md, the part "Locks, stop and repair".

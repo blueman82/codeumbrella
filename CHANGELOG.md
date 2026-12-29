@@ -2,31 +2,45 @@
 
 This file shows the changes of each version that a user can see.
 The structure comes from [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-The project does not follow Semantic Versioning.
+The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The numbers are about the commands, the sheet `graph.yaml` and the files that `init` writes. Before 1.0.0, a change of the middle number can make a step for you necessary.
 
-## Unreleased
+## [Unreleased]
 
 ### Added
 
 - The last question of a goal and its PR list each manual step and each line `Not run:`.
 - They also list each approved test of a task that changed after its merge. Run `./install.sh` and then `codeumbrella init --update` in each project.
+- The question tells for how many tasks the manual steps or the changed tests are not known.
+
+### Changed
+
+- The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
+- The PR text of a goal has no link to a chat with an AI.
+- A goal stops if the work of a task is not in the trial branch.
+- It also stops if the tests and the PR would use different commits.
+- After a kill of only the command of a task, the goal starts that task again one time.
+
+### Fixed
+
+- Two commands can no longer work on one run when `ps` does not find the first one.
+- The work copies use the git name and email of the project.
+
+## [0.1.162] - 2026-12-29
+
+### Added
+
 - Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
 - Hollis shows a goal as a picture: its tasks go in their sequence into the ball. Click on a task to see its text, its result, its cause and the task that it waits for. The phone shows a list.
 - You can give Hollis pictures, videos and files. Drop them on the page, paste them, or click `+`. On the phone, `+` opens Photos, the camera or Files. An AI with no tools looks at them. Click `Forget the files` when you are done.
 
 ### Changed
 
-- The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
-- A goal stops if the work of a task is not in the trial branch.
-- It also stops if the tests and the PR would use different commits.
-- After a kill of only the command of a task, the goal starts that task again one time.
 - A click on a task in the queue opens its text. The folder `Queue` in `Files` shows the names of the tasks.
 - A click on a project that is at work opens its task or its goal. With two or more tasks at work, the page shows only that project, as before.
+- The version number shows the type of the change. A repair changes the last number. A new or changed thing changes the middle number. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
 
 ### Fixed
 
-- Two commands can no longer work on one run when `ps` does not find the first one.
-- The work copies use the git name and email of the project.
 - The lock screen also shows when Hollis refuses a large file.
 - With all tasks of the queue open, the list of the tasks above it stays in view.
 - A text with `@` and a path no longer puts that file into the talk with Hollis.
@@ -36,7 +50,7 @@ The project does not follow Semantic Versioning.
 - A file above 300 KB in `Files` has the button `Show more of this file`. Before, only its first part was there.
 - The name of a project stays on one line in the list of the projects.
 
-## 0.1.161 - 2026-12-29
+## [0.1.161] - 2026-12-29
 
 ### Added
 
@@ -59,13 +73,13 @@ The project does not follow Semantic Versioning.
 
 - While Hollis talks, the label `Start` of a step no longer covers the words.
 
-## 0.1.160 - 2026-12-29
+## [0.1.160] - 2026-12-29
 
 ### Changed
 
 - No change that a user can see: this file gets five missing entries.
 
-## 0.1.159 - 2026-12-29
+## [0.1.159] - 2026-12-29
 
 ### Changed
 
@@ -77,14 +91,14 @@ The project does not follow Semantic Versioning.
 
 - A second start of the step `required_checks` after a kill no longer gets the exit code of the first start.
 
-## 0.1.158 - 2026-12-29
+## [0.1.158] - 2026-12-29
 
 ### Fixed
 
 - The step `recall` also finds hits for a task that you give directly, with `codeumbrella run "<task>"`. Before, it made no search for such a run.
 - If the step makes no search, its result tells the cause.
 
-## 0.1.157 - 2026-12-29
+## [0.1.157] - 2026-12-29
 
 ### Changed
 
@@ -95,7 +109,7 @@ The project does not follow Semantic Versioning.
 - `status`, Hollis and Grafana show a wait as a wait, not as work. Grafana also shows the load of the computer.
 - An earlier version refuses the block `busy`. Install this version before the block goes into a sheet.
 
-## 0.1.156 - 2026-12-29
+## [0.1.156] - 2026-12-29
 
 ### Added
 
@@ -103,7 +117,7 @@ The project does not follow Semantic Versioning.
 - The sheet has the line `goal:` and five steps for a goal. The role `task_planner` is new.
 - An earlier command refuses a sheet with the line `goal:`. Install this version before you update a project.
 
-## 0.1.155 - 2026-12-29
+## [0.1.155] - 2026-12-29
 
 ### Changed
 
@@ -118,7 +132,7 @@ The project does not follow Semantic Versioning.
 - The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
 - Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. Without the new copy, a command that names no test target stays bad.
 
-## 0.1.154 - 2026-12-28
+## [0.1.154] - 2026-12-28
 
 ### Added
 
@@ -138,7 +152,7 @@ The project does not follow Semantic Versioning.
 - When you look at an earlier time, the project list of Hollis tells which project waited for you. Before, it said `quiet`.
 - With `checks: local`, an `order` of Hollis can merge a task. Before, Hollis looked for the results on GitHub only.
 
-## 0.1.153 - 2026-12-28
+## [0.1.153] - 2026-12-28
 
 ### Added
 
@@ -155,7 +169,7 @@ The project does not follow Semantic Versioning.
 - After a stop with `Parked:`, the chat starts the next task of the queue.
 - An earlier command refuses a sheet with the new lines. Install this version before you update a project.
 
-## 0.1.152 - 2026-12-28
+## [0.1.152] - 2026-12-28
 
 ### Added
 
@@ -170,7 +184,7 @@ The project does not follow Semantic Versioning.
 - `run --next` shows each file that it skips, with the cause.
 - Hollis gives no card for the next task of the queue if the first task has a line `Needs:`. Start it in a chat.
 
-## 0.1.151 - 2026-12-28
+## [0.1.151] - 2026-12-28
 
 ### Added
 
@@ -195,7 +209,7 @@ The project does not follow Semantic Versioning.
 
 - No other command can get the address of Hollis during an update or after an error. macOS holds it.
 
-## 0.1.150 - 2026-12-28
+## [0.1.150] - 2026-12-28
 
 ### Added
 
@@ -212,7 +226,7 @@ The project does not follow Semantic Versioning.
 
 - Hollis reads no file through a link in the queue. His card always shows the task that the factory starts.
 
-## 0.1.149 - 2026-12-28
+## [0.1.149] - 2026-12-28
 
 ### Added
 
@@ -235,7 +249,7 @@ The project does not follow Semantic Versioning.
 
 - No worker can read the folders of the usual browsers on a Mac. A browser keeps the key of Hollis there.
 
-## 0.1.148 - 2026-12-28
+## [0.1.148] - 2026-12-28
 
 ### Added
 
@@ -245,7 +259,7 @@ The project does not follow Semantic Versioning.
 
 - A good result of the builder needs a good test run after its last edit. This applies to a task with a line `Test command:`. With no such run, the step is bad, and its summary starts with a line such as `No test run:`.
 
-## 0.1.147 - 2026-12-28
+## [0.1.147] - 2026-12-28
 
 ### Added
 
@@ -256,25 +270,25 @@ The project does not follow Semantic Versioning.
 - After a clean merge of master, the run merges with no second question.
 - The question comes again after a `conflict`, a problem in the merged code, or no good GitHub check.
 
-## 0.1.146 - 2026-12-28
+## [0.1.146] - 2026-12-28
 
 ### Changed
 
 - The role pages of the builder, the checker, the learner and the reviewer agree with the limit rule. For code, only a limit with a correct cause in the spec can have no test.
 
-## 0.1.145 - 2026-12-28
+## [0.1.145] - 2026-12-28
 
 ### Changed
 
 - This version changes nothing that you see in the factory. It changes only the rules and the history of this project.
 
-## 0.1.144 - 2026-12-28
+## [0.1.144] - 2026-12-28
 
 ### Fixed
 
 - A command unlocks the folder of its run at its end. Before, the next command on the same run sometimes gave the error `another command works on this run`.
 
-## 0.1.143 - 2026-12-28
+## [0.1.143] - 2026-12-28
 
 ### Changed
 
@@ -283,13 +297,13 @@ The project does not follow Semantic Versioning.
 - Only one run of a project merges at a time. A second run waits for the first one.
 - A merge stops at a bad GitHub check. It also stops at a missing check that the PR question did not show.
 
-## 0.1.142 - 2026-12-27
+## [0.1.142] - 2026-12-27
 
 ### Changed
 
 - The last item of the PR checklist gets `[x]` if the diff or the run log shows each sentence. Before, a test result kept it at `[ ]`.
 
-## 0.1.141 - 2026-12-27
+## [0.1.141] - 2026-12-27
 
 ### Added
 
@@ -300,36 +314,35 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- The line `provider:` of the sheet replaces the line `tool:`.
-- In `.codeumbrella/graph.yaml`, change each line `tool:` into `provider:`. Add each missing line `provider:`, `model:` and `effort:` that the command names.
+- Breaking: The line `provider:` of the sheet replaces the line `tool:`. In `.codeumbrella/graph.yaml`, change each line `tool:` into `provider:`. Add each missing line `provider:`, `model:` and `effort:` that the command names.
 - A run that waits for your answer can continue after you correct the sheet.
 
 ### Removed
 
-- The option `--tool`. Remove it from your commands and scripts.
-- The default provider, model and `effort`.
+- Breaking: The option `--tool` is gone. Remove it from your commands and scripts.
+- Breaking: The default provider, model and `effort` are gone. Add the lines `provider:`, `model:` and `effort:` to each worker step.
 
-## 0.1.140 - 2026-12-27
+## [0.1.140] - 2026-12-27
 
 ### Added
 
 - With a `ste` line, a Claude worker corrects the words of its paper while it writes. A Codex worker gets no such check.
 
-## 0.1.139 - 2026-12-27
+## [0.1.139] - 2026-12-27
 
 ### Changed
 
 - At the PR question, the chat shows each spec example with its result: `agrees`, `differs` or `Not run:`.
 - Before a yes, each `Not run:` example needs a result, or a decision to accept it with no result.
 
-## 0.1.138 - 2026-12-27
+## [0.1.138] - 2026-12-27
 
 ### Changed
 
 - The planner lists uses and unclear points that change the result. For a change of behaviour or structure, it compares two designs.
 - The attacker names the callers and dependency limits that it examined. Each measurable limit gets a test or a cause.
 
-## 0.1.137 - 2026-12-26
+## [0.1.137] - 2026-12-26
 
 ### Changed
 
@@ -340,20 +353,20 @@ The project does not follow Semantic Versioning.
 - A marked test command that writes its output to one file in `$TMPDIR` no longer gives `Hidden exit code:`.
 - The step `merge` gives the merge commit the title of the PR and its number.
 
-## 0.1.136 - 2026-12-26
+## [0.1.136] - 2026-12-26
 
 ### Added
 
 - You can give one worker role the socket of one local service, such as Docker. The access is off by default.
 - To use it, add the socket path to the settings file of that role in `.codeumbrella/roles/`.
 
-## 0.1.135 - 2026-12-26
+## [0.1.135] - 2026-12-26
 
 ### Removed
 
-- The code for Linux is no longer there. The factory is only for macOS. A clock change on Linux can hide a live command.
+- Breaking: The code for Linux is no longer there. The factory is only for macOS. A clock change on Linux can hide a live command. Use a Mac, or stay at the version before.
 
-## 0.1.134 - 2026-12-26
+## [0.1.134] - 2026-12-26
 
 ### Fixed
 
@@ -361,26 +374,26 @@ The project does not follow Semantic Versioning.
 - On Linux, a change of the computer clock no longer makes `status` show a live run as Stopped.
 - The supervisor prints one line when it cannot write the record of a command.
 
-## 0.1.133 - 2026-12-26
+## [0.1.133] - 2026-12-26
 
 ### Changed
 
 - For a PR with a merge `conflict`, `show_github_checks` names the `conflict` and does not wait for checks.
-- A run from an earlier version with a linked sheet stops one time at `required_checks` or `mark`. Obey the note.
+- Breaking: A run from an earlier version with a linked sheet stops one time at `required_checks` or `mark`. Do what the text of the stop says.
 
 ### Fixed
 
 - `required_checks` sees a change of a linked sheet. The PR text check finds more hidden HTML comments.
 - `open_pr` finds its PR in a list of up to 1000 PRs. A check name such as `high-load` stays with no change.
 
-## 0.1.132 - 2026-12-26
+## [0.1.132] - 2026-12-26
 
 ### Fixed
 
 - After a sudden stop, the repair ends a live step command, such as `git push`, before a new start.
 - `stop` and the repair no longer take a command of a different run for the command of this run.
 
-## 0.1.131 - 2026-12-26
+## [0.1.131] - 2026-12-26
 
 ### Changed
 
@@ -391,7 +404,7 @@ The project does not follow Semantic Versioning.
 - The steps `open_pr`, `queue_follow_ups` and `clean_up` can start again after a stop with no second PR or task.
 - Two runs at the same time no longer remove the lessons of each other from `.codeumbrella/lessons.md`.
 
-## 0.1.130 - 2026-12-26
+## [0.1.130] - 2026-12-26
 
 ### Added
 
@@ -399,20 +412,20 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- `requeue` refuses a run that merged its PR. For a PR that did not merge, close it and use `requeue <run-id> --not-merged`.
+- Breaking: `requeue` refuses a run that merged its PR. For a PR that did not merge, close it and use `requeue <run-id> --not-merged`.
 
 ### Fixed
 
 - A sudden stop during `run --next` no longer loses the queue task.
 
-## 0.1.129 - 2026-12-26
+## [0.1.129] - 2026-12-26
 
 ### Added
 
 - An optional step `required_checks` runs each required test with a good and a bad input before the tests question.
 - To use it, add check files and a runner in `.codeumbrella`. Then set `next: required_checks` in `ste_check_plan`.
 
-## 0.1.128 - 2026-12-26
+## [0.1.128] - 2026-12-26
 
 ### Changed
 
@@ -423,27 +436,27 @@ The project does not follow Semantic Versioning.
 - The PR text check refuses an HTML comment with no end. A GitHub check name can no longer close an issue or stop checks.
 - `queue` and `run --next` errors print no terminal codes. The learner keeps a follow-up task until the change repairs it.
 
-## 0.1.127 - 2026-12-26
+## [0.1.127] - 2026-12-26
 
 ### Fixed
 
 - `queue` prints no terminal codes from a task file. `requeue` gives the path and cause of a lock error.
 - A `BOM` at the start of `body.md` no longer hides a heading from the PR text check.
 
-## 0.1.126 - 2026-12-26
+## [0.1.126] - 2026-12-26
 
 ### Added
 
 - The new step `show_github_checks` waits for the GitHub checks before the PR question, for 60 minutes at the maximum.
 - The PR text shows the result and link of each check. The PR question shows the counts of good and bad checks.
 
-## 0.1.125 - 2026-12-25
+## [0.1.125] - 2026-12-25
 
 ### Fixed
 
 - When one checker gives no result, the other checkers keep their results. `resume` starts only the checkers with no result.
 
-## 0.1.124 - 2026-12-25
+## [0.1.124] - 2026-12-25
 
 ### Changed
 
@@ -451,11 +464,11 @@ The project does not follow Semantic Versioning.
 - At the PR question, the chat shows the title, each open checklist item and each manual step.
 - The writer corrects a sentence of the PR text that does not agree with the change.
 
-## 0.1.123 - 2026-12-25
+## [0.1.123] - 2026-12-25
 
 ### Changed
 
-- A task with a line `Limit check:` and no line `Test command:` stops before the plan.
+- Breaking: A task with a line `Limit check:` and no line `Test command:` stops before the plan. Add the line `Test command:` to the task.
 
 ### Fixed
 
@@ -465,13 +478,13 @@ The project does not follow Semantic Versioning.
 
 - Some steps that read the work copy with no sandbox can no longer start a git fetch.
 
-## 0.1.122 - 2026-12-25
+## [0.1.122] - 2026-12-25
 
 ### Fixed
 
 - An incorrect test command of a checker gives a second check of that checker only. It uses no try of `repair`.
 
-## 0.1.121 - 2026-12-25
+## [0.1.121] - 2026-12-25
 
 ### Added
 
@@ -481,7 +494,7 @@ The project does not follow Semantic Versioning.
 
 - The run stops with the reason when GitHub removes the PR from the merge queue. Only your yes starts a new merge.
 
-## 0.1.120 - 2026-12-25
+## [0.1.120] - 2026-12-25
 
 ### Changed
 
@@ -491,7 +504,7 @@ The project does not follow Semantic Versioning.
 
 - After an error of a merge that GitHub did complete, `merge` starts no second merge.
 
-## 0.1.119 - 2026-12-25
+## [0.1.119] - 2026-12-25
 
 ### Added
 
@@ -499,27 +512,27 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- Without `jq` on your computer, the step `set_version` stops each run.
+- Breaking: Without `jq` on your computer, the step `set_version` stops each run. Install `jq`.
 
 ### Fixed
 
 - After a merge, the attacker checks the corrected tests on the new commit of the default branch.
 
-## 0.1.118 - 2026-12-25
+## [0.1.118] - 2026-12-25
 
 ### Changed
 
 - When a merge makes an approved test incorrect, the planner corrects it, and you see the new test.
 - The run stops for you if the same test is bad again with the same commit.
 
-## 0.1.117 - 2026-12-25
+## [0.1.117] - 2026-12-25
 
 ### Fixed
 
 - A merge with a `conflict` stays open for the builder, so new `.github` files no longer stop the run.
 - A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
 
-## 0.1.116 - 2026-12-25
+## [0.1.116] - 2026-12-25
 
 ### Added
 
@@ -528,15 +541,15 @@ The project does not follow Semantic Versioning.
 ### Security
 
 - Only the commit of your yes can merge. A new commit gets all checks, and you get the PR question again.
-- A run from an earlier version that waits for its merge stops at `merge`, and nothing merges.
+- Breaking: A run from an earlier version that waits for its merge stops at `merge`, and nothing merges. Look at the checks of its PR, and then merge the PR on GitHub.
 
-## 0.1.115 - 2026-12-25
+## [0.1.115] - 2026-12-25
 
 ### Changed
 
 - No change that a user can see: the limit for supervisor code is 2400 lines.
 
-## 0.1.114 - 2026-12-23
+## [0.1.114] - 2026-12-23
 
 ### Added
 
@@ -551,44 +564,44 @@ The project does not follow Semantic Versioning.
 
 - `stop` also ends the children of child commands. A long worker prompt no longer exceeds the command limit of the system.
 
-## 0.1.113 - 2026-12-17
+## [0.1.113] - 2026-12-17
 
 ### Fixed
 
 - A run no longer stops when the approved tests hold the full change and the builder has no commit.
 
-## 0.1.112 - 2026-12-17
+## [0.1.112] - 2026-12-17
 
 ### Changed
 
 - `codeumbrella stop <run-id>` also ends a run that waits at a question.
 
-## 0.1.111 - 2026-12-16
+## [0.1.111] - 2026-12-16
 
 ### Changed
 
 - Workers write no test that reads the text of a role page. The reviewer reads these changes.
 
-## 0.1.110 - 2026-12-16
+## [0.1.110] - 2026-12-16
 
 ### Changed
 
 - No change that a user can see: a test helper with no user is no longer there.
 
-## 0.1.109 - 2026-12-12
+## [0.1.109] - 2026-12-12
 
 ### Added
 
 - The new step `recall` searches `muninn`, the store of earlier chats, and the planner reads the hits.
 - The builder and the learner also run `muninn search`. A computer with no `muninn` gives no error.
 
-## 0.1.108 - 2026-12-12
+## [0.1.108] - 2026-12-12
 
 ### Changed
 
 - The Rust language page tells workers the test target name of a folder in `tests/`.
 
-## 0.1.107 - 2026-12-12
+## [0.1.107] - 2026-12-12
 
 ### Changed
 
@@ -598,7 +611,7 @@ The project does not follow Semantic Versioning.
 
 - `install.sh` and the tests remove their temporary folders.
 
-## 0.1.106 - 2026-12-11
+## [0.1.106] - 2026-12-11
 
 ### Changed
 
@@ -608,7 +621,7 @@ The project does not follow Semantic Versioning.
 
 - A dead run with no `lock` file no longer shows Running with no end. The repair stops it.
 
-## 0.1.105 - 2026-12-11
+## [0.1.105] - 2026-12-11
 
 ### Added
 
@@ -618,98 +631,98 @@ The project does not follow Semantic Versioning.
 
 - The chat no longer runs your test command before it starts a run.
 
-## 0.1.104 - 2026-12-11
+## [0.1.104] - 2026-12-11
 
 ### Changed
 
 - No change that a user can see: the GitHub workflows and one test changed.
 
-## 0.1.103 - 2026-12-11
+## [0.1.103] - 2026-12-11
 
 ### Changed
 
 - `./install.sh` downloads the built command from the GitHub release of your commit. With no good file, it builds the command.
 
-## 0.1.102 - 2026-12-11
+## [0.1.102] - 2026-12-11
 
 ### Fixed
 
 - The supervisor prints one line when the computer clock is before 1970.
 
-## 0.1.101 - 2026-12-11
+## [0.1.101] - 2026-12-11
 
 ### Fixed
 
 - A second metrics exporter no longer removes the rows that the first one writes.
 
-## 0.1.100 - 2026-12-11
+## [0.1.100] - 2026-12-11
 
 ### Fixed
 
 - Grafana reads a complete copy of the metrics database, and its dashboard shows no plugin error.
 
-## 0.1.99 - 2026-12-10
+## [0.1.99] - 2026-12-10
 
 ### Added
 
 - A Claude role can connect to `api.anthropic.com` for a live Claude session. The access is off by default.
 - To use it, set `"allowedDomains": ["api.anthropic.com"]` in `.codeumbrella/roles/<role>.claude.json`. Each other value stops the step.
 
-## 0.1.98 - 2026-12-09
+## [0.1.98] - 2026-12-09
 
 ### Changed
 
 - No change that a user can see: one function removes the heartbeat file `alive`.
 
-## 0.1.97 - 2026-12-09
+## [0.1.97] - 2026-12-09
 
 ### Added
 
 - The line `inspector` of the sheet accepts `model` and `effort`. The default sheet sets `sonnet` and `medium`.
 
-## 0.1.96 - 2026-12-09
+## [0.1.96] - 2026-12-09
 
 ### Changed
 
 - The attacker also looks at the plan as experts of its fields do, and checks each fact of the spec.
 
-## 0.1.95 - 2026-12-09
+## [0.1.95] - 2026-12-09
 
 ### Fixed
 
 - The user checker no longer leaves its server on after its work.
 
-## 0.1.94 - 2026-12-09
+## [0.1.94] - 2026-12-09
 
 ### Security
 
-- The factory refuses a project path with characters that can change the Claude settings.
+- Breaking: The factory refuses a project path with characters that can change the Claude settings. Move the project to a folder with a different name.
 
-## 0.1.93 - 2026-12-09
+## [0.1.93] - 2026-12-09
 
 ### Changed
 
 - No change that a user can see: one test helper reads the run id differently.
 
-## 0.1.92 - 2026-12-09
+## [0.1.92] - 2026-12-09
 
 ### Changed
 
 - The Java standards page has plainer words in two positions.
 
-## 0.1.91 - 2026-12-09
+## [0.1.91] - 2026-12-09
 
 ### Changed
 
 - The JavaScript standards page has a sentence in the active voice.
 
-## 0.1.90 - 2026-12-09
+## [0.1.90] - 2026-12-09
 
 ### Changed
 
 - One shell command of a Claude worker can run for 20 minutes, with no background commands.
 
-## 0.1.89 - 2026-12-09
+## [0.1.89] - 2026-12-09
 
 ### Fixed
 
@@ -719,13 +732,13 @@ The project does not follow Semantic Versioning.
 
 - New versions of `serde` and `serde_json` remove two warnings of the package check.
 
-## 0.1.88 - 2026-12-06
+## [0.1.88] - 2026-12-06
 
 ### Fixed
 
 - The step `queue_follow_ups` uses a short queue file name when the full name is too long.
 
-## 0.1.87 - 2026-12-06
+## [0.1.87] - 2026-12-06
 
 ### Added
 
@@ -735,115 +748,115 @@ The project does not follow Semantic Versioning.
 
 - Workers cannot read the folders `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 
-## 0.1.86 - 2026-12-06
+## [0.1.86] - 2026-12-06
 
 ### Changed
 
-- The metric of bad log lines has the new name `codeumbrella_bad_lines`. Change your queries that use `codeumbrella_bad_lines_total`.
+- Breaking: The metric of bad log lines has the new name `codeumbrella_bad_lines`. Change your queries that use `codeumbrella_bad_lines_total`.
 
 ### Fixed
 
 - The metrics exporter sends no incorrect `dead` or `hung` notice after a long stop. It keeps data after a read error.
 
-## 0.1.85 - 2026-12-06
+## [0.1.85] - 2026-12-06
 
 ### Added
 
 - Each line of `inspector.jsonl` also has the fields `wall`, `seconds`, `dollars` and `starts`.
 
-## 0.1.84 - 2026-12-06
+## [0.1.84] - 2026-12-06
 
 ### Added
 
 - `run` and `init` add your project to a list of projects in `~/.config/codeumbrella/projects`.
 
-## 0.1.83 - 2026-12-06
+## [0.1.83] - 2026-12-06
 
 ### Added
 
 - The command `codeumbrella requeue <run-id>` puts the task of a stopped queue run back into the queue.
 - `events.jsonl` also records the events `started`, `closed` and `requeued`.
 
-## 0.1.82 - 2026-12-06
+## [0.1.82] - 2026-12-06
 
 ### Changed
 
 - No change that a user can see: the tests no longer depend on the free disk space.
 
-## 0.1.81 - 2026-12-06
+## [0.1.81] - 2026-12-06
 
 ### Added
 
 - The step `size_check` sends a changed `AGENTS.md` or `docs/rules/` file that is too long to `repair`.
 
-## 0.1.80 - 2026-12-06
+## [0.1.80] - 2026-12-06
 
 ### Fixed
 
 - A command with a closed output, for example `codeumbrella queue | head -2`, ends with no panic.
 
-## 0.1.79 - 2026-12-05
+## [0.1.79] - 2026-12-05
 
 ### Changed
 
 - Work that no worker can do goes to you, in the part `## For the person`, and not to repair.
 
-## 0.1.78 - 2026-12-05
+## [0.1.78] - 2026-12-05
 
 ### Added
 
 - The script `scripts/metrics-exporter` reads the runs of your projects into SQLite and serves a `/metrics` page.
 
-## 0.1.77 - 2026-12-05
+## [0.1.77] - 2026-12-05
 
 ### Added
 
 - Each run folder has `events.jsonl`, with one line for each event, and a heartbeat file `alive`.
 - The option `codeumbrella resume <run-id> --by person|chat` records who continued the run.
 
-## 0.1.76 - 2026-12-05
+## [0.1.76] - 2026-12-05
 
 ### Changed
 
 - The attacker and the planner check that the spec covers each demand of the task, or names why not.
 
-## 0.1.75 - 2026-12-05
+## [0.1.75] - 2026-12-05
 
 ### Changed
 
 - No change that a user can see: one comment in a test file changed.
 
-## 0.1.74 - 2026-12-03
+## [0.1.74] - 2026-12-03
 
 ### Security
 
 - The Claude inspector can read only the files in the project folder.
 
-## 0.1.73 - 2026-12-03
+## [0.1.73] - 2026-12-03
 
 ### Fixed
 
 - The line `Cause:` of `codeumbrella status` shows a space for each control character.
 
-## 0.1.72 - 2026-12-03
+## [0.1.72] - 2026-12-03
 
 ### Fixed
 
 - A problem in a new lesson entry goes to the learner, and does not stop the run.
 
-## 0.1.71 - 2026-12-03
+## [0.1.71] - 2026-12-03
 
 ### Fixed
 
 - In `correct_lesson`, the learner also reads the bad line of `ste_check`.
 
-## 0.1.70 - 2026-12-03
+## [0.1.70] - 2026-12-03
 
 ### Changed
 
 - The standards pages of the languages have known rules for comments.
 
-## 0.1.69 - 2026-12-03
+## [0.1.69] - 2026-12-03
 
 ### Added
 
@@ -855,87 +868,87 @@ The project does not follow Semantic Versioning.
 
 - A question note starts with the task and run id. With two or more questions, `status` shows the oldest.
 
-## 0.1.68 - 2026-12-03
+## [0.1.68] - 2026-12-03
 
 ### Changed
 
 - No change that a user can see: comments and names in one test file changed.
 
-## 0.1.67 - 2026-12-03
+## [0.1.67] - 2026-12-03
 
 ### Fixed
 
 - A problem in a lesson test goes to the learner step `correct_lesson`, not to the planner.
 
-## 0.1.66 - 2026-12-03
+## [0.1.66] - 2026-12-03
 
 ### Changed
 
 - Tests are for code only. Workers write no test that reads the text of a document. The reviewer reads each document change.
 
-## 0.1.65 - 2026-12-01
+## [0.1.65] - 2026-12-01
 
 ### Changed
 
 - No change that a user can see: the tests of the factory share one helper.
 
-## 0.1.64 - 2026-12-01
+## [0.1.64] - 2026-12-01
 
 ### Changed
 
 - The planner and the attacker let a test of a document look only for names, not full sentences.
 
-## 0.1.63 - 2026-12-01
+## [0.1.63] - 2026-12-01
 
 ### Added
 
 - A run writes follow-up tasks from the notes of its checkers. The chat shows them at the PR question.
 - After the merge, the step `queue_follow_ups` puts them into the queue.
 
-## 0.1.62 - 2026-12-01
+## [0.1.62] - 2026-12-01
 
 ### Security
 
 - `codeumbrella init --update` follows no link when it makes its temp file. A file or link with that name gives an error.
 
-## 0.1.61 - 2026-12-01
+## [0.1.61] - 2026-12-01
 
 ### Added
 
 - Before the tests question, the step `ste_check_plan` checks `spec.md` and the paper tests for plain English. The planner corrects violations.
 
-## 0.1.60 - 2026-11-30
+## [0.1.60] - 2026-11-30
 
 ### Changed
 
 - Each yes at the PR question gives `take_master` and `fix_merge` 3 new tries.
 
-## 0.1.59 - 2026-11-30
+## [0.1.59] - 2026-11-30
 
 ### Added
 
 - The sheet line `reset_tries` sets step counts to 0 after your yes. A yes at `look_at_tests` gives `repair` new tries.
 
-## 0.1.58 - 2026-11-30
+## [0.1.58] - 2026-11-30
 
 ### Changed
 
 - `codeumbrella init --update` merges new defaults with your changes and keeps copies in `.codeumbrella/defaults`.
 - The first update of an older project keeps each changed file as `.before`. Move your changes back by hand.
 
-## 0.1.57 - 2026-11-30
+## [0.1.57] - 2026-11-30
 
 ### Changed
 
 - No change that a user can see: the reviewer page has plainer words for its checks.
 
-## 0.1.56 - 2026-11-30
+## [0.1.56] - 2026-11-30
 
 ### Changed
 
 - After the first check, `check_review` applies the word rules only to the lines of the last repair.
 
-## 0.1.55 - 2026-11-30
+## [0.1.55] - 2026-11-30
 
 ### Added
 
@@ -943,116 +956,116 @@ The project does not follow Semantic Versioning.
 
 ### Removed
 
-- Workers no longer check a list of refused words in `AGENTS.md`. For the new check, add your checker command as the `ste:` line in `graph.yaml`.
+- Breaking: Workers no longer check a list of refused words in `AGENTS.md`. For the new check, add your checker command as the `ste:` line in `graph.yaml`.
 
-## 0.1.54 - 2026-11-29
+## [0.1.54] - 2026-11-29
 
 ### Changed
 
 - At `approval`, the chat reads the GitHub check of the PR and tells you the result. It offers a full check only with no GitHub check.
 
-## 0.1.53 - 2026-11-29
+## [0.1.53] - 2026-11-29
 
 ### Added
 
 - Before the first run of a project, the chat finds copies of files in `.github`, `.claude` and `.codeumbrella`.
 - For some `.md` copies in `.claude`, it offers a symbolic link and a PR. You merge that PR.
 
-## 0.1.52 - 2026-11-29
+## [0.1.52] - 2026-11-29
 
 ### Added
 
 - After your no, the steps `look_for_no` and `check_no` check each point of the no right after the build.
 
-## 0.1.51 - 2026-11-29
+## [0.1.51] - 2026-11-29
 
 ### Changed
 
 - Workers put no link to an AI chat transcript in a PR text or a commit message.
 
-## 0.1.50 - 2026-11-29
+## [0.1.50] - 2026-11-29
 
 ### Changed
 
 - The attacker checks the text of paper tests for plain English. It obeys the refused words in `AGENTS.md`.
 - The documents and the chat page use shorter, plainer sentences.
 
-## 0.1.49 - 2026-11-29
+## [0.1.49] - 2026-11-29
 
 ### Changed
 
 - No change that a user can see: the supervisor has less duplicate code.
 
-## 0.1.48 - 2026-11-29
+## [0.1.48] - 2026-11-29
 
 ### Changed
 
 - For work that is not in the run, the chat queues what a worker can do. You get the other work.
 
-## 0.1.47 - 2026-11-28
+## [0.1.47] - 2026-11-28
 
 ### Changed
 
 - A bad `fix_merge` step runs `fix_merge` again, not the plan. The run stops after the third try.
 
-## 0.1.46 - 2026-11-28
+## [0.1.46] - 2026-11-28
 
 ### Changed
 
 - Work in `.github`, `.claude` or `.codeumbrella` goes to you, not to the builder.
 - At the PR question, the chat shows you the part `For the person` of the PR text. You must do that work.
 
-## 0.1.45 - 2026-11-28
+## [0.1.45] - 2026-11-28
 
 ### Added
 
 - `codeumbrella clean [run-id]` removes the copies and marked temporary folders of ended runs.
-- `run` and `run --next` start no run below 10 GB of free disk space. `--min-free-gb` changes the limit.
+- Breaking: `run` and `run --next` start no run below 10 GB of free disk space. Make space, or use `--min-free-gb` to change the limit.
 
-## 0.1.44 - 2026-11-28
+## [0.1.44] - 2026-11-28
 
 ### Fixed
 
 - Workers run a long test command in parts, so the time limit of the shell does not stop it.
 
-## 0.1.43 - 2026-11-28
+## [0.1.43] - 2026-11-28
 
 ### Fixed
 
 - A line that `claude` writes after its result does not remove a good result of a worker.
 
-## 0.1.42 - 2026-11-28
+## [0.1.42] - 2026-11-28
 
 ### Fixed
 
 - A checker that cannot run its commands says `No check:`. The run then goes to the checks again.
 
-## 0.1.41 - 2026-11-28
+## [0.1.41] - 2026-11-28
 
 ### Added
 
 - After a network stop, or a merge stop with no check result, the chat runs `resume`. It does this one time, without your yes.
 
-## 0.1.40 - 2026-11-27
+## [0.1.40] - 2026-11-27
 
 ### Fixed
 
 - The step `copy_tests` names a merge that did not complete, and `status` shows the error text first.
 
-## 0.1.39 - 2026-11-27
+## [0.1.39] - 2026-11-27
 
 ### Fixed
 
 - When the only problems are in the PR text, the writer corrects the named sentences. The plan does not start again.
 
-## 0.1.38 - 2026-11-27
+## [0.1.38] - 2026-11-27
 
 ### Changed
 
 - A break of a coding standard sends the work back to the builder.
 - The builder also reads the standards pages, and there is a new general page.
 
-## 0.1.37 - 2026-11-27
+## [0.1.37] - 2026-11-27
 
 ### Changed
 
@@ -1062,7 +1075,7 @@ The project does not follow Semantic Versioning.
 
 - `install.sh` puts the downloaded command into its folder in one step.
 
-## 0.1.36 - 2026-11-26
+## [0.1.36] - 2026-11-26
 
 ### Added
 
@@ -1074,26 +1087,26 @@ The project does not follow Semantic Versioning.
 - The chat starts 3 queue tasks at the maximum, then shows you the tasks that wait.
 - After a stop with no paper to correct, the chat can start that task again one time.
 
-## 0.1.35 - 2026-11-26
+## [0.1.35] - 2026-11-26
 
 ### Changed
 
 - The attacker runs the new tests on the code from before the build.
 
-## 0.1.34 - 2026-11-26
+## [0.1.34] - 2026-11-26
 
 ### Fixed
 
 - After a no, a run with complete code goes on to the checks and does not stop.
 
-## 0.1.33 - 2026-11-25
+## [0.1.33] - 2026-11-25
 
 ### Added
 
 - The step `copy_tests` commits your approved tests before each build.
 - GitHub fuzzes this project on each PR and after code changes each night, and opens an issue for a crash.
 
-## 0.1.32 - 2026-11-25
+## [0.1.32] - 2026-11-25
 
 ### Added
 
@@ -1108,7 +1121,7 @@ The project does not follow Semantic Versioning.
 
 - `take_master` and `scripts/set-version` refuse unusual git settings in the work copy. If you use this script, copy it again.
 
-## 0.1.31 - 2026-11-21
+## [0.1.31] - 2026-11-21
 
 ### Added
 
@@ -1119,21 +1132,21 @@ The project does not follow Semantic Versioning.
 
 - `scripts/set-version` does not stop for a git filter of your computer. If you use this script, copy it again.
 
-## 0.1.30 - 2026-11-20
+## [0.1.30] - 2026-11-20
 
 ### Changed
 
 - The planner, builder, writer and learner write short sentences.
 - The reviewer checks them and the refused words that your `AGENTS.md` lists.
 
-## 0.1.29 - 2026-11-20
+## [0.1.29] - 2026-11-20
 
 ### Added
 
 - A task can have the lines `Test command:` and `Full check:` when the full check cannot run in the sandbox.
 - At the PR question, the chat offers to run the full check without the sandbox.
 
-## 0.1.28 - 2026-11-19
+## [0.1.28] - 2026-11-19
 
 ### Added
 
@@ -1141,7 +1154,7 @@ The project does not follow Semantic Versioning.
 - The step `set_version` runs `.codeumbrella/set-version`. Put your version commands in it, because the default does nothing.
 - After a run is `Done`, the chat starts the next queue task.
 
-## 0.1.27 - 2026-11-19
+## [0.1.27] - 2026-11-19
 
 ### Added
 
@@ -1151,20 +1164,20 @@ The project does not follow Semantic Versioning.
 
 - A run id ends with four digits. Thus two runs rarely get the same id.
 
-## 0.1.26 - 2026-11-19
+## [0.1.26] - 2026-11-19
 
 ### Added
 
 - Each PR gets a title, a set text and a checklist. The new role `writer` completes the text.
 - The reviewer compares the PR text with the change.
 
-## 0.1.25 - 2026-11-19
+## [0.1.25] - 2026-11-19
 
 ### Added
 
 - After the merge, the step `clean_up` removes the copies `work` and `clean` of the run.
 
-## 0.1.24 - 2026-11-19
+## [0.1.24] - 2026-11-19
 
 ### Added
 
@@ -1174,7 +1187,7 @@ The project does not follow Semantic Versioning.
 
 - `status` shows one fact on each line.
 
-## 0.1.23 - 2026-11-19
+## [0.1.23] - 2026-11-19
 
 ### Added
 
@@ -1184,72 +1197,72 @@ The project does not follow Semantic Versioning.
 
 - The chat gives no time estimate that no measurement shows.
 
-## 0.1.22 - 2026-11-19
+## [0.1.22] - 2026-11-19
 
 ### Changed
 
 - A bad repair goes back to the planner, not only a bad build.
 - The chat tells you when the attacker did not complete a check, and offers to run it.
 
-## 0.1.21 - 2026-11-19
+## [0.1.21] - 2026-11-19
 
 ### Added
 
 - A fifth checker, `check_use`, runs the examples of the spec as a user does.
 - At the PR question, the chat tells you each example that did not run.
 
-## 0.1.20 - 2026-11-19
+## [0.1.20] - 2026-11-19
 
 ### Added
 
 - The steps `mark` and `work_was_done` send the work to repair when the builder makes no commit.
 - After a no, the spec starts with `Points of the no`. The reviewer checks each point in the change.
 
-## 0.1.19 - 2026-11-19
+## [0.1.19] - 2026-11-19
 
 ### Fixed
 
 - After a kill of its command, `status`, `answer` or `resume` repairs the run. Do not remove the file `lock` by hand.
 
-## 0.1.18 - 2026-11-18
+## [0.1.18] - 2026-11-18
 
 ### Changed
 
 - A bad test from the plan goes back to the planner at `build`, and you see the tests again.
 - The attacker runs the planned tests.
 
-## 0.1.17 - 2026-11-18
+## [0.1.17] - 2026-11-18
 
 ### Added
 
 - `codeumbrella stop <run-id>` ends an active run.
 
-## 0.1.16 - 2026-11-18
+## [0.1.16] - 2026-11-18
 
 ### Fixed
 
 - The attacker removes only its scratch folder, by its full path.
 - Four sentences of the language pages have their first meaning again.
 
-## 0.1.15 - 2026-11-18
+## [0.1.15] - 2026-11-18
 
 ### Fixed
 
 - The attacker removes its scratch folder after each attack.
 
-## 0.1.14 - 2026-11-18
+## [0.1.14] - 2026-11-18
 
 ### Changed
 
 - The attacker builds and checks the planned tests in a scratch folder before you see them.
 
-## 0.1.13 - 2026-11-18
+## [0.1.13] - 2026-11-18
 
 ### Changed
 
 - No change that a user can see: the documents and rules pages use plainer words.
 
-## 0.1.12 - 2026-11-18
+## [0.1.12] - 2026-11-18
 
 ### Added
 
@@ -1259,7 +1272,7 @@ The project does not follow Semantic Versioning.
 
 - The reviewer does not run the code. A simplifier with a bad test puts its changes back and continues the run.
 
-## 0.1.11 - 2026-11-18
+## [0.1.11] - 2026-11-18
 
 ### Added
 
@@ -1273,13 +1286,13 @@ The project does not follow Semantic Versioning.
 
 - Each run gets its own id.
 
-## 0.1.10 - 2026-11-18
+## [0.1.10] - 2026-11-18
 
 ### Added
 
 - The planner lists its decisions on unclear points, and the chat shows them to you. The attacker checks the list.
 
-## 0.1.9 - 2026-11-18
+## [0.1.9] - 2026-11-18
 
 ### Added
 
@@ -1287,47 +1300,47 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- `--tool` goes only with `run`. The run keeps its tool, and a different `--tool` after that gives an error.
+- Breaking: `--tool` goes only with `run`. Remove it from the other commands. The run keeps its tool, and a different `--tool` after that gives an error.
 - The chat runs `resume` only after your yes.
 
-## 0.1.8 - 2026-11-18
+## [0.1.8] - 2026-11-18
 
 ### Added
 
 - A worker step in the sheet can set its own `tool`, `model` and `effort`.
 
-## 0.1.7 - 2026-11-17
+## [0.1.7] - 2026-11-17
 
 ### Changed
 
 - After a bad attack, the planner corrects the plan, up to three times. The attacker examines each correction.
 
-## 0.1.6 - 2026-11-17
+## [0.1.6] - 2026-11-17
 
 ### Fixed
 
 - The chat finds the `codeumbrella` command when its shell does not have `~/.cargo/bin` on its path.
 
-## 0.1.5 - 2026-11-17
+## [0.1.5] - 2026-11-17
 
 ### Changed
 
 - After a bad attack, the planner corrects the plan one time. Then you see the tests.
 
-## 0.1.4 - 2026-11-17
+## [0.1.4] - 2026-11-17
 
 ### Added
 
 - A new role, the attacker, looks for weak points in the plan before you see the tests.
 
-## 0.1.3 - 2026-11-17
+## [0.1.3] - 2026-11-17
 
 ### Fixed
 
 - The checker replaces a test file that changed or is not there with your approved test. The builder does not change these tests.
 - The chat starts `run`, `answer` and `resume` so that they continue after its shell ends or times out.
 
-## 0.1.2 - 2026-11-17
+## [0.1.2] - 2026-11-17
 
 ### Added
 
@@ -1337,7 +1350,7 @@ The project does not follow Semantic Versioning.
 
 - Workers write in a copy of the project in the run folder, not in your project folder.
 
-## 0.1.1 - 2026-11-16
+## [0.1.1] - 2026-11-16
 
 ### Added
 
@@ -1346,15 +1359,343 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- Command steps, not a publisher worker, open the PR before approval. `answer` needs the step name, and a no goes to the planner.
+- Breaking: Command steps, not a publisher worker, open the PR before approval. `answer` needs the step name, so add that name to your command. A no goes to the planner.
 
 ### Security
 
 - Workers have closer sandbox limits and cannot read your key folders. A run stops if its work changes a locked folder.
 
-## 0.1.0 - 2026-11-15
+## [0.1.0] - 2026-11-15
 
 ### Added
 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
+
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.1.162...master
+
+[0.1.162]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.162
+
+[0.1.161]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.161
+
+[0.1.160]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.160
+
+[0.1.159]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.159
+
+[0.1.158]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.158
+
+[0.1.157]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.157
+
+[0.1.156]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.156
+
+[0.1.155]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.155
+
+[0.1.154]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.154
+
+[0.1.153]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.153
+
+[0.1.152]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.152
+
+[0.1.151]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.151
+
+[0.1.150]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.150
+
+[0.1.149]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.149
+
+[0.1.148]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.148
+
+[0.1.147]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.147
+
+[0.1.146]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.146
+
+[0.1.145]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.145
+
+[0.1.144]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.144
+
+[0.1.143]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.143
+
+[0.1.142]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.142
+
+[0.1.141]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.141
+
+[0.1.140]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.140
+
+[0.1.139]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.139
+
+[0.1.138]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.138
+
+[0.1.137]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.137
+
+[0.1.136]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.136
+
+[0.1.135]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.135
+
+[0.1.134]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.134
+
+[0.1.133]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.133
+
+[0.1.132]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.132
+
+[0.1.131]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.131
+
+[0.1.130]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.130
+
+[0.1.129]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.129
+
+[0.1.128]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.128
+
+[0.1.127]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.127
+
+[0.1.126]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.126
+
+[0.1.125]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.125
+
+[0.1.124]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.124
+
+[0.1.123]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.123
+
+[0.1.122]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.122
+
+[0.1.121]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.121
+
+[0.1.120]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.120
+
+[0.1.119]: https://github.com/blueman82/codeumbrella/commit/d1495e34e139853cdbca0f9ed1205dc9f4c92ef9
+
+[0.1.118]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.118
+
+[0.1.117]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.117
+
+[0.1.116]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.116
+
+[0.1.115]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.115
+
+[0.1.114]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.114
+
+[0.1.113]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.113
+
+[0.1.112]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.112
+
+[0.1.111]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.111
+
+[0.1.110]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.110
+
+[0.1.109]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.109
+
+[0.1.108]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.108
+
+[0.1.107]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.107
+
+[0.1.106]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.106
+
+[0.1.105]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.105
+
+[0.1.104]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.104
+
+[0.1.103]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.103
+
+[0.1.102]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.102
+
+[0.1.101]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.101
+
+[0.1.100]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.100
+
+[0.1.99]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.99
+
+[0.1.98]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.98
+
+[0.1.97]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.97
+
+[0.1.96]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.96
+
+[0.1.95]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.95
+
+[0.1.94]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.94
+
+[0.1.93]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.93
+
+[0.1.92]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.92
+
+[0.1.91]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.91
+
+[0.1.90]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.90
+
+[0.1.89]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.89
+
+[0.1.88]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.88
+
+[0.1.87]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.87
+
+[0.1.86]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.86
+
+[0.1.85]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.85
+
+[0.1.84]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.84
+
+[0.1.83]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.83
+
+[0.1.82]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.82
+
+[0.1.81]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.81
+
+[0.1.80]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.80
+
+[0.1.79]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.79
+
+[0.1.78]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.78
+
+[0.1.77]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.77
+
+[0.1.76]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.76
+
+[0.1.75]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.75
+
+[0.1.74]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.74
+
+[0.1.73]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.73
+
+[0.1.72]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.72
+
+[0.1.71]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.71
+
+[0.1.70]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.70
+
+[0.1.69]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.69
+
+[0.1.68]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.68
+
+[0.1.67]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.67
+
+[0.1.66]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.66
+
+[0.1.65]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.65
+
+[0.1.64]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.64
+
+[0.1.63]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.63
+
+[0.1.62]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.62
+
+[0.1.61]: https://github.com/blueman82/codeumbrella/commit/9093dbfece84c9ab2181f813404bb949211969ad
+
+[0.1.60]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.60
+
+[0.1.59]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.59
+
+[0.1.58]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.58
+
+[0.1.57]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.57
+
+[0.1.56]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.56
+
+[0.1.55]: https://github.com/blueman82/codeumbrella/commit/9a27dc865fdb930d85808f40eff6eeabf3f65a8e
+
+[0.1.54]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.54
+
+[0.1.53]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.53
+
+[0.1.52]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.52
+
+[0.1.51]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.51
+
+[0.1.50]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.50
+
+[0.1.49]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.49
+
+[0.1.48]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.48
+
+[0.1.47]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.47
+
+[0.1.46]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.46
+
+[0.1.45]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.45
+
+[0.1.44]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.44
+
+[0.1.43]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.43
+
+[0.1.42]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.42
+
+[0.1.41]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.41
+
+[0.1.40]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.40
+
+[0.1.39]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.39
+
+[0.1.38]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.38
+
+[0.1.37]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.37
+
+[0.1.36]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.36
+
+[0.1.35]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.35
+
+[0.1.34]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.34
+
+[0.1.33]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.33
+
+[0.1.32]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.32
+
+[0.1.31]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.31
+
+[0.1.30]: https://github.com/blueman82/codeumbrella/commit/2293fd45113306f4d4c4fa0d33b6091ba5b306b0
+
+[0.1.29]: https://github.com/blueman82/codeumbrella/commit/766c90a79900d29ce6379b7c97bb4e5c417ada32
+
+[0.1.28]: https://github.com/blueman82/codeumbrella/commit/167321011571fed4e1ef72d8cf3a899f4aa64a1e
+
+[0.1.27]: https://github.com/blueman82/codeumbrella/commit/f9df5345072917b59effb26f7d71570f96fbe1da
+
+[0.1.26]: https://github.com/blueman82/codeumbrella/commit/ea1cd833e6d639f9c8efdf9599f1c6a513f96d21
+
+[0.1.25]: https://github.com/blueman82/codeumbrella/commit/6129e37ecf72df87f98450f6035cf432180c2609
+
+[0.1.24]: https://github.com/blueman82/codeumbrella/commit/7050819169a3fa901aa5e2bae5d0a197a93637d3
+
+[0.1.23]: https://github.com/blueman82/codeumbrella/commit/02e3d874a828701e3b39aa7c285b082455448793
+
+[0.1.22]: https://github.com/blueman82/codeumbrella/commit/a58425cdde161e42c373162edd0fdc3bd1810a87
+
+[0.1.21]: https://github.com/blueman82/codeumbrella/commit/ea45105c033d5ae7f55a878edd0acf675ceb1b22
+
+[0.1.20]: https://github.com/blueman82/codeumbrella/commit/43e5f03125b342d0d619cd1d7445f6f69acc686f
+
+[0.1.19]: https://github.com/blueman82/codeumbrella/commit/b2b2e58c1a6654bc91fc0fb2eedf7efd53bbbf89
+
+[0.1.18]: https://github.com/blueman82/codeumbrella/commit/10b5570cfae8ca28686a1b34fdbd091cd4fcfbd2
+
+[0.1.17]: https://github.com/blueman82/codeumbrella/commit/18813c082f97055b71267d1deb164f89bc578a4c
+
+[0.1.16]: https://github.com/blueman82/codeumbrella/commit/5e5a03d33e528e7606932a419ce0da3f6cce83e7
+
+[0.1.15]: https://github.com/blueman82/codeumbrella/commit/07f0a606d5dfd710070de9209aa81276393633ea
+
+[0.1.14]: https://github.com/blueman82/codeumbrella/commit/76454f64c6a365d127642c77053fc8abaea6fad0
+
+[0.1.13]: https://github.com/blueman82/codeumbrella/commit/f64e726255e20202f28eb287d80f005abd403944
+
+[0.1.12]: https://github.com/blueman82/codeumbrella/commit/bce45bc0e2b27a9aa08435d86818d1891f20337e
+
+[0.1.11]: https://github.com/blueman82/codeumbrella/commit/c72df286a370bb8fe2aff500b704959565a926c2
+
+[0.1.10]: https://github.com/blueman82/codeumbrella/commit/a5695226537e9778a7080f3fecd6471b81ed2b53
+
+[0.1.9]: https://github.com/blueman82/codeumbrella/commit/7c226e3ad0de866f01687b042cfac95572f936ec
+
+[0.1.8]: https://github.com/blueman82/codeumbrella/commit/b8b64e9f91039692f920b140d34f60aad3c4a92c
+
+[0.1.7]: https://github.com/blueman82/codeumbrella/commit/c256ee95077b37f0ee6feaac2c1824bfdd6ddf2b
+
+[0.1.6]: https://github.com/blueman82/codeumbrella/commit/ece40f8a1e6b1ef0b06cd8a19f5fd49b26aff5dd
+
+[0.1.5]: https://github.com/blueman82/codeumbrella/commit/22fcea7785192025f570b06e77de078b905e2295
+
+[0.1.4]: https://github.com/blueman82/codeumbrella/commit/4549fea4db439fc7cd4535cec97bb157ec37b348
+
+[0.1.3]: https://github.com/blueman82/codeumbrella/commit/9b40f5c991375da69952650569d08c7f17d33c1f
+
+[0.1.2]: https://github.com/blueman82/codeumbrella/commit/f0b1b154e97205f4d003578c9466b004d28df914
+
+[0.1.1]: https://github.com/blueman82/codeumbrella/commit/628a8884f7d90ab0e7f3da0ccec22133c3572509
+
+[0.1.0]: https://github.com/blueman82/codeumbrella/commit/bebfa5de54674c6a56173963a91c85dbf0cba40b
