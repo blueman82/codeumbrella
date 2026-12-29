@@ -22,12 +22,12 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - macOS holds the address of Hollis while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
 - The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. `tests/monitoring/hollis.rs` tests this. (D143)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
-- An answer names its step. An answer for a different step is an error.
+- An answer names its step. A different step is an error.
 - The chat tells the person about a run that is not complete before it starts a new run.
 - A stopped step runs again only after a yes of the person, a `known cause`, or `Start again:` of the inspector.
-  - A goal also starts its task run again after a kill, one time for each goal command.
+  - A goal also starts a killed task run again, one time for each goal command. With no `ps`, it does not.
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
-- The chat runs `resume` only after the person says yes. The chat does not get the right of the inspector.
+- The chat runs `resume` only after a yes of the person. It has no right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
 - The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
@@ -64,22 +64,22 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 ## Locks, stop and repair
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
-- With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
+- A command holds a kernel lock on `lock`. Then no command repairs or starts the run. `stop` needs `ps` to find that command. (D161)
+- A `lock` from an earlier version, or from `stop` at a question, has only the number. Then no start time gets a check. (D128, D130)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
   - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
-  - After a kill, a goal starts its task run again, one time for each goal start.
-- After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
+- After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
-- A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it. The repair starts. (D128)
+- A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it, and a free `lock` gets the repair. (D128)
 - For a run with status Running, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
-- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. The repair works as for a dead command (`why` `kill`). (D102, D126)
+- A run with status Running and no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. Its repair is the same (`why` `kill`). (D102, D126)
 - An empty `lock` gets no repair. (D130)
 - The repair reads `lock` again after it opens the notebook. A new text means a new command: no repair.
 - The file `worker.<number>` has the start time of a worker, or of a step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
 - The repair ends such a worker or command only if its start time is the one in the file. (D128)
-- A live command can have a name or a start time that `ps` cannot give. Then `stop` and the repair give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
-- The chat runs `stop` only after the person says stop. No AI stops a run by its own decision.
-- An answer and a resume get the lock before they read the notebook.
+- A live command can have a name or a start time that `ps` cannot give. Then `stop` and the repair of a free `lock` give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
+- The chat runs `stop` only after the person says stop. No AI stops a run on its own.
+- `answer` and `resume` get the lock before they read the notebook.
 - A command unlocks the run folder itself, so a child cannot keep that lock. (D138)
 - The id of a new run is `run-<Unix seconds>-<four digits>`.
 - The end of the workers first looks at each file `worker.<number>`. Thus an error of `ps` changes no file.

@@ -532,6 +532,9 @@ pub struct State {
     /// For a goal run, why the command of a task did not start it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub goal_failed: BTreeMap<String, String>,
+    /// For a goal run, the tasks whose command got a kill, with no new start.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub goal_killed: BTreeSet<String>,
     /// Why the rule gave no answer to the question of a task run.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub goal_cause: String,
@@ -623,8 +626,10 @@ fn one_line(text: &str) -> String {
 /// The lock of one run: the file `lock` in the run folder. Only one command
 /// can work on a run at a time. The lock goes when the command ends. Line 1 is
 /// the number of the command. Line 2 is its start time, if `ps` gives it.
+/// The command also holds a kernel lock on the file, so a different command
+/// sees that it lives, with no `ps`. A child command does not keep it.
 #[derive(Debug)]
-pub struct Lock(PathBuf);
+pub struct Lock(PathBuf, fs::File);
 
 impl Lock {
     /// Takes the lock of the run in the folder `dir`.
@@ -655,7 +660,7 @@ impl Lock {
         let second = dir.join(format!("lock.{id}"));
         let made = link_text(&second, &path, &text);
         remove_or_print(&second);
-        made.map_err(|e| {
+        let made = made.map_err(|e| {
             let shown = path.display();
             if e.kind() != ErrorKind::AlreadyExists {
                 return anyhow!("cannot make the lock file {shown}: {e}");
@@ -663,13 +668,24 @@ impl Lock {
             let words = "a different command works on this run. If not, remove the file";
             anyhow::Error::new(e).context(format!("{words} {shown}"))
         })?;
-        Ok(Self(path))
+        Ok(Self(path, made))
+    }
+
+    /// Tells if a live command has the kernel lock on the file `lock` of the
+    /// run folder `dir`.
+    #[must_use]
+    pub fn is_held(dir: &Path) -> bool {
+        // A shared lock: two commands that look do not see each other.
+        let held =
+            |file: fs::File| matches!(file.try_lock_shared(), Err(fs::TryLockError::WouldBlock));
+        fs::File::open(dir.join("lock")).is_ok_and(held)
     }
 }
 
-/// Writes `text` into the new file `second`, and makes the hard link `path`
-/// to it. The error is `AlreadyExists` only if `path` is there.
-fn link_text(second: &Path, path: &Path, text: &str) -> std::io::Result<()> {
+/// Writes `text` into the new file `second`, takes its kernel lock and makes
+/// the hard link `path` to it. So `path` has that lock as long as it has its
+/// name. The error is `AlreadyExists` only if `path` is there.
+fn link_text(second: &Path, path: &Path, text: &str) -> std::io::Result<fs::File> {
     // A link of `path` to itself makes nothing. It tells that `path` is there,
     // also when a full disk does not take the second file.
     if let Err(e) = fs::hard_link(path, path)
@@ -683,8 +699,11 @@ fn link_text(second: &Path, path: &Path, text: &str) -> std::io::Result<()> {
         Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
         _ => {}
     }
-    fs::File::create_new(second)?.write_all(text.as_bytes())?;
-    fs::hard_link(second, path)
+    let mut file = fs::File::create_new(second)?;
+    file.write_all(text.as_bytes())?;
+    file.try_lock()?;
+    fs::hard_link(second, path)?;
+    Ok(file)
 }
 
 impl Drop for Lock {
@@ -694,6 +713,9 @@ impl Drop for Lock {
             remove_alive(dir);
         }
         let _ = fs::remove_file(&self.0);
+        // After the name went. A child that did not start its command yet has
+        // a copy of the open file, and an unlock releases that too.
+        let _ = self.1.unlock();
     }
 }
 

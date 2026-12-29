@@ -6,6 +6,23 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- The last question of a goal and its PR list each manual step and each line `Not run:`.
+- They also list each approved test of a task that changed after its merge. Run `./install.sh` and then `codeumbrella init --update` in each project.
+
+### Changed
+
+- The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
+- A goal stops if the work of a task is not in the trial branch.
+- It also stops if the tests and the PR would use different commits.
+- After a kill of only the command of a task, the goal starts that task again one time.
+
+### Fixed
+
+- Two commands can no longer work on one run when `ps` does not find the first one.
+- The work copies use the git name and email of the project.
+
 ## 0.1.161 - 2026-12-29
 
 ### Added
