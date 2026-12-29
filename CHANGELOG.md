@@ -11,6 +11,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The last question of a goal and its PR list each manual step and each line `Not run:`.
 - They also list each approved test of a task that changed after its merge. Run `./install.sh` and then `codeumbrella init --update` in each project.
 - The question tells for how many tasks the manual steps or the changed tests are not known.
+- `scripts/measure-rules` runs three saved tasks and shows the result, the cost and the time. It compares them with an earlier result.
 
 ### Changed
 

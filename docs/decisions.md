@@ -2296,7 +2296,24 @@ Set by: the person, 29 December 2026
 
 Rule: `docs/rules/versions.md`
 
-## D162. The last question of a goal tells all that the person must know
+## D162. A saved set of tasks measures a change of rules or model
+
+Set by: the person, 27 December 2026
+
+- The decision: build it. One command runs the saved tasks on demand and writes the result, the cost and the time. It does not start by itself.
+- The cause: the person sees with numbers if a change of the rules or of the model helps.
+- Four solutions. A: a script makes a scratch project for each task and starts the usual `codeumbrella run`. B: a new command in the Rust code. C: a full run with a simulated GitHub. D: the numbers of the usual runs.
+- We use A. B adds code to the supervisor. C also measures the merge, but rules and models have almost no effect there. D compares different tasks.
+- A hidden check of each task tells good or bad. The command also measures the tests and the checkers of the factory, so they cannot tell it.
+- No person answers `look_at_tests` in a scratch project. So the scratch copy of the sheet skips the question. The sheet of the person does not change.
+- The hidden check runs code of a worker. So it runs only in the macOS sandbox, with no network. With no sandbox, no run starts.
+- The position of the scratch folder had two solutions. A: `~/.cache/codeumbrella/measure`, where no worker can write. B: refuse a sheet with a Codex role that writes in the temp folder. We use A, because with B the person cannot measure Codex.
+- A scratch run gets its own config folder. `codeumbrella` adds each project out of the temp folder to a list. The list of the person must stay the same.
+- The macOS sandbox does not stop a read of the environment of other commands. A: the command starts only with the line `macos_checks_let_worker_code_read_tokens: true` in the sheet. B: only `README.md` tells the limit. We use A, so that the person says yes to this risk.
+
+Rule: `README.md`, the part "Measure a change of rules or model"
+
+## D163. The last question of a goal tells all that the person must know
 
 Set by: the person, 29 December 2026
 
