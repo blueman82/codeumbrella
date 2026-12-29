@@ -2191,7 +2191,7 @@ Date: 29 December 2026
 - `test-cover` gives the exit status 4 for a bad command that names no test target. The supervisor keeps no knowledge of a language.
 - The checker step is then good only if the full part has a good run after that command. Each other part needs a good run, as before.
 - A bad run of a target that exists stays bad, also with a good run after it. So a test with a random result does not become good.
-- If the script is not sure, it gives no 4. Examples are a quotation mark, `$`, the word `-p`, and a `Cargo.toml` with the line `[[test]]`.
+- If the script is not sure, it gives no 4. Examples are a quotation mark, `$`, the word `-p`, and a `Cargo.toml` with the line `[[test]]`. A target of a package below the root is also an example, because a checker can work in that folder.
 - The check of the builder stays as it was. It permitted an incorrect target name before, if a good run of the full part comes after it. A good run of one different target is not sufficient.
 
 Rule: docs/rules/sheet.md, the part about `full_tests` and `test-cover`.

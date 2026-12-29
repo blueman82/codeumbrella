@@ -7,9 +7,10 @@
 use crate::common;
 
 use anyhow::Result;
-use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
+use codeumbrella::engine::{Job, Outcome, Run, Status, WAITS, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::Value;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::Mutex;
@@ -146,6 +147,23 @@ fn a_lock_file_that_does_not_open_stops_no_run() {
     let (mut run, graph, roles) = run_in(&dir, "run-1", ONE);
     run.position = Some(dir.to_path_buf());
     run.go(&graph, &roles, &Does(|_: &str| {})).unwrap();
+    assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
+}
+
+#[test]
+fn a_lock_error_after_a_wait_leaves_no_sign_of_the_wait() {
+    let dir = common::temp_folder("position-late");
+    let (mut run, graph, roles) = run_in(&dir, "run-1", ONE);
+    let (path, mark) = (dir.join("test.lock"), run.dir.join(WAITS));
+    let _held = hold(&path);
+    run.position = Some(path.clone());
+    let works = Does(|_: &str| assert!(!mark.exists(), "the worker works with the sign"));
+    thread::scope(|scope| {
+        let end = scope.spawn(|| run.go(&graph, &roles, &works));
+        wait("the sign of the wait", || mark.exists());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        end.join().unwrap().unwrap();
+    });
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
 }
 

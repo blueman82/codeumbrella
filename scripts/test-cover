@@ -10,6 +10,7 @@ names no test target of the work copy, so it started no test. Each other exit
 is an error.
 It knows `cargo test`. Each other part needs one run with the same words.
 """
+import os
 import re
 import sys
 from pathlib import Path
@@ -114,6 +115,20 @@ def some(bad, need):
     return True
 
 
+def below(name):
+    """Tells if a package below the root has the test target `name`. A checker
+    can work there, and the supervisor does not see its folder."""
+    for folder, folders, files in os.walk("."):
+        folders[:] = [f for f in folders if f not in ("target", ".git")]
+        if folder == "." or "Cargo.toml" not in files:
+            continue
+        tests = Path(folder, "tests")
+        if (tests / f"{name}.rs").exists() or (tests / name / "main.rs").exists() \
+                or f'"{name}"' in Path(folder, "Cargo.toml").read_text(errors="replace"):
+            return True
+    return False
+
+
 def no_target(bad, need):
     """Tells if `bad` names no test target, so `cargo` starts no test. Each word
     must be known, so a doubt gives False."""
@@ -137,6 +152,8 @@ def no_target(bad, need):
                 i += bool(name)
             else:
                 name = word[7:]
+            if name and below(name):
+                return False
             wrong = wrong or "--test " + name not in wanted
         elif word.startswith("-") and word not in known:
             return False

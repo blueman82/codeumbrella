@@ -407,3 +407,28 @@ fn a_wrong_target_stays_bad_if_the_script_cannot_know_the_targets() {
     });
     assert_eq!(run.state.status, Status::Stopped);
 }
+
+/// A checker can go into a package below the root first. The supervisor does
+/// not see that, so a target of that package is a target that exists.
+#[test]
+fn a_bad_run_of_a_target_of_a_package_below_the_root_stays_bad() {
+    for file in ["tests/nope.rs", "tests/nope/main.rs", "other.rs"] {
+        let nope = ("cargo test --offline --test nope", 101);
+        let sim = Sim::new(Change::Nothing, &[FMT, nope, WHOLE]);
+        let (run, _top) = go_with(CHECK, &sim, true, |top| {
+            let work = top.join(".codeumbrella/runs").join(ID).join("work/sub");
+            let path = work.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "").unwrap();
+            // Only a file with a different name needs its line in `Cargo.toml`.
+            let named = if file.ends_with("other.rs") {
+                "nope"
+            } else {
+                "x"
+            };
+            let text = format!("[[test]]\nname = \"{named}\"\n");
+            fs::write(work.join("Cargo.toml"), text).unwrap();
+        });
+        assert_eq!(run.state.status, Status::Stopped, "{file}");
+    }
+}

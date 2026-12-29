@@ -1360,6 +1360,7 @@ impl Run {
                     pause = next_pause(pause);
                 }
                 Err(fs::TryLockError::Error(e)) => {
+                    remove_or_print(&mark);
                     let file = path.display();
                     log::warn(&format!("no test position, because of {file}: {e}"));
                     return None;
