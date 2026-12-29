@@ -326,6 +326,7 @@ fn versioned() -> (common::TempDir, PathBuf) {
     let plugin = "{\n  \"version\": \"0.7.3\"\n}\n";
     let lock = format!("{OWN}\n{FUZZ}");
     let files = [
+        ("CHANGELOG.md", "## [Unreleased]\n"),
         ("Cargo.toml", toml),
         ("Cargo.lock", OWN),
         ("fuzz/Cargo.lock", lock.as_str()),

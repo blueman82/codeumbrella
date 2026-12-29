@@ -1,9 +1,15 @@
 #!/bin/sh
 # The script of this project for the step `set_version`. Copy it to
 # `.codeumbrella/set-version`. It gets the path of the work copy of the run.
-# It reads the version of `origin/master` in that copy. It sets the next patch
+# It reads the version of `origin/master` in that copy. It sets the next
 # version in the version files. It commits only if a file changed. A project
 # can also have the version file `fuzz/Cargo.lock`.
+#
+# The new lines of the part `Unreleased` in `CHANGELOG.md` select the number.
+# A new line in a part that is not `Fixed` or `Security` adds 1 to the middle
+# number and sets the last number to 0. Each other case adds 1 to the last
+# number. A worker can write `CHANGELOG.md`, so the script reads it only as
+# text.
 #
 # It changes only the work copy. It does not fetch and it does not push.
 # A worker can write `.git/config` of the work copy, and this script runs with
@@ -12,11 +18,15 @@
 # numbers, a linked file or folder stops the script, and the commit is not
 # signed, so no program of that config runs.
 set -eu
+# The changelog can have bytes that are not UTF-8.
+export LC_ALL=C
+# A worker can write `.git/info/grafts` of the work copy.
+export GIT_GRAFT_FILE=/dev/null
 work=$1
 cd "$work"
 g() {
-  git -c core.fsmonitor=false -c core.hooksPath=/dev/null \
-    -c commit.gpgSign=false "$@"
+  git --no-replace-objects -c core.fsmonitor=false -c core.hooksPath=/dev/null \
+    -c commit.gpgSign=false -c advice.graftFileDeprecated=false "$@"
 }
 # The check reads only the settings of the work copy, with each file that
 # they include. The settings of the computer are of the person, for example
@@ -32,9 +42,76 @@ if [ -n "$names" ]; then
   echo "set-version: the config of the work copy has: $names" >&2
   exit 1
 fi
-old=$(g show origin/master:Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)
+cannot_read() {
+  echo "set-version: git cannot read $1" >&2
+  exit 1
+}
+# The version in the `Cargo.toml` of a commit. A pipe from git would hide an
+# error of git.
+version_of() {
+  toml=$(g show "$1:Cargo.toml") || cannot_read "Cargo.toml of $1"
+  printf '%s\n' "$toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1
+}
+old=$(version_of origin/master)
 if ! printf '%s\n' "$old" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
   echo "set-version: origin/master has no version of three numbers" >&2
+  exit 1
+fi
+if [ -L CHANGELOG.md ]; then
+  echo "set-version: CHANGELOG.md is a link" >&2
+  exit 1
+fi
+if [ ! -f CHANGELOG.md ]; then
+  echo "set-version: CHANGELOG.md is not a file" >&2
+  exit 1
+fi
+# The base commit is the one on master that set the version of today.
+commits=$(g rev-list --first-parent origin/master -- Cargo.toml) ||
+  cannot_read "the commits of origin/master"
+base=
+for commit in $commits; do
+  version=$(version_of "$commit")
+  [ "$version" = "$old" ] || break
+  base=$commit
+done
+# With no `CHANGELOG.md` in the base commit, each line is new.
+found=$(g ls-tree --name-only "$base" -- CHANGELOG.md) ||
+  cannot_read "the files of the commit $base"
+before=
+if [ -n "$found" ]; then
+  before=$(g cat-file blob "$base:CHANGELOG.md") ||
+    cannot_read "CHANGELOG.md of the commit $base"
+fi
+# A line is new if the work copy has it more times than the base commit, so a
+# line that only moved is not new. The first input is the base text.
+kind=$(printf '%s\n' "$before" | awk '
+  { sub(/[ \t\r]+$/, "") }
+  FNR == NR { earlier[$0]++; next }
+  /^## / {
+    unreleased = ($0 == "## [Unreleased]" || $0 == "## Unreleased")
+    if (unreleased) seen = 1
+    part = ""
+    next
+  }
+  /^### / { part = substr($0, 5) }
+  $0 == "" || /^#/ || /^\[[^]]*\]:/ { next }
+  { count[$0]++ }
+  unreleased && part != "" {
+    if (part == "Fixed" || part == "Security") repair[$0] = 1
+    else other[$0] = 1
+  }
+  END {
+    result = "none"
+    for (line in repair) if (count[line] > earlier[line]) result = "repair"
+    for (line in other) if (count[line] > earlier[line]) result = "other"
+    print seen ? result : "missing"
+  }
+' - CHANGELOG.md) || {
+  echo "set-version: awk cannot compare CHANGELOG.md" >&2
+  exit 1
+}
+if [ "$kind" = missing ]; then
+  echo "set-version: CHANGELOG.md has no part Unreleased" >&2
   exit 1
 fi
 files="Cargo.toml Cargo.lock .claude-plugin/plugin.json .codex-plugin/plugin.json"
@@ -63,6 +140,14 @@ rest=${old#*.}
 minor=${rest%%.*}
 patch=${rest#*.}
 new="$major.$minor.$((patch + 1))"
+case $kind in
+  none) cause="no new line" ;;
+  repair) cause="new lines only in Fixed or Security" ;;
+  *)
+    new="$major.$((minor + 1)).0"
+    cause="a new line in a part that is not Fixed or Security"
+    ;;
+esac
 # Cargo.toml: the first `version =` line is the one of the package.
 sed "1,/^version = /s/^version = \".*\"/version = \"$new\"/" Cargo.toml > Cargo.toml.new
 mv Cargo.toml.new Cargo.toml
@@ -80,3 +165,4 @@ if ! g diff --quiet --no-ext-diff --no-textconv HEAD -- $files; then
   g add -- $files
   g commit --no-verify --quiet -m "Version $new" -- $files
 fi
+echo "set-version: $old -> $new: $cause"

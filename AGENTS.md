@@ -27,6 +27,7 @@ The supervisor knows three things about software work. They are the exit code of
 - `docs/rules/sheet.md`: the planner, the builder and the reviewer read it. It is for a change of the sheet, a step, `src/graph.rs` or `src/engine.rs`.
 - `docs/rules/merge.md`: the same three, for the steps `push` to `wait_for_merge`.
 - `docs/rules/safety.md`: the planner, the builder and the reviewer read it. It is for a change of a wall or a rules page. Also for a settings file, the chat page, `init`, the queue, the push, the lock or the PR text.
+- `docs/rules/versions.md`: the same three, for `CHANGELOG.md` and versions.
 - The reviewer, the safety checker and the `security` checker read `docs/rules/safety.md` for each change.
 - `docs/decisions.md`: only to find why a rule exists. Do not copy its text into a rule.
 
@@ -99,13 +100,13 @@ Run all four `cargo` commands before you say that work is complete.
 | `roles/languages/` | The standards page of each language, and `general.md`. Each page has 300 lines at the maximum and the parts `## Write the code like this` and `## A break`. Only `rust.md` also has the part `## Run the tests`. The builder, the reviewer and the simplifier read the pages, and `init` copies them. The checker and the attacker read only the part `## Run the tests`. |
 | `graph.example.yaml` | The default sheet, with a comment for each option. `init` copies it into a project. |
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
-| `scripts/` | `scripts/set-version` sets the next patch version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. `scripts/paper-hook` checks a paper while a Claude worker writes it, and builder `.md` files. |
+| `scripts/` | `scripts/set-version` sets the next version in the version files, also in `fuzz/Cargo.lock`. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. `scripts/paper-hook` checks a paper while a Claude worker writes it, and builder `.md` files. |
 | `tests/` | The tests, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. A test that needs `ps` gets `simulated_ps` on `PATH`. |
 | `monitoring/` | Prometheus, Grafana and its dashboards, and `hollis/`, a page that tells and drives the runs. See its `README.md`. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
 | `.cargo/` | `config.toml`: `cargo test` and `cargo run` put the installed `git` first on `PATH`. |
-| `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls. |
+| `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls, `versions.md` for versions. |
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
 | `ARCHITECTURE.md`, `README.md` | The diagrams of the factory with their notes, and the guide for a new person. |
 | `docs/diagrams/` | The diagrams of `ARCHITECTURE.md`. Each one has an `.html` source and the `.svg` image that the page shows. |
@@ -197,7 +198,7 @@ The factory keeps each number that a provider gives. The documents tell each lim
 4. If a rule is too complex for the sheet, the worker makes that decision, not the supervisor.
 5. Copy no part from a different project until a run shows that it is necessary.
 6. One source for Claude and Codex. Only the provider parts and the settings files of the roles are different for each provider.
-7. Each change that a user can see gets an entry in `CHANGELOG.md`, below `Unreleased`. Before that, move each earlier entry there below its version and date. The git history gives the version and the date. Use only the parts of Keep a Changelog. A step for the person goes into the line of its change. (D139)
+7. Each change that a user can see gets an entry in `CHANGELOG.md`. Only `Fixed` or `Security` lines change the last number, other parts the middle. See `docs/rules/versions.md`. (D139, D161)
 
 The fuzzer in `fuzz/` is the one part with no run (D86).
 
