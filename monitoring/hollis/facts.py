@@ -310,6 +310,8 @@ def read_run(project, rid, state, plain):
         # In a log of an earlier version, `seconds` includes the waits.
         return max([start] + [t for s, t in took if s == step and start <= t <= end])
 
+    # An earlier sheet has no step that waits for the merge. There, a run that is Done is merged.
+    old_merge = state['status'] == 'Done' and not any(x['step'] in MERGED for x in log)
     for n, x in enumerate(log):
         step, end = x['step'], ms(x['time'])
         if step in questions or words.step(step)[0] == 'gate':
@@ -320,8 +322,8 @@ def read_run(project, rid, state, plain):
             items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
         elif step in TROUBLE and not x['ok'] or local and step in CHECKS:
             add(step, 'command', after_waits(step, end - round(x['seconds'] * 1000), end), end, not x['ok'], x.get('summary'), place=n)
-        elif step in MERGED and x['ok']:  # only this step knows that the change is in the main branch. It starts with the merge command before it.
-            first = next((y for y in reversed(log[:n]) if y['step'] == MERGED[step]), x)
+        elif x['ok'] and (step in MERGED or old_merge and step == 'merge'):  # only this step knows that the change is in the main branch. It starts with the merge command before it.
+            first = next((y for y in reversed(log[:n]) if y['step'] == MERGED.get(step)), x)
             add(step, 'merge', ms(first['time']) - round(first['seconds'] * 1000), end, False, '')
             items[-1]['name'] = 'Merged'
     asked, seen = None, {}
