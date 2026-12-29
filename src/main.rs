@@ -1400,7 +1400,8 @@ fn task_cause(runs: &Path, goal: &Run, name: &str) -> Result<String> {
                 "it did not start".to_owned()
             }
         }
-        Task::Idle(dir) | Task::AtWork(dir) => {
+        Task::AtWork(_) => "a command still works on its run".to_owned(),
+        Task::Idle(dir) => {
             let state = Run::open(dir)?.state;
             match state.status {
                 Status::Waiting if !state.goal_cause.is_empty() => state.goal_cause,
