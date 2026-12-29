@@ -34,7 +34,7 @@ export function goals({ el, button, dur, usd, many, still, phone, leave, openTas
     } else {
       l.push(top('The goal'), el('p', 'gw', g.merged ? 'Merged' : g.step || g.status)); const mine = g.you.filter(y => !y.n); if (mine.length) l.push(todo(mine)); fact('Cause', g.why); if (g.conductor) fact('Full test', test()); fact('So far', usd(g.dollars)); if (g.link) { const a = el('a', '', 'Open the pull request, the change for your yes'), d = el('dd'); a.href = g.link; a.target = '_blank'; a.rel = 'noreferrer'; d.append(a); fact('On GitHub', d); } l.push(dl);
       if (g.examples.length) { l.push(el('h3', '', 'The examples')); g.examples.forEach(x => { const p = el('p', `ge ${x.state}`, x.text); p.append(el('i', '', EX[x.state]), ...(x.said && x.state !== 'ok' ? [el('small', '', x.said)] : [])); l.push(p); }); }
-      const r = el('div', 'gb'); r.append(button('The steps of the goal', () => openTask(id, true), 'link')); l.push(r, el('h3', '', 'The text of the goal'), el('pre', '', g.text.trim()));
+      if (g.question) l.push(el('h3', '', 'The question'), el('pre', '', g.question)); const r = el('div', 'gb'); r.append(button('The steps of the goal', () => openTask(id, true), 'link')); l.push(r, el('h3', '', 'The text of the goal'), el('pre', '', g.text.trim()));
     }
     text.replaceChildren(...l, el('p', 'sub', 'These texts come from tasks and workers. Nobody checked them.')); text.scrollTop = y;
   }

@@ -284,14 +284,15 @@ assert [y['do'] for y in see()['you']] == ['resume', 'look', 'resume'], see()['y
 
 # An old good test does not count after a new copy of the main branch.
 tested = lambda ok, said: [did('copy_trial'), dict(did('test_goal'), ok=ok), dict(did('try_goal'), summary=said)]
-goal_run('Waiting', 'approve_goal', listed + tested(True, 'E1: agrees: one email.\nE2: agrees: a\nE2: differs: b\nNot run: E3: no net') + [dict(did('open_goal_pr'), summary='x\nhttps://github.com/a/b/pull/7')])
+goal_run('Waiting', 'approve_goal', note='Can it merge?\nNot run: E3. password=abc123abc123', log=listed + tested(True, 'E1: agrees: one email.\nE2: agrees: a\nE2: differs: b\nNot run: E3: no net') + [dict(did('open_goal_pr'), summary='x\nhttps://github.com/a/b/pull/7')])
 got = see()
 assert (got['test'], [x['state'] for x in got['examples']], got['link']) == (True, ['ok', 'bad', 'not'], 'https://github.com/a/b/pull/7'), got
 assert got['asks'] and got['you'][0]['do'] == 'chat', got
+assert got['question'].startswith('Can it merge?\nNot run: E3.') and 'abc123' not in got['question'], got
 goal_run('Running', 'test_goal', listed + tested(True, 'E1: agrees: one.') + [did('copy_trial')])
 got = see()
 assert (got['test'], [x['state'] for x in got['examples']], got['link']) == (None, ['later'] * 3, None), got
-assert not got['asks'], got
+assert not got['asks'] and not got['question'], got
 assert facts.goal(f'shop/run-{g}', {'shop'}) is None, 'a hidden project shows its goal'
 for bad in ('', 'shop', 'shop/', 'shop/../x', f'shop/run-{g}/x', four):
     assert facts.goal(bad) is None, bad
