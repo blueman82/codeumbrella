@@ -2194,7 +2194,7 @@ fn exit_check(
         format!(
             "Hidden exit code: a marked command can hide the exit code of the tests. {FAULT} The command: `{t}`"
         )
-    } else if let Some((t, s)) = marked.iter().find(|(t, s)| {
+    } else if let Some((t, s)) = find(&|t, s| {
         let excused = |code| {
             !SHELL_CODES.contains(&code)
                 && cover.is_some_and(|c| started_no_test(c, dir, given, t, &marked))
