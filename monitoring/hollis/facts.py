@@ -374,7 +374,7 @@ def read_run(project, rid, state, plain):
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     # A goal has the files of its tasks. A task of a goal has the id of the goal in the name of its queue file.
     of = next((re.match(r'(run-\d+-\d+)-\d\d-', str(e.get('queue_file'))) for e in events if e['event'] == 'started'), None)
-    r['goal'] = f"{project['name']}/{of[1]}" if of else key if goal_names(project, rid) else None
+    r['goal'] = f"{project['name']}/{of[1]}" if of else key if goal_names(project, rid, state) else None
     if state['status'] == 'Running':
         r['quiet'] = dead_since(d, time.time()) is not None
     if project['hidden']:
@@ -656,7 +656,7 @@ def brief(d):
             out += steps(r, d['number'](r['id']), d)
             g = goal(r['id']) if r.get('goal') == r['id'] else None
             if g:
-                out.append(f"GOAL {d['number'](r['id'])}: {g['done']} of {len(g['tasks'])} tasks complete. " + ' '.join(f"Task {t['n']}, {t['title']}: {t['word']}. {t['why']}".strip() for t in g['tasks']) + ''.join(f" The person must: {y['text']}" for y in g['you']))
+                out.append(' '.join((f"GOAL {d['number'](r['id'])}: {g['done']} of {len(g['tasks'])} tasks complete. " + ' '.join(f"Task {t['n']}, {json.dumps(t['title'], ensure_ascii=False)}: {t['word']}. {json.dumps(t['why'], ensure_ascii=False) if t['why'] else ''}".strip() for t in g['tasks']) + ''.join(f" The person must: {y['text']}" for y in g['you'])).split()))
     return out
 
 
@@ -1000,10 +1000,14 @@ PAPERS = [(r'task\.txt', 'The task'), (r'papers/spec/spec\.md', 'The plan'), (r'
           (r'papers/follow_ups', 'The next tasks'), (r'papers/tasks', 'The tasks of the goal'), (r'papers', 'The papers'), (r'state\.json', 'The notebook'), (r'log\.jsonl', 'The log'), (r'events\.jsonl', 'The events'), (r'inspector\.jsonl', 'The record of the inspector')]
 
 
-def goal_names(project, rid, hidden=()):
-    """The files of the tasks of a goal, in their sequence. A worker can write that folder, so `files` reads it."""
-    found = files(f"{project['name']}/.codeumbrella/runs/{rid}/papers/tasks", hidden) if os.path.isdir(f"{project['runs']}{rid}/papers/tasks") else None
-    return sorted(x[0] for x in (found or {}).get('list', []) if x[1] == 'file' and re.fullmatch(re.escape(rid) + r'-\d\d-[a-z0-9-]+\.txt', x[0]))
+def goal_names(project, rid, state):
+    """The files of the tasks of a goal, in their sequence: those of the folder, and those of the yes of the person. No name stays out, because then a goal could look complete."""
+    place = os.path.realpath(project['runs']) + f'/{rid}/papers/tasks'
+    try:
+        found = os.listdir(place) if os.path.realpath(place) == place else []
+    except OSError:
+        found = []
+    return sorted(x for x in {*found, *(state.get('goal_tasks') or {})} if re.fullmatch(re.escape(rid) + r'-\d\d-[a-z0-9-]+\.txt', x))
 
 
 def goal(key, hidden=()):
@@ -1013,16 +1017,17 @@ def goal(key, hidden=()):
     p = next((p for p in projects(hidden) if p['name'] == name and not p['hidden']), None)
     d = p and re.fullmatch(r'run-[\w-]+', rid) and p['runs'] + rid + '/'
     state = d and cached(d + 'state.json', read_state)
-    names = goal_names(p, rid, hidden) if isinstance(state, dict) and state.get('status') and isinstance(state.get('task'), str) else []
+    names = goal_names(p, rid, state) if isinstance(state, dict) and state.get('status') and isinstance(state.get('task'), str) else []
     if not names:
         return None
     log, cut = lines(d + 'log.jsonl'), lambda t, n=300: words.clean(shown(str(t or '')))[:n]
     did, at_work = any(x.get('step') == 'queue_tasks' and x.get('ok') for x in log), state['status'] == 'Running'
 
     def own(path):
-        """The text of a file that only the factory writes, or None."""
+        """The text of a file with no secret, or None. It follows no link, and a very large file is no task."""
         try:
-            return plain_text(path)
+            text = plain_text(path) if os.path.getsize(path) < 4 * MOST else None
+            return text and shown(text.replace('\r\n', '\n'))[:MOST]
         except OSError:
             return None
 
@@ -1034,7 +1039,7 @@ def goal(key, hidden=()):
             runs.setdefault(of, []).append((any(e.get('event') == 'requeued' for e in events), os.path.dirname(path) + '/'))
     out = []
     for n, f in enumerate(names, 1):
-        text = (files(f'{name}/.codeumbrella/runs/{rid}/papers/tasks/{f}', hidden) or {}).get('text') or ''
+        text = own(d + 'papers/tasks/' + f) or ''
         line = lambda k: [l[len(k):].strip() for l in text.split('\n') if l.startswith(k)]
         t = dict(n=n, title=cut(text.strip().split('\n')[0], 160) or f[len(rid) + 4:-4], purpose=cut(' '.join(line('Purpose:'))), text=text[:6000],
                  needs=[names.index(x) + 1 for x in line('Needs:') if x in names and x != f], state='later', word='Not started', why='', run=None, step='', since=None, result='', dollars=0, seconds=0, workers=0)
@@ -1048,7 +1053,7 @@ def goal(key, hidden=()):
         waiting = own(p['runs'][:-5] + 'queue/' + f)
         if waiting is not None:
             failed = (state.get('goal_failed') or {}).get(f)
-            if text and shown(waiting)[:MOST] != text:
+            if text and waiting != text:
                 t.update(state='bad', word='Changed', why='Its text changed after your yes, so it cannot start.')
             elif failed:
                 t.update(state='bad', word='Did not start', why=cut(failed))
@@ -1090,7 +1095,7 @@ def goal(key, hidden=()):
         you.append(dict(do='resume', task=key, n=0, text='then start the goal again.' if you else 'the goal stopped. Look at the cause, and start it again.'))
     full = status_of(state, log, p['runs'])
     return dict(id=key, title=cut(state['task'].strip().split('\n')[0], 160), text=shown(state['task'])[:6000], status=full, why=cut(reason(state.get('note') or ''), 600) if state['status'] == 'Stopped' else '', conductor=bool(state.get('conducting')) or not did,
-                merged=full == 'Done', step=words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you,
+                merged=full == 'Done', step=words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you, asks=state['status'] == 'Waiting' and state.get('at') == 'approve_goal',
                 dollars=((state.get('total') or {}).get('dollars') or 0) + sum(t['dollars'] for t in out))
 
 
