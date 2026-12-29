@@ -837,11 +837,24 @@ chmod 500 "$5/locked"
 #[test]
 fn a_second_start_after_a_kill_is_good() {
     let dir = project();
+    // The second start lets the first runner go, and waits for its end.
     let runner = r#"#!/bin/sh
 echo start >> starts.txt
-i=0
-while [ -e hold.txt ] && [ $i -lt 6000 ]; do sleep .1; i=$((i + 1)); done
-exec sh "$2/$3" "$4"
+wait_until() {
+  i=0
+  until "$@" || [ $i -ge 6000 ]; do sleep .1; i=$((i + 1)); done
+}
+if [ -e second.txt ] && [ -e hold.txt ]; then
+  rm hold.txt
+  wait_until [ -e ended.txt ]
+  # Time for the shell that started the first runner to write its result.
+  sleep 2
+fi
+wait_until [ ! -e hold.txt ]
+sh "$2/$3" "$4"
+code=$?
+echo > ended.txt
+exit $code
 "#;
     put_runner(&dir, runner);
     ends(&check(&dir), 0, &[GOOD_LINE]);
@@ -861,7 +874,9 @@ exec sh "$2/$3" "$4"
     child.wait().unwrap();
     // The good result of the first start does not stay.
     no_good_result(&dir);
-    fs::remove_file(dir.join("hold.txt")).unwrap();
+    // The first runner is still there.
+    fs::remove_file(dir.join("ended.txt")).unwrap();
+    put(&dir.join("second.txt"), "");
     ends(&check(&dir), 0, &[GOOD_LINE]);
     assert_eq!(results(&dir), ["good", "hashes"]);
 }

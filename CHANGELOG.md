@@ -8,6 +8,17 @@ The project does not follow Semantic Versioning.
 
 ### Fixed
 
+- A new start of the step `required_checks` now has its own folders. A runner that stays after a kill of the step cannot change the result of the new start.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Then run `codeumbrella init --update` in each project.
+
+## 0.1.158 - 2026-12-29
+
+### Fixed
+
 - The step `recall` also finds hits for a task that you give directly, with `codeumbrella run "<task>"`. Before, it made no search for such a run.
 - If the step makes no search, its result tells the cause.
 
