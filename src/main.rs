@@ -1724,7 +1724,9 @@ impl Conductor {
             }
             let lines = events(dir)?;
             let last = lines.iter().rfind(|l| l["event"] == "stopped");
-            if last.is_some_and(|l| l["why"] == "person_stop") {
+            let person = last.is_some_and(|l| l["why"] == "person_stop");
+            // A `resume` after that stop makes it old.
+            if person && !since_stop(&lines, "resumed") {
                 return Ok(false);
             }
         }

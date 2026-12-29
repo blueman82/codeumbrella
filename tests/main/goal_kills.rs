@@ -12,7 +12,8 @@
 use crate::common;
 
 use codeumbrella::engine::Lock;
-use serde_json::Value;
+use codeumbrella::log;
+use serde_json::{Value, json};
 use std::fs::TryLockError;
 use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
@@ -311,6 +312,14 @@ impl Live {
         common::wait_for(common::SILENCE, "the end", || 0, ready);
     }
 
+    /// Waits for the second start of the worker or the end of the command.
+    /// Then it lets the worker go on, and the command must be good.
+    fn ends_after_a_new_start(mut self, dir: &Path) {
+        self.ends_or_works(dir);
+        drop_file(dir, "hold");
+        assert!(self.ends(), "a bad end of the goal command");
+    }
+
     /// Kills only this command. Its task command stays at work.
     fn dies(mut self) {
         let mut child = self.0.take().expect("a command");
@@ -376,6 +385,22 @@ fn a_kill_of_only_a_task_command_starts_the_task_again() {
     is_at(&goal, "Waiting", "approve_goal");
     assert_eq!(state(&task)["status"], "Done");
     assert_eq!(calls(&dir), 2);
+}
+
+/// The person stopped the task run once, and it went on. That old stop does not
+/// hide a later kill.
+#[test]
+fn an_old_stop_of_a_task_run_does_not_hide_a_kill() {
+    let dir = project(LIVE_PS);
+    let (live, goal, task) = at_work(&dir);
+    let stopped = json!({"step": "attack", "why": "person_stop"});
+    log::event(&task, "stopped", stopped);
+    log::event(&task, "resumed", json!({"step": "attack", "by": "person"}));
+    drop_file(&dir, "held");
+    kill_command(&task);
+    live.ends_after_a_new_start(&dir);
+    assert_eq!(calls(&dir), 2);
+    is_at(&goal, "Waiting", "approve_goal");
 }
 
 /// A task that always gets a kill must not start in a circle.
