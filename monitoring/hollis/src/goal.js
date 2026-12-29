@@ -1,0 +1,74 @@
+// The view of a goal: its tasks flow into the ball, in the sequence in which they wait for each other. A click on a task moves them into a list, with the text of that task.
+// Each text comes from a task or a worker, so it goes on the page as text only.
+import { call } from './voice.js';
+
+const NS = 'http://www.w3.org/2000/svg', COLOR = { ok: '#8effa8', work: '#ffb54a', bad: '#ff6b98', ask: '#e8693f', later: '#7fb4c4' };
+export function goals({ el, button, dur, usd, many, still, phone, leave, openTask, openPlan, propose, blip, whoosh }) {
+  const box = el('section'), shut = button('Close', leave, 'way fx'), back = el('div', 'p gl'), head = el('div', 'gh'), list = el('div', 'gs'), inner = el('div', 'gi'), text = el('div', 'p gt s'), lines = document.createElementNS(NS, 'svg'), cards = new Map();
+  box.id = 'goal'; box.hidden = true; box.setAttribute('aria-label', 'A goal and its tasks'); text.tabIndex = 0; lines.setAttribute('aria-hidden', 'true'); list.append(inner); box.append(lines, back, head, list, text, shut); document.body.append(box);
+  let id = '', g = null, sel = null, last = '', mode = '', born = 0, turn = 0;
+  const spent = t => t.seconds ? `${dur(t.seconds * 1000)}, ${usd(t.dollars)}` : '', small = t => t.state === 'ok' ? spent(t) : t.state === 'work' ? [t.step, t.since && dur(Date.now() - t.since)].filter(Boolean).join(', ') : t.state === 'ask' ? t.step.replace(/^Question: (.)/, (_, c) => c.toUpperCase()) : t.why;
+  const EX = { ok: 'good', bad: 'bad', not: 'not run', later: 'not tried' }, test = () => g.test == null ? 'not done' : g.test ? 'good' : 'bad', tried = () => { const l = g.examples, n = s => l.filter(x => x.state === s).length; return !l.length ? 'none' : n('later') === l.length ? 'not tried' : `${n('ok')} of ${l.length} good`; };
+  const end = () => [['Full test', test(), g.test == null ? 'later' : g.test ? 'ok' : 'bad'], [g.examples.length ? many(g.examples.length, 'example') : 'Examples', tried(), g.examples.some(x => ['bad', 'not'].includes(x.state)) ? 'bad' : g.examples.length && g.examples.every(x => x.state === 'ok') ? 'ok' : 'later'], ['Your yes', g.merged ? 'merged' : 'then it merges', g.merged ? 'ok' : 'ask']];
+
+  // ---------- the parts
+  const todo = l => { const e = el('div', 'gy'); l.slice(0, 3).forEach((y, k) => { const r = el('div'), p = el('p'); p.append(el('b', '', k ? '' : 'You: '), k ? y.text[0].toUpperCase() + y.text.slice(1) : y.text); r.append(p); if (y.do !== 'chat') r.append(button(y.do === 'resume' ? 'Start it again' : 'Look at it', () => y.do === 'resume' ? propose({ do: 'resume', task: y.task }) : openTask(y.task), k ? 'link' : 'go')); e.append(r); }); if (l.length > 3) e.append(el('p', '', `And ${l.length - 3} more.`)); return e; };
+  function card(n) { let c = cards.get(n); if (!c) { c = button('', () => pick(n), 'gk'); cards.set(n, c); inner.append(c); } return c; }
+  function draw() {
+    head.replaceChildren(el('h1', '', g.title), el('p', 'gc', g.merged ? 'Merged' : `${g.done} of ${many(g.tasks.length, 'task')} complete`), ...(g.you.length && (sel == null || phone()) ? [todo(g.you)] : []));
+    g.tasks.forEach(t => { const c = card(t.n), s = small(t); c.className = `gk ${t.state}`; c.setAttribute('aria-pressed', sel === t.n); c.replaceChildren(el('b', '', `${t.n}. ${t.title}`), el('i', '', t.word), ...(s ? [el('small', '', s)] : [])); });
+    const c = card(0); c.className = 'gk then'; c.setAttribute('aria-pressed', sel === 0); c.replaceChildren(el('b', '', 'Then'), ...(g.conductor ? end().map(([a, b, s]) => { const r = el('span', s, a); r.append(el('i', '', b)); return r; }) : [el('span', '', 'Each task merges by itself.')]));
+    box.querySelectorAll('.gate').forEach(x => x.remove()); if (g.conductor) end().forEach(([a, b, s], k) => { const e = button('', () => pick(0), `gate ${s}`); e.append(el('b', '', a), b); if (k === 1) e.classList.add('up'); box.append(e); });
+    if (sel != null) read(); place();
+  }
+  function read() {
+    const t = g.tasks.find(t => t.n === sel), dl = el('dl'), fact = (a, b) => { if (b) dl.append(el('dt', '', a), typeof b === 'string' ? el('dd', '', b) : b); }, l = [], y = text.scrollTop;
+    if (t) {
+      const mine = g.you.filter(y => y.n === t.n), need = t.needs.map(n => g.tasks[n - 1]); l.push(el('h2', '', `${t.n}. ${t.title}`), el('p', `gw ${t.state}`, t.word)); if (mine.length) l.push(todo(mine));
+      fact('For what', t.purpose); fact('Result', t.result); fact('Cause', t.why); if (t.state === 'work' || t.state === 'ask') fact('Step', small(t)); fact('Waits for', need.map(n => `${n.n}. ${n.title} (${n.word.toLowerCase()})`).join(', ')); fact('So far', spent(t) && `${spent(t)}, ${many(t.workers, 'worker')}`); l.push(dl);
+      if (t.run) { const r = el('div', 'gb'); r.append(button('Open the task', () => openTask(t.run), 'link'), button('The plan', () => openPlan(t.run), 'link')); l.push(r); } l.push(el('h3', '', 'The text of the task'), el('pre', '', t.text.trim()));
+    } else {
+      l.push(el('h2', '', 'The goal'), el('p', 'gw', g.merged ? 'Merged' : g.step || g.status)); const mine = g.you.filter(y => !y.n); if (mine.length) l.push(todo(mine)); fact('Cause', g.why); if (g.conductor) fact('Full test', test()); fact('So far', usd(g.dollars)); if (g.link) { const a = el('a', '', 'Open the pull request, the change for your yes'), d = el('dd'); a.href = g.link; a.target = '_blank'; a.rel = 'noreferrer'; d.append(a); fact('On GitHub', d); } l.push(dl);
+      if (g.examples.length) { l.push(el('h3', '', 'The examples')); g.examples.forEach(x => { const p = el('p', `ge ${x.state}`, x.text); p.append(el('i', '', EX[x.state]), ...(x.said && x.state !== 'ok' ? [el('small', '', x.said)] : [])); l.push(p); }); }
+      const r = el('div', 'gb'); r.append(button('The steps of the goal', () => openTask(id, true), 'link')); l.push(r, el('h3', '', 'The text of the goal'), el('pre', '', g.text.trim()));
+    }
+    text.replaceChildren(...l, el('p', 'sub', 'These texts come from tasks and workers. Nobody checked them.')); text.scrollTop = y;
+  }
+
+  // ---------- the places
+  const spot = () => { const r = Math.min(innerHeight * .24, innerWidth * .135); return { x: innerWidth - r * .9, y: innerHeight * .46, r }; };
+  // The columns of the flow: a task stands after each task that it waits for. Null if there is not enough space.
+  function flow() {
+    if (phone() || sel != null) return null; const b = spot(), yes = b.x - b.r * .7, right = (g.conductor ? yes - 190 : b.x - b.r) - 56, deep = new Map(), of = (t, path = []) => { if (deep.has(t.n)) return deep.get(t.n); const d = path.includes(t.n) ? 0 : 1 + Math.max(-1, ...t.needs.map(n => of(g.tasks[n - 1], [...path, t.n]))); deep.set(t.n, d); return d; };
+    const cols = []; g.tasks.forEach(t => (cols[of(t)] ||= []).push(t)); const gap = 46, w = Math.min(270, (right - 40 - gap * (cols.length - 1)) / cols.length); if (w < 176) return null; const gy = b.y + 40, foot = innerHeight - 44, at = new Map();
+    for (const tight of [false, true]) {
+      box.classList.toggle('tight', tight); inner.style.width = ''; g.tasks.forEach(t => { card(t.n).style.width = `${w}px`; }); const top = head.getBoundingClientRect().bottom + 22, h = t => card(t.n).offsetHeight, sum = l => l.reduce((a, t) => a + h(t) + 16, -16); if (cols.some(l => sum(l) > foot - top)) continue;
+      cols.forEach((l, c) => { const mean = t => t.needs.length ? t.needs.reduce((a, n) => a + at.get(n).y, 0) / t.needs.length : t.n; l.sort((a, b) => mean(a) - mean(b) || a.n - b.n); const all = sum(l); let y = Math.max(top, Math.min(gy - all / 2, foot - all)); l.forEach(t => { at.set(t.n, { x: 40 + c * (w + gap), y, w, h: h(t) }); y += h(t) + 16; }); }); return { at, yes, gy, w };
+    }
+    return null;
+  }
+  function place() {
+    if (box.hidden || !g) return; const old = new Map([...cards].map(([n, c]) => [n, mode && c.getBoundingClientRect()])), was = mode; box.className = ''; box.classList.toggle('reads', sel != null); box.classList.add('flow'); const f = flow(); if (!f) box.classList.replace('flow', 'list'); mode = f ? 'flow' : 'list'; lines.replaceChildren();
+    shut.textContent = sel != null || phone() ? 'Back' : 'Close'; cards.get(0).hidden = !!f;
+    if (f) {
+      list.style.top = ''; const move = (e, x, y) => { e.style.left = `${x}px`; e.style.top = `${y}px`; }; inner.style.height = ''; f.at.forEach((p, n) => move(card(n), p.x, p.y)); const gates = [...box.querySelectorAll('.gate')], X = k => f.yes - (2 - k) * 95; gates.forEach((e, k) => move(e, X(k), f.gy));
+      const path = (x, y, u, v, s) => { const e = document.createElementNS(NS, 'path'), m = (x + u) / 2; e.setAttribute('d', `M${x} ${y}C${m} ${y} ${m} ${v} ${u} ${v}`); e.setAttribute('class', s); e.setAttribute('stroke', COLOR[s]); lines.append(e); }, out = n => { const p = f.at.get(n); return [p.x + p.w, p.y + p.h / 2]; }, needed = new Set(g.tasks.flatMap(t => t.needs)), b = spot();
+      g.tasks.forEach(t => { t.needs.forEach(n => { const p = f.at.get(t.n); path(...out(n), p.x, p.y + p.h / 2, g.tasks[n - 1].state); }); if (!needed.has(t.n)) path(...out(t.n), g.conductor ? X(0) - 9 : b.x - b.r * .8, f.gy, t.state); }); if (g.conductor) end().forEach(([, , s], k) => path(X(k) + 9, f.gy, k < 2 ? X(k + 1) - 9 : b.x - b.r * .35, f.gy, s === 'ask' ? 'later' : s));
+    } else { list.style.top = `${head.getBoundingClientRect().bottom + 12}px`; let y = 0; [...g.tasks.map(t => t.n), 0].forEach(n => { const c = card(n); c.style.width = '100%'; c.style.left = 0; c.style.top = `${y}px`; y += c.offsetHeight + (phone() ? 7 : 9); }); inner.style.height = `${y}px`; }
+    if (!still && was && was !== mode) cards.forEach((c, n) => { const a = old.get(n), b = c.getBoundingClientRect(); if (a?.width && b.width) c.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
+  }
+  function pick(n) { sel = n; blip(1500, .03); text.scrollTop = 0; draw(); if (phone()) shut.focus({ preventScroll: true }); else card(n).scrollIntoView({ block: 'nearest' }); }
+  // At the start, the tasks come out of the ball and go to their places.
+  function start() { born = performance.now(); whoosh(); if (still) return; const b = spot(), out = phone() ? { x: innerWidth / 2, y: innerHeight * .4 } : b; [...cards.values(), ...box.querySelectorAll('.gate')].forEach((c, k) => { const r = c.getBoundingClientRect(); if (r.width) c.animate([{ opacity: 0, transform: `translate(${out.x - r.left - r.width / 2}px,${out.y - r.top - r.height / 2}px) scale(.2)` }, { opacity: 1, transform: 'none' }], { duration: 760, delay: 120 + Math.min(k, 12) * 55, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }); }); lines.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: 1700 }); }
+  async function load() { const n = turn, r = await call('goal.json?' + encodeURIComponent(id)).catch(() => null); if (n !== turn || box.hidden) return false; if (!r?.ok) { if (!g) { head.replaceChildren(el('h1', '', 'I cannot read this goal'), el('p', 'gc bad', 'Close this, and try again.')); } return false; } const s = await r.text(); if (n !== turn || s === last) return true; last = s; g = JSON.parse(s); if (sel && !g.tasks[sel - 1]) sel = null; return draw(), true; }
+  addEventListener('resize', () => place());
+  return {
+    async show(goal) { if (goal !== id) { id = goal; g = null; sel = null; last = ''; cards.clear(); inner.replaceChildren(); text.replaceChildren(); lines.replaceChildren(); box.querySelectorAll('.gate').forEach(x => x.remove()); box.className = ''; head.replaceChildren(el('p', 'gc', 'One moment.')); } turn++; mode = ''; box.hidden = false; if (g) draw(); await load(); if (g && !box.hidden) { start(); shut.focus({ preventScroll: true }); } },
+    refresh() { if (!box.hidden) load(); },
+    // One step back: from the text to the flow. False if there is no more.
+    back() { if (sel == null) return false; const n = sel; sel = null; draw(); card(n).focus({ preventScroll: true }); return true; },
+    hide() { box.hidden = true; turn++; },
+    pulse: () => still ? 0 : Math.sin(Math.min(1, (performance.now() - born) / 1100) * Math.PI),
+    ball() { if (phone()) return { x: innerWidth / 2, y: innerHeight * .5, r: innerWidth * .4 }; return mode === 'flow' ? spot() : { x: innerWidth - Math.min(60, innerWidth * .05), y: innerHeight * .52, r: Math.min(innerHeight * .36, innerWidth * .2) }; },
+  };
+}

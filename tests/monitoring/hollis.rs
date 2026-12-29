@@ -160,7 +160,7 @@ try:
     assert code == 200
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     # A worker can reach the address. With no key it gets nothing, and it cannot act.
-    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('GET', '/files.json?open'), ('GET', '/find.json?open/task'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
+    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('GET', '/files.json?open'), ('GET', '/find.json?open/task'), ('GET', '/goal.json?open/run-1764583200-0001'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
         assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
     # The button of the locked page opens one tab with a new code. The answer holds nothing, and a different site gets an error.
     folder = home + '/share/codeumbrella/hollis'

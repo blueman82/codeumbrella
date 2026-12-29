@@ -372,6 +372,9 @@ def read_run(project, rid, state, plain):
     r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=status_of(state, log, project['runs']), began=start_of(rid),
              next='', since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
+    # A goal has the files of its tasks. A task of a goal has the id of the goal in the name of its queue file.
+    of = next((re.match(r'(run-\d+-\d+)-\d\d-', str(e.get('queue_file'))) for e in events if e['event'] == 'started'), None)
+    r['goal'] = f"{project['name']}/{of[1]}" if of else key if goal_names(project, rid) else None
     if state['status'] == 'Running':
         r['quiet'] = dead_since(d, time.time()) is not None
     if project['hidden']:
@@ -651,6 +654,9 @@ def brief(d):
     for r in d['runs']:
         if not r.get('hidden'):
             out += steps(r, d['number'](r['id']), d)
+            g = goal(r['id']) if r.get('goal') == r['id'] else None
+            if g:
+                out.append(f"GOAL {d['number'](r['id'])}: {g['done']} of {len(g['tasks'])} tasks complete. " + ' '.join(f"Task {t['n']}, {t['title']}: {t['word']}. {t['why']}".strip() for t in g['tasks']) + ''.join(f" The person must: {y['text']}" for y in g['you']))
     return out
 
 
@@ -992,6 +998,100 @@ def label(path):
 PAPERS = [(r'task\.txt', 'The task'), (r'papers/spec/spec\.md', 'The plan'), (r'papers/spec', 'The plan and its files'), (r'papers/tests', 'The planned tests'), (r'papers/pr', 'The PR text'),
           (r'papers/pr/title\.txt', 'The title of the PR'), (r'papers/pr/body\.md', 'The text of the PR'), (r'papers/pr/checklist\.md', 'The checklist'), (r'papers/lessons(/lessons\.md)?', 'The lessons'),
           (r'papers/follow_ups', 'The next tasks'), (r'papers/tasks', 'The tasks of the goal'), (r'papers', 'The papers'), (r'state\.json', 'The notebook'), (r'log\.jsonl', 'The log'), (r'events\.jsonl', 'The events'), (r'inspector\.jsonl', 'The record of the inspector')]
+
+
+def goal_names(project, rid, hidden=()):
+    """The files of the tasks of a goal, in their sequence. A worker can write that folder, so `files` reads it."""
+    found = files(f"{project['name']}/.codeumbrella/runs/{rid}/papers/tasks", hidden) if os.path.isdir(f"{project['runs']}{rid}/papers/tasks") else None
+    return sorted(x[0] for x in (found or {}).get('list', []) if x[1] == 'file' and re.fullmatch(re.escape(rid) + r'-\d\d-[a-z0-9-]+\.txt', x[0]))
+
+
+def goal(key, hidden=()):
+    """A goal (`project/run`) with all its tasks, its tests and what the person must do. None if it is no goal.
+    The rules are those of `goal_lines` and `show_goal`: a task is complete only with `Done` and the record of its merge."""
+    name, _, rid = key.partition('/')
+    p = next((p for p in projects(hidden) if p['name'] == name and not p['hidden']), None)
+    d = p and re.fullmatch(r'run-[\w-]+', rid) and p['runs'] + rid + '/'
+    state = d and cached(d + 'state.json', read_state)
+    names = goal_names(p, rid, hidden) if isinstance(state, dict) and state.get('status') and isinstance(state.get('task'), str) else []
+    if not names:
+        return None
+    log, cut = lines(d + 'log.jsonl'), lambda t, n=300: words.clean(shown(str(t or '')))[:n]
+    did, at_work = any(x.get('step') == 'queue_tasks' and x.get('ok') for x in log), state['status'] == 'Running'
+
+    def own(path):
+        """The text of a file that only the factory writes, or None."""
+        try:
+            return plain_text(path)
+        except OSError:
+            return None
+
+    runs = {}  # the newest run comes first
+    for path in sorted(glob.glob(glob.escape(p['runs']) + 'run-*/events.jsonl'), reverse=True):
+        events = lines(path)
+        of = next((e.get('queue_file') for e in events if e.get('event') == 'started'), None)
+        if of in names and os.path.exists(os.path.dirname(path) + '/task.txt'):
+            runs.setdefault(of, []).append((any(e.get('event') == 'requeued' for e in events), os.path.dirname(path) + '/'))
+    out = []
+    for n, f in enumerate(names, 1):
+        text = (files(f'{name}/.codeumbrella/runs/{rid}/papers/tasks/{f}', hidden) or {}).get('text') or ''
+        line = lambda k: [l[len(k):].strip() for l in text.split('\n') if l.startswith(k)]
+        t = dict(n=n, title=cut(text.strip().split('\n')[0], 160) or f[len(rid) + 4:-4], purpose=cut(' '.join(line('Purpose:'))), text=text[:6000],
+                 needs=[names.index(x) + 1 for x in line('Needs:') if x in names and x != f], state='later', word='Not started', why='', run=None, step='', since=None, result='', dollars=0, seconds=0, workers=0)
+        mine = runs.get(f, [])
+        for _, place in mine:  # a task can have two or more runs, and each one has a cost
+            total = (cached(place + 'state.json', read_state) or {}).get('total') or {}
+            for k in ('dollars', 'seconds', 'workers'):
+                t[k] += total.get(k) or 0
+        place = next((x for back, x in mine if not back), mine[0][1] if mine else None)
+        s = place and cached(place + 'state.json', read_state)
+        waiting = own(p['runs'][:-5] + 'queue/' + f)
+        if waiting is not None:
+            failed = (state.get('goal_failed') or {}).get(f)
+            if text and shown(waiting)[:MOST] != text:
+                t.update(state='bad', word='Changed', why='Its text changed after your yes, so it cannot start.')
+            elif failed:
+                t.update(state='bad', word='Did not start', why=cut(failed))
+        elif s:
+            t['run'], step, status = f"{name}/{place.split('/')[-2]}", s.get('at') or '', s['status']
+            t.update(step=words.step(step)[1] if step else '', since=ms(s['since']) if s.get('since') else None)
+            if status == 'Done':
+                merged = re.search(r'^Merge commit:', own(place + 'merged') or '', re.M)
+                t.update(dict(state='ok', word='Complete') if merged else dict(state='bad', word='Not merged', why='Its run has no record of a merge.'))
+                t['result'] = cut((files(f"{name}/.codeumbrella/runs/{place.split('/')[-2]}/papers/pr/title.txt", hidden) or {}).get('text'), 200) if merged else ''
+            elif status == 'Stopped':
+                t.update(state='bad', word='Stopped', why=cut(s.get('inspector') or reason(s.get('note') or '')))
+            elif status == 'Waiting' and (s.get('goal_cause') or not (at_work and state.get('conducting'))):
+                t.update(state='ask', word='Waits for you', why=cut(re.sub(r'^\w+: ', '', s.get('goal_cause') or '')))
+            else:
+                t.update(state='work', word='At work', why='It gives no sign of life.' if status == 'Running' and dead_since(place, time.time()) else '')
+        elif did:
+            t.update(state='bad', word='Not found', why='The queue and the runs do not have it.')
+        out.append(t)
+    for t in out:
+        first = [n for n in t['needs'] if out[n - 1]['state'] != 'ok']
+        if t['state'] == 'later' and first:
+            t['word'] = 'Waits for task ' + ' and '.join(map(str, first))
+    # Only the results after the newest copy of the main branch count.
+    start = max((k for k, x in enumerate(log) if x.get('step') == 'copy_trial'), default=-1)
+    last = {x.get('step'): x for x in log[start + 1:]} if start >= 0 else {}
+    said, examples = [l.rstrip('\r') for l in str(last.get('try_goal', {}).get('summary') or '').split('\n')], []
+    for m in re.finditer(r'^(E\d+)[.:]\s*(.*)$', state['task'], re.M):
+        mine = [l for l in said if re.match(rf'(Not run: )?{m[1]}:', l)]
+        good = any(l.startswith(m[1] + ': agrees') for l in mine) and not any(l.startswith(m[1] + ': differs') for l in mine)
+        examples.append(dict(text=cut(m[2]), state='ok' if good else 'later' if not mine else 'not' if all(l.startswith('Not run') for l in mine) else 'bad', said=cut(' '.join(re.sub(rf'^(Not run: )?{m[1]}:\s*', '', l) for l in mine))))
+    link = next((m[0] for k in ('check_goal_pr', 'open_goal_pr') if (m := re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', str(last.get(k, {}).get('summary') or '')))), None)
+    test = last.get('test_goal')
+    # What the person must do. Each task that stopped comes first, because the goal cannot merge without it.
+    you = [dict(do='resume' if t['word'] == 'Stopped' else 'look', task=t['run'], n=t['n'], text=f"task {t['n']} stopped. The goal cannot merge without it." if t['word'] == 'Stopped' else f"task {t['n']} has a question for you.") for t in out if t['word'] in ('Stopped', 'Waits for you')]
+    if state['status'] == 'Waiting':
+        you.insert(0, dict(do='chat', task=key, n=0, text='look at the list of the tasks, and answer in a chat.' if state.get('at') == 'look_at_tasks' else 'the goal is complete. Answer in a chat if it can merge.' if state.get('at') == 'approve_goal' else 'the goal has a question. Answer it in a chat.'))
+    elif state['status'] == 'Stopped':
+        you.append(dict(do='resume', task=key, n=0, text='then start the goal again.' if you else 'the goal stopped. Look at the cause, and start it again.'))
+    full = status_of(state, log, p['runs'])
+    return dict(id=key, title=cut(state['task'].strip().split('\n')[0], 160), text=shown(state['task'])[:6000], status=full, why=cut(reason(state.get('note') or ''), 600) if state['status'] == 'Stopped' else '', conductor=bool(state.get('conducting')) or not did,
+                merged=full == 'Done', step=words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you,
+                dollars=((state.get('total') or {}).get('dollars') or 0) + sum(t['dollars'] for t in out))
 
 
 def find_file(key, hidden=()):
