@@ -14,6 +14,7 @@ RINGS = 6   # active runs come first, and then the newest ones
 # Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
 TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks', 'show_github_checks', 'wait_for_joined_checks')
 CHECKS = TROUBLE[-2:]  # these steps run the checks on this computer, if the sheet has the line `checks: local`
+MERGED = dict(wait_for_merge='merge', wait_for_goal='merge_goal')  # the step that sees the merge, and the command that did it
 CACHE = {}
 HELD = {}
 HIDDEN = {}  # the projects with hidden text, from the last good reading
@@ -276,6 +277,11 @@ def status_of(state, log, runs):
     return 'Listed' if good(log, 'queue_tasks') and not good(log, 'merge_goal') else 'Done'
 
 
+def stops(log, n, state):
+    """A bad line that stopped the run: the same step comes next, after a new start, or nothing comes next. Else its result only picked the next step."""
+    return not log[n]['ok'] and (log[n + 1]['step'] == log[n]['step'] if n + 1 < len(log) else state.get('at') == log[n]['step'])
+
+
 def read_run(project, rid, state, plain):
     d = project['runs'] + rid + '/'
     log, events, inspector = lines(d + 'log.jsonl'), lines(d + 'events.jsonl'), lines(d + 'inspector.jsonl')
@@ -296,7 +302,7 @@ def read_run(project, rid, state, plain):
         elif n and n > 1:
             name += f', try {n}'
         items.append(dict(id=f'{key}/{step}/{count[step]}', step=step, kind=kind, job=job, name=name, start=start, end=end,
-                          bad=bool(bad and job != 'attack'), again=n, own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note=''))
+                          bad=bool(bad and job != 'attack'), again=n, own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note='', line=place))
 
     # Each step with a question. A new sheet can have questions that this code does not know.
     gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
@@ -309,6 +315,8 @@ def read_run(project, rid, state, plain):
         # In a log of an earlier version, `seconds` includes the waits.
         return max([start] + [t for s, t in took if s == step and start <= t <= end])
 
+    # An earlier sheet has no step that waits for the merge. There, a run that is Done is merged.
+    old_merge = state['status'] == 'Done' and not any(x['step'] in MERGED for x in log)
     for n, x in enumerate(log):
         step, end = x['step'], ms(x['time'])
         if step in questions or words.step(step)[0] == 'gate':
@@ -317,8 +325,12 @@ def read_run(project, rid, state, plain):
             start = after_waits(step, end - round(x['seconds'] * 1000), end)
             add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x, n)
             items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
-        elif step in TROUBLE and not x['ok'] or local and step in CHECKS:
+        elif step in TROUBLE and not x['ok'] or local and step in CHECKS or stops(log, n, state):
             add(step, 'command', after_waits(step, end - round(x['seconds'] * 1000), end), end, not x['ok'], x.get('summary'), place=n)
+        elif x['ok'] and (step in MERGED or old_merge and step == 'merge'):  # only this step knows that the change is in the main branch. It starts with the merge command before it.
+            first = next((y for y in reversed(log[:n]) if y['step'] == MERGED.get(step)), x)
+            add(step, 'merge', ms(first['time']) - round(first['seconds'] * 1000), end, False, '', place=n)
+            items[-1]['name'] = 'Merged'
     asked, seen = None, {}
     for e in events:
         if e['event'] == 'asked':

@@ -10,6 +10,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
+### Fixed
+
+- Hollis shows the merge as the last step of a task, in green. After your answer to a question, its panel also shows what came next.
+- Hollis shows each command that stopped a task, for example a bad push or a bad merge. Before, a second try hid some of them.
+
 ## [0.4.0] - 2026-12-29
 
 ### Changed
