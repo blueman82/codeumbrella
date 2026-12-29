@@ -301,7 +301,16 @@ pub fn sheet_reads() -> u32 {
 /// Panics if the text has the path of the temp folder. Also panics if the
 /// computer cannot write the file or the link.
 pub fn put_tool(folder: &Path, name: &str, text: &str) -> PathBuf {
-    tool_in(&Path::new(BUILD).join("tools"), folder, name, text)
+    // On macOS, `/bin/sh` starts a second shell. `dash` starts in half the
+    // time, and these commands are simulations, not the code under test.
+    let shared = Path::new(BUILD).join("tools");
+    match text.strip_prefix("#!/bin/sh\n") {
+        Some(body) if Path::new("/bin/dash").exists() => {
+            let text = format!("#!/bin/dash\n{body}");
+            tool_in(&shared, folder, name, &text)
+        }
+        _ => tool_in(&shared, folder, name, text),
+    }
 }
 
 /// Does the work of [`put_tool`] with the shared files in `shared`.
@@ -317,12 +326,6 @@ pub fn tool_in(shared: &Path, folder: &Path, name: &str, text: &str) -> PathBuf 
         let path = path.trim_end_matches('/');
         assert!(!text.contains(path), "{name}: the text has the path {path}");
     }
-    // On macOS, `/bin/sh` starts a second shell. `dash` starts in half the
-    // time, and these commands are simulations, not the code under test.
-    let text = match text.strip_prefix("#!/bin/sh\n") {
-        Some(body) if Path::new("/bin/dash").exists() => format!("#!/bin/dash\n{body}"),
-        _ => text.to_owned(),
-    };
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
     let file = shared.join(format!("{name}-{:016x}", hasher.finish()));
@@ -332,7 +335,7 @@ pub fn tool_in(shared: &Path, folder: &Path, name: &str, text: &str) -> PathBuf 
         let new = shared.join(format!("{name}-{}.new", std::process::id()));
         // A kill of an earlier test command can keep this file.
         fs::remove_file(&new).ok();
-        fs::write(&new, &text).expect("write a command");
+        fs::write(&new, text).expect("write a command");
         let mode = fs::Permissions::from_mode(0o555);
         fs::set_permissions(&new, mode).expect("chmod");
         fs::rename(&new, &file).expect("name a command");
