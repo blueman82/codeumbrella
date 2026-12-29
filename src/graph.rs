@@ -251,6 +251,15 @@ impl Graph {
         found
     }
 
+    /// Checks the lines `start` and `goal`.
+    fn check_first_steps(&self) -> Result<()> {
+        self.step(&self.start).context("the start line")?;
+        if let Some(goal) = &self.goal {
+            self.step(goal).context("the goal line")?;
+        }
+        Ok(())
+    }
+
     /// Checks the line `inspector`.
     fn check_inspector(&self, roles: &Path) -> Result<()> {
         let Some(line) = &self.inspector else {
@@ -299,10 +308,7 @@ impl Graph {
     /// for a name in `no_start` that is not a step, and for a bad `model` or
     /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
-        self.step(&self.start).context("the start line")?;
-        if let Some(goal) = &self.goal {
-            self.step(goal).context("the goal line")?;
-        }
+        self.check_first_steps()?;
         self.check_inspector(roles)?;
         self.check_override()?;
         let ste_words = !self.ste.iter().any(String::is_empty);
