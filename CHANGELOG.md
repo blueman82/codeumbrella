@@ -21,7 +21,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The bottom shows each day of the factory: green merged, pink stopped. You can hide a stopped task on the first screen.
 - The other views of Hollis have the same light. The steps of a task are one stream around the ball. In the memory, each light is one task.
 - The panels of Hollis are dark, and their corner lines have the colour of the project.
-- Orange is only for a question that waits for you, and green is only for merged work.
+- Orange is only for what waits for you, and green is only for merged work.
 - The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
 - The PR text of a goal has no link to a chat with an AI.
 - A goal stops if the work of a task is not in the trial branch.

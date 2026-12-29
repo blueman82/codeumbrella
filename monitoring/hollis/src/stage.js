@@ -78,7 +78,7 @@ export const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 128).rotateX(-M
 // ---------- Hologram 1: blocks of light on a ring. One block is one step or one action.
 const block = new THREE.BoxGeometry(1, 1, 1, 96, 1, 1);
 const HOLO = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;
-  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,1.),0.,1.);vCell=(position.x+.5)*g*aR.w;float a=aA.x+(aA.y-aA.x)*g*(position.x+.5);float r=mix(aR.x,aR.y,position.y+.5);vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,position.z*aR.z+aA.z)*step(aT.x,uT);vOn=aOn;p.z+=(1.-uIn)*sin(a*9.)*.9;vec2 t=vec2(d.y,-d.x);
+  void main(){float g=clamp((uT-aT.x)/max(aA.w-aT.x,1.),0.,1.);vCell=(position.x+.5)*g*aR.w;float a=aA.x+(aA.y-aA.x)*g*(position.x+.5);float r=mix(aR.x,aR.y,position.y+.5);vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,position.z*aR.z+aA.z)*step(aT.x,uT);vOn=aOn;p.z+=(1.-uIn)*sin(a*9.)*.9;vec2 t=vec2(d.y,-d.x);
   vec4 m=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*vec3(t*normal.x+d*normal.y,normal.z));vE=normalize(-m.xyz);vC=aCol;vB=position;vNow=step(aT.x,uT)*step(uT,aT.y+1.);vY=m.y;gl_Position=projectionMatrix*m;}`,
 f: `uniform float uC,uA,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;float h1(float x){return fract(sin(x*91.7)*4375.5);}
   void main(){float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vE))),0.,1.),2.);vec3 q=abs(vB)*2.;vec2 fw=max(fwidth(q.xy),1e-4);float ed=max(smoothstep(1.-fw.y*2.,1.,q.y),smoothstep(1.-fw.x*2.,1.,q.x));float scan=.8+.2*sin(vY*46.-uC*5.*vNow);
@@ -88,7 +88,7 @@ f: `uniform float uC,uA,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell
 // ---------- Hologram 2: panes of glass on the wall of a drum. Each pane has a thin bright edge and a calm inside.
 const pane = new THREE.PlaneGeometry(1, 1, 40, 1);
 const DRUM = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribute vec3 aCol;attribute float aOn;uniform float uT,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
-  void main(){float g=clamp((uT-aT.x)/max(aT.y-aT.x,.5),0.,1.);float w=(aA.y-aA.x)*g;if(aOn>1.5)w=min(w,-.05);float a=aA.x+w*(position.x+.5);float r=aR.x+aOn*.0+step(1.5,aOn)*.16;vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,aA.z+position.y*aR.y+(1.-uIn)*sin(aA.x*5.)*3.)*step(aT.x,uT);
+  void main(){float g=clamp((uT-aT.x)/max(aA.w-aT.x,.5),0.,1.);float w=(aA.y-aA.x)*g;if(aOn>1.5)w=min(w,-.05);float a=aA.x+w*(position.x+.5);float r=aR.x+aOn*.0+step(1.5,aOn)*.16;vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,aA.z+position.y*aR.y+(1.-uIn)*sin(aA.x*5.)*3.)*step(aT.x,uT);
   vS=vec2(abs(w)*r,aR.y);vP=position.xy*vS;vC=aCol;vOn=aOn;vThink=aR.z;vF=normalize(normalMatrix*vec3(d,0.)).z;vNow=step(aT.x,uT)*step(uT,aT.y+1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
 f: `uniform float uC,uA,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
   void main(){vec2 h=vS*.5;float c=min(.07,min(h.x,h.y));vec2 q=abs(vP)-h+c;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-c,px=max(fwidth(d),1e-4);if(d>px)discard;
@@ -99,7 +99,7 @@ f: `uniform float uC,uA,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,
 export function hologram(list, drum) {
   const base = drum ? pane : block, g = new THREE.InstancedBufferGeometry(), c = new THREE.Color(); g.index = base.index; g.setAttribute('position', base.attributes.position); if (!drum) g.setAttribute('normal', base.attributes.normal); g.instanceCount = list.length;
   const at = (n, s, f) => { const a = new Float32Array(list.length * s); list.forEach((b, k) => a.set(f(b), k * s)); const q = new THREE.InstancedBufferAttribute(a, s); g.setAttribute(n, q); return q; };
-  at('aA', 4, b => [b.a0, b.a1, b.z || 0, 0]); at('aR', 4, b => drum ? [b.r, b.h, b.think ? 1 : 0, 0] : [b.r0, b.r1, b.h, b.n || 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => { c.set(b.c).multiplyScalar(b.b ?? 1); return [c.r, c.g, c.b]; });
+  at('aA', 4, b => [b.a0, b.a1, b.z || 0, b.end ?? b.t1]); at('aR', 4, b => drum ? [b.r, b.h, b.think ? 1 : 0, 0] : [b.r0, b.r1, b.h, b.n || 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => { c.set(b.c).multiplyScalar(b.b ?? 1); return [c.r, c.g, c.b]; });
   const on = at('aOn', 1, () => [1]), u = { uT: U.uT, uC: U.uC, uA: { value: 1 }, uIn: { value: 1 } }, k = drum ? DRUM : HOLO, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...add, side: 2, uniforms: u, vertexShader: k.v, fragmentShader: k.f }));
   m.frustumCulled = false; m.userData = { list, on, u }; return m;
 }
@@ -108,7 +108,7 @@ export function hologram(list, drum) {
 // `ring`: one stream round the ball, a length for each step. `spark`: one thin light for each task of the past, with its end as the head.
 const base = (n, f) => { const a = new Float32Array(n * 3); for (let k = 0; k < n; k++) a.set(f(k), k * 3); return new THREE.BufferAttribute(a, 3); }, uPx = U.uLight = { value: 1 }, PIN = { ring: [30, 72, 300], spark: [7, 10, 1] };
 const FLOW = `attribute vec3 a;attribute vec4 aA,aR;attribute vec2 aT;attribute vec3 aCol,aHead;attribute float aOn;uniform float uT,uIn,uC,uPx,uA;varying vec3 vC;varying float vB;
-  float now(){return step(aT.x,uT)*step(uT,aT.y+1.);}float grown(){return clamp((uT-aT.x)/max(aT.y-aT.x,1.),0.,1.);}
+  float now(){return step(aT.x,uT)*step(uT,aT.y+1.);}float grown(){return clamp((uT-aT.x)/max(aA.w-aT.x,1.),0.,1.);}
   vec3 ring(float s,float ph,float rad){float g=aA.x+(aA.y-aA.x)*grown()*s,w=mix(.13,aR.z,pow(max(sin(3.1416*min(s,mix(1.,.62,now()))),0.),.8))*rad,t=ph+g*6.+uC*.12*now()+sin(g*9.+ph*2.)*.6,r=(aR.x+aR.y)*.5+cos(t)*w*.7;return vec3(sin(g)*r,cos(g)*r,aA.z+sin(t)*w+(1.-uIn)*sin(g*9.)*.9);}
   vec3 spark(float s,float ph,float rad){float g=(aA.x+aA.y)*.5,r=(aR.x+aR.y)*.5+cos(ph)*rad*.09*(1.-s);return vec3(sin(g+sin(ph)*rad*.014*(1.-s))*r,cos(g)*r,s*aR.z);}
   float on(){return (aOn>1.5?2.4:aOn)*step(aT.x,uT)*uA;}`;
@@ -122,7 +122,7 @@ const SHINE = ['varying vec3 vC;varying float vB;void main(){gl_FragColor=vec4(v
 export function light(list, kind) {
   const [T, S, D] = PIN[kind], g = new THREE.Group(), c = new THREE.Color(), rgb = (x, b = 1) => { c.set(x).multiplyScalar(b); return [c.r, c.g, c.b]; }, u = { uT: U.uT, uC: U.uC, uPx, uA: { value: 1 }, uIn: { value: 1 } }, each = {};
   const at = (n, s, f) => { const a = new Float32Array(list.length * s); list.forEach((b, k) => a.set(f(b), k * s)); each[n] = new THREE.InstancedBufferAttribute(a, s); };
-  at('aA', 4, b => [b.a0, b.a1, b.z || 0, 0]); at('aR', 4, b => [b.r0, b.r1, b.h, b.bad ? 2 : b.dash ? 1 : 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => rgb(b.c, b.b)); at('aHead', 3, b => rgb(b.head || b.c)); at('aOn', 1, () => [1]);
+  at('aA', 4, b => [b.a0, b.a1, b.z || 0, b.end ?? b.t1]); at('aR', 4, b => [b.r0, b.r1, b.h, b.bad ? 2 : b.dash ? 1 : 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => rgb(b.c, b.b)); at('aHead', 3, b => rgb(b.head || b.c)); at('aOn', 1, () => [1]);
   const bits = [base(T * S * 2, k => [((k >> 1) % S + k % 2) / S, Math.floor(k / 2 / S) * 2.39996, Math.sqrt((Math.floor(k / 2 / S) + .5) / T)]), base(D, () => [Math.random(), Math.random() * 6.283, Math.random()]), base(1, () => [0, 0, 0])];
   bits.forEach((a, k) => { const q = new THREE.InstancedBufferGeometry(); q.setAttribute('a', a); q.setAttribute('position', a); for (const n in each) q.setAttribute(n, each[n]); q.instanceCount = list.length;
     const m = new (k ? THREE.Points : THREE.LineSegments)(q, new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: `${FLOW} void main(){${LIGHT[kind][k]}vB*=on();vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;${k ? 'gl_PointSize=uPx*z/-m.z;' : ''}}`, fragmentShader: SHINE[k] })); m.frustumCulled = false; g.add(m); });
