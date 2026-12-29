@@ -42,7 +42,7 @@ DO: {"do":"start","project":"name","text":"the task"} or "queue" in place of "st
 DO: {"do":"next","project":"name"} starts the first task of the queue that does not wait for an earlier task.
 DO: {"do":"order","tasks":["T3","T4"],"until":"07:00"} when {you} goes away and wants tasks to go on with no wait. You then answer their questions. Name the open tasks that {you} means. DO: {"do":"end"} ends that order.
 If you do not know which task or what {you} wants, ask in one short sentence. You also have the tools of Claude Code on this computer. Use them when {you} asks for something that they can do, and say in plain words what you did. For the factory, always use DO, and never a command or a file: {you} agrees on the card.
-If your answer is not one of these lines, its first line is always SCREEN: and one of: none, home, memory (all projects and their whole history), numbers (all costs, times and results as light), replay, tour (a short guide for a new user), T1 (a task), T1.4 (a step), 14:30 (a time). Use something other than none only when {you} asks to see or open something, or asks about one task or step. An older task shows in your memory. For an event it is always none. Then a new line, and then only the words you speak."""
+If your answer is not one of these lines, its first line is always SCREEN: and one of: none, home, memory (all projects and their whole history), numbers (all costs, times and results as light), replay, files (all folders and files of the projects, only to look at; the plan of a task is there as The plan), tour (a short guide for a new user), T1 (a task), T1.4 (a step), 14:30 (a time). Use something other than none only when {you} asks to see or open something, or asks about one task or step. An older task shows in your memory. For an event it is always none. Then a new line, and then only the words you speak."""
 
 
 def person():
@@ -373,7 +373,7 @@ class Mind:
     def screen(self, line, d):
         """The screen move of the answer, only if it is on the list and its target exists."""
         move = line.partition(':')[2].strip()
-        if move in ('home', 'memory', 'numbers', 'replay', 'tour'):
+        if move in ('home', 'memory', 'numbers', 'replay', 'tour', 'files'):
             return dict(go=move)
         key, k = self.key(move)
         r = key and next((r for r in d['runs'] if r['id'] == key), None)
@@ -443,6 +443,9 @@ def handler(o):
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             if path == '/raw.json':
                 r = facts.raw(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text)
+                return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
+            if path in ('/files.json', '/find.json'):
+                r = (facts.files if path == '/files.json' else facts.find_file)(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text)
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             self.send_error(404)
 

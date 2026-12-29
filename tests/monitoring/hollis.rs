@@ -160,7 +160,7 @@ try:
     assert code == 200
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     # A worker can reach the address. With no key it gets nothing, and it cannot act.
-    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
+    for method, path in (('GET', '/data.json'), ('GET', '/raw.json?open/run-1764583200-0001'), ('GET', '/files.json?open'), ('GET', '/find.json?open/task'), ('POST', '/ask'), ('POST', '/act'), ('POST', '/propose'), ('POST', '/drop')):
         assert ask(method, path, '{}' if method == 'POST' else None, **good)[0] == 401, path
     # The button of the locked page opens one tab with a new code. The answer holds nothing, and a different site gets an error.
     folder = home + '/share/codeumbrella/hollis'
@@ -498,6 +498,8 @@ try:
     assert [p['hidden'] for p in facts.projects()] == [False, True], 'also after the database goes away'
     assert ask('GET', '/record.json?secret/run-1764583200-0001')[0] == 404
     assert ask('GET', '/record.json?open/run-1764583200-0001')[0] == 200
+    assert '.codeumbrella' in ask('GET', '/files.json?open')[1] and 'log.jsonl' in ask('GET', '/find.json?open/log')[1]
+    assert ask('GET', '/files.json?secret')[0] == 404 and 'secret' not in ask('GET', '/files.json?')[1] + ask('GET', '/find.json?secret/task')[1]
     for path in ('/server.py', '/../server.py', '/record.json?../../etc/passwd'):
         assert ask('GET', path)[0] == 404, path
     # A different website gets no data, no voice and no AI.
@@ -1024,4 +1026,61 @@ fn only_the_page_of_the_person_gets_the_facts_and_a_card() {
 #[test]
 fn hollis_acts_only_after_a_yes_and_only_if_nothing_changed() {
     python(ACTS);
+}
+
+/// The files of the projects: only text of a usual file in an open project, and no secret.
+const FILES: &str = r#"
+import os, sys
+root, home = sys.argv[1], sys.argv[2]
+sys.path.insert(0, root + '/monitoring/hollis/')
+places = [home + '/open', home + '/secret']
+run = '/.codeumbrella/runs/run-1764583200-0001'
+def put(path, text, how='w'):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, how).write(text)
+put(places[1] + run + '/task.txt', 'secret task')
+put(home + '/private.txt', 'private words')
+o = places[0]
+put(o + run + '/papers/spec/spec.md', '# The plan of a task')
+put(o + run + '/recall.txt', 'words of a different project')
+put(o + '/.git/config', 'url')
+put(o + '/.env.local', 'NAME=1'); put(o + '/server.pem', 'x'); put(o + '/.ssh/config', 'x')
+put(o + '/src/a.py', 'token = "ghp_' + 'a1' * 15 + '"\nfn a_test_with_a_very_long_name_that_tells_all_that_the_test_does_and_more_than_that() {}')
+put(o + '/large.txt', 'a line of text\n' * 40000)
+put(o + '/picture.png', b'\x89PNG\0\0', 'wb')
+put(o + '/inner/file.txt', 'inner words'); put(o + '/node_modules/plan.txt', 'x')
+os.symlink(home + '/private.txt', o + '/link.txt'); os.symlink(home, o + '/out'); os.link(home + '/private.txt', o + '/hard.txt'); os.mkfifo(o + '/pipe')
+put(home + '/config/codeumbrella/projects', '\n'.join(places))
+os.environ.update(XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share')
+import facts
+hidden = ['secret', o + '/inner']
+look = lambda path: facts.files(path, ['secret'])
+text = lambda path: (look(path) or {}).get('text')
+assert look('')['list'] == [['open', 'folder', None, 0, '']], 'the name of a hidden project shows'
+names = {x[0]: x for x in look('open')['list']}
+assert '.git' not in names and names['src'][1:3] == ['folder', 1] and names['large.txt'][1] == 'file', names
+assert all(names[x][1] == 'closed' for x in ('.env.local', 'server.pem', '.ssh', 'link.txt', 'out', 'pipe')), names
+assert text('open' + run + '/papers/spec/spec.md') == '# The plan of a task'
+assert look('open' + run + '/papers/spec/spec.md')['label'] == 'The plan'
+for path in ('secret', 'secret' + run + '/task.txt', 'open/../secret' + run + '/task.txt', 'open/..', 'open//etc/hosts', 'open/.', 'open/.git/config', 'open/.GIT/config', 'other', 'open/no.txt', 'open/large.txt/x', '../open'):
+    assert look(path) is None, path
+for path in ('.env.local', 'server.pem', '.ssh/config', '.ssh', run[1:] + '/recall.txt', 'link.txt', 'out/private.txt', 'hard.txt', 'pipe', 'picture.png'):
+    assert 'text' not in (look('open/' + path) or {}) and 'list' not in (look('open/' + path) or {}), path
+code = text('open/src/a.py')
+assert 'ghp_' not in code and '(a secret)' in code and 'a_test_with_a_very_long_name' in code, code
+large = look('open/large.txt')
+assert large['cut'] and len(large['text']) == facts.MOST and large['size'] == 600000 and not look('open/src/a.py')['cut']
+# A hidden project in the folder of an open project stays hidden too.
+assert facts.files('open/inner/file.txt', hidden) is None and 'inner' not in [x[0] for x in facts.files('open', hidden)['list']]
+assert not facts.find_file('open/file.txt', hidden)['list'] and facts.find_file('open/file.txt', ['secret'])['list']
+found = facts.find_file('open/THE plan', ['secret'])['list']
+assert [x[0] for x in found] == [run[1:] + '/papers/spec/spec.md'] and found[0][4] == 'The plan', found
+assert not facts.find_file('secret/task', ['secret'])['list'] and not facts.find_file('open/', ['secret'])['list']
+for word in ('recall', 'env', 'pem', 'config', 'link', 'private'):
+    assert not facts.find_file('open/' + word, ['secret'])['list'], word
+"#;
+
+#[test]
+fn the_files_show_only_text_of_an_open_project_and_no_secret() {
+    python(FILES);
 }
