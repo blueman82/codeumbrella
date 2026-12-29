@@ -65,6 +65,9 @@ const BUILDER: &str = "builder";
 /// The exit status of `test-cover` for a no. A different status is an error.
 const SAYS_NO: i32 = 3;
 
+/// The exit status of `test-cover` for a bad command that names no target.
+const NO_TARGET: i32 = 4;
+
 /// The start of the cause when `test-cover` did not work.
 const BROKEN: &str = "The script `.codeumbrella/test-cover` did not work, so it cannot count the runs. Repair or remove it.";
 
@@ -1811,7 +1814,14 @@ fn exit_check(
         format!(
             "Hidden exit code: a marked command can hide the exit code of the tests. {FAULT} The command: `{t}`"
         )
-    } else if let Some((t, s)) = find(&|_, s| s.exit.is_some_and(|e| e != 0)) {
+    } else if let Some((_, (t, s))) = marked.iter().enumerate().find(|(i, (t, s))| {
+        let later = &marked[i + 1..];
+        let excused = |code| {
+            !SHELL_CODES.contains(&code)
+                && cover.is_some_and(|c| started_no_test(c, dir, given, t, later))
+        };
+        s.exit.is_some_and(|e| e != 0 && !excused(e))
+    }) {
         let (t, n) = (shown(t, COMMAND_CHARS), s.exit.unwrap_or_default());
         if SHELL_CODES.contains(&n) {
             format!(
@@ -1838,6 +1848,43 @@ fn exit_check(
     Outcome { ok: false, summary }
 }
 
+/// Tells if each part of the bad command `text` names no test target, and the
+/// good commands of `later`, which came after it, run the whole part of the
+/// test command.
+fn started_no_test(
+    cover: &Path,
+    dir: &Path,
+    given: &str,
+    text: &str,
+    later: &[(&str, &Shell)],
+) -> bool {
+    let good = good_parts(later);
+    let clean = given.replace('`', "");
+    let needed = needed(&clean);
+    let bad = parts(without_log(text.trim()).unwrap_or(text));
+    let no_target = |part: &&str| {
+        let bad = words(part);
+        let same = |(_, need): &&(&str, Vec<&str>)| bad.iter().take(2).eq(need.iter().take(2));
+        let mut same = needed.iter().filter(same).peekable();
+        let answer = |(_, need): &(&str, Vec<&str>)| {
+            let answer = covers(cover, dir, &need.join(" "), &bad.join(" "), &good);
+            matches!(answer, Ok(true))
+        };
+        same.peek().is_some() && same.all(answer)
+    };
+    !bad.is_empty() && bad.iter().all(no_target)
+}
+
+/// The parts of the marked commands with a good exit code.
+fn good_parts(marked: &[(&str, &Shell)]) -> Vec<String> {
+    marked
+        .iter()
+        .filter(|(_, s)| s.exit == Some(0))
+        .flat_map(|(t, _)| parts(without_log(t.trim()).unwrap_or(t)))
+        .map(|p| words(p).join(" "))
+        .collect()
+}
+
 /// The first part of the test command that the good marked commands do not
 /// run in full.
 fn not_covered(
@@ -1846,12 +1893,7 @@ fn not_covered(
     given: &str,
     marked: &[(&str, &Shell)],
 ) -> Option<(String, Miss)> {
-    let good: Vec<String> = marked
-        .iter()
-        .filter(|(_, s)| s.exit == Some(0))
-        .flat_map(|(t, _)| parts(without_log(t.trim()).unwrap_or(t)))
-        .map(|p| words(p).join(" "))
-        .collect();
+    let good = good_parts(marked);
     let clean = given.replace('`', "");
     needed(&clean).into_iter().find_map(|(part, need)| {
         let miss = covers(cover, dir, &need.join(" "), "", &good).err()?;
@@ -1875,8 +1917,9 @@ enum Miss {
 
 /// Asks the script `cover` if the commands `good` together run the whole part
 /// `need`. With `bad`, it also asks if `bad` runs only some tests of `need`.
-/// The script gives the exit status 0 for yes and `SAYS_NO` for no.
-fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> Result<(), Miss> {
+/// The script gives the exit status 0 for yes and `SAYS_NO` for no. It gives
+/// `NO_TARGET` for a yes with a `bad` that names no test target: then `true`.
+fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> Result<bool, Miss> {
     let broken = |e: std::io::Error| Miss::Broken(shown(&e.to_string(), ERROR_CHARS));
     let mut child = Command::new(cover)
         .args([need, bad])
@@ -1893,7 +1936,8 @@ fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> R
     let out = child.wait_with_output().map_err(broken)?;
     let said = shown(String::from_utf8_lossy(&out.stderr).trim(), ERROR_CHARS);
     match out.status.code() {
-        Some(0) => Ok(()),
+        Some(0) => Ok(false),
+        Some(NO_TARGET) => Ok(true),
         Some(SAYS_NO) => Err(Miss::No(said)),
         _ => Err(Miss::Broken(format!("{}: {said}", out.status))),
     }

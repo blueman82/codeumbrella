@@ -2182,3 +2182,16 @@ Date: 29 December 2026
 - The result of the builder does not replace the result of `check_tests`. That makes the check weaker.
 
 Rule: docs/rules/sheet.md, the part about `one_at_a_time`.
+
+## D154. A command that names no test target does not make a test step bad
+
+Date: 29 December 2026
+
+- The cause: in `run-1798411816-1344`, all tests were good. The checker had put the mark on `cargo test --test`, which only lists the targets. The step was bad, and the second try used 586 seconds.
+- `test-cover` gives the exit status 4 for a bad command that names no test target. The supervisor keeps no knowledge of a language.
+- The checker step is then good only if the good runs after that command have the full test command.
+- A bad run of a target that exists stays bad, also with a good run after it. So a test with a random result does not become good.
+- If the script is not sure, it gives no 4. Examples are a quotation mark, `$`, the word `-p`, and a `Cargo.toml` with the line `[[test]]`.
+- The check of the builder stays as it was. It permitted an incorrect target name before, if a good run of the full part comes after it. A good run of one different target is not sufficient.
+
+Rule: docs/rules/sheet.md, the part about `full_tests` and `test-cover`.

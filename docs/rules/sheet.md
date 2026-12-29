@@ -63,6 +63,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The wait does not count in a limit of the worker. The event file gets `waits` and `took_position`, and `status` tells the wait.
   - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
   - With no lock file, the supervisor prints one line, and the step works.
+- With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The full test command must have a good run after it. A bad run of a target that exists stays bad. (D154)
 - A worker has two time limits. `--step-minutes` is the limit with no new output, and its default is 30. The limit in total is 3 times that. (D152)
   - New output is a longer `trace` file. The stop text ends with `with no new output` or with `in total`.
   - At a limit, the supervisor first ends the commands of the worker, and then the worker. With no `ps`, it ends only the worker and prints one line.

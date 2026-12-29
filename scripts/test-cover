@@ -5,9 +5,12 @@ Copy it to `.codeumbrella/test-cover`. The supervisor runs it in the work copy:
 `test-cover <part> <bad command or empty>`, with the good commands on stdin, one
 on each line. Exit 0: the good commands run the whole part. With a bad command,
 exit 0 also needs that the bad command ran only some tests of that part.
-Exit 3: no, and the error output tells why. Each other exit is an error.
+Exit 3: no, and the error output tells why. Exit 4: yes, and the bad command
+names no test target of the work copy, so it started no test. Each other exit
+is an error.
 It knows `cargo test`. Each other part needs one run with the same words.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -111,6 +114,36 @@ def some(bad, need):
     return True
 
 
+def no_target(bad, need):
+    """Tells if `bad` names no test target, so `cargo` starts no test. Each word
+    must be known, so a doubt gives False."""
+    words = bad.split()
+    if need[:2] != ["cargo", "test"] or words[:2] != need[:2]:
+        return False
+    if not all(re.fullmatch(r"2>&1|[A-Za-z0-9_:=-]+", word) for word in words):
+        return False
+    wanted = targets()[0]
+    if not wanted:
+        return False
+    # Words after `--` go to the tests, and not to `cargo`.
+    rest = words[2:words.index("--")] if "--" in words else words[2:]
+    known = SAME | SELECTORS | set(need)
+    wrong, i = False, 0
+    while i < len(rest):
+        word = rest[i]
+        if word == "--test" or word.startswith("--test="):
+            if word == "--test":
+                name = rest[i + 1] if i + 1 < len(rest) and rest[i + 1][0] != "-" else ""
+                i += bool(name)
+            else:
+                name = word[7:]
+            wrong = wrong or "--test " + name not in wanted
+        elif word.startswith("-") and word not in known:
+            return False
+        i += 1
+    return wrong
+
+
 def main():
     need, bad = sys.argv[1].split(), sys.argv[2]
     need = [word for word in need if word != "2>&1"]
@@ -119,7 +152,9 @@ def main():
     if not cause and bad and not some(bad, need):
         cause = "The bad command adds tests."
     print(cause, file=sys.stderr, end="")
-    return 3 if cause else 0
+    if cause:
+        return 3
+    return 4 if bad and no_target(bad, need) else 0
 
 
 if __name__ == "__main__":

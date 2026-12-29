@@ -336,3 +336,74 @@ fn a_kept_result_has_a_line_in_the_log() {
     assert_eq!(lines.len(), 2, "{log}");
     assert!(lines[1].contains("Kept from the check before"), "{log}");
 }
+
+const WHOLE: (&str, i64) = ("cargo test --offline", 0);
+
+/// A real bad test result stays bad, also with good runs after it. So a test
+/// with a random result does not become good.
+#[test]
+fn a_bad_run_of_a_target_that_exists_stays_bad_after_good_runs() {
+    let bad = [
+        "cargo test --offline --test a",
+        "cargo test --offline --test b",
+        "cargo test --offline",
+        "cargo test --offline --test a --test nope --test b one_name && cargo test --offline --test a",
+        // The name of a target that the script cannot read as one.
+        "cargo test --offline --test \"a\"",
+        "cargo test --offline --test 'a'",
+        "cargo test --offline --test=\"a\"",
+        "cargo test --offline --test a*",
+        "cargo test --offline --test $T",
+        // After `--`, the word goes to the tests, and they run.
+        "cargo test --offline -- --test one_name",
+        "cargo test --offline # --test nope",
+        // A word that the script does not know.
+        "cargo test --offline -p other --test nope",
+        "cargo test --offline --manifest-path x/Cargo.toml --test nope",
+        // A different command in the same line.
+        "cargo test --offline && cargo test --offline --test nope",
+        "cd sub && cargo test --offline --test nope",
+    ];
+    for command in bad {
+        let commands = [FMT, (command, 101), WHOLE];
+        assert_eq!(check(&commands, true), Status::Stopped, "{command}");
+    }
+}
+
+#[test]
+fn a_command_that_names_no_target_is_good_with_a_whole_good_run_after_it() {
+    let wrong = [
+        "cargo test --offline --test nope",
+        "cargo test --offline --test=nope",
+        "cargo test --offline --test nope one_name -- --exact",
+        "cargo test --offline --test a --test nope",
+        "cargo test --offline --test",
+    ];
+    for command in wrong {
+        let bad = (command, 101);
+        assert_eq!(check(&[FMT, bad, WHOLE], true), Status::Done, "{command}");
+        assert_eq!(check(&[FMT, bad, A, B], true), Status::Done, "{command}");
+        // Only the good runs after it count.
+        for part in [vec![FMT, WHOLE, bad], vec![FMT, A, bad, B]] {
+            assert_eq!(check(&part, true), Status::Stopped, "{part:?}");
+        }
+        assert_eq!(check(&[FMT, bad, A], true), Status::Stopped, "{command}");
+        // With no script, the supervisor cannot know the targets.
+        assert_eq!(check(&[FMT, bad, WHOLE], false), Status::Stopped);
+    }
+    // The shell could not start it, or a signal killed it.
+    let killed = ("cargo test --offline --test nope", 137);
+    assert_eq!(check(&[FMT, killed, WHOLE], true), Status::Stopped);
+}
+
+/// The script does not know each target of this project.
+#[test]
+fn a_wrong_target_stays_bad_if_the_script_cannot_know_the_targets() {
+    let nope = ("cargo test --offline --test nope", 101);
+    let sim = Sim::new(Change::Nothing, &[FMT, nope, WHOLE]);
+    let (run, _top) = go_with(CHECK, &sim, true, |top| {
+        let work = top.join(".codeumbrella/runs").join(ID).join("work");
+        fs::write(work.join("Cargo.toml"), "[[test]]\n").unwrap();
+    });
+    assert_eq!(run.state.status, Status::Stopped);
+}
