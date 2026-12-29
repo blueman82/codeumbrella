@@ -2,14 +2,14 @@
 
 A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
-`graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. Two more lines are `full_tests` and `keep_if_only` (D146). Also `history` and `again_model` (D147). The sheet also has one `start` line, and can have the block `global_override`.
+`graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. Two more lines are `full_tests` and `keep_if_only` (D146). Also `history` and `again_model` (D147), and `one_at_a_time` (D153). The sheet also has one `start` line, and can have the block `global_override`.
 
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A worker step with a good `skip_if` starts no worker. Elsewhere, or empty, it is an error.
 - The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
-- A step in a `fan` line has only `role`, `reads`, `provider` and `model`. It can also have `effort`, `exit_codes` and `full_tests`. No `writes`.
+- A step in a `fan` line has only `role`, `reads`, `provider` and `model`. It can also have `effort`, `exit_codes`, `full_tests` and `one_at_a_time`. No `writes`.
 - Only a worker step can have `provider`, `model` and `effort`. `provider` is `claude` or `codex`.
 - Each worker step, each fan part and the line `inspector` must have all three lines. The code has no default. (D137)
 - A missing line or a line `tool:` stops the command before a worker starts. One error names each step and each line. (D137)
@@ -57,6 +57,16 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The second check starts only if each part of the fan has a result. The results can come from different starts. (D121)
   - A second check with no result keeps the first result of its part. The next start does only that second check. (D121)
   - A second check that ended does not start again after a stop, also if its result is bad. (D121)
+- Only a worker step can have `one_at_a_time: true`. Then only one such step works at a time, for all projects of the person. The default sheet has it on `test_before` and `check_tests`. (D153)
+  - The position is a lock of the system on the file `test.lock` next to the list of projects. So it is free after a kill.
+  - The supervisor takes it before `skip_if`, and keeps it until the log and the notebook have the result. In a fan, it frees it at the end of that part.
+  - The wait does not count in a limit of the worker. The event file gets `waits` and `took_position`, and `status` tells the wait.
+  - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
+  - With no lock file, the supervisor prints one line, and the step works.
+- With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The full part of the test command that it belongs to must have a good run after it. A bad run of a target that exists stays bad. (D154)
+- A worker has two time limits. `--step-minutes` is the limit with no new output, and its default is 30. The limit in total is 3 times that. (D152)
+  - New output is a longer `trace` file. The stop text ends with `with no new output` or with `in total`.
+  - At a limit, the supervisor first ends the commands of the worker, and then the worker. With no `ps`, it ends only the worker and prints one line.
 - A fan part can give no result, for example after a time limit. The other parts keep their results. (D121)
   - After all parts ended, the log gets one line for each part with a result. The lines have the sequence of the `fan` line. The position of a part with no result makes no difference.
   - The supervisor writes each result into `kept` of the notebook, before the run stops and before the inspector starts.

@@ -14,7 +14,8 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-/// A wait of a test stops only after this time with no output or change.
+/// A wait of a test stops only after this time with no output or change. With
+/// a sign that does not change, as in `finish`, it is the time in total.
 pub const SILENCE: Duration = Duration::from_mins(2);
 
 /// The environment value that names a different file for the record of the
@@ -378,7 +379,7 @@ pub fn wait_for(
         let over = quiet.is_over(sign(), Instant::now());
         assert!(
             !over,
-            "no change for {limit:?}, and this did not come: {what}"
+            "no new sign for {limit:?}, and this did not come: {what}"
         );
         thread::sleep(TICK);
     }
@@ -429,8 +430,8 @@ pub fn ended(child: &mut Child, output: &Path, limit: Duration) -> Option<bool> 
     status.map(|status| status.success())
 }
 
-/// Waits for the end of a child and gives its output. After [`SILENCE`], it
-/// stops the child.
+/// Waits for the end of a child and gives its output. After [`SILENCE`] in
+/// total, it stops the child.
 ///
 /// # Panics
 ///

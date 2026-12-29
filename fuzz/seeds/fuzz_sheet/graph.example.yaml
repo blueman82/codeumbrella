@@ -26,7 +26,8 @@
 #   fan        Only for a fan step. A list of worker steps. They run at the
 #              same time. The fan step waits for all of them. Its result is
 #              good only if all of them are good. A step in this list has
-#              only `role`, `reads`, `provider`, `model`, `effort` and `exit_codes`.
+#              only `role`, `reads`, `provider`, `model`, `effort`, `exit_codes`,
+#              `full_tests` and `one_at_a_time`.
 #   provider   Only for a worker step. `claude` or `codex`.
 #   model      Only for a worker step. A model name of that provider.
 #              Letters, digits, `.`, `-`, `_`; no `-` first.
@@ -42,6 +43,10 @@
 #              code gives a bad result. The task must have a line
 #              `Test command:`. In a fan, such a step gets one second
 #              check, if each bad step of the fan has this cause.
+#   one_at_a_time  Only for a worker step. `true` or `false` (the default).
+#              With `true`, only one such step works at a time, for all your
+#              projects. The step waits before `skip_if`. The wait does not
+#              count in the time of the worker.
 #   reads      The papers that the step reads. A paper is a folder of files
 #              that one step writes for other steps.
 #   writes     The papers that the step writes. No other worker can change them.
@@ -245,7 +250,9 @@ steps:
   # With `full_tests`, each part of the test command also needs a good run in
   # full. `.codeumbrella/test-cover` tells if runs of some test targets together
   # are the full part. Copy `scripts/test-cover` of codeumbrella there. With no
-  # such script, this line does nothing.
+  # such script, this line does nothing. The script also tells if a bad command
+  # names no test target. Such a command does not make the step bad, if the
+  # full part that it belongs to has a good run after it.
   #
   # `.codeumbrella/test-kept` keeps a good `test_before` for 24 hours, for the
   # same commit, test command and tool version. With such a result, the run goes
@@ -259,6 +266,7 @@ steps:
     effort: medium
     exit_codes: true
     full_tests: true
+    one_at_a_time: true
     on_bad: test_before
     max_tries: 2
     next: recall
@@ -2474,6 +2482,7 @@ steps:
     effort: medium
     exit_codes: true
     full_tests: true
+    one_at_a_time: true
     reads: [spec, tests]
 
   # This checker reads the change. It looks for keys, weaker tests and

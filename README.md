@@ -423,6 +423,8 @@ With `enabled: true`, each of the three values is necessary. The lines of the st
 
 ## When a run stops
 
+A worker stops after 30 minutes with no new output, or after 90 minutes in total. `--step-minutes <number>` changes the first limit, and the second one is 3 times that.
+
 | Look here | What it has |
 |---|---|
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |

@@ -65,6 +65,9 @@ const BUILDER: &str = "builder";
 /// The exit status of `test-cover` for a no. A different status is an error.
 const SAYS_NO: i32 = 3;
 
+/// The exit status of `test-cover` for a bad command that names no target.
+const NO_TARGET: i32 = 4;
+
 /// The start of the cause when `test-cover` did not work.
 const BROKEN: &str = "The script `.codeumbrella/test-cover` did not work, so it cannot count the runs. Repair or remove it.";
 
@@ -96,6 +99,13 @@ pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
 
 /// The longest pause in the wait for a worker.
 const LAST_PAUSE: Duration = Duration::from_millis(500);
+
+/// The file of a run folder that is there while the run waits for the
+/// position of `one_at_a_time`.
+pub const WAITS: &str = "waits_for_position";
+
+/// The limit in total of a worker is this count of its limit with no output.
+const TOTAL_LIMITS: u32 = 3;
 
 /// The time limit in seconds that the tool has for one hook.
 pub(crate) const HOOK_SECONDS: u64 = 20;
@@ -620,13 +630,176 @@ pub(crate) fn try_files(dir: &Path, step: &str) -> (PathBuf, PathBuf) {
     (name(n, "trace.jsonl"), name(n, "err.txt"))
 }
 
+/// Reads a text as a number larger than 0.
+#[must_use]
+pub fn number(text: &str) -> Option<u32> {
+    text.trim().parse().ok().filter(|n| *n > 0)
+}
+
+/// The output of `ps` for one process or for the whole computer.
+fn ps(columns: &str, pid: Option<u32>, canonical: bool) -> Result<String> {
+    let selector = pid.map_or_else(|| "-A".to_owned(), |p| format!("-p{p}"));
+    let mut command = Command::new("ps");
+    command.args(["-o", columns, &selector]);
+    command.envs(SAME_FORMAT.into_iter().filter(|_| canonical));
+    let refused = "cannot inspect processes with ps. Run the command with no sandbox.";
+    let out = command.output().context(refused)?;
+    let absent = pid.is_some() && out.status.code() == Some(1) && out.stderr.is_empty();
+    ensure!(out.status.success() || absent, "{refused}");
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Reads the state and a field of a live process. A zombie yields no field.
+///
+/// # Errors
+/// Gives an error if `ps` does not work.
+pub fn process(pid: u32, field: &str, canonical: bool) -> Result<(String, String)> {
+    let text = ps(&format!("stat=,{field}="), Some(pid), canonical)?;
+    let text = text.trim();
+    let (state, value) = text.split_once(char::is_whitespace).unwrap_or_default();
+    let gone = state.starts_with('Z');
+    let value = if gone { "" } else { value.trim() };
+    Ok((state.into(), value.into()))
+}
+
+fn signal(name: &str, pids: &[u32]) -> Result<()> {
+    if !pids.is_empty() {
+        let ids = pids.iter().map(u32::to_string);
+        Command::new("kill").arg(name).args(ids).output()?;
+    }
+    Ok(())
+}
+
+/// Waits for the same process to go away, or to pause if requested.
+fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool> {
+    loop {
+        let (state, start) = process(pid, "lstart", true)?;
+        let same = !start.is_empty() && start.split_whitespace().eq(stamp.split_whitespace());
+        if !same || pause && state.starts_with('T') {
+            return Ok(same);
+        }
+        let time_left = Instant::now() < end;
+        ensure!(time_left, "command tree {pid} did not end in 10 seconds");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Saves the identities of all descendants visible in this snapshot.
+fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
+    let mut children = BTreeMap::<u32, Vec<_>>::new();
+    for line in ps("pid=,ppid=,lstart=", None, true)?.lines() {
+        let mut fields = line.split_whitespace();
+        let mut next_number = || fields.next().and_then(number);
+        if let (Some(pid), Some(parent)) = (next_number(), next_number()) {
+            let stamp = fields.collect::<Vec<_>>().join(" ");
+            children.entry(parent).or_default().push((pid, stamp));
+        }
+    }
+    let mut found = vec![(root, String::new())];
+    for i in 0.. {
+        let Some(entry) = found.get(i) else { break };
+        found.extend(children.remove(&entry.0).unwrap_or_default());
+    }
+    Ok(found.into_iter().skip(1).collect())
+}
+
+/// Ends the command `pid` and each command below it. It pauses each parent
+/// before it finds its children, so it cannot fork past the scan.
+///
+/// With a folder `record`, each command gets `SIGTERM`, and a file `stop.<id>`
+/// there until it ends. So a later `stop` can try again. With no folder, each
+/// command gets `SIGKILL` and there is no file.
+///
+/// # Errors
+/// Gives an error if `ps` or `kill` does not work, or a command does not end.
+pub fn end_command(record: Option<&Path>, pid: u32) -> Result<()> {
+    let (mut pending, mut recorded) = (vec![(pid, String::new())], BTreeMap::new());
+    let end = Instant::now() + Duration::from_secs(10);
+    let kept = |id: u32| record.map(|dir| dir.join(format!("stop.{id}")));
+    let mut paused = Vec::new();
+    let sent = (|| {
+        let mut keep = |id, stamp: &str| -> Result<()> {
+            recorded.insert(id, stamp.to_owned());
+            if let (Some(dir), Some(file)) = (record, kept(id)) {
+                let temp = dir.join(format!("stopping-{}", std::process::id()));
+                fs::write(&temp, stamp)?;
+                fs::rename(&temp, file)?;
+            }
+            Ok(())
+        };
+        while let Some((id, expected)) = pending.pop() {
+            let (_, stamp) = process(id, "lstart", true)?;
+            let same = stamp.split_whitespace().eq(expected.split_whitespace());
+            if stamp.is_empty() || !expected.is_empty() && !same || paused.contains(&id) {
+                continue;
+            }
+            // Keep the identity before pausing, so a failed stop can be retried.
+            keep(id, &stamp)?;
+            signal("-STOP", &[id])?;
+            paused.push(id);
+            if wait_process(id, &stamp, end, true)? {
+                let found = descendants(id)?;
+                // A later scan can fail after these children lose their parents.
+                let store = |(id, stamp): &(u32, String)| keep(*id, stamp);
+                found.iter().try_for_each(store)?;
+                pending.extend(found);
+            }
+        }
+        let live = |id: &u32| {
+            let (_, now) = process(*id, "lstart", true)?;
+            let same = now.split_whitespace().eq(recorded[id].split_whitespace());
+            Ok(same.then_some(*id))
+        };
+        let pids = paused.iter().map(live).collect::<Result<Vec<_>>>()?;
+        paused = pids.into_iter().flatten().collect();
+        signal(if record.is_some() { "-TERM" } else { "-KILL" }, &paused)
+    })();
+    // Release the paused processes even if collection or TERM failed.
+    sent.and(signal("-CONT", &paused))?;
+    for (id, stamp) in recorded {
+        wait_process(id, &stamp, end, false)?;
+        if let Some(file) = kept(id)
+            && let Err(e) = fs::remove_file(&file)
+            && e.kind() != ErrorKind::NotFound
+        {
+            bail!("cannot remove {}: {e}", file.display());
+        }
+    }
+    Ok(())
+}
+
 /// Waits until a worker ends, and gives its exit status and its time. The time
-/// is in seconds, from the start of the command to its end. Stops the worker at
-/// the time limit. While it waits, the worker has its record in `dir`.
-pub(crate) fn wait(child: Child, limit: Duration, dir: &Path) -> Result<(ExitStatus, f64)> {
+/// is in seconds, from the start of the command to its end. `trace` is the file
+/// that grows with the output of the worker. It stops the worker at a limit of
+/// `over_limit`. While it waits, the worker has its record in `dir`.
+pub(crate) fn wait(
+    child: Child,
+    limit: Duration,
+    trace: &Path,
+    dir: &Path,
+) -> Result<(ExitStatus, f64)> {
     let begin = Instant::now();
-    let status = with_record(child.id(), dir, || wait_until(child, limit));
+    let status = with_record(child.id(), dir, || wait_until(child, limit, trace));
     Ok((status?, begin.elapsed().as_secs_f64()))
+}
+
+/// The limit that a worker reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    /// It gave no new output for the time of the limit.
+    Silent,
+    /// It worked for `TOTAL_LIMITS` times the limit.
+    Total,
+}
+
+/// Tells if a worker must stop. `quiet` is the time since its last new output,
+/// `total` is the time since its start, and `limit` is the limit of the step.
+#[must_use]
+pub fn over_limit(quiet: Duration, total: Duration, limit: Duration) -> Option<Over> {
+    if quiet >= limit {
+        return Some(Over::Silent);
+    }
+    (total >= limit.saturating_mul(TOTAL_LIMITS)).then_some(Over::Total)
 }
 
 /// Returns the pause after `pause` in the wait for a worker. It is two times
@@ -636,18 +809,37 @@ pub fn next_pause(pause: Duration) -> Duration {
     (pause * 2).min(LAST_PAUSE)
 }
 
-/// Waits for the worker, with the time limit.
-fn wait_until(mut child: Child, limit: Duration) -> Result<ExitStatus> {
-    let end = Instant::now() + limit;
+/// Waits for the worker, with the limits of `over_limit`.
+fn wait_until(mut child: Child, limit: Duration, trace: &Path) -> Result<ExitStatus> {
+    let begin = Instant::now();
+    let (mut size, mut changed) = (0, begin);
     let mut pause = FIRST_PAUSE;
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
-        if Instant::now() > end {
+        let now = fs::metadata(trace).map_or(0, |m| m.len());
+        if now > size {
+            (size, changed) = (now, Instant::now());
+        }
+        if let Some(over) = over_limit(changed.elapsed(), begin.elapsed(), limit) {
+            // The commands of the worker end first: after the worker, `ps`
+            // cannot tell that they are its commands.
+            if let Err(e) = end_command(None, child.id()) {
+                log::warn(&format!("cannot end the commands of the worker: {e:#}"));
+            }
             child.kill()?;
             child.wait()?;
-            bail!("the worker did not end in {} minutes", limit.as_secs() / 60);
+            let minutes = limit.as_secs() / 60;
+            match over {
+                Over::Silent => {
+                    bail!("the worker did not end in {minutes} minutes with no new output")
+                }
+                Over::Total => bail!(
+                    "the worker did not end in {} minutes in total",
+                    limit.saturating_mul(TOTAL_LIMITS).as_secs() / 60
+                ),
+            }
         }
         thread::sleep(pause);
         pause = next_pause(pause);
@@ -746,6 +938,11 @@ pub struct Run {
     pub state: State,
     /// The numbers of the worker of the last worker step, for its log line.
     numbers: Option<Numbers>,
+    /// The file of the lock of the steps with `one_at_a_time`. With none, no
+    /// step waits.
+    pub position: Option<PathBuf>,
+    /// The position of the step of this moment.
+    held: Option<FolderLock>,
 }
 
 impl Run {
@@ -760,6 +957,8 @@ impl Run {
             dir,
             state: State::default(),
             numbers: None,
+            position: None,
+            held: None,
         };
         task.clone_into(&mut run.state.task);
         run.state.at = Some(graph.start.clone());
@@ -787,6 +986,8 @@ impl Run {
             dir,
             state,
             numbers: None,
+            position: None,
+            held: None,
         })
     }
 
@@ -833,6 +1034,8 @@ impl Run {
         // The notebook shows `Running` from the start. A run that goes on
         // shows no line of an earlier stop.
         self.state.inspector.clear();
+        // A kill during a wait leaves this file.
+        remove_or_print(&self.dir.join(WAITS));
         self.halt(Status::Running, String::new())?;
         while let Some(name) = self.state.at.clone() {
             let step = graph.step(&name)?;
@@ -841,6 +1044,9 @@ impl Run {
             self.save()?;
             let result = self.step(&name, step, graph, roles, worker);
             let numbers = self.numbers.take();
+            // Free only after the log and the notebook have the result, because
+            // `test-kept` of a run that waits reads them.
+            let position = self.held.take();
             let note = match result {
                 Ok(Did::Result(outcome)) => {
                     let summary = &outcome.summary;
@@ -869,6 +1075,7 @@ impl Run {
                     note
                 }
             };
+            drop(position);
             if !self.inspect(&name, note, graph, roles, worker)? {
                 return Ok(());
             }
@@ -1046,6 +1253,8 @@ impl Run {
             }
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }
+        // Before `skip_if`: it then sees the result of the run before.
+        self.held = self.take_position(name, step);
         // A step with a try or a bad result does not skip: a different run can
         // be good while this one is not.
         let ran_before = self.state.tries.get(name).is_some_and(|t| *t > 0)
@@ -1112,6 +1321,52 @@ impl Run {
         }
         self.state.seen.insert(name.to_owned(), self.snapshot());
         Ok(Did::Result(outcome))
+    }
+
+    /// For a step with `one_at_a_time`, waits for the position and takes it.
+    /// The position is a lock of the system, so it is free after a kill. With
+    /// an error it prints one line, and the step works with no position.
+    // ponytail: no sequence of the runs that wait. Add one if a run waits long.
+    fn take_position(&self, name: &str, step: &Step) -> Option<FolderLock> {
+        let path = self.position.as_deref().filter(|_| step.one_at_a_time)?;
+        let mark = self.dir.join(WAITS);
+        let (mut waited, mut pause) = (false, FIRST_PAUSE);
+        loop {
+            // A new open file for each try: the lock is on the open file.
+            let folder = path.parent().map_or(Ok(()), fs::create_dir_all);
+            let file = folder.and_then(|()| {
+                let mut options = fs::OpenOptions::new();
+                options.append(true).create(true).open(path)
+            });
+            let taken = file.map_err(fs::TryLockError::Error);
+            match taken.and_then(FolderLock::take) {
+                Ok(lock) => {
+                    if waited {
+                        remove_or_print(&mark);
+                        log::event(&self.dir, "took_position", json!({"step": name}));
+                    }
+                    return Some(lock);
+                }
+                Err(fs::TryLockError::WouldBlock) => {
+                    if !waited {
+                        waited = true;
+                        // `status` shows the wait while this file is there.
+                        if let Err(e) = fs::write(&mark, "") {
+                            log::warn(&format!("cannot write {}: {e}", mark.display()));
+                        }
+                        log::event(&self.dir, "waits", json!({"step": name}));
+                    }
+                    thread::sleep(pause);
+                    pause = next_pause(pause);
+                }
+                Err(fs::TryLockError::Error(e)) => {
+                    remove_or_print(&mark);
+                    let file = path.display();
+                    log::warn(&format!("no test position, because of {file}: {e}"));
+                    return None;
+                }
+            }
+        }
     }
 
     /// Gives the result of the commands of `skip_if`, if all of them are good.
@@ -1402,6 +1657,9 @@ impl Run {
             let part = |name: &String, guard: Option<&Guard>| match graph.step(name) {
                 Ok(s) => {
                     let before = kept.get(name).or(before);
+                    // Free at the end of this part. A fan part has no `skip_if`,
+                    // and `test-kept` reads no result of a fan part.
+                    let _position = self.take_position(name, s);
                     self.work(name, s, graph, roles, worker, before, guard)
                 }
                 Err(e) => Worked::broke(e),
@@ -1557,7 +1815,14 @@ fn exit_check(
         format!(
             "Hidden exit code: a marked command can hide the exit code of the tests. {FAULT} The command: `{t}`"
         )
-    } else if let Some((t, s)) = find(&|_, s| s.exit.is_some_and(|e| e != 0)) {
+    } else if let Some((_, (t, s))) = marked.iter().enumerate().find(|(i, (t, s))| {
+        let later = &marked[i + 1..];
+        let excused = |code| {
+            !SHELL_CODES.contains(&code)
+                && cover.is_some_and(|c| started_no_test(c, dir, given, t, later))
+        };
+        s.exit.is_some_and(|e| e != 0 && !excused(e))
+    }) {
         let (t, n) = (shown(t, COMMAND_CHARS), s.exit.unwrap_or_default());
         if SHELL_CODES.contains(&n) {
             format!(
@@ -1584,6 +1849,43 @@ fn exit_check(
     Outcome { ok: false, summary }
 }
 
+/// Tells if each part of the bad command `text` names no test target, and the
+/// good commands of `later`, which came after it, run the whole part of the
+/// test command.
+fn started_no_test(
+    cover: &Path,
+    dir: &Path,
+    given: &str,
+    text: &str,
+    later: &[(&str, &Shell)],
+) -> bool {
+    let good = good_parts(later);
+    let clean = given.replace('`', "");
+    let needed = needed(&clean);
+    let bad = parts(without_log(text.trim()).unwrap_or(text));
+    let no_target = |part: &&str| {
+        let bad = words(part);
+        let same = |(_, need): &&(&str, Vec<&str>)| bad.iter().take(2).eq(need.iter().take(2));
+        let mut same = needed.iter().filter(same).peekable();
+        let answer = |(_, need): &(&str, Vec<&str>)| {
+            let answer = covers(cover, dir, &need.join(" "), &bad.join(" "), &good);
+            matches!(answer, Ok(true))
+        };
+        same.peek().is_some() && same.all(answer)
+    };
+    !bad.is_empty() && bad.iter().all(no_target)
+}
+
+/// The parts of the marked commands with a good exit code.
+fn good_parts(marked: &[(&str, &Shell)]) -> Vec<String> {
+    marked
+        .iter()
+        .filter(|(_, s)| s.exit == Some(0))
+        .flat_map(|(t, _)| parts(without_log(t.trim()).unwrap_or(t)))
+        .map(|p| words(p).join(" "))
+        .collect()
+}
+
 /// The first part of the test command that the good marked commands do not
 /// run in full.
 fn not_covered(
@@ -1592,12 +1894,7 @@ fn not_covered(
     given: &str,
     marked: &[(&str, &Shell)],
 ) -> Option<(String, Miss)> {
-    let good: Vec<String> = marked
-        .iter()
-        .filter(|(_, s)| s.exit == Some(0))
-        .flat_map(|(t, _)| parts(without_log(t.trim()).unwrap_or(t)))
-        .map(|p| words(p).join(" "))
-        .collect();
+    let good = good_parts(marked);
     let clean = given.replace('`', "");
     needed(&clean).into_iter().find_map(|(part, need)| {
         let miss = covers(cover, dir, &need.join(" "), "", &good).err()?;
@@ -1621,8 +1918,9 @@ enum Miss {
 
 /// Asks the script `cover` if the commands `good` together run the whole part
 /// `need`. With `bad`, it also asks if `bad` runs only some tests of `need`.
-/// The script gives the exit status 0 for yes and `SAYS_NO` for no.
-fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> Result<(), Miss> {
+/// The script gives the exit status 0 for yes and `SAYS_NO` for no. It gives
+/// `NO_TARGET` for a yes with a `bad` that names no test target: then `true`.
+fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> Result<bool, Miss> {
     let broken = |e: std::io::Error| Miss::Broken(shown(&e.to_string(), ERROR_CHARS));
     let mut child = Command::new(cover)
         .args([need, bad])
@@ -1639,7 +1937,8 @@ fn covers(cover: &Path, dir: &Path, need: &str, bad: &str, good: &[String]) -> R
     let out = child.wait_with_output().map_err(broken)?;
     let said = shown(String::from_utf8_lossy(&out.stderr).trim(), ERROR_CHARS);
     match out.status.code() {
-        Some(0) => Ok(()),
+        Some(0) => Ok(false),
+        Some(NO_TARGET) => Ok(true),
         Some(SAYS_NO) => Err(Miss::No(said)),
         _ => Err(Miss::Broken(format!("{}: {said}", out.status))),
     }

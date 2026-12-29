@@ -46,7 +46,7 @@ const PAPER_HOOK: &str = include_str!("../scripts/paper-hook");
 /// Starts Claude workers.
 #[derive(Debug)]
 pub struct Claude {
-    /// The maximum time for one step.
+    /// The maximum time with no new output. `over_limit` has the total.
     pub time_limit: Duration,
 }
 
@@ -127,7 +127,7 @@ impl Claude {
             .stdin(crate::codex::prompt_input(&out, &prompt(job))?)
             .spawn()
             .context("cannot start the claude command")?;
-        let (status, seconds) = wait(child, self.time_limit, job.dir)?;
+        let (status, seconds) = wait(child, self.time_limit, &out, job.dir)?;
         numbers.seconds = Some(seconds);
         let text = fs::read_to_string(&out)?;
         let result = read_reply(&text, numbers).map_err(|e| {

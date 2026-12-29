@@ -8,4 +8,5 @@ mod checks_line;
 mod common;
 mod error_is_bad;
 mod exit_codes;
+mod one_at_a_time;
 mod providers;

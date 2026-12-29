@@ -2153,3 +2153,45 @@ Date: 28 December 2026
 - The check of the supervisor for the test run of the builder stays as it was.
 
 Rule: roles/builder.md, rule 18. roles/planner.md, rule 21. roles/attacker.md, rule 6
+
+## D152. A worker that does work is not stopped by the clock
+
+Date: 29 December 2026
+
+- The cause: in `run-1798491612-4598`, the builder got to the limit of 60 minutes while its commands were active. The inspector started a second try.
+- The limit of a step counts the time with no new output of the worker. New output is a longer `trace` file. Claude writes a line each 30 seconds during a command.
+- The limit in total is 3 times the limit with no output. So no worker that was good before stops sooner.
+- The stop text tells which limit stopped the worker.
+- At a limit, the supervisor ends the commands of the worker, and then the worker. It uses the functions of `stop`, with no file `stop.<number>`. So these functions moved to `src/engine.rs`.
+- It does not find a background command if the parent of that command ended before.
+
+Rule: docs/rules/sheet.md, the part about the two time limits.
+
+## D153. Only one test step works at a time on the computer
+
+Date: 29 December 2026
+
+- The cause: `check_tests` had a median of 4.1 minutes alone, and 13.2 minutes with other runs that tested. `test_before` had 56 tries for 25 pairs of commit and test command.
+- A step can have `one_at_a_time: true`. The default sheet has it on `test_before` and `check_tests`.
+- The position is one lock of the system in the folder of the list of projects. `src/main.rs` gives the path to the supervisor. A library test gets none.
+- The supervisor takes it before `skip_if`, so `test-kept` looks one time, after the wait. It frees it after the log and the notebook have the result.
+- In a fan, the part frees it when its worker ends. A fan part has no `skip_if`, and `test-kept` reads only the lines of `test_before`. So no run reads a result of a fan part, and no run waits for a slow checker.
+- A project in the temp folder takes no lock. Without this, `cargo test` below `check_tests` waits for its own parent. A project in a work copy takes none for the same cause.
+- A lock file that does not open gives one line, and the step works. The lock is for speed. It is not a wall.
+- The local check of `checks: local` takes no lock. The test runs of chats and of the builder take none.
+- The result of the builder does not replace the result of `check_tests`. That makes the check weaker.
+
+Rule: docs/rules/sheet.md, the part about `one_at_a_time`.
+
+## D154. A command that names no test target does not make a test step bad
+
+Date: 29 December 2026
+
+- The cause: in `run-1798411816-1344`, all tests were good. The checker had put the mark on `cargo test --test`, which only lists the targets. The step was bad, and the second try used 586 seconds.
+- `test-cover` gives the exit status 4 for a bad command that names no test target. The supervisor keeps no knowledge of a language.
+- The checker step is then good only if the full part has a good run after that command. Each other part needs a good run, as before.
+- A bad run of a target that exists stays bad, also with a good run after it. So a test with a random result does not become good.
+- If the script is not sure, it gives no 4. Examples are a quotation mark, `$`, the word `-p`, and a `Cargo.toml` with the line `[[test]]`. A target of a package below the root is also an example, because a checker can work in that folder.
+- The check of the builder stays as it was. It permitted an incorrect target name before, if a good run of the full part comes after it. A good run of one different target is not sufficient.
+
+Rule: docs/rules/sheet.md, the part about `full_tests` and `test-cover`.
