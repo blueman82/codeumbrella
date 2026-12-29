@@ -97,6 +97,10 @@ pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
 /// The longest pause in the wait for a worker.
 const LAST_PAUSE: Duration = Duration::from_millis(500);
 
+/// The file of a run folder that is there while the run waits for the
+/// position of `one_at_a_time`.
+pub const WAITS: &str = "waits_for_position";
+
 /// The limit in total of a worker is this count of its limit with no output.
 const TOTAL_LIMITS: u32 = 3;
 
@@ -931,6 +935,11 @@ pub struct Run {
     pub state: State,
     /// The numbers of the worker of the last worker step, for its log line.
     numbers: Option<Numbers>,
+    /// The file of the lock of the steps with `one_at_a_time`. With none, no
+    /// step waits.
+    pub position: Option<PathBuf>,
+    /// The position of the step of this moment.
+    held: Option<FolderLock>,
 }
 
 impl Run {
@@ -945,6 +954,8 @@ impl Run {
             dir,
             state: State::default(),
             numbers: None,
+            position: None,
+            held: None,
         };
         task.clone_into(&mut run.state.task);
         run.state.at = Some(graph.start.clone());
@@ -972,6 +983,8 @@ impl Run {
             dir,
             state,
             numbers: None,
+            position: None,
+            held: None,
         })
     }
 
@@ -1018,6 +1031,8 @@ impl Run {
         // The notebook shows `Running` from the start. A run that goes on
         // shows no line of an earlier stop.
         self.state.inspector.clear();
+        // A kill during a wait leaves this file.
+        remove_or_print(&self.dir.join(WAITS));
         self.halt(Status::Running, String::new())?;
         while let Some(name) = self.state.at.clone() {
             let step = graph.step(&name)?;
@@ -1026,6 +1041,9 @@ impl Run {
             self.save()?;
             let result = self.step(&name, step, graph, roles, worker);
             let numbers = self.numbers.take();
+            // Free only after the log and the notebook have the result, because
+            // `test-kept` of a run that waits reads them.
+            let position = self.held.take();
             let note = match result {
                 Ok(Did::Result(outcome)) => {
                     let summary = &outcome.summary;
@@ -1054,6 +1072,7 @@ impl Run {
                     note
                 }
             };
+            drop(position);
             if !self.inspect(&name, note, graph, roles, worker)? {
                 return Ok(());
             }
@@ -1231,6 +1250,8 @@ impl Run {
             }
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }
+        // Before `skip_if`: it then sees the result of the run before.
+        self.held = self.take_position(name, step);
         // A step with a try or a bad result does not skip: a different run can
         // be good while this one is not.
         let ran_before = self.state.tries.get(name).is_some_and(|t| *t > 0)
@@ -1297,6 +1318,51 @@ impl Run {
         }
         self.state.seen.insert(name.to_owned(), self.snapshot());
         Ok(Did::Result(outcome))
+    }
+
+    /// For a step with `one_at_a_time`, waits for the position and takes it.
+    /// The position is a lock of the system, so it is free after a kill. With
+    /// an error it prints one line, and the step works with no position.
+    // ponytail: no sequence of the runs that wait. Add one if a run waits long.
+    fn take_position(&self, name: &str, step: &Step) -> Option<FolderLock> {
+        let path = self.position.as_deref().filter(|_| step.one_at_a_time)?;
+        let mark = self.dir.join(WAITS);
+        let (mut waited, mut pause) = (false, FIRST_PAUSE);
+        loop {
+            // A new open file for each try: the lock is on the open file.
+            let folder = path.parent().map_or(Ok(()), fs::create_dir_all);
+            let file = folder.and_then(|()| {
+                let mut options = fs::OpenOptions::new();
+                options.append(true).create(true).open(path)
+            });
+            let taken = file.map_err(fs::TryLockError::Error);
+            match taken.and_then(FolderLock::take) {
+                Ok(lock) => {
+                    if waited {
+                        remove_or_print(&mark);
+                        log::event(&self.dir, "took_position", json!({"step": name}));
+                    }
+                    return Some(lock);
+                }
+                Err(fs::TryLockError::WouldBlock) => {
+                    if !waited {
+                        waited = true;
+                        // `status` shows the wait while this file is there.
+                        if let Err(e) = fs::write(&mark, "") {
+                            log::warn(&format!("cannot write {}: {e}", mark.display()));
+                        }
+                        log::event(&self.dir, "waits", json!({"step": name}));
+                    }
+                    thread::sleep(pause);
+                    pause = next_pause(pause);
+                }
+                Err(fs::TryLockError::Error(e)) => {
+                    let file = path.display();
+                    log::warn(&format!("no test position, because of {file}: {e}"));
+                    return None;
+                }
+            }
+        }
     }
 
     /// Gives the result of the commands of `skip_if`, if all of them are good.
@@ -1587,6 +1653,9 @@ impl Run {
             let part = |name: &String, guard: Option<&Guard>| match graph.step(name) {
                 Ok(s) => {
                     let before = kept.get(name).or(before);
+                    // Free at the end of this part. A fan part has no `skip_if`,
+                    // and `test-kept` reads no result of a fan part.
+                    let _position = self.take_position(name, s);
                     self.work(name, s, graph, roles, worker, before, guard)
                 }
                 Err(e) => Worked::broke(e),

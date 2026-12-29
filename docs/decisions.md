@@ -2166,3 +2166,19 @@ Date: 29 December 2026
 - It does not find a background command if the parent of that command ended before.
 
 Rule: docs/rules/sheet.md, the part about the two time limits.
+
+## D153. Only one test step works at a time on the computer
+
+Date: 29 December 2026
+
+- The cause: `check_tests` had a median of 4.1 minutes alone, and 13.2 minutes with other runs that tested. `test_before` had 56 tries for 25 pairs of commit and test command.
+- A step can have `one_at_a_time: true`. The default sheet has it on `test_before` and `check_tests`.
+- The position is one lock of the system in the folder of the list of projects. `src/main.rs` gives the path to the supervisor. A library test gets none.
+- The supervisor takes it before `skip_if`, so `test-kept` looks one time, after the wait. It frees it after the log and the notebook have the result.
+- In a fan, the part frees it when its worker ends. A fan part has no `skip_if`, and `test-kept` reads only the lines of `test_before`. So no run reads a result of a fan part, and no run waits for a slow checker.
+- A project in the temp folder takes no lock. Without this, `cargo test` below `check_tests` waits for its own parent. A project in a work copy takes none for the same cause.
+- A lock file that does not open gives one line, and the step works. The lock is for speed. It is not a wall.
+- The local check of `checks: local` takes no lock. The test runs of chats and of the builder take none.
+- The result of the builder does not replace the result of `check_tests`. That makes the check weaker.
+
+Rule: docs/rules/sheet.md, the part about `one_at_a_time`.

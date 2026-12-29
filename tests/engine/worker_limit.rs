@@ -149,23 +149,11 @@ fn a_worker_with_endless_output_stops_at_the_total_limit() {
     assert!(said.contains(text), "{said}");
 }
 
-/// True if this computer does not let the test use `ps`.
-#[allow(clippy::print_stderr)]
-fn no_ps() -> bool {
-    let me = std::process::id().to_string();
-    let ps = Command::new("ps").args(["-o", "comm=", "-p", &me]).output();
-    let skipped = !ps.is_ok_and(|o| o.status.success() && !o.stdout.is_empty());
-    if skipped {
-        eprintln!("skipped: ps cannot run here");
-    }
-    skipped
-}
-
 /// The position of a step is free only after this: the commands that the
 /// worker started end at the limit, also a command of a command.
 #[test]
 fn a_worker_at_its_limit_leaves_no_child_command() {
-    if no_ps() {
+    if crate::test_position::no_ps() {
         return;
     }
     let script = "sh -c 'sleep 600 & echo $! > ../sleeper; wait' &\nwait";

@@ -10,6 +10,9 @@ The project does not follow Semantic Versioning.
 
 - A worker that does work is not stopped by the clock. `--step-minutes` sets the limit with no new output. The limit in total is 3 times that.
 - At a time limit, the commands of the worker end too.
+- Only one `test_before` or `check_tests` works at a time on the computer. A different run waits, and `status` tells it. The wait does not count in the time limit.
+- A second run on the same commit then uses the result of the first `test_before`.
+- The user checker does no full test run.
 - The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
 - The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
 

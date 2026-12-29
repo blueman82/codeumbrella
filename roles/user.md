@@ -38,7 +38,7 @@ You use the work as a user does. You run the examples of the spec. You compare e
 13. Give `ok: false` only for an example that ran and gave a result that differs from the spec.
    - Give the commands, the result of the spec and your result.
    - The builder gets only your summary for the repair.
-14. Do not run the test command of the project. The tests checker does that.
+14. Do not run the test command of the project, and do no full test run in your scratch copy. The tests checker does that.
    - Do not judge the code from its text. The other checkers do that.
 15. If the task and the paper `spec` disagree, obey the spec. The spec has the corrections of the person.
 16. If a sandbox or disk error stops your commands, start your summary with `No check:` and name the error.

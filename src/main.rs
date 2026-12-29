@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
+    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, WAITS, Worker,
     end_command, hook, number, process, remove_alive,
 };
 use codeumbrella::log::{self, print_line};
@@ -286,6 +286,7 @@ fn main() -> Result<()> {
         let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
         out.line(&format!("{:<10}{id}", "Run:"))?;
     }
+    run.position = position();
     let time_limit = Duration::from_secs(cli.step_minutes * 60);
     run.go(&graph, &cli.roles, &Mixed { time_limit })?;
     // A step error comes first. Then the kept print error comes.
@@ -357,16 +358,27 @@ fn add_project() {
     }
 }
 
-/// Adds the canonical current folder to the list file. It skips a folder in
-/// the temp folder. It skips a folder that the list has. The lock keeps
-/// commands at the same time apart.
-fn list_project() -> Result<()> {
-    let cwd = env::current_dir()?;
-    let project = fs::canonicalize(&cwd).map_err(|e| anyhow!("{}: {e}", cwd.display()))?;
-    // A test project in the temp folder must not fill the list of the person.
-    if fs::canonicalize(env::temp_dir()).is_ok_and(|temp| project.starts_with(temp)) {
-        return Ok(());
+/// The file of the lock of the steps with `one_at_a_time`, next to the list of
+/// projects. A project in the temp folder or in a work copy gets none: a test
+/// runs there below a step that has the position, and would wait for it.
+fn position() -> Option<PathBuf> {
+    let project = env::current_dir().and_then(fs::canonicalize).ok()?;
+    let copy = format!("/{HOME}/runs/");
+    if project.to_string_lossy().contains(&copy) || in_temp(&project) {
+        return None;
     }
+    let folder = list_folder();
+    let folder = folder.inspect_err(|e| log::warn(&format!("no test position: {e:#}")));
+    Some(folder.ok()?.join("test.lock"))
+}
+
+/// Tells if the folder `project` is in the temp folder.
+fn in_temp(project: &Path) -> bool {
+    fs::canonicalize(env::temp_dir()).is_ok_and(|temp| project.starts_with(temp))
+}
+
+/// The folder of the list of projects.
+fn list_folder() -> Result<PathBuf> {
     let set = |name| env::var_os(name).filter(|v| !v.is_empty());
     let (name, config) = match (set("XDG_CONFIG_HOME"), set("HOME")) {
         (Some(xdg), _) => ("XDG_CONFIG_HOME", PathBuf::from(xdg)),
@@ -375,7 +387,20 @@ fn list_project() -> Result<()> {
     };
     let shown = config.display();
     ensure!(config.is_absolute(), "{name} is not a full path: {shown}");
-    let folder = config.join("codeumbrella");
+    Ok(config.join("codeumbrella"))
+}
+
+/// Adds the canonical current folder to the list file. It skips a folder in
+/// the temp folder. It skips a folder that the list has. The lock keeps
+/// commands at the same time apart.
+fn list_project() -> Result<()> {
+    let cwd = env::current_dir()?;
+    let project = fs::canonicalize(&cwd).map_err(|e| anyhow!("{}: {e}", cwd.display()))?;
+    // A test project in the temp folder must not fill the list of the person.
+    if in_temp(&project) {
+        return Ok(());
+    }
+    let folder = list_folder()?;
     let file = folder.join("projects");
     let at = |e: io::Error| anyhow!("{}: {e}", file.display());
     // A line end in a path breaks the list, so the error names the list file only.
@@ -1034,6 +1059,10 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
             let minutes = u64::try_from(minutes).unwrap_or(0);
             line(out, "Since:", &count(minutes, "minute"))?;
         }
+    }
+    if state.status == Status::Running && run.dir.join(WAITS).exists() {
+        let wait = "waits for the test position. A different run tests now.";
+        line(out, "Note:", wait)?;
     }
     if total.workers > 0 {
         line(out, "Workers:", &total.workers.to_string())?;

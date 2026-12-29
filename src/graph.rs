@@ -36,6 +36,7 @@ pub enum Provider {
 /// One step of the work.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
+#[allow(clippy::struct_excessive_bools)] // Each one is a line of the sheet.
 pub struct Step {
     /// The role of the worker. Its rules page is `roles/<role>.md`.
     pub role: Option<String>,
@@ -87,6 +88,9 @@ pub struct Step {
     /// `true`: an error of the worker is a bad result, and the run goes to
     /// `on_bad`. Only for a worker step with `on_bad`.
     pub error_is_bad: bool,
+    /// `true`: only one such step works at a time, in all projects of the
+    /// person. Only for a worker step.
+    pub one_at_a_time: bool,
 }
 
 impl Step {
@@ -338,6 +342,10 @@ impl Graph {
             ensure!(
                 !step.error_is_bad || (step.kind == Kind::Worker && step.on_bad.is_some()),
                 "step {name}: only a worker step with on_bad has error_is_bad"
+            );
+            ensure!(
+                !step.one_at_a_time || step.kind == Kind::Worker,
+                "step {name}: only a worker step has one_at_a_time"
             );
             if (step.kind == Kind::Command) == step.run.is_empty() {
                 bail!("step {name}: a command step, and only a command step, has run lines");
