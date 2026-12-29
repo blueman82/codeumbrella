@@ -445,7 +445,8 @@ def handler(o):
                 r = facts.raw(urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text)
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             if path in ('/files.json', '/find.json', '/goal.json'):
-                r = {'/files.json': facts.files, '/find.json': facts.find_file, '/goal.json': facts.goal}[path](urllib.parse.unquote(self.path.partition('?')[2]), o.hide_text)
+                key, _, times = self.path.partition('?')[2].partition('&')  # the page writes a & of a name as %26
+                r = {'/files.json': lambda *a: facts.files(*a, int(times) if re.fullmatch('[0-9]{1,2}', times) else 1), '/find.json': facts.find_file, '/goal.json': facts.goal}[path](urllib.parse.unquote(key), o.hide_text)
                 return self.reply(200, 'application/json', json.dumps(r).encode()) if r else self.send_error(404)
             self.send_error(404)
 
