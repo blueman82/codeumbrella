@@ -8,6 +8,7 @@ mod common;
 mod exporter;
 mod exporter_boot;
 mod exporter_copy;
+mod exporter_pauses;
 mod exporter_repairs;
 mod exporter_two;
 mod fuzz_repair;

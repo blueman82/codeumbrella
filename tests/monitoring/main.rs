@@ -7,3 +7,4 @@
 mod common;
 mod dashboards;
 mod hollis;
+mod waits_are_no_work;
