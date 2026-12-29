@@ -34,7 +34,7 @@ export function streams(h) {
   const { el, still } = h, box = el('div'), make = (t, id) => { const e = el(t); e.id = id; box.append(e); return e; }; box.id = 'home'; document.querySelector('#tags').after(box);
   const sum = make('nav', 'sum'), menu = make('nav', 'menu'), names = make('div', 'names'), queue = make('button', 'queued'), calm = make('div', 'calm'), gate = make('section', 'gate'), rows = make('div', 'rows'), day = make('div', 'day'), past = make('canvas', 'past');
   sum.setAttribute('aria-label', 'The factory at this moment'); menu.setAttribute('aria-label', 'More of the factory'); queue.onclick = () => h.act('queue'); gate.setAttribute('role', 'status'); gate.inert = true; past.setAttribute('role', 'img'); past.setAttribute('aria-label', 'Your history. One column is one day. Green merged, pink stopped. A click opens my memory.');
-  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', seen = 0, vis = 0, tap = -1, foot0 = 102;
+  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', seen = 0, vis = 0, tap = -1, touch = false, foot0 = 102;
 
   // ---------- the tasks
   function start(r) {
@@ -81,8 +81,8 @@ export function streams(h) {
     g.globalAlpha = .9; g.fillStyle = '#b4d3e4'; g.textAlign = 'right'; g.fillText('Today', w, H - 3); g.textAlign = 'left'; g.globalAlpha = .3; g.fillRect(0, base, w, 1); g.globalAlpha = 1;
   }
   const say = (s, ms) => { day.textContent = s; clearTimeout(say.t); if (ms) say.t = setTimeout(() => { day.textContent = ''; }, ms); };
-  past.onpointermove = past.onpointerdown = e => { const i = clamp(Math.floor(e.offsetX / past.clientWidth * days.length), 0, days.length - 1), d = days[i]; if (!d) return; hot = say.last = i; dirty = true; say(`${new Date(d.t).toLocaleString('en-GB', { day: 'numeric', month: 'long' })}: ${d.ok} merged${d.bad ? `, ${d.bad} stopped` : ''}${d.usd ? `, ${h.usd(d.usd)}` : ''}`); };
-  past.onpointerleave = e => { if (e.pointerType === 'touch') return setTimeout(() => { if (hot === say.last) { hot = tap = -1; dirty = true; say(''); } }, 4000); hot = -1; dirty = true; say(''); }; past.onclick = e => { if (e.pointerType !== 'touch' || tap === say.last) return h.act('memory'); tap = say.last; }; // on a phone, the first tap shows the day
+  past.onpointermove = past.onpointerdown = e => { touch = e.pointerType === 'touch'; const i = clamp(Math.floor(e.offsetX / past.clientWidth * days.length), 0, days.length - 1), d = days[i]; if (!d) return; hot = say.last = i; dirty = true; say(`${new Date(d.t).toLocaleString('en-GB', { day: 'numeric', month: 'long' })}: ${d.ok} merged${d.bad ? `, ${d.bad} stopped` : ''}${d.usd ? `, ${h.usd(d.usd)}` : ''}`); };
+  past.onpointerleave = e => { if (e.pointerType === 'touch') return setTimeout(() => { if (hot === say.last) { hot = tap = -1; dirty = true; say(''); } }, 4000); hot = -1; dirty = true; say(''); }; past.onclick = () => { if (!touch || tap === say.last) return h.act('memory'); tap = say.last; }; // on a phone, the first tap shows the day
 
   // ---------- where the light goes. All sizes come from the window, as pixels.
   const edge = () => h.narrow() ? 0 : F.drawer ? 384 : 0;
