@@ -265,13 +265,8 @@ steps:
           f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null
           cp "$f" "$r/lessons.before.md" || exit 1
           goal=$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null) || goal=
-          # The work copy gets the git name and email of the project.
-          own_name() {
-            for k in user.name user.email; do
-              if v=$(git config --get "$k"); then git -C "$r/work" config "$k" "$v" || return 1; fi
-            done
-          }
-          [ -n "$goal" ] || { own_name; exit; }
+          eval "$2"
+          [ -n "$goal" ] || { own_name "$r/work"; exit; }
           # A run of a goal. Here the step makes its work copy new from the
           # folder `clean` of the goal run. The copy is at the newest commit of
           # the trial branch. It gets only the config names of a clean clone.
@@ -286,7 +281,7 @@ steps:
           rm -rf "$w" && g init --quiet "$w" && g -C "$w" remote add origin "$url" &&
             g -C "$w" fetch --quiet --no-tags "$PWD/$from" "+$trial:$trial" "+$default:$default" &&
             g -C "$w" symbolic-ref refs/remotes/origin/HEAD "$trial" &&
-            g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha" && own_name
+            g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha" && own_name "$w"
         - sh
         - &limit_needs_test |
           r=.codeumbrella/runs/{run}
@@ -300,6 +295,13 @@ steps:
               rm -rf "$r/work" && mkdir "$r/work"
               exit 1 ;;
           esac
+        - &own_name |
+          # The work copy `$1` gets the git name and email of the project.
+          own_name() {
+            for k in user.name user.email; do
+              if v=$(git config --get "$k"); then git -C "$1" config "$k" "$v" || return 1; fi
+            done
+          }
     next: test_before
 
   # A checker runs the `Test command:` of the task in the sandbox of the
@@ -4961,6 +4963,7 @@ steps:
           trial=codeumbrella/{run}
           next="Then type codeumbrella resume {run}."
           eval "$1"
+          eval "$2"
           no() { printf '%s\n' "$1" >&2; exit 1; }
           g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }
           wg() { g --git-dir="$w/.git" --work-tree="$w" "$@"; }
@@ -4979,9 +4982,7 @@ steps:
             [ -z "$n" ] || no "refused, the config of the work copy has: $n. Remove the folder $PWD/$w. $next"
           fi
           rm -rf "$w" && g init --quiet "$w" && wg remote add origin "$PWD" || exit 1
-          for k in user.name user.email; do
-            if v=$(git config --get "$k"); then wg config "$k" "$v" || exit 1; fi
-          done
+          own_name "$w" || exit 1
           (export GIT_ALLOW_PROTOCOL=file
             wg fetch --quiet --no-tags --recurse-submodules=no "$PWD/$c" "+$default:$default" "+refs/remotes/origin/$trial:refs/remotes/origin/$trial") || exit 1
           wg symbolic-ref refs/remotes/origin/HEAD "$default" || exit 1
@@ -5070,6 +5071,9 @@ steps:
               [ "$at" = "$1" ] || no "$ref of the work copy is at ${at:-no commit}, not at the tested commit $1."
             done
           }
+          # Each line `Not run:` of a summary.
+          not_run_jq='def not_run: gsub("Kept from the check before: "; "") | split("\n")[]
+            | rtrimstr("\r") | select(startswith("Not run:"));'
           # Writes the three lists about the tasks into `$tmp`. `$1` is the tested commit.
           goal_lists() {
             : > "$tmp/manual" && : > "$tmp/unknown" && : > "$tmp/notrun" && : > "$tmp/changed" && : > "$tmp/unlisted" || exit 1
@@ -5082,9 +5086,8 @@ steps:
                 printf '%s: manual steps are not known\n' "$task" >> "$tmp/unknown"
               fi
               if [ -f "$run/log.jsonl" ]; then
-                jq -Rrn --arg n "$task" 'reduce (inputs | fromjson?) as $l ({}; .[$l.step // ""] = ($l.summary // ""))
-                  | [.[] | gsub("Kept from the check before: "; "") | split("\n")[] | rtrimstr("\r")
-                    | select(startswith("Not run:"))] | unique[] | "\($n): \(.)"' "$run/log.jsonl" >> "$tmp/notrun" || exit 1
+                jq -Rrn --arg n "$task" "$not_run_jq"'reduce (inputs | fromjson?) as $l ({}; .[$l.step // ""] = ($l.summary // ""))
+                  | [.[] | not_run] | unique[] | "\($n): \(.)"' "$run/log.jsonl" >> "$tmp/notrun" || exit 1
               fi
               if [ ! -f "$run/approved-tests" ]; then
                 printf '%s: approved tests are not known\n' "$task" >> "$tmp/unlisted"
@@ -5112,9 +5115,8 @@ steps:
                 fi
               done < "$run/approved-tests"
             done < "$tmp/tasks"
-            jq -r '[.results.test_goal, .results.try_goal | .summary // ""
-                | gsub("Kept from the check before: "; "") | split("\n")[] | rtrimstr("\r")
-                | select(startswith("Not run:"))] | unique[] | "goal: \(.)"' "$r/state.json" >> "$tmp/notrun" || exit 1
+            jq -r "$not_run_jq"'[.results.test_goal, .results.try_goal | .summary // "" | not_run]
+                | unique[] | "goal: \(.)"' "$r/state.json" >> "$tmp/notrun" || exit 1
           }
           # Prints the lines of the files after `$2`, each with the start `$1`. With
           # no line, it prints `$2`. A control or direction character becomes a space.
@@ -5139,6 +5141,7 @@ steps:
                 | ([$said[] | select(startswith($n + ":") or startswith("Not run: " + $n + ":"))][0]) as $result
                 | {n: $n, line: $line, result: $result,
                    good: ($result != null and ($result | startswith($n + ": agrees")))}];'
+        - *own_name
     max_tries: 3
     next: test_goal
 
