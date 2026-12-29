@@ -3,7 +3,7 @@ import { THREE, U, TAU, clamp, root, hologram, strokes, circle, free } from './s
 
 export const ROWS = [ // kind, name, height on the drum, colour
   ['say', 'Says', 3.5, '#fff1d0'], ['think', 'Thinks', 2.78, '#86a8ea'],
-  ['test', 'Tests', -2.3, '#a892ff'], ['change', 'Changes', -3.02, '#ffd27a'], ['read', 'Reads', -3.74, '#5fc9ff'], ['run', 'Commands', -4.46, '#5ef0c0']];
+  ['test', 'Tests', -2.3, '#a892ff'], ['change', 'Changes', -3.02, '#ffd27a'], ['read', 'Reads', -3.74, '#5fc9ff'], ['run', 'Commands', -4.46, '#6f8dff']];
 const R = 4.7, TALL = .62, TOP = -1.9, STEP = .72, SWEEP = TAU * .94, row = k => ROWS.findIndex(r => r[0] === (k === 'words' ? 'test' : k));
 
 // The story of a worker: its actions, and the time between them, when it thinks.

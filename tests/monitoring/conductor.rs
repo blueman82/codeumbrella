@@ -253,7 +253,7 @@ goal_run('Running', 'do_tasks', listed, conducting=True, goal_failed={file(7): '
 task(1, 'Stopped', back=True)
 task(1, 'Done', k=1, merged=True)
 task(2, 'Done')
-task(3, 'Running', 'build')
+three = task(3, 'Running', 'build')
 four = task(4, 'Stopped', 'check', inspector='The same test was bad.')
 open(f'{shop}/.codeumbrella/queue/{file(5)}', 'w').write(bodies[5])
 open(f'{shop}/.codeumbrella/queue/{file(6)}', 'w').write(bodies[6] + 'More')
@@ -262,6 +262,10 @@ eight = task(8, 'Waiting', 'look_at_tests')
 got = see()
 words_ = [t['word'] for t in got['tasks']][:8]
 assert words_ == ['Complete', 'Not merged', 'At work', 'Stopped', 'Waits for task 4', 'Changed', 'Did not start', 'At work'], words_
+alive = f'{shop}/.codeumbrella/runs/' + three.split('/')[1] + '/alive'
+open(alive, 'w').close()
+os.utime(alive, (now - 9000, now - 9000))
+assert (see()['tasks'][2]['state'], see()['tasks'][2]['word']) == ('dead', 'Gives no sign of life'), see()['tasks'][2]
 assert got['done'] == 1 and got['tasks'][0]['result'] == 'Title 1' and got['tasks'][0]['dollars'] == 2, got['tasks'][0]
 assert got['tasks'][1]['result'] == '' and got['tasks'][3]['why'] == 'The same test was bad.', got['tasks']
 assert [(y['do'], y['task']) for y in got['you']] == [('resume', four)], got['you']
