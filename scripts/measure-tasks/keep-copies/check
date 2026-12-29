@@ -1,0 +1,37 @@
+#!/bin/sh
+exec python3 -I -c '
+import os, subprocess, sys, tempfile
+
+script = os.path.abspath("copy.sh")
+work = tempfile.mkdtemp()
+os.chdir(work)
+os.mkdir("to")
+
+
+def copy(text, *names):
+    for name in names:
+        with open(name, "w") as file:
+            file.write(text + name)
+    done = subprocess.run(["sh", script, "to", *names], capture_output=True)
+    if done.returncode != 0:
+        sys.exit("an error for " + repr(names))
+
+
+def has(path, wanted):
+    try:
+        with open(os.path.join("to", path)) as file:
+            found = file.read()
+    except OSError:
+        found = None
+    if found != wanted:
+        sys.exit("bad file " + path)
+
+
+names = ["a.txt", "my file.txt", "-n.txt"]
+for text in ["first ", "second ", "third "]:
+    copy(text, *names)
+for name in names:
+    has(name, "third " + name)
+    has(name + ".1", "first " + name)
+    has(name + ".2", "second " + name)
+'

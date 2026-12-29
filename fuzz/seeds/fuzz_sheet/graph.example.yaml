@@ -267,7 +267,8 @@ steps:
           f=.codeumbrella/lessons.md; [ -f "$f" ] || f=/dev/null
           cp "$f" "$r/lessons.before.md" || exit 1
           goal=$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null) || goal=
-          [ -n "$goal" ] || exit 0
+          eval "$2"
+          [ -n "$goal" ] || { own_name "$r/work"; exit; }
           # A run of a goal. Here the step makes its work copy new from the
           # folder `clean` of the goal run. The copy is at the newest commit of
           # the trial branch. It gets only the config names of a clean clone.
@@ -282,7 +283,7 @@ steps:
           rm -rf "$w" && g init --quiet "$w" && g -C "$w" remote add origin "$url" &&
             g -C "$w" fetch --quiet --no-tags "$PWD/$from" "+$trial:$trial" "+$default:$default" &&
             g -C "$w" symbolic-ref refs/remotes/origin/HEAD "$trial" &&
-            g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha"
+            g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha" && own_name "$w"
         - sh
         - &limit_needs_test |
           r=.codeumbrella/runs/{run}
@@ -296,6 +297,13 @@ steps:
               rm -rf "$r/work" && mkdir "$r/work"
               exit 1 ;;
           esac
+        - &own_name |
+          # The work copy `$1` gets the git name and email of the project.
+          own_name() {
+            for k in user.name user.email; do
+              if v=$(git config --get "$k"); then git -C "$1" config "$k" "$v" || return 1; fi
+            done
+          }
     next: test_before
 
   # A checker runs the `Test command:` of the task in the sandbox of the
@@ -4974,7 +4982,8 @@ steps:
     type: runs
     next: copy_trial
 
-  # No AI. This step works in `work` of the goal run. It merges the newest
+  # No AI. This step first stops the goal if a task is not in the trial
+  # branch. It works in `work` of the goal run. It merges the newest
   # default branch into the trial branch. Then it sets the version and pushes
   # only the trial branch.
   # A merge with a `conflict` or an error of `.codeumbrella/set-version` stops
@@ -5002,6 +5011,8 @@ steps:
           w=$r/work
           trial=codeumbrella/{run}
           next="Then type codeumbrella resume {run}."
+          eval "$1"
+          eval "$2"
           no() { printf '%s\n' "$1" >&2; exit 1; }
           g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }
           wg() { g --git-dir="$w/.git" --work-tree="$w" "$@"; }
@@ -5011,12 +5022,16 @@ steps:
           default=$(g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 1
           name=${default#refs/remotes/origin/}
           tip=$(g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
+          tmp=$(mktemp -d "${TMPDIR:-/tmp}/goal.XXXXXX") || exit 1
+          trap 'rm -rf "$tmp"' EXIT
+          check_tasks
           if [ -d "$w/.git" ] && [ ! -L "$w" ] && [ ! -L "$w/.git" ]; then
             n=$(wg config --local --includes --list --name-only) || no "refused, git cannot read the config of the work copy. Remove the folder $PWD/$w. $next"
             n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
             [ -z "$n" ] || no "refused, the config of the work copy has: $n. Remove the folder $PWD/$w. $next"
           fi
           rm -rf "$w" && g init --quiet "$w" && wg remote add origin "$PWD" || exit 1
+          own_name "$w" || exit 1
           (export GIT_ALLOW_PROTOCOL=file
             wg fetch --quiet --no-tags --recurse-submodules=no "$PWD/$c" "+$default:$default" "+refs/remotes/origin/$trial:refs/remotes/origin/$trial") || exit 1
           wg symbolic-ref refs/remotes/origin/HEAD "$default" || exit 1
@@ -5044,6 +5059,178 @@ steps:
           # `open_goal_pr` compares with this commit. No worker can write it.
           printf '%s\n' "$new" > "$r/trial-commit" || exit 1
           echo "Commit of the trial branch: $new."
+        - sh
+        - &goal_shell |
+          # The steps `copy_trial`, `open_goal_pr` and `show_goal` get this text.
+          # It uses `r`, `c`, `w`, `trial` and `g` of the step, and `tmp`, an empty
+          # folder. No text of a worker runs as a command.
+          tab=$(printf '\t')
+          # Each line is: the name of a task file, a tab and its run folder. The
+          # newest run comes last.
+          task_map() {
+            # Each file goes to `jq` alone. A last line with no line end then
+            # changes no line of a different file.
+            for f in .codeumbrella/runs/*/events.jsonl; do
+              [ -f "${f%events.jsonl}task.txt" ] || continue
+              jq -Rrn --arg run "${f%/events.jsonl}" 'reduce (inputs | fromjson?) as $e ({};
+                  if $e.event == "requeued" then .back = true
+                  elif $e.event == "started" then .name = $e.queue_file else . end)
+                | select(.back != true and .name != null)
+                | "\(.name)\t\($run)"' "$f" || return 1
+            done
+          }
+          # Writes `$tmp/tasks`: the name, the run folder and the merge commit of each
+          # task of the goal. Stops if a task is not in the trial branch.
+          check_tasks() {
+            jq -r '.goal_tasks // {} | keys[]' "$r/state.json" > "$tmp/names" || exit 1
+            map=$(task_map) || exit 1
+            : > "$tmp/tasks"
+            bad= push= open=
+            while IFS= read -r task; do
+              run=$(printf '%s\n' "$map" | n=$task awk -F '\t' '$1 == ENVIRON["n"] { d = $2 } END { print d }')
+              commit=
+              [ -z "$run" ] || [ ! -f "$run/merged" ] || commit=$(sed -n 's/^Merge commit: *//p' "$run/merged" | head -n 1)
+              why=
+              if [ -z "$run" ]; then
+                why="did not merge: it has no run" open=1
+              elif [ "$(jq -r .status "$run/state.json" 2> /dev/null)" != Done ]; then
+                if [ -n "$commit" ]; then
+                  why="has a run that is not Done. Its merge commit is $commit"
+                else
+                  why="did not merge: its run is not Done"
+                fi
+                open=1
+              elif ! printf '%s\n' "$commit" | grep -Eqx '[0-9a-f]{40}|[0-9a-f]{64}'; then
+                why="did not merge: $run/merged has no full merge commit" open=1
+              elif ! g -C "$c" merge-base --is-ancestor "$commit" "refs/remotes/origin/$trial" 2> /dev/null; then
+                why="has the merge commit $commit, which is not in the branch" push=1
+              fi
+              if [ -n "$why" ]; then
+                bad="$bad
+          $task $why."
+              else
+                printf '%s\t%s\t%s\n' "$task" "$run" "$commit" >> "$tmp/tasks"
+              fi
+            done < "$tmp/names"
+            [ -z "$bad" ] || {
+              printf '%s\n' "Not each task is in the branch $trial:$bad" >&2
+              [ -z "$open" ] || echo "Complete each task that did not merge or is not Done." >&2
+              [ -z "$push" ] || echo "To go on, push each commit that is not in the branch to $trial." >&2
+              echo "Then type codeumbrella resume {run}." >&2
+              exit 1
+            }
+          }
+          # Stops if `work` is not at the tested commit `$1`. `rev-parse` starts no
+          # command of the config or the hooks of `work`.
+          at_tested() {
+            for ref in HEAD "refs/heads/$trial"; do
+              at=$(GIT_ALLOW_PROTOCOL=none GIT_NO_LAZY_FETCH=1 g --git-dir="$w/.git" rev-parse --verify --quiet "$ref^{commit}")
+              [ "$at" = "$1" ] || no "$ref of the work copy is at ${at:-no commit}, not at the tested commit $1."
+            done
+          }
+          # Each line `Not run:` of a summary.
+          not_run_jq='def not_run: gsub("Kept from the check before: "; "") | split("\n")[]
+            | rtrimstr("\r") | select(startswith("Not run:"));'
+          # Writes the three lists about the tasks into `$tmp`. `$1` is the tested commit.
+          goal_lists() {
+            : > "$tmp/manual" && : > "$tmp/unknown" && : > "$tmp/notrun" && : > "$tmp/changed" && : > "$tmp/unlisted" || exit 1
+            while IFS=$tab read -r task run commit; do
+              spec=$run/papers/spec/spec.md
+              if [ -f "$spec" ] && [ ! -L "$spec" ] && [ ! -L "$run/papers" ] && [ ! -L "$run/papers/spec" ]; then
+                # The part starts at a heading of level 2 or 3 that starts with
+                # `For the person`. It ends at the next heading of its level or
+                # of a higher level. A `#` line in a fenced code block is no
+                # heading. A fence with no end can hide the part, so the steps
+                # are then not known.
+                n=$task u=$tmp/unknown awk '{ s = $0; sub(/^ ? ? ?/, "", s) }
+                  match(s, /^(````*|~~~~*)/) {
+                    m = substr(s, 1, RLENGTH); rest = substr(s, RLENGTH + 1)
+                    if (fence == "") { if (substr(m, 1, 1) != "`" || !index(rest, "`")) fence = m }
+                    else if (index(m, fence) == 1 && rest ~ /^[ \t\r]*$/) fence = ""
+                  }
+                  fence == "" && match(s, /^##*/) && RLENGTH <= 6 {
+                    deep = RLENGTH; rest = substr(s, deep + 1)
+                    if (rest ~ /^([ \t\r]|$)/) {
+                      if ((deep == 2 || deep == 3) && rest ~ /^[ \t]+For the person/) {
+                        if (!level || deep < level) level = deep
+                        next
+                      }
+                      if (deep <= level) { level = 0; next }
+                    }
+                  }
+                  level && !/^[ \t\r]*$/ { print ENVIRON["n"] ": " $0 }
+                  END { if (fence != "") print ENVIRON["n"] ": manual steps are not known" >> ENVIRON["u"] }' "$spec" >> "$tmp/manual" || exit 1
+              else
+                printf '%s: manual steps are not known\n' "$task" >> "$tmp/unknown"
+              fi
+              if [ -f "$run/log.jsonl" ]; then
+                jq -Rrn --arg n "$task" "$not_run_jq"'reduce (inputs | fromjson?) as $l ({}; .[$l.step // ""] = ($l.summary // ""))
+                  | [.[] | not_run] | unique[] | "\($n): \(.)"' "$run/log.jsonl" >> "$tmp/notrun" || exit 1
+              fi
+              if [ ! -f "$run/approved-tests" ]; then
+                printf '%s: approved tests are not known\n' "$task" >> "$tmp/unlisted"
+                continue
+              fi
+              while IFS= read -r l; do
+                f=${l#*"$tab"}
+                old=$(g -C "$c" --literal-pathspecs ls-tree "$commit" -- "$f") || exit 1
+                new=$(g -C "$c" --literal-pathspecs ls-tree "$1" -- "$f") || exit 1
+                [ "$old" != "$new" ] || continue
+                by=
+                while IFS=$tab read -r other _ later; do
+                  if [ "$later" != "$commit" ] && g -C "$c" merge-base --is-ancestor "$commit" "$later" &&
+                    ! g -C "$c" --literal-pathspecs diff --quiet --no-ext-diff --no-textconv "$later^1" "$later" -- "$f"; then
+                    by="$by${by:+, }$other"
+                  fi
+                done < "$tmp/tasks"
+                by=${by:-a commit of no task}
+                if [ -z "$new" ]; then
+                  printf '%s: %s removed by %s\n' "$task" "$f" "$by" >> "$tmp/changed"
+                else
+                  count=$(g -C "$c" --literal-pathspecs diff --numstat --no-renames --no-ext-diff --no-textconv "$commit" "$1" -- "$f" |
+                    awk '{ print "+" $1 " -" $2 }') || exit 1
+                  printf '%s: %s changed by %s (%s)\n' "$task" "$f" "$by" "$count" >> "$tmp/changed"
+                fi
+              done < "$run/approved-tests"
+            done < "$tmp/tasks"
+            jq -r "$not_run_jq"'[.results.test_goal, .results.try_goal | .summary // "" | not_run]
+                | unique[] | "goal: \(.)"' "$r/state.json" >> "$tmp/notrun" || exit 1
+          }
+          # Prints the lines of the files after `$2`, each with the start `$1`. With
+          # no line, it prints `$2`. A control or direction character becomes a space.
+          part() {
+            indent=$1 none=$2
+            shift 2
+            lines=$(cat "$@" | jq -rR 'gsub("[\\p{Cc}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]"; " ")') || exit 1
+            if [ -n "$lines" ]; then
+              printf '%s\n' "$lines" | sed "s/^/$indent/"
+            else
+              printf '%s\n' "$none"
+            fi
+          }
+          # Removes each link to a chat with an AI. A link of a chat host has two
+          # or more path parts. A link of the other starts has more text after it.
+          # With no `http`, the host must not be a part of a longer name.
+          no_chat_jq='def no_chat: gsub("(?:https?://(?:www\\.)?|(?<![A-Za-z0-9./-])(?:www\\.)?)"
+            + "(?:(?:claude\\.ai|chatgpt\\.com|chat\\.openai\\.com|gemini\\.google\\.com|jules\\.google\\.com"
+            + "|copilot\\.microsoft\\.com|grok\\.com|perplexity\\.ai|meta\\.ai|poe\\.com|chat\\.deepseek\\.com"
+            + "|chat\\.mistral\\.ai|chat\\.qwen\\.ai|kimi\\.com|app\\.devin\\.ai)"
+            + "/[^/?#\\s()\\[\\]{}\"\u0027<>`]+/[^\\s()\\[\\]{}\"\u0027<>`]+"
+            + "|(?:g\\.co/gemini/share/|aistudio\\.google\\.com/app/prompts/|aistudio\\.google\\.com/prompts/"
+            + "|github\\.com/copilot/|x\\.com/i/grok|huggingface\\.co/chat/|ampcode\\.com/threads/|cursor\\.com/agents)"
+            + "[^\\s()\\[\\]{}\"\u0027<>`]+)"; "[chat link removed]"; "i");'
+          no_steps="No task has a manual step."
+          no_not_run='No line `Not run:`.'
+          no_changes="No approved test of a task changed after its merge."
+          # Each example of the goal with its result.
+          examples_jq='def examples:
+            (.results.try_goal.summary // "" | split("\n") | map(rtrimstr("\r"))) as $said
+            | [.task | split("\n")[] | rtrimstr("\r") | select(test("^E[0-9]+[.:]"))
+                | . as $line | capture("^(?<n>E[0-9]+)").n as $n
+                | ([$said[] | select(startswith($n + ":") or startswith("Not run: " + $n + ":"))][0]) as $result
+                | {n: $n, line: $line, result: $result,
+                   good: ($result != null and ($result | startswith($n + ": agrees")))}];'
+        - *own_name
     max_tries: 3
     next: test_goal
 
@@ -5073,6 +5260,13 @@ steps:
   # also stops if a tracked file of `work` has a change with no commit. It
   # reads those files with the git folder of the clean copy and a new index.
   # So no config of `work` counts.
+  #
+  # `HEAD` and the branch of `work` must be at the tested commit, and each
+  # task must be in the trial branch. The PR text has each task with its merge
+  # commit and the tested commit. It tells only the tests and examples that
+  # the notebook proves. It also has three lists with a limit of size, and a
+  # line tells each cut. The body and the title have no link to a chat with an
+  # AI. The manual steps are below each heading `For the person` of level 2 or 3.
   open_goal_pr:
     type: command
     run:
@@ -5084,12 +5278,15 @@ steps:
           c=$r/clean
           w=$r/work
           trial=codeumbrella/{run}
+          eval "$1"
           no() { printf '%s\n' "$1 To go on, push the repair to the branch $trial. Then type codeumbrella resume {run}." >&2; exit 1; }
           g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
           sha=$(cat "$r/trial-commit") || exit 1
           g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 1
           index=$(mktemp -d "${TMPDIR:-/tmp}/index.XXXXXX") || exit 1
           trap 'rm -rf "$index"' EXIT
+          tmp=$index
+          at_tested "$sha"
           vg() { GIT_ALLOW_PROTOCOL=none GIT_INDEX_FILE=$index/index g --git-dir="$PWD/$c/.git" --work-tree="$PWD/$w" "$@"; }
           vg read-tree "$sha" || exit 1
           vg update-index -q --refresh > /dev/null
@@ -5098,14 +5295,56 @@ steps:
           [ -z "$changed" ] || no "the work copy has a change with no commit in: $changed."
           tip=$(GIT_ALLOW_PROTOCOL=none g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
           [ "$tip" = "$sha" ] || no "the branch $trial on origin is at $tip, not at the tested commit $sha."
+          check_tasks
           printf '%s\n' "$sha" > "$r/pushed" || exit 1
           printf '%s\n' "$sha" > "$r/tested" || exit 1
           (export GIT_ALLOW_PROTOCOL=none; g -C "$c" update-ref "refs/heads/$trial" "$sha") || exit 1
           p=$r/papers/pr
           rm -rf "$p" && mkdir -p "$p" || exit 1
-          title=$(jq -er '.task | split("\n")[0] | .[:200]' "$r/state.json") || exit 1
+          # The link goes away before the cut, so no part of it stays.
+          title=$(jq -er "$no_chat_jq"'.task | split("\n")[0] | no_chat | .[:200]' "$r/state.json") || exit 1
           printf '%s\n' "$title" > "$p/title.txt" || exit 1
-          printf '## Purpose\n\n%s\n\nThis PR has each task of the goal. The tests and the examples of the goal ran on its commit.\n' "$title" > "$p/body.md" || exit 1
+          goal_lists "$sha"
+          jq -r '.task' "$r/state.json" > "$tmp/task" || exit 1
+          if ! grep -q '^Test command:' "$tmp/task"; then
+            tested="The goal has no test command, so no full test ran."
+          elif jq -e '.results.test_goal.ok == true' "$r/state.json" > /dev/null; then
+            tested="The full test ran on this commit with a good result."
+          else
+            tested="The notebook has no good result of the full test."
+          fi
+          examples=$(jq -r "$examples_jq"'
+            examples | if . == [] then "The goal has no example."
+            else "Examples: \(map(select(.good)) | length) of \(length) good." end' "$r/state.json") || exit 1
+          # A list of the PR has a limit of size. The question shows all. Only
+          # the PR has no link to a chat with an AI.
+          short_part() {
+            full=$1
+            shift
+            part "$@" > "$tmp/list" || exit 1
+            jq -rRn --arg full "$full" "$no_chat_jq"'[inputs | no_chat]
+              | ([.[:50][] | select(length > 300)] | length) as $cut
+              | (.[:50][] | if length > 300 then .[:300] + " ..." else . end),
+                (if $cut > 0 then "    This list cuts \($cut) of its lines at 300 characters. \($full)"
+                 else empty end),
+                (if length > 50 then "    This list leaves out \(length - 50) of its lines. \($full)"
+                 else empty end)' "$tmp/list" || exit 1
+          }
+          asked="The result of show_goal in $r/log.jsonl has the full list."
+          # Each line of a worker is in a code block.
+          {
+            printf '## Purpose\n\n%s\n\nThis PR has each task of the goal.\n\n## Tasks\n\n' "$title"
+            awk -F '\t' '{ print $1 ": " $3 }' "$tmp/tasks" > "$tmp/merges" || exit 1
+            short_part "The git log of the branch $trial has each merge commit." "    " "The goal has no task." "$tmp/merges"
+            printf '\nTested commit: %s\n\n%s\n%s\n\n## Manual steps\n\n' "$sha" "$tested" "$examples"
+            short_part "$asked" "    " "$no_steps" "$tmp/manual" "$tmp/unknown"
+            printf '\n## Not run\n\n'
+            short_part "$asked" "    " "$no_not_run" "$tmp/notrun"
+            printf '\n## Changed tests\n\n'
+            short_part "$asked" "    " "$no_changes" "$tmp/changed" "$tmp/unlisted"
+          } > "$p/body.md" || exit 1
+        - sh
+        - *goal_shell
       - *open_the_pr
     next: check_goal_pr
 
@@ -5120,6 +5359,12 @@ steps:
   # No AI. This step writes the text of the last question from the notebooks.
   # The text has each example with its result. It also has the checks and the
   # cost of all runs of the goal. The step uses no `gh`.
+  #
+  # The step stops if the trial branch on `origin`, `work` or the files
+  # `pushed` and `tested` are not at the tested commit. It also stops if a task
+  # is not in the trial branch. The text has the same three lists as the PR,
+  # in full and with each link. The second line has the counts. A count also
+  # tells how many tasks have no known fact.
   show_goal:
     type: command
     run:
@@ -5128,27 +5373,58 @@ steps:
         - |
           export LC_ALL=C
           r=.codeumbrella/runs/{run}
-          next="To go on, push the repair to the branch codeumbrella/{run}. Then type codeumbrella resume {run}."
-          jq -r --arg next "$next" '
+          c=$r/clean
+          w=$r/work
+          trial=codeumbrella/{run}
+          next="To go on, push the repair to the branch $trial. Then type codeumbrella resume {run}."
+          eval "$1"
+          no() { printf '%s\n' "$1 $next" >&2; exit 1; }
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          tmp=$(mktemp -d "${TMPDIR:-/tmp}/goal.XXXXXX") || exit 1
+          trap 'rm -rf "$tmp"' EXIT
+          sha=$(cat "$r/trial-commit") || exit 1
+          for f in pushed tested; do
+            [ "$(cat "$r/$f")" = "$sha" ] || no "the file $r/$f does not have the tested commit $sha."
+          done
+          g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 1
+          tip=$(GIT_ALLOW_PROTOCOL=none g -C "$c" rev-parse --verify "refs/remotes/origin/$trial^{commit}") || exit 1
+          [ "$tip" = "$sha" ] || no "the branch $trial on origin is at $tip, not at the tested commit $sha."
+          at_tested "$sha"
+          check_tasks
+          goal_lists "$sha"
+          # A count of 0 must not hide a task with no known fact.
+          count() {
+            n=$(($(wc -l < "$1"))) u=$(($(wc -l < "$2")))
+            if [ "$u" = 0 ]; then
+              echo "$n."
+              return
+            fi
+            [ "$n" = 0 ] && n= || n="$n, and "
+            echo "${n}not known for $u of $(($(wc -l < "$tmp/tasks"))) tasks."
+          }
+          counts="Manual steps: $(count "$tmp/manual" "$tmp/unknown") Not run: $(($(wc -l < "$tmp/notrun"))). Changed tests: $(count "$tmp/changed" "$tmp/unlisted")"
+          jq -r --arg next "$next" --arg counts "$counts" "$examples_jq"'
             (.results.check_goal_pr.summary // "") as $checks
             | ($checks | split("\n") | map(select(startswith("https://")))[0] // "none") as $link
-            | (.results.try_goal.summary // "" | split("\n") | map(rtrimstr("\r"))) as $said
-            | [.task | split("\n")[] | rtrimstr("\r") | select(test("^E[0-9]+[.:]"))
-                | . as $line | capture("^(?<n>E[0-9]+)").n as $n
-                | ([$said[] | select(startswith($n + ":") or startswith("Not run: " + $n + ":"))][0]) as $result
-                | {n: $n, line: $line, result: $result,
-                   good: ($result != null and ($result | startswith($n + ": agrees")))}] as $all
+            | examples as $all
             | ($all | map(select(.result == null))[0]) as $gone
             | if $gone then "the example \($gone.n) has no result. \($next)\n" | halt_error(1) else . end
             | "Examples: \($all | map(select(.good)) | length) of \($all | length) good. PR: \($link)",
+              $counts,
               (if $all == [] then "The goal has no example." else empty end),
               (($all | map(select(.good | not))) + ($all | map(select(.good))) | .[] | .line, .result),
               "", $checks' "$r/state.json" || exit 1
+          echo
+          part "" "$no_steps" "$tmp/manual" "$tmp/unknown"
+          part "" "$no_not_run" "$tmp/notrun"
+          part "" "$no_changes" "$tmp/changed" "$tmp/unlisted"
           for f in .codeumbrella/runs/*/state.json; do
             if [ "$f" = "$r/state.json" ]; then goal=; else goal={run}; fi
             jq -r --arg goal "$goal" 'select($goal == "" or .goal == $goal) | "\(.total.dollars // 0) \(.total.seconds // 0)"' "$f" 2> /dev/null
           done | awk '{ d += $1; s += $2 } END { printf "\nCost of the goal: %.2f dollars and %.1f worker minutes.\n", d, s / 60 }'
           echo "A no merges nothing and stops the goal. To make one more change after a no, push it to the branch codeumbrella/{run}. Then type codeumbrella resume {run} and say yes. The tests and this question then come again before the merge."
+        - sh
+        - *goal_shell
     next: approve_goal
 
   # You see the examples and the PR of the goal, and answer yes or no. Only

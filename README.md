@@ -108,6 +108,8 @@ After your yes, the factory runs the tasks, `max_runs` at the same time, and you
 
 The last question is `approve_goal`. Answer it with `codeumbrella answer <run-id> approve_goal yes`, or `no "why"`. Only your yes merges the goal.
 
+Before your yes, read the full result of `show_goal`. It lists each step that you must do by hand. It also lists each test that did not run and each changed approved test. The PR text has the same lists.
+
 A task run that stops or waits holds only the tasks that need it. `codeumbrella status <goal run id>` shows the cause and the next commands. For a stopped run, use `codeumbrella resume` or `codeumbrella requeue`. For a run that waits, use `codeumbrella answer`. Change no `state.json`. Then run `codeumbrella resume <goal run id>`.
 
 ## The queue
@@ -455,6 +457,32 @@ global_override: {enabled: true, provider: codex, model: gpt-6.2-sol, effort: me
 ```
 
 With `enabled: true`, each of the three values is necessary. The lines of the steps stay necessary. With `enabled: false` or no block, each step uses its own lines.
+
+## Measure a change of rules or model
+
+`scripts/measure-rules` shows with numbers if a change of the rules or of the model helps. It runs three small tasks through the factory, with your sheet and your roles. Start it in the folder of your project, with its path in the codeumbrella folder:
+
+```sh
+/path/to/codeumbrella/scripts/measure-rules <name>
+/path/to/codeumbrella/scripts/measure-rules --compare <earlier> <new>
+```
+
+First measure, then change the rules or the model. Then measure again with a new name, and look at the difference. The second command only compares two results. `Dollars` and `Minutes` leave out a task that is `stopped` in one of them. The first command also compares with your newest earlier result.
+
+Each task gets one of three results. `good` is a run that is Done and passes a hidden check. `bad` is a run that is Done and fails that check. `stopped` is a run that is not Done. The result files are in `.codeumbrella/measures/` of your project.
+
+Each start costs money and time, because each task is a full run. The command does not start by itself. The numbers change also between two starts with the same rules. A small difference in three tasks proves nothing. Measure with no other run active, because a busy computer changes the time.
+
+A Mac is necessary, and there are these limits:
+
+- A task run ends before GitHub. It does not measure the push, the PR or the merge.
+- The scratch project gets no `lessons.md` of your project.
+- `muninn` gives the scratch runs no hits. So a change of the `recall` rules shows no effect.
+- A worker can read the tasks and their checks in `scripts/measure-tasks/`. The task text does not name that folder.
+
+Your sheet must have the line `macos_checks_let_worker_code_read_tokens: true`. The hidden check runs code of a worker. On macOS, that code can read the environment of your other commands, also a token there. It has no network, but it can write a token into a scratch folder that stays.
+
+The scratch folders of `bad` and `stopped` tasks stay in `~/.cache/codeumbrella/measure`. You can remove them.
 
 ## When a run stops
 

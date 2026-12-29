@@ -1,0 +1,12 @@
+An empty line in the file stops `total.py` with an error. Repair this.
+
+Purpose: The person gets the sum also for a file with empty lines.
+
+`python3 total.py <file>` adds the numbers of a file. Each line is `<name>,<number>`, and the numbers have no decimals.
+
+- The command skips each empty line and also adds the lines after it.
+- Negative numbers count.
+- An empty file gives `0`.
+- The command prints only the sum of all lines.
+
+Test command: python3 -m unittest -q

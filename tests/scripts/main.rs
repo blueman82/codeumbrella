@@ -12,5 +12,6 @@ mod exporter_pauses;
 mod exporter_repairs;
 mod exporter_two;
 mod fuzz_repair;
+mod measure_rules;
 mod set_version;
 mod test_kept;

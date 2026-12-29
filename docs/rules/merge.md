@@ -85,7 +85,7 @@ In a task run of a goal, the words `default branch` and `master` on this page me
 - `look_for_outdated_test` accepts a proof only for a committed merge and a plain file of the paper `tests`. It runs no part of a summary as a command. (D114)
 - The same approved test can be bad again with the same commit of the default branch. Then the run stops for the person. (D114)
 - In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge. (D81)
-- `fix_merge` gets the text of the last answer at `approval`, as `build` does in `docs/rules/sheet.md`. A line of `plan` or a good `take_master` after the answer ends it. (D162)
+- `fix_merge` gets the text of the last answer at `approval`, as `build` does in `docs/rules/sheet.md`. A line of `plan` or a good `take_master` after the answer ends it. (D164)
 - `open_pr` opens the PR with the title of `title.txt` and the text of `body.md` of the paper `pr`. It does not use `--fill`. (D60)
 - After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR.
 - `find_pr` and `open_pr` run with no sandbox. They refuse a linked folder `pr`, and a symbolic or hard link for its two files.

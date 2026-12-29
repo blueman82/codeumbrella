@@ -13,6 +13,7 @@ use codeumbrella::log::{self, count, print_line};
 use codeumbrella::{claude::Claude, codex::Codex};
 use serde_json::{Value, json};
 use std::io::{self, ErrorKind, Write};
+use std::os::unix::process::ExitStatusExt;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{collections::BTreeMap, collections::BTreeSet, fs::DirEntry, os::unix::fs::MetadataExt};
 use std::{env, fs, path::Path, path::PathBuf, process::Child, process::Command, process::Stdio};
@@ -1019,6 +1020,10 @@ fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
 /// Repairs a run after a kill of its command: ends the workers that stay,
 /// removes `lock` and writes Stopped. Gives `false` if it did nothing.
 fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
+    // A live command has the kernel lock, also if `ps` does not find it.
+    if Lock::is_held(dir) {
+        return Ok(false);
+    }
     let lock = dir.join("lock");
     let missing = !lock.exists();
     let first = fs::read_to_string(&lock).unwrap_or_default();
@@ -1125,6 +1130,16 @@ fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         !ended(status) || stop_pending(dir)?,
         "the run has the status {status:?}, not Running, so there is nothing to stop"
     );
+    // A command that holds the lock is live. With no `ps` that finds it, this
+    // command cannot end it.
+    if Lock::is_held(dir) {
+        let text = fs::read_to_string(dir.join("lock")).unwrap_or_default();
+        let seen = holder(&text).map_or(Ok(false), is_runner)?;
+        ensure!(
+            seen,
+            "the command of the run {id} works, but ps does not find it. Run the command with no sandbox."
+        );
+    }
     let waiting = status == Status::Waiting;
     // A Waiting run has no command and no worker. Its lock keeps an answer out.
     let held = waiting.then(|| Lock::take_with_number(dir)).transpose();
@@ -1306,7 +1321,7 @@ fn task_of(runs: &Path, name: &str) -> Result<Task> {
     };
     // With no answer of `ps`, the command of a lock can be live.
     let live = |text: String| holder(&text).is_none_or(|h| is_runner(h).unwrap_or(true));
-    if fs::read_to_string(dir.join("lock")).is_ok_and(live) {
+    if Lock::is_held(&dir) || fs::read_to_string(dir.join("lock")).is_ok_and(live) {
         return Ok(Task::AtWork(dir));
     }
     let done = Run::open(dir.clone())?.state.status == Status::Done;
@@ -1385,9 +1400,39 @@ fn open_need(runs: &Path, goal: &Path, text: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
+/// Tells if the goal saw a kill of the command of the task `name`. Also no
+/// new command worked on its run. `task` is where the task is.
+fn is_killed(goal: &Run, name: &str, task: &Task) -> Result<bool> {
+    if !goal.state.goal_killed.contains(name) {
+        return Ok(false);
+    }
+    Ok(match task {
+        // With no answer of `ps`, the file `lock` of the dead command stays.
+        Task::AtWork(dir) => !Lock::is_held(dir),
+        // A run that stopped for a different cause had a new command.
+        Task::Idle(dir) => match Run::open(dir.clone())?.state.status {
+            Status::Waiting => false,
+            Status::Stopped => killed(dir)?,
+            _ => true,
+        },
+        Task::Queued => true,
+        Task::Complete(..) | Task::Gone => false,
+    })
+}
+
+/// The cause of a task whose command got a kill.
+fn kill_cause(goal: &Run) -> String {
+    let id = run_id(&goal.dir);
+    format!("its command got a kill. To start the task again, run `codeumbrella resume {id}`")
+}
+
 /// Why the task `name` of the goal `goal` is not complete.
 fn task_cause(runs: &Path, goal: &Run, name: &str) -> Result<String> {
-    Ok(match task_of(runs, name)? {
+    let task = task_of(runs, name)?;
+    if is_killed(goal, name, &task)? {
+        return Ok(kill_cause(goal));
+    }
+    Ok(match task {
         Task::Queued => {
             let text = task_text(&queue_file(name))?;
             if !goal.state.same_as_yes(name, text.as_bytes()) {
@@ -1420,11 +1465,23 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
     let runs = run.dir.parent().context("the run has no runs folder")?;
     let goal = run_id(&run.dir);
     let (mut lines, mut done) = (Vec::new(), 0);
+    // A goal that is `Done`, or with no clean copy, has only the records.
+    let record_only = run.state.status == Status::Done || !run.dir.join("clean").exists();
     for name in run.state.goal_tasks.keys() {
-        let line = match task_of(runs, name)? {
-            Task::Complete(dir, _) => {
+        let task = task_of(runs, name)?;
+        if is_killed(run, name, &task)? {
+            lines.push(("Waits:", format!("{name}  {}", kill_cause(run))));
+            continue;
+        }
+        let line = match task {
+            Task::Complete(dir, commit) if record_only || in_trial(&run.dir, &commit) => {
                 done += 1;
                 ("Done:", format!("{name}  {}", run_id(&dir)))
+            }
+            Task::Complete(_, commit) => {
+                let cause =
+                    format!("the copy of the trial branch does not have its commit {commit}");
+                ("Waits:", format!("{name}  {cause}"))
             }
             Task::AtWork(dir) => {
                 let id = run_id(&dir);
@@ -1537,6 +1594,9 @@ struct Conductor {
     working: BTreeMap<String, Working>,
     /// The tasks that went on after a kill. Each one does that one time.
     after_kill: BTreeSet<String>,
+    /// The tasks whose command got a kill while this command of the goal
+    /// worked.
+    kills: BTreeSet<String>,
     /// The notebook of each task run at the end of its last command.
     looked: BTreeMap<String, String>,
 }
@@ -1603,7 +1663,7 @@ impl Conductor {
             let mut ended = Vec::new();
             for (name, working) in &mut self.working {
                 if let Some(status) = working.child.try_wait()? {
-                    ended.push((name.clone(), status.success()));
+                    ended.push((name.clone(), status));
                 }
             }
             if !ended.is_empty() {
@@ -1612,10 +1672,15 @@ impl Conductor {
             std::thread::sleep(pause);
             pause = next_pause(pause);
         };
-        for (name, good) in ended {
+        for (name, end) in ended {
             if let Some(record) = self.working.remove(&name).and_then(|w| w.record) {
                 remove(&record)?;
             }
+            if end.signal().is_some() && self.after_a_kill(goal, runs, &name, out)? {
+                out.line(&format!("End: {name}  killed"))?;
+                continue;
+            }
+            let good = end.success();
             let status = match run_of_task(runs, &name)? {
                 Some(dir) if good && !queue_file(&name).exists() => {
                     self.looked.insert(name.clone(), notebook(&dir));
@@ -1634,6 +1699,49 @@ impl Conductor {
         }
         Ok(())
     }
+
+    /// Handles the command of the task `name` that a signal ended. It starts
+    /// again one time, if `ps` answers. Gives `false` for a `stop` of the
+    /// person, which is no kill.
+    fn after_a_kill(
+        &mut self,
+        goal: &mut Run,
+        runs: &Path,
+        name: &str,
+        out: &mut Out,
+    ) -> Result<bool> {
+        let dir = run_of_task(runs, name)?.filter(|_| !queue_file(name).exists());
+        if let Some(dir) = &dir {
+            // A `stop` holds this lock until it wrote its record.
+            // The unlock also releases the copy that a child can have. (D138)
+            fs::File::open(dir)
+                .and_then(|folder| folder.lock().and_then(|()| folder.unlock()))
+                .with_context(|| format!("cannot lock the run folder {}", dir.display()))?;
+            let lines = events(dir)?;
+            let last = lines.iter().rfind(|l| l["event"] == "stopped");
+            let person = last.is_some_and(|l| l["why"] == "person_stop");
+            // A `resume` after that stop makes it old.
+            if person && !since_stop(&lines, "resumed") {
+                return Ok(false);
+            }
+        }
+        // The goal command is live, so a correct `ps` gives its start time.
+        // With no answer, the worker of the dead command can still work.
+        let has_ps = process(std::process::id(), "lstart", true).is_ok_and(|p| !p.1.is_empty());
+        if has_ps && self.kills.insert(name.to_owned()) {
+            // `ready` starts it again.
+            self.after_kill.remove(name);
+            return Ok(true);
+        }
+        if let Some(dir) = dir.filter(|_| has_ps) {
+            repair(&dir, out)?;
+        }
+        goal.state.goal_killed.insert(name.to_owned());
+        let cause = kill_cause(goal);
+        goal.state.goal_failed.insert(name.to_owned(), cause);
+        goal.save()?;
+        Ok(true)
+    }
 }
 
 /// Does the task runs of the goal `goal`, up to `max` at the same time. A bad
@@ -1651,15 +1759,16 @@ fn conduct(goal: &mut Run, max: usize, options: &[String]) -> Result<Outcome> {
     let mut conductor = Conductor::default();
     let mut no_fetch = None;
     loop {
-        let open = |n: &String| {
-            !conductor.working.contains_key(n)
-                && !matches!(task_of(&runs, n), Ok(Task::Complete(..)))
-        };
-        if no_fetch.is_none() && names.iter().any(open) {
+        // At the start and after each end of a task command, also while a
+        // different task works.
+        if no_fetch.is_none() {
             no_fetch = fetch_trial(&goal.dir).err();
         }
         for name in names.iter().filter(|_| no_fetch.is_none()) {
             if conductor.working.len() < max && conductor.ready(goal, &runs, name, &mut out)? {
+                if goal.state.goal_killed.remove(name) {
+                    goal.save()?;
+                }
                 let working = start_task(&goal.dir, name, options)?;
                 out.line(&format!("Start: {name}"))?;
                 conductor.working.insert(name.clone(), working);
@@ -1672,9 +1781,14 @@ fn conduct(goal: &mut Run, max: usize, options: &[String]) -> Result<Outcome> {
     }
     let mut left = Vec::new();
     for name in &names {
-        if !matches!(task_of(&runs, name)?, Task::Complete(..)) {
-            left.push(format!("{name}: {}", hide(&task_cause(&runs, goal, name)?)));
-        }
+        let cause = match task_of(&runs, name)? {
+            Task::Complete(_, commit) if in_trial(&goal.dir, &commit) => continue,
+            Task::Complete(_, commit) => {
+                format!("the trial branch does not have its merge commit {commit}")
+            }
+            _ => task_cause(&runs, goal, name)?,
+        };
+        left.push(format!("{name}: {}", hide(&cause)));
     }
     if left.is_empty() {
         let summary = "All tasks of the goal are complete.".to_owned();
@@ -2022,4 +2136,35 @@ fn write(path: &Path, data: &[u8]) -> Result<()> {
     fs::create_dir_all(folder)
         .with_context(|| format!("cannot make the folder {}", folder.display()))?;
     fs::write(path, data).with_context(|| format!("cannot write {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_stop_of_a_killed_task_run_is_not_a_kill() {
+        let dir = std::env::temp_dir().join(format!("codeumbrella-kill-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let state = |status: &str| {
+            json!({"task": "t", "status": status, "at": null, "note": "", "prints": {}, "tries": {}, "results": {},
+                   "reports": {}, "total": {}})
+        };
+        let write = |name: &str, text: String| fs::write(dir.join(name), text).unwrap();
+        write("state.json", state("Stopped").to_string());
+        let mut goal = Run::open(dir.clone()).unwrap();
+        goal.state.goal_killed.insert("a".to_owned());
+        let task = Task::Idle(dir.clone());
+        write(
+            "events.jsonl",
+            "{\"event\":\"stopped\",\"why\":\"kill\"}\n".to_owned(),
+        );
+        assert!(is_killed(&goal, "a", &task).unwrap());
+        write(
+            "events.jsonl",
+            "{\"event\":\"stopped\",\"why\":\"tries\"}\n".to_owned(),
+        );
+        assert!(!is_killed(&goal, "a", &task).unwrap());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

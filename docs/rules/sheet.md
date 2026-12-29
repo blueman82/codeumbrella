@@ -24,8 +24,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A number above `max_tries` stops the run, and the number 0 gives a bad result. The two have that text, and no worker starts.
   - After an error or with no number, the count goes up by 1, and stderr gets one line.
 - A worker step with `max_tries` can have a line `again_model`: one model name for each provider. The worker gets it at a try above 1. An enabled `global_override` removes the line. (D147)
-- Eight steps have the line `history`. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master`, `take_master`, `build` and `fix_merge`. (D147, D162)
-  - The rules of the fault count below are only for the first six of these steps. (D162)
+- Eight steps have the line `history`. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master`, `take_master`, `build` and `fix_merge`. (D147, D164)
+  - The fault count rules below are only for the first six. (D164)
   - A count of 0 starts a new cycle with the number 1. An answer, `resume` and a start by the inspector give that count.
   - The faults are the lines `Fault: ` of the bad parts. A bad part with no such line has one fixed fault. In a command report with no such line, each line is a fault, without its digits.
   - For the three steps with `master` in the name, the fault is the commit of the default branch.
@@ -36,12 +36,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - In each other condition, and at the cost limit, the run stops with `Parked: ` and the faults. The proof is `history-<step>.jsonl` in the run folder.
   - The worker gets the list of all earlier starts of its step, and the last line of the inspector.
 - `repair` has `again_model: {claude: opus, codex: gpt-6.2-astra}`. (D147)
-- `build` gets the text of the last answer at `look_at_tests`, unless a line of `plan` comes after it. (D162)
-  - The number is the count of the tries plus 1. Above `max_tries`, the output has only the number.
-  - A no or a yes with no words gives no text, and no earlier text comes back. The rule of a goal gives no text.
-  - The heading is `Text of the yes at <question>, from <name>:`. The start of the text gives the name: `Hollis`, `the person`, `a chat` or `the person or a chat`.
-  - Each line starts with `| `. Lines with no words go away, and each other control character becomes a space. White space is not a word.
-  - Only `jq` reads the text, as data. The commands write no file.
+- `build` gets the text of the last `look_at_tests` answer, unless `plan` ran since. (D164)
+  - The number is the try count plus 1. Above `max_tries`, no text comes.
+  - A no, a wordless yes and a goal rule give no text, and no older one.
+  - The heading is `Text of the yes at <question>, from <name>:`. Its start names `Hollis`, `the person`, `a chat`, else `the person or a chat`.
+  - Lines start with `| `, empty ones go, other control characters become spaces.
+  - Only `jq` reads it, as data, and writes no file.
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. `open_pr` and `propose_tasks` are not in it. (D1, D45, D102, D155)
 - The `reset_tries` line of `look_at_tasks` names only `propose_tasks`. (D155)
@@ -268,6 +268,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - After a move of a branch, `merge_goal` and `wait_for_goal` go back to `copy_trial`. The tests, the examples and the question come again.
   - A run of a goal sets no version in `set_version` or `join_master`. `copy_trial` sets it for the full goal.
   - `resume` of a goal that stopped after `again` and before the next question starts at `again`.
+  - `do_tasks`, `copy_trial`, `open_goal_pr` and `show_goal` stop if a task has no merge commit in the trial branch. `status` counts a task as done only with its merge commit there. For a `Done` goal, or with no clean copy, it uses only the task records. (D163)
+  - The PR and the question list the manual steps and the lines `Not run:`. They also list each changed approved test. The PR cuts long lists. (D163)
+  - The full test, the examples, the PR and the question use one commit. A different commit in `work` or on `origin` stops the goal. (D163)
+  - A count of manual steps or changed tests names each fact that is not known. The goal PR text loses each link to a chat with an AI. (D163)
+  - `copy` and `copy_trial` give `work` the git name and email of the project. (D163)
+  - A kill of only a task command starts it again one time. After a second kill, the goal stops and tells `resume`. With no answer of `ps`, it stops immediately. (D163)
 - The rule answers only `look_at_tests` and `approval`, and only in a task run of a goal.
   - It gives a yes only if the attacker or the checkers, the papers, the target branch and the checks agree.
   - A question that comes again gets a new yes only if the work changed. It gets 3 yeses at the maximum.
