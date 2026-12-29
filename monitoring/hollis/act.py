@@ -229,6 +229,8 @@ class Acts:
                 if do == 'answer':
                     if status != 'Waiting':
                         raise Refused(f'{name(r["id"])} has no open question now.')
+                    if q.get('step') not in (None, step):  # the page of the person can be older than the run
+                        raise Refused(f'{name(r["id"])} has a different question now. Look at it again.')
                     if step == 'look_at_tasks':
                         raise Refused('This question is about a list of tasks. Please answer it in a chat.')
                     if step == 'approve_goal':

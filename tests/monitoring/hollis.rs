@@ -691,7 +691,8 @@ card = lambda q, **k: acts.propose(q, 'words', name, **k)
 
 # A yes: nothing starts before the press. The command is a list, in the folder of its project. One card works one time.
 key, d = run(1)
-c = card(dict(do='answer', task=key, yes=True))
+refused(card, dict(do='answer', task=key, step='approval', yes=True))  # the page showed a different question
+c = card(dict(do='answer', task=key, step='look_at_tests', yes=True))
 assert calls() == [] and not c['press']
 acts.press(c['id'])
 assert calls() == [[os.path.realpath(shop), ['answer', 'run-1', 'look_at_tests', 'yes']]]

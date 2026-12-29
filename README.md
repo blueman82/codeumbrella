@@ -108,6 +108,8 @@ After your yes, the factory runs the tasks, `max_runs` at the same time, and you
 
 The last question is `approve_goal`. Answer it with `codeumbrella answer <run-id> approve_goal yes`, or `no "why"`. Only your yes merges the goal.
 
+Before your yes, read the full result of `show_goal`. It lists each step that you must do by hand. It also lists each test that did not run and each changed approved test. The PR text has the same lists.
+
 A task run that stops or waits holds only the tasks that need it. `codeumbrella status <goal run id>` shows the cause and the next commands. For a stopped run, use `codeumbrella resume` or `codeumbrella requeue`. For a run that waits, use `codeumbrella answer`. Change no `state.json`. Then run `codeumbrella resume <goal run id>`.
 
 ## The queue

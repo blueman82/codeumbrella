@@ -40,17 +40,17 @@ const PATH: [&str; 12] = [
 ];
 
 /// The run of the goal, and a run of one of its tasks.
-const GOAL: &str = "run-1";
-const TASK: &str = "run-2";
+pub(crate) const GOAL: &str = "run-1";
+pub(crate) const TASK: &str = "run-2";
 
 /// The trial branch of the goal.
-const TRIAL: &str = "codeumbrella/run-1";
+pub(crate) const TRIAL: &str = "codeumbrella/run-1";
 
 /// The branch of the run of the task.
 const OWN: &str = "codeumbrella/run-2";
 
 /// The link of the simulated PR.
-const LINK: &str = "https://github.com/o/r/pull/7";
+pub(crate) const LINK: &str = "https://github.com/o/r/pull/7";
 
 /// The simulated `gh`. It keeps its words. There is no open PR.
 const GH: &str = r#"#!/bin/sh
@@ -259,7 +259,7 @@ fn a_checker_and_a_user_look_at_the_trial_branch() {
 // ---------------------------------------------------------------------
 
 /// Runs `git` in `dir` with no settings of the computer. Gives its output.
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir);
     command.args(["-c", "user.name=t", "-c", "user.email=t@t"]);
@@ -272,18 +272,20 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 /// A project with an `origin`, and the run folders of a goal and of a task.
-struct World {
-    base: common::TempDir,
-    project: PathBuf,
-    graph: Graph,
+pub(crate) struct World {
+    pub(crate) base: common::TempDir,
+    pub(crate) project: PathBuf,
+    pub(crate) graph: Graph,
     /// The value of the line `checks` of the sheet.
     checks: &'static str,
+    /// `true`: the environment gives a git name to each step.
+    pub(crate) has_name: bool,
 }
 
 impl World {
     /// The names of the folders are short. So the first 300 characters of a
     /// question have space for more than its path.
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let base = common::temp_folder("g");
         let project = base.join("p");
         fs::create_dir_all(base.join("bin")).unwrap();
@@ -298,6 +300,7 @@ impl World {
             project,
             graph: common::default_sheet(),
             checks: "github",
+            has_name: true,
         };
         world.commit("master", "first.txt", "first\n");
         git(&world.project, &["pull", "--quiet", "origin", "master"]);
@@ -305,12 +308,22 @@ impl World {
         world
     }
 
-    fn run(&self, id: &str) -> PathBuf {
+    /// A goal with a tested commit on its trial branch and an open PR. The
+    /// last question comes only for such a goal.
+    fn tested() -> Self {
+        let world = Self::new();
+        for name in ["open_trial", "copy_trial", "open_goal_pr"] {
+            world.step(name, GOAL).unwrap();
+        }
+        world
+    }
+
+    pub(crate) fn run(&self, id: &str) -> PathBuf {
         self.project.join(".codeumbrella/runs").join(id)
     }
 
     /// Writes the notebook of a run, and makes its folders.
-    fn notebook(&self, id: &str, state: &serde_json::Value) {
+    pub(crate) fn notebook(&self, id: &str, state: &serde_json::Value) {
         let run = self.run(id);
         fs::create_dir_all(run.join("work")).unwrap();
         fs::create_dir_all(run.join("papers/pr")).unwrap();
@@ -318,7 +331,17 @@ impl World {
     }
 
     /// Puts a commit with one file on a branch of `origin`. Gives the commit.
-    fn commit(&self, branch: &str, name: &str, text: &str) -> String {
+    pub(crate) fn commit(&self, branch: &str, name: &str, text: &str) -> String {
+        self.change(branch, |copy| {
+            let path = copy.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        })
+    }
+
+    /// Puts a commit with the changes of `change` on a branch of `origin`.
+    /// Gives the commit.
+    pub(crate) fn change(&self, branch: &str, change: impl Fn(&Path)) -> String {
         let other = common::temp_folder("other");
         let origin = self.base.join("origin.git").display().to_string();
         git(&other, &["init", "--quiet"]);
@@ -327,16 +350,16 @@ impl World {
             git(&other, &["fetch", "--quiet", &origin, &from]);
             git(&other, &["checkout", "--quiet", "FETCH_HEAD"]);
         }
-        fs::write(other.join(name), text).unwrap();
-        git(&other, &["add", "."]);
-        git(&other, &["commit", "--quiet", "-m", name]);
+        change(&other);
+        git(&other, &["add", "--all"]);
+        git(&other, &["commit", "--quiet", "-m", "a change"]);
         let to = format!("HEAD:{from}");
         git(&other, &["push", "--quiet", &origin, &to]);
         git(&other, &["rev-parse", "HEAD"])
     }
 
     /// The commit of a branch of `origin`. Empty with no such branch.
-    fn tip(&self, branch: &str) -> String {
+    pub(crate) fn tip(&self, branch: &str) -> String {
         let name = format!("refs/heads/{branch}");
         let format = "--format=%(objectname)";
         let origin = self.base.join("origin.git");
@@ -345,7 +368,7 @@ impl World {
 
     /// Runs one command of a step for the run `id`, as the supervisor does. In
     /// a run of a goal, the trial branch is the target.
-    fn start(&self, words: &[String], id: &str) -> Output {
+    pub(crate) fn start(&self, words: &[String], id: &str) -> Output {
         let fill = |w: &String| {
             let word = w.replace("{run}", id).replace("{checks}", self.checks);
             let word = word.replace("{macos_opt_in}", "true");
@@ -368,8 +391,12 @@ impl World {
         command.env("GIT_CONFIG_GLOBAL", "/dev/null");
         command.env("GIT_CONFIG_SYSTEM", "/dev/null");
         for who in ["AUTHOR", "COMMITTER"] {
-            command.env(format!("GIT_{who}_NAME"), "t");
-            command.env(format!("GIT_{who}_EMAIL"), "t@t");
+            let (name, email) = (format!("GIT_{who}_NAME"), format!("GIT_{who}_EMAIL"));
+            if self.has_name {
+                command.env(name, "t").env(email, "t@t");
+            } else {
+                command.env_remove(name).env_remove(email);
+            }
         }
         common::output(&mut command)
     }
@@ -392,7 +419,7 @@ impl World {
 
     /// Runs the step `name` for the run `id`. The error has the text of the
     /// first bad command.
-    fn step(&self, name: &str, id: &str) -> Result<String, String> {
+    pub(crate) fn step(&self, name: &str, id: &str) -> Result<String, String> {
         let out = self.output(name, id);
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -445,7 +472,7 @@ impl World {
     }
 
     /// The words of each start of the simulated `gh`.
-    fn gh(&self) -> String {
+    pub(crate) fn gh(&self) -> String {
         let text = fs::read_to_string(self.base.join("bin/gh.txt"));
         text.unwrap_or_default()
     }
@@ -810,7 +837,7 @@ fn the_pr_of_the_goal_has_the_tested_commit() {
 }
 
 /// The error of a stop tells the person how the goal goes on.
-fn tells_the_next_step(error: &str) {
+pub(crate) fn tells_the_next_step(error: &str) {
     let next = format!("codeumbrella resume {GOAL}");
     for word in ["push", TRIAL, next.as_str()] {
         assert!(error.contains(word), "no {word}: {error}");
@@ -999,7 +1026,7 @@ fn at_the_end(task: &str, said: &str) -> serde_json::Value {
 
 #[test]
 fn the_last_question_shows_each_example_and_its_result() {
-    let world = World::new();
+    let world = World::tested();
     let task = "Make it.\nE1. It starts.\nE2: It ends.\nTest command: true";
     let said = "E1: agrees: it started\nE2: agrees: it ended";
     world.notebook(GOAL, &at_the_end(task, said));
@@ -1020,7 +1047,7 @@ fn the_last_question_shows_each_example_and_its_result() {
 /// A bad example does not stop the goal. The person sees it first.
 #[test]
 fn the_last_question_shows_the_bad_examples_first() {
-    let world = World::new();
+    let world = World::tested();
     let task = "Make it.\nE1. It starts.\nE2. It ends.\nE3. It waits.";
     let said = "E1: agrees: it started\nE2: differs: no end\nNot run: E3: no tool";
     world.notebook(GOAL, &at_the_end(task, said));
@@ -1044,7 +1071,7 @@ fn the_last_question_shows_the_bad_examples_first() {
 /// The cost of a goal is the cost of all its runs.
 #[test]
 fn the_last_question_shows_the_cost_of_all_runs_of_the_goal() {
-    let world = World::new();
+    let world = World::tested();
     let mut state = at_the_end("Make it.", "No example.");
     state["total"] = json!({"dollars": 1.0, "seconds": 60.0});
     world.notebook(GOAL, &state);
@@ -1076,7 +1103,7 @@ impl Worker for NoWorker {
 /// `status` cuts the text of a question, so the important facts come first.
 #[test]
 fn status_shows_the_count_of_the_examples_and_the_pr() {
-    let world = World::new();
+    let world = World::tested();
     let task = "Make it.\nE1. It starts.\nE2. It ends.";
     let said = "E1: agrees: it started\nE2: differs: no end";
     let mut state = at_the_end(task, said);
@@ -1111,7 +1138,7 @@ fn status_shows_the_count_of_the_examples_and_the_pr() {
 /// The result of `E10` is not the result of `E1`.
 #[test]
 fn an_example_with_no_result_stops_the_goal_before_the_question() {
-    let world = World::new();
+    let world = World::tested();
     let task = "Make it.\nE1. It starts.\nE10. It ends.";
     let said = "E10: agrees: it ended";
     world.notebook(GOAL, &at_the_end(task, said));
@@ -1123,7 +1150,7 @@ fn an_example_with_no_result_stops_the_goal_before_the_question() {
 
 #[test]
 fn a_goal_with_no_example_tells_it_at_the_end() {
-    let world = World::new();
+    let world = World::tested();
     world.notebook(GOAL, &at_the_end("Make it.", "No example."));
     let shown = world.step("show_goal", GOAL).unwrap();
     assert!(shown.contains("The goal has no example."), "{shown}");

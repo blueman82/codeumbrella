@@ -8,7 +8,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- `scripts/measure-rules` runs three saved tasks and shows the result, the cost and the time. It compares them with an earlier result.
+- The last question of a goal and its PR list each manual step and each line `Not run:`.
+- They also list each approved test of a task that changed after its merge. Run `./install.sh` and then `codeumbrella init --update` in each project.
+- The question tells for how many tasks the manual steps or the changed tests are not known.
 
 ### Changed
 
@@ -16,6 +18,26 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A question for you is below the ball with its buttons, and the ball is orange. A list of tasks has no yes there. You answer it in a chat.
 - The top of the screen shows how many tasks are at work, wait for you or stopped. Projects, problems, memory and numbers open there. On the phone, `All` opens them.
 - The bottom shows each day of the factory: green merged, pink stopped. You can hide a stopped task on the first screen.
+- The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
+- The PR text of a goal has no link to a chat with an AI.
+- A goal stops if the work of a task is not in the trial branch.
+- It also stops if the tests and the PR would use different commits.
+- After a kill of only the command of a task, the goal starts that task again one time.
+
+### Fixed
+
+- Two commands can no longer work on one run when `ps` does not find the first one.
+- The work copies use the git name and email of the project.
+
+## [0.2.0] - 2026-12-29
+
+### Added
+
+- `scripts/measure-rules` runs three saved tasks and shows the result, the cost and the time. It compares them with an earlier result.
+
+### Changed
+
+- A click on a project that is at work opens its task or its goal. With two or more tasks at work, they show below its name. Click on one to open it.
 
 ## [0.1.162] - 2026-12-29
 
@@ -28,7 +50,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - A click on a task in the queue opens its text. The folder `Queue` in `Files` shows the names of the tasks.
-- A click on a project that is at work opens its task or its goal. With two or more tasks at work, they show below its name. Click on one to open it.
+- A click on a project that is at work opens its task or its goal. With two or more tasks at work, the page shows only that project, as before.
 - The version number shows the type of the change. A repair changes the last number. A new or changed thing changes the middle number. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
 
 ### Fixed
@@ -1364,7 +1386,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.1.162...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.2.0...master
+
+[0.2.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.2.0
 
 [0.1.162]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.162
 

@@ -2312,3 +2312,31 @@ Set by: the person, 27 December 2026
 - The macOS sandbox does not stop a read of the environment of other commands. A: the command starts only with the line `macos_checks_let_worker_code_read_tokens: true` in the sheet. B: only `README.md` tells the limit. We use A, so that the person says yes to this risk.
 
 Rule: `README.md`, the part "Measure a change of rules or model"
+
+## D163. The last question of a goal tells all that the person must know
+
+Set by: the person, 29 December 2026
+
+The causes, from two helpers that examined the conductor:
+
+- The rule that answers for a task run does not read the part `For the person` or the lines `Not run:`. So a manual step could stay hidden.
+- A trial branch that moved back did not have the work of a task, but the question came.
+- The PR text told that the tests and the examples ran, also with no test command.
+- A kill of only a task command stopped the goal. With no `ps`, a `resume` could start a second command on a task run.
+- The copies of a goal did not get a git name that only the project has.
+- `open_goal_pr` did not check the branch head of `work`.
+- The person said no at the PR. Some headings of manual steps did not count, and a count of 0 hid a fact that was not known.
+- A text of a worker can have a link to a chat with an AI. The goal PR text sent it to GitHub.
+
+The decisions:
+
+- One shared shell text checks the merge commits for three steps. A record of the supervisor alone would not help a goal from an earlier version.
+- A kill starts the task again one time, because the goal then goes on with no person.
+- A kernel lock on the file `lock` stops a second command. A `ps` can give no text and no error for a live command.
+- `status` reads the clean copy of the trial branch, so it uses no network.
+- Decision 17: the goal PR text loses each link to a chat with an AI. `[chat link removed]` shows its position. A stop has no next step, because no worker can change the spec of a `Done` run. The question keeps each link, because it does not go to GitHub. The list of hosts is in the sheet.
+- A second design removed each address that is not on GitHub. A manual step must keep its usual address, so we did not use it.
+- Decision 18: a count that is not known gives the known number. It also gives the count of the tasks with no known fact. So a 0 cannot hide a manual step or a changed test.
+- A worker can move the branch of the work copy and move it back. The check does not see that.
+
+Rule: docs/rules/sheet.md, the part "The conductor", and docs/rules/safety.md, the part "Locks, stop and repair".
