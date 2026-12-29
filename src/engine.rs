@@ -1617,43 +1617,7 @@ impl Run {
         // Before each step, also a step for the person: no paper changed.
         self.check_papers(step)?;
         if step.kind == Kind::Person {
-            let answer = self.state.answer.take();
-            if answer.is_none() {
-                // The attack was for an earlier plan: the attacker looks again.
-                if name == TESTS
-                    && self.state.goal.is_some()
-                    && self.state.attacks < MAX_ATTACKS
-                    && self.last_attack(graph).is_some_and(|(_, changed)| changed)
-                {
-                    return self.attack_again(graph).map(Did::Goes);
-                }
-                // All commands of `skip_if` are good: no question.
-                if let Some(skip) = self.skipped(name, step, graph)? {
-                    return Ok(Did::Result(skip));
-                }
-                let last = before.map_or_else(String::new, |o| o.summary);
-                let papers = self.paper("").display().to_string();
-                let head = self.head();
-                let list = graph.conductor.as_ref().filter(|_| name == LIST);
-                let list = list.map_or_else(String::new, |c| self.list_note(c.max_runs));
-                let note = format!(
-                    "{head}{list}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
-                );
-                self.halt(Status::Waiting, note)?;
-                log::event(&self.dir, "asked", json!({"step": name}));
-            }
-            // Each answer of the person, yes or no, starts a new cycle: the named
-            // steps get new tries. Only a yes gives the inspector new starts.
-            if let Some(a) = &answer {
-                for reset in &step.reset_tries {
-                    self.state.tries.insert(reset.clone(), 0);
-                }
-                self.state.starts *= u32::from(!a.ok);
-                if a.ok && name == LIST && graph.conductor.is_some() {
-                    self.state.goal_tasks = self.goal_task_prints()?;
-                }
-            }
-            return Ok(answer.map_or(Did::Waits, Did::Result));
+            return self.ask(name, step, graph, before);
         }
         if step.kind == Kind::Runs {
             self.state.conducting = true;
@@ -1733,6 +1697,54 @@ impl Run {
         }
         self.state.seen.insert(name.to_owned(), self.snapshot());
         Ok(Did::Result(outcome))
+    }
+
+    /// Does a step of the person: asks the question, or takes the answer.
+    /// `before` is the result of the step before.
+    fn ask(
+        &mut self,
+        name: &str,
+        step: &Step,
+        graph: &Graph,
+        before: Option<Outcome>,
+    ) -> Result<Did> {
+        let answer = self.state.answer.take();
+        if answer.is_none() {
+            // The attack was for an earlier plan: the attacker looks again.
+            if name == TESTS
+                && self.state.goal.is_some()
+                && self.state.attacks < MAX_ATTACKS
+                && self.last_attack(graph).is_some_and(|(_, changed)| changed)
+            {
+                return self.attack_again(graph).map(Did::Goes);
+            }
+            // All commands of `skip_if` are good: no question.
+            if let Some(skip) = self.skipped(name, step, graph)? {
+                return Ok(Did::Result(skip));
+            }
+            let last = before.map_or_else(String::new, |o| o.summary);
+            let papers = self.paper("").display().to_string();
+            let head = self.head();
+            let goal = graph.conductor.as_ref().filter(|_| name == LIST);
+            let goal = goal.map_or_else(String::new, |c| self.list_note(c.max_runs));
+            let note = format!(
+                "{head}{goal}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
+            );
+            self.halt(Status::Waiting, note)?;
+            log::event(&self.dir, "asked", json!({"step": name}));
+        }
+        // Each answer of the person, yes or no, starts a new cycle: the named
+        // steps get new tries. Only a yes gives the inspector new starts.
+        if let Some(a) = &answer {
+            for reset in &step.reset_tries {
+                self.state.tries.insert(reset.clone(), 0);
+            }
+            self.state.starts *= u32::from(!a.ok);
+            if a.ok && name == LIST && graph.conductor.is_some() {
+                self.state.goal_tasks = self.goal_task_prints()?;
+            }
+        }
+        Ok(answer.map_or(Did::Waits, Did::Result))
     }
 
     /// Counts a new attack, gives its correction step new tries, and gives

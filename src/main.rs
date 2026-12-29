@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::parser::ValueSource;
-use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
     ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status,
     Worker, end_command, hook, next_pause, number, parent_has_lock, process, record_command,
@@ -225,9 +225,9 @@ enum YesNo {
     No,
 }
 
-fn main() -> Result<()> {
-    let matches = Cli::command().get_matches();
-    let cli = Cli::from_arg_matches(&matches)?;
+/// The options of the command line that a task run of a goal also gets. It
+/// gets only those that the person gave.
+fn given_options(matches: &ArgMatches, cli: &Cli) -> Vec<String> {
     let given = |id| matches.value_source(id) == Some(ValueSource::CommandLine);
     let options = [
         ("sheet", "--sheet", cli.sheet.display().to_string()),
@@ -239,10 +239,47 @@ fn main() -> Result<()> {
         ),
         ("min_free_gb", "--min-free-gb", cli.min_free_gb.to_string()),
     ];
-    let options: Vec<String> = (options.into_iter())
+    (options.into_iter())
         .filter(|(id, ..)| given(id))
         .flat_map(|(_, name, value)| [name.to_owned(), value])
-        .collect();
+        .collect()
+}
+
+/// The run folder of the task `file` of the goal `goal`, or none for a task
+/// that has no run yet.
+fn goal_task_target(runs: &Path, goal: &str, file: &str) -> Result<Option<PathBuf>> {
+    let held = Run::open(run_folder(runs, goal)?)?.state.goal_tasks;
+    ensure!(
+        held.contains_key(file),
+        "the goal {goal} has no task {file}"
+    );
+    if queue_file(file).exists() {
+        return Ok(None);
+    }
+    let dir = run_of_task(runs, file)?;
+    Ok(Some(
+        dir.with_context(|| format!("no run has the task {file}"))?,
+    ))
+}
+
+/// Repairs the run after a kill, and gives its lock.
+fn lock_run(cli: &Cli, dir: &Path, out: &mut Out) -> Result<Lock> {
+    repair(dir, out)?;
+    let busy = "another command works on this run";
+    let _folder = FolderLock::take(fs::File::open(dir)?).context(busy)?;
+    let lock = Lock::take(dir)?;
+    ensure!(!stop_pending(dir)?, "the run still has commands to stop");
+    // With the lock, no `requeue` can come between this check and the start.
+    if let Cmd::Resume { run, .. } = &cli.command {
+        check_owner(dir, run)?;
+    }
+    Ok(lock)
+}
+
+fn main() -> Result<()> {
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches)?;
+    let options = given_options(&matches, &cli);
     let runs = env::current_dir()?.join(HOME).join("runs");
     // A run step must not stop at a print, so these commands keep a print error.
     let keep = matches!(
@@ -280,36 +317,11 @@ fn main() -> Result<()> {
         }
         Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(runs.join(run)),
         Cmd::Run { .. } | Cmd::Goal { .. } => None,
-        Cmd::GoalTask { goal, file } => {
-            let held = Run::open(run_folder(&runs, goal)?)?.state.goal_tasks;
-            ensure!(
-                held.contains_key(file),
-                "the goal {goal} has no task {file}"
-            );
-            if queue_file(file).exists() {
-                None
-            } else {
-                let dir = run_of_task(&runs, file)?;
-                Some(dir.with_context(|| format!("no run has the task {file}"))?)
-            }
-        }
+        Cmd::GoalTask { goal, file } => goal_task_target(&runs, goal, file)?,
     };
     // An answer and a resume take the lock before they read the notebook.
-    let lock = target
-        .as_deref()
-        .map(|dir| {
-            repair(dir, &mut out)?;
-            let busy = "another command works on this run";
-            let _folder = FolderLock::take(fs::File::open(dir)?).context(busy)?;
-            let lock = Lock::take(dir)?;
-            ensure!(!stop_pending(dir)?, "the run still has commands to stop");
-            // With the lock, no `requeue` can come between this check and the start.
-            if let Cmd::Resume { run, .. } = &cli.command {
-                check_owner(dir, run)?;
-            }
-            Ok(lock)
-        })
-        .transpose()?;
+    let lock = target.as_deref().map(|dir| lock_run(&cli, dir, &mut out));
+    let lock = lock.transpose()?;
     let mut graph = Graph::load(&cli.sheet, &cli.roles)?;
     if let Cmd::Goal { goal } = &cli.command {
         set_goal_start(&mut graph, goal, &cli.sheet)?;
