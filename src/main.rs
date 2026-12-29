@@ -1400,8 +1400,8 @@ fn open_need(runs: &Path, goal: &Path, text: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
-/// Tells if the goal saw a kill of the command of the task `name`, and no new
-/// command works on its run. `task` is where the task is.
+/// Tells if the goal saw a kill of the command of the task `name`. Also no
+/// new command worked on its run. `task` is where the task is.
 fn is_killed(goal: &Run, name: &str, task: &Task) -> Result<bool> {
     if !goal.state.goal_killed.contains(name) {
         return Ok(false);
@@ -1409,7 +1409,12 @@ fn is_killed(goal: &Run, name: &str, task: &Task) -> Result<bool> {
     Ok(match task {
         // With no answer of `ps`, the file `lock` of the dead command stays.
         Task::AtWork(dir) => !Lock::is_held(dir),
-        Task::Idle(dir) => Run::open(dir.clone())?.state.status != Status::Waiting,
+        // A run that stopped for a different cause had a new command.
+        Task::Idle(dir) => match Run::open(dir.clone())?.state.status {
+            Status::Waiting => false,
+            Status::Stopped => killed(dir)?,
+            _ => true,
+        },
         Task::Queued => true,
         Task::Complete(..) | Task::Gone => false,
     })
@@ -2134,4 +2139,35 @@ fn write(path: &Path, data: &[u8]) -> Result<()> {
     fs::create_dir_all(folder)
         .with_context(|| format!("cannot make the folder {}", folder.display()))?;
     fs::write(path, data).with_context(|| format!("cannot write {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_stop_of_a_killed_task_run_is_not_a_kill() {
+        let dir = std::env::temp_dir().join(format!("codeumbrella-kill-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let state = |status: &str| {
+            json!({"task": "t", "status": status, "at": null, "note": "", "prints": {}, "tries": {}, "results": {},
+                   "reports": {}, "total": {}})
+        };
+        let write = |name: &str, text: String| fs::write(dir.join(name), text).unwrap();
+        write("state.json", state("Stopped").to_string());
+        let mut goal = Run::open(dir.clone()).unwrap();
+        goal.state.goal_killed.insert("a".to_owned());
+        let task = Task::Idle(dir.clone());
+        write(
+            "events.jsonl",
+            "{\"event\":\"stopped\",\"why\":\"kill\"}\n".to_owned(),
+        );
+        assert!(is_killed(&goal, "a", &task).unwrap());
+        write(
+            "events.jsonl",
+            "{\"event\":\"stopped\",\"why\":\"tries\"}\n".to_owned(),
+        );
+        assert!(!is_killed(&goal, "a", &task).unwrap());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

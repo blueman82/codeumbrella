@@ -625,9 +625,9 @@ fn one_line(text: &str) -> String {
 
 /// The lock of one run: the file `lock` in the run folder. Only one command
 /// can work on a run at a time. The lock goes when the command ends. Line 1 is
-/// the number of the command. Line 2 is its start time, if `ps` gives it.
-/// The command also holds a kernel lock on the file, so a different command
-/// sees that it lives, with no `ps`. A child command does not keep it.
+/// the number of the command, and line 2 is its start time, if `ps` gives it.
+/// The command also holds a kernel lock on the file. So a different command
+/// sees that it lives with no `ps`, and a child does not keep it.
 #[derive(Debug)]
 pub struct Lock(PathBuf, fs::File);
 
@@ -714,7 +714,7 @@ impl Drop for Lock {
         }
         let _ = fs::remove_file(&self.0);
         // After the name went. A child that did not start its command yet has
-        // a copy of the open file, and an unlock releases that too.
+        // a copy of the open file. An unlock also releases that copy.
         let _ = self.1.unlock();
     }
 }

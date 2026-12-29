@@ -4932,9 +4932,8 @@ steps:
     type: runs
     next: copy_trial
 
-  # No AI. This step first looks for each task of the goal in the trial branch.
-  # A task that is not there stops the goal. It works in `work` of the goal
-  # run. It merges the newest
+  # No AI. This step first stops the goal if a task is not in the trial
+  # branch. It works in `work` of the goal run. It merges the newest
   # default branch into the trial branch. Then it sets the version and pushes
   # only the trial branch.
   # A merge with a `conflict` or an error of `.codeumbrella/set-version` stops
@@ -5036,20 +5035,25 @@ steps:
             jq -r '.goal_tasks // {} | keys[]' "$r/state.json" > "$tmp/names" || exit 1
             map=$(task_map) || exit 1
             : > "$tmp/tasks"
-            bad=
+            bad= push= open=
             while IFS= read -r task; do
               run=$(printf '%s\n' "$map" | n=$task awk -F '\t' '$1 == ENVIRON["n"] { d = $2 } END { print d }')
               commit=
               [ -z "$run" ] || [ ! -f "$run/merged" ] || commit=$(sed -n 's/^Merge commit: *//p' "$run/merged" | head -n 1)
               why=
               if [ -z "$run" ]; then
-                why="has no run"
+                why="did not merge: it has no run" open=1
               elif [ "$(jq -r .status "$run/state.json" 2> /dev/null)" != Done ]; then
-                why="has a run that is not Done${commit:+. Its merge commit is $commit}"
+                if [ -n "$commit" ]; then
+                  why="has a run that is not Done. Its merge commit is $commit"
+                else
+                  why="did not merge: its run is not Done"
+                fi
+                open=1
               elif ! printf '%s\n' "$commit" | grep -Eqx '[0-9a-f]{40}|[0-9a-f]{64}'; then
-                why="has no full merge commit in $run/merged"
+                why="did not merge: $run/merged has no full merge commit" open=1
               elif ! g -C "$c" merge-base --is-ancestor "$commit" "refs/remotes/origin/$trial" 2> /dev/null; then
-                why="has the merge commit $commit, which is not in the branch"
+                why="has the merge commit $commit, which is not in the branch" push=1
               fi
               if [ -n "$why" ]; then
                 bad="$bad
@@ -5059,7 +5063,10 @@ steps:
               fi
             done < "$tmp/names"
             [ -z "$bad" ] || {
-              printf '%s\n' "Not each task is in the branch $trial:$bad" "To go on, push each commit to the branch $trial. Then type codeumbrella resume {run}." >&2
+              printf '%s\n' "Not each task is in the branch $trial:$bad" >&2
+              [ -z "$open" ] || echo "Complete each task that did not merge or is not Done." >&2
+              [ -z "$push" ] || echo "To go on, push each commit that is not in the branch to $trial." >&2
+              echo "Then type codeumbrella resume {run}." >&2
               exit 1
             }
           }
@@ -5080,8 +5087,17 @@ steps:
             while IFS=$tab read -r task run commit; do
               spec=$run/papers/spec/spec.md
               if [ -f "$spec" ] && [ ! -L "$spec" ] && [ ! -L "$run/papers" ] && [ ! -L "$run/papers/spec" ]; then
-                n=$task awk '/^##?([ \t\r]|$)/ { on = /^## For the person[ \t\r]*$/; next }
-                  on && !/^[ \t\r]*$/ { print ENVIRON["n"] ": " $0 }' "$spec" >> "$tmp/manual" || exit 1
+                # A `#` line in a fenced code block is no heading. A fence with
+                # no end can hide the part, so the steps are then not known.
+                n=$task awk '{ s = $0; sub(/^ ? ? ?/, "", s) }
+                  match(s, /^(````*|~~~~*)/) {
+                    m = substr(s, 1, RLENGTH); rest = substr(s, RLENGTH + 1)
+                    if (fence == "") { if (substr(m, 1, 1) != "`" || !index(rest, "`")) fence = m }
+                    else if (index(m, fence) == 1 && rest ~ /^[ \t\r]*$/) fence = ""
+                  }
+                  fence == "" && /^##?([ \t\r]|$)/ { on = /^## For the person[ \t\r]*$/; next }
+                  on && !/^[ \t\r]*$/ { print ENVIRON["n"] ": " $0 }
+                  END { if (fence != "") print ENVIRON["n"] ": manual steps are not known" }' "$spec" >> "$tmp/manual" || exit 1
               else
                 printf '%s: manual steps are not known\n' "$task" >> "$tmp/unknown"
               fi
@@ -5174,9 +5190,8 @@ steps:
   #
   # `HEAD` and the branch of `work` must be at the tested commit, and each
   # task must be in the trial branch. The PR text has each task with its merge
-  # commit, the tested commit, and only the tests and examples that the
-  # notebook proves. It also has the manual steps, the lines `Not run:` and
-  # each approved test of a task that changed after its merge.
+  # commit and the tested commit. It tells only the tests and examples that
+  # the notebook proves. It also has three lists with a limit of size.
   open_goal_pr:
     type: command
     run:
@@ -5225,17 +5240,25 @@ steps:
           examples=$(jq -r "$examples_jq"'
             examples | if . == [] then "The goal has no example."
             else "Examples: \(map(select(.good)) | length) of \(length) good." end' "$r/state.json") || exit 1
+          # A list of the PR has a limit of size. The question shows all.
+          short_part() {
+            part "$@" > "$tmp/list" || exit 1
+            jq -rRn --arg log "$r/log.jsonl" '[inputs]
+              | (.[:50][] | if length > 300 then .[:300] + " ..." else . end),
+                (if length > 50 then "    \(length - 50) lines are not shown. The full list is in the result of show_goal in \($log)."
+                 else empty end)' "$tmp/list" || exit 1
+          }
           # Each line of a worker is in a code block.
           {
             printf '## Purpose\n\n%s\n\nThis PR has each task of the goal.\n\n## Tasks\n\n' "$title"
             awk -F '\t' '{ print $1 ": " $3 }' "$tmp/tasks" > "$tmp/merges" || exit 1
-            part "    " "The goal has no task." "$tmp/merges"
+            short_part "    " "The goal has no task." "$tmp/merges"
             printf '\nTested commit: %s\n\n%s\n%s\n\n## Manual steps\n\n' "$sha" "$tested" "$examples"
-            part "    " "$no_steps" "$tmp/manual" "$tmp/unknown"
+            short_part "    " "$no_steps" "$tmp/manual" "$tmp/unknown"
             printf '\n## Not run\n\n'
-            part "    " "$no_not_run" "$tmp/notrun"
+            short_part "    " "$no_not_run" "$tmp/notrun"
             printf '\n## Changed tests\n\n'
-            part "    " "$no_changes" "$tmp/changed" "$tmp/unlisted"
+            short_part "    " "$no_changes" "$tmp/changed" "$tmp/unlisted"
           } > "$p/body.md" || exit 1
         - sh
         - *goal_shell

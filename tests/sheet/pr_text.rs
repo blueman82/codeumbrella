@@ -5,6 +5,7 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+use crate::conductor::{GOAL, TASK, TRIAL, World};
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
@@ -1475,3 +1476,83 @@ fn init_puts_the_three_files_of_the_writer_into_a_project() {
 // ---------------------------------------------------------------------
 // No link to a chat transcript
 // ---------------------------------------------------------------------
+
+// ---------------------------------------------------------------------
+// The lists of the PR of a goal
+// ---------------------------------------------------------------------
+
+/// A goal with one complete task that has the spec `spec`. Gives the world
+/// and the merge commit of the task.
+fn goal_of_one_task(spec: &str) -> (World, String) {
+    let world = World::new();
+    world.step("open_trial", GOAL).unwrap();
+    let commit = world.commit(TRIAL, "a.txt", "a\n");
+    let state = serde_json::json!({"task": "A part.", "goal": GOAL, "status": "Done"});
+    world.notebook(TASK, &state);
+    let run = world.run(TASK);
+    fs::create_dir_all(run.join("papers/spec")).unwrap();
+    fs::write(run.join("papers/spec/spec.md"), spec).unwrap();
+    fs::write(run.join("task.txt"), "A part.\n").unwrap();
+    let start = serde_json::json!({"event": "started", "queue_file": "run-1-01-a.txt"});
+    fs::write(run.join("events.jsonl"), format!("{start}\n")).unwrap();
+    fs::write(run.join("merged"), format!("Merge commit: {commit}\n")).unwrap();
+    let goal = serde_json::json!({"task": "Make it.", "goal_tasks": {"run-1-01-a.txt": 1}});
+    world.notebook(GOAL, &goal);
+    (world, commit)
+}
+
+/// Gives the PR text of the goal.
+fn goal_body(world: &World) -> String {
+    for name in ["copy_trial", "open_goal_pr"] {
+        world.step(name, GOAL).unwrap();
+    }
+    fs::read_to_string(world.run(GOAL).join("papers/pr/body.md")).unwrap()
+}
+
+#[test]
+fn a_heading_line_in_a_code_block_does_not_end_the_manual_steps() {
+    let spec = "## For the person\n\n```x``` first\n~~~~\n~~~\n# one\n~~~~\n\
+                - second\n  ```sh\n# two\n## For the person\n  ```\n- third\n\n\
+                ## Examples\n\n- not a step\n";
+    let body = goal_body(&goal_of_one_task(spec).0);
+    for word in ["first", "# one", "second", "# two", "third"] {
+        assert!(body.contains(word), "no {word}: {body}");
+    }
+    assert!(!body.contains("not a step"), "{body}");
+    assert!(
+        !body.contains("are not known\n    run-1-01-a.txt"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_code_block_with_no_end_makes_the_manual_steps_not_known() {
+    let spec = "```\n## For the person\n\n- a step\n";
+    let body = goal_body(&goal_of_one_task(spec).0);
+    assert!(
+        body.contains("run-1-01-a.txt: manual steps are not known"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_long_list_of_the_goal_pr_is_cut_and_tells_it() {
+    let long = "x".repeat(400);
+    let steps: Vec<String> = (0..60).map(|n| format!("- step {n} {long}")).collect();
+    let steps = steps.join("\n");
+    let body = goal_body(&goal_of_one_task(&format!("## For the person\n{steps}\n")).0);
+    assert!(body.contains("- step 49 "), "{body}");
+    assert!(!body.contains("- step 50 "), "{body}");
+    assert!(!body.contains(&long), "{body}");
+    let note = "10 lines are not shown. The full list is in the result of show_goal";
+    assert!(body.contains(note), "{body}");
+}
+
+#[test]
+fn a_task_with_no_merge_commit_did_not_merge() {
+    let (world, _) = goal_of_one_task("");
+    fs::remove_file(world.run(TASK).join("merged")).unwrap();
+    let error = world.step("copy_trial", GOAL).unwrap_err();
+    assert!(error.contains("did not merge"), "{error}");
+    assert!(!error.contains("Push"), "{error}");
+}
