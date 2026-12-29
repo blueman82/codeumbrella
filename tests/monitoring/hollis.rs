@@ -779,6 +779,13 @@ key, d = run(9, log=[line('show_github_checks', summary='2 good, 1 bad, on this 
 r = facts.record(key)
 assert r['local'] and [(i['name'], i['checks'], i['bad']) for i in r['items']] == [('Run the checks on this computer', [2, 1, 0], False)], r
 
+# The merge is a step that the person sees, but only after the step that knows that it is complete.
+merge = [line('merge'), line('wait_for_merge')]
+key, d = run(9, status='Done', at=None, log=merge)
+assert [(i['name'], i['kind'], i['bad']) for i in facts.record(key)['items']] == [('Merged', 'merge', False)], facts.record(key)['items']
+key, d = run(9, status='Stopped', at='wait_for_merge', log=[merge[0], line('wait_for_merge', False)])
+assert 'Merged' not in [i['name'] for i in facts.record(key)['items']]
+
 # The order. A chat keeps its own tasks.
 open(home + '/theirs', 'w').write('run-5\n')
 open(acts.home + '/others.txt', 'w').write(home + '/theirs\n')
