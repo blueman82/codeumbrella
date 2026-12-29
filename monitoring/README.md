@@ -161,6 +161,7 @@ The cause is Grafana in a Docker container. It can read the file in the middle o
 
 ## Limits
 
+- The panel `Dollars of runs that did not merge` also counts the goals with the status `Listed`, because a goal has no merge.
 - The deny rules of the roles name only the default folders `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 - If you set `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, these rules give no wall for your folders.
 - A worker on this computer can connect to `127.0.0.1`. So keep the password file private.

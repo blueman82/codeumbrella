@@ -6,8 +6,21 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- `codeumbrella goal "<goal>"` divides a large goal into small queue tasks. A worker that only reads proposes them, and a command step sets their sequence. You give one yes to the list before a task goes into the queue.
+- The sheet has the line `goal:` and five steps for a goal. The role `task_planner` is new.
+
+### What you must do
+
+1. Run `./install.sh` first. An earlier command refuses a sheet with the line `goal:`.
+2. Then run `codeumbrella init --update` in each project.
+
+## 0.1.155 - 2026-12-29
+
 ### Changed
 
+- A run sees the end of a worker sooner. The supervisor looks for it after 10 milliseconds, and not only each 500 milliseconds. Each next pause is two times as long, up to 500 milliseconds.
 - A worker that does work is not stopped by the clock. `--step-minutes` sets the limit with no new output. The limit in total is 3 times that.
 - At a time limit, the commands of the worker end too.
 - Only one `test_before` or `check_tests` works at a time on the computer. A different run waits, and `status` tells it. The wait does not count in the time limit.
@@ -22,16 +35,6 @@ The project does not follow Semantic Versioning.
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project.
 3. Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. Without the new copy, a command that names no test target stays bad.
-
-## 0.1.155 - 2026-12-29
-
-### Changed
-
-- A run sees the end of a worker sooner. The supervisor looks for it after 10 milliseconds, and not only each 500 milliseconds. Each next pause is two times as long, up to 500 milliseconds.
-
-### What you must do
-
-1. Run `./install.sh`.
 
 ## 0.1.154 - 2026-12-28
 

@@ -8,6 +8,7 @@ mod cause_control;
 mod common;
 mod disk_space;
 mod folder_lock;
+mod goal;
 mod init_update;
 mod kill_repair;
 mod needs;
