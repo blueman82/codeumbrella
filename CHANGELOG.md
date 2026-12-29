@@ -8,14 +8,6 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- A worker that does work is not stopped by the clock. `--step-minutes` sets the limit with no new output. The limit in total is 3 times that.
-- At a time limit, the commands of the worker end too.
-- Only one `test_before` or `check_tests` works at a time on the computer. A different run waits, and `status` tells it. The wait does not count in the time limit.
-- A second run on the same commit then uses the result of the first `test_before`.
-- The user checker does no full test run.
-- A checker command that names no test target does not make a test step bad. A good run of that full part must come after it.
-- The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
-- The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
 - The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, nothing changes.
 - The block has `max_load`, `max_wait_minutes` and the optional list `no_wait`. After the maximum, the step starts, and one line tells it.
 - The values `max_load: 100, max_wait_minutes: 30` are for a computer with 12 cores. `sysctl -n hw.ncpu` gives the count of the cores.
@@ -26,19 +18,25 @@ The project does not follow Semantic Versioning.
 
 - Run `./install.sh` before the block `busy` goes into a sheet. An earlier version refuses the block.
 
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project.
-3. Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. Without the new copy, a command that names no test target stays bad.
-
 ## 0.1.155 - 2026-12-29
 
 ### Changed
 
 - A run sees the end of a worker sooner. The supervisor looks for it after 10 milliseconds, and not only each 500 milliseconds. Each next pause is two times as long, up to 500 milliseconds.
+- A worker that does work is not stopped by the clock. `--step-minutes` sets the limit with no new output. The limit in total is 3 times that.
+- At a time limit, the commands of the worker end too.
+- Only one `test_before` or `check_tests` works at a time on the computer. A different run waits, and `status` tells it. The wait does not count in the time limit.
+- A second run on the same commit then uses the result of the first `test_before`.
+- The user checker does no full test run.
+- A checker command that names no test target does not make a test step bad. A good run of that full part must come after it.
+- The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
+- The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
 
 ### What you must do
 
 1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+3. Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. Without the new copy, a command that names no test target stays bad.
 
 ## 0.1.154 - 2026-12-28
 
