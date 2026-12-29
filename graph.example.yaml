@@ -5313,8 +5313,8 @@ steps:
   # The step stops if the trial branch on `origin`, `work` or the files
   # `pushed` and `tested` are not at the tested commit. It also stops if a task
   # is not in the trial branch. The text has the same three lists as the PR,
-  # in full and with each link. The second line has the counts, and it tells
-  # each task with no known manual step or changed test.
+  # in full and with each link. The second line has the counts. A count also
+  # tells how many tasks have no known fact.
   show_goal:
     type: command
     run:

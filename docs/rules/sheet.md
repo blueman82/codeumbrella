@@ -261,12 +261,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - After a move of a branch, `merge_goal` and `wait_for_goal` go back to `copy_trial`. The tests, the examples and the question come again.
   - A run of a goal sets no version in `set_version` or `join_master`. `copy_trial` sets it for the full goal.
   - `resume` of a goal that stopped after `again` and before the next question starts at `again`.
-  - `do_tasks`, `copy_trial`, `open_goal_pr` and `show_goal` stop if a task has no merge commit in the trial branch. `status` counts a task as done only with its merge commit there. (D162)
+  - `do_tasks`, `copy_trial`, `open_goal_pr` and `show_goal` stop if a task has no merge commit in the trial branch. `status` counts a task as done only with its merge commit there. For a `Done` goal, or with no clean copy, it uses only the task records. (D162)
   - The PR and the question list the manual steps and the lines `Not run:`. They also list each changed approved test. The PR cuts long lists. (D162)
   - The full test, the examples, the PR and the question use one commit. A different commit in `work` or on `origin` stops the goal. (D162)
   - A count of manual steps or changed tests names each fact that is not known. The goal PR text loses each link to a chat with an AI. (D162)
   - `copy` and `copy_trial` give `work` the git name and email of the project. (D162)
-  - A kill of only a task command starts it again one time. Then the goal stops and tells `resume`. With no answer of `ps`, it stops immediately. (D162)
+  - A kill of only a task command starts it again one time. After a second kill, the goal stops and tells `resume`. With no answer of `ps`, it stops immediately. (D162)
 - The rule answers only `look_at_tests` and `approval`, and only in a task run of a goal.
   - It gives a yes only if the attacker or the checkers, the papers, the target branch and the checks agree.
   - A question that comes again gets a new yes only if the work changed. It gets 3 yeses at the maximum.

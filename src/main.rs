@@ -1713,7 +1713,10 @@ impl Conductor {
         let dir = run_of_task(runs, name)?.filter(|_| !queue_file(name).exists());
         if let Some(dir) = &dir {
             // A `stop` holds this lock until it wrote its record.
-            fs::File::open(dir)?.lock()?;
+            // The unlock also releases the copy that a child can have. (D138)
+            fs::File::open(dir)
+                .and_then(|folder| folder.lock().and_then(|()| folder.unlock()))
+                .with_context(|| format!("cannot lock the run folder {}", dir.display()))?;
             let lines = events(dir)?;
             let last = lines.iter().rfind(|l| l["event"] == "stopped");
             let person = last.is_some_and(|l| l["why"] == "person_stop");

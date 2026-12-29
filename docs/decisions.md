@@ -2323,4 +2323,3 @@ The decisions:
 - A worker can move the branch of the work copy and move it back. The check does not see that.
 
 Rule: docs/rules/sheet.md, the part "The conductor", and docs/rules/safety.md, the part "Locks, stop and repair".
-Rule: rule 7 of `## Rules for growth` in `AGENTS.md` and `docs/rules/versions.md`
