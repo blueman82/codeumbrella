@@ -1,5 +1,5 @@
 #!/bin/sh
-exec python3 -c '
+exec python3 -I -c '
 import os, subprocess, sys, tempfile
 
 script = os.path.abspath("copy.sh")

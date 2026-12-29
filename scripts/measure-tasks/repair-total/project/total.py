@@ -1,3 +1,5 @@
+"""Adds the numbers of a file."""
+
 import sys
 
 total = 0

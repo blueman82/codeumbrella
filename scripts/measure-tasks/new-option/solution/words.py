@@ -1,3 +1,5 @@
+"""Counts the words of a file, or shows the most frequent words."""
+
 import argparse
 from collections import Counter
 

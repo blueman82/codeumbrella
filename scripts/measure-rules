@@ -59,6 +59,9 @@ echo '{"has_more": false, "hits": [], "knowledge": [], "tool_output_hits": []}'
 
 STOPPED = "stopped by a signal. The complete lines stay."
 
+# The name and the email of each commit of this command and of its runs.
+GIT_NAME, GIT_EMAIL = "measure-rules", "measure-rules@localhost"
+
 # The signals that arrived.
 SIGNALS = []
 
@@ -76,6 +79,7 @@ def say(text):
 
 
 def read(path):
+    """Reads a file as UTF-8 text."""
     try:
         with open(path, encoding="utf-8") as file:
             return file.read()
@@ -84,6 +88,7 @@ def read(path):
 
 
 def read_bytes(path):
+    """Reads the bytes of a file."""
     try:
         with open(path, "rb") as file:
             return file.read()
@@ -97,14 +102,17 @@ def read_bytes(path):
 
 
 def is_count(value):
+    """Tells if `value` is a whole number that is not negative."""
     return type(value) is int and value >= 0
 
 
 def is_number(value):
+    """Tells if `value` is a finite number that is not negative."""
     return type(value) in (int, float) and math.isfinite(value) and value >= 0
 
 
 def is_text(value):
+    """Tells if `value` is a text."""
     return isinstance(value, str)
 
 
@@ -124,10 +132,12 @@ KEYS = {
 
 
 def no_constant(word):
+    """Refuses `NaN` and `Infinity` in a result line."""
     raise ValueError(f"{word} is not a number")
 
 
 def result_file(name):
+    """The path of the result file of `name`."""
     return os.path.join(MEASURES, f"{name}.jsonl")
 
 
@@ -179,12 +189,15 @@ def report(name, lines, earlier):
     """Prints the result `name` and its difference from `earlier`."""
 
     def total(rows, key):
+        """The sum of the values of `key`."""
         return sum(row[key] for row in rows)
 
     def good(rows):
+        """The count of the good tasks."""
         return sum(row["result"] == "good" for row in rows)
 
     def not_complete(which, rows):
+        """Prints a line if a worker of `rows` gave no cost."""
         count = total(rows, "no_cost")
         if count:
             say(f"Cost of {which} not complete, workers with no cost: {count}")
@@ -208,8 +221,13 @@ def report(name, lines, earlier):
     new = [new[key] for key in keys]
     before, now = good(old), good(new)
     say(f"Good: {before} before, {now} now, change {now - before:+d}")
-    for label, key, unit, digits in (("Dollars", "dollars", 1, 2), ("Minutes", "seconds", 60, 1)):
-        before, now = total(old, key) / unit, total(new, key) / unit
+    # A stopped run looks cheap and fast, so its numbers do not count.
+    ended = [(a, b) for a, b in zip(old, new) if "stopped" not in (a["result"], b["result"])]
+    if len(ended) < len(keys):
+        say(f"Equal tasks stopped, not in Dollars and Minutes: {len(keys) - len(ended)}")
+    numbers = (("Dollars", "dollars", 1, 2), ("Minutes", "seconds", 60, 1)) if ended else ()
+    for label, key, unit, digits in numbers:
+        before, now = (total(rows, key) / unit for rows in zip(*ended))
         # Adding 0.0 changes `-0.0` to `0.0`.
         change = round(now - before, digits) + 0.0
         say(f"{label}: {before:.{digits}f} before, {now:.{digits}f} now, change {change:+.{digits}f}")
@@ -348,6 +366,7 @@ def scratch_folder(home):
 
 
 def test_sandbox(rules, scratch):
+    """Raises `Fault` if `sandbox-exec` cannot start a command."""
     with tempfile.TemporaryDirectory(prefix="start-", dir=scratch) as folder:
         done = subprocess.run(boxed(rules, folder, folder, ["/usr/bin/true"]), capture_output=True,
                               stdin=subprocess.DEVNULL)
@@ -367,7 +386,7 @@ def git(folder, *words):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
     command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-               "-c", "user.name=measure-rules", "-c", "user.email=measure-rules@localhost",
+               "-c", "commit.gpgSign=false", "-c", f"user.name={GIT_NAME}", "-c", f"user.email={GIT_EMAIL}",
                "--no-replace-objects", "-C", folder, *words]
     done = subprocess.run(command, env=env, capture_output=True)
     if done.returncode != 0:
@@ -376,6 +395,7 @@ def git(folder, *words):
 
 
 def kill_group(process):
+    """Stops each process of the group of `process`."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
@@ -386,14 +406,17 @@ class Scratch:
     """The scratch folder of one task, and its project."""
 
     def __init__(self, scratch, name):
+        """Makes a new scratch folder for the task `name`."""
         self.top = tempfile.mkdtemp(prefix=f"{name}-", dir=scratch)
         self.project = os.path.join(self.top, "project")
         self.log = os.path.join(self.top, "run.log")
 
     def path(self, *parts):
+        """A path in the scratch folder."""
         return os.path.join(self.top, *parts)
 
     def make(self, task, sheet, roles):
+        """Makes the scratch project and its `origin`."""
         shutil.copytree(os.path.join(task, "project"), self.project, symlinks=True)
         origin = self.path("origin.git")
         git(self.top, "init", "--quiet", "--bare", "--initial-branch=master", origin)
@@ -419,27 +442,33 @@ class Scratch:
         with open(os.path.join(self.project, SHEET), "w", encoding="utf-8") as file:
             file.write(sheet)
 
-    def factory(self, *words):
-        """Starts `codeumbrella` in its own session, so no signal of the group
-        of this command goes to it."""
+    def factory(self, *words, shown=False):
+        """Starts `codeumbrella` in its own session.
+
+        With `shown`, it writes to the output and the error output of this
+        command. If not, it writes to the log.
+        """
+        # With its own session, no signal of the group of this command goes to it.
         env = dict(os.environ)
         for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
             env.pop(name, None)
         env["XDG_CONFIG_HOME"] = self.path("config")
         env["PATH"] = self.path("tools") + os.pathsep + env["PATH"]
         for role in ("AUTHOR", "COMMITTER"):
-            env[f"GIT_{role}_NAME"] = "measure-rules"
-            env[f"GIT_{role}_EMAIL"] = "measure-rules@localhost"
+            env[f"GIT_{role}_NAME"] = GIT_NAME
+            env[f"GIT_{role}_EMAIL"] = GIT_EMAIL
         with open(self.log, "ab") as log:
             return subprocess.Popen(["codeumbrella", *words], cwd=self.project, env=env,
-                                    stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                    start_new_session=True)
+                                    stdin=subprocess.DEVNULL, stdout=None if shown else log,
+                                    stderr=None if shown else log, start_new_session=True)
 
     def error(self):
+        """The end of the log of `codeumbrella`."""
         with open(self.log, "rb") as file:
             return file.read()[-4000:].decode(errors="replace").strip()
 
     def run_id(self):
+        """The id of the run of the scratch project, or None."""
         try:
             names = os.listdir(os.path.join(self.project, ".codeumbrella", "runs"))
             return next((n for n in names if n.startswith("run-")), None)
@@ -448,7 +477,7 @@ class Scratch:
 
     def run(self, text):
         """Runs `codeumbrella run`. After a signal, it stops the run."""
-        process = self.factory("run", text)
+        process = self.factory("run", text, shown=True)
         told, limit = False, None
         while True:
             done = process.poll() is not None
@@ -456,17 +485,17 @@ class Scratch:
                 limit = limit or time.monotonic() + STOP_LIMIT
                 run_id = self.run_id()
                 if run_id:
-                    stop = self.factory("stop", run_id)
-                    told = stop.wait() == 0
-                if not told and time.monotonic() > limit:
+                    told = self.factory("stop", run_id).wait() == 0
+                # With no run folder, `codeumbrella stop` has no run to stop.
+                if not run_id or (not told and time.monotonic() > limit):
                     kill_group(process)
             if done:
                 return
             time.sleep(0.1)
 
     def hidden_check(self, run_id, task, rules):
-        """Runs the hidden check on a clean copy. Gives the cause of a bad
-        result, or an empty text."""
+        """Runs the hidden check. Gives the cause of a bad result, or an empty text."""
+        # The check gets a clean copy, where no worker could write.
         clean = os.path.join(self.project, ".codeumbrella", "runs", run_id, "clean")
         copy, temp = self.path("clean"), self.path("temp")
         os.mkdir(copy)
@@ -513,7 +542,7 @@ def measure_task(folder, task, sheet, roles, rules):
                 "workers": total["workers"], "worker_seconds": total["seconds"],
                 "seconds": seconds, "started": started}
     except (OSError, ValueError, KeyError, TypeError):
-        raise Fault(f"`codeumbrella run` made no notebook:\n{folder.error()}")
+        raise Fault("`codeumbrella run` made no notebook. Correct the cause that it printed.")
     if status == "Done":
         line["cause"] = folder.hidden_check(run_id, source, rules)
         line["result"] = "bad" if line["cause"] else "good"
@@ -521,6 +550,7 @@ def measure_task(folder, task, sheet, roles, rules):
 
 
 def measure(name):
+    """Runs each task, writes the result file `name` and prints the result."""
     for path in (SHEET, ROLES):
         if not os.path.exists(path):
             raise Fault(f"{path} is not there. Start the command in the folder of a project, "
@@ -582,6 +612,7 @@ def measure(name):
 
 
 def main(args):
+    """Runs the command. Gives its exit code."""
     compare = len(args) == 3 and args[0] == "--compare"
     names = args[1:] if compare else args
     if len(names) != (2 if compare else 1) or not all(NAME.fullmatch(n) for n in names):

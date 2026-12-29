@@ -3,6 +3,11 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+// `main.rs` came with the approved tests and stays as it is. So a repair hangs
+// its own tests of `measure-rules` here.
+#[path = "measure_yes/mod.rs"]
+mod measure_yes;
+
 use crate::common;
 
 use serde_json::{Value, json};
