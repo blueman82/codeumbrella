@@ -118,7 +118,7 @@ The other views have the same light. In a task, the steps are one stream around 
 
 The files: click the button with the folder, or say "Show the files". You see the folders and files of each project, and you can only look.
 
-A goal: click on it in the list of tasks. Its tasks go in their sequence into the ball, and green is complete. The orange box tells what you must do. Click on a task to see its text.
+A goal: click on it in the list of tasks. Its tasks go in their sequence into the ball. A complete task has the colour of its project, and green after the merge of the goal. The orange box tells what you must do. Click on a task to see its text.
 
 - `Files` on a task or a step opens the plan of that task.
 - The search looks at the names of files and tasks in one project. It does not look in `.git`, `target`, `node_modules`, `worktrees`, `work` and `clean`.

@@ -266,6 +266,10 @@ alive = f'{shop}/.codeumbrella/runs/' + three.split('/')[1] + '/alive'
 open(alive, 'w').close()
 os.utime(alive, (now - 9000, now - 9000))
 assert (see()['tasks'][2]['state'], see()['tasks'][2]['word']) == ('dead', 'Gives no sign of life'), see()['tasks'][2]
+os.utime(alive)
+with open(os.path.dirname(alive) + '/events.jsonl', 'a') as f:
+    f.write(json.dumps(dict(event='waits', step='build', why='load', time=at)) + '\n')
+assert (see()['tasks'][2]['state'], see()['tasks'][2]['word']) == ('dead', 'Waits for the computer'), see()['tasks'][2]
 assert got['done'] == 1 and got['tasks'][0]['result'] == 'Title 1' and got['tasks'][0]['dollars'] == 2, got['tasks'][0]
 assert got['tasks'][1]['result'] == '' and got['tasks'][3]['why'] == 'The same test was bad.', got['tasks']
 assert [(y['do'], y['task']) for y in got['you']] == [('resume', four)], got['you']

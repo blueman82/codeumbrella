@@ -16,7 +16,7 @@ export function story(i, now) {
 export let drum = null;
 export const angle = t => -(t - drum.i.start) / drum.span * SWEEP; // the time goes from left to right
 export function close() { if (drum) { free(drum.g); drum = null; } }
-export function open(i, now, usual, limit, rel, keep) {
+export function open(i, now, usual, limit, rel, keep, dead) { // `dead`: the command of an open step gives no sign of life
   const was = drum; close(); if (!i || i.kind !== 'worker') return; const g = new THREE.Group(), list = story(i, now), life = (i.end || now) - i.start, span = Math.max(life, usual && usual < life * 3 ? usual * 1.04 : 0, 4000);
   drum = { g, i, list, span, life, seen: keep && was ? was.seen : 0, spin: keep && was ? was.spin : -.5, to: keep && was ? was.to : 0 };
   // Only the kinds with work get a row. The rows lie below his heart, so he can be large.
@@ -24,7 +24,7 @@ export function open(i, now, usual, limit, rel, keep) {
   // Two actions of one row at the same time: the row divides.
   const L = [], lanes = {}, place = []; list.forEach((m, k) => { const l = lanes[row(m[2])] ??= []; let n = l.findIndex(e => e <= m[0] + 1); if (n < 0) n = l.length; l[n] = m[1]; place[k] = n; });
   drum.most = Math.max(0, ...Object.values(lanes).map(l => l.length));
-  list.forEach((m, k) => { const q = row(m[2]), n = Math.min(6, lanes[q].length), h = TALL / n, a = angle(m[0]), b = angle(Math.max(m[1], m[0])), w = Math.max(.022, a - b); L.push({ k, a0: a, a1: a - w + Math.min(.004, w * .1), z: Z(q) + TALL / 2 - h * (Math.min(place[k], n - 1) + .5), r: R, h: h * .9, think: m[2] === 'think', t0: rel(m[0]), t1: m[7] ? 1e9 : rel(Math.max(m[1], m[0] + 500)), c: m[5] ? '#ff2f87' : ROWS[q][3], b: m[2] === 'say' ? .75 : 1 }); });
+  list.forEach((m, k) => { const q = row(m[2]), n = Math.min(6, lanes[q].length), h = TALL / n, a = angle(m[0]), b = angle(Math.max(m[1], m[0])), w = Math.max(.022, a - b); L.push({ k, a0: a, a1: a - w + Math.min(.004, w * .1), z: Z(q) + TALL / 2 - h * (Math.min(place[k], n - 1) + .5), r: R, h: h * .9, think: m[2] === 'think', t0: rel(m[0]), t1: m[7] && !dead ? 1e9 : rel(Math.max(m[1], m[0] + 500)), c: m[5] ? '#ff2f87' : ROWS[q][3], b: m[2] === 'say' ? .75 : 1 }); });
   // A faint band of glass for each row, so the wall of the drum is there also where nothing happens.
   rows.forEach(([, , z, c]) => L.push({ k: -1, a0: 0, a1: -SWEEP, z, r: R, h: TALL, t0: -1e9, t1: -1e9 + 1, c, b: .30, think: true }));
   drum.m = hologram(L, true); g.add(drum.m); drum.m.userData.u.uIn.value = keep ? 1 : 0;
