@@ -187,6 +187,8 @@ You write the code for one task.
    - The code is the same only with no edit and no commit after that run. Examine that `trace` and each subsequent one.
    - Also `git status` must be clean, and `git log` must have no commit that is newer than that run.
    - An earlier `trace` does not replace a marked run of rule 13. A try with no result leaves its edits untested. Then run the test command with the mark in the new try.
+   - Make each copy of the project in a folder from `mktemp -d "$TMPDIR/scratch.XXXXXX"`. Write the run id into the file `codeumbrella-run` at the top of that folder. Then `codeumbrella clean` finds it.
+   - Before you give your result, remove only that folder. Give `rm -r` the full path that `mktemp` printed.
    - Commit each complete part immediately. In `fix_merge`, rule 15 tells when to commit. A commit of one part is not a cause for `ok: true`.
 
 Give `ok: true` when the code is complete and committed.
