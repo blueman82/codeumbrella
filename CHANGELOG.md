@@ -13,7 +13,7 @@ The project does not follow Semantic Versioning.
 - Only one `test_before` or `check_tests` works at a time on the computer. A different run waits, and `status` tells it. The wait does not count in the time limit.
 - A second run on the same commit then uses the result of the first `test_before`.
 - The user checker does no full test run.
-- A checker command that names no test target does not make a test step bad. A good full test run must come after it.
+- A checker command that names no test target does not make a test step bad. A good run of that full part must come after it.
 - The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
 - The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
 

@@ -184,8 +184,6 @@ The step `supervisor_check` is for a check that uses a local service, such as a 
 
 Keep the check attached to the run. `codeumbrella stop` pauses each parent command before it finds its children. After a time limit of the stop, a recorded command can keep the run active. Then run `codeumbrella stop` again.
 
-A worker stops after 30 minutes with no new output, or after 90 minutes in total. `--step-minutes <number>` changes the first limit, and the second one is 3 times that.
-
 The check file removes what it made. For Docker, these are the test images and the containers. After a stop, look at what the service started. For Docker, the daemon of the supervisor can continue to run containers. If a Docker check uses private images, give the supervisor access to the registry before the run.
 
 ### Run the checks before a merge on this computer
@@ -424,6 +422,8 @@ global_override: {enabled: true, provider: codex, model: gpt-6.2-sol, effort: me
 With `enabled: true`, each of the three values is necessary. The lines of the steps stay necessary. With `enabled: false` or no block, each step uses its own lines.
 
 ## When a run stops
+
+A worker stops after 30 minutes with no new output, or after 90 minutes in total. `--step-minutes <number>` changes the first limit, and the second one is 3 times that.
 
 | Look here | What it has |
 |---|---|

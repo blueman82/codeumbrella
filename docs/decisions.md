@@ -2189,7 +2189,7 @@ Date: 29 December 2026
 
 - The cause: in `run-1798411816-1344`, all tests were good. The checker had put the mark on `cargo test --test`, which only lists the targets. The step was bad, and the second try used 586 seconds.
 - `test-cover` gives the exit status 4 for a bad command that names no test target. The supervisor keeps no knowledge of a language.
-- The checker step is then good only if the good runs after that command have the full test command.
+- The checker step is then good only if the full part has a good run after that command. Each other part needs a good run, as before.
 - A bad run of a target that exists stays bad, also with a good run after it. So a test with a random result does not become good.
 - If the script is not sure, it gives no 4. Examples are a quotation mark, `$`, the word `-p`, and a `Cargo.toml` with the line `[[test]]`.
 - The check of the builder stays as it was. It permitted an incorrect target name before, if a good run of the full part comes after it. A good run of one different target is not sufficient.
