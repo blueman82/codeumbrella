@@ -1029,7 +1029,7 @@ fn hollis_acts_only_after_a_yes_and_only_if_nothing_changed() {
 }
 
 /// The files of the projects: only text of a usual file in an open project, and no secret.
-const FILES: &str = r##"
+const FILES: &str = r#"
 import json, os, sys
 root, home = sys.argv[1], sys.argv[2]
 sys.path.insert(0, root + '/monitoring/hollis/')
@@ -1098,7 +1098,7 @@ assert [x[0] for x in found] == [run[1:] + '/papers/spec/spec.md'] and found[0][
 assert not facts.find_file('secret/task', ['secret'])['list'] and not facts.find_file('open/', ['secret'])['list']
 for word in ('recall', 'env.local', 'pem', 'config', 'link', 'private'):
     assert not facts.find_file('open/' + word, ['secret'])['list'], word
-"##;
+"#;
 
 #[test]
 fn the_files_show_only_text_of_an_open_project_and_no_secret() {
