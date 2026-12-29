@@ -114,7 +114,7 @@ const FLOW = `attribute vec3 a;attribute vec4 aA,aR;attribute vec2 aT;attribute 
   float on(){return (aOn>1.5?2.4:aOn)*step(aT.x,uT)*uA;}`;
 const LIGHT = { // [threads, sparks, head] of each kind
   ring: [`vec3 p=ring(a.x,a.y,a.z);float d=mix(1.,step(.42,fract((aA.x+(aA.y-aA.x)*a.x)*9.)),step(.5,aR.w)*step(aR.w,1.5));vB=(.2+.4*pow(fract(a.x*3.-uC*.3*now()+a.y*.7),5.)+now()*.5*pow(a.x,6.))*d;vC=aCol;`,
-    `float s=fract(a.x+uC*(.03+.05*fract(a.y*7.))*now());vec3 p=ring(s,a.y,sqrt(fract(a.y*3.7)));vB=.2+a.z*1.1;vC=mix(aCol,vec3(1.),.35);float z=.025+.075*pow(a.z,4.);`,
+    `float s=fract(a.x+uC*(.03+.05*fract(a.y*7.))*now());vec3 p=ring(s,a.y,sqrt(fract(a.y*3.7)));vB=.2+a.z*1.1;vC=mix(aCol,vec3(max(aCol.r,max(aCol.g,aCol.b))),.35);float z=.025+.075*pow(a.z,4.);`,
     `float bad=step(1.5,aR.w);vec3 p=ring(mix(1.,.5,bad),0.,0.);vB=max(now()*1.25,bad);vC=aCol;float z=1.3;`],
   spark: [`vec3 p=spark(a.x,a.y,a.z);vB=.12+.6*a.x*a.x;vC=aCol;`, `vec3 p=vec3(0.);vB=0.;vC=aCol;float z=0.;`, `vec3 p=spark(1.,0.,0.);vB=.85+now()*(.6+.4*sin(uC*4.));vC=aHead;float z=.5+now()*.5;`] };
 const SHINE = ['varying vec3 vC;varying float vB;void main(){gl_FragColor=vec4(vC*vB,1.);}', 'varying vec3 vC;varying float vB;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(vC*vB*(1.-smoothstep(.05,.5,r)),1.);}',
