@@ -296,7 +296,7 @@ steps:
   # full. `.codeumbrella/test-cover` tells if runs of some test targets together
   # are the full part. Copy `scripts/test-cover` of codeumbrella there. With no
   # such script, this line does nothing. The script also tells if a bad command
-  # names no test target. Such a command does not make the step bad, if the
+  # names no test target. That command does not make the step bad, if the
   # good runs before and after it run its full part.
   #
   # `.codeumbrella/test-kept` keeps a good `test_before` for 24 hours, for the

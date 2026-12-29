@@ -2227,9 +2227,9 @@ fn exit_check(
     Outcome { ok: false, summary }
 }
 
-/// Tells if each part of the bad command `text` names no test target, and the
-/// good commands of `marked`, which came before or after it, run the whole part
-/// of the test command.
+/// Tells if each part of the bad command `text` names no test target. The good
+/// commands of `marked` must also run the whole part of the test command. They
+/// can come before or after `text`.
 fn started_no_test(
     cover: &Path,
     dir: &Path,
