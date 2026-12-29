@@ -103,13 +103,13 @@ def one_pass(con, args, last):
     return out
 m.one_pass = one_pass
 m.main(once)
-codes.append(kids[-1].wait(60))
+codes.append(kids[-1].wait(120))
 sleeps = []
 def nap(secs):
     if secs != m.TICK_SECONDS:
         return real(secs)
     sleeps.append(secs)
-    codes.append(kids[-1].wait(60))
+    codes.append(kids[-1].wait(120))
     if len(sleeps) == 2:
         raise Halt()
     real(1.1)

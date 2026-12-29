@@ -604,7 +604,7 @@ fn status_with_a_ps_that_fails_removes_no_worker_file() {
     run.save().unwrap();
     let lock = run.dir.join("lock");
     fs::write(&lock, dead_number().to_string()).unwrap();
-    let mut sleep = Command::new("sleep").arg("30").spawn().unwrap();
+    let mut sleep = Command::new("sleep").arg("600").spawn().unwrap();
     let live_file = run.dir.join(format!("worker.{}", sleep.id()));
     fs::write(&live_file, "Thu Jan  1 00:00:00 1970\n").unwrap();
     let dead = dead_first(&run.dir, &live_file);

@@ -5,14 +5,15 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+// The two files of this step have one shared setup.
+use crate::copy_tests::make_work;
+pub use crate::copy_tests::{World, full_setups, world};
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::Graph;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 const STEP: &str = "copy_tests";
@@ -64,57 +65,6 @@ fn commit(work: &Path, rel: &str, body: &str) {
     put(work, rel, body);
     git(work, &["add", rel]);
     git(work, &["commit", "--quiet", "-m", body]);
-}
-
-/// The work copy of a run: one commit and the git name of the step `mark`.
-fn make_work(work: &Path) {
-    fs::create_dir_all(work).unwrap();
-    git(work, &["init", "--quiet", "--initial-branch=master"]);
-    git(work, &["config", "user.name", "t"]);
-    git(work, &["config", "user.email", "t@t"]);
-    commit(work, "README.md", "mine");
-    git(work, &["update-ref", BEFORE, "HEAD"]);
-}
-
-pub struct World {
-    dir: common::TempDir,
-    /// The work copy of the run.
-    pub work: PathBuf,
-    paper: PathBuf,
-}
-
-/// The count of the setups that made [`SETUP`].
-static FULL_SETUPS: AtomicU32 = AtomicU32::new(0);
-
-/// The folder of a new [`World`]. Each test gets a copy of it.
-static SETUP: LazyLock<common::Kept> = LazyLock::new(|| {
-    FULL_SETUPS.fetch_add(1, Ordering::SeqCst);
-    let w = paths(folder());
-    make_work(&w.work);
-    put(&w.paper, "README.md", "how to run the tests");
-    common::Kept::read(&w.dir)
-});
-
-/// The [`World`] in the folder `dir`.
-fn paths(dir: common::TempDir) -> World {
-    let run = dir.join(".codeumbrella/runs/run-1");
-    let work = run.join("work");
-    let paper = run.join("papers/tests");
-    World { dir, work, paper }
-}
-
-/// Makes a copy of the shared setup.
-pub fn world() -> World {
-    let w = paths(folder());
-    SETUP.write(&w.dir);
-    // The files of the copy have new times, so git reads them again.
-    git(&w.work, &["status", "--porcelain"]);
-    w
-}
-
-/// How many times this `process` made the shared setup.
-pub fn full_setups() -> u32 {
-    FULL_SETUPS.load(Ordering::SeqCst)
 }
 
 /// Runs the commands of the step. Gives `true` and the error text.

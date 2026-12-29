@@ -62,7 +62,7 @@ fn read(base: &Path, rel: &str) -> String {
 
 /// Makes the work copy of a run: a git folder with one commit and the git
 /// name that the step `mark` writes.
-fn make_work(work: &Path) {
+pub fn make_work(work: &Path) {
     fs::create_dir_all(work).unwrap();
     git(work, &["init", "--quiet", "--initial-branch=master"]);
     git(work, &["config", "user.name", "t"]);
@@ -80,10 +80,12 @@ fn make_work(work: &Path) {
 /// A project folder with the run `run-1`: its work copy and its paper
 /// `tests`, which has only `README.md`.
 pub struct World {
-    dir: common::TempDir,
+    /// The project folder.
+    pub dir: common::TempDir,
     /// The work copy of the run.
     pub work: PathBuf,
-    paper: PathBuf,
+    /// The paper `tests` of the run.
+    pub paper: PathBuf,
 }
 
 /// The count of the setups that made [`SETUP`].

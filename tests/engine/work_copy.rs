@@ -94,8 +94,8 @@ fn id(o: &Output) -> String {
     line["Run:      ".len()..].to_owned()
 }
 
-/// A simulated `claude`: it records where it started and what it got, writes
-/// a file in its current folder, and gives a good result.
+/// A simulated `claude`: it records where it started and what it got. It
+/// writes a file in its current folder and gives a good result.
 const CLAUDE: &str = r#"pwd -P > "$CU_DATA/cwd.txt"
 cat > "$CU_DATA/prompt.txt"
 p=""; for a in "$@"; do [ "$p" = "--settings" ] && [ ! -f "$CU_DATA/settings.json" ] && case "$a" in *papers/spec*) true;; *) false;; esac && printf '%s' "$a" > "$CU_DATA/settings.json"; p="$a"; done

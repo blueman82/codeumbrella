@@ -297,8 +297,8 @@ pub fn sheet_reads() -> u32 {
 ///
 /// # Panics
 ///
-/// Panics if the text has the path of the temp folder, or if the computer
-/// cannot write the file or the link.
+/// Panics if the text has the path of the temp folder. Also panics if the
+/// computer cannot write the file or the link.
 pub fn put_tool(folder: &Path, name: &str, text: &str) -> PathBuf {
     tool_in(&Path::new(BUILD).join("tools"), folder, name, text)
 }
