@@ -24,7 +24,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A number above `max_tries` stops the run, and the number 0 gives a bad result. The two have that text, and no worker starts.
   - After an error or with no number, the count goes up by 1, and stderr gets one line.
 - A worker step with `max_tries` can have a line `again_model`: one model name for each provider. The worker gets it at a try above 1. An enabled `global_override` removes the line. (D147)
-- Six steps have the line `history`. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master` and `take_master`. (D147)
+- Eight steps have the line `history`. They are `plan`, `correct_words`, `repair`, `same_master`, `join_master`, `take_master`, `build` and `fix_merge`. (D147, D164)
+  - The fault count rules below are only for the first six. (D164)
   - A count of 0 starts a new cycle with the number 1. An answer, `resume` and a start by the inspector give that count.
   - The faults are the lines `Fault: ` of the bad parts. A bad part with no such line has one fixed fault. In a command report with no such line, each line is a fault, without its digits.
   - For the three steps with `master` in the name, the fault is the commit of the default branch.
@@ -35,6 +36,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - In each other condition, and at the cost limit, the run stops with `Parked: ` and the faults. The proof is `history-<step>.jsonl` in the run folder.
   - The worker gets the list of all earlier starts of its step, and the last line of the inspector.
 - `repair` has `again_model: {claude: opus, codex: gpt-6.2-astra}`. (D147)
+- `build` gets the text of the last `look_at_tests` answer, unless `plan` ran since. (D164)
+  - The number is the try count + 1. Above `max_tries`, no text comes.
+  - A no, a wordless yes and a goal rule give no text, and no older one.
+  - Heading: `Text of the yes at <question>, from <name>:`. The start of the yes gives `Hollis`, `the person`, `a chat`, else `the person or a chat`.
+  - Lines get `| `, empty ones go, other control characters become spaces.
+  - Only `jq` reads it, as data, and writes no file.
 - A person step can have a `reset_tries` line: a list of steps with `max_tries`. After each answer, yes or no, the try count of each such step is 0. A skip through `skip_if` keeps the counts. So a new cycle has its own tries. The limit in one cycle stays. (D102)
 - In the default sheet, `look_at_tests` and `approval` have the same `reset_tries` line. It names each step with `max_tries` that a new cycle runs again. `open_pr` and `propose_tasks` are not in it. (D1, D45, D102, D155)
 - The `reset_tries` line of `look_at_tasks` names only `propose_tasks`. (D155)

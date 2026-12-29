@@ -56,3 +56,4 @@ mod user_checker;
 mod wait_for_merge;
 mod walls;
 mod writer_fix;
+mod yes_text;

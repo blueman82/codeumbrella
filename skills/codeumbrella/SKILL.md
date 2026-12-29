@@ -219,13 +219,17 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - At each question, tell the person the task of the run. The note starts with the first line of the task, and then the run id.
 - `codeumbrella status` with no run id shows the oldest question first, if two or more runs wait. Its line `Waiting:` gives the count of the other questions. Tell the person how many other questions wait.
 - Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The person then sees the tests again. The PR stays open.
-- If the person gives you corrections, that is a no with a text. Send the full text of the person.
+- A text of a yes at `approval` gets to a worker only after a `conflict`. A necessary correction at `approval` is a no. The person says that no, and you send it.
+- A small correction at `look_at_tests` can go with a yes. A correction of the plan or of a test at `look_at_tests` is a no.
+- If the person gives only a correction, get a clear yes or no from the person first.
+- Send the full text of the person, with a yes and with a no.
+- Start a yes text from the person with `The person gave this yes.` Do this only for a yes that has a text. A yes with no words gets no such start.
 - An answer names the step of the question: `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`. The note of the run gives the step.
 - After a yes, run `codeumbrella answer <run id> <step> yes`. At `approval` with a `Not run:` example, add a text to the yes.
   - The text names each such example only by its name, such as `E1`. It copies no text of the spec or the log.
   - For each such example, the text gives the result or the words `accepted with no result`. It also tells why.
   - The text names truthfully who decided: the person, or the chat.
-  - If the chat decided, the text says that the chat answers with authority that the person gave.
+  - If the chat decided, the text says that the chat answers with authority that the person gave. That text starts with `The chat gave this yes, not the person`.
 - After a no, run `codeumbrella answer <run id> <step> no '<what the person said>'`.
 - Put the text of each answer, yes or no, in single quotes in the shell command. In that text, write each `'` as `'\''`.
 - If the command says that a different command works on the run, do not send the answer again. Run `codeumbrella status` and tell the person.
