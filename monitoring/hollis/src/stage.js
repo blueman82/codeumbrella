@@ -107,6 +107,8 @@ export function hologram(list, drum) {
 // ---------- The memory: a town of glass round the brain. One block is one task of the past, and a higher block cost more.
 // One slice is one project. One street is one week: the first week is near the brain. A longer street had more tasks.
 const IN = 3.7, OUT = 8.6, WEEK = 6048e5;
+// The states of a task that ended, with the words for the person. `Trial` is a task of a goal, and it merges with its goal.
+export const ENDS = { Done: 'Merged', Stopped: 'Stopped', Listed: 'Tasks in the queue', Trial: 'Complete, not merged' }, over = s => s in ENDS;
 export const MEMORY = { IN, OUT };
 export function memory(P) {
   const first = Math.min(...P.map(p => p.runs[0][0])), last = Math.max(...P.map(p => p.runs.at(-1)[0])), d0 = new Date(first); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - (d0.getDay() + 6) % 7);
@@ -115,7 +117,7 @@ export function memory(P) {
   const need = P.map(p => { const c = {}; p.runs.forEach(r => { const k = street(r[0]); c[k] = (c[k] || 0) + 1 / (inner(k) + high / 2); }); return Math.max(...Object.values(c)); }), sum = need.reduce((s, x) => s + x, 0);
   const slices = P.map((p, i) => { const s = { p, a0: a, a1: a + least + wide * need[i] / sum, streets: {} }; s.mid = (s.a0 + s.a1) / 2; a = s.a1 + gap; p.runs.forEach(run => (s.streets[street(run[0])] ??= []).push(run)); return s; });
   slices.forEach(s => Object.entries(s.streets).forEach(([k, l]) => { w = Math.min(w, (s.a1 - s.a0) * (inner(+k) + high / 2) / l.length); }));
-  const all = [], list = []; slices.forEach(s => Object.entries(s.streets).forEach(([k, l]) => { const r0 = inner(+k) + high * .1, r1 = r0 + high * .72, r = (r0 + r1) / 2; l.forEach((run, q) => { const a = s.a0 + (q + .5) * w / r, h = .07 + .17 * Math.sqrt(run[2]), stopped = run[1] === 'Stopped', live = !stopped && run[1] !== 'Done';
+  const all = [], list = []; slices.forEach(s => Object.entries(s.streets).forEach(([k, l]) => { const r0 = inner(+k) + high * .1, r1 = r0 + high * .72, r = (r0 + r1) / 2; l.forEach((run, q) => { const a = s.a0 + (q + .5) * w / r, h = .07 + .17 * Math.sqrt(run[2]), stopped = run[1] === 'Stopped', live = !over(run[1]);
     all.push({ p: s.p, run, h, at: new THREE.Vector3(Math.sin(a) * r, h, -Math.cos(a) * r) }); list.push({ a0: a - w * .43 / r, a1: a + w * .43 / r, r0, r1, z: h / 2, h, t0: -1e9, t1: live ? 1e9 : -1e8, c: stopped ? '#ff2f87' : live ? '#ffb547' : '#5fc9ff', b: stopped ? .45 + .55 * Math.exp((run[0] - Date.now()) / 2592e5) : live ? .8 : .5 }); }); }));
   const g = new THREE.Group(), m = hologram(list), deco = new THREE.Group(); m.rotation.x = deco.rotation.x = -Math.PI / 2; g.add(m, deco); const weeks = [];
   for (let k = 0; k < rows; k++) { weeks.push([+d0 + k * each * WEEK, inner(k) + high / 2]); slices.forEach(s => deco.add(circle(inner(k) + high * .02, '#4fd6ff', .3, 0, s.a0, s.a1))); } slices.forEach(s => deco.add(circle(OUT + .12, '#8fe9ff', .8, 0, s.a0, s.a1)));

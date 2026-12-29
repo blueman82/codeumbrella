@@ -6,6 +6,15 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
+
+### Fixed
+
+- Hollis no longer shows such a task or goal as work that goes on.
+- Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays above them.
+
 ## 0.1.161 - 2026-12-29
 
 ### Added

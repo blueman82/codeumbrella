@@ -630,7 +630,7 @@ def past(d):
     return [f"DAY {k[0]:%A %d %B %Y}, {k[1]}: {n} tasks started, " + ', '.join(f'{c} {RESULT.get(s, s)}' for s, c in by.items()) + f', {cost:.2f} dollars.' for k, (n, by, cost) in sorted(days.items())] + [l for _, l in sorted(out)[-800:]]
 
 
-RESULT = dict(Done='merged', Trial='in the trial branch', Stopped='stopped', Running='at work', Waiting='waits for an answer')
+RESULT = dict(Done='merged', Trial='complete, and it merges with its goal', Listed='complete, with its tasks in the queue', Stopped='stopped', Running='at work', Waiting='waits for an answer')
 
 
 def brief(d):
@@ -991,7 +991,7 @@ def label(path):
 
 PAPERS = [(r'task\.txt', 'The task'), (r'papers/spec/spec\.md', 'The plan'), (r'papers/spec', 'The plan and its files'), (r'papers/tests', 'The planned tests'), (r'papers/pr', 'The PR text'),
           (r'papers/pr/title\.txt', 'The title of the PR'), (r'papers/pr/body\.md', 'The text of the PR'), (r'papers/pr/checklist\.md', 'The checklist'), (r'papers/lessons(/lessons\.md)?', 'The lessons'),
-          (r'papers/follow_ups', 'The next tasks'), (r'papers', 'The papers'), (r'state\.json', 'The notebook'), (r'log\.jsonl', 'The log'), (r'events\.jsonl', 'The events'), (r'inspector\.jsonl', 'The record of the inspector')]
+          (r'papers/follow_ups', 'The next tasks'), (r'papers/tasks', 'The tasks of the goal'), (r'papers', 'The papers'), (r'state\.json', 'The notebook'), (r'log\.jsonl', 'The log'), (r'events\.jsonl', 'The events'), (r'inspector\.jsonl', 'The record of the inspector')]
 
 
 def find_file(key, hidden=()):
