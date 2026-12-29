@@ -14,13 +14,13 @@ export const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1,
 scene.background = new THREE.Color('#02070c'); scene.add(root);
 export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .7, .42);
 
-// uT: seconds since the first run. uC: the clock of the page. uV: the level of the voice. uK: 1 while Hollis thinks.
+// uT: seconds since the first run. uC: the clock of the page. uV: the level of the voice. uK: 1 while Hollis thinks. uF: 1 on the first screen, whose streams have their own light.
 export const U = { uT: { value: 5e8 }, uC: { value: 0 }, uV: { value: 0 }, uK: { value: 0 }, uPx: { value: 1 }, uBoot: { value: 0 }, uHot: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 1, 0, 0)) } };
-export const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uC: U.uC, uG: { value: 0 } },
+export const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uC: U.uC, uG: { value: 0 }, uF: { value: 0 } },
   vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse;uniform float uC,uG;varying vec2 v;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.2)))*43758.5);}
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float uC,uG,uF;varying vec2 v;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.2)))*43758.5);}
   void main(){vec2 d=v-.5;float r=dot(d,d);vec2 u=v;float band=step(.985,h(vec2(floor(v.y*70.),floor(uC*24.))));u.x+=band*uG*.035;vec2 s=d*(r*.008+uG*.006);
-  vec3 c=vec3(texture2D(tDiffuse,u+s).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-s).b);c=1.-exp(-c*1.4);c*=1.-r*1.05;c+=(h(v*913.+fract(uC))-.5)*.006;gl_FragColor=vec4(pow(max(c,0.),vec3(.4545*1.12)),1.);}` });
+  vec3 c=vec3(texture2D(tDiffuse,u+s).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-s).b);vec3 raw=c;c=1.-exp(-c*1.4);c*=1.-r*1.05;c+=(h(v*913.+fract(uC))-.5)*.006;gl_FragColor=vec4(mix(pow(max(c,0.),vec3(.4545*1.12)),raw,uF),1.);}` });
 composer.addPass(new RenderPass(scene, cam)); composer.addPass(bloom); composer.addPass(lens);
 
 export const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };

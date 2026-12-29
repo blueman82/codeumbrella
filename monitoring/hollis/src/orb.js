@@ -7,7 +7,7 @@ import GLB from './orb.glb';
 
 // ---------- every tone is in this table: main light, hot light, deep light, the small cool accent
 const TONES = {
-  gold: { work: ['#ffa526', '#fff0c8', '#b03c04', '#48b4ff'], waits: ['#ff7a08', '#ffeac4', '#c02400', '#48b4ff'] },
+  gold: { work: ['#ffa526', '#fff0c8', '#b03c04', '#48b4ff'], waits: ['#ff5a14', '#ffe0cc', '#a81c00', '#48b4ff'] },
   blue: { work: ['#46b9ff', '#e4fbff', '#0a34b8', '#ffb347'], waits: ['#ffa526', '#fff0c8', '#b03c04', '#48b4ff'] },
 };
 const FAULT = '#ff1766', BEAT = 2.4;          // seconds of one slow pulse while a question waits

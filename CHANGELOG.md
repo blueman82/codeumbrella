@@ -10,6 +10,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - `scripts/measure-rules` runs three saved tasks and shows the result, the cost and the time. It compares them with an earlier result.
 
+### Changed
+
+- The first screen of Hollis shows each task as a stream of light. It stops at the ball for your two questions, and goes into the history after the merge.
+- A question for you is below the ball with its buttons, and the ball is orange. A list of tasks has no yes there. You answer it in a chat.
+- The top of the screen shows how many tasks are at work, wait for you or stopped. Projects, problems, memory and numbers open there. On the phone, `All` opens them.
+- The bottom shows each day of the factory: green merged, pink stopped. You can hide a stopped task on the first screen.
+
 ## [0.1.162] - 2026-12-29
 
 ### Added

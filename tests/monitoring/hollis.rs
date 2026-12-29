@@ -609,6 +609,12 @@ assert first['status'] == 'Waiting' and [(i['kind'], bool(i['end'])) for i in fi
 import words
 # A new step of the factory needs a name in `STEP` of `monitoring/hollis/words.py`. So Hollis knows each step of the default sheet.
 sheet = open(root + '/graph.example.yaml').read().split('\nsteps:')[1]
+# Each step of the default sheet has a place on the stream of the first screen, and the history gets the day when a task ended.
+ways = open(hollis + 'src/way.js').read()
+lost = [s for s in re.findall(r'(?m)^  ([a-z][a-z_0-9]*):', sheet) if not re.search(rf"(?<![a-z_]){re.sub('_?[0-9]+$', '', s)}(?![a-z])", ways)]
+assert not lost, f'src/way.js has no place for {lost}'
+rows = [r for p in facts.data(facts.Known)['factory']['projects'] for r in p['runs']]
+assert rows and all(r[7] >= r[0] for r in rows), rows
 steps = re.findall(r'^  (\w+):\s*(?:#.*)?$', sheet, re.M)
 unknown = [s for s in steps if re.sub(r'_\d+$', '', s) not in words.STEP and s != 'do_work']
 assert len(steps) > 50 and not unknown, f'add a name to STEP in monitoring/hollis/words.py for: {unknown}'

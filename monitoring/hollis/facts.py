@@ -538,7 +538,7 @@ def why_held(cause, tasks):
 
 
 def factory(places, runs, plain):
-    """All projects: each run as [start, status, dollars, worker seconds, name, task, id], and the totals."""
+    """All projects: each run as [start, status, dollars, worker seconds, name, task, id, start of its last step], and the totals."""
     out = {p['name']: dict(name=p['name'], hidden=p['hidden'], runs=[]) for p in places}
     for p, rid, s in runs:
         t = s.get('total') or {}
@@ -546,7 +546,7 @@ def factory(places, runs, plain):
         name = 'Hidden task' if p['hidden'] else plain.get(task, 'name', last=True) or short(words.clean(task))
         status = status_of(s, lines(p['runs'] + rid + '/log.jsonl') if s['status'] == 'Done' else [], p['runs'])
         out[p['name']]['runs'].append([start_of(rid), status, round(t.get('dollars') or 0, 2), round(t.get('seconds') or 0), name,
-                                      '' if p['hidden'] else words.clean(task)[:150], p['name'] + '/' + rid])
+                                      '' if p['hidden'] else words.clean(task)[:150], p['name'] + '/' + rid, ms(s['since']) if s.get('since') else start_of(rid)])
     waits = {n: (c, s) for n, c, s in query("select replace(project, rtrim(project, replace(project, '/', '')), ''), count(*), avg(seconds) from waits where answered is not null group by 1")}
     for p in out.values():
         p['runs'].sort()

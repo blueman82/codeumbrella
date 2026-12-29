@@ -34,7 +34,7 @@ export function streams(h) {
   const { el, still } = h, box = el('div'), make = (t, id) => { const e = el(t); e.id = id; box.append(e); return e; }; box.id = 'home'; document.querySelector('#tags').after(box);
   const sum = make('nav', 'sum'), menu = make('nav', 'menu'), names = make('div', 'names'), queue = make('button', 'queued'), calm = make('div', 'calm'), gate = make('section', 'gate'), rows = make('div', 'rows'), day = make('div', 'day'), past = make('canvas', 'past');
   sum.setAttribute('aria-label', 'The factory at this moment'); menu.setAttribute('aria-label', 'More of the factory'); queue.onclick = () => h.act('queue'); gate.setAttribute('role', 'status'); gate.inert = true; past.setAttribute('role', 'img'); past.setAttribute('aria-label', 'Your history. One column is one day. Green merged, pink stopped. A click opens my memory.');
-  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', vis = 0;
+  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', vis = 0, foot0 = 102;
 
   // ---------- the tasks
   function start(r) {
@@ -53,12 +53,13 @@ export function streams(h) {
     first = false; history(); question(); head();
   }
   const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', merge: ' ok' })[t.mood] || '';
-  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children, put = (n, x) => { if (n.textContent !== x) n.textContent = x; }; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8', merge: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
+  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children, put = (n, x) => { if (n.textContent !== x) n.textContent = x; }; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8', merge: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
 
   // ---------- the words: the counts, the doors to the lists, and the question
   function head() {
     const key = JSON.stringify([F.counts, F.menu, F.queue, F.quiet, F.drawer, h.narrow()]); if (key === sumKey) return; sumKey = key; const b = ([n, x, c, a]) => { const e = el('button', c); if (n !== '') e.append(el('b', '', n)); e.append(el('span', '', x)); e.onclick = () => h.act(a); if (a === F.drawer) e.classList.add('on'); return e; };
     sum.replaceChildren(...F.counts.map(b)); menu.replaceChildren(...F.menu.map(b)); const dots = el('i'); dots.style.width = Math.min(F.queue, 26) * 11 + 'px'; queue.replaceChildren(el('b', '', F.queue), ` ${F.queue === 1 ? 'task' : 'tasks'} in the queue`, dots); queue.hidden = !F.queue; calm.replaceChildren(el('b', '', 'All is quiet'), el('span', '', F.queue ? `No task is at work. ${F.queue} ${F.queue === 1 ? 'waits' : 'wait'} in the queue.` : 'No task is at work.')); calm.classList.toggle('on', F.quiet);
+    sum.classList.remove('tight'); const logo = document.querySelector('#logo'), mark = logo.getBoundingClientRect(), n = h.narrow(), hits = () => mark.width > 0 && sum.getBoundingClientRect().right > mark.left - 20; sum.classList.toggle('tight', n ? sum.offsetHeight > 50 : hits()); logo.style.visibility = !n && hits() ? 'hidden' : ''; foot0 = n ? sum.offsetTop + sum.offsetHeight : 0; // more counts get smaller, and then the logo goes away
   }
   // The buttons change only when the question changes, so a click always goes to the question that the person sees.
   function question() {
@@ -85,10 +86,10 @@ export function streams(h) {
 
   // ---------- where the light goes. All sizes come from the window, as pixels.
   const edge = () => h.narrow() ? 0 : F.drawer ? 384 : 0;
-  function room() { const w = V.w, H = V.h = innerHeight; V.w = innerWidth; const n = h.narrow(), foot = Math.max(n ? 178 : 176, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? 128 : 74; return { w: V.w, top, foot, b: H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? gate.offsetHeight + 10 : 0)), cx: (V.w - edge()) / 2 }; }
+  function room() { const w = V.w, H = V.h = innerHeight; V.w = innerWidth; const n = h.narrow(), foot = Math.max(n ? 178 : 176, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; return { w: V.w, top, foot, b: H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? gate.offsetHeight + 10 : 0)), cx: (V.w - edge()) / 2 }; }
   function place(t) {
     const n = slots, k = n === 1 ? .5 : t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, W = V.w - edge(), side = Math.min(V.cx, W - V.cx), low = V.h - 176 - 92, high = 150;
-    u.uA.value.set(T ? -(V.cy - 112) / q : -(V.cx - 8) / q, T ? (1 - 2 * k) * side * .8 / q : (V.cy - (high + (low - high) * k)) / q, (k - .4) * 3);
+    u.uA.value.set(T ? -(V.cy - foot0 - 8) / q : -(V.cx - 8) / q, T ? (1 - 2 * k) * side * .8 / q : (V.cy - (high + (low - high) * k)) / q, (k - .4) * 3);
     const far = T ? V.h - V.foot - Math.min(V.h * .3, 262) + 18 - V.cy : Math.min(side * .6, side - 292, (V.cy - 96) / .56); u.uB.value.set(Math.max(40, far) / q, half - 2 * half * k, Math.min(.26, 1.05 / n), (.5 - k) * 2.4); u.uC.value.set((V.w - (T ? 24 : 44) - V.cx) / q, (V.cy - (V.h - 122)) / q, .6);
   }
   function at(s, t, v = v3) {
@@ -98,7 +99,7 @@ export function streams(h) {
   // Two names never lie on each other: each side goes from the top to the bottom, and a name moves down if there is no space.
   function label() {
     const L = [], R = [], W = V.w - edge(); for (const t of S) { const left = t.p < Q1 + .01, [x, y] = at(left ? .035 : (Q1 + Q2) / 2, t); t.h ||= t.tag.offsetHeight; (left ? L : R).push({ t, x: left ? 28 : Math.min(W - 262, x + 30), y: left ? y - t.h - (t.mood === 'ask' ? 32 : 20) : y - t.h / 2 }); }
-    for (const l of [L, R]) { l.sort((a, b) => a.y - b.y); let y = 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : 0); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
+    for (const l of [L, R]) { l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : 0); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
     for (const { t, x, y } of [...L, ...R]) { t.tag.classList.toggle('one', slots > 4); t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; t.tag.style.opacity = t.leave && t.mood !== 'done' ? 0 : F.asks.length && !['ask', 'stopped', 'repair'].includes(t.mood) ? .62 : 1; }
   }
   function frame(dt, view, show, gain, lit) {
