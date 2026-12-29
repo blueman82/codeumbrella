@@ -46,7 +46,7 @@
 #   one_at_a_time  Only for a worker step. `true` or `false` (the default).
 #              With `true`, only one such step works at a time, for all your
 #              projects. The step waits before `skip_if`. The wait does not
-#              count in the time of the worker.
+#              count in the time of the worker. See the block `busy` below.
 #   reads      The papers that the step reads. A paper is a folder of files
 #              that one step writes for other steps.
 #   writes     The papers that the step writes. No other worker can change them.
@@ -110,6 +110,43 @@
 # A stop for a changed paper always goes to you too. Your `stop` and your no
 # start no inspector. The inspector only reads. It writes each decision as one
 # line into `inspector.jsonl` in the run folder.
+
+# The sheet can also have one block `busy` at the top level. With it, a step
+# waits while the load of the computer is too high. For example:
+#
+#   busy:
+#     max_load: 100
+#     max_wait_minutes: 30
+#     no_wait: [same_master, join_master, wait_for_joined_checks, merge, wait_for_merge]
+#
+#   max_load          A number above 0. A step waits while the load of the
+#                     last minute is above it.
+#
+#   max_wait_minutes  A number above 0 and not above 1440. After this time,
+#                     the step starts, also with a high load. One line tells it.
+#
+#   no_wait           Optional. A list of steps that do not read the load. The
+#                     steps of the merge are here, because a run that waits
+#                     with the merge lock stops other runs.
+#
+# The load is approximately the count of the commands that want a processor
+# core. `sysctl -n hw.ncpu` gives the count of the cores. The values
+# `max_load: 100, max_wait_minutes: 30` are for a computer with 12 cores.
+#
+# Each start of each step can wait for the full maximum. So a run has no maximum in
+# total. Runs that waited can start together after a high load.
+#
+# Command steps, worker steps and the parts of a fan wait. A person step and
+# the inspector do not wait. The wait does not count in the time of the step.
+#
+# There are two waits: for the load, and for the position of `one_at_a_time`.
+# A run does not hold the position while it waits for the load. The file
+# `waits_for_position` in the run folder is there during a wait. It has one
+# line for each step that waits, with the cause `load` or `position`.
+#
+# The event `waits` has `step` and `why`. For the load, it also has `load`,
+# `limit` and `minutes_left`. The event `took_position` has `step` and `why`.
+# At the maximum, it also has `at_maximum`.
 
 # The sheet can also have one line `checks` at the top level. It selects where
 # the checks before a merge run. The line has one of two values:

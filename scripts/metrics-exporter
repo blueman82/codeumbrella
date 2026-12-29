@@ -37,6 +37,11 @@ import threading
 import time
 from collections.abc import Iterator
 
+# The waits of a run have one home, with Hollis. No cache file goes there.
+sys.dont_write_bytecode = True
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "monitoring/hollis"))
+from run_waits import dead_since, kill_stop, pauses  # noqa: E402
+
 PORT = 9477
 HOST = "127.0.0.1"
 TICK_SECONDS = 15
@@ -50,7 +55,6 @@ TEXT_CHARS = 1000
 # The defaults of the factory: `--min-free-gb` and the step time limit.
 MIN_FREE_GB = 10.0
 GB = 1_000_000_000
-DEAD_SECONDS = 60
 HUNG_SECONDS = (30 + 10) * 60
 WALLS = ("max_starts", "max_dollars")
 PERSON_ANSWER = "The person said "
@@ -91,6 +95,9 @@ CREATE TABLE IF NOT EXISTS waits(project TEXT, run_id TEXT, step TEXT,
   asked TEXT, answered TEXT, seconds_raw REAL, seconds REAL,
   estimated INTEGER, clock_suspect INTEGER,
   PRIMARY KEY (project, run_id, step, asked));
+CREATE TABLE IF NOT EXISTS pauses(project TEXT, run_id TEXT, seq INTEGER,
+  step TEXT, why TEXT, started TEXT, ended TEXT, seconds REAL,
+  at_maximum INTEGER, PRIMARY KEY (project, run_id, seq));
 CREATE TABLE IF NOT EXISTS stops(project TEXT, run_id TEXT, step TEXT,
   stopped TEXT, why TEXT, ended TEXT, how TEXT, "by" TEXT, cause_class TEXT,
   loss_seconds REAL, PRIMARY KEY (project, run_id, stopped));
@@ -101,7 +108,7 @@ CREATE TABLE IF NOT EXISTS notices(key TEXT PRIMARY KEY, time TEXT);
 """
 
 # The tables with rows of one run. A pass writes them again.
-RUN_TABLES = ("steps", "events", "inspector", "waits", "stops")
+RUN_TABLES = ("steps", "events", "inspector", "waits", "stops", "pauses")
 
 TIME_RE = re.compile(
     r"(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?"
@@ -116,6 +123,8 @@ HELP = {
     "codeumbrella_open_stops": "Stops that no command ended.",
     "codeumbrella_oldest_open_stop_seconds": "Age of the oldest open stop.",
     "codeumbrella_questions_waiting": "Runs that wait for the person.",
+    "codeumbrella_load": "Load of the computer in the last minute.",
+    "codeumbrella_runs_paused": "Running runs that wait for the computer.",
     "codeumbrella_run_idle_seconds": "Largest idle time of a Running run.",
     "codeumbrella_queue_depth": "Tasks in the queue.",
     "codeumbrella_disk_free_bytes": "Free bytes of the disk of the database.",
@@ -752,6 +761,44 @@ def wait_rows(project: str, run: Run, clock: dict) -> list[dict]:
     return rows
 
 
+def paused(run: Run, now: float) -> bool:
+    """Tell if a run waits for the computer at this moment."""
+    return (run.status() == "Running" and dead_since(run.folder, now) is None
+            and any(not end for _, _, end in pauses([e for _, e in run.events])))
+
+
+def pause_rows(project: str, run: Run, clock: dict) -> list[dict]:
+    """Give the rows of `pauses`, with the clock steps taken off."""
+    now = time.time()
+    running = run.status() == "Running"
+    dead = dead_since(run.folder, now) if running else None
+    rows = []
+    for i, event, end in pauses([e for _, e in run.events]):
+        seq = event_seq(run.events[i])
+        start = parse_time(text_of(event, "time"))
+        ended = text_of(end, "time")
+        stop = parse_time(ended)
+        killed = (None if start is None
+                  else kill_stop(start, end, dead, parse_time))
+        if killed is not None:
+            stop = killed
+            ended = format_time(stop) if end else None
+        elif not end and running:
+            stop = now
+        secs = None
+        if start is not None and stop is not None:
+            secs = max(0.0, wait_seconds(start, stop, clock["steps"]))
+        rows.append({
+            "project": project, "run_id": run.id, "seq": seq,
+            "step": text_of(event, "step"),
+            "why": text_of(event, "why") or "position",
+            "started": text_of(event, "time"), "ended": ended,
+            "seconds": secs,
+            "at_maximum": int(end.get("at_maximum") is True),
+        })
+    return rows
+
+
 def ending(run: Run, i: int, stopped: float | None,
            later: list[tuple[float, str]],
            ) -> tuple[str | None, str, str | None]:
@@ -1063,6 +1110,7 @@ def save_run(con: sqlite3.Connection, key: str, run: Run, runs: list[Run],
         insert(con, "inspector", inspector_rows(key, run))
         insert(con, "waits", wait_rows(key, run, clock))
         insert(con, "stops", run_stops)
+        insert(con, "pauses", pause_rows(key, run, clock))
     return run_stops
 
 
@@ -1127,6 +1175,8 @@ class Pass:
                 self.oldest = at
         self.add("codeumbrella_questions_waiting", status.count("Waiting"),
                  project=label)
+        self.add("codeumbrella_runs_paused",
+                 sum(paused(run, now) for run in runs), project=label)
         idle = 0.0
         for run in runs:
             if run.status() == "Running" and not self.slept:
@@ -1148,12 +1198,17 @@ class Pass:
 
         The idle time comes from the work time (D73, D93), not `alive`.
         """
-        alive = mtime(os.path.join(run.folder, "alive"))
-        if alive is not None and now - alive > DEAD_SECONDS:
+        alive = dead_since(run.folder, now)
+        if alive is not None:
             self.notices.append((f"dead:{label}:{run.id}:{format_time(alive)}",
                                  f"{label} {run.id}: the run is dead"))
+        if paused(run, now):
+            return 0.0
         since = parse_time(text_of(run.state, "since"))
         busy = newest_work(run) + ([since] if since is not None else [])
+        # The work of a fan part starts after its wait.
+        busy += [at for _, e in run.events if e.get("event") == "took_position"
+                 and (at := parse_time(text_of(e, "time"))) is not None]
         if not busy:
             return 0.0
         idle = now - max(busy)
@@ -1167,6 +1222,8 @@ class Pass:
         oldest = now - self.oldest if self.oldest is not None else 0.0
         self.add("codeumbrella_oldest_open_stop_seconds", oldest)
         self.add("codeumbrella_disk_free_bytes", free)
+        with contextlib.suppress(OSError):
+            self.add("codeumbrella_load", os.getloadavg()[0])
         self.add("codeumbrella_projects_registered", self.registered)
         self.add("codeumbrella_projects_missing", self.missing)
         self.add("codeumbrella_clock_offset_seconds", offset)

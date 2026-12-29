@@ -8,3 +8,4 @@ mod common;
 mod dashboards;
 mod goal_card;
 mod hollis;
+mod waits_are_no_work;

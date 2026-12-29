@@ -21,10 +21,15 @@ hollis = root + '/monitoring/hollis/'
 sys.path.insert(0, hollis)
 
 # The page is not older than its sources, and it has no path of a person.
-page, mark = open(hollis + 'hollis.html').read(), hashlib.sha256()
-for f in sorted(os.listdir(hollis + 'src')):
-    mark.update(open(hollis + 'src/' + f, 'rb').read())
-assert mark.hexdigest() in page, 'hollis.html is older than src/: run npm run build'
+# A name with a dot first is no source. A tool can leave such a folder in src/.
+def check_mark(folder):
+    page, mark = open(folder + 'hollis.html').read(), hashlib.sha256()
+    for f in sorted(os.listdir(folder + 'src')):
+        if not f.startswith('.'):
+            mark.update(open(folder + 'src/' + f, 'rb').read())
+    assert mark.hexdigest() in page, 'hollis.html is older than src/: run npm run build'
+    return page
+page = check_mark(hollis)
 assert not re.search(r'/(Users|home)/\w', page), 'a path of a person is in the page'
 
 def project(name, task):
@@ -51,6 +56,8 @@ before = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] +
 # This copy differs only in three times. A quiet page loses the voice after 2 seconds and not after 10. The guard
 # waits 1 second before a new start, and a stopped answer gets 1 second to become quiet. The two have 5 seconds in the product.
 shutil.copytree(hollis, home + '/hollis')
+os.makedirs(home + '/hollis/src/.claude/.cc-writes', exist_ok=True)
+check_mark(home + '/hollis/')
 text = open(hollis + 'server.py').read()
 for usual, short in (('o.speaker[1] > 10)', 'o.speaker[1] > 2)'), ('begun > 60 else 5)', 'begun > 60 else 1)'), ('end = time.time() + 5\n', 'end = time.time() + 1\n')):
     assert text.count(usual) == 1, usual
@@ -775,6 +782,17 @@ key, d = run(95)
 open(d + '/log.jsonl', 'w').write('{"step": 7}\n[]\n{"step": "build", "time": 3}\n')
 got = facts.data(facts.Known)
 assert facts.record('shop/run-94')['status'] == 'Waiting for load' and got['unread'] == ['shop'], got['unread']
+# A stop during a wait names the step that waited, not the step before it. After a new start it does not.
+stopped, sd = run(97, status='Stopped', at='build', note='A person stopped the run', log=[dict(step='plan', ok=True, time='2025-12-01T11:00:00Z', seconds=9, worker_seconds=9)])
+def happened(*names):
+    open(sd + '/events.jsonl', 'w').write(''.join(json.dumps(dict(seq=n, event=e, step='build', why='load', time=f'2025-12-01T11:0{n}:00Z')) + '\n' for n, e in enumerate(names, 1)))
+    return facts.record(stopped)
+for end in ('stopped', 'repaired'):
+    r = happened('waits', end)
+    assert r['next'] == 'Build the code' and '“Build the code”' in r['why'], (r['next'], r['why'])
+for names in (('waits', 'took_position', 'stopped'), ('waits', 'stopped', 'resumed', 'stopped')):
+    r = happened(*names)
+    assert not r['next'] and 'Build the code' not in r['why'], (names, r['why'])
 assert any('cannot read' in l for l in facts.brief(dict(got, number=lambda k: 1)))
 json.dump(dict(status='Done', at='x', since='2025-12-01T11:10:00Z', task='x'), open(d + '/state.json', 'w'))
 os.remove(d + '/log.jsonl')

@@ -131,6 +131,15 @@ What goes where:
 
 To change the page, edit `hollis/src/`. Then run `npm ci && npm run build` in `monitoring/hollis`. A test fails if `hollis.html` is older than its sources.
 
+## Waits for the computer
+
+A run waits while the computer is too busy, or while a different run tests. The row `Waits and stops` of the dashboard shows these waits:
+
+- The panel `Load of the computer` shows the metric `codeumbrella_load`. It is the load of the last minute.
+- The table `Time that each run waited for the computer` has one row for each run and cause. `pause_seconds` is the time of the waits. `at_maximum` counts the waits that ended at the maximum.
+
+The metric `codeumbrella_runs_paused` counts the Running runs of each project that wait. The table `pauses` of `metrics.db` has one row for each wait. The table `waits` has only the questions for you.
+
 ## Hidden task text
 
 - `--hide-text <name>` hides the task text of the project with that folder name.

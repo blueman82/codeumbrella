@@ -6,6 +6,20 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Changed
+
+- The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, nothing changes.
+- The block has `max_load`, `max_wait_minutes` and the optional list `no_wait`. After the maximum, the step starts, and one line tells it.
+- The values `max_load: 100, max_wait_minutes: 30` are for a computer with 12 cores. `sysctl -n hw.ncpu` gives the count of the cores.
+- Each start of each step can wait for the full maximum. So a run has no maximum in total. Runs that waited can start together.
+- `status`, Hollis and Grafana show a wait as a wait, not as work. Grafana also shows the load of the computer.
+
+### What you must do
+
+1. Run `./install.sh` before the block `busy` goes into a sheet. An earlier version refuses the block.
+
+## 0.1.156 - 2026-12-29
+
 ### Added
 
 - `codeumbrella goal "<goal>"` divides a large goal into small queue tasks. A worker that only reads proposes them, and a command step sets their sequence. You give one yes to the list before a task goes into the queue.

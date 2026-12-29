@@ -3,6 +3,7 @@ import contextlib, glob, hashlib, json, os, pathlib, re, socket, sqlite3, stat, 
 from datetime import datetime
 
 import words
+from run_waits import dead_since, kill_stop, pauses
 
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
 SHARE = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
@@ -221,6 +222,46 @@ def tries(d, log):
     return out
 
 
+WAIT_NAMES = dict(load='Waits: the computer is too busy', position='Waits for the test position')
+
+
+def work_start(d, state, events, waits):
+    """The start of the open work of a Running run. None if it has none, because it only waits."""
+    since = ms(state['since']) if state.get('since') else 0
+    waiting = {w.get('step') for _, w, end in waits if not end}
+    if waiting and (state['at'] in waiting or dead_since(d, time.time())):
+        return None
+    # A part of a fan started if it has a `trace` of this start of the fan.
+    started = {os.path.basename(p).split('.')[0] for p in glob.glob(glob.escape(d) + '*.trace.jsonl') if os.path.getmtime(p) * 1000 > since} - waiting
+    if waiting and not started:
+        return None
+    first = [next((ms(e['time']) for e in events if e['event'] == 'took_position' and e.get('step') == s and ms(e['time']) > since), None) for s in started]
+    return min(first) if first and None not in first else since
+
+
+def paused(d, state):
+    """If a Running run waits for the computer and has no open work."""
+    if state['status'] != 'Running' or dead_since(d, time.time()):
+        return False
+    events = lines(d + 'events.jsonl')
+    waits = pauses(events)
+    return any(not end for _, _, end in waits) and work_start(d, state, events, waits) is None
+
+
+def wait_text(w, end):
+    """What a wait is for, with the numbers of the factory as they are."""
+    if w.get('why') == 'load':
+        text = 'The load of the computer was too high.'
+        if all(k in w for k in ('load', 'limit', 'minutes_left')):
+            load, limit, left = (f"{w[k]:.15g}" for k in ('load', 'limit', 'minutes_left'))
+            text = f'The load of the computer was {load}, and the limit is {limit}. At the start of the wait, the step had {left} minutes at the latest.'
+    else:
+        text = 'Only one test step works at a time.'
+    if end and end.get('at_maximum'):
+        text += ' Then the step started at the maximum, with a high load.'
+    return text
+
+
 def status_of(state, log):
     """The status for a person. A goal that is `Done` is `Listed`: its tasks are in the queue, and nothing merged."""
     if state['status'] == 'Done' and any(x.get('step') == 'queue_tasks' and x.get('ok') is True for x in log):
@@ -254,16 +295,23 @@ def read_run(project, rid, state, plain):
     gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
     # The first logs do not mark a worker. But each worker has its own `trace` file.
     traces = {os.path.basename(p).split('.')[0] for p in glob.glob(d + '*.1.trace.jsonl')}
+    waits = pauses(events)
+    took = [(e.get('step'), ms(e['time'])) for e in events if e['event'] == 'took_position']
+
+    def after_waits(step, start, end):
+        # In a log of an earlier version, `seconds` includes the waits.
+        return max([start] + [t for s, t in took if s == step and start <= t <= end])
+
     for n, x in enumerate(log):
         step, end = x['step'], ms(x['time'])
         if step in questions or words.step(step)[0] == 'gate':
             gates.setdefault(step, []).append(x)
         elif x.get('worker_seconds') is not None or step in traces or (step == 'build' and not x['ok']):
-            start = end - round(x['seconds'] * 1000)
+            start = after_waits(step, end - round(x['seconds'] * 1000), end)
             add(step, 'worker', start, start + round(x.get('worker_seconds', x['seconds']) * 1000), not x['ok'], x.get('summary'), x, n)
             items[-1]['late'] = bool(re.search(r'did not end in \d+ minutes', x.get('summary') or ''))
         elif step in TROUBLE and not x['ok'] or local and step in CHECKS:
-            add(step, 'command', end - round(x['seconds'] * 1000), end, not x['ok'], x.get('summary'), place=n)
+            add(step, 'command', after_waits(step, end - round(x['seconds'] * 1000), end), end, not x['ok'], x.get('summary'), place=n)
     asked, seen = None, {}
     for e in events:
         if e['event'] == 'asked':
@@ -280,8 +328,19 @@ def read_run(project, rid, state, plain):
             items[-1]['late_start'] = True
     if asked and state['status'] == 'Waiting':
         add(asked['step'], 'gate', ms(asked['time']), None, False, state.get('note'))
-    if state['status'] == 'Running' and state.get('at'):
-        add(state['at'], 'worker', ms(state['since']), None, False, '')
+    began = work_start(d, state, events, waits) if state['status'] == 'Running' and state.get('at') else None
+    if began is not None:
+        add(state['at'], 'worker', began, None, False, '')
+    dead = dead_since(d, time.time())
+    for n, (_, w, e) in enumerate(waits):
+        start, running = ms(w['time']), state['status'] == 'Running'
+        stop = ms(e['time']) if e else None if running else start
+        killed = kill_stop(start / 1000, e, dead if running else None, lambda t: ms(t) / 1000 if t else None)
+        if killed is not None:
+            stop = round(killed * 1000)
+        why, text = 'load' if w.get('why') == 'load' else 'position', wait_text(w, e)
+        items.append(dict(id=f"{key}/{w['step']}/wait{n}", step=w['step'], kind='wait', job='wait', name=WAIT_NAMES[why], start=start, end=stop,
+                          bad=False, again=None, own=text, text=text, dollars=None, model='', note=''))
     # A stop in the middle of a step leaves no line in the log. The `trace` of that worker still tells that it worked.
     at = state.get('at') or ''
     traces_at = sorted(glob.glob(f'{d}{glob.escape(at)}.*.trace.jsonl'), key=os.path.getmtime)
@@ -304,20 +363,22 @@ def read_run(project, rid, state, plain):
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
     r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=status_of(state, log), began=start_of(rid),
-             since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
+             next='', since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     if state['status'] == 'Running':
-        try:
-            r['quiet'] = time.time() - os.path.getmtime(d + 'alive') > 60
-        except OSError:
-            r['quiet'] = False
+        r['quiet'] = dead_since(d, time.time()) is not None
     if project['hidden']:
         return hide(r)
     r['name'] = plain.get(first, 'name') or short(words.clean(first))
     r['purpose'] = plain.get(purpose, first=True) or words.clean(purpose)
     cause = next((i['cause'] for i in reversed(items) if i.get('cause')), '') if r['ended'] else ''
     r['why'] = plain.get(cause or r['ended'], 'stop', first=True) or ''
-    during = f'during the step “{items[-1]["name"]}”' if items else 'before its first step'
+    # A stop or a kill that ended a wait left no record of the step that waited. The run goes on there.
+    if state['status'] == 'Stopped' and state.get('at') and any(
+            end.get('event') in ('stopped', 'repaired') and all(e['event'] != 'resumed' for e in events[n:]) for n, _, end in waits):
+        r['next'] = words.step(state['at'])[1]
+    last = r['next'] or next((i['name'] for i in reversed(items) if i['kind'] != 'wait'), None)
+    during = f'during the step “{last}”' if last else 'before its first step'
     if not cause and 'command of the run ended' in r['ended']:
         r['why'] = f'Something from outside ended it {during}. It can be a chat, or a restart of the computer. The record does not tell more.'
     elif not cause and r['ended'].startswith('A person stopped the run'):
@@ -343,6 +404,8 @@ def read_run(project, rid, state, plain):
             if i['judge'] and len(text) > words.LONG:
                 i['judge'] += ' The text is very long, so I read only its first part.'
             continue
+        if i['kind'] == 'wait':
+            continue  # no AI writes the numbers of a wait again
         for a, b in (('text', 'own'), ('cause', 'cause')):
             if i.get(b):
                 new = plain.get(i[b], first=live and k > len(items) - 12)
@@ -471,6 +534,9 @@ def factory(places, runs, plain):
     for p in out.values():
         p['runs'].sort()
         p['waits'], p['wait'] = waits.get(p['name'], (0, None))
+        p['paused'] = 0
+    for p, rid, s in runs:
+        out[p['name']]['paused'] += paused(p['runs'] + rid + '/', s)
     for p in places:
         first = {} if p['hidden'] else {os.path.basename(f): (plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])}
         first = {f: plain.get(x, 'name') or short(words.clean(x)) for f, x in first.items() if x}
@@ -579,7 +645,7 @@ def steps(r, t, d):
     out, clock = [], lambda t: datetime.fromtimestamp(t / 1000).strftime('%H:%M') if t else 'now'
     out.append(f"T{t} TASK \"{r['name']}\" in project {r['project']}. Status {r['status']}{', but it gives no sign of life' if r.get('quiet') else ''}. {r['total']['dollars']:.2f} dollars, {r['total']['workers']} workers. Task: {r['task']} Purpose: {r['purpose']}" + (f" REASON OF THE STOP: {r['ended'][:900]}" if r.get('ended') else ''))
     for n, i in enumerate(r['items'], 1):
-        took, usual = ((i['end'] or d['read']) - i['start']) / 6e4, d['normal'].get(i['step'])
+        took, usual = ((i['end'] or d['read']) - i['start']) / 6e4, None if i['kind'] == 'wait' else d['normal'].get(i['step'])
         out.append(f"T{t}.{n} {clock(i['start'])}-{clock(i['end'])} {i['name']}, {took:.0f} min" + (f", usually {usual[1] / 60:.0f}" if usual else '') + (f", ${i['dollars']:.2f}" if i['dollars'] else '') + (f", by {i['model']}" if i.get('model') else '')
                    + (', PROBLEM' if i['bad'] else '') + (', STILL OPEN' if not i['end'] else '') + '. ' + ' '.join(i.get('text', '').split())[:700] + (' CAUSE: ' + i['cause'][:300] if i.get('cause') else ''))
         if i['kind'] == 'gate' and i.get('checks'):
