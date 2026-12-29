@@ -6,11 +6,19 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
+
+### Fixed
+
+- Hollis no longer shows such a task or goal as work that goes on.
+- Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays above them.
+
 ## 0.1.161 - 2026-12-29
 
 ### Added
 
-- Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
 - The sheet can have the block `conductor`. Then one yes for a goal starts the runs of its tasks, and the factory answers their questions.
 - The tasks go into a trial branch. At the end, the factory tests the goal, does its examples and asks you one question.
 - The default sheet has 12 new steps and a new type `runs`. With no block, nothing changes.
@@ -28,8 +36,6 @@ The project does not follow Semantic Versioning.
 
 ### Fixed
 
-- Hollis no longer shows such a task or goal as work that goes on.
-- Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays above them.
 - While Hollis talks, the label `Start` of a step no longer covers the words.
 
 ## 0.1.160 - 2026-12-29
