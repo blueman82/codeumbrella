@@ -447,7 +447,7 @@ class Acts:
                     self.told(key, 'is complete. Its tasks are in the queue.')
                 elif shown == 'Trial':
                     trial += 1
-                    self.told(key, 'is in the trial branch.')
+                    self.told(key, 'is complete. It merges with its goal.')
                 elif status == 'Done':
                     self.told(key, 'is merged.')
                 elif status == 'Waiting':
@@ -461,7 +461,7 @@ class Acts:
                 self.told(key, 'waits for you: I had a problem with it.')
         if done == len(o['runs']):
             end = 'The order is complete. The tasks of each goal are in the queue.' if listed else 'All tasks of the order are merged.'
-            self.end('The order is complete. Some of its tasks are in the trial branch.' if trial else end)
+            self.end('The order is complete. Some of its tasks merge with their goal.' if trial else end)
 
     def once(self, r, what, most=1):
         """Counts a try for this place of the run. False if the count is full."""
