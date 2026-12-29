@@ -4575,7 +4575,7 @@ steps:
     next: sequence_tasks
 
   # No AI. This step checks the list and sets the sequence of the tasks. It
-  # writes one file for each task into the paper `tasks`, and runs no text of a
+  # writes one file for each task into the paper `tasks`. It runs no text of a
   # task or of the goal. A task comes after each task that its lines `Needs:`
   # name. If two or more tasks can come next, the first one in the list comes
   # next.
