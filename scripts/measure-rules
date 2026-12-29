@@ -23,9 +23,11 @@ USAGE = """Usage: measure-rules <name>
        measure-rules --compare <earlier> <new>
 A name has 1 to 64 letters, numbers, `.`, `_` or `-`. It starts with a letter or a number."""
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-MEASURES = os.path.join(".codeumbrella", "measures")
-SHEET = os.path.join(".codeumbrella", "graph.yaml")
-ROLES = os.path.join(".codeumbrella", "roles")
+DATA = ".codeumbrella"
+MEASURES = os.path.join(DATA, "measures")
+SHEET = os.path.join(DATA, "graph.yaml")
+ROLES = os.path.join(DATA, "roles")
+RUNS = os.path.join(DATA, "runs")
 TOKENS = "macos_checks_let_worker_code_read_tokens: true"
 # The longest time of a hidden check, in seconds.
 CHECK_LIMIT = 600
@@ -84,7 +86,7 @@ def read(path):
         with open(path, encoding="utf-8") as file:
             return file.read()
     except (OSError, UnicodeDecodeError) as error:
-        raise Fault(f"cannot read {path}: {error}. Correct that file.")
+        raise Fault(f"cannot read {path}: {error}. Correct that file.") from error
 
 
 def read_bytes(path):
@@ -93,7 +95,7 @@ def read_bytes(path):
         with open(path, "rb") as file:
             return file.read()
     except OSError as error:
-        raise Fault(f"cannot read {path}: {error}. Correct that file.")
+        raise Fault(f"cannot read {path}: {error}. Correct that file.") from error
 
 
 # ---------------------------------------------------------------------
@@ -168,7 +170,7 @@ def newest_result():
     try:
         names = sorted(n for n in os.listdir(MEASURES) if n.endswith(".jsonl"))
     except OSError as error:
-        raise Fault(f"cannot read {MEASURES}: {error}. Correct that folder.")
+        raise Fault(f"cannot read {MEASURES}: {error}. Correct that folder.") from error
     found = []
     for name in names:
         path = os.path.join(MEASURES, name)
@@ -246,7 +248,7 @@ def read_tasks():
         names = sorted(n for n in os.listdir(folder)
                        if not n.startswith(".") and os.path.isdir(os.path.join(folder, n)))
     except OSError as error:
-        raise Fault(f"cannot read {folder}: {error}. Get the tasks of codeumbrella again.")
+        raise Fault(f"cannot read {folder}: {error}. Get the tasks of codeumbrella again.") from error
     if not names:
         raise Fault(f"there is no task in {folder}. Get the tasks of codeumbrella again.")
     tasks = []
@@ -320,8 +322,8 @@ def sandbox_rules(roles, home):
     fault = f"there is no good list of secret paths in {role}. Run `codeumbrella init --update`."
     try:
         paths = json.loads(roles["checker.claude.json"])["sandbox"]["filesystem"]["denyRead"]
-    except (KeyError, TypeError, ValueError, RecursionError):
-        raise Fault(fault)
+    except (KeyError, TypeError, ValueError, RecursionError) as error:
+        raise Fault(fault) from error
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
         raise Fault(fault)
     data = os.environ.get("XDG_DATA_HOME", "")
@@ -361,7 +363,7 @@ def scratch_folder(home):
     try:
         os.makedirs(folder, exist_ok=True)
     except OSError as error:
-        raise Fault(f"cannot make {folder}: {error}. Correct HOME.")
+        raise Fault(f"cannot make {folder}: {error}. Correct HOME.") from error
     return folder
 
 
@@ -470,7 +472,7 @@ class Scratch:
     def run_id(self):
         """The id of the run of the scratch project, or None."""
         try:
-            names = os.listdir(os.path.join(self.project, ".codeumbrella", "runs"))
+            names = os.listdir(os.path.join(self.project, RUNS))
             return next((n for n in names if n.startswith("run-")), None)
         except OSError:
             return None
@@ -496,7 +498,7 @@ class Scratch:
     def hidden_check(self, run_id, task, rules):
         """Runs the hidden check. Gives the cause of a bad result, or an empty text."""
         # The check gets a clean copy, where no worker could write.
-        clean = os.path.join(self.project, ".codeumbrella", "runs", run_id, "clean")
+        clean = os.path.join(self.project, RUNS, run_id, "clean")
         copy, temp = self.path("clean"), self.path("temp")
         os.mkdir(copy)
         os.mkdir(temp)
@@ -533,7 +535,7 @@ def measure_task(folder, task, sheet, roles, rules):
         return None
     run_id = folder.run_id()
     try:
-        with open(os.path.join(folder.project, ".codeumbrella", "runs", run_id or "-", "state.json"),
+        with open(os.path.join(folder.project, RUNS, run_id or "-", "state.json"),
                   encoding="utf-8") as file:
             state = json.load(file)
         status, total = state["status"], state["total"]
@@ -541,8 +543,8 @@ def measure_task(folder, task, sheet, roles, rules):
                 "sum": checksum, "dollars": total["dollars"], "no_cost": total["no_cost"],
                 "workers": total["workers"], "worker_seconds": total["seconds"],
                 "seconds": seconds, "started": started}
-    except (OSError, ValueError, KeyError, TypeError):
-        raise Fault("`codeumbrella run` made no notebook. Correct the cause that it printed.")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise Fault("`codeumbrella run` made no notebook. Correct the cause that it printed.") from error
     if status == "Done":
         line["cause"] = folder.hidden_check(run_id, source, rules)
         line["result"] = "bad" if line["cause"] else "good"
@@ -576,7 +578,7 @@ def measure(name):
         # One system call makes the file and refuses a file that is there.
         file = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except OSError as error:
-        raise Fault(f"cannot make {path}: {error}. Use a new name, or correct that folder.")
+        raise Fault(f"cannot make {path}: {error}. Use a new name, or correct that folder.") from error
     lines = []
     try:
         for number, task in enumerate(tasks, 1):

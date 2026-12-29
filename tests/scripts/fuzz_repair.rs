@@ -412,13 +412,15 @@ Minutes: 1.0 before, 1.0 now, change +0.0
     fn a_run_writes_to_the_output_of_the_command_and_git_signs_nothing() {
         let top = place(
             "done",
-            "[ \"$HOME\" = \"$(cd ../../../../../home && pwd)\" ]\n",
+            "[ \"$(cd \"$HOME\" && pwd -P)\" = \"$(cd ../../../../.. && pwd -P)\" ]\n",
         );
         let out = start(&top, &["base"]);
         let text = String::from_utf8_lossy(&out.stdout);
         let error = String::from_utf8_lossy(&out.stderr);
         assert!(text.contains("a worker step"), "{text}{error}");
         assert!(error.contains("a worker fault"), "{text}{error}");
+        // The check is good only with the HOME of the person.
+        assert!(text.contains("one: good"), "{text}{error}");
         let calls = fs::read_to_string(top.join("git.calls")).unwrap();
         let own = calls.lines().filter(|l| l.contains("--no-replace-objects"));
         let own: Vec<_> = own.collect();
