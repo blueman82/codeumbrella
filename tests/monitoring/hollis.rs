@@ -723,6 +723,7 @@ second = shop + '/.codeumbrella/queue/02-second.txt'
 open(second, 'w').write('Make the second.\nNeeds: 01-first.txt\n')
 places = lambda: next(p for p in facts.data(facts.Known)['factory']['projects'] if p['name'] == 'shop')
 assert places()['held'] == [None, 'Waits for “Make the first”, which is in the queue too'], places()
+assert places()['queued'] == ['01-first.txt', '02-second.txt'], 'a click on a task of the queue opens its file'
 assert 'QUEUE of shop: "Make the second" cannot start now. Waits for “Make the first”' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
 open(first, 'a').write('Needs: 00-before.txt\n')
 assert 'waits for an earlier task' in refused(card, dict(do='next', project='shop'))

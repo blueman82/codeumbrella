@@ -98,11 +98,12 @@ export function files({ leaf, el, button, hm, date, still, phone, runs, ball, le
   return {
     // One step back on a phone: from the text to the list, and then from folder to folder. False if there is no more.
     back() { if (!phone() || !(file || cur)) return false; if (file) file = null; else cur = parent(cur); draw(); return true; },
-    async show(id) { // `id` is a task: `project/run`
+    async show(id, name) { // `id` is a task: `project/run`, or a file of the queue: `project/.codeumbrella/queue/file`
+      const next = id?.includes('/.codeumbrella/queue/') && id;
       kids = new Map(); names = new Map(); bad = ''; open = new Set(); more = new Map(); file = null; hits = null; cur = ''; find.value = ''; box.hidden = false; rows.replaceChildren(el('p', 'sub', 'One moment.')); shut.textContent = 'Close'; box.classList.remove('reads');
       try { const all = await load(''), first = id ? project(id) : [...runs()].sort((a, b) => b[0] - a[0]).map(r => project(r[6])).find(p => all.some(x => x.path === p)) || all[0]?.path; if (first) { await load(first); open.add(first); if (phone()) cur = first; }
-        if (id) { const runs_ = `${first}/.codeumbrella/runs`, run = `${runs_}/${id.split('/')[1]}`; await load(runs_); await load(run); open.add(runs_); open.add(run); cur = run; } } catch { bad = 'I cannot read the folders now. Close this, and open it again.'; }
-      if (box.hidden) return; draw(); if (bad) return; const plan = id && kids.get(cur)?.find(x => base(x.path) === 'spec.md'); start(); if (!phone()) find.focus({ preventScroll: true }); if (id) [...rows.children].find(b => b.dataset.path === cur)?.scrollIntoView({ block: 'nearest' }); if (plan) setTimeout(() => { if (!box.hidden && !file) show(plan.path, plan.name); }, still ? 0 : 1500);
+        if (next) { cur = parent(next); await load(cur); open.add(cur); } else if (id) { const runs_ = `${first}/.codeumbrella/runs`, run = `${runs_}/${id.split('/')[1]}`; await load(runs_); await load(run); open.add(runs_); open.add(run); cur = run; } } catch { bad = 'I cannot read the folders now. Close this, and open it again.'; }
+      if (box.hidden) return; draw(); if (bad) return; const plan = next ? { path: next, name } : id && kids.get(cur)?.find(x => base(x.path) === 'spec.md'); start(); if (!phone()) find.focus({ preventScroll: true }); if (id) [...rows.children].find(b => b.dataset.path === cur)?.scrollIntoView({ block: 'nearest' }); if (plan) setTimeout(() => { if (!box.hidden && !file) show(plan.path, plan.name); }, still ? 0 : 1500);
     },
     hide() { end(); box.hidden = true; began = 0; turn++; },
     redraw() { if (!box.hidden) draw(); },
