@@ -775,6 +775,17 @@ key, d = run(95)
 open(d + '/log.jsonl', 'w').write('{"step": 7}\n[]\n{"step": "build", "time": 3}\n')
 got = facts.data(facts.Known)
 assert facts.record('shop/run-94')['status'] == 'Waiting for load' and got['unread'] == ['shop'], got['unread']
+# A stop during a wait names the step that waited, not the step before it. After a new start it does not.
+stopped, sd = run(97, status='Stopped', at='build', note='A person stopped the run', log=[dict(step='plan', ok=True, time='2025-12-01T11:00:00Z', seconds=9, worker_seconds=9)])
+def happened(*names):
+    open(sd + '/events.jsonl', 'w').write(''.join(json.dumps(dict(seq=n, event=e, step='build', why='load', time=f'2025-12-01T11:0{n}:00Z')) + '\n' for n, e in enumerate(names, 1)))
+    return facts.record(stopped)
+for end in ('stopped', 'repaired'):
+    r = happened('waits', end)
+    assert r['next'] == 'Build the code' and '“Build the code”' in r['why'], (r['next'], r['why'])
+for names in (('waits', 'took_position', 'stopped'), ('waits', 'stopped', 'resumed', 'stopped')):
+    r = happened(*names)
+    assert not r['next'] and 'Build the code' not in r['why'], (names, r['why'])
 assert any('cannot read' in l for l in facts.brief(dict(got, number=lambda k: 1)))
 json.dump(dict(status='Done', at='x', since='2025-12-01T11:10:00Z', task='x'), open(d + '/state.json', 'w'))
 os.remove(d + '/log.jsonl')

@@ -356,7 +356,7 @@ def read_run(project, rid, state, plain):
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
     r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
-             since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
+             next='', since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     if state['status'] == 'Running':
         r['quiet'] = dead_since(d, time.time()) is not None
@@ -366,7 +366,11 @@ def read_run(project, rid, state, plain):
     r['purpose'] = plain.get(purpose, first=True) or words.clean(purpose)
     cause = next((i['cause'] for i in reversed(items) if i.get('cause')), '') if r['ended'] else ''
     r['why'] = plain.get(cause or r['ended'], 'stop', first=True) or ''
-    last = next((i['name'] for i in reversed(items) if i['kind'] != 'wait'), None)
+    # A stop or a kill that ended a wait left no record of the step that waited. The run goes on there.
+    if state['status'] == 'Stopped' and state.get('at') and any(
+            end.get('event') in ('stopped', 'repaired') and all(e['event'] != 'resumed' for e in events[n:]) for n, _, end in waits):
+        r['next'] = words.step(state['at'])[1]
+    last = r['next'] or next((i['name'] for i in reversed(items) if i['kind'] != 'wait'), None)
     during = f'during the step “{last}”' if last else 'before its first step'
     if not cause and 'command of the run ended' in r['ended']:
         r['why'] = f'Something from outside ended it {during}. It can be a chat, or a restart of the computer. The record does not tell more.'
