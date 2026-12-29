@@ -414,7 +414,9 @@ The status shows one fact on each line: the run, the status, the note, the step 
 
 ## After you install a new version
 
-Run `codeumbrella init --update` in your project. It keeps a copy of each default in `.codeumbrella/defaults`. The update merges your changes with the changes of the new default. It removes a default line that the new version does not have. A project from a version before has no copies, so its first update keeps each changed file as `.before`.
+To install it, run `git pull` and then `./install.sh` in the codeumbrella folder. `CHANGELOG.md` tells if a version has a special step.
+
+Then run `codeumbrella init --update` in your project. It keeps a copy of each default in `.codeumbrella/defaults`. The update merges your changes with the changes of the new default. It removes a default line that the new version does not have. A project from a version before has no copies, so its first update keeps each changed file as `.before`.
 
 The update prints one line for each file that it changed. `Updated` means that you did not change the file. `Merged` means that the file has your changes and the new default. `Kept as .before` comes when you and the new default changed the same lines. It also comes after a failed merge, for a file that is not UTF-8, and for a file with no copy.
 

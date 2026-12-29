@@ -109,7 +109,7 @@ Run all four `cargo` commands before you say that work is complete.
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
 | `ARCHITECTURE.md`, `README.md` | The diagrams of the factory with their notes, and the guide for a new person. |
 | `docs/diagrams/` | The diagrams of `ARCHITECTURE.md`. Each one has an `.html` source and the `.svg` image that the page shows. |
-| `CHANGELOG.md` | The changes of each version, and what the person must do. |
+| `CHANGELOG.md` | The changes of each version. |
 | `brand/` | The logo, icon, banner and colours. |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | The plugin files for Claude Code and Codex: `plugin.json` and `marketplace.json`. |
 | `.github/workflows/` | `ci.yml` looks for bad packages each night, and no GitHub machine runs the tests. `fuzz.yml` runs `fuzz_master` each night. `retry.yml` starts a `ci` or `release` run again, 2 times at the maximum, when GitHub gave a part no machine. A chat session adds them. |
@@ -197,7 +197,7 @@ The factory keeps each number that a provider gives. The documents tell each lim
 4. If a rule is too complex for the sheet, the worker makes that decision, not the supervisor.
 5. Copy no part from a different project until a run shows that it is necessary.
 6. One source for Claude and Codex. Only the provider parts and the settings files of the roles are different for each provider.
-7. Each change that a user can see gets an entry in `CHANGELOG.md`, below `Unreleased`. Before that, move each earlier entry there below its version and date. The git history gives the version and the date. (D139)
+7. Each change that a user can see gets an entry in `CHANGELOG.md`, below `Unreleased`. Before that, move each earlier entry there below its version and date. The git history gives the version and the date. Use only the parts of Keep a Changelog. A step for the person goes into the line of its change. (D139)
 
 The fuzzer in `fuzz/` is the one part with no run (D86).
 
