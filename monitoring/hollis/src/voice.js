@@ -27,8 +27,8 @@ export async function setFace() {
 }
 export async function call(path, o = {}, again = true) {
   const body = o.body == null ? new Uint8Array() : typeof o.body === 'string' ? bytes(o.body) : new Uint8Array(o.body), nonce = crypto.randomUUID(), at = Math.floor(Date.now() / 1000);
-  const sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, hex(await crypto.subtle.digest('SHA-256', body))].join('\n')))) : '';
-  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}`, 'X-Hollis-Page': page + (performance.now() - touched < 5000 ? ' touch' : '') } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && away && again) { boot = now || boot; return await returns() ? call(path, o, false) : p; } if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
+  const digest = hex(await crypto.subtle.digest('SHA-256', body)), sign = key ? hex(await crypto.subtle.sign('HMAC', key, bytes([boot, o.method || 'GET', '/' + path, at, nonce, digest].join('\n')))) : '';
+  const p = await fetch(path, { ...o, headers: { ...o.headers, 'X-Hollis-Sign': `${at} ${nonce} ${sign}`, 'X-Hollis-Body': digest, 'X-Hollis-Page': page + (performance.now() - touched < 5000 ? ' touch' : '') } }), now = p.headers.get('X-Hollis-Boot'); if (p.status === 401 && away && again) { boot = now || boot; return await returns() ? call(path, o, false) : p; } if (p.status === 401 && key && now && now !== boot && again) { boot = now; return call(path, o, false); } return p;
 }
 export const post = (path, body, more = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...more });
 // The code after # in the address gives the key one time.
