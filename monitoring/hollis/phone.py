@@ -24,10 +24,10 @@ class Phone:
             self.held = {}
 
     def save(self, **held):
-        self.held = held
         with open(self.file + '.new', 'w', opener=lambda p, f: os.open(p, f, 0o600)) as f:
             json.dump(held, f)
         os.replace(self.file + '.new', self.file)
+        self.held = held  # after the write, so that an error leaves no half state
 
     def here(self, headers):
         """True for a request that came through Tailscale from a device of the same person. A name in a request is no proof, so each request also has a sign."""
@@ -121,10 +121,10 @@ class Phone:
         """The phone is out until this computer or its Face ID lets it in. The path stays, so that the phone can do that from each place."""
         if on and not self.held.get('face'):
             return dict(say='Set up Face ID on the phone first. Without it, the phone cannot come back from away.')
-        if self.held.get('public'):
-            self.save(**{**self.held, 'paused': on})
         if on:
             self.code, self.key, self.setup, self.secret = '', '', 0, os.urandom(32)
+        if self.held.get('public'):
+            self.save(**{**self.held, 'paused': on})
         return {}
 
     def door(self):

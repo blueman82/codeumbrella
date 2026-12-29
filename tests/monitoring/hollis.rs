@@ -289,13 +289,26 @@ try:
     assert not face(other, own_public) and not face(own, own_public, flags=1) and face(own, own_public) and not face(own, own_public), 'a bad Face ID, or a second one'
     assert ask('POST', '/face', '{}', **good)[0] == 403 and door()[:2] == ['open', 'A' * 27]
     # The pause ends the answer for the phone, and refuses its keys. To look at the box changes nothing.
-    early = back(own, public)
+    early, seen = back(own, public), phone_box(new=True)['code']
     assert phone_box(pause=True) == dict(on=True, face=True, paused=True) and phone_box()['paused'] and door()[0] == 'paused' and 'code' not in phone_box()
     key = phone_key
     assert ask('GET', '/data.json', **away)[0] == 401 and enters(sign=signs(other, f'phone\n{boot}')) == 403, 'the phone is in after the pause'
     key = computer
     for bad in (early, back(new, public), back(own, public, wrong), back(own, public, flags=1), back(own, public, flags=4), back(own, public, origin='https://bad.example'), back(own, public, site='bad.example'), back(own, public, kind='webauthn.create'), {**back(own, public), 'question': 'AAAA'}, {**back(own, public), 'sign': 'AAAA'}):
         assert enters(**bad) == 403 and phone_box()['paused'], bad
+    assert enters(code=seen, public=wrong) == 403 and phone_box()['paused'], 'a code from before the pause ends it'
+    # A question that this server did not write, or that is older than two minutes, gets nothing.
+    sys.path.insert(0, home + '/hollis')
+    import phone, types
+    p, clock = phone.Phone(home, 1), phone.time
+    p.held = dict(json.load(open(folder + '/phone.json')))
+    def tries(age=0, change=0):
+        phone.time = types.SimpleNamespace(time=lambda: time.time() - age)
+        asked = base64.urlsafe_b64decode(p.door().split(' ')[2])
+        phone.time = clock
+        asked = asked[:-1] + bytes([asked[-1] ^ change])
+        return p.returns(dict(question=url(asked), public=public, **passkey(own, hashlib.sha256(asked + base64.b64decode(public)).digest())))
+    assert [tries(), tries(change=1), tries(age=130), tries(age=-60)] == [True, False, False, False]
     # The Face ID ends the pause one time, for the phone that made the new keys.
     turn = back(own, new_public)
     face_key = enters(**turn)
