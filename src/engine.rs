@@ -97,6 +97,9 @@ pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
 /// The longest pause in the wait for a worker.
 const LAST_PAUSE: Duration = Duration::from_millis(500);
 
+/// The limit in total of a worker is this count of its limit with no output.
+const TOTAL_LIMITS: u32 = 3;
+
 /// The time limit in seconds that the tool has for one hook.
 pub(crate) const HOOK_SECONDS: u64 = 20;
 
@@ -620,13 +623,176 @@ pub(crate) fn try_files(dir: &Path, step: &str) -> (PathBuf, PathBuf) {
     (name(n, "trace.jsonl"), name(n, "err.txt"))
 }
 
+/// Reads a text as a number larger than 0.
+#[must_use]
+pub fn number(text: &str) -> Option<u32> {
+    text.trim().parse().ok().filter(|n| *n > 0)
+}
+
+/// The output of `ps` for one process or for the whole computer.
+fn ps(columns: &str, pid: Option<u32>, canonical: bool) -> Result<String> {
+    let selector = pid.map_or_else(|| "-A".to_owned(), |p| format!("-p{p}"));
+    let mut command = Command::new("ps");
+    command.args(["-o", columns, &selector]);
+    command.envs(SAME_FORMAT.into_iter().filter(|_| canonical));
+    let refused = "cannot inspect processes with ps. Run the command with no sandbox.";
+    let out = command.output().context(refused)?;
+    let absent = pid.is_some() && out.status.code() == Some(1) && out.stderr.is_empty();
+    ensure!(out.status.success() || absent, "{refused}");
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Reads the state and a field of a live process. A zombie yields no field.
+///
+/// # Errors
+/// Gives an error if `ps` does not work.
+pub fn process(pid: u32, field: &str, canonical: bool) -> Result<(String, String)> {
+    let text = ps(&format!("stat=,{field}="), Some(pid), canonical)?;
+    let text = text.trim();
+    let (state, value) = text.split_once(char::is_whitespace).unwrap_or_default();
+    let gone = state.starts_with('Z');
+    let value = if gone { "" } else { value.trim() };
+    Ok((state.into(), value.into()))
+}
+
+fn signal(name: &str, pids: &[u32]) -> Result<()> {
+    if !pids.is_empty() {
+        let ids = pids.iter().map(u32::to_string);
+        Command::new("kill").arg(name).args(ids).output()?;
+    }
+    Ok(())
+}
+
+/// Waits for the same process to go away, or to pause if requested.
+fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool> {
+    loop {
+        let (state, start) = process(pid, "lstart", true)?;
+        let same = !start.is_empty() && start.split_whitespace().eq(stamp.split_whitespace());
+        if !same || pause && state.starts_with('T') {
+            return Ok(same);
+        }
+        let time_left = Instant::now() < end;
+        ensure!(time_left, "command tree {pid} did not end in 10 seconds");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Saves the identities of all descendants visible in this snapshot.
+fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
+    let mut children = BTreeMap::<u32, Vec<_>>::new();
+    for line in ps("pid=,ppid=,lstart=", None, true)?.lines() {
+        let mut fields = line.split_whitespace();
+        let mut next_number = || fields.next().and_then(number);
+        if let (Some(pid), Some(parent)) = (next_number(), next_number()) {
+            let stamp = fields.collect::<Vec<_>>().join(" ");
+            children.entry(parent).or_default().push((pid, stamp));
+        }
+    }
+    let mut found = vec![(root, String::new())];
+    for i in 0.. {
+        let Some(entry) = found.get(i) else { break };
+        found.extend(children.remove(&entry.0).unwrap_or_default());
+    }
+    Ok(found.into_iter().skip(1).collect())
+}
+
+/// Ends the command `pid` and each command below it. It pauses each parent
+/// before it finds its children, so it cannot fork past the scan.
+///
+/// With a folder `record`, each command gets `SIGTERM`, and a file `stop.<id>`
+/// there until it ends. So a later `stop` can try again. With no folder, each
+/// command gets `SIGKILL` and there is no file.
+///
+/// # Errors
+/// Gives an error if `ps` or `kill` does not work, or a command does not end.
+pub fn end_command(record: Option<&Path>, pid: u32) -> Result<()> {
+    let (mut pending, mut recorded) = (vec![(pid, String::new())], BTreeMap::new());
+    let end = Instant::now() + Duration::from_secs(10);
+    let kept = |id: u32| record.map(|dir| dir.join(format!("stop.{id}")));
+    let mut paused = Vec::new();
+    let sent = (|| {
+        let mut keep = |id, stamp: &str| -> Result<()> {
+            recorded.insert(id, stamp.to_owned());
+            if let (Some(dir), Some(file)) = (record, kept(id)) {
+                let temp = dir.join(format!("stopping-{}", std::process::id()));
+                fs::write(&temp, stamp)?;
+                fs::rename(&temp, file)?;
+            }
+            Ok(())
+        };
+        while let Some((id, expected)) = pending.pop() {
+            let (_, stamp) = process(id, "lstart", true)?;
+            let same = stamp.split_whitespace().eq(expected.split_whitespace());
+            if stamp.is_empty() || !expected.is_empty() && !same || paused.contains(&id) {
+                continue;
+            }
+            // Keep the identity before pausing, so a failed stop can be retried.
+            keep(id, &stamp)?;
+            signal("-STOP", &[id])?;
+            paused.push(id);
+            if wait_process(id, &stamp, end, true)? {
+                let found = descendants(id)?;
+                // A later scan can fail after these children lose their parents.
+                let store = |(id, stamp): &(u32, String)| keep(*id, stamp);
+                found.iter().try_for_each(store)?;
+                pending.extend(found);
+            }
+        }
+        let live = |id: &u32| {
+            let (_, now) = process(*id, "lstart", true)?;
+            let same = now.split_whitespace().eq(recorded[id].split_whitespace());
+            Ok(same.then_some(*id))
+        };
+        let pids = paused.iter().map(live).collect::<Result<Vec<_>>>()?;
+        paused = pids.into_iter().flatten().collect();
+        signal(if record.is_some() { "-TERM" } else { "-KILL" }, &paused)
+    })();
+    // Release the paused processes even if collection or TERM failed.
+    sent.and(signal("-CONT", &paused))?;
+    for (id, stamp) in recorded {
+        wait_process(id, &stamp, end, false)?;
+        if let Some(file) = kept(id)
+            && let Err(e) = fs::remove_file(&file)
+            && e.kind() != ErrorKind::NotFound
+        {
+            bail!("cannot remove {}: {e}", file.display());
+        }
+    }
+    Ok(())
+}
+
 /// Waits until a worker ends, and gives its exit status and its time. The time
-/// is in seconds, from the start of the command to its end. Stops the worker at
-/// the time limit. While it waits, the worker has its record in `dir`.
-pub(crate) fn wait(child: Child, limit: Duration, dir: &Path) -> Result<(ExitStatus, f64)> {
+/// is in seconds, from the start of the command to its end. `trace` is the file
+/// that grows with the output of the worker. It stops the worker at a limit of
+/// `over_limit`. While it waits, the worker has its record in `dir`.
+pub(crate) fn wait(
+    child: Child,
+    limit: Duration,
+    trace: &Path,
+    dir: &Path,
+) -> Result<(ExitStatus, f64)> {
     let begin = Instant::now();
-    let status = with_record(child.id(), dir, || wait_until(child, limit));
+    let status = with_record(child.id(), dir, || wait_until(child, limit, trace));
     Ok((status?, begin.elapsed().as_secs_f64()))
+}
+
+/// The limit that a worker reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    /// It gave no new output for the time of the limit.
+    Silent,
+    /// It worked for `TOTAL_LIMITS` times the limit.
+    Total,
+}
+
+/// Tells if a worker must stop. `quiet` is the time since its last new output,
+/// `total` is the time since its start, and `limit` is the limit of the step.
+#[must_use]
+pub fn over_limit(quiet: Duration, total: Duration, limit: Duration) -> Option<Over> {
+    if quiet >= limit {
+        return Some(Over::Silent);
+    }
+    (total >= limit.saturating_mul(TOTAL_LIMITS)).then_some(Over::Total)
 }
 
 /// Returns the pause after `pause` in the wait for a worker. It is two times
@@ -636,18 +802,37 @@ pub fn next_pause(pause: Duration) -> Duration {
     (pause * 2).min(LAST_PAUSE)
 }
 
-/// Waits for the worker, with the time limit.
-fn wait_until(mut child: Child, limit: Duration) -> Result<ExitStatus> {
-    let end = Instant::now() + limit;
+/// Waits for the worker, with the limits of `over_limit`.
+fn wait_until(mut child: Child, limit: Duration, trace: &Path) -> Result<ExitStatus> {
+    let begin = Instant::now();
+    let (mut size, mut changed) = (0, begin);
     let mut pause = FIRST_PAUSE;
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
-        if Instant::now() > end {
+        let now = fs::metadata(trace).map_or(0, |m| m.len());
+        if now > size {
+            (size, changed) = (now, Instant::now());
+        }
+        if let Some(over) = over_limit(changed.elapsed(), begin.elapsed(), limit) {
+            // The commands of the worker end first: after the worker, `ps`
+            // cannot tell that they are its commands.
+            if let Err(e) = end_command(None, child.id()) {
+                log::warn(&format!("cannot end the commands of the worker: {e:#}"));
+            }
             child.kill()?;
             child.wait()?;
-            bail!("the worker did not end in {} minutes", limit.as_secs() / 60);
+            let minutes = limit.as_secs() / 60;
+            match over {
+                Over::Silent => {
+                    bail!("the worker did not end in {minutes} minutes with no new output")
+                }
+                Over::Total => bail!(
+                    "the worker did not end in {} minutes in total",
+                    limit.saturating_mul(TOTAL_LIMITS).as_secs() / 60
+                ),
+            }
         }
         thread::sleep(pause);
         pause = next_pause(pause);

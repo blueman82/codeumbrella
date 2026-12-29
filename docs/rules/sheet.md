@@ -57,6 +57,9 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The second check starts only if each part of the fan has a result. The results can come from different starts. (D121)
   - A second check with no result keeps the first result of its part. The next start does only that second check. (D121)
   - A second check that ended does not start again after a stop, also if its result is bad. (D121)
+- A worker has two time limits. `--step-minutes` is the limit with no new output, and its default is 30. The limit in total is 3 times that. (D152)
+  - New output is a longer `trace` file. The stop text ends with `with no new output` or with `in total`.
+  - At a limit, the supervisor first ends the commands of the worker, and then the worker. With no `ps`, it ends only the worker and prints one line.
 - A fan part can give no result, for example after a time limit. The other parts keep their results. (D121)
   - After all parts ended, the log gets one line for each part with a result. The lines have the sequence of the `fan` line. The position of a part with no result makes no difference.
   - The supervisor writes each result into `kept` of the notebook, before the run stops and before the inspector starts.

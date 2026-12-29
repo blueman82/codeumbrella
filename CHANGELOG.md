@@ -8,6 +8,8 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
+- A worker that does work is not stopped by the clock. `--step-minutes` sets the limit with no new output. The limit in total is 3 times that.
+- At a time limit, the commands of the worker end too.
 - The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
 - The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
 

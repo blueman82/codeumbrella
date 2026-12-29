@@ -2153,3 +2153,16 @@ Date: 28 December 2026
 - The check of the supervisor for the test run of the builder stays as it was.
 
 Rule: roles/builder.md, rule 18. roles/planner.md, rule 21. roles/attacker.md, rule 6
+
+## D152. A worker that does work is not stopped by the clock
+
+Date: 29 December 2026
+
+- The cause: in `run-1798491612-4598`, the builder got to the limit of 60 minutes while its commands were active. The inspector started a second try.
+- The limit of a step counts the time with no new output of the worker. New output is a longer `trace` file. Claude writes a line each 30 seconds during a command.
+- The limit in total is 3 times the limit with no output. So no worker that was good before stops sooner.
+- The stop text tells which limit stopped the worker.
+- At a limit, the supervisor ends the commands of the worker, and then the worker. It uses the functions of `stop`, with no file `stop.<number>`. So these functions moved to `src/engine.rs`.
+- It does not find a background command if the parent of that command ended before.
+
+Rule: docs/rules/sheet.md, the part about the two time limits.

@@ -16,6 +16,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -496,11 +497,6 @@ fn a_run_goes_on_when_the_event_file_cannot_be_written() {
 // The heartbeat and the lock
 // ---------------------------------------------------------------------
 
-/// The time of the last change of a file.
-fn modified(path: &Path) -> SystemTime {
-    fs::metadata(path).unwrap().modified().unwrap()
-}
-
 /// Waits for a file.
 fn comes(path: &Path) {
     common::wait_for(common::SILENCE, "the file alive", || 0, || path.exists());
@@ -519,22 +515,31 @@ fn seconds_in(path: &Path) -> f64 {
     panic!("no number in {}", path.display());
 }
 
+/// The count of the reads of `counting_clock`.
+static TICKS: AtomicU64 = AtomicU64::new(0);
+
+/// A clock that gives the count of its reads as the seconds.
+fn counting_clock() -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(TICKS.fetch_add(1, Ordering::SeqCst))
+}
+
+/// 130 ticks of 10 milliseconds take some seconds, also on a busy computer. A
+/// heartbeat with its own interval of 1 second or more does not get there.
 #[test]
 fn the_heartbeat_changes_alive_on_each_tick() {
     let dir = folder();
     let path = dir.join("alive");
-    let beat = Heartbeat::start(&dir, Duration::from_millis(50));
+    let beat = Heartbeat::start_with_clock(&dir, Duration::from_millis(10), counting_clock);
     comes(&path);
-    let first = modified(&path);
-    common::wait_for(
-        common::SILENCE,
-        "a new tick",
-        || 0,
-        || modified(&path) > first,
-    );
-    let seconds = seconds_in(&path);
+    let end = Instant::now() + common::SILENCE;
+    while seconds_in(&path) < 130.0 {
+        assert!(
+            Instant::now() < end,
+            "the heartbeat is slower than its interval"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
     drop(beat);
-    assert!((unix_now() - seconds).abs() < 10.0, "{seconds}");
 }
 
 #[test]

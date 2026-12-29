@@ -25,7 +25,7 @@ const FORMAT: &str = r#"Write it as network={enabled=true, mode="limited", unix_
 /// Starts Codex workers.
 #[derive(Debug)]
 pub struct Codex {
-    /// The maximum time for one step.
+    /// The maximum time with no new output. `over_limit` has the total.
     pub time_limit: Duration,
 }
 
@@ -120,7 +120,7 @@ impl Codex {
             )?)
             .spawn()
             .context("cannot start the codex command")?;
-        let (status, seconds) = wait(child, self.time_limit, job.dir)?;
+        let (status, seconds) = wait(child, self.time_limit, &trace, job.dir)?;
         numbers.seconds = Some(seconds);
         let text = fs::read_to_string(&trace).unwrap_or_default();
         count_tokens(&text, numbers);

@@ -3,8 +3,8 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, SAME_FORMAT, Status,
-    Worker, hook, remove_alive,
+    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
+    end_command, hook, number, process, remove_alive,
 };
 use codeumbrella::log::{self, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Provider};
@@ -84,7 +84,7 @@ struct Cli {
     /// The folder with the rules pages.
     #[arg(long, default_value = ".codeumbrella/roles")]
     roles: PathBuf,
-    /// The maximum number of minutes for one step.
+    /// The maximum number of minutes that a worker works with no new output. In total, it works 3 times this.
     #[arg(long, default_value_t = 30)]
     step_minutes: u64,
     /// The free disk space in GB that `run` must find. 0 turns the check off.
@@ -96,7 +96,7 @@ struct Cli {
 
 /// Gives each worker step to the provider of the step.
 struct Mixed {
-    /// The maximum time for one step.
+    /// The maximum time of a worker with no new output.
     time_limit: Duration,
 }
 
@@ -807,11 +807,6 @@ fn oldest_question(runs: &Path) -> Result<(PathBuf, usize)> {
     }
 }
 
-/// Reads a text as a number larger than 0.
-fn number(text: &str) -> Option<u32> {
-    text.trim().parse().ok().filter(|n| *n > 0)
-}
-
 /// Removes a file. It is no error if the file is not there.
 fn remove(path: &Path) -> Result<()> {
     let shown = path.display();
@@ -826,118 +821,6 @@ fn stop_pending(dir: &Path) -> Result<bool> {
     fs::read_dir(dir)?.try_fold(false, |pending, entry| {
         Ok(pending || entry?.file_name().to_string_lossy().starts_with("stop."))
     })
-}
-
-/// The output of `ps` for one process or for the whole computer.
-fn ps(columns: &str, pid: Option<u32>, canonical: bool) -> Result<String> {
-    let selector = pid.map_or_else(|| "-A".to_owned(), |p| format!("-p{p}"));
-    let mut command = Command::new("ps");
-    command.args(["-o", columns, &selector]);
-    command.envs(SAME_FORMAT.into_iter().filter(|_| canonical));
-    let refused = "cannot inspect processes with ps. Run the command with no sandbox.";
-    let out = command.output().context(refused)?;
-    let absent = pid.is_some() && out.status.code() == Some(1) && out.stderr.is_empty();
-    ensure!(out.status.success() || absent, "{refused}");
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// Reads the state and a field of a live process. A zombie yields no field.
-fn process(pid: u32, field: &str, canonical: bool) -> Result<(String, String)> {
-    let text = ps(&format!("stat=,{field}="), Some(pid), canonical)?;
-    let text = text.trim();
-    let (state, value) = text.split_once(char::is_whitespace).unwrap_or_default();
-    let gone = state.starts_with('Z');
-    let value = if gone { "" } else { value.trim() };
-    Ok((state.into(), value.into()))
-}
-
-fn signal(name: &str, pids: &[u32]) -> Result<()> {
-    if !pids.is_empty() {
-        let ids = pids.iter().map(u32::to_string);
-        Command::new("kill").arg(name).args(ids).output()?;
-    }
-    Ok(())
-}
-
-/// Waits for the same process to go away, or to pause if requested.
-fn wait_process(pid: u32, stamp: &str, end: Instant, pause: bool) -> Result<bool> {
-    loop {
-        let (state, start) = process(pid, "lstart", true)?;
-        let same = !start.is_empty() && start.split_whitespace().eq(stamp.split_whitespace());
-        if !same || pause && state.starts_with('T') {
-            return Ok(same);
-        }
-        let time_left = Instant::now() < end;
-        ensure!(time_left, "command tree {pid} did not end in 10 seconds");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-/// Saves the identities of all descendants visible in this snapshot.
-fn descendants(root: u32) -> Result<Vec<(u32, String)>> {
-    let mut children = BTreeMap::<u32, Vec<_>>::new();
-    for line in ps("pid=,ppid=,lstart=", None, true)?.lines() {
-        let mut fields = line.split_whitespace();
-        let mut next_number = || fields.next().and_then(number);
-        if let (Some(pid), Some(parent)) = (next_number(), next_number()) {
-            let stamp = fields.collect::<Vec<_>>().join(" ");
-            children.entry(parent).or_default().push((pid, stamp));
-        }
-    }
-    let mut found = vec![(root, String::new())];
-    for i in 0.. {
-        let Some(entry) = found.get(i) else { break };
-        found.extend(children.remove(&entry.0).unwrap_or_default());
-    }
-    Ok(found.into_iter().skip(1).collect())
-}
-
-/// Pauses each parent before finding its children, so it cannot fork past the scan.
-fn end_command(dir: &Path, pid: u32) -> Result<()> {
-    let (mut pending, mut recorded) = (vec![(pid, String::new())], BTreeMap::new());
-    let end = Instant::now() + Duration::from_secs(10);
-    let temp = dir.join(format!("stopping-{}", std::process::id()));
-    let mut paused = Vec::new();
-    let sent = (|| {
-        let mut record = |id, stamp: &str| {
-            recorded.insert(id, stamp.to_owned());
-            fs::write(&temp, stamp)?;
-            fs::rename(&temp, dir.join(format!("stop.{id}")))
-        };
-        while let Some((id, expected)) = pending.pop() {
-            let (_, stamp) = process(id, "lstart", true)?;
-            let same = stamp.split_whitespace().eq(expected.split_whitespace());
-            if stamp.is_empty() || !expected.is_empty() && !same || paused.contains(&id) {
-                continue;
-            }
-            // Keep the identity before pausing, so a failed stop can be retried.
-            record(id, &stamp)?;
-            signal("-STOP", &[id])?;
-            paused.push(id);
-            if wait_process(id, &stamp, end, true)? {
-                let found = descendants(id)?;
-                // A later scan can fail after these children lose their parents.
-                let store = |(id, stamp): &(u32, String)| record(*id, stamp);
-                found.iter().try_for_each(store)?;
-                pending.extend(found);
-            }
-        }
-        let live = |id: &u32| {
-            let (_, now) = process(*id, "lstart", true)?;
-            let same = now.split_whitespace().eq(recorded[id].split_whitespace());
-            Ok(same.then_some(*id))
-        };
-        let pids = paused.iter().map(live).collect::<Result<Vec<_>>>()?;
-        paused = pids.into_iter().flatten().collect();
-        signal("-TERM", &paused)
-    })();
-    // Release the paused processes even if collection or TERM failed.
-    sent.and(signal("-CONT", &paused))?;
-    for (id, stamp) in recorded {
-        wait_process(id, &stamp, end, false)?;
-        remove(&dir.join(format!("stop.{id}")))?;
-    }
-    Ok(())
 }
 
 /// Cleans up the recorded workers and stops still in flight. Only an explicit
@@ -962,7 +845,7 @@ fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
     }
     for (path, pid, ours) in found {
         if ours {
-            end_command(dir, pid)?;
+            end_command(Some(dir), pid)?;
         }
         remove(&path)?;
     }
@@ -1062,7 +945,7 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         && let Some(command) = holder(&fs::read_to_string(&lock).unwrap_or_default())
         && is_runner(command)?
     {
-        end_command(dir, command.0)?;
+        end_command(Some(dir), command.0)?;
     }
     end_workers(dir, true)?;
     // The ended command or an answer can write the notebook, so read it again.

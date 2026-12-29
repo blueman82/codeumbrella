@@ -11,7 +11,7 @@ use codeumbrella::codex::Codex;
 use codeumbrella::engine::{Job, Over, Worker, over_limit};
 use codeumbrella::graph::Provider;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 use std::{env, fs, io, io::Write};
 
@@ -90,6 +90,7 @@ fn folder(name: &str, script: &str) -> common::TempDir {
         fs::copy(repo.join(file), dir.join("roles").join(file)).unwrap();
     }
     fs::create_dir_all(dir.join("run/work")).unwrap();
+    fs::create_dir_all(dir.join("bin")).unwrap();
     common::put_tool(&dir.join("bin"), name, &format!("#!/bin/sh\n{script}\n"));
     dir
 }
@@ -101,7 +102,9 @@ fn work(dir: &Path, provider: &str, seconds: u64) -> String {
     let mut command = Command::new(env::current_exe().unwrap());
     command.args(["worker_limit::limit_child", "--exact", "--nocapture"]);
     command.current_dir(dir).env(DIR, dir);
-    command.env(SECONDS, seconds.to_string()).env(PROVIDER, provider);
+    command
+        .env(SECONDS, seconds.to_string())
+        .env(PROVIDER, provider);
     command.env("PATH", format!("{}:{old}", dir.join("bin").display()));
     let o = common::output(&mut command);
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
@@ -171,6 +174,7 @@ fn a_worker_at_its_limit_leaves_no_child_command() {
     assert!(said.contains("with no new output"), "{said}");
     let id = fs::read_to_string(dir.join("run/sleeper")).unwrap();
     let mut kill = Command::new("kill");
-    let live = kill.args(["-0", id.trim()]).status().unwrap().success();
+    kill.args(["-0", id.trim()]).stderr(Stdio::null());
+    let live = kill.status().unwrap().success();
     assert!(!live, "the command {id} of the worker did not end");
 }

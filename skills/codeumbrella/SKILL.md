@@ -110,7 +110,7 @@ Then run `codeumbrella status --wait <run id>`, not `status`. Run it again each 
 The words after `sh` go to `codeumbrella` as `"$@"`. Thus a quote in the task text cannot break the command.
 The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
 
-`codeumbrella --step-minutes <number> run|answer|resume` gives a long check more time: "The maximum number of minutes for one step", default 30.
+`codeumbrella --step-minutes <number> run|answer|resume` gives a long check more time. It is the maximum number of minutes that a worker works with no new output, default 30. In total, a worker works 3 times this.
 
 `status --wait` repairs a run with a dead command and shows Stopped. Tell the person. Then run `codeumbrella resume <run id>` only after the person says yes. Do not remove the file `lock` by hand.
 
