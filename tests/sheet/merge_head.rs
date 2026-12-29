@@ -167,15 +167,16 @@ b=refs/heads/codeumbrella/run-1
 link=https://github.com/o/r/pull/7
 printf '%s\n' "$*" >> "$d/calls"
 # A start of `cat` or `git` costs much more time than a `read` of the shell.
+# `get` and `tip` set `v`, because each `$(...)` of a function is one more
+# `process`.
 get() {
   v=$2
   if [ -f "$d/$1" ]; then v=; read -r v < "$d/$1" || :; fi
-  printf '%s\n' "$v"
 }
 tip() {
   v=
-  if [ -f "$s/$b" ] && read -r v < "$s/$b"; then echo "$v"; return; fi
-  git --git-dir="$s" rev-parse --verify --quiet "$b"
+  if [ -f "$s/$b" ] && read -r v < "$s/$b"; then return; fi
+  v=$(git --git-dir="$s" rev-parse --verify --quiet "$b")
 }
 move() {
   [ -f "$d/$1" ] || return 0
@@ -183,7 +184,7 @@ move() {
   rm "$d/$1"
 }
 used() {
-  n=$(get "$1" 0)
+  get "$1" 0; n=$v
   [ "$n" -gt 0 ] || return 1
   echo $((n - 1)) > "$d/$1"
 }
@@ -203,19 +204,22 @@ fail() {
   exit 1
 }
 tick() {
-  now=$(get clock 0)
-  if [ -f "$d/waiting" ] && [ "$now" -ge "$(get enters 0)" ]; then
+  get clock 0; now=$v
+  get enters 0
+  if [ -f "$d/waiting" ] && [ "$now" -ge "$v" ]; then
     rm "$d/waiting"
     echo "$now" > "$d/in-queue"
   fi
   [ -f "$d/in-queue" ] || return 0
-  [ "$now" -ge "$(get leaves 60)" ] || return 0
+  get leaves 60
+  [ "$now" -ge "$v" ] || return 0
   rm "$d/in-queue"
-  if [ "$(get fate merge)" = merge ]; then echo MERGED > "$d/state"; fi
+  get fate merge
+  if [ "$v" = merge ]; then echo MERGED > "$d/state"; fi
   [ ! -f "$d/no-event" ] || return 0
   touch "$d/events"
-  count=$(wc -l < "$d/events")
-  count=$((count + 1))
+  count=1
+  while read -r _; do count=$((count + 1)); done < "$d/events"
   echo "$count $now" >> "$d/events"
   if [ -f "$d/reason" ]; then cp "$d/reason" "$d/reason-$count"; fi
 }
@@ -282,9 +286,12 @@ case $verb in
     fi
     if [ -f "$d/broken" ]; then cat "$d/broken" >&2; exit 1; fi
     there=false
-    if [ -f "$d/pr" ] && [ "$(get state OPEN)" = OPEN ]; then there=true; fi
-    jq -nrc --argjson t "$there" --arg h "$(get head "$(tip)")" \
-      --arg b "$(get base master)" --arg u "$link" --arg f "$fields" '
+    get state OPEN
+    if [ -f "$d/pr" ] && [ "$v" = OPEN ]; then there=true; fi
+    tip; get head "$v"; h=$v
+    get base master
+    jq -nrc --argjson t "$there" --arg h "$h" \
+      --arg b "$v" --arg u "$link" --arg f "$fields" '
       [select($t) | {state: "OPEN", headRefOid: $h, number: 7, url: $u,
        headRefName: "codeumbrella/run-1", baseRefName: $b,
        isCrossRepository: false}
@@ -294,7 +301,8 @@ case $verb in
   "pr merge")
     move swap-merge
     if [ -f "$d/refuse" ]; then fail refuse; fi
-    if [ "$match" != "$(tip)" ]; then
+    tip
+    if [ "$match" != "$v" ]; then
       echo "GraphQL: Head branch was modified (mergePullRequest)" >&2
       exit 1
     fi
@@ -310,7 +318,7 @@ case $verb in
     case ,$fields, in
       *,title,*) if [ -f "$d/title-error" ]; then fail title-error; fi ;;
     esac
-    state=$(get state OPEN)
+    get state OPEN; state=$v
     if [ "$state" = MERGED ] && used lag; then state=OPEN; fi
     if [ -f "$d/asked" ] && [ "$state" = OPEN ]; then
       echo view >> "$d/views"
@@ -318,30 +326,34 @@ case $verb in
       if used errors; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
       if used empty; then exit 0; fi
       move swap-open
-      if [ "$(wc -l < "$d/views")" -gt 2000 ]; then
+      n=0
+      while read -r _; do n=$((n + 1)); done < "$d/views"
+      if [ "$n" -gt 2000 ]; then
         state=CLOSED
       elif used odd; then
         state=UNKNOWN
       elif [ -f "$d/queue" ]; then
         state=OPEN
-      elif ! used left && [ "$(get clock 0)" -ge "$(get at 0)" ]; then
-        state=$(get end MERGED)
+      elif ! used left && get clock 0 && c=$v && get at 0 && [ "$c" -ge "$v" ]; then
+        get end MERGED; state=$v
       fi
       case $state in
         MERGED | CLOSED) echo "$state" > "$d/state" ;;
       esac
     fi
-    h=$(get head "$(tip)")
-    base=$(get base master)
+    tip; get head "$v"; h=$v
+    get base master; base=$v
     m=
     if [ "$state" = MERGED ]; then
-      h=$(get end-head "$(cat "$d/asked")")
-      base=$(get end-base "$base")
+      read -r asked < "$d/asked"
+      get end-head "$asked"; h=$v
+      get end-base "$base"; base=$v
       if ! used no-commit; then m=SQUASHED; fi
     fi
+    get title "A title"; title=$v
     jq -nr --arg s "$state" --arg h "$h" --arg b "$base" \
       --arg u "$link" --arg m "$m" --arg f "$fields" \
-      --arg t "$(get title "A title")" '
+      --arg t "$title" '
       {state: $s, headRefOid: $h, headRefName: "codeumbrella/run-1",
        baseRefName: $b, url: $u, number: 7, title: $t,
        mergeCommit: (if $m == "" then null else {oid: $m} end)}
@@ -356,8 +368,8 @@ case $verb in
       echo '{"data": {"resource": null}}' | jq -r "$expr"
       exit
     fi
-    h=$(get head "$(tip)")
-    h=$(get api-head "$h")
+    tip; get head "$v"
+    get api-head "$v"; h=$v
     # The same question about the same files gets the kept answer, because a
     # start of `python3` is slow.
     asked="$h|$given|$query|$(cd "$d" && tail -n +1 state base queue in-queue events reason-* 2>&1)"
