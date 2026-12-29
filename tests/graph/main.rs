@@ -7,6 +7,7 @@ mod checks_line;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod conductor;
 mod error_is_bad;
 mod exit_codes;
 mod goal_line;

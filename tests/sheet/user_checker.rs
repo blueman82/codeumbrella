@@ -172,6 +172,18 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "sequence_tasks",
         "look_at_tasks",
         "queue_tasks",
+        "open_trial",
+        "do_tasks",
+        "copy_trial",
+        "test_goal",
+        "try_goal",
+        "open_goal_pr",
+        "check_goal_pr",
+        "show_goal",
+        "approve_goal",
+        "merge_goal",
+        "wait_for_goal",
+        "clean_goal",
     ];
     want.sort_unstable();
     assert_eq!(names, want);

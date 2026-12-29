@@ -14,6 +14,7 @@ mod clean_up;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod conductor;
 mod copy_repairs;
 mod copy_tests;
 mod exit_codes;

@@ -5,6 +5,7 @@
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod conductor;
 mod dashboards;
 mod goal_card;
 mod hollis;

@@ -6,6 +6,7 @@ mod cause_control;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod conductor;
 mod disk_space;
 mod folder_lock;
 mod goal;
