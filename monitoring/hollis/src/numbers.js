@@ -28,6 +28,8 @@ const C = {
   'Cost of each task over all its runs': [0, 'Each task, all tries', x => `The costliest task is ${x.t}, at ${x.v}.`, 'All tries of one task count together.'],
   'Dollars of runs that did not merge': [0, 'Spent on work that is not merged', 0, 'The cost of each run that did not end with a merge. It includes the helper that finds causes.'],
   'Wait time for each question type': [1, 'The wait for your answer', x => x.m ? `The longest wait was ${x.v}, at ${x.t}.` : `On average, ${x.t} waits about ${x.v} for your answer.`, 'Each question counts. Some times are estimates, and some include time when the computer slept. So read them as about right.'],
+  'Load of the computer': [5, 'How busy the computer is', 0, 'The load is about the count of the commands that want a processor core. A step waits while it is above your limit.'],
+  'Time that each run waited for the computer': [1, 'The wait for the computer', x => `The longest wait was ${x.v}, at ${x.t}.`, 'A run waits while the computer is too busy, or while a different run tests. This time is not work.'],
   'Questions that wait': [1, 'Questions for you now'], 'Tasks in the queue': [1, 'Tasks in the queue'],
   'Stops for each step': [2, 'Where the work stops', most('stops the work most', 'stops'), 'A stop is a point where the factory cannot go on by itself.'],
   'Tries of each step against max_tries': [2, 'How often a step tried again', x => `${x.t} needed the most tries: ${x.v} in one run.`, 'The most times one step ran in one run. The white mark is the limit in the plan of the factory. One run can have more than one round, so a count above the mark does not mean that the limit broke.'],

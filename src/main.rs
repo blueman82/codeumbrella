@@ -3,8 +3,8 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, WAITS, Worker,
-    end_command, hook, number, process, remove_alive,
+    ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
+    end_command, hook, number, process, remove_alive, wait_notes,
 };
 use codeumbrella::log::{self, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Provider};
@@ -1060,9 +1060,10 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
             line(out, "Since:", &count(minutes, "minute"))?;
         }
     }
-    if state.status == Status::Running && run.dir.join(WAITS).exists() {
-        let wait = "waits for the test position. A different run tests now.";
-        line(out, "Note:", wait)?;
+    if state.status == Status::Running {
+        for wait in wait_notes(&run.dir) {
+            line(out, "Note:", &wait)?;
+        }
     }
     if total.workers > 0 {
         line(out, "Workers:", &total.workers.to_string())?;

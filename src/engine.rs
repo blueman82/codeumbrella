@@ -1,6 +1,6 @@
 //! The supervisor: it does the sheet one step at a time and keeps the notebook.
 
-use crate::graph::{Checks, Graph, Kind, Provider, Step};
+use crate::graph::{Busy, Checks, Graph, Kind, Provider, Step};
 use crate::{claude, codex, log};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -100,9 +100,25 @@ pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
 /// The longest pause in the wait for a worker.
 const LAST_PAUSE: Duration = Duration::from_millis(500);
 
-/// The file of a run folder that is there while the run waits for the
-/// position of `one_at_a_time`.
+/// The sign: the file of a run folder that is there while a step or a fan part
+/// waits for the position of `one_at_a_time` or for the load. It has one line
+/// for each of them.
 pub const WAITS: &str = "waits_for_position";
+
+/// The new text of the sign, before the rename.
+const NEW_WAITS: &str = "waits_for_position.new";
+
+/// The longest pause between two reads of the load.
+const LOAD_PAUSE: Duration = Duration::from_secs(5);
+
+/// The time limit of one read of the load.
+pub const READ_LIMIT: Duration = Duration::from_secs(5);
+
+/// This many bad reads one after the other end a wait for the load.
+const BAD_READS: u32 = 3;
+
+/// The `sysctl` for a `PATH` that has none.
+const SYSCTL: &str = "/usr/sbin/sysctl";
 
 /// The limit in total of a worker is this count of its limit with no output.
 const TOTAL_LIMITS: u32 = 3;
@@ -346,6 +362,8 @@ struct Worked {
     result: Result<Outcome>,
     /// The numbers of the worker.
     numbers: Numbers,
+    /// The time that a fan part waited before its worker.
+    waited: Duration,
     /// `true` if the worker said good. The check of the exit codes can then
     /// make the result bad.
     said_good: bool,
@@ -359,6 +377,7 @@ impl Worked {
         Self {
             result: Err(error),
             numbers: Numbers::default(),
+            waited: Duration::ZERO,
             said_good: false,
             untested: None,
         }
@@ -943,6 +962,8 @@ pub struct Run {
     pub position: Option<PathBuf>,
     /// The position of the step of this moment.
     held: Option<FolderLock>,
+    /// The waits of the step of this moment. They are not in its time.
+    waited: Duration,
 }
 
 impl Run {
@@ -959,6 +980,7 @@ impl Run {
             numbers: None,
             position: None,
             held: None,
+            waited: Duration::ZERO,
         };
         task.clone_into(&mut run.state.task);
         run.state.at = Some(graph.start.clone());
@@ -988,6 +1010,7 @@ impl Run {
             numbers: None,
             position: None,
             held: None,
+            waited: Duration::ZERO,
         })
     }
 
@@ -1036,6 +1059,7 @@ impl Run {
         self.state.inspector.clear();
         // A kill during a wait leaves this file.
         remove_or_print(&self.dir.join(WAITS));
+        remove_or_print(&self.dir.join(NEW_WAITS));
         self.halt(Status::Running, String::new())?;
         while let Some(name) = self.state.at.clone() {
             let step = graph.step(&name)?;
@@ -1043,6 +1067,8 @@ impl Run {
             self.state.since = Some(log::now()?);
             self.save()?;
             let result = self.step(&name, step, graph, roles, worker);
+            // The waits are not in the time of the step.
+            let start = start + std::mem::take(&mut self.waited);
             let numbers = self.numbers.take();
             // Free only after the log and the notebook have the result, because
             // `test-kept` of a run that waits reads them.
@@ -1254,7 +1280,7 @@ impl Run {
             return Ok(answer.map_or(Did::Waits, Did::Result));
         }
         // Before `skip_if`: it then sees the result of the run before.
-        self.held = self.take_position(name, step);
+        self.wait_to_start(name, step, graph)?;
         // A step with a try or a bad result does not skip: a different run can
         // be good while this one is not.
         let ran_before = self.state.tries.get(name).is_some_and(|t| *t > 0)
@@ -1323,15 +1349,149 @@ impl Run {
         Ok(Did::Result(outcome))
     }
 
+    /// Does the waits before a step that is not a fan: each part of a fan
+    /// waits alone. After a wait, `since` is the start of the work.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the notebook.
+    fn wait_to_start(&mut self, name: &str, step: &Step, graph: &Graph) -> Result<()> {
+        if step.kind == Kind::Fan {
+            return Ok(());
+        }
+        let (held, waited) = self.admit(name, step, graph.busy_for(name));
+        (self.held, self.waited) = (held, waited);
+        if !waited.is_zero() {
+            self.state.since = Some(log::now()?);
+            self.save()?;
+        }
+        Ok(())
+    }
+
+    /// Waits for the load of `busy`, and then for the position of a step with
+    /// `one_at_a_time`. After a wait for the position it reads the load again.
+    /// A run does not hold the position while it waits for the load. It gives
+    /// the position and the time of all waits.
+    fn admit(
+        &self,
+        name: &str,
+        step: &Step,
+        busy: Option<&Busy>,
+    ) -> (Option<FolderLock>, Duration) {
+        let high = |spent| busy.and_then(|b| Some((b, high_load(name, b, spent)?)));
+        // The maximum counts all waits for the load of this start.
+        let (mut spent, mut position) = (Duration::ZERO, Duration::ZERO);
+        let mut wait = high(spent);
+        loop {
+            if let Some((busy, load)) = wait {
+                spent += self.wait_load(name, busy, load, spent);
+            }
+            let (held, waited) = self.take_position(name, step);
+            position += waited;
+            wait = if waited.is_zero() { None } else { high(spent) };
+            if wait.is_none() {
+                return (held, spent + position);
+            }
+            drop(held);
+        }
+    }
+
+    /// Waits until the load is not above the limit, up to the remaining time
+    /// of the maximum. `load` is the high load at the start, and `spent` is the
+    /// time of the earlier waits for the load. It gives the time of this wait.
+    fn wait_load(&self, name: &str, busy: &Busy, mut load: f64, spent: Duration) -> Duration {
+        let (begin, limit) = (Instant::now(), busy.max_load);
+        let left = maximum(busy).saturating_sub(spent);
+        let latest = unix_now() + left.as_secs_f64();
+        let cause = Cause::Load {
+            load,
+            limit,
+            latest,
+        };
+        log::warn(&format!(
+            "step {name} waits for the load of the computer: {load}, limit {limit}. It starts in {} at the latest.",
+            minutes(left.as_secs_f64())
+        ));
+        let more = json!({"load": load, "limit": limit, "minutes_left": left.as_secs_f64() / 60.0});
+        self.begin_wait(name, cause, more);
+        let tool = sysctl();
+        let (mut pause, mut bad) = (FIRST_PAUSE, 0);
+        let at_maximum = loop {
+            thread::sleep(pause.min(left.saturating_sub(begin.elapsed())));
+            match read_load(&tool, READ_LIMIT) {
+                Ok(now) if now <= limit => break false,
+                Ok(now) => (load, bad) = (now, 0),
+                Err(e) => {
+                    bad += 1;
+                    if bad == BAD_READS {
+                        log::warn(&format!(
+                            "step {name} starts, because {BAD_READS} reads of the load were bad: {e:#}"
+                        ));
+                        break false;
+                    }
+                }
+            }
+            let remaining = left.saturating_sub(begin.elapsed());
+            if remaining.is_zero() {
+                break true;
+            }
+            pause = load_pause(pause, remaining);
+        };
+        let waited = begin.elapsed();
+        if at_maximum {
+            let seconds = (spent + waited).as_secs();
+            let s = if seconds == 1 { "" } else { "s" };
+            log::warn(&format!(
+                "step {name} starts with a high load after a wait of {seconds} second{s}: the load is {load}, and the limit is {limit}."
+            ));
+        }
+        self.end_wait(name, "load", at_maximum);
+        waited
+    }
+
+    /// Puts the line of the wait into the sign, and then writes the event
+    /// `waits` with the fields of `more`.
+    fn begin_wait(&self, step: &str, cause: Cause, mut more: Value) {
+        let why = cause.why();
+        let sign = Sign {
+            step: step.to_owned(),
+            cause,
+        };
+        change_sign(&self.dir, |lines| lines.push(json!(sign).to_string()));
+        more["step"] = step.into();
+        more["why"] = why.into();
+        log::event(&self.dir, "waits", more);
+    }
+
+    /// Removes the line of the wait from the sign, and then writes the event
+    /// `took_position`.
+    fn end_wait(&self, step: &str, why: &str, at_maximum: bool) {
+        change_sign(&self.dir, |lines| {
+            let own = |line: &String| {
+                let sign = serde_json::from_str::<Sign>(line);
+                sign.is_ok_and(|s| s.step == step && s.cause.why() == why)
+            };
+            if let Some(at) = lines.iter().position(own) {
+                lines.remove(at);
+            }
+        });
+        let mut fields = json!({"step": step, "why": why});
+        if at_maximum {
+            fields["at_maximum"] = true.into();
+        }
+        log::event(&self.dir, "took_position", fields);
+    }
+
     /// For a step with `one_at_a_time`, waits for the position and takes it.
     /// The position is a lock of the system, so it is free after a kill. With
-    /// an error it prints one line, and the step works with no position.
+    /// an error it prints one line, and the step works with no position. It
+    /// also gives the time of the wait, which is zero with no wait.
     // ponytail: no sequence of the runs that wait. Add one if a run waits long.
-    fn take_position(&self, name: &str, step: &Step) -> Option<FolderLock> {
-        let path = self.position.as_deref().filter(|_| step.one_at_a_time)?;
-        let mark = self.dir.join(WAITS);
-        let (mut waited, mut pause) = (false, FIRST_PAUSE);
-        loop {
+    fn take_position(&self, name: &str, step: &Step) -> (Option<FolderLock>, Duration) {
+        let Some(path) = self.position.as_deref().filter(|_| step.one_at_a_time) else {
+            return (None, Duration::ZERO);
+        };
+        let (mut begin, mut pause) = (None::<Instant>, FIRST_PAUSE);
+        let held = loop {
             // A new open file for each try: the lock is on the open file.
             let folder = path.parent().map_or(Ok(()), fs::create_dir_all);
             let file = folder.and_then(|()| {
@@ -1340,33 +1500,27 @@ impl Run {
             });
             let taken = file.map_err(fs::TryLockError::Error);
             match taken.and_then(FolderLock::take) {
-                Ok(lock) => {
-                    if waited {
-                        remove_or_print(&mark);
-                        log::event(&self.dir, "took_position", json!({"step": name}));
-                    }
-                    return Some(lock);
-                }
+                Ok(lock) => break Some(lock),
                 Err(fs::TryLockError::WouldBlock) => {
-                    if !waited {
-                        waited = true;
-                        // `status` shows the wait while this file is there.
-                        if let Err(e) = fs::write(&mark, "") {
-                            log::warn(&format!("cannot write {}: {e}", mark.display()));
-                        }
-                        log::event(&self.dir, "waits", json!({"step": name}));
+                    if begin.is_none() {
+                        begin = Some(Instant::now());
+                        self.begin_wait(name, Cause::Position, json!({}));
                     }
                     thread::sleep(pause);
                     pause = next_pause(pause);
                 }
                 Err(fs::TryLockError::Error(e)) => {
-                    remove_or_print(&mark);
                     let file = path.display();
                     log::warn(&format!("no test position, because of {file}: {e}"));
-                    return None;
+                    break None;
                 }
             }
-        }
+        };
+        let waited = begin.map(|b| {
+            self.end_wait(name, "position", false);
+            b.elapsed()
+        });
+        (held, waited.unwrap_or_default())
     }
 
     /// Gives the result of the commands of `skip_if`, if all of them are good.
@@ -1503,6 +1657,7 @@ impl Run {
         Worked {
             result,
             numbers,
+            waited: Duration::ZERO,
             said_good,
             untested,
         }
@@ -1659,8 +1814,9 @@ impl Run {
                     let before = kept.get(name).or(before);
                     // Free at the end of this part. A fan part has no `skip_if`,
                     // and `test-kept` reads no result of a fan part.
-                    let _position = self.take_position(name, s);
-                    self.work(name, s, graph, roles, worker, before, guard)
+                    let (_position, waited) = self.admit(name, s, graph.busy_for(name));
+                    let reply = self.work(name, s, graph, roles, worker, before, guard);
+                    Worked { waited, ..reply }
                 }
                 Err(e) => Worked::broke(e),
             };
@@ -1672,6 +1828,8 @@ impl Run {
             parts.into_iter().map(end).collect()
         });
         self.settle(&results);
+        // The time of the fan does not have the shortest wait of its parts.
+        self.waited += results.iter().map(|r| r.waited).min().unwrap_or_default();
         // All the parts ended. Their numbers go into the total in one thread.
         for reply in &results {
             self.state.total.add(&reply.numbers);
@@ -1686,6 +1844,7 @@ impl Run {
                 }
             };
             let (text, numbers) = (&outcome.summary, Some(&reply.numbers));
+            let start = start + reply.waited;
             log::record(&self.dir, name, outcome.ok, text, start, numbers)?;
             self.state.seen.insert(name.clone(), self.snapshot());
             let can_check_again = first && reply.said_good;
@@ -1782,6 +1941,213 @@ impl Run {
         self.state.note = note;
         self.save()
     }
+}
+
+/// The cause of a wait, with the values that the sign keeps.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "snake_case")]
+enum Cause {
+    /// The load of the computer is too high.
+    Load {
+        /// The load at the start of the wait.
+        load: f64,
+        /// The limit of the sheet.
+        limit: f64,
+        /// The latest Unix time of the start of the step, in seconds.
+        latest: f64,
+    },
+    /// A different step has the position.
+    Position,
+}
+
+impl Cause {
+    /// The value of the field `why`.
+    fn why(&self) -> &'static str {
+        match self {
+            Self::Load { .. } => "load",
+            Self::Position => "position",
+        }
+    }
+}
+
+/// One line of the sign: one step or fan part that waits.
+#[derive(Serialize, Deserialize)]
+struct Sign {
+    /// The name of the step.
+    step: String,
+    /// Why it waits.
+    #[serde(flatten)]
+    cause: Cause,
+}
+
+/// The text of the sign of the run folder `dir`. `None`: there is no sign.
+fn read_sign(dir: &Path) -> Option<String> {
+    let path = dir.join(WAITS);
+    match fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) => {
+            if e.kind() != ErrorKind::NotFound {
+                log::warn(&format!("cannot read {}: {e}", path.display()));
+            }
+            None
+        }
+    }
+}
+
+/// Changes the lines of the sign. The new text goes into a second file first,
+/// so `status` reads no part of a text. With no line, the sign goes away.
+fn change_sign(dir: &Path, change: impl FnOnce(&mut Vec<String>)) {
+    let _lock = log::writes();
+    let text = read_sign(dir).unwrap_or_default();
+    let mut lines = text.lines().map(str::to_owned).collect();
+    change(&mut lines);
+    let path = dir.join(WAITS);
+    if lines.is_empty() {
+        return remove_or_print(&path);
+    }
+    let new = dir.join(NEW_WAITS);
+    let text = format!("{}\n", lines.join("\n"));
+    if let Err(e) = fs::write(&new, text).and_then(|()| fs::rename(&new, &path)) {
+        log::warn(&format!("cannot write {}: {e}", path.display()));
+    }
+}
+
+/// The lines of `status` about the waits of the run folder `dir`. It tells one
+/// wait for the load, the one with the latest start, and one wait for the
+/// position. A sign with no line comes from an earlier version, and it is a
+/// wait for the position.
+#[must_use]
+pub fn wait_notes(dir: &Path) -> Vec<String> {
+    let lock = log::writes();
+    let text = read_sign(dir);
+    drop(lock);
+    let Some(text) = text else {
+        return Vec::new();
+    };
+    let (mut high, mut position) = (None::<(f64, f64, f64)>, text.trim().is_empty());
+    for line in text.lines() {
+        match serde_json::from_str::<Sign>(line).map(|s| s.cause) {
+            Ok(Cause::Load {
+                load,
+                limit,
+                latest,
+            }) => {
+                if high.is_none_or(|h| latest > h.0) {
+                    high = Some((latest, load, limit));
+                }
+            }
+            _ => position = true,
+        }
+    }
+    let mut notes = Vec::new();
+    if let Some((latest, load, limit)) = high {
+        notes.push(format!(
+            "waits for the load of the computer. At the start of the wait the load was {load}, and the limit is {limit}. The step starts in {} at the latest.",
+            minutes(latest - unix_now())
+        ));
+    }
+    if position {
+        notes.push("waits for the test position. A different run tests now.".to_owned());
+    }
+    notes
+}
+
+/// `seconds` as full minutes for the person. A part of a minute counts as one.
+fn minutes(seconds: f64) -> String {
+    let n = (seconds / 60.0).ceil().max(0.0);
+    let s = if (n - 1.0).abs() < f64::EPSILON {
+        ""
+    } else {
+        "s"
+    };
+    format!("{n} minute{s}")
+}
+
+/// The Unix time of this moment in seconds. It is 0 with a clock before 1970.
+fn unix_now() -> f64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.unwrap_or_default().as_secs_f64()
+}
+
+/// The maximum time of all waits for the load in one start of a step.
+fn maximum(busy: &Busy) -> Duration {
+    Duration::from_secs_f64(busy.max_wait_minutes * 60.0)
+}
+
+/// The load at this moment, if the step `name` must wait for it. `spent` is
+/// the time of the earlier waits. A bad read prints one line, and the step
+/// does not wait.
+fn high_load(name: &str, busy: &Busy, spent: Duration) -> Option<f64> {
+    if spent >= maximum(busy) {
+        return None;
+    }
+    match read_load(&sysctl(), READ_LIMIT) {
+        Ok(load) => (load > busy.max_load).then_some(load),
+        Err(e) => {
+            log::warn(&format!(
+                "step {name} starts, because it cannot read the load of the computer: {e:#}"
+            ));
+            None
+        }
+    }
+}
+
+/// The `sysctl` of `PATH`, or `SYSCTL` if `PATH` has none.
+fn sysctl() -> PathBuf {
+    let path = env::var_os("PATH").unwrap_or_default();
+    let mut found = env::split_paths(&path).map(|dir| dir.join("sysctl"));
+    found
+        .find(|file| file.is_file())
+        .unwrap_or_else(|| SYSCTL.into())
+}
+
+/// The load of the last minute, from the command `tool` with the words
+/// `-n vm.loadavg`. It is the first number of the output.
+///
+/// # Errors
+/// Gives an error if the command does not start, does not end before `limit`
+/// or has a bad exit code. An output with no finite number is also an error.
+pub fn read_load(tool: &Path, limit: Duration) -> Result<f64> {
+    let shown = tool.display();
+    let mut child = Command::new(tool)
+        .args(["-n", "vm.loadavg"])
+        // With a different locale, a number can have a comma.
+        .env("LC_ALL", "C")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .with_context(|| format!("cannot start {shown}"))?;
+    let (begin, mut pause) = (Instant::now(), FIRST_PAUSE);
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        let left = limit.saturating_sub(begin.elapsed());
+        if left.is_zero() {
+            child.kill()?;
+            child.wait()?;
+            bail!("{shown} did not end in its time limit");
+        }
+        thread::sleep(pause.min(left));
+        pause = next_pause(pause);
+    };
+    ensure!(status.success(), "{shown} gave {status}");
+    let mut text = String::new();
+    if let Some(mut out) = child.stdout.take() {
+        out.read_to_string(&mut text)?;
+    }
+    let first = text.split_whitespace().find(|word| *word != "{");
+    let load = first.and_then(|word| word.parse::<f64>().ok());
+    load.filter(|n| n.is_finite())
+        .with_context(|| format!("{shown} gave no number"))
+}
+
+/// Returns the pause after `pause` in a wait for the load. It is two times as
+/// long, up to 5 seconds and not longer than `left`, the remaining time.
+#[must_use]
+pub fn load_pause(pause: Duration, left: Duration) -> Duration {
+    (pause * 2).min(LOAD_PAUSE).min(left)
 }
 
 /// Compares a good result of a worker with the exit codes of its marked test

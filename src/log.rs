@@ -4,8 +4,18 @@ use crate::engine::Numbers;
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::io::{self, ErrorKind, Write};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{ffi::OsStr, fs, fs::OpenOptions, path::Path, time::Instant};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+/// The lock for each write of an event, and for each read and write of the
+/// sign of the waits. The parts of a fan are threads of one command.
+static WRITES: Mutex<()> = Mutex::new(());
+
+/// Takes the lock `WRITES`. It protects no data, so a poisoned lock is good.
+pub(crate) fn writes() -> MutexGuard<'static, ()> {
+    WRITES.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Adds `text` to the end of the file `path` with one write.
 ///
@@ -131,6 +141,8 @@ pub fn event(dir: &Path, event: &str, fields: Value) {
 /// # Errors
 /// Gives back each read error and each write error of the file.
 pub fn add_event(path: &Path, event: &str, fields: Value) -> Result<()> {
+    // Held up to the write, so no two events get the same `seq`.
+    let _lock = writes();
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == ErrorKind::NotFound => String::new(),

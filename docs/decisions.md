@@ -2195,3 +2195,19 @@ Date: 29 December 2026
 - The check of the builder stays as it was. It permitted an incorrect target name before, if a good run of the full part comes after it. A good run of one different target is not sufficient.
 
 Rule: docs/rules/sheet.md, the part about `full_tests` and `test-cover`.
+
+## D155. A step waits while the computer is too busy
+
+Date: 29 December 2026
+
+The cause: on 27 December 2026, six runs stayed at their first test with a computer load of more than 100. The person decided on a pause, not on a longer time limit.
+
+- The limit is one block `busy` at the top level of the sheet. A line in each step was refused, because a person can then miss one step. The load is one value for the full computer.
+- The supervisor reads the load with `sysctl -n vm.loadavg`. A system function was refused, because it uses `unsafe` code or a new package. The person decided that one bad read does not end a wait. Three bad reads one after the other end it.
+- The step waits for the load before it gets the test position. The other sequence was refused, because the run then holds the position during the wait.
+- The maximum is for the wait for the load only. A maximum for the wait for the position was refused. With one, two test steps can work at the same time (D153). Each step with the position has a time limit, so that wait has an end.
+- The two waits use the same sign and event types, with the field `why`. A file or an event with no cause comes from an earlier version. It is a wait for the position.
+- A merge does not wait for the load, with the list `no_wait`. A line in each step of the merge was refused, because it changes steps of the sheet. A run that waits with `merge.lock` stops other runs after 2 hours.
+- The exporter keeps these waits in the new table `pauses`. The table `waits` was refused, because its numbers of the questions must stay correct.
+
+Rule: the comments of `graph.example.yaml`.

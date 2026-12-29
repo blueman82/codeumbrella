@@ -16,8 +16,15 @@ The project does not follow Semantic Versioning.
 - A checker command that names no test target does not make a test step bad. A good run of that full part must come after it.
 - The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
 - The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
+- The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, nothing changes.
+- The block has `max_load`, `max_wait_minutes` and the optional list `no_wait`. After the maximum, the step starts, and one line tells it.
+- The values `max_load: 100, max_wait_minutes: 30` are for a computer with 12 cores. `sysctl -n hw.ncpu` gives the count of the cores.
+- Each start of each step can wait for the full maximum. So a run has no maximum in total. Runs that waited can start together.
+- `status`, Hollis and Grafana show a wait as a wait, not as work. Grafana also shows the load of the computer.
 
 ### What you must do
+
+- Run `./install.sh` before the block `busy` goes into a sheet. An earlier version refuses the block.
 
 1. Run `./install.sh`.
 2. Run `codeumbrella init --update` in each project.

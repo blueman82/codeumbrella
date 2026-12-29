@@ -112,6 +112,8 @@ The code 137 means a `SIGKILL`, and the code 143 means a `SIGTERM`.
 
 `codeumbrella --step-minutes <number> run|answer|resume` gives a long check more time. It is the maximum number of minutes that a worker works with no new output, default 30. In total, a worker works 3 times this.
 
+A line `Note:` about a wait for the computer is not a fault. Tell it to the person, and do not offer `stop` or `resume` for it.
+
 `status --wait` repairs a run with a dead command and shows Stopped. Tell the person. Then run `codeumbrella resume <run id>` only after the person says yes. Do not remove the file `lock` by hand.
 
 ## After each command

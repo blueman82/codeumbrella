@@ -153,6 +153,23 @@ pub enum Checks {
     Local,
 }
 
+/// The sheet block `busy`: a step waits while the load of the computer is too
+/// high.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Busy {
+    /// A load above this value makes a step wait.
+    pub max_load: f64,
+    /// A step starts after this time, also with a high load.
+    pub max_wait_minutes: f64,
+    /// The steps that do not read the load.
+    #[serde(default)]
+    pub no_wait: Vec<String>,
+}
+
+/// The maximum value of `max_wait_minutes`: one day.
+const DAY_MINUTES: f64 = 1440.0;
+
 /// The full instruction sheet.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -175,6 +192,9 @@ pub struct Graph {
     /// The block `global_override`, if the sheet has it.
     #[serde(default)]
     pub global_override: Option<Override>,
+    /// The block `busy`. `None`: no step reads the load.
+    #[serde(default)]
+    pub busy: Option<Busy>,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
 }
@@ -202,6 +222,34 @@ impl Graph {
     /// Gives an error if the text is not a sheet.
     pub fn parse(text: &str) -> Result<Self> {
         Ok(yaml_serde::from_str(text)?)
+    }
+
+    /// The limit of the load for the step `name`. `None`: the step does not
+    /// read the load.
+    #[must_use]
+    pub fn busy_for(&self, name: &str) -> Option<&Busy> {
+        let busy = self.busy.as_ref();
+        busy.filter(|b| !b.no_wait.iter().any(|n| n == name))
+    }
+
+    /// Checks the block `busy`.
+    fn check_busy(&self) -> Result<()> {
+        let Some(busy) = &self.busy else {
+            return Ok(());
+        };
+        let above_0 = |n: f64| n.is_finite() && n > 0.0;
+        ensure!(
+            above_0(busy.max_load),
+            "busy: max_load must be a number above 0"
+        );
+        ensure!(
+            above_0(busy.max_wait_minutes) && busy.max_wait_minutes <= DAY_MINUTES,
+            "busy: max_wait_minutes must be a number above 0 and not above {DAY_MINUTES}"
+        );
+        for name in &busy.no_wait {
+            self.step(name).context("busy: no_wait")?;
+        }
+        Ok(())
     }
 
     /// Writes the values of an enabled `global_override` into each worker.
@@ -286,6 +334,10 @@ impl Graph {
     /// `max_tries`. So do a `history` on a person step, a `history` command
     /// with no words, and a bad `again_model`.
     ///
+    /// A block `busy` gives an error for a `max_load` that is not above 0. It
+    /// gives one for a `max_wait_minutes` that is not above 0 or is above 1440,
+    /// and for a name in `no_wait` that is not a step.
+    ///
     /// An empty word in the `ste` line and `next` lines with no end also give
     /// an error.
     ///
@@ -299,6 +351,7 @@ impl Graph {
         self.step(&self.start).context("the start line")?;
         self.check_inspector(roles)?;
         self.check_override()?;
+        self.check_busy()?;
         let ste_words = !self.ste.iter().any(String::is_empty);
         ensure!(ste_words, "the ste line has an empty word");
         for (name, step) in &self.steps {
