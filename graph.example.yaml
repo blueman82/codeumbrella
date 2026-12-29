@@ -296,8 +296,8 @@ steps:
   # full. `.codeumbrella/test-cover` tells if runs of some test targets together
   # are the full part. Copy `scripts/test-cover` of codeumbrella there. With no
   # such script, this line does nothing. The script also tells if a bad command
-  # names no test target. Such a command does not make the step bad, if the
-  # full part that it belongs to has a good run after it.
+  # names no test target. That command does not make the step bad, if the
+  # good runs before and after it run its full part.
   #
   # `.codeumbrella/test-kept` keeps a good `test_before` for 24 hours, for the
   # same commit, test command and tool version. With such a result, the run goes
@@ -923,9 +923,8 @@ steps:
           # yes if the output has the expected error.
           start_test() {
             what="Required check $1, $2 input:"
-            # The number of this shell is in the name. A runner of a killed
-            # start of the step can still be there, and it must not write here.
-            s=$d/starts/$1.$2.$$
+            # A runner of a killed step must not write into this folder.
+            s=$d/starts/$$.$1.$2
             mkdir "$s" "$s/scratch"
             cp -R "$p" "$s/tests"
             cp "$list/$1/$2" "$s/input"

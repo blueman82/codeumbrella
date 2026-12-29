@@ -2239,3 +2239,15 @@ Date: 29 December 2026
 - A step with no search tells the cause, and its result stays good. The hits are a help, not a wall (D105).
 
 Rule: docs/rules/sheet.md, the lines about `recall`.
+
+## D158. A command that names no test target keeps the good runs before it
+
+Date: 29 December 2026
+
+- This entry changes one point of D154. In that point, the good run of the full part had to come after the command.
+- The cause: a checker ran 18 targets one after the other. One command in the middle had the name of a folder with no target. All targets were good, but the step was bad.
+- The reason: such a command starts no test, so it can change no result. Thus the good runs before and after it count together. All other rules of D154 stay.
+- We refused solution B: first remove each command with the exit status 4, then check the others. A second list and more code are necessary for it. Thus the supervisor gives all marked commands to the same check.
+- `test-cover` also gave the exit status 4 for some commands that run tests. Two examples are `--tests --test nope` and `--test --test b`. `cargo` runs tests with them, so the script gives no 4 for them.
+
+Rule: docs/rules/sheet.md, the line about `full_tests` and `test-cover`.

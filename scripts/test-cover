@@ -131,17 +131,24 @@ def below(name):
 
 def no_target(bad, need):
     """Tells if `bad` names no test target, so `cargo` starts no test. Each word
-    must be known, so a doubt gives False."""
+    must be known, so a doubt gives False. With `--tests` or `--all-targets`,
+    `cargo` runs tests and reads no name. A `--test` with no name must be the
+    last word for `cargo` and the only `--test`."""
     words = bad.split()
     if need[:2] != ["cargo", "test"] or words[:2] != need[:2]:
         return False
     if not all(re.fullmatch(r"2>&1|[A-Za-z0-9_:=-]+", word) for word in words):
         return False
+    if "--tests" in words or "--all-targets" in words:
+        return False
     wanted = targets()[0]
     if not wanted:
         return False
-    # Words after `--` go to the tests, and not to `cargo`.
+    # Words after `--` go to the tests, and not to `cargo`. The shell removes
+    # `2>&1`, so `cargo` does not see it.
     rest = words[2:words.index("--")] if "--" in words else words[2:]
+    rest = [word for word in rest if word != "2>&1"]
+    flags = sum(word == "--test" or word.startswith("--test=") for word in rest)
     known = SAME | SELECTORS | set(need)
     wrong, i = False, 0
     while i < len(rest):
@@ -150,6 +157,8 @@ def no_target(bad, need):
             if word == "--test":
                 name = rest[i + 1] if i + 1 < len(rest) and rest[i + 1][0] != "-" else ""
                 i += bool(name)
+                if not name and (flags > 1 or i + 1 < len(rest)):
+                    return False
             else:
                 name = word[7:]
             if name and below(name):
