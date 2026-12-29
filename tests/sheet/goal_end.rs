@@ -217,12 +217,196 @@ fn a_task_with_no_readable_spec_is_named() {
             symlink(other, path).unwrap();
         }
         let shown = question(&world);
+        let line = "Manual steps: not known for 1 of 2 tasks. Not run: 0. Changed tests: 0.";
+        assert_eq!(shown.lines().nth(1), Some(line), "{shown}");
         for text in [shown, body(&world)] {
             let line = line_with(&text, "manual steps are not known");
             assert!(line.contains(B), "{line}");
             assert!(!text.contains("a secret"), "{text}");
         }
     }
+}
+
+const NO_STEPS: &str = "No task has a manual step.";
+
+/// Each of these headings starts the manual steps of a spec.
+const HEADINGS: &[&str] = &[
+    "## For the person",
+    "##  For the person",
+    "##\tFor the person",
+    "## \t For the person, after the merge",
+    "###   For the person",
+    "###\tFor the person (manual)",
+    "## For the person, after the merge",
+    "## For the person ##",
+    "## For the person (manual)",
+    "### For the person",
+    "### For the person, after the merge",
+    " ## For the person",
+    "  ## For the person",
+    "   ## For the person",
+    "   ### For the person (manual) ###",
+];
+
+/// Puts one step below `heading` into the spec of the first task.
+fn one_step(world: &World, heading: &str) {
+    let text = format!("# A part\n\n{heading}\n\n- The person: set the key.\n");
+    spec(world, TASK, &text);
+}
+
+/// Does the last step again. The second line of its text is `line`.
+fn counts_are(world: &World, line: &str) {
+    let shown = world.step("show_goal", GOAL).unwrap();
+    assert_eq!(shown.lines().nth(1), Some(line), "{shown}");
+}
+
+#[test]
+fn each_heading_for_the_person_starts_the_manual_steps() {
+    let world = goal();
+    open_pr(&world);
+    for heading in HEADINGS {
+        one_step(&world, heading);
+        world.step("open_goal_pr", GOAL).unwrap();
+        let shown = world.step("show_goal", GOAL).unwrap();
+        let line = shown.lines().nth(1).unwrap();
+        let is_one = line.starts_with("Manual steps: 1. ");
+        assert!(is_one, "{heading:?}: {line}");
+        for text in [&shown, &body(&world)] {
+            assert!(!text.contains(NO_STEPS), "{heading:?}: {text}");
+            let line = line_with(text, "The person: set the key.");
+            assert!(line.contains(A), "{heading:?}: {line}");
+        }
+    }
+}
+
+/// A heading has a level of 2 or 3, and it starts with the words. A line in a
+/// code block is no heading.
+#[test]
+fn a_text_that_is_no_such_heading_starts_no_manual_steps() {
+    let world = goal();
+    open_pr(&world);
+    let shapes = [
+        "    ## For the person",
+        "##For the person",
+        "# For the person",
+        "#### For the person",
+        "## Not for the person",
+        "The part ## For the person",
+        "```\n### For the person (manual)\n```",
+        "~~~\n ## For the person, after the merge\n~~~",
+    ];
+    for shape in shapes {
+        one_step(&world, shape);
+        let shown = world.step("show_goal", GOAL).unwrap();
+        let line = shown.lines().nth(1).unwrap();
+        let is_none = line.starts_with("Manual steps: 0. ");
+        assert!(is_none, "{shape:?}: {line}");
+        assert!(shown.contains(NO_STEPS), "{shape:?}: {shown}");
+    }
+}
+
+/// The level of the part, the next heading, and `true` if it ends the part.
+const ENDS: [(&str, &str, bool); 12] = [
+    ("##", "## Next", true),
+    ("##", "##  Next", true),
+    ("##", "##\tNext", true),
+    ("##", "###\tNext", false),
+    ("##", "   ## Next", true),
+    ("##", "# Next", true),
+    ("##", "### Next", false),
+    ("###", "### Next", true),
+    ("###", " ### Next", true),
+    ("###", "## Next", true),
+    ("###", "# Next", true),
+    ("###", "#### Next", false),
+];
+
+#[test]
+fn the_manual_steps_end_at_the_next_heading_of_that_level_or_above() {
+    let world = goal();
+    open_pr(&world);
+    for (level, next, does_end) in ENDS {
+        let text = format!("{level} For the person\n\n- a step\n\n{next}\n\n- text after it\n");
+        spec(&world, TASK, &text);
+        let shown = world.step("show_goal", GOAL).unwrap();
+        assert!(shown.contains("- a step"), "{level} {next}: {shown}");
+        let is_there = shown.contains("- text after it");
+        assert_eq!(is_there, !does_end, "{level} {next}: {shown}");
+    }
+}
+
+#[test]
+fn two_parts_for_the_person_in_one_spec_count() {
+    let world = goal();
+    let text = "## For the person\n\n- one thing\n\n## For the person, after the merge\n\n\
+                - a second thing\n\n## Examples\n\n- not a step\n";
+    spec(&world, TASK, text);
+    let shown = question(&world);
+    counts(&shown, 2, 0, 0);
+    for step in ["- one thing", "- a second thing"] {
+        assert!(shown.contains(step), "no {step}: {shown}");
+    }
+}
+
+/// A part of level 3 can be in a part of level 2. Its end is not the end of the
+/// part of level 2, so no later step goes away.
+#[test]
+fn a_part_in_a_part_for_the_person_hides_no_later_step() {
+    let world = goal();
+    let text = "## For the person, after the merge\n\n- one thing\n\n\
+                ### For the person\n\n- a second thing\n\n\
+                ### Next\n\n- a third thing\n\n## Examples\n\n- not a step\n";
+    spec(&world, TASK, text);
+    let shown = question(&world);
+    for text in [shown, body(&world)] {
+        for step in ["- one thing", "- a second thing", "- a third thing"] {
+            let line = line_with(&text, step);
+            assert!(line.contains(A), "no {A}: {line}");
+        }
+        has_none(&text, &["- not a step"]);
+    }
+}
+
+/// A part of level 2 can come after a part of level 3. Then a later heading of
+/// level 3 is in the part of level 2, and it does not end that part.
+#[test]
+fn a_part_after_a_part_of_a_lower_level_hides_no_later_step() {
+    let world = goal();
+    let text = "### For the person\n\n- one thing\n\n\
+                ## For the person\n\n- a second thing\n\n\
+                ### Next\n\n- a third thing\n\n## Examples\n\n- not a step\n";
+    spec(&world, TASK, text);
+    let shown = question(&world);
+    for text in [shown, body(&world)] {
+        for step in ["- one thing", "- a second thing", "- a third thing"] {
+            let line = line_with(&text, step);
+            assert!(line.contains(A), "no {A}: {line}");
+        }
+        has_none(&text, &["- not a step"]);
+    }
+}
+
+/// A count of 0 for a fact that is not known hides that fact.
+#[test]
+fn the_counts_tell_each_fact_that_is_not_known() {
+    let world = goal_with(|copy| write(copy, "tests/a.rs", "one\n"));
+    open_pr(&world);
+    // A code block with no end can hide the part.
+    spec(&world, OTHER, "```\n\n- a line\n");
+    let line = "Manual steps: not known for 1 of 2 tasks. Not run: 0. Changed tests: 1.";
+    counts_are(&world, line);
+    one_step(&world, "## For the person");
+    let other = world.run(OTHER);
+    fs::remove_file(other.join("approved-tests")).unwrap();
+    let line = "Manual steps: 1, and not known for 1 of 2 tasks. Not run: 0. \
+                Changed tests: 1, and not known for 1 of 2 tasks.";
+    counts_are(&world, line);
+    let task = world.run(TASK);
+    fs::remove_file(task.join("papers/spec/spec.md")).unwrap();
+    fs::remove_file(task.join("approved-tests")).unwrap();
+    let line = "Manual steps: not known for 2 of 2 tasks. Not run: 0. \
+                Changed tests: not known for 2 of 2 tasks.";
+    counts_are(&world, line);
 }
 
 /// Only the last result of a step counts. A repair of only the PR text keeps
@@ -408,6 +592,29 @@ fn only_the_run_that_has_the_task_counts() {
     assert!(!shown.contains("a step of no task"), "{shown}");
 }
 
+/// A kill can leave an event file with no line end, or with a part of a line.
+/// That must not change the first line of the next file.
+#[test]
+fn an_event_file_with_no_line_end_hides_no_task_run() {
+    let start = |name: &str| json!({"event": "started", "queue_file": name});
+    for end in ["", "\n{\"event\":\"wa"] {
+        let world = goal();
+        for (id, name) in [(TASK, A), (OTHER, B)] {
+            let text = format!("{}{end}", start(name));
+            write(&world.run(id), "events.jsonl", &text);
+        }
+        // This run gave the first task back. It comes between the two runs.
+        let state = json!({"task": "A part.", "goal": GOAL, "status": "Stopped"});
+        world.notebook("run-25", &state);
+        let back = world.run("run-25");
+        write(&back, "task.txt", "A part.\n");
+        let last = json!({"event": "requeued"});
+        write(&back, "events.jsonl", &format!("{}\n{last}", start(A)));
+        let shown = question(&world);
+        counts(&shown, 0, 0, 0);
+    }
+}
+
 // ---------------------------------------------------------------------
 // The text of the PR
 // ---------------------------------------------------------------------
@@ -487,6 +694,223 @@ fn the_pr_tells_no_good_result_with_no_record() {
     has_none(&text, &[TESTED, NO_TEST, OLD]);
 }
 
+/// Links to a chat with an AI. A reader of the PR cannot open them.
+const CHATS: &[&str] = &[
+    "https://claude.ai/code/session_01AbC",
+    "https://claude.ai/chat/1f-2",
+    "https://claude.ai/share/1f-2?a=b#c",
+    "http://www.claude.ai/code/session_02",
+    "HTTPS://Claude.AI/code/session_03",
+    "claude.ai/code/session_04",
+    "https://chatgpt.com/c/1f-2",
+    "https://chatgpt.com/share/1f-2",
+    "https://chatgpt.com/codex/tasks/task_1",
+    "https://chat.openai.com/share/1f-2",
+    "https://chat.openai.com/c/1f-2",
+    "https://chatgpt.com/g/g-p-1f/c/2f",
+    "https://chatgpt.com/gg/1f",
+    "https://chatgpt.com/s/t_1f",
+    "https://chat.openai.com/g/g-1f/c/2f",
+    "https://gemini.google.com/app/1f",
+    "https://gemini.google.com/share/1f",
+    "https://g.co/gemini/share/1f",
+    "https://aistudio.google.com/app/prompts/1f",
+    "https://aistudio.google.com/prompts/1f",
+    "https://jules.google.com/session/1",
+    "https://copilot.microsoft.com/chats/1f",
+    "https://github.com/copilot/share/1f",
+    "https://grok.com/share/1f",
+    "https://x.com/i/grok?conversation=1",
+    "https://www.perplexity.ai/search/a-1f",
+    "https://www.meta.ai/c/1f",
+    "https://poe.com/s/1f",
+    "https://chat.deepseek.com/a/chat/s/1f",
+    "https://chat.mistral.ai/chat/1f",
+    "https://chat.qwen.ai/c/1f",
+    "https://www.kimi.com/chat/1f",
+    "https://huggingface.co/chat/conversation/1f",
+    "https://app.devin.ai/sessions/1f",
+    "https://ampcode.com/threads/T-1f",
+    "https://cursor.com/agents?id=bc-1f",
+];
+
+/// The start of some of these links, in small letters.
+const CHAT_STARTS: &[&str] = &[
+    "claude.ai/c",
+    "claude.ai/share",
+    "chatgpt.com/c",
+    "chatgpt.com/g",
+    "chatgpt.com/s",
+    "chat.openai.com",
+    "gemini.google.com/app/",
+    "gemini.google.com/share",
+];
+
+/// These links stay. A manual step can have an address of the same host. The
+/// name of a usual host can also end with the name of a chat host.
+const USUAL: &[&str] = &[
+    "https://claude.ai/install.sh",
+    "https://chatgpt.com/pricing",
+    "https://github.com/o/r/pull/7",
+    "https://github.com/settings/copilot",
+    "https://gemini.google.com/app",
+    "https://aistudio.google.com/app/apikey",
+    "https://docs.perplexity.ai/guides/start",
+];
+
+/// The text right before and right after a link. The link ends there.
+const AROUND: &[(&str, &str)] = &[
+    ("", " "),
+    ("(", ")"),
+    ("[", "]"),
+    ("{", "}"),
+    ("", "("),
+    ("", "["),
+    ("", "{"),
+    ("<", ">"),
+    ("", "<"),
+    ("\"", "\""),
+    ("'", "'"),
+    ("`", "`"),
+];
+
+/// This is a wall: no PR text has a link to a chat with an AI. The text around
+/// the link stays, and the question of the person has the full text.
+#[test]
+fn the_goal_pr_has_no_link_to_a_chat_with_an_ai() {
+    let world = goal();
+    let mut text = "## For the person\n".to_owned();
+    for (n, link) in CHATS.iter().enumerate() {
+        text = format!("{text}\n- look ({link}) end {n}.");
+    }
+    for link in USUAL {
+        text = format!("{text}\n- read {link}");
+    }
+    spec(&world, TASK, &format!("{text}\n"));
+    let session = CHATS[0];
+    let said = format!("Not run: E1: the chat is {session}");
+    log(&world, OTHER, &[("check_use", said.as_str())]);
+    let task = format!("Do it, see {session}\n{TEXT}");
+    world.notebook(GOAL, &goal_state(&task, SAID));
+    let shown = question(&world);
+    let path = world.run(GOAL).join("papers/pr/title.txt");
+    let title = fs::read_to_string(path).unwrap();
+    let text = body(&world);
+    for all in [&title, &text] {
+        has_none(&all.to_lowercase(), CHAT_STARTS);
+    }
+    let start = "Do it, see [chat link removed]";
+    assert!(title.starts_with(start), "{title}");
+    for n in 0..CHATS.len() {
+        let line = line_with(&text, &format!("end {n}."));
+        let is_there = line.contains("look ([chat link removed]) end");
+        assert!(is_there, "{line}");
+    }
+    for link in USUAL {
+        assert!(text.contains(link), "no {link}: {text}");
+    }
+    assert!(shown.contains(session), "no {session}: {shown}");
+}
+
+/// The link ends at a space, a bracket, a quote mark or a backtick.
+#[test]
+fn the_text_around_a_link_to_a_chat_stays() {
+    let world = goal();
+    let link = CHATS[0];
+    let mut text = "## For the person\n".to_owned();
+    for (n, (before, after)) in AROUND.iter().enumerate() {
+        text = format!("{text}\n- go{n} {before}{link}{after}tail");
+    }
+    spec(&world, TASK, &format!("{text}\n"));
+    open_pr(&world);
+    let text = body(&world);
+    for (n, (before, after)) in AROUND.iter().enumerate() {
+        let found = line_with(&text, &format!("- go{n} "));
+        let told = format!("- go{n} {before}[chat link removed]{after}tail");
+        assert!(found.ends_with(&told), "no {told}: {found}");
+    }
+}
+
+/// One line can have more than one link. Each of them goes away, and the text
+/// between them stays.
+#[test]
+fn each_link_to_a_chat_in_one_line_goes_away() {
+    let world = goal();
+    let (one, two) = (CHATS[0], CHATS[6]);
+    let all = format!("{one} and {two} and ({one}) {one} {two} end");
+    let text = format!("## For the person\n\n- see {all}\n");
+    spec(&world, TASK, &text);
+    let said = format!("Not run: E1: {all}");
+    log(&world, OTHER, &[("check_use", said.as_str())]);
+    let task = format!("See {all}\n{TEXT}");
+    world.notebook(GOAL, &goal_state(&task, SAID));
+    open_pr(&world);
+    let path = world.run(GOAL).join("papers/pr/title.txt");
+    let title = fs::read_to_string(path).unwrap();
+    let body = body(&world);
+    let cut = "[chat link removed]";
+    let told = format!("{cut} and {cut} and ({cut}) {cut} {cut} end");
+    for (text, start) in [(&title, "See "), (&body, "- see "), (&body, "E1: ")] {
+        let line = format!("{start}{told}");
+        assert!(text.contains(&line), "no {line}: {text}");
+        has_none(&text.to_lowercase(), CHAT_STARTS);
+    }
+}
+
+/// The cut of a long line must not leave a part of such a link.
+#[test]
+fn a_link_to_a_chat_at_the_cut_of_a_long_line_goes_away() {
+    let world = goal();
+    let long = "x".repeat(262);
+    let link = CHATS[0];
+    let text = format!("## For the person\n\n- {long} {link}\n");
+    spec(&world, TASK, &text);
+    open_pr(&world);
+    let text = body(&world);
+    assert!(text.contains(&long), "{text}");
+    has_none(&text, &["https://claude."]);
+}
+
+/// The step cuts the title at 200 characters. With a cut before the removal of
+/// the link, the title ends with `https://claude.ai/co`.
+#[test]
+fn a_link_to_a_chat_at_the_cut_of_a_long_title_goes_away() {
+    let world = goal();
+    let long = "x".repeat(179);
+    let link = CHATS[0];
+    let task = format!("{long} {link}\n{TEXT}");
+    world.notebook(GOAL, &goal_state(&task, SAID));
+    open_pr(&world);
+    let path = world.run(GOAL).join("papers/pr/title.txt");
+    let title = fs::read_to_string(path).unwrap();
+    for text in [title, body(&world)] {
+        assert!(text.contains(&long), "{text}");
+        has_none(&text, &["https://claude."]);
+    }
+}
+
+/// The PR cuts a long line. The question has the full line.
+#[test]
+fn a_cut_line_of_the_pr_tells_where_its_full_text_is() {
+    let world = goal();
+    open_pr(&world);
+    has_none(&body(&world), &["This list cuts"]);
+    let long = "é".repeat(400);
+    let text = format!("## For the person\n\n- one {long}\n- two\n");
+    spec(&world, TASK, &text);
+    let said = format!("Not run: E1: {long}");
+    log(&world, OTHER, &[("check_use", said.as_str())]);
+    let shown = question(&world);
+    let text = body(&world);
+    has_none(&text, &[long.as_str()]);
+    let told = format!(
+        "This list cuts 1 of its lines at 300 characters. \
+         The result of show_goal in .codeumbrella/runs/{GOAL}/log.jsonl has the full list."
+    );
+    assert_eq!(text.matches(&told).count(), 2, "{text}");
+    assert_eq!(shown.matches(&long).count(), 2, "{shown}");
+}
+
 // ---------------------------------------------------------------------
 // The approved tests of an earlier task
 // ---------------------------------------------------------------------
@@ -558,6 +982,8 @@ fn a_task_with_no_list_of_approved_tests_is_named() {
     let world = goal();
     fs::remove_file(world.run(TASK).join("approved-tests")).unwrap();
     let shown = question(&world);
+    let line = "Manual steps: 0. Not run: 0. Changed tests: not known for 1 of 2 tasks.";
+    assert_eq!(shown.lines().nth(1), Some(line), "{shown}");
     let line = line_with(&shown, "approved tests are not known");
     assert!(line.contains(A), "{line}");
 }
