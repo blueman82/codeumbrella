@@ -2270,3 +2270,14 @@ The cause: the person had to start each task of a goal, and answer its two quest
 - A commit can get into a branch after the last question. Then the goal goes back to `copy_trial`, and you see a new question.
 
 Rule: docs/rules/sheet.md, the part "The conductor".
+
+## D160. `CHANGELOG.md` has only the parts of Keep a Changelog, and an entry for each version
+
+Set by: the person, 29 December 2026
+
+- The cause: the part `What you must do` is not a part of the standard. An AI recommended it on 27 December 2026. The text was almost the same in each version.
+- The usual steps of an update are in `README.md`, in the part `After you install a new version`. A special step of one version is in the line of its change.
+- 141 versions, from 0.1.0 to 0.1.140, had no entry. Three AI helpers wrote the entries from the commits. A fourth helper compared all of them with the commits and corrected seven faults. It did not read most of the code changes, so a small fault is possible.
+- An entry for a version with no change for a user says that. Thus each version is in the file.
+
+Rule: rule 7 of `## Rules for growth` in `AGENTS.md`

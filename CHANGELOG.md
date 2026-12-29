@@ -6,6 +6,8 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+## 0.1.161 - 2026-12-29
+
 ### Added
 
 - The sheet can have the block `conductor`. Then one yes for a goal starts the runs of its tasks, and the factory answers their questions.
@@ -15,21 +17,23 @@ The project does not follow Semantic Versioning.
 - You can turn on Hollis from your phone when you are away. The phone uses Face ID or its passcode. Set it up one time at home, after the code.
 - Hollis has the button `Files`. It shows the folders and files of your projects, and you can only look. A task and a step also have it, and there it opens the plan of that task. A JSON or JSONL file shows as parts that open. It works on the phone too.
 - A file that can hold a key or a password stays closed. In other files, Hollis hides the keys and passwords that it finds.
+- An earlier command refuses a sheet with the new type `runs`. Install this version before you update a project.
 
 ### Changed
 
 - The button with the phone has `Pause the phone` and `Remove this phone`. Before, it had only `Turn off the phone`, and then you could not come back from away.
+- A phone from before has no Face ID. Click `Get a new code`, type the code on the phone, and set up Face ID.
 - A click on that button changes nothing if you have a phone. A new code comes only after a click on `Add a new phone` or `Get a new code`.
 
 ### Fixed
 
 - While Hollis talks, the label `Start` of a step no longer covers the words.
 
-### What you must do
+## 0.1.160 - 2026-12-29
 
-1. Run `./install.sh` first. An earlier command refuses a sheet with the new type.
-2. Then run `codeumbrella init --update` in each project.
-3. A phone from before has no Face ID. Click `Get a new code`, type the code on the phone, and set up Face ID.
+### Changed
+
+- No change that a user can see: this file gets five missing entries.
 
 ## 0.1.159 - 2026-12-29
 
@@ -37,16 +41,11 @@ The project does not follow Semantic Versioning.
 
 - A checker command that names no test target no longer needs a good run after it. The good runs before and after it count together.
 - With `--tests` or `--all-targets`, such a command stays bad, because `cargo` runs tests. A `--test` with no name also stays bad before a different word.
+- Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. The copy of before can accept a bad test run.
 
 ### Fixed
 
 - A second start of the step `required_checks` after a kill no longer gets the exit code of the first start.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Then run `codeumbrella init --update` in each project.
-3. Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. The copy of before can accept a bad test run.
 
 ## 0.1.158 - 2026-12-29
 
@@ -54,11 +53,6 @@ The project does not follow Semantic Versioning.
 
 - The step `recall` also finds hits for a task that you give directly, with `codeumbrella run "<task>"`. Before, it made no search for such a run.
 - If the step makes no search, its result tells the cause.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Then run `codeumbrella init --update` in each project.
 
 ## 0.1.157 - 2026-12-29
 
@@ -69,10 +63,7 @@ The project does not follow Semantic Versioning.
 - The values `max_load: 100, max_wait_minutes: 30` are for a computer with 12 cores. `sysctl -n hw.ncpu` gives the count of the cores.
 - Each start of each step can wait for the full maximum. So a run has no maximum in total. Runs that waited can start together.
 - `status`, Hollis and Grafana show a wait as a wait, not as work. Grafana also shows the load of the computer.
-
-### What you must do
-
-1. Run `./install.sh` before the block `busy` goes into a sheet. An earlier version refuses the block.
+- An earlier version refuses the block `busy`. Install this version before the block goes into a sheet.
 
 ## 0.1.156 - 2026-12-29
 
@@ -80,11 +71,7 @@ The project does not follow Semantic Versioning.
 
 - `codeumbrella goal "<goal>"` divides a large goal into small queue tasks. A worker that only reads proposes them, and a command step sets their sequence. You give one yes to the list before a task goes into the queue.
 - The sheet has the line `goal:` and five steps for a goal. The role `task_planner` is new.
-
-### What you must do
-
-1. Run `./install.sh` first. An earlier command refuses a sheet with the line `goal:`.
-2. Then run `codeumbrella init --update` in each project.
+- An earlier command refuses a sheet with the line `goal:`. Install this version before you update a project.
 
 ## 0.1.155 - 2026-12-29
 
@@ -99,18 +86,14 @@ The project does not follow Semantic Versioning.
 - A checker command that names no test target does not make a test step bad. A good run of that full part must come after it.
 - The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
 - The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project.
-3. Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. Without the new copy, a command that names no test target stays bad.
+- Copy `scripts/test-cover` to `.codeumbrella/test-cover` again. Without the new copy, a command that names no test target stays bad.
 
 ## 0.1.154 - 2026-12-28
 
 ### Added
 
 - The sheet can have the line `checks: local`. The checks before a merge then run on this computer, and you do not wait for GitHub. With no line, the GitHub checks count as before. A bad local check goes to `repair`, as a bad check of `GitHub Actions` does.
+- To use local checks, do the steps in the part `Run the checks before a merge on this computer` of `README.md`. First read its warning about macOS.
 
 ### Changed
 
@@ -124,12 +107,6 @@ The project does not follow Semantic Versioning.
 
 - When you look at an earlier time, the project list of Hollis tells which project waited for you. Before, it said `quiet`.
 - With `checks: local`, an `order` of Hollis can merge a task. Before, Hollis looked for the results on GitHub only.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project.
-3. To use local checks, write your checks into `.codeumbrella/local-checks`. Then add the line `checks: local` to `.codeumbrella/graph.yaml`. For a check on macOS, also add the line `macos_checks_let_worker_code_read_tokens: true`. First read its warning. The part `Run the checks before a merge on this computer` of `README.md` shows how.
 
 ## 0.1.153 - 2026-12-28
 
@@ -146,11 +123,7 @@ The project does not follow Semantic Versioning.
 - A try of a step counts only for a fault that came before. A new fault or a checker with no result uses no try.
 - A bad check of `GitHub Actions` goes to `repair` with the end of its log. No question comes before that. With no new commit, the PR question shows the bad check.
 - After a stop with `Parked:`, the chat starts the next task of the queue.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project. An installed command from before this version refuses a sheet with the new lines.
+- An earlier command refuses a sheet with the new lines. Install this version before you update a project.
 
 ## 0.1.152 - 2026-12-28
 
@@ -172,6 +145,7 @@ The project does not follow Semantic Versioning.
 ### Added
 
 - Hollis on your phone. The button with the phone on his page gives an address and a code. It uses Tailscale, a private network with only your own devices.
+- For the phone, install Tailscale on the computer and on the phone. Sign in with the same account on the two.
 
 ### Changed
 
@@ -191,10 +165,6 @@ The project does not follow Semantic Versioning.
 
 - No other command can get the address of Hollis during an update or after an error. macOS holds it.
 
-### What you must do
-
-1. Only for the phone: install Tailscale on the computer and on the phone, and sign in with the same account. Then click the button with the phone.
-
 ## 0.1.150 - 2026-12-28
 
 ### Added
@@ -202,6 +172,7 @@ The project does not follow Semantic Versioning.
 - `./install.sh` on a Mac shows the ball of Hollis and each step, in a terminal. It puts two questions to you before the work: Hollis, and the Grafana charts.
 - A yes to Hollis also starts the history of all runs, with the task texts. The default answer of each question is no.
 - `monitoring/hollis/switch history` and `monitoring/hollis/switch charts` start these parts at a subsequent time.
+- `./install.sh` puts two questions to you on a Mac: Hollis and the charts. With no yes, the two stay off. A yes keeps the task texts of all runs.
 
 ### Fixed
 
@@ -210,10 +181,6 @@ The project does not follow Semantic Versioning.
 ### Security
 
 - Hollis reads no file through a link in the queue. His card always shows the task that the factory starts.
-
-### What you must do
-
-1. Run `./install.sh` in a terminal. On a Mac, it puts two questions to you: Hollis and the charts. With no yes, the two stay off. A yes keeps the task texts of all runs.
 
 ## 0.1.149 - 2026-12-28
 
@@ -228,6 +195,7 @@ The project does not follow Semantic Versioning.
 - Hollis shows and tells each number of the Grafana dashboard. Click `The numbers`, or ask him.
 - The words `Wake up, Hollis` open and start the page. They are off until you turn them on. The page listens only while it sleeps and you can see it.
 - After an error or a restart of the computer, Hollis starts again and continues its `order`.
+- `./install.sh` puts one question about Hollis to you on a Mac. With no yes, Hollis stays off.
 
 ### Fixed
 
@@ -236,11 +204,6 @@ The project does not follow Semantic Versioning.
 ### Security
 
 - No worker can read the folders of the usual browsers on a Mac. A browser keeps the key of Hollis there.
-
-### What you must do
-
-1. Run `./install.sh` in a terminal. On a Mac, it puts one question about Hollis to you. With no yes, Hollis stays off.
-2. Run `codeumbrella init --update` in each project.
 
 ## 0.1.148 - 2026-12-28
 
@@ -251,11 +214,6 @@ The project does not follow Semantic Versioning.
 ### Changed
 
 - A good result of the builder needs a good test run after its last edit. This applies to a task with a line `Test command:`. With no such run, the step is bad, and its summary starts with a line such as `No test run:`.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project.
 
 ## 0.1.147 - 2026-12-28
 
@@ -268,21 +226,11 @@ The project does not follow Semantic Versioning.
 - After a clean merge of master, the run merges with no second question.
 - The question comes again after a `conflict`, a problem in the merged code, or no good GitHub check.
 
-### What you must do
-
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project.
-
 ## 0.1.146 - 2026-12-28
 
 ### Changed
 
 - The role pages of the builder, the checker, the learner and the reviewer agree with the limit rule. For code, only a limit with a correct cause in the spec can have no test.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Then run `codeumbrella init --update` in each project.
 
 ## 0.1.145 - 2026-12-28
 
@@ -296,10 +244,6 @@ The project does not follow Semantic Versioning.
 
 - A command unlocks the folder of its run at its end. Before, the next command on the same run sometimes gave the error `another command works on this run`.
 
-### What you must do
-
-1. Run `./install.sh`.
-
 ## 0.1.143 - 2026-12-28
 
 ### Changed
@@ -309,21 +253,11 @@ The project does not follow Semantic Versioning.
 - Only one run of a project merges at a time. A second run waits for the first one.
 - A merge stops at a bad GitHub check. It also stops at a missing check that the PR question did not show.
 
-### What you must do
-
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project.
-
 ## 0.1.142 - 2026-12-27
 
 ### Changed
 
 - The last item of the PR checklist gets `[x]` if the diff or the run log shows each sentence. Before, a test result kept it at `[ ]`.
-
-### What you must do
-
-1. Run `./install.sh`.
-2. Run `codeumbrella init --update` in each project.
 
 ## 0.1.141 - 2026-12-27
 
@@ -337,16 +271,1059 @@ The project does not follow Semantic Versioning.
 ### Changed
 
 - The line `provider:` of the sheet replaces the line `tool:`.
+- In `.codeumbrella/graph.yaml`, change each line `tool:` into `provider:`. Add each missing line `provider:`, `model:` and `effort:` that the command names.
 
 ### Removed
 
 - The option `--tool`.
 - The default provider, model and `effort`.
 
-### What you must do
+## 0.1.140 - 2026-12-27
 
-1. Run `codeumbrella init --update` in each project.
-2. In `.codeumbrella/graph.yaml`, change each line `tool:` into `provider:`.
-3. Add each missing line `provider:`, `model:` and `effort:` that the command names.
-4. Remove `--tool` from your commands and scripts.
-5. A run that waits for your answer can continue after you correct the sheet.
+### Added
+
+- With a `ste` line, a Claude worker corrects the words of its paper while it writes. A Codex worker gets no such check.
+
+## 0.1.139 - 2026-12-27
+
+### Changed
+
+- At the PR question, the chat shows each spec example with its result: `agrees`, `differs` or `Not run:`.
+- Before a yes, each `Not run:` example needs a result, or a decision to accept it with no result.
+
+## 0.1.138 - 2026-12-27
+
+### Changed
+
+- The planner lists uses and unclear points that change the result. For a change of behaviour or structure, it compares two designs.
+- The attacker names the callers and dependency limits that it examined. Each measurable limit gets a test or a cause.
+
+## 0.1.137 - 2026-12-26
+
+### Changed
+
+- The lines `Required check` come before the result of the attack, so the status text shows them.
+
+### Fixed
+
+- A marked test command that writes its output to one file in `$TMPDIR` no longer gives `Hidden exit code:`.
+- The step `merge` gives the merge commit the title of the PR and its number.
+
+## 0.1.136 - 2026-12-26
+
+### Added
+
+- You can give one worker role the socket of one local service, such as Docker. The access is off by default.
+- To use it, add the socket path to the settings file of that role in `.codeumbrella/roles/`.
+
+## 0.1.135 - 2026-12-26
+
+### Removed
+
+- The code for Linux is no longer there. The factory is only for macOS. A clock change on Linux can hide a live command.
+
+## 0.1.134 - 2026-12-26
+
+### Fixed
+
+- A full disk or sudden stop no longer leaves an empty `lock` file that blocks the run.
+- On Linux, a change of the computer clock no longer makes `status` show a live run as Stopped.
+- The supervisor prints one line when it cannot write the record of a command.
+
+## 0.1.133 - 2026-12-26
+
+### Changed
+
+- For a PR with a merge `conflict`, `show_github_checks` names the `conflict` and does not wait for checks.
+- A run from an earlier version with a linked sheet stops one time at `required_checks` or `mark`. Obey the note.
+
+### Fixed
+
+- `required_checks` sees a change of a linked sheet. The PR text check finds more hidden HTML comments.
+- `open_pr` finds its PR in a list of up to 1000 PRs. A check name such as `high-load` stays with no change.
+
+## 0.1.132 - 2026-12-26
+
+### Fixed
+
+- After a sudden stop, the repair ends a live step command, such as `git push`, before a new start.
+- `stop` and the repair no longer take a command of a different run for the command of this run.
+
+## 0.1.131 - 2026-12-26
+
+### Changed
+
+- The PR text check refuses each HTML comment that is not in code.
+
+### Fixed
+
+- The steps `open_pr`, `queue_follow_ups` and `clean_up` can start again after a stop with no second PR or task.
+- Two runs at the same time no longer remove the lessons of each other from `.codeumbrella/lessons.md`.
+
+## 0.1.130 - 2026-12-26
+
+### Added
+
+- `codeumbrella queue` shows a run that has a task and did no step, in a line `Not started:`.
+
+### Changed
+
+- `requeue` refuses a run that merged its PR. For a PR that did not merge, close it and use `requeue <run-id> --not-merged`.
+
+### Fixed
+
+- A sudden stop during `run --next` no longer loses the queue task.
+
+## 0.1.129 - 2026-12-26
+
+### Added
+
+- An optional step `required_checks` runs each required test with a good and a bad input before the tests question.
+- To use it, add check files and a runner in `.codeumbrella`. Then set `next: required_checks` in `ste_check_plan`.
+
+## 0.1.128 - 2026-12-26
+
+### Changed
+
+- With no line `Checks:` at the PR question, the chat reads the GitHub checks itself.
+
+### Fixed
+
+- The PR text check refuses an HTML comment with no end. A GitHub check name can no longer close an issue or stop checks.
+- `queue` and `run --next` errors print no terminal codes. The learner keeps a follow-up task until the change repairs it.
+
+## 0.1.127 - 2026-12-26
+
+### Fixed
+
+- `queue` prints no terminal codes from a task file. `requeue` gives the path and cause of a lock error.
+- A `BOM` at the start of `body.md` no longer hides a heading from the PR text check.
+
+## 0.1.126 - 2026-12-26
+
+### Added
+
+- The new step `show_github_checks` waits for the GitHub checks before the PR question, for 60 minutes at the maximum.
+- The PR text shows the result and link of each check. The PR question shows the counts of good and bad checks.
+
+## 0.1.125 - 2026-12-25
+
+### Fixed
+
+- When one checker gives no result, the other checkers keep their results. `resume` starts only the checkers with no result.
+
+## 0.1.124 - 2026-12-25
+
+### Changed
+
+- The PR text on GitHub tells only the change. The checklist stays in `checklist.md`, and the manual steps stay in `spec.md`.
+- At the PR question, the chat shows the title, each open checklist item and each manual step.
+- The writer corrects a sentence of the PR text that does not agree with the change.
+
+## 0.1.123 - 2026-12-25
+
+### Changed
+
+- A task with a line `Limit check:` and no line `Test command:` stops before the plan.
+
+### Fixed
+
+- A refused summary of a builder no longer counts as proof that an approved test is incorrect.
+
+### Security
+
+- Some steps that read the work copy with no sandbox can no longer start a git fetch.
+
+## 0.1.122 - 2026-12-25
+
+### Fixed
+
+- An incorrect test command of a checker gives a second check of that checker only. It uses no try of `repair`.
+
+## 0.1.121 - 2026-12-25
+
+### Added
+
+- At the PR question, the chat gives the commit that each check used, or says that it is not known.
+
+### Fixed
+
+- The run stops with the reason when GitHub removes the PR from the merge queue. Only your yes starts a new merge.
+
+## 0.1.120 - 2026-12-25
+
+### Changed
+
+- `save_lessons`, `tidy_lessons` and `queue_follow_ups` work only with a record of the merge.
+
+### Fixed
+
+- After an error of a merge that GitHub did complete, `merge` starts no second merge.
+
+## 0.1.119 - 2026-12-25
+
+### Added
+
+- A task can have a line `Limit check: <command>`. The new step `check_limit` runs it after each merge of the default branch.
+
+### Changed
+
+- Without `jq` on your computer, the step `set_version` stops each run.
+
+### Fixed
+
+- After a merge, the attacker checks the corrected tests on the new commit of the default branch.
+
+## 0.1.118 - 2026-12-25
+
+### Changed
+
+- When a merge makes an approved test incorrect, the planner corrects it, and you see the new test.
+- The run stops for you if the same test is bad again with the same commit.
+
+## 0.1.117 - 2026-12-25
+
+### Fixed
+
+- A merge with a `conflict` stays open for the builder, so new `.github` files no longer stop the run.
+- A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
+
+## 0.1.116 - 2026-12-25
+
+### Added
+
+- The new step `wait_for_merge` waits until GitHub reports the merge. Only then the factory writes lessons and follow-up tasks.
+
+### Security
+
+- Only the commit of your yes can merge. A new commit gets all checks, and you get the PR question again.
+- A run from an earlier version that waits for its merge stops at `merge`, and nothing merges.
+
+## 0.1.115 - 2026-12-25
+
+### Changed
+
+- No change that a user can see: the limit for supervisor code is 2400 lines.
+
+## 0.1.114 - 2026-12-23
+
+### Added
+
+- You can run your own check before the PR. Add `.codeumbrella/supervisor-check` and set `next: supervisor_check` in `ste_check`.
+
+### Changed
+
+- The exit code of your test command sets the result of `test_before` and `check_tests`.
+- `test_before` gets one second try.
+
+### Fixed
+
+- `stop` also ends the children of child commands. A long worker prompt no longer exceeds the command limit of the system.
+
+## 0.1.113 - 2026-12-17
+
+### Fixed
+
+- A run no longer stops when the approved tests hold the full change and the builder has no commit.
+
+## 0.1.112 - 2026-12-17
+
+### Changed
+
+- `codeumbrella stop <run-id>` also ends a run that waits at a question.
+
+## 0.1.111 - 2026-12-16
+
+### Changed
+
+- Workers write no test that reads the text of a role page. The reviewer reads these changes.
+
+## 0.1.110 - 2026-12-16
+
+### Changed
+
+- No change that a user can see: a test helper with no user is no longer there.
+
+## 0.1.109 - 2026-12-12
+
+### Added
+
+- The new step `recall` searches `muninn`, the store of earlier chats, and the planner reads the hits.
+- The builder and the learner also run `muninn search`. A computer with no `muninn` gives no error.
+
+## 0.1.108 - 2026-12-12
+
+### Changed
+
+- The Rust language page tells workers the test target name of a folder in `tests/`.
+
+## 0.1.107 - 2026-12-12
+
+### Changed
+
+- `ARCHITECTURE.md` shows the parts and the path of a task in 9 diagrams.
+
+### Fixed
+
+- `install.sh` and the tests remove their temporary folders.
+
+## 0.1.106 - 2026-12-11
+
+### Changed
+
+- Each answer of yours, yes or no, gives the steps of the new cycle their tries again.
+
+### Fixed
+
+- A dead run with no `lock` file no longer shows Running with no end. The repair stops it.
+
+## 0.1.105 - 2026-12-11
+
+### Added
+
+- The new step `test_before` runs your test command in the worker sandbox before the plan. A bad result stops the run.
+
+### Changed
+
+- The chat no longer runs your test command before it starts a run.
+
+## 0.1.104 - 2026-12-11
+
+### Changed
+
+- No change that a user can see: the GitHub workflows and one test changed.
+
+## 0.1.103 - 2026-12-11
+
+### Changed
+
+- `./install.sh` downloads the built command from the GitHub release of your commit. With no good file, it builds the command.
+
+## 0.1.102 - 2026-12-11
+
+### Fixed
+
+- The supervisor prints one line when the computer clock is before 1970.
+
+## 0.1.101 - 2026-12-11
+
+### Fixed
+
+- A second metrics exporter no longer removes the rows that the first one writes.
+
+## 0.1.100 - 2026-12-11
+
+### Fixed
+
+- Grafana reads a complete copy of the metrics database, and its dashboard shows no plugin error.
+
+## 0.1.99 - 2026-12-10
+
+### Added
+
+- A Claude role can connect to `api.anthropic.com` for a live Claude session. The access is off by default.
+- To use it, set `"allowedDomains": ["api.anthropic.com"]` in `.codeumbrella/roles/<role>.claude.json`. Each other value stops the step.
+
+## 0.1.98 - 2026-12-09
+
+### Changed
+
+- No change that a user can see: one function removes the heartbeat file `alive`.
+
+## 0.1.97 - 2026-12-09
+
+### Added
+
+- The line `inspector` of the sheet accepts `model` and `effort`. The default sheet sets `sonnet` and `medium`.
+
+## 0.1.96 - 2026-12-09
+
+### Changed
+
+- The attacker also looks at the plan as experts of its fields do, and checks each fact of the spec.
+
+## 0.1.95 - 2026-12-09
+
+### Fixed
+
+- The user checker no longer leaves its server on after its work.
+
+## 0.1.94 - 2026-12-09
+
+### Security
+
+- The factory refuses a project path with characters that can change the Claude settings.
+
+## 0.1.93 - 2026-12-09
+
+### Changed
+
+- No change that a user can see: one test helper reads the run id differently.
+
+## 0.1.92 - 2026-12-09
+
+### Changed
+
+- The Java standards page has plainer words in two positions.
+
+## 0.1.91 - 2026-12-09
+
+### Changed
+
+- The JavaScript standards page has a sentence in the active voice.
+
+## 0.1.90 - 2026-12-09
+
+### Changed
+
+- One shell command of a Claude worker can run for 20 minutes, with no background commands.
+
+## 0.1.89 - 2026-12-09
+
+### Fixed
+
+- The line `Note:` of `codeumbrella status` shows no terminal codes or control characters.
+
+### Security
+
+- New versions of `serde` and `serde_json` remove two warnings of the package check.
+
+## 0.1.88 - 2026-12-06
+
+### Fixed
+
+- The step `queue_follow_ups` uses a short queue file name when the full name is too long.
+
+## 0.1.87 - 2026-12-06
+
+### Added
+
+- The folder `monitoring` has a local Prometheus and Grafana stack with dashboards. Its `README.md` tells how to start it.
+
+### Security
+
+- Workers cannot read the folders `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
+
+## 0.1.86 - 2026-12-06
+
+### Changed
+
+- The metric of bad log lines has the new name `codeumbrella_bad_lines`. Change your queries that use `codeumbrella_bad_lines_total`.
+
+### Fixed
+
+- The metrics exporter sends no incorrect `dead` or `hung` notice after a long stop. It keeps data after a read error.
+
+## 0.1.85 - 2026-12-06
+
+### Added
+
+- Each line of `inspector.jsonl` also has the fields `wall`, `seconds`, `dollars` and `starts`.
+
+## 0.1.84 - 2026-12-06
+
+### Added
+
+- `run` and `init` add your project to a list of projects in `~/.config/codeumbrella/projects`.
+
+## 0.1.83 - 2026-12-06
+
+### Added
+
+- The command `codeumbrella requeue <run-id>` puts the task of a stopped queue run back into the queue.
+- `events.jsonl` also records the events `started`, `closed` and `requeued`.
+
+## 0.1.82 - 2026-12-06
+
+### Changed
+
+- No change that a user can see: the tests no longer depend on the free disk space.
+
+## 0.1.81 - 2026-12-06
+
+### Added
+
+- The step `size_check` sends a changed `AGENTS.md` or `docs/rules/` file that is too long to `repair`.
+
+## 0.1.80 - 2026-12-06
+
+### Fixed
+
+- A command with a closed output, for example `codeumbrella queue | head -2`, ends with no panic.
+
+## 0.1.79 - 2026-12-05
+
+### Changed
+
+- Work that no worker can do goes to you, in the part `## For the person`, and not to repair.
+
+## 0.1.78 - 2026-12-05
+
+### Added
+
+- The script `scripts/metrics-exporter` reads the runs of your projects into SQLite and serves a `/metrics` page.
+
+## 0.1.77 - 2026-12-05
+
+### Added
+
+- Each run folder has `events.jsonl`, with one line for each event, and a heartbeat file `alive`.
+- The option `codeumbrella resume <run-id> --by person|chat` records who continued the run.
+
+## 0.1.76 - 2026-12-05
+
+### Changed
+
+- The attacker and the planner check that the spec covers each demand of the task, or names why not.
+
+## 0.1.75 - 2026-12-05
+
+### Changed
+
+- No change that a user can see: one comment in a test file changed.
+
+## 0.1.74 - 2026-12-03
+
+### Security
+
+- The Claude inspector can read only the files in the project folder.
+
+## 0.1.73 - 2026-12-03
+
+### Fixed
+
+- The line `Cause:` of `codeumbrella status` shows a space for each control character.
+
+## 0.1.72 - 2026-12-03
+
+### Fixed
+
+- A problem in a new lesson entry goes to the learner, and does not stop the run.
+
+## 0.1.71 - 2026-12-03
+
+### Fixed
+
+- In `correct_lesson`, the learner also reads the bad line of `ste_check`.
+
+## 0.1.70 - 2026-12-03
+
+### Changed
+
+- The standards pages of the languages have known rules for comments.
+
+## 0.1.69 - 2026-12-03
+
+### Added
+
+- An inspector finds the cause of a stopped run and can start the step again. The line `inspector` of `graph.yaml` sets its limits.
+- `codeumbrella status` shows the new lines `Cause:`, `Record:` and `Waiting:`.
+- The steps `look_for_stops`, `check_lessons` and `correct_lessons` check the new lessons of a run.
+
+### Changed
+
+- A question note starts with the task and run id. With two or more questions, `status` shows the oldest.
+
+## 0.1.68 - 2026-12-03
+
+### Changed
+
+- No change that a user can see: comments and names in one test file changed.
+
+## 0.1.67 - 2026-12-03
+
+### Fixed
+
+- A problem in a lesson test goes to the learner step `correct_lesson`, not to the planner.
+
+## 0.1.66 - 2026-12-03
+
+### Changed
+
+- Tests are for code only. Workers write no test that reads the text of a document. The reviewer reads each document change.
+
+## 0.1.65 - 2026-12-01
+
+### Changed
+
+- No change that a user can see: the tests of the factory share one helper.
+
+## 0.1.64 - 2026-12-01
+
+### Changed
+
+- The planner and the attacker let a test of a document look only for names, not full sentences.
+
+## 0.1.63 - 2026-12-01
+
+### Added
+
+- A run writes follow-up tasks from the notes of its checkers. The chat shows them at the PR question.
+- After the merge, the step `queue_follow_ups` puts them into the queue.
+
+## 0.1.62 - 2026-12-01
+
+### Security
+
+- `codeumbrella init --update` follows no link when it makes its temp file. A file or link with that name gives an error.
+
+## 0.1.61 - 2026-12-01
+
+### Added
+
+- Before the tests question, the step `ste_check_plan` checks `spec.md` and the paper tests for plain English. The planner corrects violations.
+
+## 0.1.60 - 2026-11-30
+
+### Changed
+
+- Each yes at the PR question gives `take_master` and `fix_merge` 3 new tries.
+
+## 0.1.59 - 2026-11-30
+
+### Added
+
+- The sheet line `reset_tries` sets step counts to 0 after your yes. A yes at `look_at_tests` gives `repair` new tries.
+
+## 0.1.58 - 2026-11-30
+
+### Changed
+
+- `codeumbrella init --update` merges new defaults with your changes and keeps copies in `.codeumbrella/defaults`.
+- The first update of an older project keeps each changed file as `.before`. Move your changes back by hand.
+
+## 0.1.57 - 2026-11-30
+
+### Changed
+
+- No change that a user can see: the reviewer page has plainer words for its checks.
+
+## 0.1.56 - 2026-11-30
+
+### Changed
+
+- After the first check, `check_review` applies the word rules only to the lines of the last repair.
+
+## 0.1.55 - 2026-11-30
+
+### Added
+
+- The step `ste_check` checks the PR text, new lessons and changed `.md` files. It uses the `ste:` line of `graph.yaml`.
+
+### Removed
+
+- Workers no longer check a list of refused words in `AGENTS.md`. For the new check, add your checker command as the `ste:` line in `graph.yaml`.
+
+## 0.1.54 - 2026-11-29
+
+### Changed
+
+- At `approval`, the chat reads the GitHub check of the PR and tells you the result. It offers a full check only with no GitHub check.
+
+## 0.1.53 - 2026-11-29
+
+### Added
+
+- Before the first run of a project, the chat finds copies of files in `.github`, `.claude` and `.codeumbrella`.
+- For some `.md` copies in `.claude`, it offers a symbolic link and a PR. You merge that PR.
+
+## 0.1.52 - 2026-11-29
+
+### Added
+
+- After your no, the steps `look_for_no` and `check_no` check each point of the no right after the build.
+
+## 0.1.51 - 2026-11-29
+
+### Changed
+
+- Workers put no link to an AI chat transcript in a PR text or a commit message.
+
+## 0.1.50 - 2026-11-29
+
+### Changed
+
+- The attacker checks the text of paper tests for plain English. It obeys the refused words in `AGENTS.md`.
+- The documents and the chat page use shorter, plainer sentences.
+
+## 0.1.49 - 2026-11-29
+
+### Changed
+
+- No change that a user can see: the supervisor has less duplicate code.
+
+## 0.1.48 - 2026-11-29
+
+### Changed
+
+- For work that is not in the run, the chat queues what a worker can do. You get the other work.
+
+## 0.1.47 - 2026-11-28
+
+### Changed
+
+- A bad `fix_merge` step runs `fix_merge` again, not the plan. The run stops after the third try.
+
+## 0.1.46 - 2026-11-28
+
+### Changed
+
+- Work in `.github`, `.claude` or `.codeumbrella` goes to you, not to the builder.
+- At the PR question, the chat shows you the part `For the person` of the PR text. You must do that work.
+
+## 0.1.45 - 2026-11-28
+
+### Added
+
+- `codeumbrella clean [run-id]` removes the copies and marked temporary folders of ended runs.
+- `run` and `run --next` start no run below 10 GB of free disk space. `--min-free-gb` changes the limit.
+
+## 0.1.44 - 2026-11-28
+
+### Fixed
+
+- Workers run a long test command in parts, so the time limit of the shell does not stop it.
+
+## 0.1.43 - 2026-11-28
+
+### Fixed
+
+- A line that `claude` writes after its result does not remove a good result of a worker.
+
+## 0.1.42 - 2026-11-28
+
+### Fixed
+
+- A checker that cannot run its commands says `No check:`. The run then goes to the checks again.
+
+## 0.1.41 - 2026-11-28
+
+### Added
+
+- After a network stop, or a merge stop with no check result, the chat runs `resume`. It does this one time, without your yes.
+
+## 0.1.40 - 2026-11-27
+
+### Fixed
+
+- The step `copy_tests` names a merge that did not complete, and `status` shows the error text first.
+
+## 0.1.39 - 2026-11-27
+
+### Fixed
+
+- When the only problems are in the PR text, the writer corrects the named sentences. The plan does not start again.
+
+## 0.1.38 - 2026-11-27
+
+### Changed
+
+- A break of a coding standard sends the work back to the builder.
+- The builder also reads the standards pages, and there is a new general page.
+
+## 0.1.37 - 2026-11-27
+
+### Changed
+
+- Lessons stay in `.codeumbrella/lessons.md` until a merged PR repairs them. The step `tidy_lessons` removes these done entries.
+
+### Fixed
+
+- `install.sh` puts the downloaded command into its folder in one step.
+
+## 0.1.36 - 2026-11-26
+
+### Added
+
+- `codeumbrella queue` also shows the line `Purpose:` of each task.
+- A step can have a `skip_if` line. A small test correction then causes no new tests question. Install `jq` for this.
+
+### Changed
+
+- The chat starts 3 queue tasks at the maximum, then shows you the tasks that wait.
+- After a stop with no paper to correct, the chat can start that task again one time.
+
+## 0.1.35 - 2026-11-26
+
+### Changed
+
+- The attacker runs the new tests on the code from before the build.
+
+## 0.1.34 - 2026-11-26
+
+### Fixed
+
+- After a no, a run with complete code goes on to the checks and does not stop.
+
+## 0.1.33 - 2026-11-25
+
+### Added
+
+- The step `copy_tests` commits your approved tests before each build.
+- GitHub fuzzes this project on each PR and after code changes each night, and opens an issue for a crash.
+
+## 0.1.32 - 2026-11-25
+
+### Added
+
+- `install.sh` can download the built macOS command, and each new version gets a GitHub release.
+- A fuzzer tests the readers of the sheet and of worker replies. `scripts/fuzz-repair` starts a run for each crash.
+
+### Fixed
+
+- `install.sh` uses `TMPDIR` for its temporary folder.
+
+### Security
+
+- `take_master` and `scripts/set-version` refuse unusual git settings in the work copy. If you use this script, copy it again.
+
+## 0.1.31 - 2026-11-21
+
+### Added
+
+- Two runs of a project can work at the same time. `run --next` starts while a different run is active.
+- The step `take_master` merges the newest `master` before the PR. A new `master` can cause the PR question again.
+
+### Fixed
+
+- `scripts/set-version` does not stop for a git filter of your computer. If you use this script, copy it again.
+
+## 0.1.30 - 2026-11-20
+
+### Changed
+
+- The planner, builder, writer and learner write short sentences.
+- The reviewer checks them and the refused words that your `AGENTS.md` lists.
+
+## 0.1.29 - 2026-11-20
+
+### Added
+
+- A task can have the lines `Test command:` and `Full check:` when the full check cannot run in the sandbox.
+- At the PR question, the chat offers to run the full check without the sandbox.
+
+## 0.1.28 - 2026-11-19
+
+### Added
+
+- A task queue in `.codeumbrella/queue/`, with `codeumbrella queue` and `codeumbrella run --next`.
+- The step `set_version` runs `.codeumbrella/set-version`. Put your version commands in it, because the default does nothing.
+- After a run is `Done`, the chat starts the next queue task.
+
+## 0.1.27 - 2026-11-19
+
+### Added
+
+- Before a run, the chat looks for a linked git worktree, a run that is not complete and open PRs.
+
+### Changed
+
+- A run id ends with four digits. Thus two runs rarely get the same id.
+
+## 0.1.26 - 2026-11-19
+
+### Added
+
+- Each PR gets a title, a set text and a checklist. The new role `writer` completes the text.
+- The reviewer compares the PR text with the change.
+
+## 0.1.25 - 2026-11-19
+
+### Added
+
+- After the merge, the step `clean_up` removes the copies `work` and `clean` of the run.
+
+## 0.1.24 - 2026-11-19
+
+### Added
+
+- A run keeps the time and tokens of each worker, the cost of Claude workers, and the totals.
+
+### Changed
+
+- `status` shows one fact on each line.
+
+## 0.1.23 - 2026-11-19
+
+### Added
+
+- A learner turns the problems of a run into lesson tests or entries in `.codeumbrella/lessons.md`. The next runs read them.
+
+### Changed
+
+- The chat gives no time estimate that no measurement shows.
+
+## 0.1.22 - 2026-11-19
+
+### Changed
+
+- A bad repair goes back to the planner, not only a bad build.
+- The chat tells you when the attacker did not complete a check, and offers to run it.
+
+## 0.1.21 - 2026-11-19
+
+### Added
+
+- A fifth checker, `check_use`, runs the examples of the spec as a user does.
+- At the PR question, the chat tells you each example that did not run.
+
+## 0.1.20 - 2026-11-19
+
+### Added
+
+- The steps `mark` and `work_was_done` send the work to repair when the builder makes no commit.
+- After a no, the spec starts with `Points of the no`. The reviewer checks each point in the change.
+
+## 0.1.19 - 2026-11-19
+
+### Fixed
+
+- After a kill of its command, `status`, `answer` or `resume` repairs the run. Do not remove the file `lock` by hand.
+
+## 0.1.18 - 2026-11-18
+
+### Changed
+
+- A bad test from the plan goes back to the planner at `build`, and you see the tests again.
+- The attacker runs the planned tests.
+
+## 0.1.17 - 2026-11-18
+
+### Added
+
+- `codeumbrella stop <run-id>` ends an active run.
+
+## 0.1.16 - 2026-11-18
+
+### Fixed
+
+- The attacker removes only its scratch folder, by its full path.
+- Four sentences of the language pages have their first meaning again.
+
+## 0.1.15 - 2026-11-18
+
+### Fixed
+
+- The attacker removes its scratch folder after each attack.
+
+## 0.1.14 - 2026-11-18
+
+### Changed
+
+- The attacker builds and checks the planned tests in a scratch folder before you see them.
+
+## 0.1.13 - 2026-11-18
+
+### Changed
+
+- No change that a user can see: the documents and rules pages use plainer words.
+
+## 0.1.12 - 2026-11-18
+
+### Added
+
+- Language pages for Python, Go, JavaScript, TypeScript, Java and Rust. The reviewer and the simplifier read them.
+
+### Changed
+
+- The reviewer does not run the code. A simplifier with a bad test puts its changes back and continues the run.
+
+## 0.1.11 - 2026-11-18
+
+### Added
+
+- `codeumbrella status --wait <run-id>` waits until the run is not `Running`, and tells if its command is dead.
+
+### Changed
+
+- A stop for a changed paper does not print the `resume` line.
+
+### Fixed
+
+- Each run gets its own id.
+
+## 0.1.10 - 2026-11-18
+
+### Added
+
+- The planner lists its decisions on unclear points, and the chat shows them to you. The attacker checks the list.
+
+## 0.1.9 - 2026-11-18
+
+### Added
+
+- The default sheet has a simplifier step, a reviewer and a `security` checker.
+
+### Changed
+
+- `--tool` goes only with `run`. The run keeps its tool, and a different `--tool` after that gives an error.
+- The chat runs `resume` only after your yes.
+
+## 0.1.8 - 2026-11-18
+
+### Added
+
+- A worker step in the sheet can set its own `tool`, `model` and `effort`.
+
+## 0.1.7 - 2026-11-17
+
+### Changed
+
+- After a bad attack, the planner corrects the plan, up to three times. The attacker examines each correction.
+
+## 0.1.6 - 2026-11-17
+
+### Fixed
+
+- The chat finds the `codeumbrella` command when its shell does not have `~/.cargo/bin` on its path.
+
+## 0.1.5 - 2026-11-17
+
+### Changed
+
+- After a bad attack, the planner corrects the plan one time. Then you see the tests.
+
+## 0.1.4 - 2026-11-17
+
+### Added
+
+- A new role, the attacker, looks for weak points in the plan before you see the tests.
+
+## 0.1.3 - 2026-11-17
+
+### Fixed
+
+- The checker replaces a test file that changed or is not there with your approved test. The builder does not change these tests.
+- The chat starts `run`, `answer` and `resume` so that they continue after its shell ends or times out.
+
+## 0.1.2 - 2026-11-17
+
+### Added
+
+- The project has the MIT licence.
+
+### Changed
+
+- Workers write in a copy of the project in the run folder, not in your project folder.
+
+## 0.1.1 - 2026-11-16
+
+### Added
+
+- The install script, `codeumbrella init`, `init --update`, plugins and the chat command `/codeumbrella` for Claude and Codex.
+- Codex workers, a safety checker that works at the same time as the tests checker, and logs and `trace` files.
+
+### Changed
+
+- Command steps, not a publisher worker, open the PR before approval. `answer` needs the step name, and a no goes to the planner.
+
+### Security
+
+- Workers have closer sandbox limits and cannot read your key folders. A run stops if its work changes a locked folder.
+
+## 0.1.0 - 2026-11-15
+
+### Added
+
+- `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
+- The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
