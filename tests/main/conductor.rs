@@ -1713,6 +1713,31 @@ fn after_a_kill_of_only_the_goal_command_a_worker_starts_one_time() {
     assert_eq!(calls(&dir, "attack.b"), 2);
 }
 
+/// The person stopped the task run once, and it went on. That old stop does not
+/// hide a later kill.
+#[test]
+fn an_old_stop_of_a_task_run_does_not_hide_a_kill() {
+    let dir = project(BLOCK);
+    common::put_tool(&dir.join("bin"), "ps", LIVE_PS);
+    add(&dir, "01-a.txt", "part-a.txt", "");
+    let goal = start(&dir);
+    hold(&dir, "attack.a");
+    let live = Live::start(&dir, &words(&goal, "look_at_tasks", "yes"));
+    held(&dir, "attack.a");
+    let task = run_for(&dir, "a");
+    let stopped = json!({"step": "attack", "why": "person_stop"});
+    codeumbrella::log::event(&task, "stopped", stopped);
+    let resumed = json!({"step": "attack", "by": "person"});
+    codeumbrella::log::event(&task, "resumed", resumed);
+    drop_file(&dir, "attack.a.held");
+    kill(&lock_number(&task));
+    held(&dir, "attack.a");
+    assert_eq!(calls(&dir, "attack.a"), 2);
+    free(&dir, "attack.a");
+    live.ends_good();
+    is_at(&goal, "Waiting", "approve_goal");
+}
+
 /// With no `alive`, a different run sees a task run as dead.
 #[test]
 fn a_task_run_has_the_heartbeat_of_a_usual_run() {

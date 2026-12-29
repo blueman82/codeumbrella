@@ -715,7 +715,10 @@ impl Drop for Lock {
         let _ = fs::remove_file(&self.0);
         // After the name went. A child that did not start its command yet has
         // a copy of the open file. An unlock also releases that copy.
-        let _ = self.1.unlock();
+        if let Err(e) = self.1.unlock() {
+            let line = format!("cannot unlock the lock file: {e}");
+            log::warn(&line);
+        }
     }
 }
 
