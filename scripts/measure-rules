@@ -57,6 +57,8 @@ MUNINN = """#!/bin/sh
 echo '{"has_more": false, "hits": [], "knowledge": [], "tool_output_hits": []}'
 """
 
+STOPPED = "stopped by a signal. The complete lines stay."
+
 # The signals that arrived.
 SIGNALS = []
 
@@ -78,6 +80,14 @@ def read(path):
         with open(path, encoding="utf-8") as file:
             return file.read()
     except (OSError, UnicodeDecodeError) as error:
+        raise Fault(f"cannot read {path}: {error}. Correct that file.")
+
+
+def read_bytes(path):
+    try:
+        with open(path, "rb") as file:
+            return file.read()
+    except OSError as error:
         raise Fault(f"cannot read {path}: {error}. Correct that file.")
 
 
@@ -240,14 +250,7 @@ def sum_of(task):
     digest = hashlib.sha256()
     for name in sorted(names):
         path = os.path.join(task, name)
-        try:
-            if os.path.islink(path):
-                data = os.fsencode(os.readlink(path))
-            else:
-                with open(path, "rb") as file:
-                    data = file.read()
-        except OSError as error:
-            raise Fault(f"cannot read {path}: {error}. Correct that file.")
+        data = os.fsencode(os.readlink(path)) if os.path.islink(path) else read_bytes(path)
         for part in (os.fsencode(name), data):
             digest.update(b"%d:" % len(part) + part)
     return digest.hexdigest()
@@ -289,11 +292,7 @@ def read_roles():
     for folder, _, files in os.walk(ROLES):
         for name in files:
             path = os.path.join(folder, name)
-            try:
-                with open(path, "rb") as file:
-                    roles[os.path.relpath(path, ROLES)] = file.read()
-            except OSError as error:
-                raise Fault(f"cannot read {path}: {error}. Correct that file.")
+            roles[os.path.relpath(path, ROLES)] = read_bytes(path)
     return roles
 
 
@@ -408,9 +407,7 @@ class Scratch:
         with open(self.path("tools", "muninn"), "w") as file:
             file.write(MUNINN)
         os.chmod(self.path("tools", "muninn"), 0o755)
-        process = self.factory("init")
-        process.wait()
-        if process.returncode != 0:
+        if self.factory("init").wait() != 0:
             raise Fault(f"`codeumbrella init` failed:\n{self.error()}")
         own = os.path.join(self.project, ROLES)
         shutil.rmtree(own, ignore_errors=True)
@@ -554,7 +551,7 @@ def measure(name):
     try:
         for number, task in enumerate(tasks, 1):
             if SIGNALS:
-                raise Fault("stopped by a signal. The complete lines stay.")
+                raise Fault(STOPPED)
             say(f"Task {task[0]}, {number} of {len(tasks)}")
             folder = Scratch(scratch, task[0])
             try:
@@ -567,7 +564,7 @@ def measure(name):
                 raise
             if line is None:
                 say(f"Scratch project: {folder.project}")
-                raise Fault("stopped by a signal. The complete lines stay.")
+                raise Fault(STOPPED)
             data = (json.dumps(line) + "\n").encode()
             if os.write(file, data) != len(data):
                 raise Fault(f"cannot write a full line into {path}. Make disk space free.")
