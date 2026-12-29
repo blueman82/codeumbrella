@@ -1713,15 +1713,7 @@ impl Conductor {
         let dir = run_of_task(runs, name)?.filter(|_| !queue_file(name).exists());
         if let Some(dir) = &dir {
             // A `stop` holds this lock until it wrote its record.
-            let mut pause = FIRST_PAUSE;
-            loop {
-                match FolderLock::take(fs::File::open(dir)?) {
-                    Ok(_) => break,
-                    Err(fs::TryLockError::WouldBlock) => std::thread::sleep(pause),
-                    Err(e) => return Err(e.into()),
-                }
-                pause = next_pause(pause);
-            }
+            fs::File::open(dir)?.lock()?;
             let lines = events(dir)?;
             let last = lines.iter().rfind(|l| l["event"] == "stopped");
             let person = last.is_some_and(|l| l["why"] == "person_stop");
