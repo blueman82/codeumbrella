@@ -4,9 +4,7 @@ This file holds the current rules for all agents. `CLAUDE.md` imports it. Do not
 
 ## What this project is
 
-Codeumbrella is a software factory. A person gives it a task. It puts code into `main` only after two things. First, the code agrees with the tests that the person gave approval for. Second, the person gave approval for the PR.
-
-These two things are for a usual run. For a goal, the person gives approval for the list and for the last PR.
+Codeumbrella is a software factory. A person gives it a task. In a usual run, it puts code into `main` only after two things. First, the code agrees with the tests that the person gave approval for. Second, the person gave approval for the PR. For a goal, the person gives approval for the list and for the last PR.
 
 The factory is written in Rust. The projects that go through it can be in each language. Knowledge of one language is only in the language pages (`roles/languages/`). The supervisor, the default sheet and the rules pages of the roles have none. Only the seven page file names in the file list of `init` are permitted.
 
