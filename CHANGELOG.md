@@ -9,7 +9,7 @@ The project does not follow Semantic Versioning.
 ### Added
 
 - You can turn on Hollis from your phone when you are away. The phone uses Face ID or its passcode. Set it up one time at home, after the code.
-- Hollis has the button `Files`. It shows the folders and files of your projects, and you can only look. A task and a step also have it, and there it opens the plan of that task. It works on the phone too.
+- Hollis has the button `Files`. It shows the folders and files of your projects, and you can only look. A task and a step also have it, and there it opens the plan of that task. A JSON or JSONL file shows as parts that open. It works on the phone too.
 - A file that can hold a key or a password stays closed. In other files, Hollis hides the keys and passwords that it finds.
 
 ### Changed

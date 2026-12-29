@@ -294,7 +294,7 @@ function inside(keep) {
 // The numbers. A task that opens from them leads back to them.
 let came = false; const num = numbers({ el, button, row, page: (...a) => page(...a), P: (...a) => P(...a), D: () => D, open: async id => { came = true; await openOld(id); }, render: () => { panels(); tags(); }, tags: () => tags(), blip, still, phone: () => phone(), tall: () => tall() });
 // The files. A close goes back to the view from before.
-let from = null; const fil = files({ el, button, hm, date, still, phone: () => phone(), runs: () => D.factory.projects.flatMap(p => p.runs), leave: () => back(), blip, whoosh });
+let from = null; const fil = files({ leaf, el, button, hm, date, still, phone: () => phone(), runs: () => D.factory.projects.flatMap(p => p.runs), leave: () => back(), blip, whoosh });
 function openFiles(id) { if (view.page !== 'files') from = view; stop(); setTime(null); go(null, null, { page: 'files' }); fil.show(id); }
 const back = () => view.page === 'files' ? fil.back() || go(from?.task, from?.item, { page: from?.page, old: from?.old }) : came && !view.item && (view.old || view.task) ? go(null, null, { page: 'numbers' }) : view.old ?go(null, null, { page: 'memory', old: view.item && view.old }) : view.item ? go(view.task) : view.project ? slice(null) : go();
 

@@ -1029,8 +1029,8 @@ fn hollis_acts_only_after_a_yes_and_only_if_nothing_changed() {
 }
 
 /// The files of the projects: only text of a usual file in an open project, and no secret.
-const FILES: &str = r#"
-import os, sys
+const FILES: &str = r##"
+import json, os, sys
 root, home = sys.argv[1], sys.argv[2]
 sys.path.insert(0, root + '/monitoring/hollis/')
 places = [home + '/open', home + '/secret']
@@ -1080,6 +1080,9 @@ assert 'ghp_' not in text('open/keys.txt') and 'wJalr' not in text('open/keys.tx
 for x in ('edge', 'edge2', 'edge3'):
     assert look(f'open/{x}.txt')['cut'] or x == 'edge', x
     assert 'ghp' not in text(f'open/{x}.txt'), 'a part of a key at the cut shows: ' + x
+put(o + '/data.json', json.dumps(dict(token='a1' * 20, inner=json.dumps(dict(api_key='b2' * 20)), end=1)))
+kept = json.loads(text('open/data.json'))
+assert kept == dict(token='(a secret)', inner='{"api_key": "(a secret)"}', end=1), kept
 large = look('open/large.txt')
 assert large['cut'] and len(large['text']) == facts.MOST and large['size'] == 600000 and not look('open/src/a.py')['cut']
 # A hostile text of the full size does not keep the search for secrets busy. Before the limits, it took minutes.
@@ -1095,7 +1098,7 @@ assert [x[0] for x in found] == [run[1:] + '/papers/spec/spec.md'] and found[0][
 assert not facts.find_file('secret/task', ['secret'])['list'] and not facts.find_file('open/', ['secret'])['list']
 for word in ('recall', 'env.local', 'pem', 'config', 'link', 'private'):
     assert not facts.find_file('open/' + word, ['secret'])['list'], word
-"#;
+"##;
 
 #[test]
 fn the_files_show_only_text_of_an_open_project_and_no_secret() {
