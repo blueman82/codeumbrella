@@ -540,6 +540,8 @@ def refused(f, *a):
     raise AssertionError(f'not refused: {a}')
 
 import act, facts
+# The page waits 2 seconds for `codeumbrella queue`. A busy computer needs more, and this test is not about that limit.
+facts.held.__defaults__ = (60,)
 os.makedirs(home + '/share/codeumbrella/hollis')
 acts = act.Acts(home + '/share/codeumbrella/hollis', ['secret'], 'opus')
 name = lambda k: k
