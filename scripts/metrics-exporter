@@ -761,14 +761,14 @@ def paused(run: Run, now: float) -> bool:
 def pause_rows(project: str, run: Run, clock: dict) -> list[dict]:
     """Give the rows of `pauses`, with the clock steps taken off."""
     now = time.time()
+    running = run.status() == "Running"
+    dead = dead_since(run.folder, now) if running else None
     rows = []
     for i, event, end in pauses([e for _, e in run.events]):
         seq = event_seq(run.events[i])
         start = parse_time(text_of(event, "time"))
         ended = text_of(end, "time")
         stop = parse_time(ended)
-        running = run.status() == "Running"
-        dead = dead_since(run.folder, now) if running else None
         killed = (None if start is None
                   else kill_stop(start, end, dead, parse_time))
         if killed is not None:

@@ -1526,11 +1526,11 @@ impl Run {
                 }
             }
         };
-        let waited = begin.map(|b| {
-            self.end_wait(name, "position", false);
-            b.elapsed()
-        });
-        (held, waited.unwrap_or_default())
+        let Some(begin) = begin else {
+            return (held, Duration::ZERO);
+        };
+        self.end_wait(name, "position", false);
+        (held, begin.elapsed())
     }
 
     /// Gives the result of the commands of `skip_if`, if all of them are good.
