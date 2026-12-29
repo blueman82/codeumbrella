@@ -425,7 +425,8 @@ def handler(o):
                 return self.send_error(403)
             path = self.path.split('?')[0]
             if path == '/':
-                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/hollis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}"><meta name="wake" content="{wake_words(o)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+                door = '' if self.local() else f'<meta name="door" content="{o.phone.door()}">'
+                return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/hollis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}">{door}<meta name="wake" content="{wake_words(o)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
             if not self.known():
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             if path == '/data.json':
@@ -485,13 +486,13 @@ def handler(o):
             away = o.phone.here(self.headers)
             if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and not self.local() or not 0 < size <= most or kind != ('audio/wav' if sound else 'application/json'):
                 return self.send_error(403)
-            if away and self.path in ('/knock', '/wake', '/phone'):
+            if self.path in (('/knock', '/wake', '/phone') if away else ('/face',)):
                 return self.send_error(403)  # these open a page on this computer, or let a phone in
             body = self.rfile.read(size)
             if self.path not in ('/pair', '/knock', '/wake') and not self.known(body):
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone}[self.path](body)
+                {'/ask': self.ask, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone, '/face': self.face}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
@@ -563,8 +564,16 @@ def handler(o):
         def phone(self, body):
             """The button for the phone, only on this computer."""
             with o.phone.lock:
-                out = o.phone.close() if json.loads(body).get('off') else o.phone.open()
-            self.reply(200, 'application/json', json.dumps(dict(out, on=bool(o.phone.held.get('public')))).encode())
+                q = json.loads(body)
+                out = o.phone.close() if q.get('off') else o.phone.open() if q.get('new') else o.phone.pause(q['pause'] is True) if 'pause' in q else {}
+                out = dict(out, **o.phone.state())
+            self.reply(200, 'application/json', json.dumps(out).encode())
+
+        def face(self, body):
+            """The phone sets up its Face ID, in the first ten minutes after its code."""
+            with o.phone.lock:
+                good = self.key == o.phone.key and o.phone.set_face(json.loads(body))
+            self.reply(200, 'application/json', json.dumps(dict(good=good)).encode())
 
         def drop(self, body):
             o.acts.card = None

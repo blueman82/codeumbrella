@@ -198,10 +198,10 @@ try:
     # The phone. Before the button on this computer, its name in a request gets nothing.
     away = dict(Host=f'mac.net.example:{port}', Origin=f'https://mac.net.example:{port}', Content_Type='application/json', Tailscale_User_Login='me@example')
     assert ask('GET', '/', **away)[0] == 403 and ask('POST', '/phone', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 401, 'the door is open'
-    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['link'] == 'https://login.tailscale.com/f/serve?node=a' and 'code' not in out and ask('GET', '/', **away)[0] == 403, out
     open(home + '/https', 'w').close()
-    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['address'] == away['Origin'] and re.fullmatch(r'[2-9A-Z]{8}', out['code']) and f'serve --yes --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
     assert ask('GET', '/', **away)[0] == 200 and out['code'] not in ask('GET', '/', **away)[1]
     for bad in (dict(Tailscale_User_Login='other@example'), dict(Tailscale_User_Login=''), dict(Tailscale_Funnel_Request='?1'), dict(Host='bad.example'), dict(Host=f'127.0.0.1:{port}')):
@@ -254,7 +254,7 @@ try:
     assert speaks('desk') and not speaks('hand', **away), 'no page speaks after one closed'
     key = computer
     # Bad codes do not use up a code, and do not put the phone out. A second phone takes the place of the first one.
-    out = json.loads(ask('POST', '/phone', '{}', **good)[1])
+    out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['on'] and [enters(code='x', public=wrong) for _ in range(9)] == [403] * 9 and enters(sign=signs(mine, f'phone\n{boot}')) == phone_key
     assert enters(code=out['code'], public=wrong) not in (403, phone_key) and enters(sign=signs(mine, f'phone\n{boot}')) == 403, 'two phones are in'
     phone_key = enters(sign=signs(other, f'phone\n{boot}'))
@@ -263,6 +263,48 @@ try:
     long.start()
     while not os.path.exists(home + '/long') or not open(home + '/long').read(): time.sleep(.1)
     key = computer
+    # A pause needs a Face ID, so that the phone can always come back from away. The phone sets it up in the ten minutes after its code.
+    def phone_box(**q): return json.loads(ask('POST', '/phone', json.dumps(q), **good)[1])
+    def door():
+        return re.search('name="door" content="([^"]*)"', ask('GET', '/', **away)[1])[1].split(' ')
+    def url(b): return base64.urlsafe_b64encode(b).decode().rstrip('=')
+    def passkey(secret, question, origin=away['Origin'], site='mac.net.example', flags=5, kind='webauthn.get'):
+        client = json.dumps(dict(type=kind, challenge=url(question), origin=origin)).encode()
+        about = hashlib.sha256(site.encode()).digest() + bytes([flags]) + bytes(4)
+        x = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', secret], input=about + hashlib.sha256(client).digest(), check=True, capture_output=True).stdout
+        return dict(client=url(client), about=url(about), sign=url(x))
+    def face(secret, public, **more):
+        global key
+        key = phone_key
+        code, text = ask('POST', '/face', json.dumps(dict(id='A' * 27, face=url(base64.b64decode(public)), question=url(b'q' * 32), **passkey(secret, b'q' * 32, **more))), **away)
+        key = computer
+        return json.loads(text)['good'] if code == 200 else code
+    def back(secret, public, sent=None, **more):
+        asked = door()[2]
+        bound = hashlib.sha256(base64.urlsafe_b64decode(asked) + base64.b64decode(public)).digest()
+        return dict(question=asked, public=sent or public, **passkey(secret, bound, **more))
+    key = computer
+    assert phone_box() == dict(on=True, face=False, paused=False) and 'say' in phone_box(pause=True) and door()[:2] == ['setup', '-']
+    (own, own_public), (new, new_public) = pair_of_keys('own'), pair_of_keys('new')
+    assert not face(other, own_public) and not face(own, own_public, flags=1) and face(own, own_public) and not face(own, own_public), 'a bad Face ID, or a second one'
+    assert ask('POST', '/face', '{}', **good)[0] == 403 and door()[:2] == ['open', 'A' * 27]
+    # The pause ends the answer for the phone, and refuses its keys. To look at the box changes nothing.
+    early = back(own, public)
+    assert phone_box(pause=True) == dict(on=True, face=True, paused=True) and phone_box()['paused'] and door()[0] == 'paused' and 'code' not in phone_box()
+    key = phone_key
+    assert ask('GET', '/data.json', **away)[0] == 401 and enters(sign=signs(other, f'phone\n{boot}')) == 403, 'the phone is in after the pause'
+    key = computer
+    for bad in (early, back(new, public), back(own, public, wrong), back(own, public, flags=1), back(own, public, flags=4), back(own, public, origin='https://bad.example'), back(own, public, site='bad.example'), back(own, public, kind='webauthn.create'), {**back(own, public), 'question': 'AAAA'}, {**back(own, public), 'sign': 'AAAA'}):
+        assert enters(**bad) == 403 and phone_box()['paused'], bad
+    # The Face ID ends the pause one time, for the phone that made the new keys.
+    turn = back(own, new_public)
+    face_key = enters(**turn)
+    assert face_key not in (403, phone_key) and enters(**turn) == 403 and phone_box() == dict(on=True, face=True, paused=False)
+    assert enters(sign=signs(new, f'phone\n{boot}')) == face_key and enters(sign=signs(other, f'phone\n{boot}')) == 403
+    # The computer can end a pause also. A new code puts out the phone, its Face ID and its pause.
+    assert phone_box(pause=True)['paused'] and not phone_box(pause=False)['paused'] and phone_box(pause=True)['paused']
+    phone_key = enters(code=phone_box(new=True)['code'], public=public)
+    assert phone_box() == dict(on=True, face=False, paused=False) and enters(**back(own, public)) == 403
     # The off button puts the phone out at once.
     assert ask('POST', '/phone', '{"off": true}', **good)[0] == 200 and not os.path.exists(folder + '/phone.json')
     long.join(120)
@@ -277,7 +319,7 @@ try:
             time.sleep(.1)
     assert link(False), 'the path stays after the off button'
     # The path lives only with the server, so that no worker can take its place for the phone.
-    enters(code=json.loads(ask('POST', '/phone', '{}', **good)[1])['code'], public=public)
+    enters(code=json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])['code'], public=public)
     first_path = link(True)
     ask('GET', '/data.json')
     again = last
@@ -392,6 +434,9 @@ try:
     # The server ends, and the guard starts it again behind the same address. The key of the page stays good, and an old request does not.
     def child():
         return int(open(home + '/server').read())
+    # A pause stays after an error, and the Face ID ends it also then.
+    phone_key = enters(sign=signs(mine, f'phone\n{boot}'))
+    assert face(own, own_public) and phone_box(pause=True)['paused']
     old, sent = child(), None
     assert old not in (server.pid, os.getpid()), old
     ask('GET', '/data.json')
@@ -405,7 +450,8 @@ try:
         if link(True) != first_path: break
         time.sleep(.1)
     assert link(True) not in (None, first_path), 'no new path after an error'
-    assert enters(sign=signs(mine, f'phone\n{boot}')) not in (403, phone_key), 'the phone cannot come back after an error'
+    assert enters(sign=signs(mine, f'phone\n{boot}')) == 403 and door()[0] == 'paused', 'the pause ended with an error'
+    assert enters(**back(own, public)) not in (403, phone_key), 'the phone cannot come back after an error'
     assert ask(sent[0], sent[1], sent[2], **sent[3])[0] == 401, 'a request from before the end works again'
     code, text = ask('GET', '/data.json')
     data = json.loads(text)

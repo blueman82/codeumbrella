@@ -3,7 +3,7 @@ import { THREE, TAU, U, mind, clamp, canvas, renderer, cam, composer, bloom, len
 import * as Drum from './drum.js';
 import * as Permit from './permit.js';
 import { numbers, BALL } from './numbers.js';
-import { V, away, begin, touch, speaker, join, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
+import { V, away, begin, touch, speaker, join, door, faceDoor, setFace, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
 const $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const hm = t => new Date(t).toTimeString().slice(0, 5), many = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`, usd = n => '$' + (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(2)), low = s => s[0].toLowerCase() + s.slice(1), up1 = s => s[0].toUpperCase() + s.slice(1);
@@ -25,12 +25,28 @@ const nameTold = s => { name.dataset.on = s; const t = { listens: 'Say “Wake u
 let far = false; for (const k of ['pointerdown', 'keydown']) addEventListener(k, e => { if (e.isTrusted) { far = false; touch(); } }, true);
 function listenName(f = onName, now) { onName = f; const m = document.querySelector('meta[name=wake]')?.content; name.hidden = !m || !f || away; deafen(); if (name.hidden || document.hidden) return; if ((nameWanted() || m) !== 'on') return nameTold('off'); nameTold('asks'); listenForName(nameTold, () => { listenName(null); f(); }, now); }
 document.addEventListener('visibilitychange', () => { if (onName) listenName(); });
-// The first visit of a phone. The code is on the page of the computer.
-function phoneLock() {
-  const w = $('#wake'), f = el('form', 'lock'), q = el('input'), hint = el('small', '', 'On the computer, open Hollis and click the button with the phone. You type the code one time only.'), go = el('button', 'go', 'Let me in'); w.replaceWith(f); f.id = 'join'; document.body.classList.add('sleep');
-  name.hidden = true; q.autocomplete = 'one-time-code'; q.autocapitalize = 'characters'; q.spellcheck = false; q.maxLength = 11; q.placeholder = 'ABCD 2345'; q.setAttribute('aria-label', 'The code from your computer'); hint.setAttribute('role', 'status'); f.append(el('b', '', 'Type the code from your computer'), q, go, hint);
-  f.onsubmit = async e => { e.preventDefault(); go.disabled = true; go.textContent = 'One moment'; const good = await join(q.value).catch(() => false); if (good) return location.reload(); go.disabled = false; go.textContent = 'Let me in'; q.select(); hint.textContent = 'That code is not correct, or its time is over. Look at the computer for the code.'; };
+// The locked page of a phone: its first visit, a pause, or a phone that lost its keys. The code is on the page of the computer.
+function phoneForm(title, text, act, ...more) {
+  const f = el('form', 'lock'), hint = el('small', '', text), go = el('button', 'go', act); f.id = 'join'; hint.setAttribute('role', 'status'); f.append(el('b', '', title), ...more, go, hint); document.body.classList.add('sleep'); name.hidden = true; $('#wake').hidden = true; $('#wake').after(f);
+  return { f, go, hint, busy: async (b, work) => { const was = b.textContent; f.inert = true; b.textContent = 'One moment'; const good = await work().catch(() => false); f.inert = false; b.textContent = was; return good; } };
 }
+const plainButton = (text, does, kind = 'link') => { const b = el('button', kind, text); b.type = 'button'; b.onclick = does; return b; };
+async function phoneLock() {
+  if (D) return location.reload(); // the computer paused this phone, or put it out: a new page tells which
+  const paused = door.state === 'paused', q = el('input'); q.autocomplete = 'one-time-code'; q.autocapitalize = 'characters'; q.spellcheck = false; q.maxLength = 11; q.placeholder = 'ABCD 2345'; q.setAttribute('aria-label', 'The code from your computer');
+  const { f, go, hint, busy } = paused ? phoneForm('Hollis is paused', 'You can turn it on from here. Your phone uses Face ID or its passcode.', 'Turn on with Face ID') : phoneForm('Type the code from your computer', 'On the computer, open Hollis and click the button with the phone. You type the code one time only.', 'Let me in', q);
+  if (!paused) f.onsubmit = async e => { e.preventDefault(); if (await busy(go, () => join(q.value))) return location.reload(); q.select(); hint.textContent = 'That code is not correct, or its time is over. Look at the computer for the code.'; };
+  if (!door.face) return;
+  const b = paused ? go : plainButton('Open with Face ID'); if (!paused) go.after(b); b.type = 'button'; b.disabled = true;
+  const old = () => { if (!document.hidden && !f.inert && !q.value && Date.now() - door.at > 1e5) location.reload(); }; setInterval(old, 5000); document.addEventListener('visibilitychange', old); // the question for Face ID is good for two minutes
+  const opens = await faceDoor(); b.disabled = false; b.onclick = async () => { let refused = false; if (await busy(b, async () => { const good = await opens(); refused = !good; return good; })) return location.reload(); hint.textContent = refused ? 'The computer did not accept this. Tap again.' : 'Face ID did not finish. Tap again.'; if (refused) b.onclick = () => location.reload(); };
+}
+// After the code. Without Face ID, a phone that is out cannot come back from away.
+const faceSetup = () => new Promise(done => {
+  const end = () => { f.remove(); $('#wake').hidden = false; document.body.classList.remove('sleep'); done(); }, { f, go, hint, busy } = phoneForm('Set up Face ID', 'Your phone shows Face ID two times: one time to make it, and one time to test it.', 'Set up Face ID', el('span', '', 'Then you can get in from away, also after a pause.'));
+  let skip = plainButton('Not at this time', () => { hint.textContent = 'Without Face ID, you cannot turn on Hollis from away.'; skip.textContent = 'Continue without it'; skip.onclick = end; }); go.after(skip);
+  f.onsubmit = async e => { e.preventDefault(); if (await busy(go, setFace)) return end(); hint.textContent = 'Face ID did not finish. Tap again.'; };
+});
 V.on.locked = () => {
   V.on.locked = null; if (away) return phoneLock(); const box = el('div', 'lock'), title = el('b', '', 'Hollis is ready'), say = el('span', '', 'He started again, and he waits for you.'), go = el('i', 'go', 'Open Hollis'), hint = el('small', '', 'He opens in a new tab. Only this computer can open him.'), w = $('#wake');
   box.append(title, say, go, hint); w.replaceChildren(box); w.classList.remove('off'); document.body.classList.add('sleep');
@@ -38,6 +54,7 @@ V.on.locked = () => {
   listenName(() => { go.textContent = 'Opening'; hint.textContent = 'I heard you. Look at the new tab.'; });
   const look = setInterval(async () => { await pair(); if (!(await call('data.json').catch(() => null))?.ok) return; clearInterval(look); listenName(null); title.textContent = 'Hollis is open'; say.textContent = 'He is in the other tab. You can close this one.'; go.textContent = 'Use this tab'; hint.textContent = ''; w.onclick = () => location.reload(); }, 2000); };
 if (!D) { if (first?.status === 401) V.on.locked(); else { $('#wake').innerHTML = '<div class="lock"><b>Hollis is off</b><span>I look for his server, and this page opens by itself when it is back.</span></div>'; setInterval(async () => { if (await call('data.json').catch(() => null)) location.reload(); }, 4000); } throw new Error('no data'); }
+if (away && door.state === 'setup') await faceSetup();
 let at = null, R = [], T0 = 0, T1 = 1, rings = [], bodies = [], fresh = true, playing = false, lost = 0;
 let view = { page: 'home', task: null, item: null, project: null, old: null };
 const now = () => at ?? Date.now(), rel = t => (t - T0) / 1000, byId = new Map(), SWEEP = TAU * .93, HEAD = TAU * .21; // each ring ends at one shared line: now
@@ -388,12 +405,19 @@ function offerTour() { tour = { n: -1, offer: 'I can show you round. It takes ab
 $('#help').onclick = startTour;
 // The door for the phone. Only the page on the computer has this button.
 $('#phone').hidden = away; $('#phone').onclick = async () => {
-  const d = $('#door'), box = el('div', 'lock'), show = (...x) => box.replaceChildren(...x), shut = button('Close', () => d.close(), 'link'); d.replaceChildren(box); d.showModal(); show(el('b', '', 'One moment'), el('span', '', 'I look for Tailscale.'), shut);
-  const off = button('Turn off the phone', async () => { const p = await post('phone', { off: true }).catch(() => null); show(el('b', '', p?.ok ? 'The phone is out' : 'That did not work'), el('span', '', p?.ok ? 'No phone can open Hollis. A new code lets one in again.' : 'My server gives no answer. Try again.'), shut); }, 'link');
-  const r = await post('phone', {}).then(p => p.ok ? p.json() : 0).catch(() => 0);
-  if (!r?.code) { const x = [el('b', '', 'Hollis on your phone'), el('span', '', r?.say || 'My server gives no answer. Try again.')]; if (r?.link) { const a = el('a', 'go', 'Open the link'); a.href = r.link; a.target = '_blank'; a.rel = 'noreferrer'; x.push(a); } return show(...x, ...(r?.on ? [off] : []), shut); }
-  const copy = button('Copy the address', () => navigator.clipboard.writeText(r.address).then(() => { copy.textContent = 'Copied. Paste it on your phone.'; }), 'go');
-  show(el('b', '', 'Hollis on your phone'), el('span', '', 'Open this address on your phone:'), el('code', '', r.address), copy, el('span', '', 'Then type this code there:'), el('strong', '', r.code.slice(0, 4) + ' ' + r.code.slice(4)), el('small', '', 'The code works one time, for ten minutes. Tailscale must be on, on the two devices. Only your own devices can use the address.' + (r.on ? ' A new phone takes the place of the one before.' : '')), ...(r.on ? [off] : []), shut);
+  const d = $('#door'), box = el('div', 'lock'), shut = button('Close', () => d.close(), 'link'), show = (title, text, ...x) => box.replaceChildren(el('b', '', title), el('span', '', text), ...x, shut), wait = () => show('One moment', 'I look for Tailscale.');
+  const send = q => post('phone', q).then(p => p.ok ? p.json() : 0).catch(() => 0), to = (text, q, kind = 'link') => button(text, async () => { wait(); draw(await send(q), q); }, kind);
+  const draw = (r, q = {}) => {
+    const code = kind => to(kind ? 'Get a new code' : 'Add a new phone', { new: true }, kind || 'link'), remove = button('Remove this phone', () => show('Remove this phone?', 'Then it cannot open Hollis from away. Only a new code from this computer lets a phone in again.', button('Keep the phone', () => draw(r), 'go'), to('Remove', { off: true })), 'link');
+    if (!r) return show('That did not work', 'My server gives no answer. Try again.');
+    if (r.say) { const a = el('a', 'go', 'Open the link'); a.href = r.link; a.target = '_blank'; a.rel = 'noreferrer'; return show('Hollis on your phone', r.say, ...(r.link ? [a] : [])); }
+    if (r.code) { const copy = button('Copy the address', () => navigator.clipboard.writeText(r.address).then(() => { copy.textContent = 'Copied. Paste it on your phone.'; }), 'go'); return show('Hollis on your phone', 'Open this address on your phone:', el('code', '', r.address), copy, el('span', '', 'Then type this code there:'), el('strong', '', r.code.slice(0, 4) + ' ' + r.code.slice(4)), el('small', '', 'The code works one time, for ten minutes. Tailscale must be on, on the two devices. Only your own devices can use the address.' + (r.on ? ' A new phone takes the place of the one before.' : ''))); }
+    if (q.off) return show('The phone is out', 'No phone can open Hollis. A new code lets one in again.');
+    if (r.paused) return show('Your phone is paused', 'Turn it on here, or on the phone with Face ID.', to('Turn on the phone', { pause: false }, 'go'), code(), remove);
+    if (r.face) return show('Your phone can open Hollis', 'A pause stops only the phone, and your tasks go on. You can end the pause from away with Face ID.', to('Pause the phone', { pause: true }), code(), remove);
+    show('Your phone has no Face ID', 'If you set it up, you can pause the phone here and turn it on again from away. Get a new code, and type it on the phone.', code('go'), remove);
+  };
+  d.replaceChildren(box); wait(); d.showModal(); const r = await send({}); r && !r.on ? draw(await send({ new: true })) : draw(r);
 };
 
 // ---------- news: the code decides when, the AI decides the words. Each one comes one time.
