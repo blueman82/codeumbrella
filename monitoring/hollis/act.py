@@ -90,7 +90,8 @@ class Acts:
         """What the AI knows of the orders and the queues."""
         out = []
         for p in self.places():
-            files = facts.queue(p['runs'][:-5])
+            stay = facts.goal_tasks(p['runs'][:-5])
+            files = [f for f in facts.queue(p['runs'][:-5]) if os.path.basename(f) not in stay]
             if files:
                 out.append(f"QUEUE of {p['name']} now: {len(files)} tasks wait. The first: " + facts.safe(task_file(files[0]).split('\n')[0], 200))
         o = self.view()
@@ -202,8 +203,12 @@ class Acts:
         elif step == 'look_at_tests':
             tests = '\n\n'.join(f'{x[6:]}\n{found[x]}' for x in found or {} if x.startswith('tests/'))
             more += [['Decisions', part(spec, 'Decisions')], ['The tests', tests], ['The plan', spec]]
+        elif step == 'approve_goal':
+            wait.append('only you can answer the last question of a goal')
         else:
             wait.append('it is a question that I do not know')
+        if state.get('goal'):
+            wait.append('it is a task of a goal')
         for mark in ('Not complete:', 'Not run:'):
             if mark in note + last('check_use') + last('attack_plan'):
                 wait.append(f'a check says “{mark.lower().rstrip(":")}”')
@@ -226,6 +231,8 @@ class Acts:
                         raise Refused(f'{name(r["id"])} has no open question now.')
                     if step == 'look_at_tasks':
                         raise Refused('This question is about a list of tasks. Please answer it in a chat.')
+                    if step == 'approve_goal':
+                        raise Refused('This question merges a full goal. Please answer it in a chat.')
                     yes, text = bool(q.get('yes')), ' '.join(str(q.get('text') or '').split())[:1500]
                     if not yes and not text:
                         raise Refused('Tell me what is wrong, and I send it with the no.')
@@ -427,15 +434,20 @@ class Acts:
             return self.end('The time that you gave me is over.')
         if not self.awake and os.path.exists('/usr/bin/caffeinate'):
             self.awake = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())])
-        done = listed = 0
+        done = listed = trial = 0
         for key in o['runs']:
             try:
                 r = self.find(key)
                 status = r['state']['status']
                 done += status == 'Done'
-                if status == 'Done' and facts.status_of(r['state'], facts.lines(r['dir'] + 'log.jsonl')) == 'Listed':
+                runs = os.path.dirname(r['dir'].rstrip('/')) + '/'
+                shown = facts.status_of(r['state'], facts.lines(r['dir'] + 'log.jsonl'), runs)
+                if shown == 'Listed':
                     listed += 1
                     self.told(key, 'is complete. Its tasks are in the queue.')
+                elif shown == 'Trial':
+                    trial += 1
+                    self.told(key, 'is in the trial branch.')
                 elif status == 'Done':
                     self.told(key, 'is merged.')
                 elif status == 'Waiting':
@@ -448,7 +460,8 @@ class Acts:
                 print('order:', repr(e)[:300], flush=True)
                 self.told(key, 'waits for you: I had a problem with it.')
         if done == len(o['runs']):
-            self.end('The order is complete. The tasks of each goal are in the queue.' if listed else 'All tasks of the order are merged.')
+            end = 'The order is complete. The tasks of each goal are in the queue.' if listed else 'All tasks of the order are merged.'
+            self.end('The order is complete. Some of its tasks are in the trial branch.' if trial else end)
 
     def once(self, r, what, most=1):
         """Counts a try for this place of the run. False if the count is full."""
