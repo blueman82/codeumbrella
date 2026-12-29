@@ -204,7 +204,7 @@ assert wait, 'an order can answer the question'
 
 /// The goal view has each task with its condition, and what the person must do.
 /// A text of a task is only data, and no link leads out of the project.
-const GOAL: &str = r##"
+const GOAL: &str = r#"
 g = f'{now - 900}-1'
 at = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 place = f'{shop}/.codeumbrella/runs/run-{g}/papers/tasks/'
@@ -296,7 +296,7 @@ assert not got['asks'] and not got['question'], got
 assert facts.goal(f'shop/run-{g}', {'shop'}) is None, 'a hidden project shows its goal'
 for bad in ('', 'shop', 'shop/', 'shop/../x', f'shop/run-{g}/x', four):
     assert facts.goal(bad) is None, bad
-"##;
+"#;
 
 /// Runs a script of this file with `python3`. The built command is the first
 /// `codeumbrella` of the `PATH`.
