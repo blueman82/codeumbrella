@@ -6,7 +6,7 @@ import { numbers, BALL } from './numbers.js';
 import { files } from './files.js';
 import { goals } from './goal.js';
 import { gifts } from './give.js';
-import { V, away, begin, touch, speaker, join, door, faceDoor, setFace, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
+import { V, away, begin, touch, speaker, join, door, faceDoor, setFace, call, post, pair, ask, say, stop, starts, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
 const $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const hm = t => new Date(t).toTimeString().slice(0, 5), many = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`, usd = n => '$' + (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(2)), low = s => s[0].toLowerCase() + s.slice(1), up1 = s => s[0].toUpperCase() + s.slice(1);
@@ -370,9 +370,13 @@ function replay() { go(); setTime(T0 + 6e4); playing = true; }
 let gift; gift = gifts({ el, button, box: $('#gifts'), still, away: () => !awake || Permit.open(), changed: n => { document.body.classList.toggle('gives', !!n); typed(); } }); function typed() { document.body.classList.toggle('typed', !!$('#q').value.trim() || !!gift?.n); }
 document.addEventListener('gift', () => { if (view.page === 'files' || view.page === 'goal') go(); }); $('#q').addEventListener('input', typed); $('#add').onclick = () => $('#pick').click(); $('#pick').onchange = e => { gift.add(e.target.files); e.target.value = ''; $('#q').focus(); };
 V.on.took = () => { const [x, y] = proj(orb.getWorldPosition(new THREE.Vector3())); gift.fly(x, y); whoosh(); U.uV.value = 1.6; };
-async function give(text) { stop(); if (deal) drop(); leaveTour(); noTo = null; you(text); V.on.text(''); $('#q').placeholder = 'I read your files.'; const files = await gift.take(); if (!files.length) return V.on.trouble('I cannot open a file of these. A picture, a video, a PDF, a Word or Excel file, or a text is good.'); ask({ text: text || 'Look at this.', files }, 'I could not look at your files. Please try again, or send fewer of them.', 180000); }
+let sends = null, again = null; V.on.failed = () => { gift.back(); again(); };
+async function give(text) {
+  if (sends?.()) return; if (deal) drop(); leaveTour(); noTo = null; const goes = sends = starts(); you(text); V.on.text(''); $('#q').placeholder = 'I read your files.'; const files = await gift.take(); again = () => { if (gift.n && !$('#q').value) { $('#q').value = text; typed(); } }; sends = null; if (!goes()) return again();
+  if (!files.length) { stop(); V.on.trouble('I cannot open these files. A picture, a video, a PDF, a Word or Excel file, or a text is good.'); return again(); } await ask({ text: text || 'Look at this.', files }, 'I could not look at your files. Please try again, or send fewer of them.', 180000);
+}
 function hear(text) {
-  text = text.trim(); if (gift.n && !far) return void give(text); if (!text) return; you(text); blip(880, .05); V.at = 0; const q = words(text).replace(/ ?hollis ?/, ' ').trim();
+  text = text.trim(); if (gift.n && !far) { if (/^(hollis )?(stop|no|cancel|quiet|wait)( hollis)?$/.test(words(text))) return stop(); return void give(text); } if (!text) return; you(text); blip(880, .05); V.at = 0; const q = words(text).replace(/ ?hollis ?/, ' ').trim();
   if (tour && !tour.away) { if (/^(yes|yes please|next|go on|continue|ok|okay|sure|show me round)$/.test(q)) return tour.n < 0 ? startTour() : tourTo(tour.n + 1); if (/^(back|go back)$/.test(q) && tour.n > 0) return tourTo(tour.n - 1); if (/^(no|no thanks|no thank you|not now|stop|end|end the tour|stop the tour)$/.test(q)) return endTour(); leaveTour(); }
   if (noTo) { const task = noTo; noTo = null; $('#q').placeholder = hint(); if (!NOT.test(q)) return propose({ do: 'answer', task, yes: false, text }); return; }
   // The page, and not the AI, hears the yes for a card.
@@ -496,7 +500,7 @@ if (window.early) $('#wake').click(); else listenName(() => wakeUp(true, !called
 let fresh_; setInterval(fresh_ = async () => {
   if (down) return; let N; const sent = performance.now(); try { const p = await call('data.json'); if (p.status === 401) return V.on.locked?.(); if (!p.ok) throw 0; N = await p.json(); } catch { if (++lost === 8) V.on.trouble('I get no new facts. My server gives no answer.'); return; } lost = 0; speaker(N.speaks, sent); if (at != null) return;
   const same = JSON.stringify(N.runs) === JSON.stringify(D.runs), v = view; D = N; buildMemory(); if (!same) { model(); buildRings(); view = { ...v, task: v.task && R.find(r => r.id === v.task.id) || null, item: v.item && (v.old ? v.item : byId.get(v.item.id)) || null }; if (v.item && !view.item) { Drum.close(); } if (view.item && !v.old && (!view.item.end || !v.item.end)) inside(true); else if (Drum.drum) Drum.drum.i = view.item; news(); line(); }
-  gift.holds(D.files || [], () => post('away', {}).then(() => { D.files = []; gift.holds([]); say('They are away.'); }).catch(() => { }));
+  gift.holds(D.files || [], () => post('away', {}).then(() => { D.files = []; gift.holds([]); say('I forgot them.'); }).catch(() => { }));
   if (!story && !['numbers', 'files'].includes(view.page)) panels(); tags(); tellNews();
 }, 4000);
 // The graphics can go away, for example after the computer sleeps. They come back by themselves, or else the page loads again.

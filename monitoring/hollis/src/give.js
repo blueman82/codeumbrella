@@ -2,7 +2,7 @@
 // Only these parts go out, and only with the question. The file itself stays in the browser, but a PDF goes as it is.
 import { call, wav } from './voice.js';
 
-const MOST = 5, LETTERS = 100_000, SECRET = /^\.env|^id_(rsa|dsa|ecdsa|ed25519)|\.(env|pem|key|p8|p12|pfx|jks|kdbx|keychain(-db)?)$/i, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const MOST = 5, LETTERS = 100_000, SECRET = /^\.(env|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|^id_(rsa|dsa|ecdsa|ed25519)|\.(env|pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|keychain(-db)?)$|(credential|secret|service.?account|access.?key)([^.]*|.*\.(json|ya?ml|toml|ini|txt|conf|csv))$/i, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const b64 = blob => new Promise((good, bad) => { const r = new FileReader(); r.onload = () => good(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = bad; r.readAsDataURL(blob); });
 const event = (e, name, ms, start) => new Promise((good, bad) => { const late = setTimeout(() => end(bad), ms), end = f => { clearTimeout(late); e.removeEventListener(name, yes); e.removeEventListener('error', no); f(); }, yes = () => end(good), no = () => end(bad); e.addEventListener(name, yes); e.addEventListener('error', no); start?.(); });
 // A part of a picture, on a white ground. It has no data of the camera, for example no place.
@@ -49,12 +49,15 @@ async function office(file) {
     if (!at.has(name)) return null; const [how, size, p] = at.get(name), data = new Blob([new Uint8Array(b, p + 30 + d.getUint16(p + 26, true) + d.getUint16(p + 28, true), size)]).stream(), r = (how ? data.pipeThrough(new DecompressionStream('deflate-raw')) : data).getReader(), out = [];
     for (; ;) { const { done, value } = await r.read(); if (done) break; if ((room -= value.length) < 0) { r.cancel(); throw 0; } out.push(value); } return new DOMParser().parseFromString(await new Blob(out).text(), 'text/xml');
   };
-  const tags = (x, t) => [...x?.getElementsByTagNameNS('*', t) || []], words = (x, t = 't') => tags(x, t).map(y => y.textContent).join(''), number = s => +/(\d+)\.xml$/.exec(s)[1], inside = (x, t) => { while ((x = x.parentNode)) if (x.localName === t) return true; };
+  const tags = (x, t) => [...x?.getElementsByTagNameNS('*', t) || []], words = (x, t = 't') => tags(x, '*').map(y => y.localName === t ? y.textContent : /^(tab|br|cr|p)$/.test(y.localName) ? ' ' : '').join('').trim(), number = s => +/(\d+)\.xml$/.exec(s)[1], inside = (x, t) => { while ((x = x.parentNode)) if (x.localName === t) return true; };
   if (at.has('word/document.xml')) return tags(await xml('word/document.xml'), 'body').flatMap(y => tags(y, '*')).filter(x => x.localName === 'tr' || x.localName === 'p' && !inside(x, 'tr')).map(x => x.localName === 'p' ? words(x) : tags(x, 'tc').map(c => words(c)).join(' | ')).join('\n');
   if (at.has('ppt/presentation.xml')) { const out = []; for (const n of [...at.keys()].filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((x, y) => number(x) - number(y))) out.push(`Slide ${number(n)}`, ...tags(await xml(n), 'p').map(p => words(p)), ''); return out.join('\n'); }
   if (!at.has('xl/workbook.xml')) throw 0;
   const all = tags(await xml('xl/sharedStrings.xml'), 'si').map(s => words(s)), to = new Map(tags(await xml('xl/_rels/workbook.xml.rels'), 'Relationship').map(r => [r.getAttribute('Id'), r.getAttribute('Target').replace(/^\/xl\//, '')])), out = [];
-  for (const s of tags(await xml('xl/workbook.xml'), 'sheet')) { const id = [...s.attributes].find(a => a.localName === 'id' && a.prefix)?.value, x = await xml('xl/' + to.get(id)); out.push(`Sheet ${s.getAttribute('name')}`, ...tags(x, 'row').map(r => tags(r, 'c').map(c => `${c.getAttribute('r')}: ${c.getAttribute('t') === 's' ? all[+words(c, 'v')] ?? '' : c.getAttribute('t') === 'inlineStr' ? words(c) : words(c, 'v')}`).filter(c => !c.endsWith(': ')).join(' | ')), ''); }
+  // A date in Excel is a number of days. Only the style of its cell tells that it is a date.
+  const style = await xml('xl/styles.xml'), own = new Map(tags(style, 'numFmt').map(f => [f.getAttribute('numFmtId'), /[ymdhs]/i.test(f.getAttribute('formatCode').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''))])), dates = tags(tags(style, 'cellXfs')[0], 'xf').map(f => { const n = f.getAttribute('numFmtId'); return own.get(n) ?? (n >= 14 && n <= 22 || n >= 45 && n <= 47); });
+  const value = (c, v = words(c, 'v')) => { if (!v || c.getAttribute('t') || !dates[+c.getAttribute('s')] || !(v >= 0 && v < 2958466)) return v; const day = new Date(Math.round((v - 25569) * 86400) * 1000).toISOString(); return v < 1 ? day.slice(11, 16) : day.slice(0, 16).replace('T00:00', '').replace('T', ' '); };
+  for (const s of tags(await xml('xl/workbook.xml'), 'sheet')) { const id = [...s.attributes].find(a => a.localName === 'id' && a.prefix)?.value, x = await xml('xl/' + to.get(id)); out.push(`Sheet ${s.getAttribute('name')}`, ...tags(x, 'row').map(r => tags(r, 'c').map(c => `${c.getAttribute('r')}: ${c.getAttribute('t') === 's' ? all[+words(c, 'v')] ?? '' : c.getAttribute('t') === 'inlineStr' ? words(c) : value(c)}`).filter(c => !c.endsWith(': ')).join(' | ')), ''); }
   return out.join('\n');
 }
 
@@ -65,24 +68,24 @@ async function letters(file) {
 const cut = (t, whole) => [text(t.slice(0, LETTERS)), ...(whole && t.length <= LETTERS ? [] : [text('The file is longer. Only its first part is here.')])];
 
 async function read(file, tell) {
-  const { name, type } = file; if (SECRET.test(name)) throw 'It can hold a key, so it stays here'; const first = new Uint8Array(await file.slice(0, 5).arrayBuffer()), sign = String.fromCharCode(...first); if (!file.size) throw 'This file is empty';
+  const { name, type } = file; if (SECRET.test(name)) throw 'It can hold a key'; const first = new Uint8Array(await file.slice(0, 5).arrayBuffer()), sign = String.fromCharCode(...first); if (!file.size) throw 'This file is empty';
   if (sign === '%PDF-') { if (file.size > 1e7) throw 'This PDF is larger than 10 MB'; return [{ type: 'document', data: await b64(file) }]; }
   if (/^image\//.test(type) || /\.hei[cf]$/i.test(name)) return picture(file, tell); if (/^video\//.test(type) || /\.(mov|mp4|m4v|webm)$/i.test(name)) return video(file, tell); if (/^audio\//.test(type)) return [text('A sound file.'), ...await sound(file, tell)];
   if (sign.startsWith('PK')) return cut((await office(file)).trim() || 'It has no text.', true); return cut(await letters(file), file.size <= 1e6);
 }
 
 export function gifts({ el, button, box, still, changed, away }) {
-  const row = el('div', 'gifts'), note = el('p', 'gnote', 'These go to Claude when you send.'), told = el('p', 'gsaid'), has = el('div', 'ghas'), over = el('div', 'gdrop', 'Drop to add'); let list = [];
+  const row = el('div', 'gifts'), note = el('p', 'gnote', 'These go to Claude when you send.'), told = el('p', 'gsaid'), has = el('div', 'ghas'), over = el('div', 'gdrop', 'Drop to add'); let list = [], sent = [], held = [];
   told.setAttribute('role', 'status'); over.setAttribute('aria-hidden', 'true'); box.append(told, note, row, has); document.body.append(over);
-  const fresh = () => { row.hidden = !list.length; note.hidden = !list.some(g => !g.bad); changed(list.length); };
+  const good = () => list.filter(g => !g.bad), fresh = () => { row.hidden = !list.length; note.hidden = !list.some(g => !g.bad); changed(list.length); };
   function add(files) {
-    files = [...files]; if (!files.length) return; told.textContent = list.length + files.length > MOST ? `I can look at ${MOST} files at one time.` : `${files.length === 1 ? '1 file' : files.length + ' files'} added.`; told.classList.toggle('seen', list.length + files.length > MOST);
-    for (const file of files.slice(0, MOST - list.length)) {
+    files = [...files]; if (!files.length) return; told.textContent = good().length + files.length > MOST ? `I can look at ${MOST} files at one time.` : `${files.length === 1 ? '1 file' : files.length + ' files'} added.`; told.classList.toggle('seen', good().length + files.length > MOST);
+    for (const file of files.slice(0, MOST - good().length)) {
       const g = { name: file.name || 'picture', card: el('div', 'gift') }, show = el('span', 'gpic', (/\.(\w{1,5})$/.exec(g.name)?.[1] || 'file').toUpperCase()), state = el('small', '', 'Reading');
       const x = button('', () => { const k = list.indexOf(g); list.splice(k, 1); g.card.remove(); told.classList.remove('seen'); fresh(); (list[k]?.card.querySelector('button') || document.querySelector('#q')).focus(); }, 'gx'); x.setAttribute('aria-label', `Remove ${g.name}`); x.title = 'Remove';
       const what = el('span', 'gname', g.name); what.append(state); g.card.append(show, what, x); row.append(g.card); list.push(g);
-      g.done = read(file, t => { state.textContent = t; }).then(parts => { g.parts = parts; state.textContent = parts.some(p => p.data.startsWith?.('The file is longer')) ? 'Only the first part' : 'Ready'; const p = parts.find(p => p.type === 'image'); if (p) { const i = new Image(); i.alt = ''; i.src = 'data:image/jpeg;base64,' + p.data; show.replaceChildren(i); } })
-        .catch(e => { g.bad = true; g.card.classList.add('bad'); state.textContent = typeof e === 'string' ? e : 'I cannot open this type'; told.textContent = `${g.name}: ${state.textContent}`; fresh(); });
+      g.done = read(file, t => { state.textContent = t; }).then(parts => { if ([...good(), { parts }].reduce((n, x) => (x.parts || []).reduce((m, p) => m + p.data.length, n), 0) > 3e7) throw 'Too large with the other files'; g.parts = parts; state.textContent = parts.some(p => p.data.startsWith?.('The file is longer')) ? 'Only the first part' : 'Ready'; const p = parts.find(p => p.type === 'image'); if (p) { const i = new Image(); i.alt = ''; i.src = 'data:image/jpeg;base64,' + p.data; show.replaceChildren(i); } })
+        .catch(e => { if (!list.includes(g)) return; g.bad = true; g.card.classList.add('bad'); state.textContent = typeof e === 'string' ? e : 'I cannot open this type'; told.textContent = `${g.name}: ${state.textContent}. It does not go to Claude.`; told.classList.add('seen'); row.prepend(g.card); row.scrollLeft = 0; fresh(); });
     }
     fresh();
   }
@@ -90,14 +93,17 @@ export function gifts({ el, button, box, still, changed, away }) {
   // Without this, the browser opens a dropped file in the place of the page.
   addEventListener('dragenter', e => { if (isFile(e)) { e.preventDefault(); deep++; lift(!away()); } }); addEventListener('dragleave', e => { if (isFile(e) && --deep <= 0) { deep = 0; lift(false); } }); addEventListener('dragover', e => { if (isFile(e)) { e.preventDefault(); e.dataTransfer.dropEffect = away() ? 'none' : 'copy'; } });
   addEventListener('drop', e => { if (!isFile(e)) return; e.preventDefault(); deep = 0; lift(false); if (!away()) { document.dispatchEvent(new Event('gift')); add(e.dataTransfer.files); } });
-  addEventListener('paste', e => { if (e.clipboardData?.files.length && !away()) { e.preventDefault(); document.dispatchEvent(new Event('gift')); add(e.clipboardData.files); } });
+  // Word and Excel put a picture of the copied text next to the text. Then the text is what the person wants.
+  addEventListener('paste', e => { const kinds = e.clipboardData?.types || []; if (e.clipboardData?.files.length && !away() && !(kinds.includes('text/plain') && kinds.includes('text/html'))) { e.preventDefault(); document.dispatchEvent(new Event('gift')); add(e.clipboardData.files); } });
   fresh(); has.hidden = true;
   return {
-    add, get n() { return list.length; },
+    add, get n() { return good().length; },
     // The parts of all files. It waits until each one is read. A file that did not open does not go.
-    async take() { await Promise.all(list.map(g => g.done)); return list.filter(g => !g.bad).map(g => ({ name: g.name, parts: g.parts })); },
+    async take() { sent = [...list]; held = []; await Promise.all(sent.map(g => g.done)); return sent.filter(g => !g.bad && list.includes(g)).map(g => ({ name: g.name, parts: g.parts })); },
     // Hollis has them now: the cards go into the ball.
-    fly(x, y) { list.forEach((g, k) => { const c = g.card, r = c.getBoundingClientRect(); if (still || g.bad) return c.remove(); Object.assign(c.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', zIndex: 9 }); document.body.append(c); c.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${x - r.left - r.width / 2}px,${y - r.top - r.height / 2}px) scale(.08) rotate(${k % 2 ? 14 : -14}deg)`, opacity: .2 }], { duration: 760, delay: k * 90, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'both' }).onfinish = () => c.remove(); }); list = []; told.classList.remove('seen'); fresh(); },
-    holds(names, put) { const t = names.length ? names.length === 1 ? `Hollis has ${names[0]}` : `Hollis has ${names.length} files` : ''; if (has.dataset.t === t) return; has.dataset.t = t; has.hidden = !t; has.replaceChildren(el('span', '', t), button('Put away', put, 'link')); has.title = names.join('\n'); },
+    fly(x, y) { sent = sent.filter(g => list.includes(g)); sent.forEach((g, k) => { const c = g.card, r = c.getBoundingClientRect(); if (still || g.bad) return c.remove(); Object.assign(c.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', zIndex: 9 }); document.body.append(c); c.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${x - r.left - r.width / 2}px,${y - r.top - r.height / 2}px) scale(.08) rotate(${k % 2 ? 14 : -14}deg)`, opacity: .2 }], { duration: 760, delay: k * 90, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'both' }).onfinish = () => c.remove(); }); held = sent.filter(g => !g.bad); list = list.filter(g => !sent.includes(g)); told.classList.remove('seen'); fresh(); },
+    // The answer did not come: the cards are here again.
+    back() { list = [...held, ...list]; held.forEach(g => { g.card.getAnimations().forEach(a => { a.onfinish = null; a.cancel(); }); g.card.removeAttribute('style'); row.append(g.card); }); held = []; fresh(); },
+    holds(names, put) { const t = names.length ? names.length === 1 ? `Hollis has ${names[0]}` : `Hollis has ${names.length} files` : ''; if (has.dataset.t === t) return; has.dataset.t = t; has.hidden = !t; has.replaceChildren(el('span', '', t), button('Forget the files', put, 'link')); has.title = names.join('\n'); },
   };
 }

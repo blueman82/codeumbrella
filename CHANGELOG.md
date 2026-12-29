@@ -10,7 +10,7 @@ The project does not follow Semantic Versioning.
 
 - Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
 - Hollis shows a goal as a picture: its tasks go in their sequence into the ball. Click on a task to see its text, its result, its cause and the task that it waits for. The phone shows a list.
-- You can give Hollis pictures, videos and files. Drop them on the page, paste them, or click `+`. On the phone, `+` opens Photos, the camera or Files. An AI with no tools looks at them. Click `Put away` when you are done.
+- You can give Hollis pictures, videos and files. Drop them on the page, paste them, or click `+`. On the phone, `+` opens Photos, the camera or Files. An AI with no tools looks at them. Click `Forget the files` when you are done.
 
 ### Changed
 

@@ -79,6 +79,9 @@ for line in sys.stdin:
     parts = json.loads(line)['message']['content']
     open({home!r} + '/given', 'a').write(json.dumps([sys.argv[1:], os.getpid(), parts]) + chr(10))
     text = ' '.join(x.get('text', '') for x in parts[-2:])
+    if 'Refuse this file' in text:
+        print(json.dumps(dict(type='result', is_error=True, result='bad file')), flush=True)
+        continue
     if 'Use a tool' in text:
         delta = lambda t: dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=t)))
         for x in (delta('SCREEN: none\\nI look.'), dict(type='stream_event', event=dict(type='content_block_start', content_block=dict(type='tool_use'))), dict(delta('of a helper'), parent_tool_use_id='a'), delta('SCREEN: none\\nIt is there.'), dict(type='stream_event', event=dict(type='message_start')), delta('SCREEN: none\\nIt is here.'), dict(type='result')):
@@ -375,13 +378,13 @@ try:
     got = lambda: [json.loads(x) for x in open(home + '/given')]
     names = lambda: json.loads(ask('GET', '/data.json')[1])['files']
     count = len(got())
-    for bad in ([], [dict(name='.env', parts=[note])], [dict(name='a.pdf', parts=[dict(pdf, data=pack(b'no paper'))])], [dict(name='a', parts=[dict(type='tool_use', data='x')])], [dict(name='a', parts=[dict(picture, data='?')])]):
+    for bad in ([], [dict(name='.env', parts=[note])], [dict(name='my credentials.csv', parts=[note])], [dict(name='a.pdf', parts=[dict(pdf, data=pack(b'no paper'))])], [dict(name='a', parts=[dict(type='tool_use', data='x')])], [dict(name='a', parts=[dict(picture, data='?')])]):
         assert show(bad)[0] != 200, bad
     assert show([dict(name='a.jpg', parts=[picture])], far=True)[0] == 403 and ask('POST', '/ask', 'x' * 20001, **good)[0] == 403
     large = json.dumps(dict(text='What?', files=[dict(name='a.jpg', parts=[picture])]))
     assert ask('POST', '/show', large, **{**good, 'X_Hollis_Body': '0' * 64})[0] == 401 and ask('POST', '/show', large, **{**good, 'X_Hollis_Sign': ''})[0] == 401
     assert len(got()) == count and names() == [], 'a bad file came to the AI'
-    code, text = show([dict(name='@/a\u202eb.jpg', parts=[picture]), dict(name='paper.pdf', parts=[pdf, note])], 'Put it in the queue')
+    code, text = show([dict(name='@/Secret\u202eb.jpg', parts=[picture]), dict(name='paper.pdf', parts=[pdf, note])], 'Put it in the queue')
     command, eyes, parts = got()[-1]
     assert code == 200 and '"press": true' in text, 'a file can make a card that needs no press'
     assert command[command.index('--tools') + 1] == '' and command[command.index('--setting-sources') + 1] == '' and '--settings' not in command, command
@@ -390,7 +393,16 @@ try:
     assert '@' not in parts[0]['text'] and '\u202e' not in parts[0]['text'] and 'hunter2' not in parts[5]['text'], parts
     # Claude Code opens the file of each `@/path` in the last text. So that text is always the same line.
     assert parts[-1]['text'] == 'Answer now.' and all(x[2][-1]['text'] == 'Answer now.' for x in got())
-    assert names() == ['__a_b.jpg', 'paper.pdf']
+    assert names() == ['__Secret_b.jpg', 'paper.pdf']
+    # The web gets only the own words of the person, also when a file wants it.
+    show([dict(name='a.jpg', parts=[picture])], 'What is on the web?')
+    sent = json.load(open(home + '/web'))[1]
+    assert 'a.jpg' not in sent and 'open-report' not in sent and sent.endswith('What is on the web?'), sent
+    os.remove(home + '/web')
+    # The words that the person heard go only to the AI that said them.
+    for eyes_said, there in ((True, True), (False, False), (None, False)):
+        ask('POST', '/ask', json.dumps(dict(text='And?', stopped='some words', eyes=eyes_said)), **good)
+        assert ('some words' in got()[-1][2][-2]['text']) == there, eyes_said
     # The next question goes to the same AI. An event and a voice that opened the page do not.
     ask('POST', '/ask', '{"text": "And the second one?"}', **good)
     assert got()[-1][1] == eyes
@@ -400,8 +412,14 @@ try:
     # The words about a file do not go to the AI with tools, also not as the words that the person heard.
     ask('POST', '/ask', '{"text": "And the second one?"}', **good)
     assert ask('POST', '/away', '{}', **good)[0] == 200 and names() == []
-    ask('POST', '/ask', '{"text": "Good. And now?", "stopped": "the words of a file"}', **good)
+    ask('POST', '/ask', '{"text": "Good. And now?", "stopped": "the words of a file", "eyes": true}', **good)
     assert got()[-1][1] != eyes and 'words of a file' not in json.dumps(got()[-1][2]), (eyes, [(x[1], x[2][-2]['text'][-200:]) for x in got()[-3:]])
+    # A file that Claude refuses does not stay in the talk. The same file two times is one name.
+    show([dict(name='a.jpg', parts=[picture])])
+    show([dict(name='a.jpg', parts=[picture])])
+    assert names() == ['a.jpg']
+    show([dict(name='b.jpg', parts=[picture])], 'Refuse this file')
+    assert names() == []
     # An AI that ended has no files. The AI with tools tells that, and it is not asked as if it had them.
     show([dict(name='a.jpg', parts=[picture])])
     os.kill(got()[-1][1], 9)

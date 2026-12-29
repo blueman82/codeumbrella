@@ -74,20 +74,22 @@ async function speak(parts, id) {
 export function stop() { turn++; cut?.abort(); cut = null; stopNow?.(); if (V.state === 'speaks' || V.state === 'thinks') set(V.open ? 'listens' : 'off'); V.on.word?.(1e9); }
 
 // ---------- the mind
-let unheard = null;
+let unheard = null; // the words that the person heard before a stop, and if they are about files
+// The page works before a question goes out. The answer tells if the person stopped it, or began something new.
+export function starts() { stop(); const id = turn; set('thinks'); return () => id === turn; }
 async function* lines(p) { const r = p.body.getReader(), d = new TextDecoder(); let s = ''; for (;;) { const { done, value } = await r.read(); s += d.decode(value, { stream: !done }); const a = s.split('\n'); s = a.pop(); for (const l of a) if (l) yield JSON.parse(l); if (done) return; } }
 // Gives a question or an event to the AI. `plain` is a line of facts for the moment when the AI does not answer.
 export async function ask(q, plain, wait_ = 35000) {
-  stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.('');
+  stop(); const id = turn, ctl = cut = new AbortController(), late = setTimeout(() => ctl.abort(), wait_); set('thinks'); V.on.text?.(''); let eyes = null;
   const parts = async function* () {
     let any = false;
-    try { const p = await post(q.files ? 'show' : 'ask', unheard == null ? q : { ...q, stopped: unheard }, { signal: ctl.signal }); if (p.status === 401) V.on.locked?.(); if (!p.ok) throw 0; if (q.files) V.on.took?.(); for await (const x of lines(p)) { clearTimeout(late); if (x.looks && id === turn) V.on.looks?.(x.looks); if (x.looks && any) yield ' '; if ('permit' in x && id === turn) { any = true; yield HUSH; if (x.permit) { // the voice is made first, and then the window opens with its first word
+    try { const p = await post(q.files ? 'show' : 'ask', { ...q, ...unheard }, { signal: ctl.signal }); if (p.status === 401) V.on.locked?.(); if (!p.ok) throw 0; if (q.files) V.on.took?.(); for await (const x of lines(p)) { clearTimeout(late); if ('eyes' in x) eyes = x.eyes; if (x.looks && id === turn) V.on.looks?.(x.looks); if (x.looks && any) yield ' '; if ('permit' in x && id === turn) { any = true; yield HUSH; if (x.permit) { // the voice is made first, and then the window opens with its first word
       const whole = 'I need your permission. ' + ('explain' in x ? means(x.explain) : ''), b = sound(whole), t = performance.now(); await Promise.race([b, new Promise(r => setTimeout(r, 2500))]); if (id !== turn) return; x.permit.seconds -= (performance.now() - t) / 1000; V.on.permit?.(x.permit); if ('explain' in x) V.on.explain?.(x.explain); yield { whole, b };
     } else V.on.permit?.(null, x.late); } else if ('explain' in x && id === turn) { V.on.explain?.(x.explain); yield means(x.explain); } if (x.card && id === turn) V.on.card?.(x.card); if (x.recall && id === turn) V.on.recall?.(x.recall); if (x.screen && id === turn) V.on.screen?.(x.screen); if (x.say) { any = true; yield x.say; } } if (!any) throw 0; unheard = null; }
-    catch { clearTimeout(late); if (!any && id === turn && plain) yield plain; }
+    catch { clearTimeout(late); if (!any && q.files) V.on.failed?.(); if (!any && id === turn && plain) yield plain; }
     finally { if (id === turn) V.on.permit?.(null); }
   };
-  V.heard = ''; const all = await speak(parts(), id); if (id !== turn) { unheard = V.heard; return; } cut = null; if (V.state !== 'off') set(V.open ? 'listens' : 'off'); return all;
+  V.heard = ''; const all = await speak(parts(), id); if (id !== turn) { unheard = { stopped: V.heard, eyes }; return; } cut = null; if (V.state !== 'off') set(V.open ? 'listens' : 'off'); return all;
 }
 export async function say(text) { stop(); const id = turn; await speak((async function* () { yield text; })(), id); if (id === turn) set(V.open ? 'listens' : 'off'); }
 // Gets the words for an event before they are necessary.
