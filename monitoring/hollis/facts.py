@@ -390,10 +390,7 @@ def read_run(project, rid, state, plain):
              since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     if state['status'] == 'Running':
-        try:
-            r['quiet'] = time.time() - os.path.getmtime(d + 'alive') > 60
-        except OSError:
-            r['quiet'] = False
+        r['quiet'] = dead_since(d) is not None
     if project['hidden']:
         return hide(r)
     r['name'] = plain.get(first, 'name') or short(words.clean(first))

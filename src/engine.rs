@@ -1358,9 +1358,8 @@ impl Run {
         if step.kind == Kind::Fan {
             return Ok(());
         }
-        let (held, waited) = self.admit(name, step, graph.busy_for(name));
-        (self.held, self.waited) = (held, waited);
-        if !waited.is_zero() {
+        (self.held, self.waited) = self.admit(name, step, graph.busy_for(name));
+        if !self.waited.is_zero() {
             self.state.since = Some(log::now()?);
             self.save()?;
         }
@@ -1438,10 +1437,9 @@ impl Run {
         };
         let waited = begin.elapsed();
         if at_maximum {
-            let seconds = (spent + waited).as_secs();
-            let s = if seconds == 1 { "" } else { "s" };
+            let time = log::count((spent + waited).as_secs(), "second");
             log::warn(&format!(
-                "step {name} starts with a high load after a wait of {seconds} second{s}: the load is {load}, and the limit is {limit}."
+                "step {name} starts with a high load after a wait of {time}: the load is {load}, and the limit is {limit}."
             ));
         }
         self.end_wait(name, "load", at_maximum);
@@ -2054,13 +2052,7 @@ pub fn wait_notes(dir: &Path) -> Vec<String> {
 
 /// `seconds` as full minutes for the person. A part of a minute counts as one.
 fn minutes(seconds: f64) -> String {
-    let n = (seconds / 60.0).ceil().max(0.0);
-    let s = if (n - 1.0).abs() < f64::EPSILON {
-        ""
-    } else {
-        "s"
-    };
-    format!("{n} minute{s}")
+    log::count((seconds / 60.0).ceil().max(0.0), "minute")
 }
 
 /// The Unix time of this moment in seconds. It is 0 with a clock before 1970.

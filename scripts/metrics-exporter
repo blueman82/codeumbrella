@@ -1216,8 +1216,8 @@ class Pass:
 
         The idle time comes from the work time (D73, D93), not `alive`.
         """
-        alive = mtime(os.path.join(run.folder, "alive"))
-        if alive is not None and now - alive > DEAD_SECONDS:
+        alive = dead_since(run, now)
+        if alive is not None:
             self.notices.append((f"dead:{label}:{run.id}:{format_time(alive)}",
                                  f"{label} {run.id}: the run is dead"))
         if paused(run, now):

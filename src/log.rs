@@ -3,6 +3,7 @@
 use crate::engine::Numbers;
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
+use std::fmt::Display;
 use std::io::{self, ErrorKind, Write};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{ffi::OsStr, fs, fs::OpenOptions, path::Path, time::Instant};
@@ -15,6 +16,14 @@ static WRITES: Mutex<()> = Mutex::new(());
 /// Takes the lock `WRITES`. It protects no data, so a poisoned lock is good.
 pub(crate) fn writes() -> MutexGuard<'static, ()> {
     WRITES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Returns `n` and the word, with an "s" if `n` is not 1.
+#[must_use]
+pub fn count(n: impl Display, word: &str) -> String {
+    let n = n.to_string();
+    let s = if n == "1" { "" } else { "s" };
+    format!("{n} {word}{s}")
 }
 
 /// Adds `text` to the end of the file `path` with one write.

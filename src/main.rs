@@ -6,7 +6,7 @@ use codeumbrella::engine::{
     ALIVE, CHANGED, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status, Worker,
     end_command, hook, number, process, remove_alive, wait_notes,
 };
-use codeumbrella::log::{self, print_line};
+use codeumbrella::log::{self, count, print_line};
 use codeumbrella::{claude::Claude, codex::Codex, graph::Graph, graph::Provider};
 use serde_json::{Value, json};
 use std::io::{self, ErrorKind, Write};
@@ -1092,11 +1092,6 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     }
     let log = run.dir.join("log.jsonl");
     line(out, "More:", &log.display().to_string())
-}
-
-/// Gives `n` and the word, with an "s" if `n` is not 1.
-fn count(n: u64, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 /// The files of the queue, in the sequence of their names.
