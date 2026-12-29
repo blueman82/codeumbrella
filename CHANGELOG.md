@@ -11,6 +11,10 @@ The project does not follow Semantic Versioning.
 - A checker command that names no test target no longer needs a good run after it. The good runs before and after it count together.
 - With `--tests` or `--all-targets`, such a command stays bad, because `cargo` runs tests. A `--test` with no name also stays bad before a different word.
 
+### Fixed
+
+- A second start of the step `required_checks` after a kill no longer gets the exit code of the first start.
+
 ### What you must do
 
 1. Run `./install.sh`.

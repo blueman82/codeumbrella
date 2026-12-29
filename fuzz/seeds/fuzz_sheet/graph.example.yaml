@@ -923,7 +923,8 @@ steps:
           # yes if the output has the expected error.
           start_test() {
             what="Required check $1, $2 input:"
-            s=$d/starts/$1.$2
+            # A runner of a killed step must not write into this folder.
+            s=$d/starts/$$.$1.$2
             mkdir "$s" "$s/scratch"
             cp -R "$p" "$s/tests"
             cp "$list/$1/$2" "$s/input"
