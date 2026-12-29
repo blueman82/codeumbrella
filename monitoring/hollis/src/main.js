@@ -123,8 +123,8 @@ function told(p, text, title) { const part = brief(text, 190); p.append(el('div'
 // A large page for a long text. Nothing hides in a small box.
 function page(title, parts, tools = []) { const d = $('#raw'), t = el('div', 'tools'); t.append(...tools, button('Close', () => d.close(), 'b')); const h = el('div', 'head'); h.append(el('h2', '', title), t); d.replaceChildren(h, ...parts); d.onclose = () => d.replaceChildren(); if (!d.open) d.showModal(); d.querySelector('.tree,.read')?.scrollTo(0, 0); return d; }
 const usualOf = i => D.normal[i.step];
-// The open work or question of a run comes first, and a wait only with no other open item.
 const steps = items => items.filter(i => i.kind !== 'wait').length; // a wait is in the list, but it is no step
+// The open work or question of a run comes first, and a wait only with no other open item.
 const openOf = items => { const open = items.filter(i => !i.end); return open.findLast(i => i.kind !== 'wait') || open.at(-1); };
 const waitsFor = n => `${n} ${n === 1 ? 'waits' : 'wait'} for the computer`;
 let shown = 0;
