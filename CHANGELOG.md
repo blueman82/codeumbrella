@@ -6,12 +6,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-### Added
-
-- The last question of a goal and its PR list each manual step and each line `Not run:`.
-- They also list each approved test of a task that changed after its merge. Run `./install.sh` and then `codeumbrella init --update` in each project.
-- The question tells for how many tasks the manual steps or the changed tests are not known.
-
 ### Changed
 
 - The first screen of Hollis shows each task as a stream of light. It stops at the ball for your two questions, and goes into the history after the merge.
@@ -22,6 +16,29 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The other views of Hollis have the same light. The steps of a task are one stream around the ball. In the memory, each light is one task.
 - The panels of Hollis are dark, and their corner lines have the colour of the project.
 - Orange is only for what waits for you, and green is only for merged work.
+
+### Fixed
+
+- Hollis continues to speak when you click a task, a name or a button. A click on the ball, a click next to the tasks, or Escape stops the voice.
+- A task with no sign of life does not show `At work`, also in a goal.
+- After a write error, `scripts/measure-rules` prints the path of the scratch project and the result.
+- A last line that is not complete in a result file no longer stops `scripts/measure-rules`.
+- `scripts/measure-rules` prints the path of a scratch folder that it cannot remove.
+
+### Security
+
+- The hidden check of `scripts/measure-rules` starts `/usr/bin/sandbox-exec`, not a file from `PATH`.
+
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- The last question of a goal and its PR list each manual step and each line `Not run:`.
+- They also list each approved test of a task that changed after its merge. Run `./install.sh` and then `codeumbrella init --update` in each project.
+- The question tells for how many tasks the manual steps or the changed tests are not known.
+
+### Changed
+
 - The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
 - The PR text of a goal has no link to a chat with an AI.
 - A goal stops if the work of a task is not in the trial branch.
@@ -30,8 +47,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- Hollis continues to speak when you click a task, a name or a button. A click on the ball, a click next to the tasks, or Escape stops the voice.
-- A task with no sign of life does not show `At work`, also in a goal.
 - Two commands can no longer work on one run when `ps` does not find the first one.
 - The work copies use the git name and email of the project.
 
@@ -1392,7 +1407,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.2.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.3.0...master
+
+[0.3.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.3.0
 
 [0.2.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.2.0
 
