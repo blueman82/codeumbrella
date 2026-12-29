@@ -562,7 +562,12 @@ pub fn trial_branch(goal: &str) -> String {
 #[must_use]
 pub fn walled_git(dir: &Path) -> Command {
     let mut git = Command::new("git");
-    git.args(["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]);
+    git.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.fsmonitor=false",
+    ]);
     git.env("GIT_ALLOW_PROTOCOL", "none").arg("-C").arg(dir);
     git
 }
@@ -1388,7 +1393,9 @@ impl Run {
         let target = String::from_utf8_lossy(&out.stdout);
         let target = target.trim().trim_start_matches("refs/remotes/origin/");
         if target != trial_branch(goal) {
-            return Err(format!("the target is the branch {target}, not the trial branch"));
+            return Err(format!(
+                "the target is the branch {target}, not the trial branch"
+            ));
         }
         let pushed = self.question_work(APPROVAL);
         match graph.checks {

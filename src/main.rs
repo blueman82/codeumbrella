@@ -232,7 +232,11 @@ fn main() -> Result<()> {
     let options = [
         ("sheet", "--sheet", cli.sheet.display().to_string()),
         ("roles", "--roles", cli.roles.display().to_string()),
-        ("step_minutes", "--step-minutes", cli.step_minutes.to_string()),
+        (
+            "step_minutes",
+            "--step-minutes",
+            cli.step_minutes.to_string(),
+        ),
         ("min_free_gb", "--min-free-gb", cli.min_free_gb.to_string()),
     ];
     let options: Vec<String> = (options.into_iter())
@@ -278,7 +282,10 @@ fn main() -> Result<()> {
         Cmd::Run { .. } | Cmd::Goal { .. } => None,
         Cmd::GoalTask { goal, file } => {
             let held = Run::open(run_folder(&runs, goal)?)?.state.goal_tasks;
-            ensure!(held.contains_key(file), "the goal {goal} has no task {file}");
+            ensure!(
+                held.contains_key(file),
+                "the goal {goal} has no task {file}"
+            );
             if queue_file(file).exists() {
                 None
             } else {
@@ -560,6 +567,8 @@ fn resume(run: &mut Run, by: By, graph: &Graph) {
         return;
     };
     run.state.tries.remove(&at);
+    // The rule of a goal looks at the question of this new try again.
+    run.state.goal_cause.clear();
     let by = if by == By::Chat { "chat" } else { "person" };
     log::event(&run.dir, "resumed", json!({"step": at, "by": by}));
     // A goal that stopped between `again` and its next question starts at
@@ -1088,7 +1097,11 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         stop_run(dir, id, out)?;
     }
     for task in tasks()? {
-        let name = task.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = task
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         stop_run(&task, &name, out)?;
     }
     Ok(())
@@ -1250,7 +1263,10 @@ fn queue_file(name: &str) -> PathBuf {
 
 /// The name of the run in the folder `dir`.
 fn run_id(dir: &Path) -> String {
-    dir.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    dir.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Where one task of a goal is.
@@ -1270,7 +1286,9 @@ enum Task {
 /// The commit of the record of the merge in the run folder `dir`.
 fn merge_commit(dir: &Path) -> Option<String> {
     let record = fs::read_to_string(dir.join("merged")).ok()?;
-    let line = record.lines().find_map(|l| l.strip_prefix("Merge commit:"))?;
+    let line = record
+        .lines()
+        .find_map(|l| l.strip_prefix("Merge commit:"))?;
     Some(line.trim().to_owned())
 }
 
@@ -1320,7 +1338,9 @@ fn same_files(one: &str, two: &str) -> bool {
     };
     let two = task_paths(two);
     let paths = task_paths(one);
-    paths.iter().any(|a| two.iter().any(|b| inside(a, b) || inside(b, a)))
+    paths
+        .iter()
+        .any(|a| two.iter().any(|b| inside(a, b) || inside(b, a)))
 }
 
 /// Tells if the trial branch in the clean copy of the goal has `commit`.
@@ -1408,10 +1428,14 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
                 let id = run_id(&dir);
                 let state = Run::open(dir)?.state;
                 let (at, cause) = (state.at.unwrap_or_default(), state.goal_cause);
-                let next = format!("codeumbrella answer {id} {at} yes|no  codeumbrella resume {goal}");
+                let next =
+                    format!("codeumbrella answer {id} {at} yes|no  codeumbrella resume {goal}");
                 ("Waits:", format!("{name}  {id}  {cause}  {next}"))
             }
-            _ => ("Waits:", format!("{name}  {}", task_cause(runs, run, name)?)),
+            _ => (
+                "Waits:",
+                format!("{name}  {}", task_cause(runs, run, name)?),
+            ),
         };
         lines.push(line);
     }
@@ -1426,9 +1450,8 @@ fn used_by_goal(runs: &Path, dir: &Path) -> bool {
     let Ok(run) = Run::open(dir.to_path_buf()) else {
         return false;
     };
-    let open = |goal: &String| {
-        Run::open(runs.join(goal)).is_ok_and(|g| g.state.status != Status::Done)
-    };
+    let open =
+        |goal: &String| Run::open(runs.join(goal)).is_ok_and(|g| g.state.status != Status::Done);
     run.state.conducting && run.state.status == Status::Stopped
         || run.state.status != Status::Done && run.state.goal.as_ref().is_some_and(open)
 }
@@ -1528,8 +1551,12 @@ impl Conductor {
                 if killed(&dir)? {
                     return Ok(self.after_kill.insert(name.to_owned()));
                 }
-                let waits = Run::open(dir.clone())?.state.status == Status::Waiting;
-                Ok(waits && self.looked.get(name) != Some(&notebook(&dir)))
+                let state = Run::open(dir.clone())?.state;
+                // With no cause, the rule did not look at this question: the
+                // person can start the run while its command ends.
+                let changed =
+                    state.goal_cause.is_empty() || self.looked.get(name) != Some(&notebook(&dir));
+                Ok(state.status == Status::Waiting && changed)
             }
             _ => Ok(false),
         }
@@ -1567,8 +1594,8 @@ impl Conductor {
         let ended = loop {
             let mut ended = Vec::new();
             for (name, working) in &mut self.working {
-                if working.child.try_wait()?.is_some() {
-                    ended.push(name.clone());
+                if let Some(status) = working.child.try_wait()? {
+                    ended.push((name.clone(), status.success()));
                 }
             }
             if !ended.is_empty() {
@@ -1577,16 +1604,17 @@ impl Conductor {
             std::thread::sleep(pause);
             pause = next_pause(pause);
         };
-        for name in ended {
+        for (name, good) in ended {
             if let Some(record) = self.working.remove(&name).and_then(|w| w.record) {
                 remove(&record)?;
             }
             let status = match run_of_task(runs, &name)? {
-                Some(dir) if !queue_file(&name).exists() => {
+                Some(dir) if good && !queue_file(&name).exists() => {
                     self.looked.insert(name.clone(), notebook(&dir));
                     format!("{:?}", Run::open(dir)?.state.status)
                 }
-                // With its file in the queue, the task does not start again.
+                // With its file in the queue, or after an error of its command,
+                // the task does not start again.
                 _ => {
                     let cause = last_output(&goal.dir, &name);
                     goal.state.goal_failed.insert(name.clone(), cause);
