@@ -2195,3 +2195,16 @@ Date: 29 December 2026
 - The check of the builder stays as it was. It permitted an incorrect target name before, if a good run of the full part comes after it. A good run of one different target is not sufficient.
 
 Rule: docs/rules/sheet.md, the part about `full_tests` and `test-cover`.
+
+## D155. A goal becomes a list of small queue tasks
+
+Date: 29 December 2026
+
+- The cause: a person or a chat cut a large work into tasks and wrote each task file. An incorrect name in a line `Needs:` held a task with no end.
+- A worker proposes the tasks and only reads. A command step with no AI checks the list and sets the sequence. The person gives the yes before the tasks go into the queue.
+- One sheet or two: solution A adds the steps of a goal to `graph.example.yaml`. Solution B adds a second sheet, `goal.yaml`. The person selected A. With B, `answer`, `resume` and `init` must change. The models are then in two lists.
+- The rules of a goal: the rules of the merge steps go to the new page `docs/rules/merge.md`. The rules of a goal then go to `docs/rules/sheet.md`. A different solution was a page `docs/rules/goal.md`. But a changed step must change `docs/rules/sheet.md`, which was above its limit. The person selected the first one.
+- The word `Listed`: the notebook keeps the status `Done` for a goal. Solution E adds a status to the supervisor, and then `clean`, `status` and `requeue` change too. Solution F shows the word only in the exporter and in Hollis. The work uses F, because it changes less.
+- The page of Hollis: `My memory` shows `At work` for a goal that is `Done`. Solution G corrects the page, but its build needs packages from the internet. Solution H sends the status `Done` to the page, which then shows `Merged`. That is not correct. So the work keeps the limit, and `README.md` tells it.
+
+Rule: docs/rules/sheet.md, the part "A goal".

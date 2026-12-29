@@ -221,6 +221,13 @@ def tries(d, log):
     return out
 
 
+def status_of(d, state, log):
+    """The status for a person. A goal that is `Done` is `Listed`: its tasks are in the queue, and nothing merged."""
+    if state['status'] == 'Done' and any(x.get('step') == 'queue_tasks' and x.get('ok') is True for x in log):
+        return 'Listed'
+    return state['status']
+
+
 def read_run(project, rid, state, plain):
     d = project['runs'] + rid + '/'
     log, events, inspector = lines(d + 'log.jsonl'), lines(d + 'events.jsonl'), lines(d + 'inspector.jsonl')
@@ -296,7 +303,7 @@ def read_run(project, rid, state, plain):
     whole = ' '.join(re.split(r'\n\s*\n|\n(?=[A-Z][\w ]*:)', state['task'].strip())[0].split())
     purpose = next((l[8:].strip() for l in state['task'].split('\n') if l.startswith('Purpose:')), '')
     total = state.get('total') or {}
-    r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=state['status'], began=start_of(rid),
+    r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=status_of(d, state, log), began=start_of(rid),
              since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
     if state['status'] == 'Running':
@@ -324,6 +331,9 @@ def read_run(project, rid, state, plain):
         i['checks'], i['link'] = checks and [int(n or 0) for n in checks.groups()], link and link[0]
         if i['kind'] == 'gate' and not i['end']:
             i['text'], i['own'] = r['purpose'], purpose
+            if i['step'] == 'look_at_tasks':
+                i['judge'] = 'This question is about a list of tasks. Read the list and answer in a chat.'
+                continue
             # What the person must judge, in plain words: the tests, or the change.
             # The tests come first: a plan can be very long, and the AI gets only the first part of a long text.
             paper = papers(d) or {}
@@ -454,7 +464,8 @@ def factory(places, runs, plain):
         t = s.get('total') or {}
         task = s['task'].split('\n')[0]
         name = 'Hidden task' if p['hidden'] else plain.get(task, 'name', last=True) or short(words.clean(task))
-        out[p['name']]['runs'].append([start_of(rid), s['status'], round(t.get('dollars') or 0, 2), round(t.get('seconds') or 0), name,
+        status = status_of(p['runs'] + rid + '/', s, lines(p['runs'] + rid + '/log.jsonl') if s['status'] == 'Done' else [])
+        out[p['name']]['runs'].append([start_of(rid), status, round(t.get('dollars') or 0, 2), round(t.get('seconds') or 0), name,
                                       '' if p['hidden'] else words.clean(task)[:150], p['name'] + '/' + rid])
     waits = {n: (c, s) for n, c, s in query("select replace(project, rtrim(project, replace(project, '/', '')), ''), count(*), avg(seconds) from waits where answered is not null group by 1")}
     for p in out.values():

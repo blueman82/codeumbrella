@@ -1,0 +1,37 @@
+{
+  "env": {
+    "BASH_MAX_TIMEOUT_MS": "1200000",
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Read(/{project}/**)"
+    ],
+    "deny": [
+      "Bash",
+      "Edit",
+      "Write",
+      "WebFetch",
+      "WebSearch",
+      "Read(~/.ssh/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.netrc)",
+      "Read(~/.git-credentials)",
+      "Read(~/Library/Keychains/**)",
+      "Read(~/.config/codeumbrella/**)",
+      "Read(~/.local/share/codeumbrella/**)",
+      "Read(~/Library/Safari/**)",
+      "Read(~/Library/Containers/com.apple.Safari/**)",
+      "Read(~/Library/Application Support/Google/**)",
+      "Read(~/Library/Application Support/Chromium/**)",
+      "Read(~/Library/Application Support/Firefox/**)",
+      "Read(~/Library/Application Support/Microsoft Edge/**)",
+      "Read(~/Library/Application Support/BraveSoftware/**)",
+      "Read(~/Library/Application Support/Arc/**)",
+      "Read(~/Library/Application Support/Vivaldi/**)",
+      "Read(~/Library/Application Support/com.operasoftware.Opera/**)",
+      "Read(~/Library/Application Support/Claude/**)"
+    ]
+  },
+  "disableAllHooks": true
+}

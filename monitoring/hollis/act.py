@@ -147,7 +147,7 @@ class Acts:
                 pid = text_of(p['runs'] + rid + '/lock').split('\n')[0].strip()
                 line = subprocess.run(['ps', '-o', 'command=', '-p', pid], capture_output=True, text=True).stdout if pid.isdigit() else ''
                 # Only the options before the subcommand are sure. The words of a task can also have the text `--sheet`.
-                m = re.match(r'\S*codeumbrella((?: --(?:sheet|step-minutes|min-free-gb)[ =]\S+)*) (?:run|answer|resume)\b', line.strip())
+                m = re.match(r'\S*codeumbrella((?: --(?:sheet|step-minutes|min-free-gb)[ =]\S+)*) (?:run|goal|answer|resume)\b', line.strip())
                 if m or 'codeumbrella' in line:  # a start that this code does not know waits for the person
                     found = [x for o in re.finditer(r'(--sheet|--step-minutes)[ =](\S+)', m[1] if m else '') for x in o.groups()]
                     good = all(re.fullmatch(r'\.codeumbrella/[\w.-]+\.ya?ml|\d+', x) for x in found[1::2])
@@ -224,6 +224,8 @@ class Acts:
                 if do == 'answer':
                     if status != 'Waiting':
                         raise Refused(f'{name(r["id"])} has no open question now.')
+                    if step == 'look_at_tasks':
+                        raise Refused('This question is about a list of tasks. Please answer it in a chat.')
                     yes, text = bool(q.get('yes')), ' '.join(str(q.get('text') or '').split())[:1500]
                     if not yes and not text:
                         raise Refused('Tell me what is wrong, and I send it with the no.')
@@ -425,13 +427,16 @@ class Acts:
             return self.end('The time that you gave me is over.')
         if not self.awake and os.path.exists('/usr/bin/caffeinate'):
             self.awake = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-w', str(os.getpid())])
-        done = 0
+        done = listed = 0
         for key in o['runs']:
             try:
                 r = self.find(key)
                 status = r['state']['status']
                 done += status == 'Done'
-                if status == 'Done':
+                if status == 'Done' and facts.status_of(r['dir'], r['state'], facts.lines(r['dir'] + 'log.jsonl')) == 'Listed':
+                    listed += 1
+                    self.told(key, 'is complete. Its tasks are in the queue.')
+                elif status == 'Done':
                     self.told(key, 'is merged.')
                 elif status == 'Waiting':
                     self.answer_for(r)
@@ -443,7 +448,7 @@ class Acts:
                 print('order:', repr(e)[:300], flush=True)
                 self.told(key, 'waits for you: I had a problem with it.')
         if done == len(o['runs']):
-            self.end('All tasks of the order are merged.')
+            self.end('The order is complete. The tasks of each goal are in the queue.' if listed else 'All tasks of the order are merged.')
 
     def once(self, r, what, most=1):
         """Counts a try for this place of the run. False if the count is full."""
