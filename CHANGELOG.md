@@ -11,10 +11,15 @@ The project does not follow Semantic Versioning.
 - Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
 - Hollis shows a goal as a picture: its tasks go in their sequence into the ball. Click on a task to see its text, its result, its cause and the task that it waits for. The phone shows a list.
 
+### Changed
+
+- A click on a project that is at work opens its task or its goal. With two or more tasks at work, the page shows only that project, as before.
+
 ### Fixed
 
 - Hollis no longer shows such a task or goal as work that goes on.
 - Your own words are easy to read while Hollis answers. They are larger and brighter, on a dark background. The label at the mouse pointer stays above them.
+- A data file or a code file in `Files` uses the full width of the window. Before, the end of each long line was not there.
 - The name of a project stays on one line in the list of the projects.
 
 ## 0.1.161 - 2026-12-29
