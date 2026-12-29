@@ -304,9 +304,10 @@ fn stop_ends_a_run_that_waits_and_the_wait_is_no_worker_time() {
     let held = hold(&dir.join("config/codeumbrella/test.lock"));
     let waits = start(&dir);
     let id = waiting(&dir);
-    let status = done(&cu(&dir, &["status", &id]).output().unwrap());
-    assert!(status.contains("waits for the test position"), "{status}");
+    // `status` and `stop` read the commands of the run with `ps`.
     if !no_ps() {
+        let status = done(&cu(&dir, &["status", &id]).output().unwrap());
+        assert!(status.contains("waits for the test position"), "{status}");
         let said = done(&cu(&dir, &["stop", &id]).output().unwrap());
         assert!(said.contains("Stopped"), "{said}");
     }
