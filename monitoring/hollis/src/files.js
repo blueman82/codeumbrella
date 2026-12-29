@@ -5,8 +5,8 @@ import { call } from './voice.js';
 const FIRST = 20, PAPERS = ['task.txt', 'spec.md', 'tests', 'pr', 'lessons', 'follow_ups'];
 export function files({ el, button, hm, date, still, phone, runs, ball, leave, blip, whoosh }) {
   const box = el('section'), list = el('div', 'p fl'), text = el('div', 'p ft'), find = el('input'), rows = el('div', 's fr'), head = el('div', 'fh'), body = el('div', 's fb'), shut = button('Close', leave, 'way fx');
-  box.id = 'files'; box.hidden = true; box.setAttribute('aria-label', 'Files'); find.type = 'search'; find.autocomplete = 'off'; body.tabIndex = 0; list.append(el('h2', '', 'Files'), find, rows); text.append(head, body); box.append(shut, list, text); document.body.append(box);
-  let kids, names, up, open, more, file, cur, hits, stage = '', began = 0, turn = 0;
+  box.id = 'files'; box.hidden = true; box.setAttribute('aria-label', 'Files'); find.type = 'search'; find.autocomplete = 'off'; body.tabIndex = 0; head.setAttribute('aria-live', 'polite'); list.append(el('h2', '', 'Files'), find, rows); text.append(head, body); box.append(shut, list, text); document.body.append(box);
+  let kids, names, bad, open, more, file, cur, hits, stage = '', began = 0, turn = 0;
   const size = n => n == null ? '' : n < 1000 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`, day = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? `today ${hm(t)}` : date(t); };
   const base = p => p.split('/').pop(), project = p => p.split('/')[0], isRuns = p => /^[^/]+\/\.codeumbrella\/runs$/.test(p), isRun = p => /^[^/]+\/\.codeumbrella\/runs\/run-[\w-]+$/.test(p), runOf = p => runs().find(r => r[6] === `${project(p)}/${base(p)}`);
   const ask = async (p, at = 'files') => { const r = await call(`${at}.json?` + encodeURIComponent(p)); if (!r.ok) throw r.status; return r.json(); };
@@ -18,13 +18,18 @@ export function files({ el, button, hm, date, still, phone, runs, ball, leave, b
     if (isRun(p)) {
       const all = await got(p), papers = all.find(x => base(x.path) === 'papers' && x.kind === 'folder'), inner = papers ? await got(papers.path) : [], spec = inner.find(x => base(x.path) === 'spec' && x.kind === 'folder'), plan = spec ? await got(spec.path) : [];
       const top = [...all.filter(x => base(x.path) === 'task.txt'), ...plan, ...inner.filter(x => x !== spec)], rest = all.filter(x => x !== papers && base(x.path) !== 'task.txt'), rank = x => { const k = PAPERS.indexOf(base(x.path)); return k < 0 ? 9 : k; };
-      l = papers ? top.sort((a, b) => rank(a) - rank(b)) : all; if (papers && rest.length) { const r = { path: p + '/*', name: 'The records', kind: 'folder', n: rest.length }; kids.set(r.path, rest); rest.forEach(x => keep(x, r.path)); l.push(r); }
+      l = papers ? top.sort((a, b) => rank(a) - rank(b)) : all; if (papers && rest.length) { const r = { path: p + '/*', name: 'The records', kind: 'folder', n: rest.length }; kids.set(r.path, rest); rest.forEach(keep); l.push(r); }
     } else if (isRuns(p)) { l = (await got(p)).filter(x => x.kind === 'folder'); l.forEach(x => { const r = runOf(x.path); x.name = r?.[4] || x.name; x.time = r?.[0] || x.time; x.run = true; }); l.sort((a, b) => b.time - a.time); }
     else { const all = await got(p); l = p ? [...all.filter(x => !x.name.startsWith('.')), ...all.filter(x => x.name.startsWith('.'))] : all; if (p && !p.includes('/') && all.some(x => x.name === '.codeumbrella')) { const f = await got(p + '/.codeumbrella'); l.unshift(...['runs', 'queue'].map(n => f.find(x => x.name === n && x.kind === 'folder')).filter(Boolean).map(x => ({ ...x, name: x.name === 'runs' ? 'Runs' : 'Queue' }))); } l.more = all.more; }
-    l.forEach(x => keep(x, p)); kids.set(p, l); return l;
+    l.forEach(keep); kids.set(p, l); return l;
   }
-  function keep(x, p) { if (!up.has(x.path) || !p.includes('/')) { up.set(x.path, p); names.set(x.path, x.name); } }
-  const way = p => { const out = []; for (; p; p = up.get(p) ?? '') out.unshift(p); return out; };
+  const keep = x => names.set(x.path, x.name), called = p => names.get(p) || (isRuns(p) ? 'Runs' : p.endsWith('/*') ? 'The records' : isRun(p) && runOf(p)?.[4]) || base(p);
+  // The folder that holds a path in this list. The papers of a run are in the run, and its other files are in "The records".
+  function parent(p) {
+    const up = p.split('/').slice(0, -1).join('/'), run = /^([^/]+\/\.codeumbrella\/runs\/run-[\w-]+)\/papers(\/[^/]+|\/spec\/[^/]+)$/.exec(p)?.[1]; if (run) return run; if (isRuns(p) || /^[^/]+\/\.codeumbrella\/queue$/.test(p)) return project(p);
+    return isRun(up) && !['*', 'task.txt'].includes(base(p)) && !(kids.has(up) && !kids.has(up + '/*')) ? up + '/*' : up;
+  }
+  const way = p => { const out = []; for (; p; p = parent(p)) out.unshift(p); return out; };
 
   // ---------- the list
   function row(x, deep) {
@@ -32,25 +37,25 @@ export function files({ el, button, hm, date, still, phone, runs, ball, leave, b
     if (folder) b.setAttribute('aria-expanded', open.has(x.path)); if (x.path === file) b.setAttribute('aria-current', 'true'); b.onclick = () => folder ? enter(x.path) : show(x.path, x.name); return b;
   }
   function part(p, deep) {
-    const l = kids.get(p) || [], n = more.get(p) || (isRuns(p) ? FIRST : 200), out = []; if (l.note) out.push(el('p', 'sub', l.note)); else if (!l.length) out.push(el('p', 'sub', 'This folder is empty.'));
+    const l = kids.get(p) || [], n = more.get(p) || (isRuns(p) ? FIRST : 200), out = []; if (bad) return [el('p', 'sub', bad)]; if (l.note) out.push(el('p', 'sub', l.note)); else if (!l.length) out.push(el('p', 'sub', 'This folder is empty.'));
     l.forEach((x, k) => { if (k >= n && !open.has(x.path) && x.path !== file) return; out.push(row(x, deep)); if (!phone() && x.kind === 'folder' && open.has(x.path) && kids.has(x.path)) out.push(...part(x.path, deep + 1)); });
     if (l.length > n) { const b = button(`Show more (${(l.length - n).toLocaleString('en')})`, () => { more.set(p, n + (isRuns(p) ? 40 : 400)); draw(); }, 'f link'); b.dataset.path = p + '/+'; b.style.setProperty('--deep', phone() ? 0 : deep); out.push(b); } if (l.more) out.push(el('p', 'sub', `${l.more.toLocaleString('en')} more are not in this list. Use the search.`)); return out;
   }
   function draw() {
-    const y = rows.scrollTop, on = document.activeElement?.dataset?.path; find.placeholder = `Find a file in ${here()}`; find.setAttribute('aria-label', find.placeholder); list.firstElementChild.textContent = phone() && cur ? names.get(cur) || base(cur) : 'Files';
-    rows.replaceChildren(...(hits ? hits.length ? hits.map(x => row(x, 0)) : [el('p', 'sub', 'I find no file with these words.')] : part(phone() ? cur : '', 0))); rows.scrollTop = y; if (on) [...rows.children].find(b => b.dataset.path === on)?.focus({ preventScroll: true });
+    const y = rows.scrollTop, on = document.activeElement?.dataset?.path; find.placeholder = `Find a file in ${here()}`; find.setAttribute('aria-label', find.placeholder); list.firstElementChild.textContent = phone() && cur ? called(cur) : 'Files';
+    rows.replaceChildren(...(hits ? hits.length ? hits.map(x => row(x, 0)) : [el('p', 'sub', hits.bad ? 'I cannot search now. Please try again.' : 'I find no file with these words.')] : part(phone() ? cur : '', 0))); rows.scrollTop = y; if (on) [...rows.children].find(b => b.dataset.path === on)?.focus({ preventScroll: true });
     box.classList.toggle('reads', !!file); shut.textContent = phone() && (file || cur) ? 'Back' : 'Close';
   }
   const here = () => project(file || cur || [...open].filter(p => p).at(-1) || kids.get('')?.[0]?.path || '');
   async function enter(p) {
-    blip(1300, .03); if (hits && !find.value) hits = null; if (!phone() && open.has(p)) { open.delete(p); return draw(); }
+    blip(1300, .03); if (hits) return reveal(p); if (!phone() && open.has(p)) { open.delete(p); return draw(); }
     try { await load(p); } catch { return trouble(p); } open.delete(p); open.add(p); cur = p; if (phone()) rows.scrollTop = 0; draw();
   }
-  function trouble(p) { file = p; head.replaceChildren(el('h1', '', names.get(p) || base(p))); body.replaceChildren(el('p', '', 'I cannot open this now. It is possible that it went away.')); draw(); }
+  function trouble(p) { file = p; head.replaceChildren(el('h1', '', called(p))); body.replaceChildren(el('p', '', 'I cannot open this now. It is possible that it went away.')); draw(); }
   // The search looks at the names of files, and at the names of the tasks.
   let wait = 0; find.oninput = () => { clearTimeout(wait); const q = find.value.trim().toLowerCase(), n = ++turn; if (!q) { hits = null; return draw(); } wait = setTimeout(async () => {
-    const p = here(), w = q.split(/\s+/), t = runs().filter(r => project(r[6]) === p && w.every(x => r[4].toLowerCase().includes(x))).slice(0, 8).map(r => ({ path: `${p}/.codeumbrella/runs/${base(r[6])}`, name: r[4], kind: 'folder', time: r[0], run: true })); let d; try { d = await ask(`${p}/${q}`, 'find'); } catch { d = { list: [] }; } if (n !== turn) return;
-    hits = [...t, ...d.list.map(([f, kind, s, time, label]) => { const path = `${p}/${f}`, r = /^\.codeumbrella\/runs\/(run-[\w-]+)\//.exec(f), task = r && runOf(`${p}/.codeumbrella/runs/${r[1]}`); return { path, name: label || base(f), kind, n: s, time, sub: task ? `${task[4]}, ${day(task[0])}` : f }; })]; hits.forEach(x => { if (!names.has(x.path)) names.set(x.path, x.name); if (!up.has(x.path)) up.set(x.path, p); }); rows.scrollTop = 0; draw();
+    const p = here(), w = q.split(/\s+/), t = runs().filter(r => project(r[6]) === p && w.every(x => r[4].toLowerCase().includes(x))).slice(0, 8).map(r => ({ path: `${p}/.codeumbrella/runs/${base(r[6])}`, name: r[4], kind: 'folder', time: r[0], run: true })); let d; try { d = await ask(`${p}/${q}`, 'find'); } catch { d = { list: [], bad: true }; } if (n !== turn) return;
+    hits = [...t, ...d.list.map(([f, kind, s, time, label]) => { const path = `${p}/${f}`, r = /^\.codeumbrella\/runs\/(run-[\w-]+)\//.exec(f), task = r && runOf(`${p}/.codeumbrella/runs/${r[1]}`); return { path, name: label || base(f), kind, n: s, time, sub: task ? `${task[4]}, ${day(task[0])}` : f }; })]; hits.bad = d.bad; rows.scrollTop = 0; draw();
   }, 220); };
 
   // ---------- the text
@@ -59,7 +64,7 @@ export function files({ el, button, hm, date, still, phone, runs, ball, leave, b
     const out = [], l = t.split('\n'); for (let k = 0; k < l.length; k++) { const x = l[k], h = /^(#{1,6}) (.+)/.exec(x); if (/^\s*```/.test(x)) { const c = []; while (++k < l.length && !/^\s*```/.test(l[k])) c.push(l[k]); out.push(el('pre', '', c.join('\n'))); } else if (h) out.push(line(`h${Math.min(4, h[1].length + 1)}`, h[2])); else if (/^\s*\|/.test(x)) { const b = el('table'); for (; k < l.length && /^\s*\|/.test(l[k]); k++) if (!/^[\s|:-]+$/.test(l[k])) { const r = el('tr'); l[k].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).forEach(c => r.append(line(b.childElementCount ? 'td' : 'th', c.trim()))); b.append(r); } k--; const w = el('div', 'wide'); w.append(b); out.push(w); } else if (/^\s*([-*]|\d+\.) /.test(x)) { const e = line('p', x.trim().replace(/^[-*] /, '• '), 'li'); e.style.marginLeft = `${Math.min(3, x.search(/\S/) / 2)}em`; out.push(e); } else if (x.trim()) { const last = out.at(-1); if (last?.tagName === 'P' && l[k - 1]?.trim()) last.append(' ', ...line('p', x.trim()).childNodes); else out.push(line('p', x)); } } return out;
   }
   async function show(p, name) {
-    file = p; if (name) names.set(p, name); draw(); blip(1500, .03); const n = names.get(p) || base(p), trail = el('nav', 'crumbs'); trail.setAttribute('aria-label', 'The folders of this file'); way(p).slice(0, -1).filter(q => q !== p).forEach(q => trail.append(button(names.get(q) || base(q), () => reveal(q), 'link'))); trail.append(el('b', '', n));
+    file = p; if (name) names.set(p, name); draw(); blip(1500, .03); const n = called(p), trail = el('nav', 'crumbs'); trail.setAttribute('aria-label', 'The folders of this file'); way(p).slice(0, -1).filter(q => q !== p).forEach(q => trail.append(button(called(q), () => reveal(q), 'link'))); trail.append(el('b', '', n));
     let d; try { d = await ask(p); } catch { return file === p && trouble(p); } if (file !== p) return;
     let t = d.text ?? ''; const md = /\.md$/i.test(p), prose = md || /\.txt$/i.test(p), top = md && /^# (.+)\n?/.exec(t); if (top) t = t.slice(top[0].length); if (/\.json$/i.test(p) && !d.cut) try { t = JSON.stringify(JSON.parse(t), null, 2); } catch { }
     head.replaceChildren(trail, el('h1', '', top ? top[1].replace(/[`*]/g, '') : n), el('p', 'sub', [top && n, base(p) !== n && base(p), size(d.size), d.time && `changed ${day(d.time)}${day(d.time).startsWith('today') ? '' : ' ' + hm(d.time)}`].filter(Boolean).join(', ')));
@@ -82,12 +87,12 @@ export function files({ el, button, hm, date, still, phone, runs, ball, leave, b
   });
   return {
     // One step back on a phone: from the text to the list, and then from folder to folder. False if there is no more.
-    back() { if (!phone() || !(file || cur)) return false; if (file) file = null; else cur = up.get(cur) ?? ''; draw(); return true; },
+    back() { if (!phone() || !(file || cur)) return false; if (file) file = null; else cur = parent(cur); draw(); return true; },
     async show(id) { // `id` is a task: `project/run`
-      kids = new Map(); names = new Map(); up = new Map(); open = new Set(); more = new Map(); file = null; hits = null; cur = ''; find.value = ''; box.hidden = false; box.classList.add('opening'); rows.replaceChildren(); let bad;
+      kids = new Map(); names = new Map(); bad = ''; open = new Set(); more = new Map(); file = null; hits = null; cur = ''; find.value = ''; box.hidden = false; rows.replaceChildren(el('p', 'sub', 'One moment.')); shut.textContent = 'Close'; box.classList.remove('reads');
       try { const all = await load(''), first = id ? project(id) : [...runs()].sort((a, b) => b[0] - a[0]).map(r => project(r[6])).find(p => all.some(x => x.path === p)) || all[0]?.path; if (first) { await load(first); open.add(first); if (phone()) cur = first; }
-        if (id) { const runs_ = `${first}/.codeumbrella/runs`, run = `${runs_}/${id.split('/')[1]}`; await load(runs_); await load(run); open.add(runs_); open.add(run); cur = run; } } catch { bad = true; }
-      if (box.hidden) return; draw(); if (bad) { box.classList.remove('opening'); return rows.replaceChildren(el('p', 'sub', 'I cannot read the folders now.')); } const plan = id && kids.get(cur)?.find(x => base(x.path) === 'spec.md'); if (still) box.classList.remove('opening'); else start(); if (!phone()) find.focus({ preventScroll: true }); if (id) [...rows.children].find(b => b.dataset.path === cur)?.scrollIntoView({ block: 'nearest' }); if (plan) setTimeout(() => { if (!box.hidden && !file) show(plan.path, plan.name); }, still ? 0 : 1500);
+        if (id) { const runs_ = `${first}/.codeumbrella/runs`, run = `${runs_}/${id.split('/')[1]}`; await load(runs_); await load(run); open.add(runs_); open.add(run); cur = run; } } catch { bad = 'I cannot read the folders now. Close this, and open it again.'; }
+      if (box.hidden) return; draw(); if (bad) return; const plan = id && kids.get(cur)?.find(x => base(x.path) === 'spec.md'); start(); if (!phone()) find.focus({ preventScroll: true }); if (id) [...rows.children].find(b => b.dataset.path === cur)?.scrollIntoView({ block: 'nearest' }); if (plan) setTimeout(() => { if (!box.hidden && !file) show(plan.path, plan.name); }, still ? 0 : 1500);
     },
     hide() { end(); box.hidden = true; began = 0; turn++; },
     redraw() { if (!box.hidden) draw(); },
