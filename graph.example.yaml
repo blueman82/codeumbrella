@@ -5242,23 +5242,26 @@ steps:
             else "Examples: \(map(select(.good)) | length) of \(length) good." end' "$r/state.json") || exit 1
           # A list of the PR has a limit of size. The question shows all.
           short_part() {
+            full=$1
+            shift
             part "$@" > "$tmp/list" || exit 1
-            jq -rRn --arg log "$r/log.jsonl" '[inputs]
+            jq -rRn --arg full "$full" '[inputs]
               | (.[:50][] | if length > 300 then .[:300] + " ..." else . end),
-                (if length > 50 then "    \(length - 50) lines are not shown. The full list is in the result of show_goal in \($log)."
+                (if length > 50 then "    This list leaves out \(length - 50) of its lines. \($full)"
                  else empty end)' "$tmp/list" || exit 1
           }
+          asked="The result of show_goal in $r/log.jsonl has the full list."
           # Each line of a worker is in a code block.
           {
             printf '## Purpose\n\n%s\n\nThis PR has each task of the goal.\n\n## Tasks\n\n' "$title"
             awk -F '\t' '{ print $1 ": " $3 }' "$tmp/tasks" > "$tmp/merges" || exit 1
-            short_part "    " "The goal has no task." "$tmp/merges"
+            short_part "The git log of the branch $trial has each merge commit." "    " "The goal has no task." "$tmp/merges"
             printf '\nTested commit: %s\n\n%s\n%s\n\n## Manual steps\n\n' "$sha" "$tested" "$examples"
-            short_part "    " "$no_steps" "$tmp/manual" "$tmp/unknown"
+            short_part "$asked" "    " "$no_steps" "$tmp/manual" "$tmp/unknown"
             printf '\n## Not run\n\n'
-            short_part "    " "$no_not_run" "$tmp/notrun"
+            short_part "$asked" "    " "$no_not_run" "$tmp/notrun"
             printf '\n## Changed tests\n\n'
-            short_part "    " "$no_changes" "$tmp/changed" "$tmp/unlisted"
+            short_part "$asked" "    " "$no_changes" "$tmp/changed" "$tmp/unlisted"
           } > "$p/body.md" || exit 1
         - sh
         - *goal_shell

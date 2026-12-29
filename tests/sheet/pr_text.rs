@@ -1544,8 +1544,34 @@ fn a_long_list_of_the_goal_pr_is_cut_and_tells_it() {
     assert!(body.contains("- step 49 "), "{body}");
     assert!(!body.contains("- step 50 "), "{body}");
     assert!(!body.contains(&long), "{body}");
-    let note = "10 lines are not shown. The full list is in the result of show_goal";
+    let note = "This list leaves out 10 of its lines. The result of show_goal";
     assert!(body.contains(note), "{body}");
+}
+
+#[test]
+fn a_cut_task_list_of_the_goal_pr_points_to_the_git_log() {
+    let (world, commit) = goal_of_one_task("");
+    let run = world.run(TASK);
+    let mut tasks = serde_json::Map::new();
+    for n in 0..51 {
+        let name = format!("run-1-{n:02}-a.txt");
+        let copy = world.run(&format!("run-2-{n:02}"));
+        fs::create_dir_all(&copy).unwrap();
+        for file in ["state.json", "task.txt", "merged"] {
+            fs::copy(run.join(file), copy.join(file)).unwrap();
+        }
+        let start = serde_json::json!({"event": "started", "queue_file": name});
+        fs::write(copy.join("events.jsonl"), format!("{start}\n")).unwrap();
+        tasks.insert(name, 1.into());
+    }
+    let goal = serde_json::json!({"task": "Make it.", "goal_tasks": tasks});
+    world.notebook(GOAL, &goal);
+    let body = goal_body(&world);
+    assert_eq!(body.matches(&commit).count(), 51, "{body}");
+    let note = format!(
+        "This list leaves out 1 of its lines. The git log of the branch {TRIAL} has each merge commit."
+    );
+    assert!(body.contains(&note), "{body}");
 }
 
 #[test]
@@ -1554,5 +1580,5 @@ fn a_task_with_no_merge_commit_did_not_merge() {
     fs::remove_file(world.run(TASK).join("merged")).unwrap();
     let error = world.step("copy_trial", GOAL).unwrap_err();
     assert!(error.contains("did not merge"), "{error}");
-    assert!(!error.contains("Push"), "{error}");
+    assert!(!error.contains("push"), "{error}");
 }
