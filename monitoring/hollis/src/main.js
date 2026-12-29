@@ -372,7 +372,7 @@ document.addEventListener('gift', () => { if (view.page === 'files' || view.page
 V.on.took = () => { const [x, y] = proj(orb.getWorldPosition(new THREE.Vector3())); gift.fly(x, y); whoosh(); U.uV.value = 1.6; };
 let sends = null, again = null; V.on.failed = () => { gift.back(); again(); };
 async function give(text) {
-  if (sends?.()) return; if (deal) drop(); leaveTour(); noTo = null; const goes = sends = starts(); you(text); V.on.text(''); $('#q').placeholder = 'I read your files.'; const files = await gift.take(); again = () => { if (gift.n && !$('#q').value) { $('#q').value = text; typed(); } }; sends = null; if (!goes()) return again();
+  if (sends?.()) { $('#q').value = text; return typed(); } if (deal) drop(); leaveTour(); noTo = null; const goes = sends = starts(); you(text); V.on.text(''); $('#q').placeholder = 'I read your files.'; const files = await gift.take(); again = () => { if (gift.n && !$('#q').value) { $('#q').value = text; typed(); } }; sends = null; if (!goes()) return again();
   if (!files.length) { stop(); V.on.trouble('I cannot open these files. A picture, a video, a PDF, a Word or Excel file, or a text is good.'); return again(); } await ask({ text: text || 'Look at this.', files }, 'I could not look at your files. Please try again, or send fewer of them.', 180000);
 }
 function hear(text) {

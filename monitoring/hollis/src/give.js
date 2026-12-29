@@ -2,7 +2,7 @@
 // Only these parts go out, and only with the question. The file itself stays in the browser, but a PDF goes as it is.
 import { call, wav } from './voice.js';
 
-const MOST = 5, LETTERS = 100_000, SECRET = /^\.(env|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|^id_(rsa|dsa|ecdsa|ed25519)|\.(env|pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|keychain(-db)?)$|(credential|secret|service.?account|access.?key)([^.]*|.*\.(json|ya?ml|toml|ini|txt|conf|csv))$/i, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const MOST = 5, LETTERS = 100_000, SECRET = /^\.(env|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|id_(rsa|dsa|ecdsa|ed25519)|\.(env|pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|tfvars|tfstate(\.backup)?|keychain(-db)?)$|(credential|secret|service.?account|access.?key)(?!.*\.(jpe?g|png|gif|webp|svg|hei[cf]|pdf|docx|xlsx|pptx|mp4|m4v|mov|webm|mp3|m4a|wav)$)/i, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const b64 = blob => new Promise((good, bad) => { const r = new FileReader(); r.onload = () => good(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = bad; r.readAsDataURL(blob); });
 const event = (e, name, ms, start) => new Promise((good, bad) => { const late = setTimeout(() => end(bad), ms), end = f => { clearTimeout(late); e.removeEventListener(name, yes); e.removeEventListener('error', no); f(); }, yes = () => end(good), no = () => end(bad); e.addEventListener(name, yes); e.addEventListener('error', no); start?.(); });
 // A part of a picture, on a white ground. It has no data of the camera, for example no place.

@@ -380,6 +380,11 @@ try:
     count = len(got())
     for bad in ([], [dict(name='.env', parts=[note])], [dict(name='my credentials.csv', parts=[note])], [dict(name='a.pdf', parts=[dict(pdf, data=pack(b'no paper'))])], [dict(name='a', parts=[dict(type='tool_use', data='x')])], [dict(name='a', parts=[dict(picture, data='?')])]):
         assert show(bad)[0] != 200, bad
+    # Names of key files stay closed, in the page and in the server. A picture with such a word in its name is good.
+    sys.path.insert(0, hollis); import server as code
+    assert code.SECRET.pattern[4:] in open(hollis + 'src/give.js').read(), 'the page and the server have different names'
+    for name in ('.env.local', 'terraform.tfstate', 'terraform.tfstate.backup', 'prod.tfvars', 'work_id_rsa', 'credentials.xml', 'credentials.prod.json', 'my secrets', 'Service account.csv'): assert code.SECRET.search(name), name
+    for name in ('Secret garden.jpg', 'Service account costs.xlsx', 'Credentials.PDF', 'keyboard.txt'): assert not code.SECRET.search(name), name
     assert show([dict(name='a.jpg', parts=[picture])], far=True)[0] == 403 and ask('POST', '/ask', 'x' * 20001, **good)[0] == 403
     large = json.dumps(dict(text='What?', files=[dict(name='a.jpg', parts=[picture])]))
     assert ask('POST', '/show', large, **{**good, 'X_Hollis_Body': '0' * 64})[0] == 401 and ask('POST', '/show', large, **{**good, 'X_Hollis_Sign': ''})[0] == 401

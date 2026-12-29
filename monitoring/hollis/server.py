@@ -12,7 +12,7 @@ SILENCE = b'RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0\1\0\1\0\x80\x3e\0\0\0\x7d\0\0\2\0\x
 ASKS = (*(x + ':' for x in LOOKS), 'DO:')  # what the AI can ask of this server
 IDLE = 15 * 60  # seconds with no use before a helper ends and gives its memory back
 # The same names as in `src/give.js`. They are fewer than `facts.CLOSED`, because the person picked this file: `Secret garden.jpg` is good.
-SECRET = re.compile(r'(?i)^\.(env|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|^id_(rsa|dsa|ecdsa|ed25519)|\.(env|pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|keychain(-db)?)$|(credential|secret|service.?account|access.?key)([^.]*|.*\.(json|ya?ml|toml|ini|txt|conf|csv))$')
+SECRET = re.compile(r'(?i)^\.(env|netrc|npmrc|pypirc|pgpass|htpasswd|git-credentials)|id_(rsa|dsa|ecdsa|ed25519)|\.(env|pem|key|p8|p12|pfx|jks|keystore|kdbx|ovpn|tfvars|tfstate(\.backup)?|keychain(-db)?)$|(credential|secret|service.?account|access.?key)(?!.*\.(jpe?g|png|gif|webp|svg|hei[cf]|pdf|docx|xlsx|pptx|mp4|m4v|mov|webm|mp3|m4a|wav)$)')
 MOST = 32_000_000  # characters of one question with files. Claude takes no more in one request
 PATIENCE = 120  # seconds that a permission window waits. After it, the answer is no
 
