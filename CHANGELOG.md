@@ -8,6 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
+- `scripts/measure-rules` runs three saved tasks and shows the result, the cost and the time. It compares them with an earlier result.
+
+## [0.1.162] - 2026-12-29
+
+### Added
+
 - Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
 - Hollis shows a goal as a picture: its tasks go in their sequence into the ball. Click on a task to see its text, its result, its cause and the task that it waits for. The phone shows a list.
 - You can give Hollis pictures, videos and files. Drop them on the page, paste them, or click `+`. On the phone, `+` opens Photos, the camera or Files. An AI with no tools looks at them. Click `Forget the files` when you are done.
@@ -1351,7 +1357,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.1.161...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.1.162...master
+
+[0.1.162]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.162
 
 [0.1.161]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.161
 
