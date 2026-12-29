@@ -272,10 +272,11 @@ The project does not follow Semantic Versioning.
 
 - The line `provider:` of the sheet replaces the line `tool:`.
 - In `.codeumbrella/graph.yaml`, change each line `tool:` into `provider:`. Add each missing line `provider:`, `model:` and `effort:` that the command names.
+- A run that waits for your answer can continue after you correct the sheet.
 
 ### Removed
 
-- The option `--tool`.
+- The option `--tool`. Remove it from your commands and scripts.
 - The default provider, model and `effort`.
 
 ## 0.1.140 - 2026-12-27
