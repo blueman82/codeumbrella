@@ -9,6 +9,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
+
+## [0.4.0] - 2026-12-29
+
+### Changed
+
 - The first screen of Hollis shows each task as a stream of light. It stops at the ball for your two questions, and goes into the history after the merge.
 - A question for you is below the ball with its buttons, and the ball is orange. A list of tasks has no yes there. You answer it in a chat.
 - The top of the screen shows how many tasks are at work, wait for you or stopped. Projects, problems, memory and numbers open there. The ball stays in its position when a list opens. On the phone, `All` opens them.
@@ -1408,7 +1413,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.3.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.4.0...master
+
+[0.4.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.4.0
 
 [0.3.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.3.0
 
