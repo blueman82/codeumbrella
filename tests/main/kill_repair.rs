@@ -912,6 +912,8 @@ fn a_goal_tells_that_a_command_works_on_its_task_run() {
     save(&dir, &goal, &state);
     tool(&dir, "ps", PS_BAD);
     let done = cu(&dir, &["--min-free-gb", "0", "resume", &goal]);
-    says(&done, "01-a.txt: a command still works on its run");
+    // The cause comes before the fetch error, whose length the path sets.
+    let cause = "01-a.txt: a command still works on its run cannot read the trial branch";
+    says(&done, cause);
     lacks(&done, "the command of its run ended");
 }

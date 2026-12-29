@@ -1680,10 +1680,11 @@ fn conduct(goal: &mut Run, max: usize, options: &[String]) -> Result<Outcome> {
         let summary = "All tasks of the goal are complete.".to_owned();
         return Ok(Outcome { ok: true, summary });
     }
-    let error = no_fetch.map_or_else(String::new, |e| format!(" {}", hide(&format!("{e:#}"))));
+    let error = no_fetch.map_or_else(String::new, |e| format!("\n{}", hide(&format!("{e:#}"))));
     let step = goal.state.at.as_deref().unwrap_or_default();
     let left = left.join("\n");
-    let summary = format!("Step {step}: tasks are not complete.{error}\n{left}");
+    // The causes come first, because `status` cuts a long note.
+    let summary = format!("Step {step}: tasks are not complete.\n{left}{error}");
     Ok(Outcome { ok: false, summary })
 }
 
