@@ -34,7 +34,7 @@ export function streams(h) {
   const { el, still } = h, box = el('div'), make = (t, id) => { const e = el(t); e.id = id; box.append(e); return e; }; box.id = 'home'; document.querySelector('#tags').after(box);
   const sum = make('nav', 'sum'), menu = make('nav', 'menu'), names = make('div', 'names'), queue = make('button', 'queued'), calm = make('div', 'calm'), gate = make('section', 'gate'), rows = make('div', 'rows'), day = make('div', 'day'), past = make('canvas', 'past');
   sum.setAttribute('aria-label', 'The factory at this moment'); menu.setAttribute('aria-label', 'More of the factory'); queue.onclick = () => h.act('queue'); gate.setAttribute('role', 'status'); gate.inert = true; past.setAttribute('role', 'img'); past.setAttribute('aria-label', 'Your history. One column is one day. Green merged, pink stopped. A click opens my memory.');
-  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', vis = 0, tap = -1, foot0 = 102;
+  let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', seen = 0, vis = 0, tap = -1, foot0 = 102;
 
   // ---------- the tasks
   function start(r) {
@@ -53,7 +53,7 @@ export function streams(h) {
     first = false; history(); question(); head();
   }
   const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', silent: ' bad' })[t.mood] || '';
-  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children, put = (n, x) => { if (n.textContent !== x) n.textContent = x; }; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one ? ' one' : ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
+  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children, put = (n, x) => { if (n.textContent !== x) n.textContent = x; }; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one || ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
 
   // ---------- the words: the counts, the doors to the lists, and the question
   function head() {
@@ -63,10 +63,10 @@ export function streams(h) {
   }
   // The buttons change only when the question changes, so a click always goes to the question that the person sees.
   function question() {
-    const l = F.asks, r = l.find(r => r.id === front) || l[0], old = front; front = r?.id || 0; if (front !== old) h.act('front', front); gate.classList.toggle('on', !!r); gate.inert = !r; box.classList.toggle('asks', !!r); if (!r) { gateKey = ''; return; } const i = r.open, key = JSON.stringify([i.id, i.judge, i.checks, l.length, r.name]); if (key === gateKey) return; gateKey = key;
+    const l = F.asks, r = l.find(r => r.id === front) || l[0], old = seen; front = seen = r?.id || 0; if (front !== old) h.act('front', front); gate.classList.toggle('on', !!r); gate.inert = !r; box.classList.toggle('asks', !!r); if (!r) { gateKey = ''; return; } const i = r.open, key = JSON.stringify([i.id, i.judge, i.checks, l.length, r.name]); if (key === gateKey) return; gateKey = key;
     const [n, can, see] = GATE[i.step] || ['A question', '', 'Look at it'], yes = r.hidden ? '' : can, more = l.length - 1, top = el('i', '', n + (more ? '. ' : '')), f = el('div'), b = (x, a, c) => { const e = el('button', c, x); e.onclick = () => h.act(a, r.id); f.append(e); }, PART = 'The text is very long, so I read only its first part.', all = r.hidden ? '' : (i.judge || '').replace(PART, '').trim(), short = all && h.brief(all, 170), text = r.hidden ? 'The text of this project is hidden.' : all ? short + (short.length < all.length ? ' There is more to read.' : '') + (i.judge.includes(PART) ? ` ${PART}` : '') : yes ? 'I have no summary of it. Read it before you answer.' : '';
     if (more) { const e = el('button', 'next', `${more} more ${more === 1 ? 'task waits' : 'tasks wait'} for you`); e.onclick = () => { front = l[(l.indexOf(r) + 1) % l.length].id; gateKey = ''; question(); }; top.append(e); }
-    if (yes) { b(yes, 'yes', 'yes'); b('No, send it back', 'no'); } b(see, 'see', yes ? '' : 'yes'); gate.replaceChildren(top, el('b', '', r.name), el('p', '', h.question(i)), ...(text ? [el('p', 'why', text)] : []), ...(yes ? [] : [el('p', 'why', 'Answer this one in the factory chat.')]), f); if (front !== old) { f.inert = true; setTimeout(() => { f.inert = false; }, 700); } // a click for the question before must not go to this one
+    if (yes) { b(yes, 'yes', 'yes'); b('No, send it back', 'no'); } b(see, 'see', yes ? '' : 'yes'); const had = front === old && gate.contains(document.activeElement) ? [...gate.querySelectorAll('button')].indexOf(document.activeElement) : -1; gate.replaceChildren(top, el('b', '', r.name), el('p', '', h.question(i)), ...(text ? [el('p', 'why', text)] : []), ...(yes ? [] : [el('p', 'why', 'Answer this one in the factory chat.')]), f); if (front !== old) { f.inert = true; setTimeout(() => { f.inert = false; }, 1200); } else if (had >= 0) [...gate.querySelectorAll('button')][had]?.focus(); // a click for the question before must not go to this one
   }
 
   // ---------- the history: one column for each day, from the records. Green merged, pink stopped.
@@ -99,7 +99,8 @@ export function streams(h) {
   // Two names never lie on each other: each side goes from the top to the bottom, and a name moves down if there is no space.
   function label() {
     const L = [], R = [], W = V.w - edge(); for (const t of S) { const left = t.p < Q1 + .01, [x, y] = at(left ? .035 : (Q1 + Q2) / 2, t); t.h ||= t.tag.offsetHeight; (left ? L : R).push({ t, x: left ? 28 : Math.min(W - 262, x + 30), y: left ? y - t.h - (t.mood === 'ask' ? 32 : 20) : y - t.h / 2 }); }
-    for (const l of [L, R]) { const one = l.length * 90 > V.h - 252; for (const q of l) if (q.t.one !== one) { q.t.one = one; q.t.tag.classList.toggle('one', one); q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : 0); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
+    for (const l of [L, R]) { const space = V.h - (l === L ? 300 : 252), one = l.length * 90 > space ? l.length * 70 > space ? ' one tiny' : ' one' : ''; for (const q of l) if ((q.t.one || '') !== one) { q.t.one = one; q.t.tag.className = 'name' + cls(q.t) + one; q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : 0); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
+    const top = F.asks.length ? gate.offsetTop : 1e4, side = gate.offsetLeft + gate.offsetWidth / 2 + 14; for (const q of R) if (q.y + q.t.h > top) q.x = clamp(Math.max(q.x, side), q.x, W - 262); // a name never lies on the question
     for (const { t, x, y } of [...L, ...R]) { t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; t.tag.style.opacity = t.leave && t.mood !== 'done' ? 0 : F.asks.length && !['ask', 'stopped', 'repair'].includes(t.mood) ? .62 : 1; }
   }
   function frame(dt, view, show, gain, lit) {
