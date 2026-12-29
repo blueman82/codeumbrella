@@ -333,9 +333,18 @@ fn the_push_sends_only_the_checked_commit_to_the_branch_of_the_run() {
     let guard = &graph.step("no_locked_files").unwrap().run;
     assert_eq!(guard.len(), 6);
     assert!(guard[1..].iter().all(|c| c[..3] == ["git", "-C", clean]));
+    // The second refspec gets the trial branch of a goal.
+    let trial = "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*";
     assert_eq!(
         guard[2][3..],
-        ["fetch", "--quiet", "--recurse-submodules=no", "origin"]
+        [
+            "-c",
+            trial,
+            "fetch",
+            "--quiet",
+            "--recurse-submodules=no",
+            "origin"
+        ]
     );
     assert_eq!(guard[4].last().unwrap(), &format!("+{both}"));
     assert_eq!(

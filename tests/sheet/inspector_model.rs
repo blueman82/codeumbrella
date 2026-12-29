@@ -187,7 +187,8 @@ fn the_default_sheet_sets_claude_sonnet_and_medium_for_the_inspector() {
                 "test_before",
                 "supervisor_check",
                 "look_for_outdated_test",
-                "required_checks"
+                "required_checks",
+                "do_tasks"
             ],
             "{rel}"
         );

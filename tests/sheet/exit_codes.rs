@@ -20,7 +20,7 @@ fn the_default_sheet_checks_the_exit_codes_of_the_three_checker_steps() {
     let graph = common::default_sheet();
     let steps = graph.steps.iter().filter(|(_, s)| s.exit_codes);
     let names: Vec<String> = steps.map(|(n, _)| n.clone()).collect();
-    let want = ["check_limit", "check_tests", "test_before"];
+    let want = ["check_limit", "check_tests", "test_before", "test_goal"];
     assert_eq!(names, want, "{names:?}");
 }
 

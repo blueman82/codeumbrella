@@ -1558,11 +1558,15 @@ fn each_command_that_names_gh_reads_the_clean_copy() {
     }
     found.dedup();
     let want = [
+        "check_goal_pr",
         "find_pr",
         "merge",
+        "merge_goal",
+        "open_goal_pr",
         "open_pr",
         "show_github_checks",
         "tidy_lessons",
+        "wait_for_goal",
         "wait_for_joined_checks",
         "wait_for_merge",
     ];
