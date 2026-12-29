@@ -14,7 +14,7 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
-- A click on a task in the queue opens its text.
+- A click on a task in the queue opens its text. The folder `Queue` in `Files` shows the names of the tasks.
 - A click on a project that is at work opens its task or its goal. With two or more tasks at work, the page shows only that project, as before.
 
 ### Fixed
