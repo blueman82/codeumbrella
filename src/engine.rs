@@ -2194,11 +2194,10 @@ fn exit_check(
         format!(
             "Hidden exit code: a marked command can hide the exit code of the tests. {FAULT} The command: `{t}`"
         )
-    } else if let Some((_, (t, s))) = marked.iter().enumerate().find(|(i, (t, s))| {
-        let later = &marked[i + 1..];
+    } else if let Some((t, s)) = find(&|t, s| {
         let excused = |code| {
             !SHELL_CODES.contains(&code)
-                && cover.is_some_and(|c| started_no_test(c, dir, given, t, later))
+                && cover.is_some_and(|c| started_no_test(c, dir, given, t, &marked))
         };
         s.exit.is_some_and(|e| e != 0 && !excused(e))
     }) {
@@ -2228,17 +2227,17 @@ fn exit_check(
     Outcome { ok: false, summary }
 }
 
-/// Tells if each part of the bad command `text` names no test target, and the
-/// good commands of `later`, which came after it, run the whole part of the
-/// test command.
+/// Tells if each part of the bad command `text` names no test target. The good
+/// commands of `marked` must also run the whole part of the test command. They
+/// can come before or after `text`.
 fn started_no_test(
     cover: &Path,
     dir: &Path,
     given: &str,
     text: &str,
-    later: &[(&str, &Shell)],
+    marked: &[(&str, &Shell)],
 ) -> bool {
-    let good = good_parts(later);
+    let good = good_parts(marked);
     let clean = given.replace('`', "");
     let needed = needed(&clean);
     let bad = parts(without_log(text.trim()).unwrap_or(text));
