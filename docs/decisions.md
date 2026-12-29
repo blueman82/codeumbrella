@@ -2295,3 +2295,14 @@ Set by: the person, 29 December 2026
 - The limit: two runs with different types of change set different numbers. The version files then have a `conflict`, as D140 tells. Solution A: `join_master` uses the version files of master. This changes the sheet and a wall of the merge. Solution B: the sheet stays as it is, and the documents tell the limit. We use B, because the second look costs time but no incorrect version merges.
 
 Rule: `docs/rules/versions.md`
+
+## D162. The text of a yes gets to `build` and to `fix_merge`
+
+Set by: the person, 29 December 2026
+
+- The cause: each step gets only the result of the step before it. After a yes, a command step comes next, so no worker got the text. It stayed only in `log.jsonl`, and a correction did not get done or cost a repair.
+- D1. `events.jsonl` has no name of who gave the text. Solution A reads the start of the text. Solution B adds `--by` to `answer`. We use A, because the supervisor stays as it is. A text with no known start names `the person or a chat`.
+- D2. Solution A is a line `history` with one `jq` command. Solution B is new code in the supervisor. We use A, because it is simpler. The count of the tries stays the same.
+- D3. A new plan can skip the tests question. Then `build` gets no text. The checkers continue to look for the points of that text.
+
+Rule: `docs/rules/sheet.md` and `docs/rules/merge.md`

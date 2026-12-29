@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
+
+## [0.1.162] - 2026-12-29
+
 ### Added
 
 - Hollis has plain words for a goal and its tasks. `Complete, not merged` is a task that merges with its goal. `Tasks in the queue` is a goal that put its tasks in the queue.
@@ -1351,7 +1357,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.1.161...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.1.162...master
+[0.1.162]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.162
 
 [0.1.161]: https://github.com/blueman82/codeumbrella/releases/tag/v0.1.161
 

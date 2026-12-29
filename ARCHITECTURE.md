@@ -87,6 +87,7 @@ The path has six parts. Each part has its own diagram below.
 ![Part 2: the build](docs/diagrams/path-2-build.svg)
 
 - The step `mark` writes the commit of your yes for the tests into a git name. It has no AI.
+- The builder step `build` gets the text of your yes at `look_at_tests`. The builder step `fix_merge` gets the text of your yes at `approval`.
 - Before that, `mark` writes `new-work.bundle` and `files.txt` for builder commits that no check saw, also after a bad build. It does this only while the run folder has no `new-work.bundle`.
 - The step `copy_tests` copies the paper tests into the work copy and commits them. Then it moves that git name to its commit. It has no AI.
 - `copy_tests` also writes the list `approved-tests`. It keeps an added line for a lesson test, and an added line from the default branch.

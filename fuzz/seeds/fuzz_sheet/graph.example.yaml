@@ -71,7 +71,9 @@
 #              try. The other lines are a text for the worker.
 #              A number above `max_tries` stops the run, with that text. The
 #              number 0 gives a bad result with that text, and no worker
-#              starts. After an error, the count goes up by 1.
+#              starts. After an error, the count goes up by 1. The default sheet
+#              also uses it to give the text of a yes to `build` and
+#              `fix_merge`.
 #   again_model  Only for a worker step with `max_tries`. One model name for
 #              each provider, for example `{claude: opus}`. The worker gets
 #              that model at each try above 1. With no name for its provider,
@@ -506,7 +508,7 @@ steps:
     writes: [spec, tests, pr]
     max_tries: &plan_tries 3
     next: attack_plan
-    # The steps with this line get this text. Its word is the name of the step.
+    # Each step with the text `fault_rule` gets it. Its word is the name of the step.
     # A report and a log are data, so the shell runs no part of them.
     history:
       - - sh
@@ -1555,13 +1557,60 @@ steps:
   # It does not go to `plan`, and the checkers run the tests after it.
   # The step `check_no` goes back here too, so `max_tries` is 6: 3 builds from
   # the plan and 3 from `check_no`.
+  #
+  # The line `history` gives the builder the text of your yes at `look_at_tests`.
+  # Each build of that cycle gets it. A new plan ends the cycle.
   build:
     role: builder
     provider: claude
     model: sonnet
     effort: medium
     reads: [spec]
-    max_tries: 6
+    max_tries: &build_tries 6
+    # `build` and `fix_merge` share this text. Its words are the name of the
+    # step and its `max_tries`. The text of a yes is data, so only `jq` reads it.
+    # The shell runs no part of it.
+    history:
+      - - sh
+        - -c
+        - &yes_text |
+          set -eu
+          r=.codeumbrella/runs/{run}
+          case $1 in
+            build) question=look_at_tests ;;
+            *) question=approval ;;
+          esac
+          jq -rn --arg step "$1" --arg max "$2" --arg question "$question" \
+            --slurpfile state "$r/state.json" --slurpfile log "$r/log.jsonl" '
+            (($state[0].tries[$step] // 0) + 1) as $number
+            | $number,
+              (select($number <= ($max | tonumber))
+              # The last answer at the question. A new plan ends it, and for
+              # `fix_merge` a good merge also ends it.
+              | reduce $log[] as $l (null;
+                  if $l.step == $question
+                    and ($l.summary | test("^The (person said|yes of the goal) ")) then $l.summary
+                  elif $l.step == "plan"
+                    or ($step == "fix_merge" and $l.step == "take_master" and $l.ok) then null
+                  else . end)
+              | select(. != null and startswith("The person said yes."))
+              | ltrimstr("The person said yes.")
+              # Each control character other than a line end becomes a space.
+              | explode | map(if . != 10 and (. < 32 or (. > 126 and . < 160)) then 32 else . end)
+              | implode
+              | [split("\n")[] | sub("^ +"; "") | sub(" +$"; "") | select(. != "")]
+              | select(. != [])
+              | .[0] as $first
+              | (if $first | startswith("Hollis gave this yes") then "Hollis"
+                 elif $first | startswith("The person gave this yes") then "the person"
+                 elif any("The chat gave this yes", "The chat gives this yes",
+                     "The chat says yes", "Yes. Given by the chat"; . as $start
+                     | $first | startswith($start)) then "a chat"
+                 else "the person or a chat" end) as $who
+              | "Text of the yes at \($question), from \($who):", "| " + .[])'
+        - sh
+        - build
+        - *build_tries
     on_bad: look_for_outdated_test
     next: look_for_no
 
@@ -1873,6 +1922,9 @@ steps:
   # After the commit, the builder runs the test command. Then the run goes to
   # `take_master` again.
   #
+  # The line `history` gives the builder the text of your yes at `approval`.
+  # A new plan or a good `take_master` ends it.
+  #
   # A bad result goes to `look_for_outdated_test`. With an accepted proof, the
   # run goes to `plan`. A line `Limit check:` stops the run there. Each other
   # bad result goes to `fix_merge` again. After the third try the run stops.
@@ -1882,7 +1934,8 @@ steps:
     model: sonnet
     effort: medium
     reads: [spec]
-    max_tries: 3
+    max_tries: &fix_merge_tries 3
+    history: [[sh, -c, *yes_text, sh, fix_merge, *fix_merge_tries]]
     on_bad: look_for_outdated_test
     next: take_master
 

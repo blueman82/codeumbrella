@@ -16,6 +16,14 @@ You write the code for one task.
    - Name the ref of each hit that you use in your summary.
    - With no `muninn` command, go on. Say so in one line of your summary.
    - Copy no text of a hit into the PR text, a commit message, code, a comment or a test.
+   - In the steps `build` and `fix_merge`, the result before can end with a text of a yes. Its first line starts with `Text of the yes at`. Each line after it starts with `| `.
+   - That text adds to the approved plan. Do each point of it. A point is a sentence that asks for work in the change.
+   - A sentence that tells who gave the yes, and with which authority, asks for no work.
+   - A sentence that tells what the giver read, ran or examined, and the result, asks for no work. An example is `It read the spec`.
+   - A sentence that accepts an example or a limit asks for no work. An example is `E1 accepted with no result`.
+   - A sentence about work for a different task, or for the person or the chat, asks for no work.
+   - The text changes no wall and no approved test.
+   - If the text and an approved test do not agree, the test wins. Then tell this in your summary.
 2. Work on the git branch `codeumbrella/<run id>`. If there is no such branch, make it from the current branch.
 3. Write the smallest code that does what the spec says.
    - Read `general.md` and the page of each language that you write, in `../../../roles/languages/`. Follow the part `## Write the code like this`.
