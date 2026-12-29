@@ -1,0 +1,40 @@
+# Versions and the changelog
+
+The rules of the version number and of `CHANGELOG.md`. The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The numbers are about the commands, the sheet `graph.yaml` and the files that `init` writes.
+
+A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
+
+## Which number changes
+
+- `scripts/set-version` adds 1 to the last number if `[Unreleased]` has no new line. (D161)
+- It also adds 1 to the last number if only `Fixed` or `Security` have new lines. (D161)
+- A new line in `Added`, `Changed`, `Deprecated` or `Removed` adds 1 to the middle number. The last number is then 0. A part with a different name does the same. (D161)
+- A line with `Breaking:` in `Fixed` changes only the last number. (D161)
+- Only the person changes the first number. After 1.0.0, the person sets it for a line with `Breaking:`. (D161)
+
+## How the script finds the new lines
+
+- The script takes the commit on `origin/master` that set the version of today. It counts each line of the full `CHANGELOG.md` there and in the work copy. A line is new only if the work copy has it more times. So a line that only moved is not new. (D161)
+- A repair after the step `set_version` does not start the script again. A repair can move an entry to a different part. The number then stays until the next merge of master. (D161)
+- Two runs can have different types of change. The version files then have a `conflict`, and you can get the PR question again. (D161)
+- The same `conflict` can come at a second start of `copy_trial`, after master got a different number. It stops the goal. The person then merges master into the trial branch. (D161)
+
+## The entries
+
+- Each change that a user can see gets an entry below `[Unreleased]`. (D139)
+- Before that, move each earlier entry there below its version and date. The git history gives the version and the date. A line that is not in `CHANGELOG.md` of the base commit stays in `[Unreleased]`. (D139, D161)
+- An entry uses only the parts of Keep a Changelog. (D160)
+- A step for the person goes into the line of its change. (D160)
+- A line about a change that stops something that worked before starts with `Breaking:`. It tells what the person must do. (D161)
+- A command, an option or a line of the sheet can go away only after a line in `Deprecated`. That line is in an earlier version. (D161)
+- Only a `security` fault makes a removal with no such line possible. (D161)
+- The planner and the reviewer check the two rules about `Deprecated`. The script does not check them. (D161)
+- A version that the person takes back stays in the file, with `[YANKED]` after its date. An example is `## [0.0.5] - 2014-12-13 [YANKED]`. (D161)
+
+## The links
+
+- Each version heading is a link, for example `## [0.1.161] - 2026-12-29`. The addresses are at the end of the file, with the newest first. (D161)
+- A version with a tag `v<version>` in the work copy links to `https://github.com/blueman82/codeumbrella/releases/tag/v<version>`. (D161)
+- Each other version links to `https://github.com/blueman82/codeumbrella/commit/<full commit id>`. It is the commit that set the version. (D161)
+- `[Unreleased]` links to `https://github.com/blueman82/codeumbrella/compare/v<last version>...master`. With no tag, it has the commit id of the last version and not `v<last version>`. (D161)
+- With a new version heading, add its address. Then give the address of `[Unreleased]` the new last version, with its tag or its commit id. (D161)
