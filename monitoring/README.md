@@ -112,6 +112,8 @@ The next `./install.sh` also updates a Hollis that is on. If the new version doe
 
 To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go to `http://127.0.0.1:8851` and click `Open Hollis`.
 
+The first screen: each stream of light is one task. It stops at the ball for your two questions, and goes into the history after the merge. The buttons of a question are below the ball. Click on a stream or on its name to open the task.
+
 The files: click the button with the folder, or say "Show the files". You see the folders and files of each project, and you can only look.
 
 A goal: click on it in the list of tasks. Its tasks go in their sequence into the ball, and green is complete. The orange box tells what you must do. Click on a task to see its text.

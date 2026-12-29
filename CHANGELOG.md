@@ -26,6 +26,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- The first screen of Hollis shows each task as a stream of light. It stops at the ball for your two questions, and goes into the history after the merge.
+- A question for you is below the ball with its buttons, and the ball is orange. A list of tasks has no yes there. You answer it in a chat.
+- The top of the screen shows how many tasks are at work, wait for you or stopped. Projects, problems, memory and numbers open there. The ball stays in its position when a list opens. On the phone, `All` opens them.
+- On the phone, the names of your other tasks stay below a question. Swipe them to the side.
+- The bottom shows each day of the factory: green merged, pink stopped. You can hide a stopped task on the first screen.
 - The PR text of a goal names each task with its merge commit and the tested commit. It tells only the tests and examples that ran.
 - The PR text of a goal has no link to a chat with an AI.
 - A goal stops if the work of a task is not in the trial branch.
@@ -34,6 +39,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- Hollis continues to speak when you click a task, a name or a button. A click on the ball, a click next to the tasks, or Escape stops the voice.
 - Two commands can no longer work on one run when `ps` does not find the first one.
 - The work copies use the git name and email of the project.
 
