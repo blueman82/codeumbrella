@@ -49,7 +49,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
     - If the text before the end stops at `;`, `|`, `&` or a line end, its signs count. The redirect is then a second command. (D133)
   - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
   - `No test run:`: no marked command with the exit code 0. (D110)
-- A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit` and `check_tests` only. (D110, D115)
+- A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit`, `check_tests` and `test_goal` only. (D110, D115)
 - A fan part gets one second check if its worker said good and its exit codes make the result bad. (D118)
   - Each bad part of the fan must have this cause. If the worker of a bad part said bad, no part gets a second check.
   - Only the bad parts start again, after all parts ended. The second check uses no try of `repair` and no try of the fan step.
@@ -58,7 +58,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The second check starts only if each part of the fan has a result. The results can come from different starts. (D121)
   - A second check with no result keeps the first result of its part. The next start does only that second check. (D121)
   - A second check that ended does not start again after a stop, also if its result is bad. (D121)
-- Only a worker step can have `one_at_a_time: true`. Then only one such step works at a time, for all projects of the person. The default sheet has it on `test_before` and `check_tests`. (D153)
+- Only a worker step can have `one_at_a_time: true`. Then only one such step works at a time, for all projects of the person. The default sheet has it on `test_before`, `check_tests` and `test_goal`. (D153)
   - The position is a lock of the system on the file `test.lock` next to the list of projects. So it is free after a kill.
   - The supervisor takes it before `skip_if`, and keeps it until the log and the notebook have the result. In a fan, it frees it at the end of that part.
   - The wait does not count in a limit of the worker. The event file gets `waits` and `took_position`, and `status` tells the wait.
@@ -77,10 +77,13 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The supervisor removes `kept` and `no_second_check` when the fan has its result. It also removes them when a step of a different type starts. So a new check after a repair has its own second check.
   - A person can change the code by hand at that stop. Then the person writes `write_pr` as `at` in `state.json`, and uses `resume`. (D121)
 - The sheet can have one top-level line `inspector`. It has the lines `role`, `provider`, `model`, `effort`, `max_starts`, `max_dollars` and `no_start`.
+- A line of `inspector.jsonl` has the fields `time`, `step`, `result`, `cause`, `proof` and `line`. A new line also has four fields.
+  - `wall` is the wall that refused a start: `changed_paper`, `no_start`, `max_starts`, `max_dollars` or `none`.
+  - `seconds` and `dollars` are the numbers of the inspector worker, or null. `starts` is the count of starts after the decision.
 - `role` is the role of the worker that looks at each stop. `max_starts` is the count of starts that the inspector has for one run.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
-- With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks]}`.
+- With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}`.
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -227,7 +230,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
 - The line `goal:` names the first step of `codeumbrella goal "<goal>"`. A line that names no step is an error. With no line, the command gives an error and makes no run. (D155)
 - The default sheet has `goal: copy_goal`. The steps of a goal are `copy_goal`, `propose_tasks`, `sequence_tasks`, `look_at_tasks` and `queue_tasks`. (D155)
-  - No step of a task goes to them, and they go to no step of a task. So a goal cannot push or merge. (D155)
+  - No step of a task goes to them, and they go to no step of a task. So with no block `conductor`, a goal cannot push or merge. (D155)
   - `copy_goal` clones the project into `work`. A goal with a line `Limit check:` and no line `Test command:` stops there. (D155)
 - `propose_tasks` has the role `task_planner` and `max_tries: 3`. Its list is its summary, and it writes no paper. A bad result stops the run. (D155)
   - Wall: the worker only reads. The settings of the role give it no shell and no write. (D155)
@@ -238,7 +241,28 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - It adds the lines `Test command:`, `Full check:` and `Limit check:` of the goal to each task. It writes the files into the paper `tasks`. (D155)
 - The person step `look_at_tasks` shows the list. A no goes back to `propose_tasks` with the text of the person. (D155)
   - Wall: only the person answers `look_at_tasks`. No worker, no inspector and no `order` of Hollis answers it. (D155)
-- The command step `queue_tasks` comes after a yes and is the last step. It starts no run. (D155)
+- The command step `queue_tasks` comes after a yes. With no block `conductor`, it is the last step, and it starts no run. (D155)
   - Wall: only `queue_tasks` puts the tasks of a goal into the queue. (D155)
   - It copies the files into `tasks` of the run folder and examines them before the first move. It replaces no file of the queue. (D155)
   - After a sudden stop, a second start moves only the files that are in `tasks`. (D155)
+
+### The conductor (D157)
+
+- The block `conductor` has `max_runs`, `after`, `next` and `again`. The default sheet has no block. Its comment shows the text.
+  - `after` becomes a step with `next`. So the goal goes on after it. A bad block gives an error with the word `conductor`.
+- A step of the type `runs` has no `role`, `run`, `fan`, `skip_if`, `provider` or `one_at_a_time`. The supervisor does it.
+  - It starts one run for each task, `max_runs` at the same time, with the hidden command `goal-task`.
+  - A task waits for the tasks of its lines `Needs:`. It also waits while a task run at work has the same path in `Files:`.
+  - If no task can go on, the goal stops there. Its note names each task with its cause. The list `no_start` has `do_tasks`.
+- The goal steps are `open_trial`, `do_tasks`, `copy_trial`, `test_goal`, `try_goal` and `open_goal_pr`. Then come `check_goal_pr`, `show_goal` and `approve_goal`. The last are `merge_goal`, `wait_for_goal` and `clean_goal`.
+  - The tasks of a goal go into the trial branch `codeumbrella/<goal run id>`. Only your yes at `approve_goal` merges it.
+  - After a move of a branch, `merge_goal` and `wait_for_goal` go back to `copy_trial`. The tests, the examples and the question come again.
+  - A run of a goal sets no version in `set_version` or `join_master`. `copy_trial` sets it for the full goal.
+  - `resume` of a goal that stopped after `again` and before the next question starts at `again`.
+- The rule answers only `look_at_tests` and `approval`, and only in a task run of a goal.
+  - It gives a yes only if the attacker or the checkers, the papers, the target branch and the checks agree.
+  - A question that comes again gets a new yes only if the work changed. It gets 3 yeses at the maximum.
+  - Without one condition, it gives no answer, and the run waits for the person. `status` shows the cause.
+- In a task run of a goal, a bad attack starts the last attack step again. So does a plan that changed after the attack. It has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries.
+- The line of an answer of the rule has `The yes of the goal <id> gave this answer.` Its event has `by: goal`.
+

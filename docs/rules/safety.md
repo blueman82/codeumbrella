@@ -4,14 +4,19 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## The person and the merge
 
-- After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
+- After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again. 
+  - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for the person.
 - After a bad build or a bad repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master and the version files added. (D112, D140)
 - Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests the walls of Hollis. (D143)
-- With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143)
+- With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143) It answers none in a goal.
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
+- With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.
+- A run that is not in a goal keeps its two questions, also with the block.
+- A changed task, example or approved test after the yes to the list stops that run.
+- No worker starts a run, answers, pushes or merges.
 - The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)
 - Hollis accepts a phone only through Tailscale, from the account of the person, and with the key of that phone. The Tailscale path ends when Hollis ends. No secret of the phone is on the disk. `tests/monitoring/hollis.rs` tests this. (D145)
 - macOS holds the address of Hollis while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
@@ -19,7 +24,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error.
 - The chat tells the person about a run that is not complete before it starts a new run.
-- A stopped step runs again only after a yes of the person, a `known cause`, or `Start again:` of the inspector.
+- A stopped step runs again only after a yes of the person, a `known cause`, or `Start again:` of the inspector. 
+  - A goal also starts its task run again after a kill, one time for each goal command.
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
 - The chat runs `resume` only after the person says yes. The chat does not get the right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
@@ -29,7 +35,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Pushes and the clean copy
 
-- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148)
+- No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148) In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
 - The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
@@ -59,7 +65,9 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
 - With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
-- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107) 
+  - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
+  - A goal also does this.
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
 - A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it. The repair starts. (D128)
@@ -163,7 +171,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
-- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
+- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests. A goal run can have 3 more.
 - For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.
@@ -179,15 +187,16 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The reviewer and the `security` checker have the same settings as the safety checker. The simplifier has the same settings as the builder.
 - The safety checker also reads the files that use the changed lines, for example settings files. (D38)
 - No checker writes a file of the project.
-- The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47)
+- The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47) So has `try_goal`.
 - For Claude, the settings of `user` are those of the attacker.
 - For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`.
 - The user checker makes a scratch folder with `mktemp`. It clones the run branch there and builds it.
-- It runs each example of the part `Examples for a user` of `spec.md`. It sets `HOME` to a folder in the scratch folder for each command of the software.
+- It runs each example of the part `Examples for a user` of `spec.md`. It sets `HOME` to a folder in the scratch folder for each command of the software. In `try_goal`, the examples are in the goal text.
 - It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
-- Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
+- Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command. 
+  - In `try_goal`, a bad example gets `differs:`, and the result stays good.
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. For the builder, only stops of Claude at 20 minutes count. (D141)
 - A checker with a `Not complete:` part gives a bad result. `repair` changes no file for it, and the checkers run again.
@@ -227,26 +236,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call there has `-c core.fsmonitor=false`.
 - `work_was_done` is no wall against a worker that cheats, because a worker can write in `.git` of its copy.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
-- A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149)
-- `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or merge driver in its config is bad. (D42)
-- `take_master` also merges the run branch from GitHub, so it gets all checks. (D112)
-- A merge with a `conflict` stays open for `fix_merge`. In `.github`, `.claude` or `.codeumbrella`, it stops the run at the first try, with no open merge. (D113)
-- `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. `mark` has `-c core.hooksPath=/dev/null`. (D43)
-- `same_master` gives a good result only if the pushed branch has the newest master. On GitHub, it must be at the commit in `pushed`. Only it and `wait_for_joined_checks` go to `merge`. (D44, D112, D140)
-- Each answer at `approval` gives `take_master`, `same_master` and `fix_merge` 3 new tries, and `join_master` too. (D45, D102)
-- `join_master` stops if the run branch on GitHub is not at `pushed`. Its copy `clean/joined` gets commits only from the clean copy. Its push is plain. (D140)
-- After its merge commit, only version files can change. It checks the approved tests as `push` does, and the limits of `size_check`. (D140)
-- `wait_for_joined_checks` needs one good check, and no bad, open or missing one. It refuses a bad paper `pr`. Only then does it write `tested`. With `checks: local`, each local check must be good. (D140, D148)
-- `work_was_done` comes before `take_master` and counts only the commits of `build` and `simplify`, not the commit of `copy_tests`. With no commit after the mark, D108 applies. With `new-work.bundle` from before, no new commit is good. A bad result goes to `do_work`. (D46)
-- `wait_for_merge` writes `merged` only for the commit in `pushed` and the default branch. (D116)
-- After a removal from the merge queue, only the word of the person starts a new merge. No worker can write `merge-queue`. (D117)
-- `save_lessons`, `tidy_lessons` and `queue_follow_ups` do their work only with a good `merged`. No worker can write it. (D116)
+- A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) In a goal, the trial branch on `origin` must.
+- The other walls of these merge steps are in `docs/rules/merge.md`. The safety checker and the `security` checker read that page for a change of these steps.
 - After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
-- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59)
-- A bad result of `fix_merge` goes to `fix_merge` again, up to its `max_tries`. Then the run stops there. Only an accepted proof goes to `plan`. (D80, D114)
-- `look_for_outdated_test` accepts a proof only for a committed merge and a plain file of the paper `tests`. It runs no part of a summary as a command. (D114)
-- The same approved test can be bad again with the same commit of the default branch. Then the run stops for the person. (D114)
-- In `fix_merge`, the builder commits the merge when no line has two changes. The checks run the tests after the merge. (D81)
+- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs.
 
 ## The local checks
 
@@ -291,17 +284,12 @@ These lines are for `checks: local`. (D148)
 
 ## The PR text
 
-- `open_pr` opens the PR with the title of `title.txt` and the text of `body.md` of the paper `pr`. It does not use `--fill`. (D60)
-- After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR.
 - A `repair` with problems only in the paper `pr` changes no file and uses no try of `plan`. A problem of a checker in `title.txt` goes to `plan`.
 - The writer corrects a sentence of parts 1 to 5 that the change shows as incorrect. It also corrects a sentence that a report names. It keeps the purpose, each point of the no, and a sentence that the change only does not show. It changes the title only for a violation of STE. (D61)
 - The writer has the walls of the reviewer and one write entry for the paper `pr`. It writes no file of the work copy and commits nothing.
 - The writer has a deny rule for the work copy, not for the full project folder.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show gives a bad result.
 - A file in part 7 that the change does not have gives a bad result. So does a file of the change that no part 7 names.
-- `find_pr` and `open_pr` run with no sandbox. They refuse a linked folder `pr`, and a symbolic or hard link for its two files.
-- `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. They also refuse an HTML comment out of code. `checklist.md` does not go to GitHub. (D120, D127)
-- `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. A check name starts nothing in a commit message. (D122, D124)
 - No PR text and no commit message has a link to an AI chat transcript. This is for each AI, also for an AI in a chat that writes a PR by hand. No commit message has a line `Claude-Session:`. (D82)
 
 ## The full check

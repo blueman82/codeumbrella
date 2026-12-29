@@ -47,7 +47,9 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 
 `codeumbrella goal "<goal>"` starts at the line `goal:` of the sheet. `copy_goal` clones the project. The worker `propose_tasks` only reads and proposes small tasks. 
 
-The command step `sequence_tasks` checks the list and sets the sequence. The person answers `look_at_tasks`. After a yes, `queue_tasks` puts the tasks into the queue. The path ends there, and each task then has its own run.
+The command step `sequence_tasks` checks the list and sets the sequence. The person answers `look_at_tasks`. After a yes, `queue_tasks` puts the tasks into the queue. With no block `conductor`, the path ends there, and each task then has its own run.
+
+With the block, the goal goes on. `open_trial` makes the trial branch `codeumbrella/<goal run id>`. `do_tasks` starts one run for each task, and the rule of the supervisor answers their questions. Then the goal tests the trial branch and opens one PR. Only your yes at `approve_goal` merges it.
 
 ## The path of a task
 
@@ -72,7 +74,7 @@ The path has six parts. Each part has its own diagram below.
 - A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`.
 - The second and the third try of `repair` for the same fault use a stronger model. Then the run makes one new plan, and you see the tests again. If the same fault comes back three times more, the run stops with `Parked:`.
 - A bad result of the attacker goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again.
-- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests.
+- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests. A run of a goal can have 3 more attacks before the question.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The six steps go in one line, with no path back. Thus the two workers cannot go in a circle.
 - The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI.
@@ -110,7 +112,7 @@ The path has six parts. Each part has its own diagram below.
 - The step `look_for_stops` comes after `learn` and before `set_version`. It has no AI. With no record of the inspector, the run goes on to `set_version`.
 - After a stop in the run, the step `check_lessons` comes next. The inspector compares each new lesson with the causes in its record. A lesson that names a cause in the computer gives a bad result.
 - A bad result goes to the learner step `correct_lessons`, which removes that lesson from the paper. Then the check runs again. Each of the two steps has 3 tries.
-- The step `set_version` comes after `learn` and before `write_pr`. It runs the script `.codeumbrella/set-version` on the work copy. The script sets the version and commits it. No task text names a version. `work_was_done` also writes `files.txt`, the names of the files of the new commits.
+- The step `set_version` comes after `learn` and before `write_pr`. It runs the script `.codeumbrella/set-version` on the work copy. The script sets the version and commits it. No task text names a version. `work_was_done` also writes `files.txt`, the names of the files of the new commits. A run of a goal sets no version here, because `copy_trial` sets it.
 - A task can have a line `Limit check:` with a command for its own limit. `set_version` then goes to the step `check_limit`. A checker runs the command in the sandbox there. The pictures do not show `check_limit`.
 - A good `check_limit` goes to `write_pr`, and a bad one goes to `repair`. If a builder cannot keep the limit, the run stops at `look_for_outdated_test`, and the note gives the cause.
 
@@ -186,7 +188,7 @@ The path has six parts. Each part has its own diagram below.
 - Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
 - A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
-- A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. The supervisor does not start a run by itself.
+- A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. The supervisor does not start a run by itself. With the block `conductor`, the yes to the list of a goal starts its runs.
 - A run from the queue stops at `look_at_tests`, as each run does.
 - For a faster run, remove four parts together. They are the step `learn`, `lessons` in `check_safety`, `lessons` in `check_review`, and `next: save_lessons` of `wait_for_merge`. Then the run ends after `wait_for_merge`, and the copies stay.
 - For that faster run, remove also the steps `look_for_stops`, `check_lessons` and `correct_lessons`.
@@ -195,9 +197,9 @@ The path has six parts. Each part has its own diagram below.
 
 ![The status of a run](docs/diagrams/stops.svg)
 
-- `resume` tries a stopped step again. The person must say yes first. This rule is not for a `known cause`. After a changed paper, a person must put the paper back first. The supervisor also does a stopped step again after `Start again:` of the inspector.
+- `resume` tries a stopped step again. The person must say yes first. This rule is not for a `known cause`. After a changed paper, a person must put the paper back first. The supervisor also does a stopped step again after `Start again:` of the inspector. A goal can start at the step of `again`.
 - The inspector is a worker that looks at each problem that stops a run. It reads the log and the files of the stopped step. It gives one line with the cause, the proof and the next step.
 - After its line `Start again:`, the supervisor does the stopped step again, as `resume` does. The other lines are `For the person:` and `New task:`. Then the run stays Stopped.
-- The inspector starts one run again 3 times at the maximum. At a cost of 200 dollars or above, it starts nothing. A stop for a changed paper always goes to the person. So does a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` or `required_checks`.
+- The inspector starts one run again 3 times at the maximum. At a cost of 200 dollars or above, it starts nothing. A stop for a changed paper always goes to the person. So does a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test`, `required_checks` or `do_tasks`.
 - Four things stop a run at each step. They are an error, a bad result with no path, a changed paper, and a maximum.
 - The supervisor writes each decision of the inspector into `inspector.jsonl` in the run folder. `status` shows the line of the inspector as `Cause:`, and the path of that file as `Record:`.

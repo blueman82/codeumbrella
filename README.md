@@ -4,7 +4,7 @@ Codeumbrella is a software factory. You give it a task. It gives the task to wor
 
 Code goes into `main` only after two things. First, the code agrees with the tests that you gave approval for. Second, you gave approval for the PR.
 
-The factory stops two times for you. First, you look at the tests. Second, you give approval for the `pull request` (PR). A PR is a proposal to add code to `main`. You answer yes or no each time.
+The factory stops two times for you. First, you look at the tests. Second, you give approval for the `pull request` (PR). A goal with the block `conductor` stops for its list and for its PR. A PR is a proposal to add code to `main`. You answer yes or no each time.
 
 The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
@@ -86,13 +86,27 @@ A goal is a large task. `codeumbrella goal "<goal>"` divides it into small tasks
 
 The run stops at the question `look_at_tasks`, which is its own question. It shows the number of tasks, the command lines and each task in sequence. The full text of each task is in `.codeumbrella/runs/<run-id>/papers/tasks/`. You can change these files before your answer.
 
-Answer with `codeumbrella answer <run-id> look_at_tasks yes`, or `no "why"`. A yes puts the tasks into the queue and starts none. A no gives your text to the worker, which writes a new list. Start the first task with `codeumbrella run --next`.
+Answer with `codeumbrella answer <run-id> look_at_tasks yes`, or `no "why"`. A yes puts the tasks into the queue. With no block `conductor` in the sheet, it starts none. A no gives your text to the worker, which writes a new list. Then start the first task with `codeumbrella run --next`.
 
 A queue name starts with the run id of the goal, so the name tells the goal of a task. Earlier files of the queue can start before the tasks of a goal. A follow-up task can have a file name that starts with `~`, and a goal task starts before it.
 
 After three bad lists, the note shows the list and not the fault. Read the last line of `sequence_tasks` in `log.jsonl` of the run.
 
 In Hollis, `My memory` shows `At work` for a goal that is `Done`.
+
+### The conductor
+
+With the block `conductor`, one yes for a goal does all its runs. Add this line to the top of `.codeumbrella/graph.yaml`:
+
+```yaml
+conductor: {max_runs: 2, after: queue_tasks, next: open_trial, again: copy_trial}
+```
+
+After your yes, the factory runs the tasks, `max_runs` at the same time, and you do not use `run --next`. Each task goes into the trial branch `codeumbrella/<goal run id>`, not into `main`. Then the factory tests the full goal, does each example and opens one PR.
+
+The last question is `approve_goal`. Answer it with `codeumbrella answer <run-id> approve_goal yes`, or `no "why"`. Only your yes merges the goal.
+
+A task run that stops or waits holds only the tasks that need it. `codeumbrella status <goal run id>` shows the cause and the next commands. Repair that run, then run `codeumbrella resume <goal run id>`.
 
 ## The queue
 
@@ -159,13 +173,13 @@ In a chat, these rules apply:
 - At each question, the chat tells you the task of the run. With two or more questions, `codeumbrella status` shows the oldest one first. The line `Waiting:` gives the count of the others.
 - Each other stop comes to you.
 
-The step `set_version` sets the version of the project before the PR text. It runs the script `.codeumbrella/set-version`. `init` writes a script that does nothing. Put your own version commands in it. A task text names no version.
+The step `set_version` sets the version of the project before the PR text. A run of a goal sets no version there, because `copy_trial` sets it. It runs the script `.codeumbrella/set-version`. `init` writes a script that does nothing. Put your own version commands in it. A task text names no version.
 
 ## Free disk space
 
 `codeumbrella run` and `run --next` give an error and start no run with less than 10 GB free.
 The option `--min-free-gb <number>` sets a different limit, and 0 turns the check off.
-The command `codeumbrella clean` removes the copies of each run with status `Done` or `Stopped`.
+The command `codeumbrella clean` removes the copies of each run with status `Done` or `Stopped`. It keeps those of a stopped goal and its open task runs.
 A cleaned run cannot continue with `resume`.
 
 ## Before a run
@@ -390,7 +404,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
    - In a terminal: `codeumbrella run "<task>"`
 4. When the run stops, answer yes or no:
    - In a chat, tell the chat your answer.
-   - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval` or `look_at_tasks`.
+   - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`.
 
 To see where a run is, run `codeumbrella status`. To wait until it ends, run `codeumbrella status --wait <run-id>`.
 
@@ -443,14 +457,14 @@ A worker stops after 30 minutes with no new output, or after 90 minutes in total
 |---|---|
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
-| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. The status becomes Stopped. Run it with no sandbox, and only when you say stop. |
-| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. |
+| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. The status becomes Stopped. Run it with no sandbox, and only when you say stop. `stop` of a goal also ends its task runs. |
+| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
 | The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
 | `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector. Each decision has one line with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
 
 After a problem stops a run, the inspector looks for the cause. If a new try can be good, the supervisor does the stopped step again. The inspector starts one run again 3 times at the maximum. Your yes to a question gives it 3 new starts. At a cost of 200 dollars or above, it starts nothing. The line `inspector` of `graph.yaml` sets the two limits.
 
-Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test` or `required_checks`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
+Your `stop`, your no and a changed paper get no new start. This is the same for a stop at `no_locked_files`, `test_before`, `supervisor_check`, `look_for_outdated_test`, `required_checks` or `do_tasks`. The inspector changes nothing on your computer. For a cause in the computer, it tells you what to look at.
 
 Eight stops have their own cause:
 

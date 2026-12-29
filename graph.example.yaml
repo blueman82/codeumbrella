@@ -639,6 +639,8 @@ steps:
   # bad result only with a cause that a person can act on.
   # The attacker builds the tests and runs only the new, changed and bad ones.
   # `check_tests` runs the full test command one time after the build.
+  # In a run of a goal, a bad attack or a plan that changed after the attack
+  # starts the last attack step again, 3 more times at the maximum.
   attack_plan:
     role: attacker
     provider: claude
@@ -774,7 +776,8 @@ steps:
     on_bad: correct_words
 
   # A planner corrects only the sentences that the check named. It keeps the
-  # meaning of each sentence. The attacker does not look again. Then the check
+  # meaning of each sentence. The attacker does not look again, but in a run of
+  # a goal the supervisor starts the last attack step again. Then the check
   # runs again. A try counts only for a violation that came before, as the
   # comment of `plan` tells. After the third such try the run stops.
   correct_words:
@@ -1721,6 +1724,7 @@ steps:
   # change during a run. This step merges the newest master into the branch
   # of the run, before `learn` and `set_version`. Thus the writer and the
   # checkers see only the change of the run, and each run gets its own version.
+  # A run of a goal sets no version, and `copy_trial` sets it for the goal.
   #
   # The step also merges the branch of the run from GitHub, if it is there. A
   # different person can push a commit to that branch. Thus that commit gets
@@ -2089,6 +2093,7 @@ steps:
   # git config of the work copy. So each git call in it should have
   # `-c core.fsmonitor=false`, and a commit `-c core.hooksPath=/dev/null` and
   # `--no-verify`. Stop with an error if the copy has a git filter.
+  # A run of a goal sets no version here. `copy_trial` sets it for the goal.
   set_version:
     type: command
     run:
@@ -3727,6 +3732,7 @@ steps:
   # `check_joined` and `wait_for_joined_checks`. Then `on_bad` of `same_master`
   # becomes `take_master`, and the `reset_tries` lines do not have
   # `join_master`.
+  # A run of a goal sets no version here. `copy_trial` sets it for the goal.
   join_master:
     type: command
     run:

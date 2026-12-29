@@ -6,6 +6,20 @@ The project does not follow Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- The sheet can have the block `conductor`. Then one yes for a goal starts the runs of its tasks, and the factory answers their questions.
+- The tasks go into a trial branch. At the end, the factory tests the goal, does its examples and asks you one question.
+- The default sheet has 12 new steps and a new type `runs`. With no block, nothing changes.
+- Hollis, the exporter and Grafana know the new steps. A task of a goal has the status `Trial` until the goal merged.
+
+### What you must do
+
+1. Run `./install.sh` first. An earlier command refuses a sheet with the new type.
+2. Then run `codeumbrella init --update` in each project.
+
+## 0.1.157 - 2026-12-29
+
 ### Changed
 
 - The sheet can have the block `busy`. A step then waits while the load of the computer is too high. With no block, nothing changes.

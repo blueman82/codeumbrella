@@ -2224,3 +2224,19 @@ The cause: on 27 December 2026, six runs stayed at their first test. The compute
 - The exporter keeps these waits in the new table `pauses`. We refused the table `waits`, because its numbers of the questions must stay correct.
 
 Rule: the comments of `graph.example.yaml`.
+
+## D157. One yes for a goal starts its task runs
+
+Date: 27 December 2026 for the task, and 29 December 2026 for the work.
+
+The cause: the person had to start each task of a goal, and answer its two questions.
+
+- The structure: code of the supervisor starts, watches and answers the runs. Each task run is a different `codeumbrella` command. We refused a shell text in a step, because a project can change its walls. We refused threads in one command, because a stop of one run then ends all runs.
+- A follow-up: a fault does not become a new task in this work. It has three parts. A fault becomes a new task. There is a maximum of such tasks. After the maximum, the person gets a question. A bad test stops the goal, and the person sees a bad example at the last question.
+- The block is opt-in. So the default path of a goal stays as it is.
+- The rule gives only a yes. A question that comes again gets a new yes only if the work changed, and 3 yeses at the maximum.
+- A run of a goal sets no version. Only `copy_trial` sets it, so two task runs make no `conflict`.
+- `codeumbrella clean` keeps the copies of a stopped goal and of its open task runs.
+- A commit can get into a branch after the last question. Then the goal goes back to `copy_trial`, and you see a new question.
+
+Rule: docs/rules/sheet.md, the part "The conductor".
