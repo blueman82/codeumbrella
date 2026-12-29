@@ -167,6 +167,11 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "check_follow_ups",
         "correct_follow_ups",
         "queue_follow_ups",
+        "copy_goal",
+        "propose_tasks",
+        "sequence_tasks",
+        "look_at_tasks",
+        "queue_tasks",
     ];
     want.sort_unstable();
     assert_eq!(names, want);

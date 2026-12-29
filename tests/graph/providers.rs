@@ -264,7 +264,7 @@ fn the_example_sheet_gives_each_worker_its_three_lines() {
             continue;
         };
         workers += 1;
-        let hard = ["planner", "attacker"].contains(&role);
+        let hard = ["planner", "attacker", "task_planner"].contains(&role);
         let model = if hard { "opus" } else { "sonnet" };
         assert_eq!(step["provider"], "claude", "{name}");
         assert_eq!(step["model"], model, "{name}");

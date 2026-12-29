@@ -105,6 +105,7 @@ fn no_claude_role_runs_hooks_uses_the_web_or_reads_the_keys_of_the_person() {
         "user",
         "learner",
         "writer",
+        "task_planner",
     ] {
         let file = json(&format!("roles/{role}.claude.json"));
         assert_eq!(file["disableAllHooks"], true, "{role}");
@@ -153,7 +154,7 @@ fn no_role_can_read_a_private_folder_or_a_browser() {
         }
         files += 1;
     }
-    assert_eq!(files, 24, "each role has two settings files");
+    assert_eq!(files, 26, "each role has two settings files");
 }
 
 #[test]
@@ -172,6 +173,24 @@ fn the_claude_planner_has_no_shell_and_writes_only_the_papers_of_its_run() {
             &format!("{papers}/pr/**)")
         ]
     );
+}
+
+#[test]
+fn the_task_planner_only_reads_like_the_inspector() {
+    for end in ["claude.json", "codex.txt"] {
+        let found = text(&format!("roles/task_planner.{end}"));
+        assert_eq!(found, text(&format!("roles/inspector.{end}")), "{end}");
+    }
+    let file = json("roles/task_planner.claude.json");
+    let allow = list(&file["permissions"]["allow"]);
+    assert_eq!(allow, ["Read(/{project}/**)"]);
+    let deny = list(&file["permissions"]["deny"]);
+    for tool in ["Bash", "Edit", "Write"] {
+        assert!(deny.contains(&tool), "{tool}: {deny:?}");
+    }
+    let codex = text("roles/task_planner.codex.txt");
+    assert!(codex.starts_with("{extends=\":read-only\""), "{codex}");
+    assert!(!codex.contains("\"write\""), "{codex}");
 }
 
 #[test]
@@ -210,6 +229,7 @@ fn each_codex_role_has_its_sandbox_and_its_locks() {
         "user",
         "learner",
         "writer",
+        "task_planner",
     ] {
         let file = text(&format!("roles/{role}.codex.txt"));
         assert!(!file.contains("danger"));
