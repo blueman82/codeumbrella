@@ -3,7 +3,7 @@ import contextlib, glob, hashlib, json, os, pathlib, re, socket, sqlite3, stat, 
 from datetime import datetime
 
 import words
-from run_waits import dead_since, pauses
+from run_waits import dead_since, kill_stop, pauses
 
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
 SHARE = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
@@ -326,16 +326,11 @@ def read_run(project, rid, state, plain):
         add(state['at'], 'worker', began, None, False, '')
     dead = dead_since(d, time.time())
     for n, (_, w, e) in enumerate(waits):
-        start, stop = ms(w['time']), None
-        if e:
-            stop = ms(e['time'])
-            # A kill ends the wait at the last sign of life, not at the repair.
-            if e['event'] == 'repaired' and e.get('last_alive'):
-                stop = max(start, ms(e['last_alive']))
-        elif state['status'] != 'Running':
-            stop = start
-        elif dead:
-            stop = max(start, round(dead * 1000))
+        start, running = ms(w['time']), state['status'] == 'Running'
+        stop = ms(e['time']) if e else None if running else start
+        killed = kill_stop(start / 1000, e, dead if running else None, lambda t: ms(t) / 1000 if t else None)
+        if killed is not None:
+            stop = round(killed * 1000)
         why, text = 'load' if w.get('why') == 'load' else 'position', wait_text(w, e)
         items.append(dict(id=f"{key}/{w['step']}/wait{n}", step=w['step'], kind='wait', job='wait', name=WAIT_NAMES[why], start=start, end=stop,
                           bad=False, again=None, own=text, text=text, dollars=None, model='', note=''))

@@ -40,7 +40,7 @@ from collections.abc import Iterator
 # The waits of a run have one home, with Hollis. No cache file goes there.
 sys.dont_write_bytecode = True
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "monitoring/hollis"))
-from run_waits import dead_since, pauses  # noqa: E402
+from run_waits import dead_since, kill_stop, pauses  # noqa: E402
 
 PORT = 9477
 HOST = "127.0.0.1"
@@ -767,15 +767,15 @@ def pause_rows(project: str, run: Run, clock: dict) -> list[dict]:
         start = parse_time(text_of(event, "time"))
         ended = text_of(end, "time")
         stop = parse_time(ended)
-        if end.get("event") == "repaired":
-            # A kill ends the wait at the last sign of life, not at the repair.
-            alive = parse_time(text_of(end, "last_alive"))
-            if alive is not None and start is not None:
-                stop = max(alive, start)
-                ended = format_time(stop)
-        elif not end and run.status() == "Running":
-            alive = dead_since(run.folder, now)
-            stop = now if alive is None else alive
+        running = run.status() == "Running"
+        dead = dead_since(run.folder, now) if running else None
+        killed = (None if start is None
+                  else kill_stop(start, end, dead, parse_time))
+        if killed is not None:
+            stop = killed
+            ended = format_time(stop) if end else None
+        elif not end and running:
+            stop = now
         secs = None
         if start is not None and stop is not None:
             secs = max(0.0, wait_seconds(start, stop, clock["steps"]))

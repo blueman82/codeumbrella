@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 # The heartbeat of a live run is not older than this.
 DEAD_SECONDS = 60
@@ -41,3 +42,21 @@ def dead_since(folder: str, now: float) -> float | None:
     except OSError:
         return None
     return alive if now - alive > DEAD_SECONDS else None
+
+
+def kill_stop(start: float, end: dict, dead: float | None,
+              parse: Callable[[object], float | None]) -> float | None:
+    """Give the time at which a kill ended a wait, or None with no kill.
+
+    Such a wait ends at the last sign of life, not at the repair. `end` is the
+    event that ended the wait, or an empty one. `dead` is the result of
+    `dead_since` for a Running run. `parse` reads the time of an event. All
+    times are Unix seconds.
+    """
+    if not end:
+        alive = dead
+    elif end.get("event") == "repaired":
+        alive = parse(end.get("last_alive"))
+    else:
+        alive = None
+    return None if alive is None else max(alive, start)

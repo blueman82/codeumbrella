@@ -1343,8 +1343,8 @@ impl Run {
         Ok(Did::Result(outcome))
     }
 
-    /// Checks that each paper is as its writer left it. A paper that `step`
-    /// writes is not compared: the step writes it again.
+    /// Checks that each paper is as its writer left it. It does not compare a
+    /// paper that `step` writes, because the step writes it again.
     ///
     /// # Errors
     /// Gives an error that names a changed paper, or one that it cannot read.
