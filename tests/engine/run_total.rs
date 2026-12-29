@@ -11,7 +11,6 @@ use codeumbrella::engine::{Job, Numbers, Outcome, Run, Worker};
 use codeumbrella::graph::Graph;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
@@ -368,10 +367,8 @@ fn project() -> common::TempDir {
 
 /// Writes a simulated tool: a shell script in the `bin` folder.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let path = dir.join("bin").join(name);
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// The real command, with the simulated tools first on the PATH.

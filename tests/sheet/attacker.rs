@@ -46,13 +46,9 @@ fn cu(dir: &Path, args: &[&str]) -> bool {
         .success()
 }
 
-fn default_graph() -> Graph {
-    Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap()
-}
-
 #[test]
 fn the_default_sheet_has_the_attack_step_between_the_plan_and_the_person() {
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let attack = graph.step("attack_plan").unwrap();
     assert_eq!(attack.kind, Kind::Worker);
     assert_eq!(attack.role.as_deref(), Some("attacker"));
@@ -205,7 +201,7 @@ impl Worker for Script {
 /// The default sheet, with a command that does nothing in each command step.
 fn sheet() -> (Graph, PathBuf) {
     let roles = root().join("roles");
-    let mut graph = default_graph();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut().filter(|s| !s.run.is_empty()) {
         step.run = vec![vec!["true".to_owned()]];
     }
@@ -367,7 +363,7 @@ fn project() -> common::TempDir {
 /// The default sheet for a run in the project `dir`. The steps `copy` and
 /// `mark` run their commands there. Each other command step does nothing.
 fn git_sheet(dir: &Path) -> Graph {
-    let mut graph = default_graph();
+    let mut graph = common::default_sheet();
     let top = dir.display().to_string();
     let full = format!("{top}/.codeumbrella/runs/{{run}}");
     for (name, step) in &mut graph.steps {

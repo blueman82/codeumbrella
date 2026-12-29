@@ -40,8 +40,7 @@ fn folder() -> common::TempDir {
 /// The default sheet, with a command that does nothing in each command step.
 fn sheet() -> (Graph, PathBuf) {
     let roles = root().join("roles");
-    let path = root().join("graph.example.yaml");
-    let mut graph = Graph::load(&path, &roles).unwrap();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut().filter(|s| !s.run.is_empty()) {
         step.run = vec![vec!["true".to_owned()]];
     }
@@ -289,7 +288,7 @@ fn a_bad_test_before_uses_no_try_of_the_plan() {
 
 #[test]
 fn the_skip_command_of_the_sheet_runs_the_script_of_the_project_only() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     let step = graph.step("test_before").unwrap();
     let [words] = step.skip_if.as_slice() else {
         panic!("{:?}", step.skip_if)

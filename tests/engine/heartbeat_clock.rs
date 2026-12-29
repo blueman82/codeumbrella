@@ -10,8 +10,8 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{env, fs, thread};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{env, fs};
 
 static PHASE: AtomicU32 = AtomicU32::new(GOOD);
 static READS: AtomicU32 = AtomicU32::new(0);
@@ -46,11 +46,9 @@ fn clock() -> SystemTime {
 /// Waits until the heartbeat read the clock 5 more times.
 fn wait_for_reads() {
     let goal = READS.load(Ordering::SeqCst) + 5;
-    let end = Instant::now() + Duration::from_secs(10);
-    while READS.load(Ordering::SeqCst) < goal {
-        assert!(Instant::now() < end, "no read of the clock");
-        thread::sleep(Duration::from_millis(5));
-    }
+    let read = || u64::from(READS.load(Ordering::SeqCst));
+    let ready = || READS.load(Ordering::SeqCst) >= goal;
+    common::wait_for(common::SILENCE, "a read of the clock", read, ready);
 }
 
 /// Starts a heartbeat only in a child of `beat`.
@@ -80,7 +78,7 @@ fn beat(dir: &Path, phases: &[u32]) -> Output {
     let mut command = Command::new(me);
     command.args(["heartbeat_clock::clock_child", "--exact", "--nocapture"]);
     command.env(DIR, dir).env(PHASES, list.join(","));
-    let o = command.output().expect("start the child test");
+    let o = common::output(&mut command);
     let err = String::from_utf8_lossy(&o.stderr);
     let at = dir.display();
     assert!(o.status.success(), "phases {phases:?}, folder {at}: {err}");
@@ -206,7 +204,7 @@ fn a_folder_that_cannot_be_removed_writes_its_line_to_stderr() {
     command
         .args(["heartbeat_clock::drop_child", "--exact"])
         .env(DROP, &file);
-    let o = command.output().expect("start the child test");
+    let o = common::output(&mut command);
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(o.status.success(), "{err}");
     assert_eq!(lines(&o, "cannot remove"), vec![line], "{err}");

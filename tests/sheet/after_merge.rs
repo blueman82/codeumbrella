@@ -121,11 +121,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 /// A task with the limit command `command`.
 fn limited(command: &str) -> String {
     format!("{LIMITED} {command}")
@@ -304,7 +299,7 @@ impl Worker for Sim {
 /// commands there. Each other command step does nothing. The tests question
 /// always comes.
 fn sheet(project: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let full = format!("{}/{RUN}", project.display());
     let script = format!("{}/{SCRIPT}", project.display());
     let place = |w: &String| w.replace(RUN, &full).replace(SCRIPT, &script);
@@ -500,7 +495,7 @@ fn with_no_merge_the_next_attack_uses_the_commit_of_the_first_yes() {
 
 #[test]
 fn the_sheet_runs_check_limit_with_the_checker_and_the_exit_codes() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let check = graph.step("check_limit").expect("no check_limit");
     assert_eq!(check.kind, Kind::Worker);
     assert_eq!(check.role.as_deref(), Some("checker"));
@@ -520,7 +515,7 @@ fn the_sheet_runs_check_limit_with_the_checker_and_the_exit_codes() {
 fn look(dir: &Path) -> Option<i32> {
     fs::create_dir_all(dir.join(".codeumbrella")).unwrap();
     fs::write(dir.join(SCRIPT), "exit 0\n").unwrap();
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("set_version").unwrap();
     let words = step.run.last().unwrap();
     let full = dir.display().to_string();

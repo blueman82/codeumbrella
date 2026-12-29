@@ -10,7 +10,6 @@ use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Mutex;
@@ -63,14 +62,9 @@ fn json(rel: &str) -> Value {
     serde_json::from_str(&text(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
-}
-
 /// The default sheet. Each command step gets a command that does nothing.
 fn quiet_sheet() -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut() {
         if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
@@ -98,7 +92,7 @@ fn goes_to(graph: &Graph, from: &str, to: &str) -> bool {
 
 #[test]
 fn the_step_learn_comes_after_take_master_and_goes_to_set_version() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let learn = graph.step("learn").unwrap();
     assert_eq!(learn.kind, Kind::Worker);
     assert_eq!(learn.role.as_deref(), Some("learner"));
@@ -117,7 +111,7 @@ fn the_step_learn_comes_after_take_master_and_goes_to_set_version() {
 
 #[test]
 fn the_repair_goes_to_check_and_not_through_learn() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
     let simplify = graph.step("simplify").unwrap();
@@ -130,7 +124,7 @@ fn the_repair_goes_to_check_and_not_through_learn() {
 
 #[test]
 fn check_safety_reads_the_paper_lessons_and_the_other_parts_do_not() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let safety = graph.step("check_safety").unwrap();
     assert_eq!(safety.role.as_deref(), Some("safety"));
     assert_eq!(safety.reads, ["spec", "lessons"]);
@@ -147,7 +141,7 @@ fn check_safety_reads_the_paper_lessons_and_the_other_parts_do_not() {
 
 #[test]
 fn merge_goes_to_save_lessons_and_save_lessons_goes_to_clean_up() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let merge = graph.step("merge").unwrap();
     assert_eq!(merge.next.as_deref(), Some("wait_for_merge"));
     let save = graph.step("save_lessons").unwrap();
@@ -216,6 +210,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
     let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir).env("PATH", path);
+    command.env("CU_DATA", &bin);
     command.output().unwrap()
 }
 
@@ -302,13 +297,8 @@ fn project() -> common::TempDir {
 
 /// Writes a simulated tool: a shell script in the `bin` folder of the project.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let bin = dir.join("bin");
-    // Workers start in the work folder, so the script needs the full path.
-    let script = script.replace("$PWD/bin", &bin.display().to_string());
-    let path = bin.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// The id of the run that an output names.
@@ -324,14 +314,14 @@ const LESSONS: &str = "Runs read to: run-1\n\n- A lesson. (run-1, 19 November 20
 
 /// A simulated `claude`. From the work copy, it writes the file of the
 /// paper `lessons`. Then it gives a good result.
-const CLAUDE: &str = r#"cp "$PWD/bin/lessons.md" ../papers/lessons/lessons.md
+const CLAUDE: &str = r#"cp "$CU_DATA/lessons.md" ../papers/lessons/lessons.md
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// A simulated `gh` that records its words and gives a good result.
-const GH: &str = r#"echo "$@" >> "$PWD/bin/gh.txt""#;
+const GH: &str = r#"echo "$@" >> "$CU_DATA/gh.txt""#;
 
 /// A simulated `gh` that records its words and gives an error.
-const GH_BAD: &str = r#"echo "$@" >> "$PWD/bin/gh.txt"
+const GH_BAD: &str = r#"echo "$@" >> "$CU_DATA/gh.txt"
 exit 1"#;
 
 /// The commands of the simulated step `merge`, as a list for a small sheet.
@@ -374,7 +364,7 @@ steps:
 
 /// The commands of a step of the default sheet, as a list for a sheet.
 fn commands(name: &str) -> String {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(name).unwrap();
     serde_json::to_string(&step.run).unwrap()
 }
@@ -450,7 +440,7 @@ fn a_bad_merge_writes_no_lessons_file_into_the_project() {
 /// A simulated `sleep` for a step that waits for the lock of the lessons. It
 /// puts a link in the position of the paper, and then removes the lock.
 const SWAP: &str = r"for p in .codeumbrella/runs/*/papers/lessons/lessons.md; do
-  ln -sf $PWD/bin/private.md $p
+  ln -sf $CU_DATA/private.md $p
 done
 rm .codeumbrella/lessons.lock";
 

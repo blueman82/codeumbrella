@@ -92,18 +92,13 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 // ---------------------------------------------------------------------
 // The sheet
 // ---------------------------------------------------------------------
 
 #[test]
 fn the_sheet_has_the_expected_repair_paths_and_try_limits() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     for (name, step) in &graph.steps {
         let to = ON_BAD.iter().find(|(s, _)| *s == name.as_str());
         let to = to.map(|(_, t)| (*t).to_owned());
@@ -122,7 +117,7 @@ fn the_sheet_has_the_expected_repair_paths_and_try_limits() {
 
 #[test]
 fn only_the_named_steps_have_the_fault_rule_and_repair_has_a_stronger_model() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     for (name, step) in &graph.steps {
         let want = HISTORY.contains(&name.as_str());
         assert_eq!(!step.history.is_empty(), want, "{name}: history");
@@ -208,7 +203,7 @@ impl Worker for NoCheck {
 /// The default sheet. Each command step does nothing, and the tests
 /// question always comes.
 fn quiet_sheet() -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut() {
         if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];

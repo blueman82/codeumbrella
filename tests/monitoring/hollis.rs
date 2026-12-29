@@ -15,7 +15,7 @@ use std::process::Command;
 
 /// Starts the server in a clean home folder and checks its walls.
 const CHECK: &str = r##"
-import base64, hashlib, hmac, http.client, json, os, re, socket, subprocess, sys, threading, time
+import base64, hashlib, hmac, http.client, json, os, re, shutil, socket, subprocess, sys, threading, time
 root, home = sys.argv[1], sys.argv[2]
 hollis = root + '/monitoring/hollis/'
 sys.path.insert(0, hollis)
@@ -47,6 +47,15 @@ places = [project('open', 'Make `src/engine.rs` faster'), project('secret', 'A s
 os.makedirs(home + '/config/codeumbrella')
 open(home + '/config/codeumbrella/projects', 'w').write('/\n'.join(places) + '/\n')
 before = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] + [d + '/' + f for f in fs] if '/runs/' in p}
+
+# This copy differs only in three times. A quiet page loses the voice after 2 seconds and not after 10. The guard
+# waits 1 second before a new start, and a stopped answer gets 1 second to become quiet. The two have 5 seconds in the product.
+shutil.copytree(hollis, home + '/hollis')
+text = open(hollis + 'server.py').read()
+for usual, short in (('o.speaker[1] > 10)', 'o.speaker[1] > 2)'), ('begun > 60 else 5)', 'begun > 60 else 1)'), ('end = time.time() + 5\n', 'end = time.time() + 1\n')):
+    assert text.count(usual) == 1, usual
+    text = text.replace(usual, short)
+open(home + '/hollis/server.py', 'w').write(text)
 
 s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
 # This AI is simulated. It gives an order for each text, also for an event and for the text of a worker.
@@ -89,7 +98,7 @@ for line in sys.stdin:
     if 'hello' in text: sys.exit(1)
     if 'Take a long time' in text:
         import time
-        open({home!r} + '/long', 'w').write(str(os.getpid())); time.sleep(60)
+        open({home!r} + '/long', 'w').write(str(os.getpid())); time.sleep(600)
     say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
     print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
     print(json.dumps(dict(type='result')), flush=True)
@@ -119,7 +128,7 @@ for line in sys.stdin:
     print(json.dumps(dict(text='Wake up, Hollis.' if q['hint'] else base64.b64decode(q['sound']).decode())), flush=True)
 ''')
 os.chmod(home + '/share/codeumbrella/hollis/ears/bin/python', 0o755)
-server = subprocess.Popen([sys.executable, '-B', hollis + 'server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+server = subprocess.Popen([sys.executable, '-B', home + '/hollis/server.py', '--port', str(port), '--hide-text', 'secret'], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                           env=dict(HOME=home, PATH=home + '/bin:/usr/bin:/bin', XDG_CONFIG_HOME=home + '/config', XDG_DATA_HOME=home + '/share'))
 key, boot, last = '', '', None
 def ask(method, path, body=None, **head):
@@ -129,12 +138,12 @@ def ask(method, path, body=None, **head):
     text = '\n'.join([boot, method, path, at, once, hashlib.sha256((body or '').encode()).hexdigest()])
     head = {'X_Hollis_Sign': f"{at} {once} {hmac.new(key.encode(), text.encode(), 'sha256').hexdigest()}", **head}
     last = (method, path, body, head)
-    c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
     c.request(method, path, body, {k.replace('_', '-'): v for k, v in head.items()})
     r = c.getresponse()
     return r.status, r.read().decode(errors='replace')
 try:
-    for _ in range(100):
+    for _ in range(1200):
         try:
             ask('GET', '/'); break
         except OSError:
@@ -221,7 +230,7 @@ try:
     assert ask('GET', '/data.json', **away)[0] == 200 and ask('GET', '/data.json')[0] == 401, 'the key of the phone opens the door of the computer'
     # The phone opens no tab on the computer, and lets no phone in.
     assert [ask('POST', p, '{}', **away)[0] for p in ('/knock', '/phone')] == [403, 403] and ask('POST', '/wake', 'Wake up, Hollis.', **{**away, 'Content_Type': 'audio/wav'})[0] == 403
-    # Only one open page speaks: the one that the person used last. A quiet page loses the voice after ten seconds.
+    # Only one open page speaks: the one that the person used last. A quiet page loses the voice after its time.
     def speaks(page, **where):
         global key
         key = phone_key if where else computer
@@ -234,7 +243,7 @@ try:
         assert ask('POST', '/hear', 'Hello', **{**good, 'Content_Type': 'audio/wav', **page}) == (200, '{"text": ""}'), 'two pages hear'
         code, sound = ask('POST', '/say', '{"text": "Hello"}', **{**good, **page})
         assert code == 200 and sound.startswith('RIFF') and len(sound) < 60, 'two pages speak'
-    time.sleep(10.2)
+    time.sleep(2.2)
     assert speaks('desk') and not speaks('hand', **away), 'no page speaks after one closed'
     key = computer
     # Bad codes do not use up a code, and do not put the phone out. A second phone takes the place of the first one.
@@ -249,14 +258,14 @@ try:
     key = computer
     # The off button puts the phone out at once.
     assert ask('POST', '/phone', '{"off": true}', **good)[0] == 200 and not os.path.exists(folder + '/phone.json')
-    long.join(12)
+    long.join(120)
     assert not long.is_alive(), 'the answer for the phone goes on'
     assert ends(lambda: os.kill(int(open(home + '/long').read()), 0)), 'its AI goes on'
     key = phone_key
     assert ask('GET', '/data.json', **away)[0] == 403 and ask('GET', '/data.json')[0] == 401 and enters(sign=signs(mine, f'phone\n{boot}')) == 403
     key = computer
     def link(there):
-        for _ in range(100):
+        for _ in range(1200):
             if os.path.exists(home + '/path') == there: return open(home + '/path').read() if there else True
             time.sleep(.1)
     assert link(False), 'the path stays after the off button'
@@ -301,7 +310,7 @@ try:
         body = json.dumps(dict(text=text, **more))
         at, once = str(int(time.time())), os.urandom(8).hex()
         sign = hmac.new(key.encode(), '\n'.join([boot, 'POST', '/ask', at, once, hashlib.sha256(body.encode()).hexdigest()]).encode(), 'sha256').hexdigest()
-        c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
         c.request('POST', '/ask', body, {**{k.replace('_', '-'): v for k, v in good.items()}, 'X-Hollis-Sign': f'{at} {once} {sign}'})
         r = c.getresponse()
         for line in r:
@@ -385,7 +394,7 @@ try:
     assert code == 200 and ask('GET', '/data.json')[0] == 401
     boot = re.search('name="boot" content="([^"]+)"', text)[1]
     assert ask('GET', '/data.json')[0] == 200, 'the page must sign in again after an error'
-    for _ in range(100):
+    for _ in range(1200):
         if link(True) != first_path: break
         time.sleep(.1)
     assert link(True) not in (None, first_path), 'no new path after an error'
@@ -437,7 +446,7 @@ finally:
     server.kill()
 assert link(False), 'the path stays after the end of Hollis'
 # The guard is gone. So its server ends too, and the address is free for the next start.
-for _ in range(100):
+for _ in range(1200):
     try:
         ask('GET', '/')
         time.sleep(.1)

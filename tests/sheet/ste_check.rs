@@ -89,11 +89,6 @@ fn text(rel: &str) -> String {
     read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
-fn default_graph() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 /// A new empty folder with a space in its name. It gives the full path.
 fn folder() -> common::TempDir {
     let dir = common::temp_folder("ste folder");
@@ -193,7 +188,7 @@ impl Done {
 fn check_with(dir: common::TempDir, words: &[String], extra: &str) -> Done {
     let setup = dir.join("setup.sh");
     script(&setup, &SETUP.replace("EXTRA", extra));
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let step = graph.step("ste_check").expect("no step ste_check");
     let run = serde_json::to_string(&step.run).unwrap();
     let setup = serde_json::to_string(&setup.display().to_string());
@@ -249,7 +244,7 @@ fn check_after(extra: &str, after: &str) -> Done {
 
 #[test]
 fn the_step_ste_check_comes_between_write_pr_and_check() {
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let step = graph.step("ste_check").expect("no step ste_check");
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.next.as_deref(), Some("check"));

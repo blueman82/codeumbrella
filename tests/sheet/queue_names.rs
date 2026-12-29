@@ -6,7 +6,6 @@
 
 use crate::common;
 
-use codeumbrella::graph::Graph;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
@@ -39,12 +38,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let root = root();
-    let path = root.join("graph.example.yaml");
-    Graph::load(&path, &root.join("roles")).unwrap()
-}
-
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
 fn folder() -> common::TempDir {
@@ -71,7 +64,7 @@ fn place(queue: &[&str], paper: &[(&str, &str)]) -> common::TempDir {
 /// does. Each pair of `vars` goes into the environment. `false` means a
 /// bad result.
 fn queue_step(dir: &Path, vars: &[(&str, &str)]) -> bool {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("queue_follow_ups").unwrap();
     for words in &step.run {
         let words: Vec<String> = words.iter().map(|w| w.replace("{run}", ID)).collect();

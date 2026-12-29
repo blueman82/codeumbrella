@@ -7,11 +7,10 @@
 use crate::common;
 use crate::learner::merge_commands;
 
-use codeumbrella::graph::{Graph, Kind};
+use codeumbrella::graph::Kind;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
 /// The run of the step tests.
@@ -52,22 +51,13 @@ const OPEN: &str = "- ~~Open one.~~ (19 November 2026) Done: run-1795000000-0003
 /// A done entry for which the simulated `gh` gives an error.
 const BROKEN: &str = "- ~~Broken one.~~ (19 November 2026) Done: run-1795000000-0009";
 
-/// The simulated `gh` of the step tests. `BIN` is its folder.
-const GH: &str = r#"echo "$*" >> "BIN/gh.txt"
+/// The simulated `gh` of the step tests. `CU_DATA` is its folder.
+const GH: &str = r#"echo "$*" >> "$CU_DATA/gh.txt"
 case "$*" in
 *"pr list --head codeumbrella/run-1795000000-0001 --state merged"*) echo 11 ;;
 *"pr list --head codeumbrella/run-1795000000-0002 --state merged"*) echo 12 ;;
 *"pr list --head codeumbrella/run-1795000000-0009 "*) echo "no network" >&2; exit 1 ;;
 esac"#;
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
 
 /// A new empty folder, with its full path.
 fn folder() -> common::TempDir {
@@ -76,12 +66,8 @@ fn folder() -> common::TempDir {
 
 /// Writes a simulated tool into the folder `bin` of `dir`.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let bin = dir.join("bin");
-    let script = script.replace("BIN", &bin.display().to_string());
-    let path = bin.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).unwrap();
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// A folder with the run folder, the paper folder and a simulated `gh`.
@@ -113,12 +99,13 @@ fn path_with_bin(dir: &Path) -> String {
 /// Runs the commands of one step of the default sheet in `dir` for the run
 /// `id`, as the supervisor does. A bad command gives its error text.
 fn attempt(dir: &Path, id: &str, name: &str) -> Result<(), String> {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     for words in &graph.step(name).unwrap().run {
         let words: Vec<String> = words.iter().map(|w| w.replace("{run}", id)).collect();
         let mut command = Command::new(&words[0]);
         command.args(&words[1..]).current_dir(dir);
         command.env("PATH", path_with_bin(dir));
+        command.env("CU_DATA", dir.join("bin"));
         let out = command.output().unwrap();
         if !out.status.success() {
             let error = String::from_utf8_lossy(&out.stderr);
@@ -156,7 +143,7 @@ fn read_lines(content: &str) -> Vec<&str> {
 
 #[test]
 fn tidy_lessons_is_a_command_step_between_save_lessons_and_clean_up() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let save = graph.step("save_lessons").unwrap();
     assert_eq!(save.kind, Kind::Command);
     assert_eq!(save.next.as_deref(), Some("tidy_lessons"));
@@ -171,7 +158,7 @@ fn tidy_lessons_is_a_command_step_between_save_lessons_and_clean_up() {
 
 #[test]
 fn save_lessons_uses_the_union_merge_of_git() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let save = graph.step("save_lessons").unwrap();
     let words: Vec<String> = save.run.iter().map(|c| c.join(" ")).collect();
     let all = words.join("\n");
@@ -181,7 +168,7 @@ fn save_lessons_uses_the_union_merge_of_git() {
 
 #[test]
 fn only_the_three_lessons_steps_name_the_lessons_file_of_the_project() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let want = ["copy", "save_lessons", "tidy_lessons"];
     for (name, step) in &graph.steps {
         let mut words = step.run.iter().flatten();
@@ -192,7 +179,7 @@ fn only_the_three_lessons_steps_name_the_lessons_file_of_the_project() {
 
 #[test]
 fn the_gh_command_of_tidy_lessons_reads_the_clean_copy() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let tidy = graph.step("tidy_lessons").unwrap();
     let mut found = 0;
     for words in &tidy.run {
@@ -606,11 +593,13 @@ const MOST: usize = 60;
 /// start it stops the step. It then sends a signal that no code catches.
 /// With `before` in `when`, it does not do its own work first. After that,
 /// no tool does work.
-const STOPPING: &str = r#"d="BIN/stop"
+const STOPPING: &str = r#"d="$CU_DATA/stop"
 if [ -e "$d/dead" ]; then kill -9 "$PPID"; exit 1; fi
-n=$(($(/bin/cat "$d/count") + 1))
+read -r n < "$d/count"
+n=$((n + 1))
 echo "$n" > "$d/count"
-[ "$n" = "$(/bin/cat "$d/number")" ] || exec /bin/TOOL "$@"
+read -r at < "$d/number"
+[ "$n" = "$at" ] || exec /bin/TOOL "$@"
 : > "$d/dead"
 [ "$(/bin/cat "$d/when")" = before ] || /bin/TOOL "$@"
 kill -9 "$PPID"
@@ -622,8 +611,8 @@ exit 1"#;
 pub fn stop_at(dir: &Path, at: usize, when: &str) {
     let data = dir.join("bin/stop");
     fs::create_dir_all(&data).unwrap();
-    fs::write(data.join("count"), "0").unwrap();
-    fs::write(data.join("number"), at.to_string()).unwrap();
+    fs::write(data.join("count"), "0\n").unwrap();
+    fs::write(data.join("number"), format!("{at}\n")).unwrap();
     fs::write(data.join("when"), when).unwrap();
     for name in STOPPERS {
         tool(dir, name, &STOPPING.replace("TOOL", name));
@@ -714,12 +703,12 @@ fn a_stop_in_tidy_lessons_and_a_second_start_keep_each_lesson() {
 
 /// A simulated `cp` or `mv`. It waits before the run `RUN` puts a new file in
 /// the position of the lessons file. It goes on when the file `go` is there,
-/// or after 60 seconds.
+/// or after 120 seconds.
 const PAUSE: &str = r#"case "$*" in
 *"RUN"*" .codeumbrella/lessons.md")
-  : > "BIN/paused"
+  : > "$CU_DATA/paused"
   i=0
-  while [ ! -e "BIN/go" ] && [ "$i" -lt 1200 ]; do
+  while [ ! -e "$CU_DATA/go" ] && [ "$i" -lt 2400 ]; do
     /bin/sleep 0.05
     i=$((i + 1))
   done
@@ -728,20 +717,8 @@ esac
 exec /bin/TOOL "$@""#;
 
 /// A simulated `sleep` that is short. The file `slept` shows its start.
-const SHORT_SLEEP: &str = r#": > "BIN/slept"
+const SHORT_SLEEP: &str = r#": > "$CU_DATA/slept"
 exec /bin/sleep 0.05"#;
-
-/// Waits until `done` gives `true`, 60 seconds at the maximum.
-fn wait_for(done: impl Fn() -> bool) -> bool {
-    let end = Instant::now() + Duration::from_secs(60);
-    while Instant::now() < end {
-        if done() {
-            return true;
-        }
-        thread::sleep(Duration::from_millis(10));
-    }
-    false
-}
 
 /// Starts the step `first` of the run `ID`. Immediately before its write, the
 /// step `second` of the other run starts. That one must wait for the write.
@@ -754,14 +731,24 @@ fn at_the_same_time(dir: &Path, first: &str, second: &str) {
     let there = |name: &str| dir.join("bin").join(name).exists();
     thread::scope(|scope| {
         let one = scope.spawn(|| attempt(dir, ID, first));
-        let paused = wait_for(|| there("paused") || one.is_finished());
+        let what = "the start of the write";
+        common::wait_for(
+            common::SILENCE,
+            what,
+            || 0,
+            || there("paused") || one.is_finished(),
+        );
         let two = scope.spawn(|| attempt(dir, SECOND_ID, second));
-        let seen = wait_for(|| there("slept") || two.is_finished());
+        common::wait_for(
+            common::SILENCE,
+            "the wait of the second",
+            || 0,
+            || there("slept") || two.is_finished(),
+        );
         let waits = !two.is_finished();
         put(dir, "bin/go", "");
         assert_eq!(one.join().unwrap(), Ok(()), "{first}");
         assert_eq!(two.join().unwrap(), Ok(()), "{second}");
-        assert!(paused && seen, "{first}, {second}: a wait had no end");
         assert!(waits, "{second} did not wait for {first}");
     });
     assert!(there("paused"), "{first} did not write the file");
@@ -842,12 +829,12 @@ fn a_lessons_file_that_is_a_link_is_refused() {
 const LONGEST: usize = 270;
 
 /// A simulated `sleep`. It only moves the simulated clock.
-const CLOCK_SLEEP: &str = r#"c=$(cat "BIN/clock")
-echo $((c + ${1%s})) > "BIN/clock""#;
+const CLOCK_SLEEP: &str = r#"read -r c < "$CU_DATA/clock"
+echo $((c + ${1%s})) > "$CU_DATA/clock""#;
 
 /// A simulated `date`. The seconds come from the simulated clock.
 const CLOCK_DATE: &str = r#"[ "$*" = "+%s" ] || exec /bin/date "$@"
-c=$(cat "BIN/clock")
+read -r c < "$CU_DATA/clock"
 echo $((1800000000 + c))"#;
 
 /// Runs a step that must stop at the lock after about 60 seconds on the
@@ -855,7 +842,7 @@ echo $((1800000000 + c))"#;
 fn lock_error(dir: &Path, id: &str, name: &str) -> String {
     tool(dir, "sleep", CLOCK_SLEEP);
     tool(dir, "date", CLOCK_DATE);
-    put(dir, "bin/clock", "0");
+    put(dir, "bin/clock", "0\n");
     let start = get(dir, TODAY);
     let result = attempt(dir, id, name);
     for clock in ["sleep", "date"] {
@@ -1000,12 +987,12 @@ steps:
 ";
 
 /// A simulated `claude`. It writes the paper `lessons`.
-const CLAUDE: &str = r#"cp "BIN/lessons.md" ../papers/lessons/lessons.md
+const CLAUDE: &str = r#"cp "$CU_DATA/lessons.md" ../papers/lessons/lessons.md
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'"#;
 
 /// The commands of a step of the default sheet, as a list for a sheet.
 fn commands(name: &str) -> String {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(name).unwrap();
     serde_json::to_string(&step.run).unwrap()
 }
@@ -1017,6 +1004,7 @@ fn cu(dir: &Path, args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
     command.env("PATH", path_with_bin(dir));
+    command.env("CU_DATA", &tools);
     command.output().unwrap()
 }
 

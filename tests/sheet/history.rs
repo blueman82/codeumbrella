@@ -54,11 +54,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &root().join("roles")).unwrap()
-}
-
 /// A report of the fan `check` where `check_review` names these faults.
 fn fan(faults: &[&str]) -> String {
     let mut text = "check_tests (good): ok\n".to_owned();
@@ -83,7 +78,7 @@ fn command(text: &str) -> String {
 
 /// Runs the commands of `history` of the step in the project folder.
 fn output(project: &Path, name: &str) -> String {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(name).unwrap();
     assert!(!step.history.is_empty(), "{name} has no line history");
     let mut text = String::new();
@@ -654,7 +649,7 @@ fn skips(summary: &str) -> bool {
         log.push_str(&format_line(&line));
     }
     fs::write(run.join("log.jsonl"), log).unwrap();
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("look_at_tests").unwrap();
     step.skip_if.iter().all(|words| {
         let fill = |w: &String| w.replace("{run}", ID);
@@ -769,7 +764,7 @@ struct World {
 
 impl World {
     fn new(faults: Vec<String>) -> Self {
-        Self::of(default_sheet(), faults)
+        Self::of(common::default_sheet(), faults)
     }
 
     fn of(graph: Graph, faults: Vec<String>) -> Self {
@@ -820,7 +815,7 @@ impl World {
 /// A person can change `repair` to `provider: codex`. Codex knows no `opus`.
 #[test]
 fn repair_has_a_stronger_model_for_each_provider() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let again = &graph.step("repair").unwrap().again_model;
     let claude = again.get(&Provider::Claude);
     let codex = again.get(&Provider::Codex);

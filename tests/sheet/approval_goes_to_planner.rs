@@ -188,7 +188,7 @@ fn folder() -> common::TempDir {
 /// The default sheet, with a command that does nothing in each command step.
 fn sheet() -> (Graph, PathBuf) {
     let roles = root().join("roles");
-    let mut graph = Graph::load(&root().join("graph.example.yaml"), &roles).unwrap();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut().filter(|s| !s.run.is_empty()) {
         step.run = vec![vec!["true".to_owned()]];
     }
@@ -198,7 +198,7 @@ fn sheet() -> (Graph, PathBuf) {
 /// Gives the step `look_for_outdated_test` its command of the default sheet,
 /// for a run in the folder `dir`.
 fn look_in_log(graph: &mut Graph, dir: &Path) {
-    let default = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let default = common::default_sheet();
     let mut step = default.step("look_for_outdated_test").unwrap().clone();
     let full = dir.display().to_string();
     for word in step.run.iter_mut().flatten() {
@@ -211,7 +211,7 @@ fn look_in_log(graph: &mut Graph, dir: &Path) {
 
 #[test]
 fn the_sheet_sends_a_no_at_the_approval_to_the_plan() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     assert_eq!(
         graph.step("approval").unwrap().on_bad.as_deref(),
         Some("plan")
@@ -220,7 +220,7 @@ fn the_sheet_sends_a_no_at_the_approval_to_the_plan() {
 
 #[test]
 fn the_step_check_still_goes_to_repair() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     assert_eq!(
         graph.step("check").unwrap().on_bad.as_deref(),
         Some("repair")
@@ -229,7 +229,7 @@ fn the_step_check_still_goes_to_repair() {
 
 #[test]
 fn the_default_sheet_sends_a_bad_build_and_a_bad_repair_to_the_plan() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     assert_eq!(
         graph.step("build").unwrap().on_bad.as_deref(),
         Some("look_for_outdated_test")

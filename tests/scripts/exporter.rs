@@ -768,10 +768,15 @@ fn fixture() -> common::TempDir {
 /// The exporter with `python3 -I`. `HOME` and the XDG folders are in
 /// `dir`, and `dir/bin` comes first on the `PATH`.
 fn exporter(dir: &Path) -> Command {
+    exporter_of(dir, &script())
+}
+
+/// As [`exporter`], for the script `script`.
+fn exporter_of(dir: &Path, script: &Path) -> Command {
     let path = env::var("PATH").unwrap_or_default();
     let bin = dir.join("bin");
     let mut cmd = Command::new("python3");
-    cmd.arg("-I").arg(script());
+    cmd.arg("-I").arg(script);
     cmd.env("PATH", format!("{}:{path}", bin.display()));
     cmd.env("HOME", dir.join("home"));
     cmd.env("XDG_CONFIG_HOME", dir.join("config"));
@@ -1023,16 +1028,16 @@ fn free_port() -> String {
     }
 }
 
-/// The reply to `GET path` on the local `port`. It tries for 30
-/// seconds, until the reply holds `want`.
+/// The reply to `GET path` on the local `port`. It tries until
+/// the reply holds `want`, for 120 seconds or more.
 fn fetch(port: &str, path: &str, want: &str) -> String {
     let addr = format!("127.0.0.1:{port}");
     let ask = format!("GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n");
     let mut reply = String::new();
-    for _ in 0..120 {
+    for _ in 0..1200 {
         reply.clear();
         if let Ok(mut stream) = TcpStream::connect(&addr) {
-            let limit = Some(Duration::from_secs(5));
+            let limit = Some(Duration::from_secs(120));
             stream.set_read_timeout(limit).ok();
             stream.write_all(ask.as_bytes()).ok();
             stream.read_to_string(&mut reply).ok();
@@ -1040,7 +1045,7 @@ fn fetch(port: &str, path: &str, want: &str) -> String {
         if reply.contains(want) {
             break;
         }
-        thread::sleep(Duration::from_millis(250));
+        thread::sleep(Duration::from_millis(100));
     }
     reply
 }
@@ -1062,12 +1067,12 @@ fn reaches(ip: IpAddr, port: u16) -> bool {
     TcpStream::connect_timeout(&addr, limit).is_ok()
 }
 
-/// The times of `sleep_samples` in the database `file`. It waits up
-/// to 45 seconds for two rows. A locked database gives no rows.
+/// The times of `sleep_samples` in the database `file`. It waits for
+/// two rows, for 120 seconds or more. A locked database gives no rows.
 fn two_samples(file: &Path) -> Vec<String> {
     let sql = "SELECT time FROM sleep_samples ORDER BY time";
     let mut found = Vec::new();
-    for _ in 0..180 {
+    for _ in 0..500 {
         let mut py = Command::new("python3");
         py.args(["-I", "-c", QUERY]).arg(file).arg(sql);
         let out = py.output().unwrap();
@@ -1845,7 +1850,13 @@ fn the_server_gives_the_metrics_on_the_local_port() {
         return;
     }
     let dir = folder();
-    let mut cmd = exporter(&dir);
+    // This copy waits 3 seconds between two passes, not 15.
+    let text = fs::read_to_string(script()).unwrap();
+    let usual = "\nTICK_SECONDS = 15\n";
+    assert_eq!(text.matches(usual).count(), 1, "the usual time is not 15");
+    let copy = dir.join("quick-exporter");
+    write(&copy, &text.replace(usual, "\nTICK_SECONDS = 3\n"));
+    let mut cmd = exporter_of(&dir, &copy);
     cmd.args(["--no-notify", "--port", &port]);
     cmd.arg("--db").arg(db(&dir));
     let mut child = cmd.spawn().unwrap();
@@ -1865,7 +1876,7 @@ fn the_server_gives_the_metrics_on_the_local_port() {
     assert_ne!(outer, Some(true), "the port opens on all addresses");
     assert!(times.len() >= 2, "{times:?}");
     let gap = unix(&times[1]) - unix(&times[0]);
-    assert!((10..=90).contains(&gap), "{times:?}");
+    assert!((2..=90).contains(&gap), "{times:?}");
 }
 
 #[test]

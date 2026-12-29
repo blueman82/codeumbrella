@@ -291,8 +291,7 @@ impl Worker for Sim {
 /// The default sheet for a run in `project`. The steps of `REAL` run their
 /// commands there. Each other command step does nothing.
 fn sheet(project: &Path) -> Graph {
-    let path = root().join("graph.example.yaml");
-    let mut graph = Graph::load(&path, &root().join("roles")).unwrap();
+    let mut graph = common::default_sheet();
     let full = format!("{}/{RUN}", project.display());
     for (name, step) in &mut graph.steps {
         if REAL.contains(&name.as_str()) {

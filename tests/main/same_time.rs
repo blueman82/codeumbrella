@@ -87,11 +87,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
-}
-
 /// A new empty folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
 fn folder() -> common::TempDir {
@@ -412,7 +407,7 @@ fn words(graph: &Graph, name: &str) -> String {
 
 #[test]
 fn the_default_sheet_has_take_master_between_simplify_and_learn() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     assert_eq!(next(&graph, "simplify"), "work_was_done");
     assert_eq!(next(&graph, "work_was_done"), "take_master");
     assert_eq!(next(&graph, "take_master"), "learn");
@@ -435,7 +430,7 @@ fn the_default_sheet_has_take_master_between_simplify_and_learn() {
 
 #[test]
 fn fix_merge_and_do_work_are_builder_steps_with_a_next_step() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     // `do_work` goes back to the check, so a builder with no commit
     // does not get to the PR question.
     assert_eq!(next(&graph, "do_work"), "work_was_done");
@@ -460,7 +455,7 @@ fn fix_merge_and_do_work_are_builder_steps_with_a_next_step() {
 
 #[test]
 fn the_default_sheet_has_same_master_between_approval_and_merge() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     assert_eq!(next(&graph, "approval"), "same_master");
     assert_eq!(on_bad(&graph, "approval"), "plan");
     assert_eq!(next(&graph, "same_master"), "merge");
@@ -488,7 +483,7 @@ fn the_default_sheet_has_same_master_between_approval_and_merge() {
 
 #[test]
 fn work_was_done_comes_after_simplify_and_check_goes_to_the_locked_files() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     assert_eq!(on_bad(&graph, "work_was_done"), "do_work");
     assert_eq!(next(&graph, "do_work"), "work_was_done");
     assert_eq!(next(&graph, "check"), "no_locked_files");
@@ -499,7 +494,7 @@ fn work_was_done_comes_after_simplify_and_check_goes_to_the_locked_files() {
 
 #[test]
 fn the_push_stays_plain_and_take_master_has_no_rebase() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let push = graph.step("push").unwrap();
     for word in push.run.iter().flatten() {
         let forced = word.starts_with("--force") || word == "-f";
@@ -535,7 +530,7 @@ fn after_git(text: &str) -> Vec<&str> {
 /// uses `$g`. So a bare `git` in the text makes this test bad.
 #[test]
 fn each_git_command_of_take_master_has_the_three_options() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step("take_master").unwrap();
     let options = format!(" -c {}", OPTIONS.join(" -c "));
     let mut count = 0;
@@ -589,7 +584,7 @@ fn world() -> World {
     git(&project, &["push", "--quiet", "origin", "master"]);
     git(&project, &["fetch", "--quiet", "origin"]);
     let folder = project.join(RUNS).join("run-1");
-    let run = Run::start(folder, "a task", &default_sheet()).unwrap();
+    let run = Run::start(folder, "a task", &common::default_sheet()).unwrap();
     // The step `copy` clones the project folder into `work`.
     let work = run.dir.join("work");
     clone(&project, &work, &["--no-hardlinks"]);
@@ -641,7 +636,7 @@ fn version_command(runs: &str) -> Vec<String> {
 /// `take_master`. The tests of the short path are in
 /// `tests/sheet/join_master.rs`.
 fn sheet(project: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let runs = format!("{}/{RUNS}", project.display());
     let full = format!("{runs}/{{run}}");
     for (name, step) in &mut graph.steps {
@@ -1190,7 +1185,7 @@ fn after_a_no_with_a_new_commit_files_txt_and_the_bundle_are_new() {
 fn with_copy_tests(project: &Path) -> Graph {
     let mut graph = sheet(project);
     let full = format!("{}/{RUNS}/{{run}}", project.display());
-    let from = default_sheet();
+    let from = common::default_sheet();
     let mut run = from.step("copy_tests").unwrap().run.clone();
     for word in run.iter_mut().flatten() {
         *word = word.replace(".codeumbrella/runs/{run}", &full);

@@ -31,7 +31,7 @@ case "$verb" in
   bootstrap | kickstart) echo "$verb $label" >> "$T/calls"
     [ ! -f "$T/bad.$label" ] || { rm "$T/bad.$label"; echo 'Bootstrap failed: 5: Input/output error' >&2; exit 5; }
     : > "$T/loaded.$label"
-    [ ! -f "$T/slow.$label" ] || { rm "$T/slow.$label"; : > "$T/waits"; /bin/sleep 5; } ;;
+    [ ! -f "$T/slow.$label" ] || { rm "$T/slow.$label"; : > "$T/waits"; exec /bin/sleep 600; } ;;
   bootout) [ ! -f "$T/loaded.$label" ] || { echo "bootout $label" >> "$T/calls"; rm "$T/loaded.$label"; } ;;
 esac"#,
     ),

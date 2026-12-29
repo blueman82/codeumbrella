@@ -5,7 +5,7 @@
 
 use crate::common;
 
-use codeumbrella::graph::{Graph, Kind};
+use codeumbrella::graph::Kind;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,10 +23,6 @@ fn text(rel: &str) -> String {
 
 fn page(role: &str) -> String {
     text(&format!("roles/{role}.md"))
-}
-
-fn graph() -> Graph {
-    Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap()
 }
 
 fn folder() -> common::TempDir {
@@ -85,7 +81,7 @@ fn the_settings_files_are_the_same_text_as_the_files_of_their_model_role() {
 
 #[test]
 fn the_default_sheet_has_the_step_simplify_between_build_and_learn() {
-    let graph = graph();
+    let graph = common::default_sheet();
     let build = graph.step("build").unwrap();
     assert_eq!(build.next.as_deref(), Some("look_for_no"));
     let simplify = graph.step("simplify").unwrap();
@@ -106,7 +102,7 @@ fn the_default_sheet_has_the_step_simplify_between_build_and_learn() {
 
 #[test]
 fn the_fan_of_the_check_has_five_parts() {
-    let graph = graph();
+    let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(
         check.fan,

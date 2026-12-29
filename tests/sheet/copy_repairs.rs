@@ -5,6 +5,9 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+// The two files of this step have one shared setup.
+use crate::copy_tests::make_work;
+pub use crate::copy_tests::{World, full_setups, world};
 
 use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
@@ -20,11 +23,6 @@ const MESSAGE: &str = "refused, a merge that did not complete";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
 }
 
 /// A new empty folder, with its full path.
@@ -69,35 +67,9 @@ fn commit(work: &Path, rel: &str, body: &str) {
     git(work, &["commit", "--quiet", "-m", body]);
 }
 
-/// The work copy of a run: one commit and the git name of the step `mark`.
-fn make_work(work: &Path) {
-    fs::create_dir_all(work).unwrap();
-    git(work, &["init", "--quiet", "--initial-branch=master"]);
-    git(work, &["config", "user.name", "t"]);
-    git(work, &["config", "user.email", "t@t"]);
-    commit(work, "README.md", "mine");
-    git(work, &["update-ref", BEFORE, "HEAD"]);
-}
-
-struct World {
-    dir: common::TempDir,
-    work: PathBuf,
-    paper: PathBuf,
-}
-
-fn world() -> World {
-    let dir = folder();
-    let run = dir.join(".codeumbrella/runs/run-1");
-    let work = run.join("work");
-    let paper = run.join("papers/tests");
-    make_work(&work);
-    put(&paper, "README.md", "how to run the tests");
-    World { dir, work, paper }
-}
-
 /// Runs the commands of the step. Gives `true` and the error text.
 fn copy(w: &World) -> (bool, String) {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(STEP).unwrap();
     for words in &step.run {
         let with_id = words.iter().map(|x| x.replace("{run}", "run-1"));
@@ -254,7 +226,7 @@ fn a_merge_on_the_run_branch_is_bad_also_with_no_file_to_copy() {
 /// The default sheet for a run in `dir`. The steps `mark` and `copy_tests`
 /// run their commands there. Each other command step does nothing.
 fn sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let here = dir.display().to_string();
     for (name, step) in &mut graph.steps {
         if ["mark", STEP].contains(&name.as_str()) {

@@ -34,11 +34,6 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn default_sheet() -> Graph {
-    let roles = root().join("roles");
-    Graph::load(&root().join("graph.example.yaml"), &roles).unwrap()
-}
-
 /// A new empty project folder. The path is the full one: on a Mac,
 /// `/private/var/...` and not `/var/...`.
 fn project() -> common::TempDir {
@@ -61,7 +56,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 /// `work_was_done` run their `git` commands there. Each other command step
 /// does nothing.
 fn sheet(dir: &Path) -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     let full = format!("{}/.codeumbrella/runs/{{run}}", dir.display());
     for (name, step) in &mut graph.steps {
         if ["mark", "work_was_done"].contains(&name.as_str()) {
@@ -470,7 +465,7 @@ fn after_an_earlier_good_check_an_error_of_git_is_still_a_bad_result() {
 
 #[test]
 fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let mark = graph.step("mark").unwrap();
     assert_eq!(mark.kind, Kind::Command);
     let hooks = [
@@ -604,12 +599,12 @@ fn status_with_a_ps_that_fails_removes_no_worker_file() {
     fs::set_permissions(&ps, fs::Permissions::from_mode(0o755)).unwrap();
 
     let folder = dir.join(".codeumbrella/runs/run-1");
-    let mut run = Run::start(folder, "a task", &default_sheet()).unwrap();
+    let mut run = Run::start(folder, "a task", &common::default_sheet()).unwrap();
     run.state.status = Status::Running;
     run.save().unwrap();
     let lock = run.dir.join("lock");
     fs::write(&lock, dead_number().to_string()).unwrap();
-    let mut sleep = Command::new("sleep").arg("30").spawn().unwrap();
+    let mut sleep = Command::new("sleep").arg("600").spawn().unwrap();
     let live_file = run.dir.join(format!("worker.{}", sleep.id()));
     fs::write(&live_file, "Thu Jan  1 00:00:00 1970\n").unwrap();
     let dead = dead_first(&run.dir, &live_file);

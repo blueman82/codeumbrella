@@ -15,7 +15,6 @@
 
 use crate::common;
 
-use codeumbrella::graph::Graph;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -1566,8 +1565,7 @@ fn the_role_and_max_tries_of_each_step_follow_the_sheet() {
     if skip() {
         return;
     }
-    let sheet = root().join("graph.example.yaml");
-    let graph = Graph::load(&sheet, &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     let fix = database(&[]);
     let tail = format!("/{RUN_A}");
     let alpha = fix.run_a.strip_suffix(&tail).unwrap().to_owned();

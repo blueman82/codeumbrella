@@ -40,14 +40,9 @@ fn roles() -> PathBuf {
     root().join("roles")
 }
 
-fn default_sheet() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
-}
-
 /// The default sheet. Each command step gets a command that does nothing.
 fn quiet_sheet() -> Graph {
-    let mut graph = default_sheet();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut() {
         if !step.run.is_empty() {
             step.run = vec![vec!["true".to_owned()]];
@@ -75,7 +70,7 @@ fn goes_to(graph: &Graph, from: &str, to: &str) -> bool {
 
 #[test]
 fn save_lessons_goes_to_clean_up_and_the_run_ends_after_it() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let merge = graph.step("merge").unwrap();
     assert_eq!(merge.next.as_deref(), Some("wait_for_merge"));
     let wait = graph.step("wait_for_merge").unwrap();
@@ -103,7 +98,7 @@ fn save_lessons_goes_to_clean_up_and_the_run_ends_after_it() {
 
 #[test]
 fn the_first_command_of_clean_up_names_only_the_two_copies_of_its_run() {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let clean = graph.step("clean_up").unwrap();
     assert_eq!(clean.run[0], CLEAN);
     let words = &clean.run[0];
@@ -258,7 +253,7 @@ steps:
 
 /// The commands of a step of the default sheet, as a list for a sheet.
 fn commands(name: &str) -> String {
-    let graph = default_sheet();
+    let graph = common::default_sheet();
     let step = graph.step(name).unwrap();
     serde_json::to_string(&step.run).unwrap()
 }

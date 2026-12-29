@@ -7,7 +7,6 @@
 use crate::common;
 
 use serde_json::Value;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{env, fs};
@@ -64,11 +63,8 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// Writes a simulated tool into the folder `bin` of the project.
 fn tool(dir: &Path, name: &str, script: &str) {
-    let path = dir.join("bin").join(name);
-    let body = format!("#!/bin/sh\n{script}\n");
-    fs::write(&path, body).expect("write a tool");
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&path, mode).expect("chmod a tool");
+    let text = format!("#!/bin/sh\n{script}\n");
+    common::put_tool(&dir.join("bin"), name, &text);
 }
 
 /// The real command, with the simulated tools first on the `PATH`. The
@@ -238,9 +234,7 @@ fn stop_on_a_waiting_run_starts_no_process_tool() {
     let dir = setup();
     let id = waiting(&dir);
     for name in PROCESS_TOOLS {
-        let mark = dir.join("bin").join(format!("{name}.called"));
-        let script = format!("touch '{}'\nexit 1", mark.display());
-        tool(&dir, name, &script);
+        tool(&dir, name, "touch \"$0.called\"\nexit 1");
     }
     let stop = cu(&dir, &["stop", &id]);
     assert!(stop.status.success(), "{}", out(&stop));

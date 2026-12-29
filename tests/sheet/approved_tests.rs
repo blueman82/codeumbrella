@@ -13,6 +13,8 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The run folder, from the project folder.
 const RUN: &str = ".codeumbrella/runs/run-1";
@@ -50,10 +52,6 @@ const LISTS: [[&str; 4]; 3] = [
 /// The text of a lesson test, with the names of two test functions.
 const LESSON: &str = "fn it_keeps_a() {}\ntest('it keeps b', f)\n";
 
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
 /// Runs `git` in a folder with no settings of the computer. Gives its text.
 pub fn git(dir: &Path, args: &[&str]) -> String {
     let mut command = Command::new("git");
@@ -81,21 +79,52 @@ fn commit(dir: &Path, subject: &str) -> String {
     git(dir, &["rev-parse", "HEAD"])
 }
 
+/// The count of the setups that made [`SETUP`].
+static FULL_SETUPS: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of a new [`World`]. Each test gets a copy of it.
+static SETUP: LazyLock<common::Kept> = LazyLock::new(|| {
+    FULL_SETUPS.fetch_add(1, Ordering::SeqCst);
+    let world = World::empty();
+    world.make();
+    common::Kept::read(&world.base)
+});
+
 /// A server copy, a project with that `origin`, and the folder of `run-1`
 /// with its work copy and its papers.
-struct World {
-    base: common::TempDir,
+pub struct World {
+    /// The folder of the server and the project.
+    pub base: common::TempDir,
     graph: Graph,
 }
 
 impl World {
-    /// The paper `tests` has only `README.md`, and no step ran.
-    fn new() -> Self {
-        let base = common::temp_folder("approved");
-        let path = root().join("graph.example.yaml");
-        let graph = Graph::load(&path, &root().join("roles")).unwrap();
-        let world = Self { base, graph };
-        let (server, project) = (world.server(), world.project());
+    /// Makes a copy of the shared setup. The paper `tests` has only
+    /// `README.md`, and no step ran.
+    pub fn new() -> Self {
+        let world = Self::empty();
+        SETUP.write(&world.base);
+        // The files of the copy have new times, so git reads them again.
+        git(&world.work(), &["status", "--porcelain"]);
+        world
+    }
+
+    /// How many times this `process` made the shared setup.
+    pub fn full_setups() -> u32 {
+        FULL_SETUPS.load(Ordering::SeqCst)
+    }
+
+    /// The world of a new empty folder.
+    fn empty() -> Self {
+        Self {
+            base: common::temp_folder("approved"),
+            graph: common::default_sheet(),
+        }
+    }
+
+    /// Makes the first folders.
+    fn make(&self) {
+        let (server, project) = (self.server(), self.project());
         fs::create_dir_all(&server).unwrap();
         fs::create_dir_all(&project).unwrap();
         let branch = "--initial-branch=master";
@@ -107,16 +136,15 @@ impl World {
         let url = server.display().to_string();
         git(&project, &["remote", "add", "origin", &url]);
         git(&project, &["push", "--quiet", "origin", "master"]);
-        put(&world.run(), "papers/pr/title.txt", "A title\n");
-        put(&world.run(), "papers/pr/body.md", "A text\n");
-        world.paper("README.md", "how to run the tests\n");
-        let work = world.work();
+        put(&self.run(), "papers/pr/title.txt", "A title\n");
+        put(&self.run(), "papers/pr/body.md", "A text\n");
+        self.paper("README.md", "how to run the tests\n");
+        let work = self.work();
         let to = work.display().to_string();
         let words = ["clone", "--quiet", "--no-hardlinks", ".", &to];
         git(&project, &words);
         git(&work, &["config", "user.name", "t"]);
         git(&work, &["config", "user.email", "t@t"]);
-        world
     }
 
     /// A world after a yes for these approved tests.

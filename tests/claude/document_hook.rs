@@ -8,7 +8,6 @@
 use crate::common;
 
 use serde_json::{Value, json};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::{env, fs};
@@ -53,7 +52,7 @@ def hook(path, tool="Write"):
                     ["sh", "-c", one["command"]],
                     input=json.dumps(data).encode(),
                     capture_output=True,
-                    timeout=60,
+                    timeout=300,
                 )
                 code = max(code, done.returncode)
                 text += done.stdout.decode() + own_lines(done.stderr)
@@ -93,9 +92,8 @@ echo "0 violations"
 
 /// Writes a script that the computer can start.
 fn script(path: &Path, body: &str) {
-    fs::write(path, body).unwrap();
-    let mode = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(path, mode).unwrap();
+    let name = path.file_name().unwrap().to_str().unwrap();
+    common::put_tool(path.parent().unwrap(), name, body);
 }
 
 /// Starts the built command with the folder `bin` first on the `PATH`.

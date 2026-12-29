@@ -70,11 +70,6 @@ fn text(rel: &str) -> String {
     read.unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
 }
 
-fn default_graph() -> Graph {
-    let path = root().join("graph.example.yaml");
-    Graph::load(&path, &roles()).unwrap()
-}
-
 /// A new empty folder with no space in its name. It gives the full path.
 fn folder() -> common::TempDir {
     common::temp_folder("planwords")
@@ -381,7 +376,7 @@ fn error(summary: &str) -> &str {
 
 #[test]
 fn the_new_step_comes_after_the_attacks_and_before_the_tests_question() {
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let step = graph.step(STEP).expect("no step ste_check_plan");
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.next.as_deref(), Some("look_at_tests"));
@@ -405,7 +400,7 @@ fn the_new_step_comes_after_the_attacks_and_before_the_tests_question() {
 
 #[test]
 fn the_step_correct_words_is_a_planner_step_with_three_tries() {
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let fix = graph.step(FIX).expect("no step correct_words");
     assert_eq!(fix.kind, Kind::Worker);
     assert_eq!(fix.role.as_deref(), Some("planner"));
@@ -423,7 +418,7 @@ fn the_step_correct_words_is_a_planner_step_with_three_tries() {
 
 #[test]
 fn the_plan_tries_and_the_reset_of_the_tests_question_stay() {
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let plans = ["plan", "correct_plan", "correct_plan_2"];
     for name in plans.into_iter().chain(["correct_plan_3"]) {
         let step = graph.step(name).unwrap();
@@ -768,7 +763,7 @@ fn changed_test(log: &[String]) -> common::TempDir {
 /// Runs the line `skip_if` of `look_at_tests` of the default sheet in the
 /// project `dir`. Gives the result and the output.
 fn skip(dir: &Path) -> (bool, String) {
-    let graph = default_graph();
+    let graph = common::default_sheet();
     let tests = graph.step("look_at_tests").unwrap();
     assert_eq!(tests.skip_if.len(), 1);
     let fill = |w: &String| w.replace("{run}", "run-1");

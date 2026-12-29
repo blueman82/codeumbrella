@@ -72,7 +72,7 @@ fn root() -> PathBuf {
 /// Each command step gets a command that does nothing, so no test can push.
 fn sheet() -> (Graph, PathBuf) {
     let roles = root().join("roles");
-    let mut graph = Graph::load(&root().join("graph.example.yaml"), &roles).unwrap();
+    let mut graph = common::default_sheet();
     for step in graph.steps.values_mut().filter(|s| !s.run.is_empty()) {
         step.run = vec![vec!["true".to_owned()]];
     }
@@ -143,7 +143,7 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
 #[test]
 fn an_opted_in_supervisor_check_routes_setup_errors_and_test_results() {
     let (mut graph, roles) = sheet();
-    let defaults = Graph::load(&root().join("graph.example.yaml"), &roles).unwrap();
+    let defaults = common::default_sheet();
     let project = folder();
     fs::create_dir(project.join(".codeumbrella")).unwrap();
     let mut command = vec![
@@ -510,7 +510,7 @@ fn the_sheet_check_finds_errors() {
 
 #[test]
 fn the_sheet_of_the_project_is_correct() {
-    let graph = Graph::load(&root().join("graph.example.yaml"), &root().join("roles")).unwrap();
+    let graph = common::default_sheet();
     assert!(Path::new(&root().join("roles/planner.md")).is_file());
     // A good check goes to the check for locked folders, then the push.
     assert_eq!(
@@ -728,13 +728,20 @@ fn a_fifo_with_the_name_gitignore_does_not_hang_the_check_of_the_builder() {
     if no_python() {
         return;
     }
-    for tool in ["claude", "codex"] {
+    let check = |tool: &str| {
         // Each hook waits for its own limit, so the test runs none.
         let said = run_plant(&folder(), tool, "mkfifo .gitignore", true);
         let line = "No test run: the supervisor cannot read the work files";
         assert!(said.contains(line), "{tool}: {said}");
         assert!(said.contains("git ls-files did not end"), "{tool}: {said}");
-    }
+    };
+    // Each run waits for the limit of git, so the two run together.
+    std::thread::scope(|scope| {
+        let runs = ["claude", "codex"].map(|tool| scope.spawn(move || check(tool)));
+        for run in runs {
+            run.join().unwrap();
+        }
+    });
 }
 
 /// A git index of version 2 with the one file `name`. Git itself refuses to

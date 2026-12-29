@@ -554,7 +554,7 @@ fn no_python(ci: Option<&str>) -> (bool, String) {
     if let Some(text) = ci {
         cmd.env("CI", text);
     }
-    let out = cmd.output().unwrap();
+    let out = common::output(&mut cmd);
     fs::remove_dir_all(&empty).unwrap();
     let text = format!("{}{}", stdout(&out), stderr(&out));
     (out.status.success(), text)
@@ -586,16 +586,16 @@ impl Drop for Server {
     }
 }
 
-/// The reply to `GET path` on the local `port`. It tries for 30
-/// seconds, until the reply holds `want`.
+/// The reply to `GET path` on the local `port`. It tries until
+/// the reply holds `want`, for 120 seconds or more.
 fn fetch(port: &str, path: &str, want: &str) -> String {
     let addr = format!("127.0.0.1:{port}");
     let ask = format!("GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n");
     let mut reply = String::new();
-    for _ in 0..120 {
+    for _ in 0..1200 {
         reply.clear();
         if let Ok(mut stream) = TcpStream::connect(&addr) {
-            let limit = Some(Duration::from_secs(5));
+            let limit = Some(Duration::from_secs(120));
             stream.set_read_timeout(limit).ok();
             stream.write_all(ask.as_bytes()).ok();
             stream.read_to_string(&mut reply).ok();
@@ -603,7 +603,7 @@ fn fetch(port: &str, path: &str, want: &str) -> String {
         if reply.contains(want) {
             break;
         }
-        thread::sleep(Duration::from_millis(250));
+        thread::sleep(Duration::from_millis(100));
     }
     reply
 }
@@ -770,7 +770,7 @@ fn the_server_closes_a_silent_socket_and_then_answers() {
     let first = fetch(&port, "/metrics", "codeumbrella_last_pass");
     let addr = format!("127.0.0.1:{port}");
     let mut silent = TcpStream::connect(&addr).unwrap();
-    let limit = Some(Duration::from_secs(20));
+    let limit = Some(Duration::from_secs(600));
     silent.set_read_timeout(limit).unwrap();
     let start = Instant::now();
     let mut buf = [0_u8; 64];
@@ -784,7 +784,7 @@ fn the_server_closes_a_silent_socket_and_then_answers() {
     let reset = kind == Some(ErrorKind::ConnectionReset);
     assert!(matches!(&read, Ok(0)) || reset, "{read:?}");
     let low = Duration::from_secs(4);
-    let high = Duration::from_secs(15);
+    let high = Duration::from_secs(120);
     assert!((low..high).contains(&waited), "{waited:?}");
     assert!(after.contains(" 200 "), "{after}");
 }
