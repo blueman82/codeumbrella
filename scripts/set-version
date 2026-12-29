@@ -26,7 +26,7 @@ work=$1
 cd "$work"
 g() {
   git --no-replace-objects -c core.fsmonitor=false -c core.hooksPath=/dev/null \
-    -c commit.gpgSign=false "$@"
+    -c commit.gpgSign=false -c advice.graftFileDeprecated=false "$@"
 }
 # The check reads only the settings of the work copy, with each file that
 # they include. The settings of the computer are of the person, for example
