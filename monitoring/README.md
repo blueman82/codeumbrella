@@ -110,6 +110,16 @@ The next `./install.sh` also updates a Hollis that is on. If the new version doe
 
 To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go to `http://127.0.0.1:8851` and click `Open Hollis`.
 
+The files: click the button with the folder, or say "Show the files". You see the folders and files of each project, and you can only look.
+
+- `Files` on a task or a step opens the plan of that task.
+- The search looks at the names of files and tasks in one project. It does not look in `.git`, `target`, `node_modules`, `worktrees`, `work` and `clean`.
+- A file such as `.env` or `server.pem` stays closed. It can hold a key or a password. `recall.txt` stays closed too, because it can hold text of a different project.
+- In other files, a key or a password that Hollis knows shows as `(a secret)`. It is possible that a password in an unusual layout shows.
+- Hollis follows no link. A project with hidden text and the folder `.git` do not show.
+- A long file shows only its first 300,000 characters. A file that is no text does not show.
+- The text does not go to the AI.
+
 The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run.
 
 How Hollis acts:
