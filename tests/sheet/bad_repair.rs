@@ -85,10 +85,12 @@ const MAX_TRIES: [(&str, u32); 23] = [
 ];
 
 /// Each step of the default sheet with a `history` line.
-const HISTORY: [&str; 6] = [
+const HISTORY: [&str; 8] = [
     "plan",
     "correct_words",
+    "build",
     "take_master",
+    "fix_merge",
     "repair",
     "same_master",
     "join_master",
