@@ -433,7 +433,7 @@ class Acts:
                 r = self.find(key)
                 status = r['state']['status']
                 done += status == 'Done'
-                if status == 'Done' and facts.status_of(r['dir'], r['state'], facts.lines(r['dir'] + 'log.jsonl')) == 'Listed':
+                if status == 'Done' and facts.status_of(r['state'], facts.lines(r['dir'] + 'log.jsonl')) == 'Listed':
                     listed += 1
                     self.told(key, 'is complete. Its tasks are in the queue.')
                 elif status == 'Done':
