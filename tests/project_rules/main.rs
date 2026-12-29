@@ -9,6 +9,7 @@ mod document_tests;
 mod free_space_option;
 mod no_muninn_store;
 mod pub_descriptions;
+mod script_error_causes;
 mod supervisor_lines;
 mod temp_cleanup;
 mod test_layout;
