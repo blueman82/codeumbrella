@@ -280,9 +280,9 @@ def read_sheet():
     """The sheet of the scratch projects, from the sheet of the person."""
     lines = read(SHEET).split("\n")
     for step in ("look_at_tests", "no_locked_files"):
-        if not any(re.fullmatch(rf"  {step}:[ \t]*(#.*)?\r?", line) for line in lines):
+        if not any(re.fullmatch(rf"  {step}:[ \t]*(#.*)?", line) for line in lines):
             raise Fault(f"{SHEET} has no line `  {step}:` for the step {step}. Run `codeumbrella init --update`.")
-    if not any(re.fullmatch(rf"{TOKENS}([ \t]*|[ \t]+#.*)\r?", line) for line in lines):
+    if not any(re.fullmatch(rf"{TOKENS}([ \t]*|[ \t]+#.*)", line) for line in lines):
         raise Fault(f"{SHEET} has no line `{TOKENS}` at its top level. The hidden check runs code of a "
                     "worker, and that code can read tokens of other commands. Add the line if you accept this.")
     sheet, step, skipping = [], None, False
