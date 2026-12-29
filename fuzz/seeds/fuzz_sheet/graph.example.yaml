@@ -1568,19 +1568,15 @@ steps:
     reads: [spec]
     max_tries: &build_tries 6
     # `build` and `fix_merge` share this text. Its words are the name of the
-    # step and its `max_tries`. The text of a yes is data, so only `jq` reads it.
-    # The shell runs no part of it.
+    # step, the question and the `max_tries`. The text of a yes is data, so only
+    # `jq` reads it. The shell runs no part of it.
     history:
       - - sh
         - -c
         - &yes_text |
           set -eu
           r=.codeumbrella/runs/{run}
-          case $1 in
-            build) question=look_at_tests ;;
-            *) question=approval ;;
-          esac
-          jq -rn --arg step "$1" --arg max "$2" --arg question "$question" \
+          jq -rn --arg step "$1" --arg question "$2" --arg max "$3" \
             --slurpfile state "$r/state.json" --slurpfile log "$r/log.jsonl" '
             (($state[0].tries[$step] // 0) + 1) as $number
             | $number,
@@ -1610,6 +1606,7 @@ steps:
               | "Text of the yes at \($question), from \($who):", "| " + .[])'
         - sh
         - build
+        - look_at_tests
         - *build_tries
     on_bad: look_for_outdated_test
     next: look_for_no
@@ -1935,7 +1932,7 @@ steps:
     effort: medium
     reads: [spec]
     max_tries: &fix_merge_tries 3
-    history: [[sh, -c, *yes_text, sh, fix_merge, *fix_merge_tries]]
+    history: [[sh, -c, *yes_text, sh, fix_merge, approval, *fix_merge_tries]]
     on_bad: look_for_outdated_test
     next: take_master
 
