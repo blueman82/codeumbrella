@@ -4,7 +4,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## The person and the merge
 
-- After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again. 
+- After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for the person.
 - After a bad build or a bad repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
@@ -24,7 +24,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. An answer for a different step is an error.
 - The chat tells the person about a run that is not complete before it starts a new run.
-- A stopped step runs again only after a yes of the person, a `known cause`, or `Start again:` of the inspector. 
+- A stopped step runs again only after a yes of the person, a `known cause`, or `Start again:` of the inspector.
   - A goal also starts its task run again after a kill, one time for each goal command.
 - The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
 - The chat runs `resume` only after the person says yes. The chat does not get the right of the inspector.
@@ -65,7 +65,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
 - With no start time, `lock` has only the number. So does the `lock` of an earlier version, and of `stop` at a question. Then the start time gets no check. (D128, D130)
-- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107) 
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
   - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
   - After a kill, a goal also does this, one time for each goal start.
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal, so the next command repairs the run. (D5)
@@ -172,7 +172,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
 - There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests. A task run of a goal can have 3 more.
-- For Claude, the settings of the attacker are the same as those of the safety checker. For Codex, they have one more entry: write in the temp folder. (D33)
+- For Claude, the attacker has the settings of the safety checker. For Codex, it has one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.
 - One `not found` gives `ok: false`. A commit or a word of the builder is not a proof. (D39)
@@ -184,7 +184,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - The default check step is a fan of five checkers. `check_tests` runs the tests. `check_safety`, `check_review` and `check_security` read the change. They cannot write a file. `check_use` runs the examples of the spec as a user does. It writes only in a scratch folder in the temp folder.
 - The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
-- The reviewer and the `security` checker have the same settings as the safety checker. The simplifier has the same settings as the builder.
+- The reviewer and the `security` checker have the settings of the safety checker. The simplifier has those of the builder.
 - The safety checker also reads the files that use the changed lines, for example settings files. (D38)
 - No checker writes a file of the project.
 - The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47) So has `try_goal`.
@@ -195,7 +195,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
-- Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command. 
+- Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
   - In `try_goal`, a bad example gets `differs:`, and the result stays good.
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. For the builder, only stops of Claude at 20 minutes count. (D141)
@@ -237,7 +237,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - `work_was_done` is no wall against a worker that cheats, because a worker can write in `.git` of its copy.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
 - A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.
-- The other walls of these merge steps are in `docs/rules/merge.md`. The safety checker and the `security` checker read that page for a change of these steps.
+- The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
 - After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs.
 
