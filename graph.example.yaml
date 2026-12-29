@@ -297,7 +297,7 @@ steps:
   # are the full part. Copy `scripts/test-cover` of codeumbrella there. With no
   # such script, this line does nothing. The script also tells if a bad command
   # names no test target. Such a command does not make the step bad, if the
-  # full part that it belongs to has a good run after it.
+  # good runs before and after it run its full part.
   #
   # `.codeumbrella/test-kept` keeps a good `test_before` for 24 hours, for the
   # same commit, test command and tool version. With such a result, the run goes
