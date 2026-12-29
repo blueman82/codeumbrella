@@ -10,7 +10,7 @@ use codeumbrella::graph::Graph;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::thread;
@@ -20,10 +20,20 @@ use std::time::Instant;
 /// each run, and it writes there what it sees.
 const FACTORY: &str = r#"#!/bin/sh
 d=$(dirname "$0")/../data
+# Makes a folder that the script cannot remove, if the file `lock` tells it.
+lock() {
+  [ "$(cat "$d/lock" 2> /dev/null)" = "$1" ] || return 0
+  mkdir ../kept
+  touch ../kept/file
+  chmod 555 ../kept
+}
 echo "$1 $(pwd -P)" >> "$d/calls"
 echo "$1 $XDG_CONFIG_HOME" >> "$d/config"
 case $1 in
   init)
+    i=$(grep -c '^init ' "$d/calls")
+    lock "init $i"
+    [ "$(cat "$d/bad-init" 2> /dev/null)" != "$i" ] || exit 1
     mkdir -p .codeumbrella/roles || exit 1
     echo '*' > .codeumbrella/.gitignore
     echo start > .codeumbrella/graph.yaml
@@ -69,6 +79,9 @@ if [ -f "$d/after.$n" ]; then
   git -C "$r/work" commit --quiet -a -m after || exit 1
 fi
 cp "$d/state.$n" "$r/state.json"
+lock "run $n"
+# The hidden check then cannot make its temp folder.
+if [ "$(cat "$d/block" 2> /dev/null)" = "$n" ]; then mkdir ../temp; fi
 if [ "$(cat "$d/signal" 2> /dev/null)" = "$n" ]; then
   # As with Ctrl-C, the signal goes to the full group of the script.
   kill "-$(cat "$d/signal-name")" "-$PPID"
@@ -100,6 +113,10 @@ echo "run $*" >> "$d/box"
 exec "$@"
 "#;
 
+/// A file with the name `sandbox-exec` that the script must not start. It
+/// writes a file into the home folder.
+const TRAP: &str = "#!/bin/sh\necho started >> \"$HOME/trap\"\n";
+
 /// The simulated `muninn` of the person, with a hit.
 const MUNINN: &str = "#!/bin/sh\necho 'the answer of an earlier run'\n";
 
@@ -109,9 +126,50 @@ const CHECK: &str = "#!/bin/sh\ngrep -q 'work done' result.txt\n";
 /// The line of the sheet that lets code of a worker run on macOS.
 const TOKENS: &str = "macos_checks_let_worker_code_read_tokens: true\n";
 
+/// The start of the line about a scratch folder that stays by an error.
+const STAYS: &str = "Cannot remove the scratch folder: ";
+
+/// Starts the script with a fault at the write of one result line. Its first
+/// word has the fault and the number of the line. With `part`, the disk takes
+/// 20 bytes of the line. With `full`, the write gives an error.
+const DRIVER: &str = r#"import errno, os, runpy, sys
+
+fault, number = sys.argv[1].split()
+lines = []
+write = os.write
+
+
+def bad_write(file, data):
+    if bytes(data[:2]) != b'{"':
+        return write(file, data)
+    lines.append(data)
+    if len(lines) != int(number):
+        return write(file, data)
+    if fault == "part":
+        return write(file, data[:20])
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+os.write = bad_write
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"#;
+
 /// The project of the person, with the tasks and the simulated commands.
 struct Place {
     top: common::TempDir,
+}
+
+impl Drop for Place {
+    /// Opens the folder that the simulated `codeumbrella` locked. Then the
+    /// guard of the test folder can remove it.
+    fn drop(&mut self) {
+        if self.top.join("data/lock").exists() {
+            let mut chmod = Command::new("chmod");
+            chmod.args(["-R", "u+w"]).arg(self.scratch());
+            chmod.status().ok();
+        }
+    }
 }
 
 impl Place {
@@ -119,7 +177,7 @@ impl Place {
     /// folder for each name of `tasks`.
     fn new(tasks: &[&str]) -> Self {
         let top = common::temp_folder("measure");
-        for name in ["bin", "data", "home", "temp", "scripts"] {
+        for name in ["bin", "mac", "data", "home", "temp", "scripts"] {
             fs::create_dir(top.join(name)).unwrap();
         }
         let own = top.join("project/.codeumbrella");
@@ -128,8 +186,8 @@ impl Place {
         let sheet = format!("{TOKENS}{}", sheet.unwrap());
         fs::write(own.join("graph.yaml"), sheet).unwrap();
         copy_folder(&root().join("roles"), &own.join("roles"));
-        let script = "scripts/measure-rules";
-        fs::copy(root().join(script), top.join(script)).unwrap();
+        let mac = common::put_tool(&top.join("mac"), "sandbox-exec", BOX);
+        put_script(&top.join("scripts/measure-rules"), &mac);
         for name in tasks {
             let task = top.join("scripts/measure-tasks").join(name);
             fs::create_dir_all(task.join("project")).unwrap();
@@ -139,6 +197,7 @@ impl Place {
         }
         let bin = top.join("bin");
         common::put_tool(&bin, "codeumbrella", FACTORY);
+        // On a Mac, `sandbox-exec` is also on the `PATH`.
         common::put_tool(&bin, "sandbox-exec", BOX);
         common::put_tool(&bin, "muninn", MUNINN);
         // Git of the person starts a new project with a different branch.
@@ -184,7 +243,14 @@ impl Place {
     /// The command that starts the script in the project.
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(self.top.join("scripts/measure-rules"));
-        command.args(args).current_dir(self.top.join("project"));
+        command.args(args);
+        self.set_place(&mut command);
+        command
+    }
+
+    /// Sets the folder and the environment of a command of a test.
+    fn set_place(&self, command: &mut Command) {
+        command.current_dir(self.top.join("project"));
         let path = std::env::var("PATH").unwrap();
         let path = format!("{}:{path}", self.top.join("bin").display());
         command.env("PATH", path);
@@ -197,11 +263,23 @@ impl Place {
         command.env("GIT_CONFIG_SYSTEM", "/dev/null");
         // The time of this zone is not the time in UTC.
         command.env("TZ", "Asia/Tokyo");
-        command
     }
 
     fn start(&self, args: &[&str]) -> Output {
         common::output(&mut self.command(args))
+    }
+
+    /// Starts the script with the name `base`. The write of the result line
+    /// with this number gets the fault `part` or `full` of [`DRIVER`].
+    fn start_with_bad_write(&self, fault: &str, number: u32) -> Output {
+        let driver = self.top.join("data/driver.py");
+        fs::write(&driver, DRIVER).unwrap();
+        let script = self.top.join("scripts/measure-rules");
+        let mut command = Command::new("/usr/bin/python3");
+        command.arg(driver).arg(format!("{fault} {number}"));
+        command.arg(script).arg("base");
+        self.set_place(&mut command);
+        common::output(&mut command)
     }
 
     /// Starts the script. It must have a good end. Gives its output.
@@ -253,9 +331,14 @@ impl Place {
 
     /// Writes the result `name` by hand.
     fn earlier(&self, name: &str, lines: &[String]) {
+        self.write_result(name, &(lines.join("\n") + "\n"));
+    }
+
+    /// Writes the bytes of the result `name` by hand.
+    fn write_result(&self, name: &str, text: &str) {
         let file = self.file(name);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, lines.join("\n") + "\n").unwrap();
+        fs::write(file, text).unwrap();
     }
 
     fn sheet(&self) -> PathBuf {
@@ -265,6 +348,16 @@ impl Place {
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// Copies the script to `to`. The copy starts the file `sandbox` and not the
+/// sandbox of macOS, because no sandbox can start in a sandbox.
+fn put_script(to: &Path, sandbox: &Path) {
+    fs::copy(root().join("scripts/measure-rules"), to).unwrap();
+    let text = fs::read_to_string(to).unwrap();
+    let own = sandbox.display().to_string();
+    let text = text.replace("/usr/bin/sandbox-exec", &own);
+    fs::write(to, text).unwrap();
 }
 
 fn task_text(name: &str) -> String {
@@ -299,6 +392,13 @@ fn row(who: [&str; 3], dollars: f64, no_cost: u32, seconds: f64) -> String {
         "started": "2026-01-02T03:04:05Z"
     });
     line.to_string()
+}
+
+/// The output line about a last line of the result `name` that is not
+/// complete.
+fn notice(name: &str, line: u32) -> String {
+    let path = format!(".codeumbrella/measures/{name}.jsonl");
+    format!("{path}: line {line} is not complete, so it does not count.")
 }
 
 // ---------------------------------------------------------------------
@@ -474,6 +574,48 @@ fn a_run_gets_no_answer_of_an_earlier_run() {
         assert_eq!(page[list], json!([]), "{list}: {page}");
     }
     assert_eq!(page["has_more"], json!(false), "{page}");
+}
+
+/// A worker can make a folder with no write right.
+#[test]
+fn a_scratch_folder_that_stays_does_not_make_the_result_bad() {
+    let place = Place::new(&["a-first", "b-second"]);
+    place.good_run(1);
+    place.good_run(2);
+    place.data("lock", "run 1");
+    let text = place.good(&["base"]);
+    let runs = place.runs();
+    assert_eq!(runs.len(), 2, "{text}");
+    let top = runs[0].parent().unwrap();
+    assert!(top.is_dir(), "the test locked no folder: {text}");
+    let found = text.lines().filter(|l| l.starts_with(STAYS));
+    let found: Vec<_> = found.collect();
+    let wanted = format!("{STAYS}{}", top.display());
+    assert_eq!(found, [wanted], "{text}");
+    for line in place.lines("base") {
+        assert_eq!(line["result"], json!("good"), "{line}");
+    }
+    let total = "Total: 2 of 2 good, 2.00 dollars, ";
+    assert!(text.lines().any(|l| l.starts_with(total)), "{text}");
+}
+
+#[test]
+fn a_scratch_folder_that_stays_after_an_error_has_its_path_in_the_output() {
+    let place = Place::new(&["a-first"]);
+    place.data("bad-init", "1");
+    place.data("lock", "init 1");
+    let out = place.start(&["base"]);
+    let text = shown(&out);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    let calls = place.seen("calls");
+    let project = calls.trim_end().strip_prefix("init ").unwrap();
+    let top = Path::new(project).parent().unwrap();
+    assert!(top.is_dir(), "the test locked no folder: {text}");
+    let wanted = format!("{STAYS}{}", top.display());
+    assert!(text.lines().any(|l| l == wanted), "{text}");
+    // The first error stays the error of the command.
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains("`codeumbrella init` failed"), "{error}");
 }
 
 // ---------------------------------------------------------------------
@@ -781,6 +923,45 @@ fn with_no_sandbox_no_run_starts() {
     assert!(!place.file("base").exists(), "a result with no run");
 }
 
+/// The `PATH` has a `sandbox-exec`, but the script uses only the full path.
+#[test]
+fn with_no_sandbox_file_at_its_full_path_no_run_starts() {
+    let place = Place::new(&["a-first"]);
+    place.good_run(1);
+    let mac = place.top.join("mac/sandbox-exec");
+    fs::remove_file(&mac).unwrap();
+    place.refuses(&["base"], 1, &mac.display().to_string());
+    assert!(!place.file("base").exists(), "a result with no run");
+}
+
+/// This `PATH` starts with a dot, which is the folder where a command works.
+/// The hidden check works in the clean copy, with a file of the worker. That
+/// file must not run in the position of the sandbox.
+#[test]
+fn no_file_from_the_path_runs_as_the_sandbox() {
+    let place = Place::new(&["a-first"]);
+    place.good_run(1);
+    let project = place.top.join("scripts/measure-tasks/a-first/project");
+    let own = project.join("sandbox-exec");
+    fs::write(&own, TRAP).unwrap();
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&own, mode).unwrap();
+    let bin = place.top.join("bin");
+    common::put_tool(&bin, "sandbox-exec", TRAP);
+    let mut command = place.command(&["base"]);
+    let path = std::env::var("PATH").unwrap();
+    command.env("PATH", format!(".:{}:{path}", bin.display()));
+    let out = common::output(&mut command);
+    assert_eq!(out.status.code(), Some(0), "{}", shown(&out));
+    let trap = place.top.join("home/trap");
+    assert!(!trap.exists(), "a file from the PATH ran");
+    assert_eq!(place.lines("base")[0]["result"], json!("good"));
+    // The test start and the hidden check use the full path.
+    let calls = place.seen("box");
+    let starts = calls.lines().filter(|l| l.starts_with("run "));
+    assert_eq!(starts.count(), 2, "{calls}");
+}
+
 // ---------------------------------------------------------------------
 // The name, a second start and a stop
 // ---------------------------------------------------------------------
@@ -909,7 +1090,7 @@ fn a_folder_with_no_roles_starts_no_run() {
 
 #[test]
 fn with_a_command_that_is_not_on_the_path_no_run_starts() {
-    for name in ["codeumbrella", "git", "sandbox-exec"] {
+    for name in ["codeumbrella", "git"] {
         let place = Place::new(&["a-first"]);
         place.good_run(1);
         // This `PATH` has only the folder of this test.
@@ -944,6 +1125,114 @@ fn a_result_folder_with_no_write_starts_no_run() {
     let folder = place.top.join("project/.codeumbrella/measures");
     fs::write(folder, "a file\n").unwrap();
     place.refuses(&["base"], 1, "measures");
+}
+
+/// Checks the output of a start that an error ended after the run in the
+/// scratch project `run`. An output line must start with each text of
+/// `wanted`.
+fn shows_the_work(out: &Output, run: &Path, wanted: &[&str]) {
+    let text = shown(out);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(!text.contains("Traceback"), "{text}");
+    assert!(run.is_dir(), "{} is gone", run.display());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let path = format!("Scratch project: {}", run.display());
+    assert!(stdout.lines().any(|l| l == path), "no {path} in: {text}");
+    for &start in wanted {
+        let found = stdout.lines().any(|l| l.starts_with(start));
+        assert!(found, "no {start} in: {text}");
+    }
+}
+
+/// A full disk takes a part of the line, or it gives an error.
+#[test]
+fn a_write_error_shows_the_paid_work_and_keeps_the_complete_lines() {
+    for fault in ["part", "full"] {
+        let place = Place::new(&["a-first", "b-second", "c-third"]);
+        for n in 1..=5 {
+            place.good_run(n);
+        }
+        place.earlier("old", &[row(["one", "1", "good"], 1.0, 0, 60.0)]);
+        let out = place.start_with_bad_write(fault, 2);
+        let runs = place.runs();
+        assert_eq!(runs.len(), 2, "{fault}: {runs:?}");
+        let wanted = [
+            "Result of base",
+            "a-first: good, 1.00 dollars, ",
+            "b-second: good, 1.00 dollars, ",
+            "Total: 2 of 2 good, 2.00 dollars, ",
+            "Compared with old, equal tasks: 0",
+        ];
+        shows_the_work(&out, &runs[1], &wanted);
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(error.contains("base.jsonl"), "{fault}: {error}");
+        let kept = fs::read_to_string(place.file("base")).unwrap();
+        let first = kept.lines().next().unwrap();
+        let first: Value = serde_json::from_str(first).unwrap();
+        assert_eq!(first["task"], json!("a-first"), "{fault}: {kept}");
+        // The next start uses the complete line.
+        let text = place.good(&["later"]);
+        let part = notice("base", 2);
+        let found = text.lines().any(|l| l == part);
+        assert_eq!(found, fault == "part", "{fault}: {text}");
+        let equal = "Compared with base, equal tasks: 1";
+        assert!(text.lines().any(|l| l == equal), "{fault}: {text}");
+    }
+}
+
+#[test]
+fn a_write_error_at_the_first_line_shows_the_result_and_frees_the_name() {
+    for fault in ["part", "full"] {
+        let place = Place::new(&["a-first"]);
+        place.run_gives(1, "Done", "nothing\n", 1.0);
+        place.good_run(2);
+        let out = place.start_with_bad_write(fault, 1);
+        let wanted = [
+            "Cause: The hidden check is bad.",
+            "Result of base",
+            "a-first: bad, 1.00 dollars, ",
+            "Total: 0 of 1 good, 1.00 dollars, ",
+        ];
+        shows_the_work(&out, &place.runs()[0], &wanted);
+        assert!(!place.file("base").exists(), "{fault}: a result");
+        place.good(&["base"]);
+    }
+}
+
+/// The command cannot make a folder of the hidden check, so the second task
+/// has no result.
+#[test]
+fn an_error_after_a_run_shows_the_paid_work() {
+    let place = Place::new(&["a-first", "b-second", "c-third"]);
+    place.good_run(1);
+    place.good_run(2);
+    place.data("block", "2");
+    let out = place.start(&["base"]);
+    let runs = place.runs();
+    assert_eq!(runs.len(), 2, "{runs:?}");
+    let wanted = ["Result of base", "Total: 1 of 1 good, 1.00 dollars, "];
+    shows_the_work(&out, &runs[1], &wanted);
+    assert_eq!(place.lines("base").len(), 1);
+}
+
+#[test]
+fn an_error_before_a_run_shows_only_the_result_of_the_complete_tasks() {
+    for (number, complete) in [("1", false), ("2", true)] {
+        let place = Place::new(&["a-first", "b-second"]);
+        place.good_run(1);
+        place.data("bad-init", number);
+        let out = place.start(&["base"]);
+        let text = shown(&out);
+        assert_eq!(out.status.code(), Some(1), "{number}: {text}");
+        let total = "Total: 1 of 1 good, 1.00 dollars, ";
+        let found = text.lines().any(|l| l.starts_with(total));
+        assert_eq!(found, complete, "{number}: {text}");
+        let result = text.contains("Result of base");
+        assert_eq!(result, complete, "{number}: {text}");
+        assert!(!text.contains("Scratch project:"), "{number}: {text}");
+        let kept = fs::read_dir(place.scratch()).unwrap().count();
+        assert_eq!(kept, 0, "{number}: the scratch folders that stay");
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -1068,6 +1357,111 @@ fn a_result_that_is_missing_or_not_readable_gives_an_error() {
     }
     fs::write(place.file("odd"), [0xff, 0xfe, b'\n']).unwrap();
     place.refuses(&["--compare", "odd", "new"], 1, "odd.jsonl");
+}
+
+/// A full disk can keep a line with no end. The complete lines count.
+#[test]
+fn a_last_line_that_is_not_complete_does_not_stop_a_compare() {
+    let place = Place::new(&[]);
+    let one = row(["one", "1", "good"], 1.0, 0, 60.0);
+    let two = row(["two", "2", "good"], 2.0, 0, 120.0);
+    place.earlier("new", &[one.clone(), two.clone()]);
+    let told = notice("base", 2);
+    let change = "Good: 1 before, 1 now, change +0
+Dollars: 1.00 before, 1.00 now, change +0.00
+Minutes: 1.0 before, 1.0 now, change +0.0
+";
+    let of_new = "Result of new
+one: good, 1.00 dollars, 1.0 minutes
+two: good, 2.00 dollars, 2.0 minutes
+Total: 2 of 2 good, 3.00 dollars, 3.0 minutes
+Compared with base, equal tasks: 1
+";
+    let of_base = "Result of base
+one: good, 1.00 dollars, 1.0 minutes
+Total: 1 of 1 good, 1.00 dollars, 1.0 minutes
+Compared with new, equal tasks: 1
+";
+    for size in [1, two.len() / 2, two.len() - 1] {
+        place.write_result("base", &format!("{one}\n{}", &two[..size]));
+        let text = place.good(&["--compare", "base", "new"]);
+        let wanted = format!("{told}\n{of_new}{change}");
+        assert_eq!(text, wanted, "{size} bytes of the line");
+        let text = place.good(&["--compare", "new", "base"]);
+        let wanted = format!("{told}\n{of_base}{change}");
+        assert_eq!(text, wanted, "{size} bytes of the line");
+    }
+}
+
+#[test]
+fn a_last_line_that_is_not_complete_does_not_stop_a_new_start() {
+    let place = Place::new(&["a-first"]);
+    place.good_run(1);
+    let one = row(["one", "1", "good"], 1.0, 0, 60.0);
+    let two = row(["two", "2", "good"], 2.0, 0, 120.0);
+    let part = &one[..one.len() / 2];
+    place.write_result("base", &format!("{one}\n{two}\n{part}"));
+    let text = place.good(&["new"]);
+    let at = |line: &str| text.lines().position(|l| l == line);
+    let told = at(&notice("base", 3));
+    let begin = at("Task a-first, 1 of 1");
+    assert!(told.is_some() && told < begin, "{text}");
+    let equal = "Compared with base, equal tasks: 0";
+    assert!(at(equal).is_some(), "{text}");
+}
+
+#[test]
+fn a_file_with_only_a_part_of_a_line_is_no_result() {
+    let place = Place::new(&["a-first"]);
+    place.good_run(1);
+    let line = row(["one", "1", "good"], 1.0, 0, 60.0);
+    place.earlier("base", std::slice::from_ref(&line));
+    place.write_result("odd", &line[..line.len() / 2]);
+    let told = notice("odd", 1);
+    for names in [["odd", "base"], ["base", "odd"]] {
+        let out = place.start(&["--compare", names[0], names[1]]);
+        let text = shown(&out);
+        assert_eq!(out.status.code(), Some(1), "{names:?}: {text}");
+        assert!(text.lines().any(|l| l == told), "{names:?}: {text}");
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(error.contains("odd.jsonl"), "{names:?}: {error}");
+        assert!(!error.contains("Traceback"), "{names:?}: {error}");
+    }
+    // A new start compares with the newest result that has a line.
+    let text = place.good(&["new"]);
+    assert!(text.lines().any(|l| l == told), "{text}");
+    let equal = "Compared with base, equal tasks: 0";
+    assert!(text.lines().any(|l| l == equal), "{text}");
+}
+
+/// The disk can become full right before the line end. The data is there.
+#[test]
+fn a_full_last_line_with_no_line_end_counts() {
+    let place = Place::new(&[]);
+    let one = row(["one", "1", "good"], 1.0, 0, 60.0);
+    let two = row(["two", "2", "good"], 2.0, 0, 120.0);
+    place.earlier("new", &[one.clone(), two.clone()]);
+    place.write_result("base", &format!("{one}\n{two}"));
+    let text = place.good(&["--compare", "base", "new"]);
+    assert!(!text.contains("is not complete"), "{text}");
+    let equal = "Compared with base, equal tasks: 2";
+    assert!(text.lines().any(|l| l == equal), "{text}");
+}
+
+/// Only the last line can be a part from a full disk.
+#[test]
+fn a_bad_line_before_the_last_one_gives_an_error() {
+    let place = Place::new(&["a-first"]);
+    let one = row(["one", "1", "good"], 1.0, 0, 60.0);
+    place.earlier("new", std::slice::from_ref(&one));
+    let part = &one[..one.len() / 2];
+    for last in [format!("{one}\n"), part.to_owned()] {
+        place.write_result("odd", &format!("{part}\n{last}"));
+        let words = "odd.jsonl: line 1 is not a result line";
+        place.refuses(&["--compare", "odd", "new"], 1, words);
+        place.refuses(&["later"], 1, words);
+        assert!(!place.file("later").exists(), "a result: {last}");
+    }
 }
 
 #[test]
@@ -1274,4 +1668,195 @@ fn the_set_has_the_three_tasks_of_the_spec() {
     let mut names: Vec<_> = names.filter(|n| !n.starts_with('.')).collect();
     names.sort_unstable();
     assert_eq!(names, ["keep-copies", "new-option", "repair-total"]);
+}
+
+/// Tests with a small sheet and a record of each git call. They look at the
+/// stopped tasks, the output of a run, the git settings, the signals and the
+/// Python cache.
+mod measure_yes {
+    use super::{put_script, root};
+    use crate::common;
+
+    use std::fs;
+    use std::path::Path;
+    use std::process::{Command, Output};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    /// A simulated `codeumbrella`. The file `run` tells what a run does.
+    const FACTORY: &str = r#"#!/bin/sh
+top=$(dirname "$0")/..
+case $1 in
+  init) mkdir -p .codeumbrella/roles; exit ;;
+  stop) exit ;;
+esac
+echo 'a worker step'
+echo 'a worker fault' >&2
+# A signal with no run folder.
+if [ "$(cat "$top/run")" = wait ]; then kill -TERM "$PPID"; exec sleep 100; fi
+r=.codeumbrella/runs/run-1
+mkdir -p "$r"
+git init --quiet "$r/clean"
+git -C "$r/clean" fetch --quiet "$PWD" master:codeumbrella/run-1
+echo '{"status": "Done", "total": {"dollars": 1, "no_cost": 0, "workers": 1, "seconds": 1}}' > "$r/state.json"
+"#;
+
+    /// A simulated `sandbox-exec`, which starts the command with no sandbox.
+    const BOX: &str = r#"#!/bin/sh
+while [ "$1" = -D ] || [ "$1" = -p ]; do shift 2; done
+exec "$@"
+"#;
+
+    /// Git, with a record of each call.
+    const GIT: &str = r#"#!/bin/sh
+top=$(dirname "$0")/..
+echo "$*" >> "$top/git.calls"
+exec "$(cat "$top/git.real")" "$@"
+"#;
+
+    /// A folder with the script, one task and the project of a person.
+    fn place(run: &str, check: &str) -> common::TempDir {
+        let top = common::temp_folder("measure-yes");
+        let own = "project/.codeumbrella";
+        let task = "measure-tasks/one";
+        for folder in ["bin", "mac", "home", "temp", &format!("{task}/project")] {
+            fs::create_dir_all(top.join(folder)).unwrap();
+        }
+        fs::create_dir_all(top.join(own).join("roles")).unwrap();
+        let sheet = "macos_checks_let_worker_code_read_tokens: true\nsteps:\n  \
+                     look_at_tests:\n  no_locked_files:\n";
+        let role = r#"{"sandbox": {"filesystem": {"denyRead": ["~/.ssh"]}}}"#;
+        let real = common::output(Command::new("sh").args(["-c", "command -v git"]));
+        let real = String::from_utf8(real.stdout).unwrap();
+        let files = [
+            (format!("{own}/graph.yaml"), sheet),
+            (format!("{own}/roles/checker.claude.json"), role),
+            (format!("{task}/task.txt"), "Do it.\n"),
+            (format!("{task}/check"), check),
+            ("git.real".to_owned(), real.trim()),
+            ("run".to_owned(), run),
+        ];
+        for (name, text) in files {
+            fs::write(top.join(name), text).unwrap();
+        }
+        let tools = [
+            ("bin", "codeumbrella", FACTORY),
+            ("bin", "sandbox-exec", BOX),
+            ("bin", "git", GIT),
+            ("mac", "sandbox-exec", BOX),
+        ];
+        for (folder, name, text) in tools {
+            common::put_tool(&top.join(folder), name, text);
+        }
+        put_script(&top.join("measure-rules"), &top.join("mac/sandbox-exec"));
+        top
+    }
+
+    fn start(top: &Path, args: &[&str]) -> Output {
+        let path = std::env::var("PATH").unwrap();
+        let mut command = Command::new(top.join("measure-rules"));
+        command.args(args).current_dir(top.join("project"));
+        command.env("PATH", format!("{}:{path}", top.join("bin").display()));
+        command.env("HOME", top.join("home"));
+        command.env("TMPDIR", top.join("temp"));
+        common::output(&mut command)
+    }
+
+    #[test]
+    fn a_stopped_task_does_not_count_in_dollars_and_minutes() {
+        let top = place("done", "");
+        let folder = top.join("project/.codeumbrella/measures");
+        fs::create_dir_all(&folder).unwrap();
+        let line = |task: &str, result: &str, dollars: u32| {
+            format!(
+                r#"{{"task": "{task}", "sum": "1", "result": "{result}", "status": "s", "cause": "", "dollars": {dollars}, "no_cost": 0, "worker_seconds": 1, "seconds": 60, "workers": 1, "started": "2026-01-02T03:04:05Z"}}"#
+            ) + "\n"
+        };
+        let old = line("a", "good", 2) + &line("b", "stopped", 9) + &line("c", "bad", 3);
+        let new = line("a", "bad", 4) + &line("b", "good", 8) + &line("c", "stopped", 1);
+        fs::write(folder.join("old.jsonl"), old).unwrap();
+        fs::write(folder.join("new.jsonl"), new).unwrap();
+        let out = start(&top, &["--compare", "old", "new"]);
+        let text = String::from_utf8(out.stdout).unwrap();
+        let wanted = "Compared with old, equal tasks: 3
+Good: 1 before, 1 now, change +0
+Equal tasks stopped, not in Dollars and Minutes: 2
+Dollars: 2.00 before, 4.00 now, change +2.00
+Minutes: 1.0 before, 1.0 now, change +0.0
+";
+        assert!(text.ends_with(wanted), "{text}");
+    }
+
+    #[test]
+    fn a_run_writes_to_the_output_of_the_command_and_git_signs_nothing() {
+        let top = place(
+            "done",
+            "[ \"$(cd \"$HOME\" && pwd -P)\" = \"$(cd ../../../../.. && pwd -P)\" ]\n",
+        );
+        let out = start(&top, &["base"]);
+        let text = String::from_utf8_lossy(&out.stdout);
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(text.contains("a worker step"), "{text}{error}");
+        assert!(error.contains("a worker fault"), "{text}{error}");
+        // The check is good only with the HOME of the person.
+        assert!(text.contains("one: good"), "{text}{error}");
+        let calls = fs::read_to_string(top.join("git.calls")).unwrap();
+        let own = calls.lines().filter(|l| l.contains("--no-replace-objects"));
+        let own: Vec<_> = own.collect();
+        assert!(!own.is_empty(), "{calls}");
+        let settings = [
+            "core.hooksPath=/dev/null",
+            "core.fsmonitor=false",
+            "commit.gpgSign=false",
+        ];
+        for call in own {
+            assert!(settings.iter().all(|s| call.contains(s)), "{call}");
+        }
+    }
+
+    #[test]
+    fn a_signal_with_no_run_folder_stops_the_run_at_once() {
+        let top = place("wait", "");
+        let begin = Instant::now();
+        let out = start(&top, &["base"]);
+        assert_eq!(out.status.code(), Some(1));
+        // The script waits 60 seconds for a run that does not stop.
+        assert!(begin.elapsed() < Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_signal_stops_the_hidden_check_and_its_child_commands() {
+        // The parent of the check is the script.
+        let check = "(sleep 2; echo late > \"$TMPDIR/late\") &\nkill -TERM \"$PPID\"\nsleep 100\n";
+        let top = place("done", check);
+        let out = start(&top, &["base"]);
+        assert_eq!(out.status.code(), Some(1));
+        let text = String::from_utf8(out.stdout).unwrap();
+        let project = text
+            .lines()
+            .find_map(|l| l.strip_prefix("Scratch project: "));
+        let scratch = Path::new(project.unwrap()).parent().unwrap().to_owned();
+        // Longer than the wait of the child command.
+        thread::sleep(Duration::from_secs(3));
+        assert!(scratch.join("temp").is_dir(), "{text}");
+        assert!(!scratch.join("temp/late").exists(), "a child command stays");
+    }
+
+    #[test]
+    fn each_task_project_ignores_the_python_cache() {
+        let tasks = fs::read_dir(root().join("scripts/measure-tasks")).unwrap();
+        for task in tasks.map(Result::unwrap) {
+            // A folder with a dot first is a folder of a tool, not a task.
+            if task.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let file = task.path().join("project/.gitignore");
+            let text = fs::read_to_string(&file).unwrap();
+            assert!(
+                text.lines().any(|l| l == "__pycache__/"),
+                "{}",
+                file.display()
+            );
+        }
+    }
 }

@@ -1070,7 +1070,9 @@ def goal(key, hidden=()):
             elif status == 'Waiting' and (s.get('goal_cause') or not (at_work and state.get('conducting'))):
                 t.update(state='ask', word='Waits for you', why=cut(re.sub(r'^\w+: ', '', s.get('goal_cause') or '')))
             else:
-                t.update(state='work', word='At work', why='It gives no sign of life.' if status == 'Running' and dead_since(place, time.time()) else '')
+                dead = status == 'Running' and dead_since(place, time.time())
+                hold = not dead and paused(place, s)
+                t.update(state='dead' if dead or hold else 'work', word='Gives no sign of life' if dead else 'Waits for the computer' if hold else 'At work', why='Its command writes nothing.' if dead else '')
         elif did:
             t.update(state='bad', word='Not found', why='The queue and the runs do not have it.')
         out.append(t)

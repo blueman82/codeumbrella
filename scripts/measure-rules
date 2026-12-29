@@ -31,6 +31,8 @@ RUNS = os.path.join(DATA, "runs")
 TOKENS = "macos_checks_let_worker_code_read_tokens: true"
 # The longest time of a hidden check, in seconds.
 CHECK_LIMIT = 600
+# The sandbox of macOS. A name from `PATH` can select a file of a worker.
+SANDBOX = "/usr/bin/sandbox-exec"
 # The longest time of `codeumbrella run` after a signal, in seconds.
 STOP_LIMIT = 60
 
@@ -143,23 +145,37 @@ def result_file(name):
     return os.path.join(MEASURES, f"{name}.jsonl")
 
 
+def result_line(text):
+    """The result line in `text`, or None if it is not one."""
+    try:
+        line = json.loads(text, parse_constant=no_constant)
+        if isinstance(line, dict) and all(k in line and ok(line[k]) for k, ok in KEYS.items()):
+            return line
+    except (ValueError, OverflowError, RecursionError):
+        pass
+    return None
+
+
 def read_result(path):
-    """The lines of a result file."""
-    lines = read(path).split("\n")
-    if lines[-1] == "":
-        lines.pop()
-    found = []
-    for number, text in enumerate(lines, 1):
-        try:
-            line = json.loads(text, parse_constant=no_constant)
-            good = isinstance(line, dict) and all(k in line and ok(line[k]) for k, ok in KEYS.items())
-        except (ValueError, OverflowError, RecursionError):
-            good = False
-        if not good:
-            raise Fault(f"{path}: line {number} is not a result line. Correct or remove that file.")
-        found.append(line)
-    if not found:
+    """The complete lines of a result file.
+
+    A full disk can keep a part of the last line. That part does not count.
+    """
+    texts = read(path).split("\n")
+    ended = texts[-1] == ""
+    if ended:
+        texts.pop()
+    if not texts:
         raise Fault(f"{path} has no line. Remove that file if no command writes it.")
+    found = []
+    for number, text in enumerate(texts, 1):
+        line = result_line(text)
+        if line is not None:
+            found.append(line)
+        elif number == len(texts) and not ended:
+            say(f"{path}: line {number} is not complete, so it does not count.")
+        else:
+            raise Fault(f"{path}: line {number} is not a result line. Correct or remove that file.")
     return found
 
 
@@ -183,7 +199,9 @@ def newest_result():
                 continue
         except OSError:
             pass
-        found.append((name[: -len(".jsonl")], read_result(path)))
+        lines = read_result(path)
+        if lines:
+            found.append((name[: -len(".jsonl")], lines))
     return max(found, key=lambda f: f[1][0]["started"], default=None)
 
 
@@ -346,7 +364,7 @@ def sandbox_rules(roles, home):
 def boxed(rules, copy, temp, command):
     """The words of a command in the macOS sandbox, with a short environment."""
     env = os.environ
-    return ["sandbox-exec", "-D", f"COPY={copy}", "-D", f"TEMP={temp}", "-p", rules,
+    return [SANDBOX, "-D", f"COPY={copy}", "-D", f"TEMP={temp}", "-p", rules,
             "/usr/bin/env", "-i", f"HOME={env['HOME']}", f"PATH={env['PATH']}", f"TMPDIR={temp}",
             f"LANG={env.get('LANG', '')}", f"LC_ALL={env.get('LC_ALL', '')}", *command]
 
@@ -368,7 +386,7 @@ def scratch_folder(home):
 
 
 def test_sandbox(rules, scratch):
-    """Raises `Fault` if `sandbox-exec` cannot start a command."""
+    """Raises `Fault` if the sandbox cannot start a command."""
     with tempfile.TemporaryDirectory(prefix="start-", dir=scratch) as folder:
         done = subprocess.run(boxed(rules, folder, folder, ["/usr/bin/true"]), capture_output=True,
                               stdin=subprocess.DEVNULL)
@@ -402,6 +420,14 @@ def kill_group(process):
         os.killpg(process.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
+
+
+def remove(folder):
+    """Removes a scratch folder. If it cannot, it prints the path."""
+    try:
+        shutil.rmtree(folder)
+    except OSError:
+        say(f"Cannot remove the scratch folder: {folder}")
 
 
 class Scratch:
@@ -560,9 +586,11 @@ def measure(name):
     home = os.environ.get("HOME", "")
     if not os.path.isabs(home):
         raise Fault("HOME is not a full path. Set HOME to your home folder.")
-    for command in ("codeumbrella", "git", "sandbox-exec"):
+    for command in ("codeumbrella", "git"):
         if not shutil.which(command):
             raise Fault(f"`{command}` is not on the PATH. Install it, or add its folder to PATH.")
+    if not os.path.isfile(SANDBOX):
+        raise Fault(f"{SANDBOX} is not there. Start the command on a Mac.")
     tasks = read_tasks()
     sheet = read_sheet()
     roles = read_roles()
@@ -579,36 +607,49 @@ def measure(name):
         file = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except OSError as error:
         raise Fault(f"cannot make {path}: {error}. Use a new name, or correct that folder.") from error
-    lines = []
+    lines, written = [], 0
     try:
         for number, task in enumerate(tasks, 1):
             if SIGNALS:
                 raise Fault(STOPPED)
             say(f"Task {task[0]}, {number} of {len(tasks)}")
-            folder = Scratch(scratch, task[0])
+            folder = None
             try:
+                folder = Scratch(scratch, task[0])
                 line = measure_task(folder, task, sheet, roles, rules)
-            except Fault:
-                if folder.run_id() is None:
-                    shutil.rmtree(folder.top, ignore_errors=True)
-                else:
-                    say(f"Scratch project: {folder.project}")
+            except (Fault, OSError):
+                if folder is not None:
+                    if folder.run_id() is None:
+                        remove(folder.top)
+                    else:
+                        say(f"Scratch project: {folder.project}")
+                if lines and not SIGNALS:
+                    report(name, lines, earlier)
                 raise
             if line is None:
                 say(f"Scratch project: {folder.project}")
                 raise Fault(STOPPED)
-            data = (json.dumps(line) + "\n").encode()
-            if os.write(file, data) != len(data):
-                raise Fault(f"cannot write a full line into {path}. Make disk space free.")
             lines.append(line)
-            if line["result"] == "good":
-                shutil.rmtree(folder.top, ignore_errors=True)
-            else:
+            data = (json.dumps(line) + "\n").encode()
+            try:
+                size = os.write(file, data)
+                fault = "" if size == len(data) else f"only {size} of {len(data)} bytes"
+            except OSError as error:
+                fault = str(error)
+            if line["result"] != "good":
                 say(f"Cause: {line['cause']}")
+            # The run is paid. After a write error, only the output and the project have it.
+            if fault or line["result"] != "good":
                 say(f"Scratch project: {folder.project}")
+            if fault:
+                report(name, lines, earlier)
+                raise Fault(f"cannot write a full line into {path}: {fault}. Make disk space free.")
+            written += 1
+            if line["result"] == "good":
+                remove(folder.top)
     finally:
         os.close(file)
-        if not lines:
+        if not written:
             os.remove(path)
     report(name, lines, earlier)
 
@@ -623,6 +664,9 @@ def main(args):
     try:
         if compare:
             earlier, new = [(n, read_result(result_file(n))) for n in names]
+            for n, lines in (earlier, new):
+                if not lines:
+                    raise Fault(f"{result_file(n)} has no complete line, so there is nothing to compare.")
             report(new[0], new[1], earlier)
         else:
             measure(names[0])
