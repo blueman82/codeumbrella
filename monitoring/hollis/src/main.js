@@ -5,6 +5,7 @@ import * as Permit from './permit.js';
 import { numbers, BALL } from './numbers.js';
 import { files } from './files.js';
 import { goals } from './goal.js';
+import { gifts } from './give.js';
 import { V, away, begin, touch, speaker, join, door, faceDoor, setFace, call, post, pair, ask, say, stop, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
 const $ = s => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -365,8 +366,13 @@ V.on.explain = Permit.explain; V.on.permit = (q, late) => { if (!q) return Permi
   sound: k => { if (k === 'come') { tone(110, .1, .9, 'sawtooth', 440); setTimeout(() => tone(660, .05, .5, 'sine', 990), 520); } else if (k === 'yes') { whoosh(); U.uV.value = 1.6; tone(520, .05, .5, 'sine', 1040); } else { glitch = 1; tone(300, .07, .5, 'sawtooth', 70); } } }); };
 V.on.screen = m => { if (m.go === 'home') { setTime(null); go(); } else if (m.go === 'memory') { setTime(null); if (m.task) { recall([m.task]); openOld(m.task); } else go(null, null, { page: 'memory' }); } else if (m.go === 'files') openFiles(R.some(r => r.id === m.task) ? m.task : (view.item?.run || view.task || view.old)?.id); else if (m.go === 'replay') replay(); else if (m.go === 'numbers') { setTime(null); go(null, null, { page: 'numbers' }); }else if (m.go === 'tour') setTimeout(startTour, 2500); else if (m.go === 'time') { const d = new Date(), [h, n] = m.time.split(':'); d.setHours(h, n, 0, 0); if (d > Date.now()) d.setDate(d.getDate() - 1); go(); setTime(clamp(+d, T0, T1)); } else { const r = R.find(r => r.id === m.task); if (r) { setTime(null); if (m.item) go(r, byId.get(m.item)); else open_(r); } } };
 function replay() { go(); setTime(T0 + 6e4); playing = true; }
+// The files that the person gives. A hand must do it: a voice alone sends no file.
+let gift; gift = gifts({ el, button, box: $('#gifts'), still, away: () => !awake || Permit.open(), changed: n => { document.body.classList.toggle('gives', !!n); typed(); } }); function typed() { document.body.classList.toggle('typed', !!$('#q').value.trim() || !!gift?.n); }
+document.addEventListener('gift', () => { if (view.page === 'files' || view.page === 'goal') go(); }); $('#q').addEventListener('input', typed); $('#add').onclick = () => $('#pick').click(); $('#pick').onchange = e => { gift.add(e.target.files); e.target.value = ''; $('#q').focus(); };
+V.on.took = () => { const [x, y] = proj(orb.getWorldPosition(new THREE.Vector3())); gift.fly(x, y); whoosh(); U.uV.value = 1.6; };
+async function give(text) { stop(); if (deal) drop(); leaveTour(); noTo = null; you(text); V.on.text(''); $('#q').placeholder = 'I read your files.'; const files = await gift.take(); if (!files.length) return V.on.trouble('I cannot open a file of these. A picture, a video, a PDF, a Word or Excel file, or a text is good.'); ask({ text: text || 'Look at this.', files }, 'I could not get your files. They are still here, so please send them again.', 180000); }
 function hear(text) {
-  text = text.trim(); if (!text) return; you(text); blip(880, .05); V.at = 0; const q = words(text).replace(/ ?hollis ?/, ' ').trim();
+  text = text.trim(); if (gift.n && !far) return void give(text); if (!text) return; you(text); blip(880, .05); V.at = 0; const q = words(text).replace(/ ?hollis ?/, ' ').trim();
   if (tour && !tour.away) { if (/^(yes|yes please|next|go on|continue|ok|okay|sure|show me round)$/.test(q)) return tour.n < 0 ? startTour() : tourTo(tour.n + 1); if (/^(back|go back)$/.test(q) && tour.n > 0) return tourTo(tour.n - 1); if (/^(no|no thanks|no thank you|not now|stop|end|end the tour|stop the tour)$/.test(q)) return endTour(); leaveTour(); }
   if (noTo) { const task = noTo; noTo = null; $('#q').placeholder = hint(); if (!NOT.test(q)) return propose({ do: 'answer', task, yes: false, text }); return; }
   // The page, and not the AI, hears the yes for a card.
@@ -379,7 +385,7 @@ function hear(text) {
   ask({ text, far }, 'I could not reach my mind. Please ask again.');
 }
 $('#q').placeholder = hint();
-$('#f').onsubmit = e => { e.preventDefault(); const t = $('#q').value; $('#q').value = ''; hear(t); }; $('#mic').onclick = () => { if (!D.ears) return V.on.trouble('My ears are not set up on this computer yet. You can type to me.'); openEars(); }; $('#mute').onclick = () => { mute(!V.muted); $('#mute').style.opacity = V.muted ? .35 : 1; };
+$('#f').onsubmit = e => { e.preventDefault(); const t = $('#q').value; $('#q').value = ''; hear(t); typed(); }; $('#mic').onclick = () => { if (!D.ears) return V.on.trouble('My ears are not set up on this computer yet. You can type to me.'); openEars(); }; $('#mute').onclick = () => { mute(!V.muted); $('#mute').style.opacity = V.muted ? .35 : 1; };
 const joinUp = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
 function running(long = true) {
   const c = counts(R), on = c.filter(c => c.work), ask_ = c.filter(c => c.wait), q = c.filter(c => c.queue && !c.work), quiet = c.filter(c => !c.work && !c.wait && !c.dead && !c.paused && !(long && c.queue)), dead = c.filter(c => c.dead);
