@@ -124,6 +124,17 @@ A goal: click on it in the list of tasks. Its tasks go in their sequence into th
 - A long file shows only its first 300,000 characters. A file that is no text does not show.
 - The text does not go to the AI.
 
+Files that you give to Hollis:
+
+- Drop them on the page, paste them, or click `+`. On the phone, `+` opens Photos, the camera or Files. Five files can go with one question.
+- Hollis can look at pictures, videos, PDF, Word, Excel, PowerPoint and text. For a different type, the card tells that Hollis cannot open it.
+- The page makes smaller pictures from your pictures. They do not have the location of the photo.
+- A video stays in your browser. Hollis gets 12 pictures from it at the most. The ears on your computer write its words, for a video of 10 minutes or less. They know only English.
+- Nothing goes to Claude before you send. Hollis keeps no file on the disk. In Chrome, the Mac changes an iPhone photo into a JPEG. It removes the two files immediately.
+- A file can have words that try to give Hollis a command. Thus a second AI with no tools looks at your files, and each card in that talk needs the button.
+- Your next questions go to the same talk. Click `Forget the files` to end it. It also ends after 15 minutes with no use.
+- A file with the name of a key file stays closed. In a text, a key or a password that Hollis knows shows as `(a secret)`. A picture and a PDF go out as they are.
+
 The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run.
 
 How Hollis acts:
