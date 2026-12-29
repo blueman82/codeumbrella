@@ -21,6 +21,8 @@ pub enum Kind {
     Command,
     /// The supervisor does the steps in the `fan` line at the same time.
     Fan,
+    /// The supervisor does the task runs of a goal.
+    Runs,
 }
 
 /// The provider that does a worker step.
@@ -167,6 +169,20 @@ pub struct Busy {
     pub no_wait: Vec<String>,
 }
 
+/// The sheet block `conductor`: one yes for a goal also starts its task runs.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Conductor {
+    /// The maximum number of task runs at the same time.
+    pub max_runs: u32,
+    /// The step that fills the queue.
+    pub after: String,
+    /// The step that comes after it with the block.
+    pub next: String,
+    /// The step where `resume` of a stopped goal starts again.
+    pub again: String,
+}
+
 /// The maximum value of `max_wait_minutes`: one day.
 const DAY_MINUTES: f64 = 1440.0;
 
@@ -198,6 +214,9 @@ pub struct Graph {
     /// The block `busy`. `None`: no step reads the load.
     #[serde(default)]
     pub busy: Option<Busy>,
+    /// The block `conductor`. `None`: a goal ends when its tasks are in the queue.
+    #[serde(default)]
+    pub conductor: Option<Conductor>,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
 }
@@ -216,6 +235,7 @@ impl Graph {
             .with_context(|| format!("the sheet {} has an error", path.display()))?;
         graph.check(roles)?;
         graph.apply_override();
+        graph.link_goal();
         Ok(graph)
     }
 
@@ -252,6 +272,61 @@ impl Graph {
         for name in &busy.no_wait {
             self.step(name).context("busy: no_wait")?;
         }
+        Ok(())
+    }
+
+    /// Gives the step of `after` the next step of the block `conductor`.
+    fn link_goal(&mut self) {
+        let Some(line) = &self.conductor else {
+            return;
+        };
+        if let Some(step) = self.steps.get_mut(&line.after) {
+            step.next = Some(line.next.clone());
+        }
+    }
+
+    /// The names of the steps on the path of the lines `next` from `start`, up
+    /// to its end. A circle ends the path.
+    #[must_use]
+    pub fn path(&self, start: &str) -> Vec<&str> {
+        let mut found = Vec::new();
+        let mut at = self.steps.get_key_value(start);
+        while let Some((name, step)) = at.filter(|(n, _)| !found.contains(&n.as_str())) {
+            found.push(name.as_str());
+            at = step.next.as_ref().and_then(|n| self.steps.get_key_value(n));
+        }
+        found
+    }
+
+    /// Checks the block `conductor`.
+    fn check_conductor(&self) -> Result<()> {
+        let Some(line) = &self.conductor else {
+            return Ok(());
+        };
+        ensure!(line.max_runs > 0, "conductor: max_runs must be 1 or more");
+        for name in [&line.after, &line.next, &line.again] {
+            self.step(name).context("conductor")?;
+        }
+        let goal = self.goal.as_ref();
+        let goal = goal.context("conductor: the sheet has no line `goal:`")?;
+        ensure!(
+            self.step(&line.after)?.next.is_none(),
+            "conductor: the step of after has its own line next"
+        );
+        ensure!(
+            self.path(goal).contains(&line.after.as_str()),
+            "conductor: the path of a goal does not come to the step of after"
+        );
+        let path = self.path(&line.next);
+        let is_runs = |n: &&str| self.steps.get(*n).is_some_and(|s| s.kind == Kind::Runs);
+        let runs: Vec<usize> = (0..path.len()).filter(|i| is_runs(&path[*i])).collect();
+        let [at] = runs[..] else {
+            bail!("conductor: the path from next needs one step of the type runs");
+        };
+        ensure!(
+            path[at + 1..].contains(&line.again.as_str()),
+            "conductor: again must come after the step of the type runs"
+        );
         Ok(())
     }
 
@@ -346,6 +421,10 @@ impl Graph {
     /// `max_tries`. So do a `history` on a person step, a `history` command
     /// with no words, and a bad `again_model`.
     ///
+    /// A block `conductor` gives an error for a `max_runs` of 0, a name that
+    /// is not a step, no line `goal`, or a path that does not fit. A step of
+    /// the type `runs` has no line of a different type.
+    ///
     /// A block `busy` gives an error for a `max_load` that is not above 0. It
     /// gives one for a `max_wait_minutes` that is not above 0 or is above 1440.
     /// It also gives one for a name in `no_wait` that is not a step.
@@ -364,6 +443,7 @@ impl Graph {
         self.check_inspector(roles)?;
         self.check_override()?;
         self.check_busy()?;
+        self.check_conductor()?;
         let ste_words = !self.ste.iter().any(String::is_empty);
         ensure!(ste_words, "the ste line has an empty word");
         for (name, step) in &self.steps {
@@ -385,7 +465,7 @@ impl Graph {
                     bail!("step {name}: there is no rules page for the role {role}. {INIT}")
                 }
                 (Kind::Worker, None) => bail!("step {name}: a worker step must have a role"),
-                (Kind::Person | Kind::Command | Kind::Fan, Some(_)) => {
+                (Kind::Person | Kind::Command | Kind::Fan | Kind::Runs, Some(_)) => {
                     bail!("step {name}: only a worker step has a role")
                 }
                 _ => {}
