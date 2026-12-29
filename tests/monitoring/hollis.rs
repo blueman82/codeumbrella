@@ -21,10 +21,15 @@ hollis = root + '/monitoring/hollis/'
 sys.path.insert(0, hollis)
 
 # The page is not older than its sources, and it has no path of a person.
-page, mark = open(hollis + 'hollis.html').read(), hashlib.sha256()
-for f in sorted(os.listdir(hollis + 'src')):
-    mark.update(open(hollis + 'src/' + f, 'rb').read())
-assert mark.hexdigest() in page, 'hollis.html is older than src/: run npm run build'
+# A name with a dot first is no source. A tool can leave such a folder in src/.
+def check_mark(folder):
+    page, mark = open(folder + 'hollis.html').read(), hashlib.sha256()
+    for f in sorted(os.listdir(folder + 'src')):
+        if not f.startswith('.'):
+            mark.update(open(folder + 'src/' + f, 'rb').read())
+    assert mark.hexdigest() in page, 'hollis.html is older than src/: run npm run build'
+    return page
+page = check_mark(hollis)
 assert not re.search(r'/(Users|home)/\w', page), 'a path of a person is in the page'
 
 def project(name, task):
@@ -51,6 +56,8 @@ before = {p: os.stat(p).st_mtime_ns for d, _, fs in os.walk(home) for p in [d] +
 # This copy differs only in three times. A quiet page loses the voice after 2 seconds and not after 10. The guard
 # waits 1 second before a new start, and a stopped answer gets 1 second to become quiet. The two have 5 seconds in the product.
 shutil.copytree(hollis, home + '/hollis')
+os.makedirs(home + '/hollis/src/.claude/.cc-writes', exist_ok=True)
+check_mark(home + '/hollis/')
 text = open(hollis + 'server.py').read()
 for usual, short in (('o.speaker[1] > 10)', 'o.speaker[1] > 2)'), ('begun > 60 else 5)', 'begun > 60 else 1)'), ('end = time.time() + 5\n', 'end = time.time() + 1\n')):
     assert text.count(usual) == 1, usual
