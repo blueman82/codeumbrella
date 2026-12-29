@@ -1,0 +1,606 @@
+#!/usr/bin/env python3
+"""Runs the saved tasks of `measure-tasks` through the factory, one time each.
+
+It uses the sheet and the roles of the project in this folder. It writes the
+result, the cost and the time of each task, and compares them with an earlier
+result. It does not start by itself. See README.md.
+"""
+
+import datetime
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+USAGE = """Usage: measure-rules <name>
+       measure-rules --compare <earlier> <new>
+A name has 1 to 64 letters, numbers, `.`, `_` or `-`. It starts with a letter or a number."""
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+MEASURES = os.path.join(".codeumbrella", "measures")
+SHEET = os.path.join(".codeumbrella", "graph.yaml")
+ROLES = os.path.join(".codeumbrella", "roles")
+TOKENS = "macos_checks_let_worker_code_read_tokens: true"
+# The longest time of a hidden check, in seconds.
+CHECK_LIMIT = 600
+# The longest time of `codeumbrella run` after a signal, in seconds.
+STOP_LIMIT = 60
+
+# The rules of `set_rules` in `graph.example.yaml`, with no network part.
+RULES = """(version 1)
+(deny default)
+(allow process-exec* process-fork)
+(allow process-info* signal (target same-sandbox))
+(allow sysctl-read)
+(allow ipc-posix-sem ipc-posix-shm*)
+(allow mach-lookup
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership"))
+(allow file-read* file-map-executable file-clone)
+(allow file-write* file-ioctl
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (subpath "/dev/fd"))
+(allow file-write* file-link (subpath (param "COPY")) (subpath (param "TEMP")))
+"""
+
+MUNINN = """#!/bin/sh
+[ "$1" = search ] || exit 2
+echo '{"has_more": false, "hits": [], "knowledge": [], "tool_output_hits": []}'
+"""
+
+# The signals that arrived.
+SIGNALS = []
+
+
+class Fault(Exception):
+    """An error that ends the command with 1."""
+
+
+def say(text):
+    """Prints a line. A closed terminal must not end the command here."""
+    try:
+        print("".join(c if c.isprintable() else " " for c in text), flush=True)
+    except OSError:
+        pass
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as file:
+            return file.read()
+    except (OSError, UnicodeDecodeError) as error:
+        raise Fault(f"cannot read {path}: {error}. Correct that file.")
+
+
+# ---------------------------------------------------------------------
+# The result files
+# ---------------------------------------------------------------------
+
+
+def is_count(value):
+    return type(value) is int and value >= 0
+
+
+def is_number(value):
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+
+def is_text(value):
+    return isinstance(value, str)
+
+
+KEYS = {
+    "task": is_text,
+    "sum": is_text,
+    "result": lambda v: v in ("good", "bad", "stopped"),
+    "status": is_text,
+    "cause": is_text,
+    "dollars": is_number,
+    "no_cost": is_count,
+    "worker_seconds": is_number,
+    "seconds": is_number,
+    "workers": is_count,
+    "started": lambda v: is_text(v) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", v),
+}
+
+
+def no_constant(word):
+    raise ValueError(f"{word} is not a number")
+
+
+def result_file(name):
+    return os.path.join(MEASURES, f"{name}.jsonl")
+
+
+def read_result(path):
+    """The lines of a result file."""
+    lines = read(path).split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    found = []
+    for number, text in enumerate(lines, 1):
+        try:
+            line = json.loads(text, parse_constant=no_constant)
+            good = isinstance(line, dict) and all(k in line and ok(line[k]) for k, ok in KEYS.items())
+        except (ValueError, OverflowError, RecursionError):
+            good = False
+        if not good:
+            raise Fault(f"{path}: line {number} is not a result line. Correct or remove that file.")
+        found.append(line)
+    if not found:
+        raise Fault(f"{path} has no line. Remove that file if no command writes it.")
+    return found
+
+
+def newest_result():
+    """The name and the lines of the newest earlier result, or None."""
+    if not os.path.isdir(MEASURES):
+        return None
+    try:
+        names = sorted(n for n in os.listdir(MEASURES) if n.endswith(".jsonl"))
+    except OSError as error:
+        raise Fault(f"cannot read {MEASURES}: {error}. Correct that folder.")
+    found = []
+    for name in names:
+        path = os.path.join(MEASURES, name)
+        try:
+            # A different start can be at work in a file with no bytes.
+            if os.path.getsize(path) == 0:
+                continue
+        except FileNotFoundError:
+            if not os.path.islink(path):
+                continue
+        except OSError:
+            pass
+        found.append((name[: -len(".jsonl")], read_result(path)))
+    return max(found, key=lambda f: f[1][0]["started"], default=None)
+
+
+def report(name, lines, earlier):
+    """Prints the result `name` and its difference from `earlier`."""
+
+    def total(rows, key):
+        return sum(row[key] for row in rows)
+
+    def good(rows):
+        return sum(row["result"] == "good" for row in rows)
+
+    def not_complete(which, rows):
+        count = total(rows, "no_cost")
+        if count:
+            say(f"Cost of {which} not complete, workers with no cost: {count}")
+
+    say(f"Result of {name}")
+    for row in lines:
+        say(f"{row['task']}: {row['result']}, {row['dollars']:.2f} dollars, {row['seconds'] / 60:.1f} minutes")
+    say(f"Total: {good(lines)} of {len(lines)} good, {total(lines, 'dollars'):.2f} dollars, "
+        f"{total(lines, 'seconds') / 60:.1f} minutes")
+    not_complete(name, lines)
+    if earlier is None:
+        return
+    other, rows = earlier
+    old = {(row["task"], row["sum"]): row for row in rows}
+    new = {(row["task"], row["sum"]): row for row in lines}
+    keys = [key for key in new if key in old]
+    say(f"Compared with {other}, equal tasks: {len(keys)}")
+    if not keys:
+        return
+    old = [old[key] for key in keys]
+    new = [new[key] for key in keys]
+    before, now = good(old), good(new)
+    say(f"Good: {before} before, {now} now, change {now - before:+d}")
+    for label, key, unit, digits in (("Dollars", "dollars", 1, 2), ("Minutes", "seconds", 60, 1)):
+        before, now = total(old, key) / unit, total(new, key) / unit
+        # Adding 0.0 changes `-0.0` to `0.0`.
+        change = round(now - before, digits) + 0.0
+        say(f"{label}: {before:.{digits}f} before, {now:.{digits}f} now, change {change:+.{digits}f}")
+    not_complete(other, old)
+
+
+# ---------------------------------------------------------------------
+# The checks before the first run
+# ---------------------------------------------------------------------
+
+
+def read_tasks():
+    """Each task: its name, folder, text and SHA-256."""
+    folder = os.path.join(os.path.dirname(os.path.realpath(__file__)), "measure-tasks")
+    try:
+        names = sorted(n for n in os.listdir(folder)
+                       if not n.startswith(".") and os.path.isdir(os.path.join(folder, n)))
+    except OSError as error:
+        raise Fault(f"cannot read {folder}: {error}. Get the tasks of codeumbrella again.")
+    if not names:
+        raise Fault(f"there is no task in {folder}. Get the tasks of codeumbrella again.")
+    tasks = []
+    for name in names:
+        task = os.path.join(folder, name)
+        for part, there in (("task.txt", os.path.isfile), ("check", os.path.isfile), ("project", os.path.isdir)):
+            if not there(os.path.join(task, part)):
+                raise Fault(f"{os.path.join(task, part)} is not there. Add it to the task.")
+        tasks.append((name, task, read(os.path.join(task, "task.txt")), sum_of(task)))
+    return tasks
+
+
+def sum_of(task):
+    """A SHA-256 of the names and the contents of the files of a task."""
+    names = ["task.txt", "check"]
+    for folder, folders, files in os.walk(os.path.join(task, "project")):
+        links = [f for f in folders if os.path.islink(os.path.join(folder, f))]
+        names += [os.path.relpath(os.path.join(folder, f), task) for f in files + links]
+    digest = hashlib.sha256()
+    for name in sorted(names):
+        path = os.path.join(task, name)
+        try:
+            if os.path.islink(path):
+                data = os.fsencode(os.readlink(path))
+            else:
+                with open(path, "rb") as file:
+                    data = file.read()
+        except OSError as error:
+            raise Fault(f"cannot read {path}: {error}. Correct that file.")
+        for part in (os.fsencode(name), data):
+            digest.update(b"%d:" % len(part) + part)
+    return digest.hexdigest()
+
+
+def read_sheet():
+    """The sheet of the scratch projects, from the sheet of the person."""
+    lines = read(SHEET).split("\n")
+    for step in ("look_at_tests", "no_locked_files"):
+        if not any(re.fullmatch(rf"  {step}:[ \t]*(#.*)?\r?", line) for line in lines):
+            raise Fault(f"{SHEET} has no line `  {step}:` for the step {step}. Run `codeumbrella init --update`.")
+    if not any(re.fullmatch(rf"{TOKENS}([ \t]*|[ \t]+#.*)\r?", line) for line in lines):
+        raise Fault(f"{SHEET} has no line `{TOKENS}` at its top level. The hidden check runs code of a "
+                    "worker, and that code can read tokens of other commands. Add the line if you accept this.")
+    sheet, step, skipping = [], None, False
+    for line in lines:
+        text = line.strip()
+        indent = len(line) - len(line.lstrip(" "))
+        if skipping:
+            if not text or indent > 4 or (indent == 4 and text.startswith("-")):
+                continue
+            skipping = False
+        if text and not text.startswith("#") and indent <= 2:
+            found = re.match(r"  ([A-Za-z0-9_]+):", line)
+            step = found.group(1) if found else None
+            sheet.append(line)
+            if step == "look_at_tests":
+                sheet.append('    skip_if: [["true"]]')
+        elif step == "look_at_tests" and indent == 4 and text.startswith("skip_if:"):
+            skipping = True
+        elif not (step == "no_locked_files" and indent == 4 and text.startswith("next:")):
+            sheet.append(line)
+    return "\n".join(sheet)
+
+
+def read_roles():
+    """The bytes of each file of the roles."""
+    roles = {}
+    for folder, _, files in os.walk(ROLES):
+        for name in files:
+            path = os.path.join(folder, name)
+            try:
+                with open(path, "rb") as file:
+                    roles[os.path.relpath(path, ROLES)] = file.read()
+            except OSError as error:
+                raise Fault(f"cannot read {path}: {error}. Correct that file.")
+    return roles
+
+
+def sandbox_rules(roles, home):
+    """The rules of the hidden check, with the secret paths of the checker."""
+    role = os.path.join(ROLES, "checker.claude.json")
+    fault = f"there is no good list of secret paths in {role}. Run `codeumbrella init --update`."
+    try:
+        paths = json.loads(roles["checker.claude.json"])["sandbox"]["filesystem"]["denyRead"]
+    except (KeyError, TypeError, ValueError, RecursionError):
+        raise Fault(fault)
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+        raise Fault(fault)
+    data = os.environ.get("XDG_DATA_HOME", "")
+    if data.startswith("/"):
+        paths.append(data + "/codeumbrella")
+    parts = []
+    for path in paths:
+        if path.startswith("~/"):
+            path = home + path[1:]
+        if path.endswith("/"):
+            path = path[:-1]
+        both = (path, os.path.realpath(path))
+        if not path.startswith("/") or any(c in '"\\*?[{' or c < " " for c in "".join(both)):
+            raise Fault(f"a secret path in {role} is not permitted: {path}. Correct that file.")
+        parts.append('(subpath "%s") (subpath "%s")' % both)
+    deny = "\n".join(parts)
+    return f"{RULES}(deny file-read* file-map-executable file-clone file-link\n{deny})"
+
+
+def boxed(rules, copy, temp, command):
+    """The words of a command in the macOS sandbox, with a short environment."""
+    env = os.environ
+    return ["sandbox-exec", "-D", f"COPY={copy}", "-D", f"TEMP={temp}", "-p", rules,
+            "/usr/bin/env", "-i", f"HOME={env['HOME']}", f"PATH={env['PATH']}", f"TMPDIR={temp}",
+            f"LANG={env.get('LANG', '')}", f"LC_ALL={env.get('LC_ALL', '')}", *command]
+
+
+def scratch_folder(home):
+    """The folder of all scratch folders. No worker can write there."""
+    folder = os.path.realpath(os.path.join(home, ".cache", "codeumbrella", "measure"))
+    temp = os.environ.get("TMPDIR")
+    if temp:
+        temp = os.path.realpath(temp)
+        if os.path.commonpath([temp, folder]) == temp:
+            raise Fault(f"{folder} is in the folder of TMPDIR, {temp}. A worker can write there. "
+                        "Set TMPDIR or HOME to a different folder.")
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as error:
+        raise Fault(f"cannot make {folder}: {error}. Correct HOME.")
+    return folder
+
+
+def test_sandbox(rules, scratch):
+    with tempfile.TemporaryDirectory(prefix="start-", dir=scratch) as folder:
+        done = subprocess.run(boxed(rules, folder, folder, ["/usr/bin/true"]), capture_output=True,
+                              stdin=subprocess.DEVNULL)
+    if done.returncode != 0:
+        error = done.stderr.decode(errors="replace").strip()
+        raise Fault(f"sandbox-exec cannot start a command: {error}. "
+                    "Start the command on a Mac, out of each other sandbox.")
+
+
+# ---------------------------------------------------------------------
+# One task
+# ---------------------------------------------------------------------
+
+
+def git(folder, *words):
+    """Runs git with none of the git settings of the person."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+    command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+               "-c", "user.name=measure-rules", "-c", "user.email=measure-rules@localhost",
+               "--no-replace-objects", "-C", folder, *words]
+    done = subprocess.run(command, env=env, capture_output=True)
+    if done.returncode != 0:
+        error = done.stderr.decode(errors="replace").strip()
+        raise Fault(f"git {words[0]} failed in {folder}: {error}")
+
+
+def kill_group(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+class Scratch:
+    """The scratch folder of one task, and its project."""
+
+    def __init__(self, scratch, name):
+        self.top = tempfile.mkdtemp(prefix=f"{name}-", dir=scratch)
+        self.project = os.path.join(self.top, "project")
+        self.log = os.path.join(self.top, "run.log")
+
+    def path(self, *parts):
+        return os.path.join(self.top, *parts)
+
+    def make(self, task, sheet, roles):
+        shutil.copytree(os.path.join(task, "project"), self.project, symlinks=True)
+        origin = self.path("origin.git")
+        git(self.top, "init", "--quiet", "--bare", "--initial-branch=master", origin)
+        git(self.project, "init", "--quiet", "--initial-branch=master")
+        git(self.project, "add", "--all", "--force")
+        git(self.project, "commit", "--quiet", "--allow-empty", "-m", "Start")
+        git(self.project, "remote", "add", "origin", origin)
+        git(self.project, "push", "--quiet", "origin", "master")
+        for name in ("tools", "config"):
+            os.mkdir(self.path(name))
+        with open(self.path("tools", "muninn"), "w") as file:
+            file.write(MUNINN)
+        os.chmod(self.path("tools", "muninn"), 0o755)
+        process = self.factory("init")
+        process.wait()
+        if process.returncode != 0:
+            raise Fault(f"`codeumbrella init` failed:\n{self.error()}")
+        own = os.path.join(self.project, ROLES)
+        shutil.rmtree(own, ignore_errors=True)
+        for name, data in roles.items():
+            path = os.path.join(own, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as file:
+                file.write(data)
+        with open(os.path.join(self.project, SHEET), "w", encoding="utf-8") as file:
+            file.write(sheet)
+
+    def factory(self, *words):
+        """Starts `codeumbrella` in its own session, so no signal of the group
+        of this command goes to it."""
+        env = dict(os.environ)
+        for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+            env.pop(name, None)
+        env["XDG_CONFIG_HOME"] = self.path("config")
+        env["PATH"] = self.path("tools") + os.pathsep + env["PATH"]
+        for role in ("AUTHOR", "COMMITTER"):
+            env[f"GIT_{role}_NAME"] = "measure-rules"
+            env[f"GIT_{role}_EMAIL"] = "measure-rules@localhost"
+        with open(self.log, "ab") as log:
+            return subprocess.Popen(["codeumbrella", *words], cwd=self.project, env=env,
+                                    stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                    start_new_session=True)
+
+    def error(self):
+        with open(self.log, "rb") as file:
+            return file.read()[-4000:].decode(errors="replace").strip()
+
+    def run_id(self):
+        try:
+            names = os.listdir(os.path.join(self.project, ".codeumbrella", "runs"))
+            return next((n for n in names if n.startswith("run-")), None)
+        except OSError:
+            return None
+
+    def run(self, text):
+        """Runs `codeumbrella run`. After a signal, it stops the run."""
+        process = self.factory("run", text)
+        told, limit = False, None
+        while True:
+            done = process.poll() is not None
+            if SIGNALS and not told:
+                limit = limit or time.monotonic() + STOP_LIMIT
+                run_id = self.run_id()
+                if run_id:
+                    stop = self.factory("stop", run_id)
+                    told = stop.wait() == 0
+                if not told and time.monotonic() > limit:
+                    kill_group(process)
+            if done:
+                return
+            time.sleep(0.1)
+
+    def hidden_check(self, run_id, task, rules):
+        """Runs the hidden check on a clean copy. Gives the cause of a bad
+        result, or an empty text."""
+        clean = os.path.join(self.project, ".codeumbrella", "runs", run_id, "clean")
+        copy, temp = self.path("clean"), self.path("temp")
+        os.mkdir(copy)
+        os.mkdir(temp)
+        git(copy, "init", "--quiet")
+        git(copy, "fetch", "--quiet", "--recurse-submodules=no", clean, f"refs/heads/codeumbrella/{run_id}")
+        git(copy, "checkout", "--quiet", "--detach", "FETCH_HEAD")
+        command = boxed(rules, copy, temp, ["/bin/sh", os.path.join(task, "check")])
+        with open(self.path("check.log"), "wb") as log:
+            process = subprocess.Popen(command, cwd=copy, stdin=subprocess.DEVNULL, stdout=log,
+                                       stderr=log, start_new_session=True)
+        limit = time.monotonic() + CHECK_LIMIT
+        while process.poll() is None and not SIGNALS and time.monotonic() < limit:
+            time.sleep(0.1)
+        late = process.poll() is None
+        # Also a child command that the check left goes away.
+        kill_group(process)
+        process.wait()
+        if late:
+            return "The hidden check worked for more than 10 minutes."
+        return "" if process.returncode == 0 else f"The hidden check is bad. See {self.path('check.log')}"
+
+
+def measure_task(folder, task, sheet, roles, rules):
+    """One line of the result, or None after a signal."""
+    name, source, text, checksum = task
+    folder.make(source, sheet, roles)
+    if SIGNALS:
+        return None
+    started = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    begin = time.monotonic()
+    folder.run(text)
+    seconds = time.monotonic() - begin
+    if SIGNALS:
+        return None
+    run_id = folder.run_id()
+    try:
+        with open(os.path.join(folder.project, ".codeumbrella", "runs", run_id or "-", "state.json"),
+                  encoding="utf-8") as file:
+            state = json.load(file)
+        status, total = state["status"], state["total"]
+        line = {"task": name, "result": "stopped", "status": status, "cause": state.get("note") or "",
+                "sum": checksum, "dollars": total["dollars"], "no_cost": total["no_cost"],
+                "workers": total["workers"], "worker_seconds": total["seconds"],
+                "seconds": seconds, "started": started}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Fault(f"`codeumbrella run` made no notebook:\n{folder.error()}")
+    if status == "Done":
+        line["cause"] = folder.hidden_check(run_id, source, rules)
+        line["result"] = "bad" if line["cause"] else "good"
+    return None if SIGNALS else line
+
+
+def measure(name):
+    for path in (SHEET, ROLES):
+        if not os.path.exists(path):
+            raise Fault(f"{path} is not there. Start the command in the folder of a project, "
+                        "after `codeumbrella init`.")
+    home = os.environ.get("HOME", "")
+    if not os.path.isabs(home):
+        raise Fault("HOME is not a full path. Set HOME to your home folder.")
+    for command in ("codeumbrella", "git", "sandbox-exec"):
+        if not shutil.which(command):
+            raise Fault(f"`{command}` is not on the PATH. Install it, or add its folder to PATH.")
+    tasks = read_tasks()
+    sheet = read_sheet()
+    roles = read_roles()
+    scratch = scratch_folder(home)
+    rules = sandbox_rules(roles, home)
+    test_sandbox(rules, scratch)
+    earlier = newest_result()
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda got, _: SIGNALS.append(got))
+    path = result_file(name)
+    try:
+        os.makedirs(MEASURES, exist_ok=True)
+        # One system call makes the file and refuses a file that is there.
+        file = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except OSError as error:
+        raise Fault(f"cannot make {path}: {error}. Use a new name, or correct that folder.")
+    lines = []
+    try:
+        for number, task in enumerate(tasks, 1):
+            if SIGNALS:
+                raise Fault("stopped by a signal. The complete lines stay.")
+            say(f"Task {task[0]}, {number} of {len(tasks)}")
+            folder = Scratch(scratch, task[0])
+            try:
+                line = measure_task(folder, task, sheet, roles, rules)
+            except Fault:
+                if folder.run_id() is None:
+                    shutil.rmtree(folder.top, ignore_errors=True)
+                else:
+                    say(f"Scratch project: {folder.project}")
+                raise
+            if line is None:
+                say(f"Scratch project: {folder.project}")
+                raise Fault("stopped by a signal. The complete lines stay.")
+            data = (json.dumps(line) + "\n").encode()
+            if os.write(file, data) != len(data):
+                raise Fault(f"cannot write a full line into {path}. Make disk space free.")
+            lines.append(line)
+            if line["result"] == "good":
+                shutil.rmtree(folder.top, ignore_errors=True)
+            else:
+                say(f"Cause: {line['cause']}")
+                say(f"Scratch project: {folder.project}")
+    finally:
+        os.close(file)
+        if not lines:
+            os.remove(path)
+    report(name, lines, earlier)
+
+
+def main(args):
+    compare = len(args) == 3 and args[0] == "--compare"
+    names = args[1:] if compare else args
+    if len(names) != (2 if compare else 1) or not all(NAME.fullmatch(n) for n in names):
+        print(USAGE, file=sys.stderr)
+        return 2
+    try:
+        if compare:
+            earlier, new = [(n, read_result(result_file(n))) for n in names]
+            report(new[0], new[1], earlier)
+        else:
+            measure(names[0])
+    except (Fault, OSError) as error:
+        print(f"measure-rules: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

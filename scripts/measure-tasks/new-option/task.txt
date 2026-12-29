@@ -1,0 +1,14 @@
+Add the option `--top <number>` to `words.py`.
+
+Purpose: The person sees which words are the most frequent in a file.
+
+`python3 words.py <file>` prints the count of the words of a file. Spaces and line ends divide the words. This output stays the same.
+
+`python3 words.py --top <number> <file>` does these things:
+
+- It prints one line `<word> <count>` for each of the `<number>` most frequent words. The largest count comes first.
+- Words with equal counts come in the sequence of the alphabet.
+- With the number 0, it prints nothing and ends with the exit code 0.
+- With a value that is not a number, it prints an error text on the error output. Then the exit code is 2.
+
+Test command: python3 -m unittest -q

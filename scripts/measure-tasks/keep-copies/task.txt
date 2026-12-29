@@ -1,0 +1,13 @@
+Change `copy.sh` so that it keeps each earlier file.
+
+Purpose: The person loses no file with a new copy.
+
+`sh copy.sh <folder> <file>...` copies files into a folder that is there. At this time, it replaces a file with the same name.
+
+- The new file gets its own name, for example `a.txt`. The earlier file `a.txt` gets the name `a.txt.1`.
+- If `a.txt.1` is there, the earlier file gets the first free number, such as `a.txt.2`. No kept file goes away.
+- Names with spaces work, also at the second copy.
+- Names that start with `-` work.
+- One start copies all the given files.
+
+Test command: python3 -m unittest -q

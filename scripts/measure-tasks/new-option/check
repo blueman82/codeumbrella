@@ -1,0 +1,28 @@
+#!/bin/sh
+exec python3 -c '
+import os, subprocess, sys, tempfile
+
+path = os.path.join(tempfile.mkdtemp(), "words")
+with open(path, "w") as file:
+    file.write("pear apple fig  fig pear fig\nkiwi apple\n")
+
+
+def run(*words):
+    return subprocess.run([sys.executable, "words.py", *words, path], capture_output=True, text=True)
+
+
+def gives(words, wanted):
+    done = run(*words)
+    if done.returncode != 0 or [line.split() for line in done.stdout.splitlines()] != wanted:
+        sys.exit("bad output for " + repr(words))
+
+
+gives([], [["8"]])
+gives(["--top", "1"], [["fig", "3"]])
+gives(["--top", "3"], [["fig", "3"], ["apple", "2"], ["pear", "2"]])
+gives(["--top", "4"], [["fig", "3"], ["apple", "2"], ["pear", "2"], ["kiwi", "1"]])
+gives(["--top", "0"], [])
+bad = run("--top", "many")
+if bad.returncode != 2 or not bad.stderr.strip():
+    sys.exit("bad result for a value that is not a number")
+'

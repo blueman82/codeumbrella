@@ -1,0 +1,15 @@
+#!/bin/sh
+exec python3 -c '
+import os, subprocess, sys, tempfile
+
+folder = tempfile.mkdtemp()
+cases = [("a,1\nb,2\n", "3"), ("a,1\n\nb,2\n\n\nc,4\n", "7"), ("\na,5\n", "5"),
+         ("a,-5\nb,2\n", "-3"), ("", "0"), ("a,10\nb,20\nc,30\n", "60")]
+for text, wanted in cases:
+    path = os.path.join(folder, "numbers")
+    with open(path, "w") as file:
+        file.write(text)
+    done = subprocess.run([sys.executable, "total.py", path], capture_output=True, text=True)
+    if done.returncode != 0 or done.stdout.strip() != wanted:
+        sys.exit("bad sum for " + repr(text))
+'
