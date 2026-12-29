@@ -531,14 +531,8 @@ fn the_heartbeat_changes_alive_on_each_tick() {
     let path = dir.join("alive");
     let beat = Heartbeat::start_with_clock(&dir, Duration::from_millis(10), counting_clock);
     comes(&path);
-    let end = Instant::now() + common::SILENCE;
-    while seconds_in(&path) < 130.0 {
-        assert!(
-            Instant::now() < end,
-            "the heartbeat is slower than its interval"
-        );
-        thread::sleep(Duration::from_millis(10));
-    }
+    let ready = || seconds_in(&path) >= 130.0;
+    common::wait_for(common::SILENCE, "130 ticks", || 0, ready);
     drop(beat);
 }
 
