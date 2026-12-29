@@ -583,7 +583,7 @@ fn the_hidden_check_runs_in_the_sandbox_and_only_after_a_run_that_is_done() {
     place.run_gives(2, "Stopped", "work done\n", 1.0);
     place.good(&["base"]);
     let calls = place.seen("box");
-    let is_check = |l: &&str| l.starts_with("run ") && l.contains("/check");
+    let is_check = |l: &&str| l.starts_with("run ") && l.ends_with("/check");
     let checks: Vec<_> = calls.lines().filter(is_check).collect();
     assert_eq!(checks.len(), 1, "{calls}");
     assert!(checks[0].contains("a-first/check"), "{calls}");
