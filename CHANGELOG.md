@@ -8,6 +8,18 @@ The project does not follow Semantic Versioning.
 
 ### Changed
 
+- The builder, the planner and the plan attacker have rules about time. They stop test runs and measures that are not necessary for the work.
+- The builder writes the run id into each copy of the project that it makes in the temp folder. Thus `codeumbrella clean` finds the copy.
+
+### What you must do
+
+1. Run `./install.sh`.
+2. Run `codeumbrella init --update` in each project.
+
+## 0.1.155 - 2026-12-29
+
+### Changed
+
 - A run sees the end of a worker sooner. The supervisor looks for it after 10 milliseconds, and not only each 500 milliseconds. Each next pause is two times as long, up to 500 milliseconds.
 
 ### What you must do

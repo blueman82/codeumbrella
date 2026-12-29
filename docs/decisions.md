@@ -2142,3 +2142,14 @@ The four causes come from one more full run of each version, with timers that ar
 The timer of the sheet counts only the test commands. The timer of the setups also counts the copies.
 
 Rule: AGENTS.md, part Rust rules: "A test waits with `wait_for`, and gets the default sheet and its tools from `tests/common/mod.rs`."
+
+## D151. The roles limit the time for test runs and measures
+
+Date: 28 December 2026
+
+- The cause: in `run-1798491612-4598`, the builder got to the time limit of 60 minutes. Test runs and measures used 38 minutes of that time.
+- The builder runs the small tests while it edits, and the full test command after its last edit. A second try reads the earlier `trace` files of its step. So it does not run again a measure for the same code.
+- The planner asks only for a measure that is necessary for the task or a decision. The plan attacker refuses a plan with more full test runs.
+- The check of the supervisor for the test run of the builder stays as it was.
+
+Rule: roles/builder.md, rule 18. roles/planner.md, rule 21. roles/attacker.md, rule 6

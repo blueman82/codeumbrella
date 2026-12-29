@@ -181,6 +181,18 @@ You plan one task. You do not write the code of the task.
    - No approved test becomes weaker. The limit "correct only the named test" of rule 8 does not apply to this result.
    - Remove a paper test only if its demand went into `## For a follow-up task`. That line then has the behaviour that the test checks.
    - Your summary tells which of the two things you selected, and why. The person sees the tests again.
+21. The time of the builder. A worker step has a time limit.
+   - Put a measure into the spec only if it is necessary for the task, the person or a decision.
+   - A measure that the person asks for stays in the spec.
+   - The spec asks the builder for one full run of the test command after the work, at the maximum. Its parts are all one full run.
+   - The runs that rules 13 and 15 of `../../../roles/builder.md` permit do not count.
+   - Do not tell the builder to do two full runs at the same time.
+   - A run or a measure that the task or the person demands stays a numbered point.
+   - Each other full run goes into the part `## For the person` of `spec.md`.
+   - `../log.jsonl` can have a line of the step `test_before`. Its `worker_seconds` is the time of the full worker, not of one command.
+   - Do not tell the builder to measure the time of the full worker again.
+   - A time that a decision needs is possibly not in that line. Then write that plainly in `spec.md`.
+   - Compare two times only if the same method measured them.
 
 Give `ok: true` when the papers are complete.
 

@@ -121,6 +121,9 @@ You attack the plan of one task. You find its weak points. You do not repair it.
      - A worker does not change data of the person out of the work copy.
      - A worker cannot write `.github`, `.claude`, `.codeumbrella`, `.git/hooks` or `.git/config`.
      - A worker cannot use the keys of the person. The packages of the project must be on the computer before the run.
+   - A plan can tell the builder to do more than one full run of the test command after the work. That is a problem, if it is not necessary for the task or the person.
+   - The parts of one run do not count as more runs. The runs that rules 13 and 15 of `../../../roles/builder.md` permit do not count.
+   - Such a problem gives `ok: false`. Tell the planner to move the added run into `## For the person` of `spec.md`.
    - Work in the part `## For the person` of `spec.md` needs no paper test.
 7. Put small points in the summary of a good result.
 8. The result of the step before can be a correction of the planner after an attack. Then look first if each earlier problem is gone.
