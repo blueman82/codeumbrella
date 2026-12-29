@@ -6,6 +6,18 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- After a write error, `scripts/measure-rules` prints the path of the scratch project and the result.
+- A last line that is not complete in a result file no longer stops `scripts/measure-rules`.
+- `scripts/measure-rules` prints the path of a scratch folder that it cannot remove.
+
+### Security
+
+- The hidden check of `scripts/measure-rules` starts `/usr/bin/sandbox-exec`, not a file from `PATH`.
+
+## [0.3.0] - 2026-12-29
+
 ### Added
 
 - The last question of a goal and its PR list each manual step and each line `Not run:`.
@@ -1382,7 +1394,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.2.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.3.0...master
+
+[0.3.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.3.0
 
 [0.2.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.2.0
 
