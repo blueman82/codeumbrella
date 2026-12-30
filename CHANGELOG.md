@@ -8,17 +8,25 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- `scripts/set-version` prints a file name with a backslash with no change, also in its commit message.
 - A run at the merge lock sees a dead run after two minutes, also with GNU `find`.
+
+### Security
+
+- The line `Joined code:` at the PR question has no character that changes the direction of the text.
+- The step `join_master` refuses a joined commit that changes `.github`, `.claude` or `.codeumbrella`.
+- The squash commit of a merge gets the body `Merged by codeumbrella.` and no PR text. A line such as `Closes #1` in the PR text can close that issue at the merge, as before. A merge queue ignores this body.
+- To get these changes of the default sheet, run `codeumbrella init --update`.
+
+## [0.9.1] - 2026-12-30
+
+### Fixed
+
+- `scripts/set-version` prints a file name with a backslash with no change, also in its commit message.
 
 ### Security
 
 - A setting for signatures and a commit at the position of `Cargo.toml` start no signature command in `scripts/set-version`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
 - `scripts/set-version` also refuses a `.git` folder name with capital letters.
-- The line `Joined code:` at the PR question has no character that changes the direction of the text.
-- The step `join_master` refuses a joined commit that changes `.github`, `.claude` or `.codeumbrella`.
-- The squash commit of a merge gets the body `Merged by codeumbrella.` and no PR text. A line such as `Closes #1` in the PR text can close that issue at the merge, as before. A merge queue ignores this body.
-- To get these changes of the default sheet, run `codeumbrella init --update`.
 
 ## [0.9.0] - 2026-12-30
 
@@ -1486,7 +1494,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.1...master
+
+[0.9.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.1
 
 [0.9.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.0
 
