@@ -304,7 +304,7 @@ These lines are for `checks: local`. (D148)
 
 - The planner, the writer, the learner and the builder write 20 words and 6 sentences at most. (D67)
 - The reviewer checks the limits of plain words. (D68)
-- With a `ste` line, the step `ste_check` checks the words. (D69)
+- With a `ste` line, the step `ste_check` checks the words. (D69) The reviewer gives no word point for such a text, or for a comment. (D176)
 - No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper and a Claude builder get the paper hook. A Codex worker gets none. (D134, D147)
 - The paper hook runs with no sandbox. It checks only a regular paper file of the step with one hard link and 1 MiB at the maximum. For the builder, it also checks new lines of `.md` work files. (D147) It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)
@@ -315,11 +315,11 @@ These lines are for `checks: local`. (D148)
 - It refuses a paper `pr` with a symbolic link or a second hard link. It does not read a linked paper `lessons`.
 - A violation in the paper `lessons` gives only a line `STE note:`. A checker that cannot run gives a line `not checked:`.
 - In a first check, a plain words problem in the change or the paper `pr` gives a bad reviewer result.
-- In a subsequent check, the reviewer checks the word rules only on the lines that the last repair changed. A line that a merge of the default branch brought is not a line of the last repair. (D72)
-- A word point on a line that did not change is not a new point. In a subsequent check, the paper `pr` gives a word point only for a sentence that the last report named. (D72)
+- In a subsequent check, the reviewer checks the word rules only on the lines that the last repair changed. A line from a merge of the default branch is not such a line. (D72)
+- A word point on a line that did not change is not a new point. In such a check, the paper `pr` gives a word point only for a sentence of the last report. (D72)
 - A code point or a spec point stays a point in each check.
-- A plain words problem in the paper `lessons` gives only a note of the reviewer. The chat shows that note at the question `approval`.
-- `correct_lesson` corrects an entry only after a bad result of a checker. For a plain words note, the chat corrects it if the person says so.
+- A plain words problem in the paper `lessons` gives only a note. The chat shows it at the question `approval`.
+- `correct_lesson` corrects an entry only after a bad result of a checker. The chat corrects a plain words note if the person says so.
 - The reviewer checks each point of `## A break` of a standards page with yes or no. A break gives a bad result, and `repair` gets the work. (D73)
 - No worker writes or changes a point of a page. (D74) Each page has points for comments, from the published guides of its language. (D75)
 

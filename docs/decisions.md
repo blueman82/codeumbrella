@@ -2590,3 +2590,24 @@ Lines that went out, to make space:
 - `docs/rules/safety.md`: the words that tell that a decision has the cause of a rule.
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
+## D176. A comment gets no word point, and the text check decides
+
+Set by: the person, 28 December 2026 and 30 December 2026
+
+The cause:
+
+- On 28 December 2026, the person decided that code comments have no word rules. The rules pages did not get this change.
+- From 29 to 30 December 2026, 53 bad results of `check_review` had `Fault:` lines, in 23 runs. 46 of the 182 lines were about words. 28 of the 46 were not in a `.md` file, and most of these were in comments.
+- 7 of the 53 results had only faults about words. Six of them added 79 minutes in total. In the other one, `check_tests` was bad too.
+- The reviewer also refused texts that `ste_check` had accepted. Four pages of `roles/` had a list item with more than 6 sentences. The command of the `ste` line has no such limit for a list item.
+
+The decisions:
+
+- A comment gets no word point of the reviewer or of the attacker. The person accepts that this makes a check weaker. A comment that tells an incorrect fact stays a problem.
+- Where the command of the `ste` line reads a text, the command decides. The reviewer and the attacker give no word point for it. So a list item can have more than 6 sentences.
+- With no `ste` line, the reviewer counts the words of documents and of the paper `pr`, as before. It also does this for a text that `ste_check` names in a line `not checked:`.
+
+The other solution was one more script for the words of comments. The person refused word rules for comments, so there is no such script.
+
+Rule: `docs/rules/safety.md`, part "Plain words and STE". `roles/reviewer.md`, rule 13. `roles/attacker.md`, the rule for the paper tests.

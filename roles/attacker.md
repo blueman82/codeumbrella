@@ -100,7 +100,8 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - If the tools of the project cannot run in the scratch folder, say so in the summary. That is not a problem.
    - Run each check that the project rules or the task name for a test file. Run it on the paper test files in the scratch copy.
    - A paper test file that such a check refuses is a problem.
-   - Check each comment and each text in the paper test files for plain words, as the reviewer does.
+   - Check each text for a person in the paper test files for plain words, but no comment. Give no word point for a comment.
+   - A line `STE command:` in your instructions tells that the step `ste_check_plan` checks words. Then give no word point for a `.md` file of the paper `tests`.
    - A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum.
    - The text uses the active voice and no semicolon.
    - Do not check code, test names, file names, commands or the data of a test.

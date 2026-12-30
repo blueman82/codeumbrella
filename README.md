@@ -531,7 +531,7 @@ The factory does not work in a linked git worktree.
 | `roles/languages/<language>.md` | The language pages for Python, Go, JavaScript, TypeScript, Java and Rust, and `general.md` for each language. The builder, the reviewer and the simplifier read them. The checker and the attacker read only the part `## Run the tests`. |
 | `roles/<role>.claude.json`, `roles/<role>.codex.txt` | What one worker can do. |
 
-The workers write short sentences for you: 20 words at the maximum.
+The workers write short sentences for you: 20 words at the maximum. This rule is not for comments in code or in the sheet.
 
 ## The check of plain English
 
@@ -542,6 +542,8 @@ ste: [python3, -B, <folder>/ste/ste_hook.py, --check]
 ```
 
 The step `ste_check` then checks the PR text, the new lessons and each changed `.md` file. A violation in the PR text or in a `.md` file goes back to a worker. A violation in the new lessons gives only a note. Each worker also gets the command. The builder, the writer, the learner and a Codex planner can check their drafts with it.
+
+The reviewer does not count the words of these texts again. With no `ste` line, the reviewer counts them.
 
 The `ste` line also starts a hook for each Claude worker that writes a paper. A hook is a command that runs after a step of the worker. It checks the paper after each write, and the worker corrects it. For the builder, it checks each `.md` file. A Codex worker does not get this hook.
 
