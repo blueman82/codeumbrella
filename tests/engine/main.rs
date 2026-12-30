@@ -19,6 +19,7 @@ mod inspector_fields;
 mod kept_results;
 mod load_wait;
 mod providers;
+mod refusal_text;
 mod remove_alive;
 mod reset_tries;
 mod run_total;
