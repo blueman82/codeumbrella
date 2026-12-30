@@ -17,7 +17,8 @@ export let drum = null;
 export const angle = t => -(t - drum.i.start) / drum.span * SWEEP; // the time goes from left to right
 export function close() { if (drum) { free(drum.g); drum = null; } }
 export function open(i, now, usual, limit, rel, keep, dead) { // `dead`: the command of an open step gives no sign of life
-  close(); if (!i || i.kind !== 'worker') return; const g = new THREE.Group(), list = story(i, now), life = (i.end || now) - i.start, span = Math.max(life, usual && usual < life * 3 ? usual * 1.04 : 0, 4000);
+  close(); if (!i || i.kind !== 'worker') return; const g = new THREE.Group(), list = story(i, now), life = (i.end || now) - i.start,
+    span = keep && life <= keep.span ? keep.span : Math.max(i.end ? life : life * 1.25, usual && usual < life * 3 ? usual * 1.04 : 0, 4000); // a live worker has free space ahead, else each new fact moves the whole drum
   drum = { g, i, list, span, seen: 0, spin: -.5, to: 0 };
   // Only the kinds with work get a row. The rows lie below his heart, so he can be large.
   const rows = drum.rows = ROWS.filter((r, q) => list.some(m => row(m[2]) === q)).map((r, n) => [r[0], r[1], TOP - n * STEP, r[3]]), Z = q => rows.find(r => r[0] === ROWS[q][0])[2], top = TOP + TALL / 2 + .08, FOOT = drum.foot = TOP - Math.max(0, rows.length - 1) * STEP - TALL / 2 - .09;

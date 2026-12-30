@@ -75,8 +75,8 @@ const HOLO = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribu
   void main(){float g=clamp((uT-aT.x)/max(aA.w-aT.x,1.),0.,1.);vCell=(position.x+.5)*g*aR.w;float a=aA.x+(aA.y-aA.x)*g*(position.x+.5);float r=mix(aR.x,aR.y,position.y+.5);vec2 d=vec2(sin(a),cos(a));vec3 p=vec3(d*r,position.z*aR.z+aA.z)*step(aT.x,uT);vOn=aOn;p.z+=(1.-uIn)*sin(a*9.)*.9;vec2 t=vec2(d.y,-d.x);
   vec4 m=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*vec3(t*normal.x+d*normal.y,normal.z));vE=normalize(-m.xyz);vC=aCol;vB=position;vNow=step(aT.x,uT)*step(uT,aT.y+1.);vY=m.y;gl_Position=projectionMatrix*m;}`,
 f: `uniform float uC,uA,uIn;varying vec3 vC,vN,vE,vB;varying float vNow,vY,vCell,vOn;float h1(float x){return fract(sin(x*91.7)*4375.5);}
-  void main(){float go=.8+.8*vNow,f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vE))),0.,1.),2.);vec3 q=abs(vB)*2.;vec2 fw=max(fwidth(q.xy),1e-4);float ed=max(smoothstep(1.-fw.y*2.,1.,q.y),smoothstep(1.-fw.x*2.,1.,q.x));float scan=.8+.2*sin(vY*46.-uC*5.*go);
-  float cw=max(fwidth(vCell),1e-4),cf=fract(vCell),id=floor(vCell);float lineC=(1.-smoothstep(cw,cw*2.2,min(cf,1.-cf)))*step(cw,.4)*step(1.5,vCell+1.);float lit=mix(.45,1.5,h1(id+vC.r*7.))*(.8+.2*sin(uC*1.3*go+id*2.1));float hatch=.55+.45*step(.5,fract(q.y*3.+vCell*2.))*step(cw,.12);
+  void main(){float f=pow(clamp(1.-abs(dot(normalize(vN),normalize(vE))),0.,1.),2.);vec3 q=abs(vB)*2.;vec2 fw=max(fwidth(q.xy),1e-4);float ed=max(smoothstep(1.-fw.y*2.,1.,q.y),smoothstep(1.-fw.x*2.,1.,q.x));float scan=.8+.2*sin(vY*46.-uC*6.);
+  float cw=max(fwidth(vCell),1e-4),cf=fract(vCell),id=floor(vCell);float lineC=(1.-smoothstep(cw,cw*2.2,min(cf,1.-cf)))*step(cw,.4)*step(1.5,vCell+1.);float lit=mix(.45,1.5,h1(id+vC.r*7.))*(.8+.2*sin(uC*1.5+id*2.1));float hatch=.55+.45*step(.5,fract(q.y*3.+vCell*2.))*step(cw,.12);
   float b=(.055*lit*hatch+f*.22+min(ed,1.)*.62+lineC*.30)*scan;b*=1.+vNow*(.8+.4*sin(uC*5.));b*=vOn>1.5?2.6:vOn;gl_FragColor=vec4(min(vC*b*.8,vec3(vOn>1.5?1.3:.95))*uA*uIn,1.);}` };
 
 // ---------- Hologram 2: panes of glass on the wall of a drum. Each pane has a thin bright edge and a calm inside.
@@ -87,7 +87,7 @@ const DRUM = { v: `attribute vec4 aA;attribute vec4 aR;attribute vec2 aT;attribu
 f: `uniform float uC,uA,uIn;varying vec2 vP,vS;varying vec3 vC;varying float vF,vNow,vOn,vThink;
   void main(){vec2 h=vS*.5;float c=min(.07,min(h.x,h.y));vec2 q=abs(vP)-h+c;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-c,px=max(fwidth(d),1e-4);if(d>px)discard;
   float edge=1.-smoothstep(px*.8,px*2.4,abs(d+px)),inside=smoothstep(0.,-.35,d);float line=.5+.5*sin((vP.y+h.y)*70.);float t=vP.x+h.x;float beat=1.-smoothstep(0.,max(fwidth(t)*1.5,.01),abs(fract(t*2.)-.5)*.5);
-  float run=uC*(.8+.8*vNow),wave=.5+.5*sin(vP.x*7.-run*1.6+sin(vP.y*9.+run)*1.5);float fill=mix(.20+.07*line+beat*.08,.05+.09*wave*wave,vThink);float thr=0.,go=run*.9,far=pow(fract(vP.x*.12-run*.22),10.);for(int i=0;i<7;i++){float n=float(i),y=h.y*.86*sin(n*2.4+vP.x*(1.1+n*.23)+sin(vP.x*2.7+n)*.6-go*.9);float e=abs(vP.y-y)/max(fwidth(vP.y),1e-4);thr+=(1.-smoothstep(.4,1.9,e))*(.35+.65*pow(fract(vP.x*.55+n*.37-go*.5),4.));}thr*=smoothstep(0.,.06,h.x-abs(vP.x)+.03)*(1.+1.6*far);float b=mix(.1+thr*1.15,.02+thr*.34,vThink)+edge*step(1.5,vOn)*.8+vNow*exp(-(h.x-vP.x)*(h.x-vP.x)*30.)*.9*(1.-vThink*.4);
+  float run=uC*1.2,wave=.5+.5*sin(vP.x*7.-run*1.6+sin(vP.y*9.+run)*1.5);float fill=mix(.20+.07*line+beat*.08,.05+.09*wave*wave,vThink);float thr=0.,go=run*.9,far=pow(.5+.5*cos(6.2832*(vP.x*.12-run*.22)),14.);for(int i=0;i<7;i++){float n=float(i),y=h.y*.86*sin(n*2.4+vP.x*(1.1+n*.23)+sin(vP.x*2.7+n)*.6-go*.9);float e=abs(vP.y-y)/max(fwidth(vP.y),1e-4);thr+=(1.-smoothstep(.4,1.9,e))*(.35+.65*pow(fract(vP.x*.55+n*.37-go*.5),4.));}thr*=smoothstep(0.,.06,h.x-abs(vP.x)+.03)*(1.+1.6*far);float b=mix(.1+thr*1.15,.02+thr*.34,vThink)+edge*step(1.5,vOn)*.8+vNow*exp(-(h.x-vP.x)*(h.x-vP.x)*30.)*.9*(1.-vThink*.4);
   b*=vF>0.?1.:.12;b*=vOn>1.5?1.75:vOn;b*=1.+vNow*(.5+.4*sin(uC*5.));gl_FragColor=vec4(min(vC*b,vec3(1.1))*uA*uIn,1.);}` };
 
 export function hologram(list, drum) {
@@ -98,17 +98,17 @@ export function hologram(list, drum) {
   m.frustumCulled = false; m.userData = { list, on, u }; return m;
 }
 
-// ---------- The light of the streams, for the other views: threads, sparks, and a head where the work is at this moment. It moves at all times, and faster at work.
+// ---------- The light of the streams, for the other views: threads, sparks, and a head where the work is at this moment. It moves at all times with one speed, and it is brighter at work. A different speed at the end of a step makes the light jump.
 // `ring`: one stream round the ball, a length for each step. `spark`: one thin light for each task of the past, with its end as the head.
 const base = (n, f) => { const a = new Float32Array(n * 3); for (let k = 0; k < n; k++) a.set(f(k), k * 3); return new THREE.BufferAttribute(a, 3); }, uPx = U.uLight = { value: 1 }, PIN = { ring: [30, 72, 300], spark: [7, 10, 1] };
 const FLOW = `attribute vec3 a;attribute vec4 aA,aR;attribute vec2 aT;attribute vec3 aCol,aHead;attribute float aOn;uniform float uT,uIn,uC,uPx,uA;varying vec3 vC;varying float vB;
-  float now(){return step(aT.x,uT)*step(uT,aT.y+1.);}float go(){return .8+.8*now();}float grown(){return clamp((uT-aT.x)/max(aA.w-aT.x,1.),0.,1.);}
-  vec3 ring(float s,float ph,float rad){float g=aA.x+(aA.y-aA.x)*grown()*s,w=mix(.13,aR.z,pow(max(sin(3.1416*min(s,mix(1.,.62,now()))),0.),.8))*rad,t=ph+g*6.+uC*.12*go()+sin(g*9.+ph*2.)*.6,r=(aR.x+aR.y)*.5+cos(t)*w*.7;return vec3(sin(g)*r,cos(g)*r,aA.z+sin(t)*w+(1.-uIn)*sin(g*9.)*.9);}
+  float now(){return step(aT.x,uT)*step(uT,aT.y+1.);}float grown(){return clamp((uT-aT.x)/max(aA.w-aT.x,1.),0.,1.);}
+  vec3 ring(float s,float ph,float rad){float g=aA.x+(aA.y-aA.x)*grown()*s,w=mix(.13,aR.z,pow(max(sin(3.1416*min(s,mix(1.,.62,now()))),0.),.8))*rad,t=ph+g*6.+uC*.14+sin(g*9.+ph*2.)*.6,r=(aR.x+aR.y)*.5+cos(t)*w*.7;return vec3(sin(g)*r,cos(g)*r,aA.z+sin(t)*w+(1.-uIn)*sin(g*9.)*.9);}
   vec3 spark(float s,float ph,float rad){float g=(aA.x+aA.y)*.5,r=(aR.x+aR.y)*.5+cos(ph)*rad*.09*(1.-s);return vec3(sin(g+sin(ph)*rad*.014*(1.-s))*r,cos(g)*r,s*aR.z);}
   float on(){return (aOn>1.5?2.4:aOn)*step(aT.x,uT)*uA;}`;
 const LIGHT = { // [threads, sparks, head] of each kind
-  ring: [`vec3 p=ring(a.x,a.y,a.z);float d=mix(1.,step(.42,fract((aA.x+(aA.y-aA.x)*a.x)*9.)),step(.5,aR.w)*step(aR.w,1.5));vB=(.2+.4*pow(fract(a.x*3.-uC*.3*go()+a.y*.7),5.)+now()*.5*pow(a.x,6.))*d;vC=aCol;`,
-    `float s=fract(a.x+uC*(.03+.05*fract(a.y*7.))*go());vec3 p=ring(s,a.y,sqrt(fract(a.y*3.7)));vB=.2+a.z*1.1;vC=mix(aCol,vec3(max(aCol.r,max(aCol.g,aCol.b))),.35);float z=.025+.075*pow(a.z,4.);`,
+  ring: [`vec3 p=ring(a.x,a.y,a.z);float d=mix(1.,step(.42,fract((aA.x+(aA.y-aA.x)*a.x)*9.)),step(.5,aR.w)*step(aR.w,1.5));vB=(.2+.4*pow(fract(a.x*3.-uC*.36+a.y*.7),5.)+now()*.5*pow(a.x,6.))*d;vC=aCol;`,
+    `float s=fract(a.x+uC*(.036+.06*fract(a.y*7.)));vec3 p=ring(s,a.y,sqrt(fract(a.y*3.7)));vB=.2+a.z*1.1;vC=mix(aCol,vec3(max(aCol.r,max(aCol.g,aCol.b))),.35);float z=.025+.075*pow(a.z,4.);`,
     `float bad=step(1.5,aR.w);vec3 p=ring(mix(1.,.5,bad),0.,0.);vB=max(now()*1.25,bad);vC=aCol;float z=1.3;`],
   spark: [`vec3 p=spark(a.x,a.y,a.z);vB=(.12+.6*a.x*a.x)*(.8+.2*sin(uC*1.6-a.x*3.+aA.x*40.));vC=aCol;`, `vec3 p=vec3(0.);vB=0.;vC=aCol;float z=0.;`, `vec3 p=spark(1.,0.,0.);vB=.85+.15*sin(uC*1.6+aA.x*40.)+now()*(.6+.4*sin(uC*4.));vC=aHead;float z=.5+now()*.5;`] };
 const SHINE = ['varying vec3 vC;varying float vB;void main(){gl_FragColor=vec4(vC*vB,1.);}', 'varying vec3 vC;varying float vB;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(vC*vB*(1.-smoothstep(.05,.5,r)),1.);}',
@@ -117,7 +117,7 @@ export function light(list, kind) {
   const [T, S, D] = PIN[kind], g = new THREE.Group(), c = new THREE.Color(), rgb = (x, b = 1) => { c.set(x).multiplyScalar(b); return [c.r, c.g, c.b]; }, u = { uT: U.uT, uC: U.uC, uPx, uA: { value: 1 }, uIn: { value: 1 } }, each = {};
   const at = (n, s, f) => { const a = new Float32Array(list.length * s); list.forEach((b, k) => a.set(f(b), k * s)); each[n] = new THREE.InstancedBufferAttribute(a, s); };
   at('aA', 4, b => [b.a0, b.a1, b.z || 0, b.end ?? b.t1]); at('aR', 4, b => [b.r0, b.r1, b.h, b.bad ? 2 : b.dash ? 1 : 0]); at('aT', 2, b => [b.t0, b.t1]); at('aCol', 3, b => rgb(b.c, b.b)); at('aHead', 3, b => rgb(b.head || b.c)); at('aOn', 1, () => [1]);
-  const bits = [base(T * S * 2, k => [((k >> 1) % S + k % 2) / S, Math.floor(k / 2 / S) * 2.39996, Math.sqrt((Math.floor(k / 2 / S) + .5) / T)]), base(D, () => [Math.random(), Math.random() * 6.283, Math.random()]), base(1, () => [0, 0, 0])];
+  const bits = [base(T * S * 2, k => [((k >> 1) % S + k % 2) / S, Math.floor(k / 2 / S) * 2.39996, Math.sqrt((Math.floor(k / 2 / S) + .5) / T)]), base(D, k => [k * .75488 % 1, k * .56984 % 1 * 6.283, k * .43016 % 1]), base(1, () => [0, 0, 0])];
   bits.forEach((a, k) => { const q = new THREE.InstancedBufferGeometry(); q.setAttribute('a', a); q.setAttribute('position', a); for (const n in each) q.setAttribute(n, each[n]); q.instanceCount = list.length;
     const m = new (k ? THREE.Points : THREE.LineSegments)(q, new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: `${FLOW} void main(){${LIGHT[kind][k]}vB*=on();vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;${k ? 'gl_PointSize=uPx*z/-m.z;' : ''}}`, fragmentShader: SHINE[k] })); m.frustumCulled = false; g.add(m); });
   g.userData = { list, on: each.aOn, u }; return g;
