@@ -13,6 +13,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
+
+## [0.11.2] - 2026-12-30
+
+### Fixed
+
 - Two texts of one changelog entry go to the builder, not to you. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
 - A run no longer gets all checks again for a `CHANGELOG.md` that only the version script repaired. Run `codeumbrella init --update`.
 - The version script no longer counts the last entry of one merge in the next merge. Copy `scripts/set-version` again.
@@ -1587,7 +1592,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.11.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.11.2...master
+
+[0.11.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.11.2
 
 [0.11.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.11.1
 
