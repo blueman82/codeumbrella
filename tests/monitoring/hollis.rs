@@ -760,6 +760,71 @@ assert 'does not tell me' in refused(card, dict(do='next', project='shop'))
 os.rename(home + '/bin/away', home + '/bin/codeumbrella')
 for x in (first, second, third):
     os.remove(x)
+# A change of a task that waits. Only the named words change, and each other byte stays.
+act.PAUSE = 0
+one, two = shop + '/.codeumbrella/queue/10-one.txt', shop + '/.codeumbrella/queue/20-two.txt'
+raw = lambda path: open(path, 'rb').read()
+def put(path, text):
+    open(path, 'wb').write(text)
+put(one, b'Make the page.\n\nPurpose: it is quick.\nTest command: make test\n')
+put(two, 'Make the café.\r\nPurpose: tea'.encode())
+edit = lambda f='10-one.txt', find='', new='', project='shop': dict(do='edit', project=project, file=f, find=find, put=new)
+c = card(edit(new='Also show the time.'))
+assert c['press'] and c['title'] == 'Add 1 line to “Make the page.”?' and ['+', 'Also show the time.'] in c['diff'], c
+assert b'Also' not in raw(one), 'a change before the press'
+assert 'task 1' in acts.press(c['id'])
+assert raw(one) == b'Make the page.\n\nPurpose: it is quick.\nTest command: make test\nAlso show the time.\n', raw(one)
+refused(acts.press, c['id'])
+acts.press(card(edit('20-two.txt', 'tea', 'coffee'))['id'])
+assert raw(two) == 'Make the café.\r\nPurpose: coffee'.encode(), raw(two)
+acts.press(card(edit('20-two.txt', new='A line'))['id'])
+assert raw(two) == 'Make the café.\r\nPurpose: coffee\r\nA line\r\n'.encode(), raw(two)
+assert 'must be done first' in card(edit(new='Needs: 20-two.txt'))['wait'][0]
+for q, said in ((edit(find='slow', new='x'), 'do not find'), (edit(find='e', new='x'), 'more than one'), (edit(find='quick', new='quick'), 'nothing'), (edit(new=' '), 'nothing'), (edit(find='Make the page.', new=''), 'its name'),
+                (edit(find='make test', new='true'), 'tests'), (edit(new='Full check: true'), 'tests'), (edit(new='a\u202eb'), 'hidden marks'), (edit(new='a\rb'), 'hidden marks'), (edit('../graph.yaml'), 'do not find'), (edit('30-no.txt'), 'do not find'), (edit(project='secret'), 'do not find')):
+    assert said in refused(card, q), q
+# A text that is not exact, a link, a second name and a task of a goal stay as they are.
+bad = shop + '/.codeumbrella/queue/30-bad.txt'
+put(bad, b'Bad \xff text\n')
+assert 'exactly' in refused(card, edit('30-bad.txt', new='x'))
+os.remove(bad)
+os.symlink(one, bad)
+refused(card, edit('30-bad.txt', new='x'))
+os.remove(bad)
+os.link(one, bad)
+assert 'exactly' in refused(card, edit('30-bad.txt', new='x'))
+os.remove(bad)
+goal = shop + '/.codeumbrella/queue/run-1-2-01-part.txt'
+put(goal, b'A part\n')
+assert 'goal' in refused(card, edit('run-1-2-01-part.txt', new='x'))
+os.remove(goal)
+# A change after the card, and a start after the card. The task that started does not come back.
+c = card(edit(new='x'))
+open(one, 'a').write('Other\n')
+assert 'changed' in refused(acts.press, c['id']) and raw(one).endswith(b'Other\n')
+c = card(edit(new='x'))
+os.rename(one, home + '/started')
+refused(acts.press, c['id'])
+assert not os.path.exists(one)
+os.rename(home + '/started', one)
+# While Hollis writes, the factory finds no file. So a start that has the text of before cannot take the new one.
+c, seen, sleep = card(edit(new='x')), [], time.sleep
+act.time.sleep = lambda s: seen.append(os.path.exists(one))
+acts.press(c['id'])
+act.time.sleep = sleep
+assert seen == [False] and raw(one).endswith(b'Other\nx\n'), seen
+# An end of Hollis in the middle of a change loses no task.
+kept, away = raw(one), shop + '/.codeumbrella/.change-10-one.txt'
+os.rename(one, away)
+put(away + '.new', b'half')
+act.Acts(home + '/share/codeumbrella/hollis', ['secret'], 'opus')
+assert raw(one) == kept and not os.path.exists(away) and not os.path.exists(away + '.new')
+# The AI can see the file names and the exact text. It sees no hidden project.
+assert facts.code_file('shop/.codeumbrella/queue/', ['secret']) == ['10-one.txt: Make the page.', '20-two.txt: Make the café.']
+assert 'Purpose: it is quick.' in facts.code_file('shop/.codeumbrella/queue/10-one.txt', ['secret'])
+assert facts.code_file('secret/.codeumbrella/queue/', ['secret']) == ['No such task waits in the queue.'] == facts.code_file('shop/.codeumbrella/queue/no.txt', ['secret'])
+os.remove(one)
+os.remove(two)
 known = {'a.txt': 'The first', 'run-7': 'The seventh'}
 for cause, said in (('the run run-7 of a.txt has the status Waiting', 'Waits for “The seventh”, which waits for your answer'), ('the project folder does not have the merge commit abc of a.txt. Run `git pull`.', 'Waits for “git pull”'), ('something new', 'Waits: something new')):
     assert facts.why_held(cause, known).startswith(said), facts.why_held(cause, known)

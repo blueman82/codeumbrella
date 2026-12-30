@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- Hollis can change a task that waits in the queue. A card shows the lines before and after the change.
+
 ### Changed
 
 - In Hollis, each bar of the numbers and each stream of a task moves at all times.
