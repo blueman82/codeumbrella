@@ -2050,7 +2050,7 @@ steps:
             locked=$(conflicts ":(icase).github" ":(icase).claude" ":(icase).codeumbrella") || exit 2
             if [ -n "$files" ] && [ -z "$locked" ]; then
               # A `conflict` of only the version number needs no builder. After
-              # an error of the script, the merge stays as git made it.
+              # an error of the script, the open merge stays.
               if [ -z "$goal" ] && [ -f "$script" ] && grep -q same-number "$script"; then
                 if said=$(sh "$script" "$w" same-number 2>&1); then
                   files=$(conflicts) || exit 2
