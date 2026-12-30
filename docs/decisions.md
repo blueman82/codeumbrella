@@ -2509,3 +2509,36 @@ Set by: the task for the changelog merge, 30 December 2026
 - These sentences no longer apply: D140 that `CHANGELOG.md` gets no union merge. D167 that an entry of the run stays below a version only for a changed entry of master there.
 
 Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
+
+## D173. The merge steps have no hidden character, no locked file and no PR text in the commit body
+
+Set by: notes of `check_security`, `check_safety` and `check_review`, 30 December 2026
+
+The line about the joined code:
+
+- The line `Joined code:` kept characters such as U+202E, so text of a worker could look different.
+- One solution adds the numbers to that line. The other one gives the list of `clean` its own `jq` function. The work takes the second one, so the list has one position.
+
+The locked files:
+
+- `join_master` did not look for locked files again. The default branch can give a file a new path in `.github`. Then git can put the edit of the run there.
+- One solution compares the joined commit with the default branch in the locked folders. The other one does `no_locked_files` again. The work takes the first one, because the second one needs a new step and a new path.
+- A person who removes a folder from `no_locked_files` must also remove it from `join_master`.
+
+The age of the heartbeat:
+
+- GNU `find` accepts an age of almost 3 minutes with `-mmin -3`. The `find` of macOS 27.0.1 does this too.
+- One solution is `! -mmin +2`. The other one compares the time in `alive` with `date`. The work takes the first one, with no check of the file text.
+
+The body of the merge commit:
+
+- `merge` gave no `--body`, so a GitHub setting could copy the PR text into the commit.
+- One solution gives an empty body. The other one gives a fixed text. The work takes the second one, because no run shows how GitHub uses an empty body.
+
+Limits:
+
+- A line such as `Closes #1` in the PR text on GitHub can close that issue at the merge, as before. `--body` does not stop that.
+- The title of the PR stays in the title of the commit (D133). A worker writes that title.
+- With a merge queue, GitHub makes the message, so the body has no effect (D124).
+
+Rule: `docs/rules/merge.md`.

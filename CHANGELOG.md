@@ -14,6 +14,19 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- A run at the merge lock sees a dead run after two minutes, also with GNU `find`.
+
+### Security
+
+- The line `Joined code:` at the PR question has no character that changes the direction of the text.
+- The step `join_master` refuses a joined commit that changes `.github`, `.claude` or `.codeumbrella`.
+- The squash commit of a merge gets the body `Merged by codeumbrella.` and no PR text. A line such as `Closes #1` in the PR text can close that issue at the merge, as before. A merge queue ignores this body.
+- To get these changes of the default sheet, run `codeumbrella init --update`.
+
+## [0.9.3] - 2026-12-30
+
+### Fixed
+
 - The page of a goal shows `codeumbrella resume` of the goal only if the goal can continue.
 - The page of a goal shows a started task as `at work`, also after a different command writes it.
 - The page of a goal follows no link in a run folder.
