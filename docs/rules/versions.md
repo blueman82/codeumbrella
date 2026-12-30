@@ -22,7 +22,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 ## After a merge of master
 
 - `scripts/set-version` gives a decision of the run a new number if a decision of master has its number. An entry is of the run if `origin/master` does not have its heading. (D165)
-- The marks of that number change only in lines that the same file on `origin/master` does not have. (D165)
+- The marks of that number change only in lines that the same file on `origin/master` does not have. Each line of a new entry of the run also counts. (D165)
 - A file below `tests/` stays. The output names it. (D165)
 - Two entries of the run with one number stop the script. A person then gives one entry a different number. (D165)
 - A changelog entry of master goes below the version that master gives it. (D165)
