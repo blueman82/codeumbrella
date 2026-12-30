@@ -6,15 +6,20 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-### Added
-
-- Hollis can change a task that waits in the queue. A card shows the lines before and after the change.
-
 ### Changed
 
+- The workers read `AGENTS.md` and `CLAUDE.md` of the approved base commit, not of the work of the run.
+- The workers that plan, build and review also read these files of each folder that the change touches.
+- Codex no longer reads `AGENTS.md` of the work copy by itself. So your own role pages must name the files of `approved-rules`.
+- With no short project map, the planner tells you in its list of decisions.
+- To get these changes of the default sheet and rules pages, run `codeumbrella init --update`.
 - In Hollis, each bar of the numbers and each stream of a task moves at all times.
 - In Hollis, the ring of a task, the cylinder of a step and the memory also move at all times.
 - In Hollis, a label on the ring or the cylinder tells if the work is done or at work.
+
+### Added
+
+- Hollis can change a task that waits in the queue. A card shows the lines before and after the change.
 
 ### Fixed
 
@@ -23,10 +28,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A command tells the cause when it cannot remove the file `lock`.
 - The log of a run says `A chat said` or `Hollis said` for their answers, not `The person said`. Run `codeumbrella init --update` in each project.
 - A marked test command that ends with one `&` is no test run.
-- The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
 - The click robot of Hollis accepts a click on a step or a card that is open.
 - In Hollis, each list of a project shows one task or more. Before, on a small screen it could show none.
 - In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
+- The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
 
 ### Security
 

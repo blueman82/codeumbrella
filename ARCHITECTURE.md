@@ -67,6 +67,7 @@ The path has six parts. Each part has its own diagram below.
 ![Part 1: the plan](docs/diagrams/path-1-plan.svg)
 
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
+- The step `copy` writes `AGENTS.md` and `CLAUDE.md` of the base commit into `approved-rules`, where the workers read their rules.
 - The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
 - The plan step has 3 tries for the same fault. A new fault starts at 1 again, and so does each answer of yours. The steps `correct_words`, `repair`, `take_master`, `same_master` and `join_master` have the same rule.
 - The line `history` of these steps gives the number of the try. After 200 dollars for the run or 20 starts of the step, each start uses a try.
