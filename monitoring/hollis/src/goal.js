@@ -1,6 +1,7 @@
 // The view of a goal: its tasks flow into the ball, in the sequence in which they wait for each other. A click on a task moves them into a list, with the text of that task.
 // Each text comes from a task or a worker, so it goes on the page as text only.
 import { call } from './voice.js';
+import { markdown } from './files.js';
 
 const NS = 'http://www.w3.org/2000/svg', COLOR = { ok: '#8effa8', work: '#ffffff', dead: '#9fb8d8', bad: '#ff6b98', ask: '#e8693f', later: '#7fb4c4' };
 export function goals({ el, button, dur, usd, many, still, phone, leave, openTask, openPlan, propose, blip, whoosh, hue }) {
