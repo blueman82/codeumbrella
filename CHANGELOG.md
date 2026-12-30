@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- In Hollis, each bar of the numbers and each stream of a task moves at all times, also when the task waits.
+
 ### Fixed
 
 - Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
