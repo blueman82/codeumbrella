@@ -102,15 +102,15 @@ let mic = null, quietSince = 0;
 export const wav = a => { const b = new ArrayBuffer(44 + a.length * 2), d = new DataView(b), s = (o, t) => [...t].forEach((c, k) => d.setUint8(o + k, c.charCodeAt(0))); s(0, 'RIFF'); d.setUint32(4, 36 + a.length * 2, true); s(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); s(36, 'data'); d.setUint32(40, a.length * 2, true); a.forEach((x, k) => d.setInt16(44 + k * 2, Math.max(-1, Math.min(1, x)) * 32767, true)); return b; };
 function slower(frames, rate) { const n = frames.reduce((s, f) => s + f.length, 0), a = new Float32Array(n); let o = 0; frames.forEach(f => { a.set(f, o); o += f.length; }); const step = rate / 16000, out = new Float32Array(Math.floor(n / step)); for (let k = 0; k < out.length; k++) { let s = 0, c = 0; for (let j = Math.floor(k * step); j < Math.min(n, Math.floor((k + 1) * step)); j++) { s += a[j]; c++; } out[k] = c ? s / c : 0; } return out; }
 const microphone = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-// Cuts the sound of the microphone into the parts where somebody talks. `deaf` stops it for a time.
-async function cutter(ac, stream, { deaf, begins, idle, got }) {
+// Cuts the sound of the microphone into the parts where somebody talks. `deaf` stops it for a time. `pause` is the silence in milliseconds that ends a part. A part has 90 seconds at the maximum, because `/hear` takes 3 MB.
+export async function cutter(ac, stream, { deaf, begins, idle, got, pause }) {
   await ac.resume(); const code = URL.createObjectURL(new Blob(["registerProcessor('ear',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})"], { type: 'text/javascript' })); if (!ac.ear) { await ac.audioWorklet.addModule(code); ac.ear = true; } URL.revokeObjectURL(code);
   const src = ac.createMediaStreamSource(stream), node = new AudioWorkletNode(ac, 'ear'); src.connect(node); let floor = -60, loud = 0, soft = 0, before = [], take = null, ms = 128 / ac.sampleRate * 1000, acc = 0, sum = 0, n = 0; quietSince = performance.now();
   node.port.onmessage = ({ data }) => {
     if (deaf()) { take = null; before = []; loud = 0; quietSince = performance.now(); V.mic = 0; return; }
     for (const x of data) sum += x * x; n += data.length; acc += ms; (take || before).push(data); if (!take && before.length * ms > 450) before.shift(); if (acc < 20) return;
     const db = 10 * Math.log10(sum / n + 1e-9); sum = n = 0; const talk = db > Math.max(floor + 10, -52); V.mic = Math.max(0, Math.min(1, (db + 55) / 40)); if (!talk) floor += (db - floor) * .03; if (!take) { loud = talk ? loud + acc : Math.max(0, loud - acc); if (loud > 140) { take = before; before = []; soft = 0; begins(); } else if (performance.now() - quietSince > 12000) idle(); }
-    else { soft = talk ? 0 : soft + acc; if (soft > 850 || take.length * ms > 30000) { const a = slower(take, ac.sampleRate); take = null; loud = 0; quietSince = performance.now(); got(a); } } acc = 0;
+    else { soft = talk ? 0 : soft + acc; if (soft > pause || take.length * ms > 90000) { const a = slower(take, ac.sampleRate); take = null; loud = 0; quietSince = performance.now(); got(a); } } acc = 0;
   };
   return { stream, end() { stream.getTracks().forEach(t => t.stop()); src.disconnect(); node.port.onmessage = null; node.disconnect(); V.mic = 0; } };
 }
@@ -118,7 +118,7 @@ export async function openEars() {
   if (V.open) return closeEars(); wakeSound(); stop(); V.open = true; let stream;
   try { stream = await microphone(); } catch (e) { V.open = false; return V.on.trouble?.(e.name === 'NotAllowedError' ? 'The browser blocks the microphone for this page. Allow it beside the address, and press again.' : 'I find no microphone. You can type to me.'); }
   if (!V.open) return stream.getTracks().forEach(t => t.stop()); // pressed again before the browser gave an answer
-  quiet(); mic = await cutter(V.ac, stream, { deaf: () => V.state !== 'listens' && V.state !== 'hears', begins: () => set('hears'), idle: closeEars, got }); set('listens'); // deaf while Hollis thinks or speaks
+  quiet(); mic = await cutter(V.ac, stream, { deaf: () => V.state !== 'listens' && V.state !== 'hears', begins: () => set('hears'), idle: closeEars, got, pause: 2000 }); set('listens'); // deaf while Hollis thinks or speaks
 }
 async function got(a) { set('thinks'); const id = turn; try { const p = await call('hear', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }); if (!p.ok) throw 0; const { text } = await p.json(); if (id !== turn) return; if (/[a-z]{2}/i.test(text)) V.on.heard?.(text); else set(V.open ? 'listens' : 'off'); } catch { if (id === turn) { set(V.open ? 'listens' : 'off'); V.on.trouble?.('I could not hear that. My ears gave an error.'); } } }
 export function closeEars() { mic?.end(); mic = null; V.open = false; V.mic = 0; quiet(); if (V.state === 'listens' || V.state === 'hears') set('off'); V.on.state?.(V.state); }
@@ -136,6 +136,6 @@ export async function listenForName(tell, woke, now) {
   if (now) { word = { ac: { close() { } }, end: () => stream.getTracks().forEach(t => t.stop()) }; return wakes(); }
   const ac = new AudioContext(), send = a => call('wake', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav(a) }).then(p => p.status, () => 0), first = send(new Float32Array(1600)); // the first sound is empty: it starts the ears
   const got = async a => { busy = true; await first; const x = a.slice(0, 5 * 16000); let s = await send(x); if (s === 429) { await wait(700); s = await send(x); } busy = false; if (id !== calls) return; if (s === 200) wakes(); else tell(s === 409 ? 'open' : s === 204 || s === 400 || s === 429 ? 'listens' : 'bad'); };
-  const w = await cutter(ac, stream, { deaf: () => busy, begins() { tell('hears'); }, idle() { }, got }); if (id !== calls) { w.end(); return ac.close(); }
+  const w = await cutter(ac, stream, { deaf: () => busy, begins() { tell('hears'); }, idle() { }, got, pause: 850 }); if (id !== calls) { w.end(); return ac.close(); }
   word = { ac, end: w.end }; tell('listens');
 }

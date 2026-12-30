@@ -25,13 +25,19 @@ const LONGEST: f64 = 3600.0;
 /// all waits of one test together.
 const LONG: f64 = 1800.0;
 
-/// The files where each loop with a `sleep` waits for its test.
-const LONG_FILES: [&str; 7] = [
+/// The file with its own check in `a_loop_waits_longer_than_its_test`. Only its
+/// loops with the file `ticks.txt` wait for their test.
+const TICKS_FILE: &str = "sheet/required_checks.rs";
+
+/// The files where each loop with a `sleep` waits for its test. A different
+/// file with a long loop gets the same check with no name here.
+const LONG_FILES: [&str; 8] = [
     "engine/load_wait.rs",
     "engine/test_position.rs",
     "engine/worker_limit.rs",
     "main/conductor.rs",
     "main/goal_kills.rs",
+    "main/goal_page.rs",
     "main/stop.rs",
     "sheet/local_checks.rs",
 ];
@@ -307,6 +313,45 @@ fn waits(one: &Loop) -> bool {
     sleeps(head) || sleeps(&one.body) || matches!(head, ":" | "true")
 }
 
+/// Tells if the maximum of a loop is long enough for its test.
+fn is_long(one: &Loop) -> bool {
+    seconds(one).is_some_and(|time| time.round() >= LONG)
+}
+
+/// Each loop that waits for its test, with the name of its file. These are the
+/// loops with a wait in each file of `list`. They are also the loops with a
+/// wait in each other file that has one or more long loops.
+fn waiting_loops<'a>(files: &'a [(String, String)], list: &[&str]) -> Vec<(&'a str, Loop)> {
+    for name in list {
+        let there = files.iter().any(|(file, _)| file == name);
+        assert!(there, "{name}: no such file");
+    }
+    let mut waiting = Vec::new();
+    for (name, text) in files {
+        let name = name.as_str();
+        if name == OWN || name == TICKS_FILE {
+            continue;
+        }
+        let mut found = loops(text);
+        if list.contains(&name) || found.iter().any(is_long) {
+            found.retain(waits);
+            waiting.extend(found.into_iter().map(|one| (name, one)));
+        }
+    }
+    waiting
+}
+
+/// Each loop with a maximum that is too short for its test.
+fn short_maximums(waiting: &[(&str, Loop)]) -> Vec<String> {
+    let mut short = Vec::new();
+    for (name, one) in waiting {
+        if !is_long(one) {
+            short.push(format!("{name}: {}", one.shown()));
+        }
+    }
+    short
+}
+
 /// Tells if a loop goes through its words, its lines or a list of numbers.
 fn moves(one: &Loop) -> bool {
     let body = packed(&one.body);
@@ -439,29 +484,35 @@ fn each_loop_of_a_test_ends_by_itself() {
 /// depend on the speed of the computer.
 #[test]
 fn a_loop_waits_longer_than_its_test() {
-    let mut waiting = Vec::new();
-    for name in LONG_FILES {
-        for one in loops(&read(name)) {
-            if waits(&one) {
-                waiting.push((name, one));
-            }
-        }
-    }
-    let name = "sheet/required_checks.rs";
-    for one in loops(&read(name)) {
+    let all = files();
+    let mut waiting = waiting_loops(&all, &LONG_FILES);
+    for one in loops(&read(TICKS_FILE)) {
         if one.head.contains("ticks.txt") {
-            waiting.push((name, one));
+            waiting.push((TICKS_FILE, one));
         }
     }
     assert!(!waiting.is_empty(), "no loop that waits");
-    let mut short = Vec::new();
-    for (name, one) in waiting {
-        let time = seconds(&one).unwrap_or_default();
-        if time.round() < LONG {
-            short.push(format!("{name}: {}", one.shown()));
-        }
-    }
+    let short = short_maximums(&waiting);
     assert_eq!(short, Vec::<String>::new(), "a short maximum");
+}
+
+/// The two sample files have the same text, and only one is in the sample list.
+/// A short loop in the other file is bad only together with a long loop.
+#[test]
+fn a_new_file_with_a_long_loop_gets_the_check_with_no_name_in_the_list() {
+    let long = r#"i=0; while [ "$i" -lt 1800 ]; do sleep 1; i=$((i + 1)); done"#;
+    let short = r#"n=0; while [ "$n" -lt 1799 ]; do sleep 1; n=$((n + 1)); done"#;
+    let both = format!("{long}\n{short}\n");
+    let found = |text: &str| {
+        let names = ["listed.rs", "new.rs"];
+        let files = names.map(|name| (name.to_owned(), text.to_owned()));
+        short_maximums(&waiting_loops(&files, &["listed.rs"]))
+    };
+    let listed = r#"listed.rs: while [ "$n" -lt 1799 ]"#;
+    let new = r#"new.rs: while [ "$n" -lt 1799 ]"#;
+    assert_eq!(found(long), Vec::<String>::new(), "only a long loop");
+    assert_eq!(found(short), [listed], "only a short loop");
+    assert_eq!(found(&both), [listed, new], "a long and a short loop");
 }
 
 /// Starts the simulated `df` and waits for the start of its loop. Then

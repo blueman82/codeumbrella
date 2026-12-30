@@ -673,7 +673,7 @@ fn the_simplifier_writes_only_in_the_work_copy_like_the_builder() {
 }
 
 #[test]
-fn the_check_of_the_default_sheet_is_a_fan_with_five_checkers() {
+fn the_check_of_the_default_sheet_is_a_fan_with_four_checkers() {
     let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(check.kind, Kind::Fan);
