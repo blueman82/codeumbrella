@@ -15,7 +15,7 @@ use std::process::{Command, Output};
 use std::sync::Mutex;
 use std::{env, fs};
 
-/// The fan parts of `check`, in the sequence of the sheet.
+/// `check_tests` and the four parts of the fan `check`.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -380,8 +380,8 @@ fn log(run: &Run) -> Vec<(String, bool)> {
     found
 }
 
-/// The steps of the log after the yes at `look_at_tests`. The fan parts
-/// are not in it.
+/// The steps of the log after the yes at `look_at_tests`. The steps of
+/// `PARTS` are not in it.
 fn after_yes(run: &Run) -> Vec<(String, bool)> {
     let all = log(run);
     let at = all.iter().rposition(|(s, _)| s == "look_at_tests");

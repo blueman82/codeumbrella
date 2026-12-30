@@ -17,7 +17,7 @@ use std::process::{Command, Output};
 use std::sync::Mutex;
 use std::{env, fs};
 
-/// The fan parts of `check`, in the sequence of the sheet.
+/// `check_tests` and the four parts of the fan `check`.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",

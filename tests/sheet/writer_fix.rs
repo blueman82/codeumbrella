@@ -17,7 +17,7 @@ use std::{env, fs};
 /// The report of the simulated reviewer.
 const REPORT: &str = "body.md: the sentence with `still` is a violation of STE.";
 
-/// The fan parts of `check`.
+/// `check_tests` and the four parts of the fan `check`.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",

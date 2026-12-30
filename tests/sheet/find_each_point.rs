@@ -16,7 +16,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
 use std::{env, fs};
 
-/// The fan parts. They run at the same time, so their order is not fixed.
+/// `check_tests` and the four parts of the fan `check`. The fan parts run at
+/// the same time, and `check_tests` runs after them.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -143,7 +144,8 @@ impl Worker for Sim {
     }
 }
 
-/// The steps in the log, with their results. The fan parts are not in it.
+/// The steps in the log, with their results. The steps of `PARTS` are not in
+/// it.
 fn steps(run: &Run) -> Vec<(String, bool)> {
     let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
     let mut found = Vec::new();

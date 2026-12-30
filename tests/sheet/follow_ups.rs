@@ -27,7 +27,7 @@ const PAPER: &str = ".codeumbrella/runs/run-1795000000-0007/papers/follow_ups";
 /// The queue of the project.
 const QUEUE: &str = ".codeumbrella/queue";
 
-/// The fan parts of `check`, in the sequence of the sheet.
+/// `check_tests` and the four parts of the fan `check`.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",

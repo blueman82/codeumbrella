@@ -16,7 +16,7 @@ use std::{env, fs};
 /// The summary of a simulated worker with a part that did not complete.
 const SHORT: &str = "Not complete: the part of tests/engine.rs.";
 
-/// The fan parts of `check`.
+/// `check_tests` and the four parts of the fan `check`.
 const FAN: [&str; 5] = [
     "check_tests",
     "check_safety",
