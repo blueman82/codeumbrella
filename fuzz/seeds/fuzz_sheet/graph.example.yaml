@@ -1963,8 +1963,8 @@ steps:
           # The error of this number for two texts stops the run.
           limit=3
           script=.codeumbrella/set-version
-          # Only a version script with the word `two-texts` has the look.
-          looks() { [ -f "$script" ] && grep -q two-texts "$script"; }
+          # has: the version script has the word. The word `two-texts` is the look.
+          has() { [ -f "$script" ] && grep -q "$1" "$script"; }
           # A run of a goal sets no version. So it does not start the script.
           goal=$(jq -r ".goal // empty" "$r/state.json" 2> /dev/null) || goal=
           # count: the number of lines of the record of the errors.
@@ -2009,7 +2009,7 @@ steps:
             fi
             case $last in
               fix_merge | take_master)
-                if looks; then
+                if has two-texts; then
                   count
                   first=$(head -n 1 "$t") || exit 2
                   check=1
@@ -2051,7 +2051,7 @@ steps:
             if [ -n "$files" ] && [ -z "$locked" ]; then
               # A `conflict` of only the version number needs no builder. After
               # an error of the script, the open merge stays.
-              if [ -z "$goal" ] && [ -f "$script" ] && grep -q same-number "$script"; then
+              if [ -z "$goal" ] && has same-number; then
                 if said=$(sh "$script" "$w" same-number 2>&1); then
                   files=$(conflicts) || exit 2
                   if [ -z "$files" ]; then
@@ -2078,7 +2078,7 @@ steps:
           [ -z "$branch" ] || merge "$branch" --no-ff
           # Two texts of one changelog entry are for the builder too. A run of a
           # goal does not look.
-          if [ -z "$goal" ] && looks; then
+          if [ -z "$goal" ] && has two-texts; then
             s=0
             said=$(sh "$script" "$w" two-texts 2>&1) || s=$?
             [ "$s" -ne 3 ] || two_texts "$said"

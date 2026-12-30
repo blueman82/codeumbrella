@@ -136,6 +136,10 @@ set_number() {
 blob_of() {
   printf '%s\n' "$entries" | awk -v stage="$1" '$1 ~ /^100/ && $3 == stage { print $2 }'
 }
+# The path of the new text of the version file `$1`. Each file has its own name.
+new_text() {
+  printf '%s/new/%s' "$tmp" "$(printf '%s' "$1" | tr / _)"
+}
 # The word `same-number`. All new texts come first, so an error changes nothing.
 same_number() {
   g rev-parse --verify --quiet MERGE_HEAD > /dev/null || return 0
@@ -145,8 +149,7 @@ same_number() {
   merged=
   mkdir "$tmp/new"
   for file in $files; do
-    # One name for each file in the folder of the new texts.
-    new=$tmp/new/$(printf '%s' "$file" | tr / _)
+    new=$(new_text "$file")
     entries=$(g --literal-pathspecs ls-files --unmerged -- "$file") ||
       cannot_read "the index"
     # A file that one side removed stays as git made it.
@@ -181,7 +184,7 @@ same_number() {
     [ "$status" -ne 0 ] || merged="$merged $file"
   done
   for file in $changed; do
-    mv -f "$tmp/new/$(printf '%s' "$file" | tr / _)" "./$file"
+    mv -f "$(new_text "$file")" "./$file"
   done
   # shellcheck disable=SC2086
   [ -z "$merged" ] || g --literal-pathspecs add -- $merged
