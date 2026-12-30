@@ -2684,7 +2684,7 @@ Set by: the person, 27 December 2026
 
 The cause: the planned examples can miss a fault. After the examples, the user checker operates the change as a new user does.
 
-- The work is a new rule of `check_use`. A new step builds the software a second time and adds a part to the sheet.
+- The work is a new rule of `check_use`. The plan rejected a new step with its own role. That step builds the software a second time and adds a part to the sheet.
 - A clear fault gives `ok: false`, and the run goes to `repair`. With only a line in the record, the run continues with the fault.
 - A result that is not clear gives only a line in the record. Thus an opinion of the checker starts no repair.
 - The record is the summary of `check_use`. It is in `log.jsonl` and Hollis, so there is no new file and no new paper.
@@ -2693,10 +2693,12 @@ The cause: the planned examples can miss a fault. After the examples, the user c
 - A check after a repair does the same things again. New things in each check can give new faults with no end.
 - With `No example:`, the change has no command for a user. Thus there is nothing to operate.
 - An example that differs does not stop this work, because the checker reports all faults at one time.
+- The step `try_goal` does not change, because each task of the goal had this check in its own run.
+  - The last question of a goal has no list for the `T` lines, and the plan adds none.
 - A tried thing uses no local service that the checker did not start. No planner and no person looked at the thing before.
   - The sandbox lets the checker connect to each server on the same computer. So a thing could damage a database of the person.
   - The settings of `user` stay as they are, because an example can start its own test server. This is only a rule for the worker.
-- The chat shows no `T` line at the PR question. The task asks for a record. The person sees an `unclear:` line only there.
+- The chat shows no `T` line at the PR question. The task asks for a record. The person sees an `unclear:` line only in the record.
 - An `unclear:` line is no source for a follow-up task. Opinions and sandbox blocks can fill the 3 files of the paper.
   - A limit: a fault from before the change also gets no task.
 
