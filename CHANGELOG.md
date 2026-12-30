@@ -6,27 +6,37 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-### Added
-
-- Hollis can change a task that waits in the queue. A card shows the lines before and after the change.
-
 ### Changed
 
 - Hollis shows a question that the factory chat answers as "The chat answers this". It does not say that question aloud.
 - After 30 minutes with no answer, such a question becomes a question for you.
+- The workers read `AGENTS.md` and `CLAUDE.md` of the approved base commit, not of the work of the run.
+- The workers that plan, build and review also read these files of each folder that the change touches.
+- Codex no longer reads `AGENTS.md` of the work copy by itself. So your own role pages must name the files of `approved-rules`.
+- With no short project map, the planner tells you in its list of decisions.
+- To get these changes of the default sheet and rules pages, run `codeumbrella init --update`.
 - In Hollis, each bar of the numbers and each stream of a task moves at all times.
 - In Hollis, the ring of a task, the cylinder of a step and the memory also move at all times.
 - In Hollis, a label on the ring or the cylinder tells if the work is done or at work.
 
+### Added
+
+- Hollis can change a task that waits in the queue. A card shows the lines before and after the change.
+
 ### Fixed
 
-- The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
-- Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
-- Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
-- One question by voice can have 90 seconds, not 30.
 - The click robot of Hollis accepts a click on a step or a card that is open.
 - In Hollis, each list of a project shows one task or more. Before, on a small screen it could show none.
 - In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
+- The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
+
+## [0.9.6] - 2026-12-30
+
+### Fixed
+
+- Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+- Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
+- One question by voice can have 90 seconds, not 30.
 
 ## [0.9.4] - 2026-12-30
 
@@ -1536,7 +1546,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.4...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.6...master
+
+[0.9.6]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.6
 
 [0.9.4]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.4
 

@@ -7,7 +7,6 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - A step with `type: person` stops the run until the person answers yes or no.
 - A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A worker step with a good `skip_if` starts no worker. Elsewhere, or empty, it is an error.
-- The chat page `skills/codeumbrella/SKILL.md` holds the rules of the chat.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
 - A step in a `fan` line has only `role`, `reads`, `provider` and `model`. It can also have `effort`, `exit_codes`, `full_tests` and `one_at_a_time`. No `writes`.
 - Only a worker step can have `provider`, `model` and `effort`. `provider` is `claude` or `codex`.
@@ -91,6 +90,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}`.
+- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. A task of a goal uses the trial branch. `take_master` uses the commit in `default-commit.txt`. (D175)
+  - A `CLAUDE.md` with only `@AGENTS.md` is not there. With no rules file, the folder is empty. (D175)
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -98,7 +99,6 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The worker step `test_before` has the role `checker`. It comes after `copy` and before `plan`. It reads and writes no paper.
 - `test_before` has `on_bad: test_before` and `max_tries: 2`. So a bad result gets one second try. After the second bad try, the run stops with the note of `max_tries`. A bad test gives a summary that starts with `Sandbox baseline:`. (D110)
 - The stop note names `codeumbrella resume` only for a fault of the command of the checker. A bad test result gives no such sentence. (D110)
-- `test_before` is in the `no_start` list. So the inspector looks at its stop, but starts no new run. (D101)
 - The command step `recall` comes after `test_before` and before `plan`. It has no `on_bad`, no `max_tries`, no `reads` and no `writes`. (D105)
 - `recall` writes `.codeumbrella/runs/<run id>/recall.txt`. It keeps the first 8000 bytes of each `muninn open`. The file stops at 200000 bytes.
 - `recall` searches 10 files of the task at the maximum. It opens 3 hits of each search at the maximum.
@@ -114,7 +114,6 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The worker step `check_limit` has the role `checker` and `exit_codes: true`. It runs the command of the line `Limit check:` in the work copy, and its summary has the output. It reads and writes no paper. (D115)
   - It has `next: write_pr`, `on_bad: repair` and `max_tries: 20`. `check_tests` runs the command again after a repair.
   - It comes after each merge of `take_master`, and before the next `build` or `repair` uses a try.
-  - The task must also have a line `Test command:`. Without it, the run stops at `copy`, before the first worker. (D119)
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit and a `new-work.bundle`, the list stays. With no new commit and no bundle, it lists the changed files against the base.
 - `check_review` reads `spec`, `pr` and `lessons`. It reads the paper `lessons` for plain words.
 - The command step `mark` has no AI. It comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
