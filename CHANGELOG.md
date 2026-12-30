@@ -13,17 +13,21 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A command tells the cause when it cannot remove the file `lock`.
 - The log of a run says `A chat said` or `Hollis said` for their answers, not `The person said`. Run `codeumbrella init --update` in each project.
 - A marked test command that ends with one `&` is no test run.
+- On a phone, a long text that Hollis says does not hide the last line of a list.
 
 ### Security
 
 - The notebook of a goal keeps the SHA-256 sum of each task file. So a changed task after your yes stops its run.
 
-## [0.10.0] - 2026-12-30
-
 ### Changed
 
 - Hollis shows a question that the factory chat answers as "The chat answers this". It does not say that question aloud.
 - After 30 minutes with no answer, such a question becomes a question for you.
+
+## [0.10.0] - 2026-12-30
+
+### Changed
+
 - The workers read `AGENTS.md` and `CLAUDE.md` of the approved base commit, not of the work of the run.
 - The workers that plan, build and review also read these files of each folder that the change touches.
 - Codex no longer reads `AGENTS.md` of the work copy by itself. So your own role pages must name the files of `approved-rules`.
@@ -42,7 +46,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The click robot of Hollis accepts a click on a step or a card that is open.
 - In Hollis, each list of a project shows one task or more. Before, on a small screen it could show none.
 - In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
-- On a phone, a long text that Hollis says does not hide the last line of a list.
 - The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
 
 ## [0.9.6] - 2026-12-30
