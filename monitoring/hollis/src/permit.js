@@ -58,7 +58,7 @@ yes.onclick = () => { const own = key; key = false; if (!now_?.risk || !own) ret
 async function press(good) {
   const w = now_; if (!w || w.sent) return; if (good && !text.offsetHeight) return void ($('#pn').textContent = 'You cannot see the command, so there is no yes.'); w.sent = true; yes.disabled = no.disabled = true; const took = await w.answer(w.q.id, good); if (now_ !== w) return;
   if (!took) return bye(w, 'My server did not take the answer, so nothing ran. Ask me again.');
-  w.left = true; w.sound(good ? 'yes' : 'no'); box.classList.add(good ? 'yes' : 'no'); const [x, y] = w.at(), b = pane.getBoundingClientRect();
+  w.sound(good ? 'yes' : 'no'); box.classList.add(good ? 'yes' : 'no'); const [x, y] = w.at(), b = pane.getBoundingClientRect();
   if (still) return hide();
   if (good) { // the rays pull the window into the brain, and the brain takes the light
     await pane.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: 'scale(1.015)', filter: 'brightness(1.6)', offset: .2 }, { transform: `translate(${x - b.left - b.width / 2}px,${y - b.top - b.height / 2}px) scale(.03)`, filter: 'brightness(3)' }], { duration: 640, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }).finished.catch(() => {});

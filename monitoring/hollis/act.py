@@ -1,6 +1,6 @@
 """What Hollis can do with the factory: one card for one action, and one order for the time when the person is away.
 The AI only proposes. This code makes the card from the files, and starts the command only after the person agrees."""
-import hashlib, json, os, re, secrets, shlex, subprocess, threading, time
+import hashlib, json, os, re, secrets, subprocess, threading, time
 from datetime import datetime, timedelta
 
 import facts, words
@@ -21,9 +21,9 @@ class Refused(Exception):
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 
 
-def text_of(path, most=LONG):
+def text_of(path):
     try:
-        return open(path, errors='replace').read(most)
+        return open(path, errors='replace').read(LONG)
     except OSError:
         return ''
 

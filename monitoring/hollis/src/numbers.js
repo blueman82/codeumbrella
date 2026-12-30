@@ -8,10 +8,10 @@ const Q = [['Where does the money go?', '#ffab3d'], ['How long do tasks wait for
 const GROUP = { Cost: 0, 'Waits and stops': 1, Quality: 3, Health: 5, Walls: 2, 'Kills and clock': 5 };
 
 // ---------- plain words
-const s_ = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`, up1 = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+export const s_ = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`, up1 = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 export const span = t => { if (t < 1) return 'under 1 second'; if (t < 60) return s_(Math.round(t), 'second'); const m = Math.round(t / 60), h = Math.floor(m / 60), d = Math.floor(h / 24); if (m < 60) return s_(m, 'minute'); if (h < 24) return s_(h, 'hour') + (m % 60 ? ' ' + s_(m % 60, 'minute') : ''); return s_(d, 'day') + (h % 24 ? ' ' + s_(h % 24, 'hour') : ''); };
 const big = n => n >= 1e9 ? `${+(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${+(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} million` : Math.round(n).toLocaleString('en');
-const usd = n => '$' + (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(2)), date = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+export const usd = n => '$' + (n >= 100 ? Math.round(n).toLocaleString('en') : n.toFixed(2)), date = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 const kind = (col, unit) => /dollars/.test(col) || unit === 'currencyUSD' ? 'usd' : /tokens/.test(col) ? 'tok' : /seconds/.test(col) || unit === 's' ? 'sec' : unit === 'bytes' ? 'gb' : 'n';
 const FMT = { usd, tok: n => big(n) + ' tokens', sec: span, gb: n => `${Math.round(n / 2 ** 30).toLocaleString('en')} GB`, n: n => (+n.toFixed(1)).toLocaleString('en'), pc: n => Math.round(n * 100) + '%' };
 const WORDS = { Done: 'Merged', Stopped: 'Stopped', Running: 'At work', Waiting: 'Waits for you', unknown: 'Cause not known', error: 'An error', none: 'No wall was hit', no_start: 'Not allowed to start', null: 'No state recorded', claude: 'Claude', codex: 'Codex' };
@@ -113,7 +113,7 @@ export function numbers(h) { // h: what main.js lends to this view. h.tall tells
     if (many && !share && !tries && /^(usd|tok|n)$/.test(form)) { const add = from => list.slice(from).reduce((s, i) => s + (i.v || 0), 0), sum = add(room - 1); if (sum && sum <= shown[0].v * 1.5) shown.splice(room - 1, 1, { name: 'All others', v: sum, text: FMT[form](sum), more: `${list.length - room + 1} more together`, other: true }); else if (add(room)) rest = `The other ${list.length - room} together: ${FMT[form](add(room))}`; }
     const max = share ? 1 : Math.max(0, ...shown.map(i => Math.max(i.v || 0, i.mark || 0)));
     shown.forEach(i => { i.len = max ? (i.v || 0) / max * LONG : 0; });
-    return { x, items: shown, all: list, many, rest, phone: h.phone(), share, form, max, total, two: two.length > 1 ? two : null, value };
+    return { x, items: shown, all: list, many, rest, phone: h.phone(), share, form, max, total, two: two.length > 1 ? two : null };
   }
   function sentence(b) {
     const i = b.items.find(i => i.v != null), x = b.x;
@@ -222,7 +222,7 @@ export function numbers(h) { // h: what main.js lends to this view. h.tall tells
       if (!g) return; unit = px || unit;
       if (cur?.figs) { const rim = Math.round(R0 * px); if (around.rim !== rim) { around.rim = rim; around.style.setProperty('--rim', rim + 'px'); } } const ease = h.still ? 1 : 1 - Math.exp(-dt * 4); mix += (1 - mix) * ease; U.uM.value = mix; U.uC.value = t; U.uA.value += (1 - U.uA.value) * ease; U.uCol.value.lerp(want, ease);
       drift = turn + (h.still ? 0 : Math.sin(t * .13) * .025); g.quaternion.copy(quat); g.rotateZ(-drift); g.updateMatrixWorld();
-      const a = attr.aOn.array, up = hover >= 0 ? hover : -1; let moved = false; for (let k = 0; k < room; k++) { const to = k === up ? 1 : k === sel && items.length > 1 ? .45 : 0, d = to - a[k]; if (Math.abs(d) > .004) { a[k] += d * (h.still ? 1 : 1 - Math.exp(-dt * 10)); moved = true; } } if (moved) attr.aOn.needsUpdate = true;
+      const a = attr.aOn.array; let moved = false; for (let k = 0; k < room; k++) { const to = k === hover ? 1 : k === sel && items.length > 1 ? .45 : 0, d = to - a[k]; if (Math.abs(d) > .004) { a[k] += d * (h.still ? 1 : 1 - Math.exp(-dt * 10)); moved = true; } } if (moved) attr.aOn.needsUpdate = true;
     },
     // x and y from the middle of the ball, in units of the world. The blade under the pointer.
     hit(x, y) { if (!items.length) return -1; const r = Math.hypot(x, y); if (r < R0 - .35 || r > FAR + .5) return -1; const n = items.length, a = Math.atan2(x, y) - drift; return ((Math.round(a / TAU * n - .5) % n) + n) % n; },
@@ -231,7 +231,7 @@ export function numbers(h) { // h: what main.js lends to this view. h.tall tells
     key(e) {
       if (!cur) return false; const n = items.length;
       if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && n) pick((sel + (e.key === 'ArrowRight' ? 1 : n - 1)) % n);
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(flat()[(flat().findIndex(x => x.id === chart) + (e.key === 'ArrowDown' ? 1 : flat().length - 1)) % flat().length].id); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
       else if (e.key === 'Enter' && document.activeElement === document.body && items[sel]?.id) h.open(items[sel].id);
       else return false; return true;
     },

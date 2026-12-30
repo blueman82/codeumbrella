@@ -21,7 +21,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
 
 // A click on these can correctly change nothing. Each one has its reason.
-const NOTHING = [[/Copied/, 'it is copied already'], [/Talk to Hollis/, 'the same message can be there already'], [/crumbs/, 'the list can show that folder already']];
+const NOTHING = [[/Copied/, 'it is copied already'], [/Talk to Hollis/, 'the same message can be there already'], [/Show me round/, 'the tour can be on its first page already'], [/crumbs/, 'the list can show that folder already']];
 
 // ---------- the invented factory
 function world(home) {
@@ -106,7 +106,7 @@ function inPage() {
     },
     // A drawn thing moves, so its position is of this moment.
     where(id) { const p = [], c = document.querySelector('#c'); for (let y = 8; y < innerHeight; y += 12) for (let x = 8; x < innerWidth; x += 12) if (document.elementFromPoint(x, y) === c && J.hit(x, y) === id) p.push([x, y]); return p[p.length >> 1]; },
-    ball() { const c = J.centre(); return [c.x, c.y, document.querySelector('#say').textContent + document.querySelector('#you').textContent]; },
+    ball() { const c = J.centre(); return [c.x, c.y, document.querySelector('#say').textContent + document.querySelector('#you').textContent, ['gate', 'bar'].map(n => { const e = document.querySelector('#' + n); return `${n} ${e.offsetTop}+${e.offsetHeight}`; }).join(', ')]; },
     // The faults of the layout: each short text is on one line, in the window, and not on a different text.
     layout() {
       const out = new Set(), texts = [], top = modal();
@@ -162,17 +162,21 @@ async function browser(port, code, size, folder) {
 // ---------- the robot
 async function walk(b, size, until) {
   const found = new Map(), done = new Map(), looks = new Map(), views = new Map(), pick = random(SEED), { js } = b; let clicks = 0, trail = [];
-  const fault = async (rule, kind) => { const key = `${size}: ${rule} (${kind || 'first screen'})`; if (found.has(key)) return; found.set(key, trail.slice(-6)); if (OUT) await b.shot(path.join(OUT, `${size}-${found.size}.png`)); };
+  const fault = async (rule, kind, more) => { const key = `${size}: ${rule} (${kind || 'first screen'})`; if (found.has(key)) return; found.set(key, [...trail.slice(-6), ...(more ? [more] : [])]); if (OUT) await b.shot(path.join(OUT, `${size}-${found.size}.png`)); };
   const state = () => js('robot.state()'), kindOf = () => js('robot.kind()'), more = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-  const press = async c => { let p = c.at && await js(`robot.where(${JSON.stringify(c.thing)})`) || c.at; if (!p) { p = await js(`robot.point(${c.n})`); if (!p) return 'gone'; if (p.behind) return p; } clicks++; trail.push(c.label); await b.click(...p); return 'ok'; };
+  const press = async c => { const where = () => js(`robot.where(${JSON.stringify(c.thing)})`); let p = c.at && await where() || c.at;
+    for (let k = 0, z; c.at && k < 8; k++, p = z || p) { await wait(200); z = await where(); if (z && Math.hypot(z[0] - p[0], z[1] - p[1]) < 3) break; } // the view can turn to its new position
+    if (!p) { p = await js(`robot.point(${c.n})`); if (!p) return 'gone'; if (p.behind) return p; } clicks++; trail.push(c.label); await b.click(...p); return 'ok'; };
   // True if the page shows a change in 1.5 seconds that it does not make by itself.
   const changes = async act => {
     const a = await state(); await wait(200); const z = new Set(await state()), before = new Set(a), moving = new Set([...a.filter(x => !z.has(x)), ...[...z].filter(x => !before.has(x))]), posts = b.asked(), said = await act(); if (said !== 'ok') return said;
     for (let i = 0; i < 10; i++) { await wait(150); if (b.asked() !== posts) return true; const now = new Set(await state()); if ([...now].some(x => !z.has(x) && !moving.has(x)) || [...z].some(x => !now.has(x) && !moving.has(x))) return true; } return false;
   };
   const same = async () => { const one = await js('robot.layout()'); if (!one.length) return []; await wait(700); const two = new Set(await js('robot.layout()')); return one.filter(x => two.has(x)); };
-  let turn = 0; await js(VIEWS[SEED % VIEWS.length][1] + ';0'); await wait(1500);
+  // A view can have no question or goal after the clicks before. Then the robot stays on the first screen.
+  const go = async n => { await js(`try { ${VIEWS[(SEED + n) % VIEWS.length][1]} } catch {} 0`); await wait(1500); }; let turn = 0, lost = 0; await go(0);
   while (Date.now() < until) {
+   try {
     const kind = await kindOf(), controls = await js('robot.controls()');
     if (!views.has(kind)) { views.set(kind, 0); await wait(900); for (const x of await same()) await fault(x, kind); }
     more(views, kind);
@@ -181,7 +185,7 @@ async function walk(b, size, until) {
       clicks++; let k = 0; const goes = new Set;
       for (; k < 20 && (await js('J.view().page') !== 'home' || await js('!!J.view().task') || await js('!!document.querySelector("dialog[open]")')); k++) { const out = (await js('robot.controls()')).filter(c => c.way), c = out.find(c => !goes.has(c.label)) || out[0]; if (!c) { await wait(900); if (k > 3) break; continue; } goes.add(c.label); await press(c); await wait(700); }
       if (await js('J.view().page') !== 'home' || await js('!!J.view().task') || await js('!!document.querySelector("dialog[open]")')) { await fault('no exit that a person can click', await kindOf()); await b.load(''); }
-      else { await js(VIEWS[(SEED + ++turn) % VIEWS.length][1] + ';0'); await wait(1500); } // so each view gets its clicks
+      else { await go(++turn); } // so each view gets its clicks
       continue;
     }
     const key = c => `${kind}|${c.look}|${c.label}`, score = c => (done.get(key(c)) || 0) * 3 + (looks.get(kind + c.look) || 0) * .5 + (c.way ? 2 : 0) + pick(), c = controls.map(c => [score(c), c]).sort((x, y) => x[0] - y[0])[0][1];
@@ -189,9 +193,10 @@ async function walk(b, size, until) {
     const ball = () => js('robot.ball()'), rest = async () => { const a = await ball(); await wait(250); const z = await ball(); return Math.hypot(a[0] - z[0], a[1] - z[1]) < 1 && z; }, home = kind === 'home' && await rest(), errors = b.errors.length; let r;
     try { r = await changes(() => press(c)); } catch (e) { await fault('the page gave no answer after a click: ' + e.message); await b.load(''); continue; }
     if (r?.behind) { await wait(500); const again = c.n != null && await js(`robot.point(${c.n})`); if (again?.behind) await fault(`"${c.label}" is behind "${again.behind}"`, kind); continue; }
-    if (r === false && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind);
+    if (r === false && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind, c.thing);
     if (b.errors.length > errors) await fault('an error of the page: ' + b.errors.at(-1).slice(0, 160), kind);
-    if (home && await kindOf() === 'home' && !await js('J.view().task')) { await wait(700); const z = await ball(); if (z[2] === home[2] && Math.hypot(z[0] - home[0], z[1] - home[1]) > 8) await fault(`a click on "${c.label}" moves the ball ${Math.round(Math.hypot(z[0] - home[0], z[1] - home[1]) / 10) * 10} pixels`, kind); }
+    if (home && await kindOf() === 'home' && !await js('J.view().task')) { await wait(700); const z = await ball(); if (z[2] === home[2] && Math.hypot(z[0] - home[0], z[1] - home[1]) > 8) await fault(`a click on "${c.label}" moves the ball ${Math.round(Math.hypot(z[0] - home[0], z[1] - home[1]) / 10) * 10} pixels`, kind, `${home[3]} became ${z[3]}`); }
+   } catch (e) { if (++lost > 5) throw e; console.error(`${size} after ${trail.slice(-3).join(' > ')}: ${e.message}`); await wait(1000); await b.load(''); } // one bad moment of the browser does not end the run
   }
   return { found, clicks, views, done };
 }

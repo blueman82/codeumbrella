@@ -68,12 +68,6 @@ export const ear = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.45, 160, 1), ne
   }
 }
 
-// ---------- The floor under it. Its circles have the same centre as the brain.
-export const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 128).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ ...add, uniforms: { ...U, uA: { value: 1 } },
-  vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `varying vec3 p;uniform float uC,uBoot,uA;float ln(float x,float w){float f=abs(fract(x-.5)-.5)/max(fwidth(x),1e-5);return 1.-smoothstep(w,w+1.,f);}
-  void main(){float r=length(p.xz),a=atan(p.z,p.x);vec2 g=p.xz*.5;float grid=max(ln(g.x,.2),ln(g.y,.2))*.09;float rings=ln(r*.5,.4)*.22*step(r,16.);float tick=ln(a*57.2958/3.,.4)*step(.86,fract(r*.5))*.3*step(r,16.);float w=exp(-abs(r-mod(uC*4.,46.))*.8)*.4;
-  gl_FragColor=vec4(vec3(.16,.66,.9)*(grid+rings+tick)*(1.+w*3.)*exp(-r*.085)*uBoot*uA,1.);}` })); floor.position.y = -6.8; root.add(floor);
 
 // ---------- Hologram 1: blocks of light on a ring. One block is one step or one action.
 const block = new THREE.BoxGeometry(1, 1, 1, 96, 1, 1);
