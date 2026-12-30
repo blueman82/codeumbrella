@@ -5,6 +5,7 @@
 mod after_join;
 mod after_merge;
 mod approval_goes_to_planner;
+mod approved_rules;
 mod approved_tests;
 mod attack_reads_pr;
 mod attacker;

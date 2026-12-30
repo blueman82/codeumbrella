@@ -2542,3 +2542,51 @@ Set by: the task for the changelog merge, 30 December 2026
 - These sentences no longer apply: D140 that `CHANGELOG.md` gets no union merge. D167 that an entry of the run stays below a version only for a changed entry of master there.
 
 Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
+
+## D175. Workers read the approved rules files
+
+Set by: the person, 27 December 2026 and 30 December 2026, a part of issue 161
+
+The cause:
+
+- The planner read only the root `AGENTS.md`. No worker read an `AGENTS.md` of a folder.
+
+The decisions of 27 December 2026:
+
+- Workers read the root `AGENTS.md` from the approved base commit, not from the work of the run.
+- Workers that plan, build and review also read each `AGENTS.md` of a folder that the change touches. The nearer file adds to the root file and removes no rule of it.
+- With no short project map in a project, the planner tells the person that there is none.
+
+The decisions of 30 December 2026:
+
+- A project can have no root `AGENTS.md`, no `AGENTS.md` in a folder, or none of the two. Each run goes on with no error and no question.
+- All these points are also for `CLAUDE.md`. A `CLAUDE.md` that only imports `AGENTS.md` adds nothing.
+
+How a worker gets the approved files:
+
+- In one solution, each worker reads the base commit with git. The Claude planner and the inspector have no shell, so they cannot.
+- In the other one, command steps write the files into `approved-rules` of the run folder, where no worker can write. The work takes the second one.
+
+The files that Codex reads by itself:
+
+- Codex puts `AGENTS.md` of its start folder into its prompt. A worker can change that file.
+- In one solution, the rules pages tell the worker to ignore that text. The text is then in the prompt, so this is no wall.
+- In the other one, `src/codex.rs` gives the option `project_doc_max_bytes=0`. The work takes the second one.
+
+Limits:
+
+- `join_master` does not write the folder again. It comes after the yes of the person, and that yes was for the files of before.
+- In a goal, only `copy_goal` writes the folder of the goal run. `copy_trial` does not write it again.
+- A page that a rules file names stays a page of the work copy.
+- A path with a control character gives no file. One line in the output tells it.
+- In a goal, the trial branch can change the rules files with no yes of the person.
+- In a goal, a rule of the supervisor answers the tests question. So the person can miss the line `No project map:`.
+
+Lines that went out, to make space:
+
+- `docs/rules/sheet.md`: the line that names `skills/codeumbrella/SKILL.md`, which `AGENTS.md` also names.
+- `docs/rules/sheet.md`: the line about `test_before` and the `no_start` list. The line of `inspector` has the list.
+- `docs/rules/sheet.md`: the line about `Test command:` at `check_limit`. The line of the second command of `copy` tells it.
+- `docs/rules/safety.md`: the words that tell that a decision has the cause of a rule.
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.

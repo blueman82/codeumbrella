@@ -94,6 +94,8 @@ impl Codex {
             .args(["--enable", "network_proxy"])
             .args(["-c", "default_permissions=\"role\""])
             .args(["-c", &format!("permissions.role={settings}")])
+            // Codex reads no `AGENTS.md` of `work` by itself: a worker can change it.
+            .args(["-c", "project_doc_max_bytes=0"])
             .args(job.model.iter().flat_map(|m| ["-m", m]))
             .args(
                 job.effort
