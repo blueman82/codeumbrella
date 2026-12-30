@@ -3036,8 +3036,9 @@ pub fn test_line(task: &str) -> Option<&str> {
     task.lines().find_map(|l| l.strip_prefix("Test command:"))
 }
 
-/// Tells if the line `given` of the task has the marked command `text`. A
-/// sign of that line does not count.
+/// Tells if the line `given` of the task has the marked command `text`. The
+/// command needs no sign that the line has after it. A command with one `&` at
+/// its end never counts, also if the line has that `&`.
 fn own(given: &str, text: &str) -> bool {
     let text = text.trim();
     // The shell does not wait for a command with one `&` at its end.
