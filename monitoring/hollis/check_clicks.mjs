@@ -93,10 +93,10 @@ function inPage() {
       for (const e of (top || document).querySelectorAll('button,a[href],summary,[role=button],[onclick],canvas:not(#c)')) {
         if (!seen(e) || e.disabled || getComputedStyle(e).pointerEvents === 'none' || e.tagName === 'CANVAS' && !e.onclick) continue;
         const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
-        R.at.push(e); out.push({ n: R.at.length - 1, label: label(e), look: e.tagName + '.' + [...e.classList].join('.') + (e.parentElement?.id || e.parentElement?.className || ''), way: !e.closest('#tour') && /^(back|close|home|all tasks|not now|leave|shut|end)\b|\bclose\b|back to/i.test(label(e)) || !!e.closest('#trail') });
+        R.at.push(e); out.push({ n: R.at.length - 1, open: e.ariaPressed === 'true', label: label(e), look: e.tagName + '.' + [...e.classList].join('.') + (e.parentElement?.id || e.parentElement?.className || ''), way: !e.closest('#tour') && /^(back|close|home|all tasks|not now|leave|shut|end)\b|\bclose\b|back to/i.test(label(e)) || !!e.closest('#trail') });
       }
       const c = document.querySelector('#c'); // the drawn things: the page tells what is at a point, with the code that gets the click
-      if (!top && J.hit) { const found = new Map(); for (let y = 8; y < innerHeight; y += 24) for (let x = 8; x < innerWidth; x += 24) if (document.elementFromPoint(x, y) === c) { const id = J.hit(x, y); if (id && id !== 'moment ' + J.view().seen) found.set(id, [...(found.get(id) || []), [x, y]]); } for (const [id, p] of found) out.push({ at: p[p.length >> 1], thing: id, label: 'the drawn ' + id.split(' ')[0], look: 'drawn' }); }
+      if (!top && J.hit) { const found = new Map(); for (let y = 8; y < innerHeight; y += 24) for (let x = 8; x < innerWidth; x += 24) if (document.elementFromPoint(x, y) === c) { const id = J.hit(x, y); if (id && id !== 'moment ' + J.view().seen && id !== 'step ' + J.view().id) found.set(id, [...(found.get(id) || []), [x, y]]); } for (const [id, p] of found) out.push({ at: p[p.length >> 1], thing: id, label: 'the drawn ' + id.split(' ')[0], look: 'drawn' }); }
       return out;
     },
     point(n) {
@@ -113,12 +113,13 @@ function inPage() {
     layout() {
       const out = new Set(), texts = [], top = modal();
       for (const e of (top || document).querySelectorAll('div.r')) if (seen(e)) out.add(`a row that opens nothing: "${label(e)}"`);
+      for (const e of document.querySelectorAll('.p .s')) if (e.offsetParent && e.children.length && e.clientHeight < 12) out.add(`a list that shows no row: "${label(e.parentElement)}"`);
       const walk = document.createTreeWalker(top || document.body, NodeFilter.SHOW_TEXT); while (walk.nextNode()) {
         const t = walk.currentNode, e = t.parentElement, s = t.data.trim(); if (!s || !seen(e) || e.closest('script,style,svg,#say,#you,[aria-hidden=true]')) continue;
-        if (!e.closest('pre,code,.tree,input') && /^#{1,6} \S|```|`[^`\n]+`|\*\*\S[^*]*\*\*/m.test(s)) out.add(`a text with raw markdown marks: "${label(e)}"`);
+        if (!e.closest('pre,code,.tree,.said,.diff,input') && /^#{1,6} \S|```|`[^`\n]+`|\*\*\S[^*]*\*\*/m.test(s)) out.add(`a text with raw markdown marks: "${label(e)}"`);
         const range = document.createRange(); range.selectNodeContents(t); const all = [...range.getClientRects()].filter(r => r.width > 1); if (!all.length) continue;
         let r = range.getBoundingClientRect(), l = Math.max(0, r.left), a = Math.max(0, r.top), k = Math.min(innerWidth, r.right), b = Math.min(innerHeight, r.bottom), side = false;
-        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && r.right > q.right + 3 && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
+        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && r.right > q.right + 6 /* the space at the end of a line can stick out */ && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
         if (k - l < 2 || b - a < 4) continue;
         if (!side && (r.right > innerWidth + 3 || r.left < -3)) out.add(`a text that leaves the window: "${label(e)}"`);
         const lines = new Set(all.map(r => Math.round(r.top / 6))).size, name = e.closest('button:not(.name),h1,h2,h3') && s.length <= 24 && e.textContent.trim() === s || !/[\s/.]/.test(s) && s.length <= 40; if (name && lines > 1) out.add(`a short text on ${lines} lines: "${s.replace(/\d+/g, '0')}"`);
@@ -169,8 +170,9 @@ async function walk(b, size, until) {
   const found = new Map(), done = new Map(), looks = new Map(), views = new Map(), pick = random(SEED), { js } = b; let clicks = 0, trail = [];
   const fault = async (rule, kind, more) => { const key = `${size}: ${rule} (${kind || 'first screen'})`; if (found.has(key)) return; found.set(key, [...trail.slice(-6), ...(more ? [more] : [])]); if (OUT) await b.shot(path.join(OUT, `${size}-${found.size}.png`)); };
   const state = () => js('robot.state()'), kindOf = () => js('robot.kind()'), more = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-  const press = async c => { const where = () => js(`robot.where(${JSON.stringify(c.thing)})`); let p = c.at && await where() || c.at;
-    for (let k = 0, z; c.at && k < 8; k++, p = z || p) { await wait(200); z = await where(); if (z && Math.hypot(z[0] - p[0], z[1] - p[1]) < 3) break; } // the view can turn to its new position
+  const press = async c => { const where = () => js(`robot.where(${JSON.stringify(c.thing)})`); let p = c.at && await where() || c.at, z;
+    for (let k = 0; c.at && k < 8; k++, p = z || p) { await wait(200); z = await where(); if (z && Math.hypot(z[0] - p[0], z[1] - p[1]) < 3) break; } // the view can turn to its new position
+    if (c.at && !z) return 'gone'; // it turned out of sight
     if (!p) { p = await js(`robot.point(${c.n})`); if (!p) return 'gone'; if (p.behind) return p; } clicks++; trail.push(c.label); await b.click(...p); return 'ok'; };
   // True if the page shows a change in 1.5 seconds that it does not make by itself.
   const changes = async act => {
@@ -198,7 +200,8 @@ async function walk(b, size, until) {
     const ball = () => js('robot.ball()'), rest = async () => { const a = await ball(); await wait(250); const z = await ball(); return Math.hypot(a[0] - z[0], a[1] - z[1]) < 1 && z; }, home = kind === 'home' && await rest(), errors = b.errors.length; let r;
     try { r = await changes(() => press(c)); } catch (e) { await fault('the page gave no answer after a click: ' + e.message); await b.load(''); continue; }
     if (r?.behind) { await wait(500); const again = c.n != null && await js(`robot.point(${c.n})`); if (again?.behind) await fault(`"${c.label}" is behind "${again.behind}"`, kind); continue; }
-    if (r === false && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind, c.thing);
+    // A click on a card that is open already changes nothing.
+    if (r === false && !c.open && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind, c.thing);
     if (b.errors.length > errors) await fault('an error of the page: ' + b.errors.at(-1).slice(0, 160), kind);
     if (home && await kindOf() === 'home' && !await js('J.view().task')) { await wait(700); const z = await ball(); if (z[2] === home[2] && Math.hypot(z[0] - home[0], z[1] - home[1]) > 8) await fault(`a click on "${c.label}" moves the ball ${Math.round(Math.hypot(z[0] - home[0], z[1] - home[1]) / 10) * 10} pixels`, kind, `${home[3]} became ${z[3]}`); }
     lost = 0;
