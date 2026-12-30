@@ -423,10 +423,9 @@ def kill_group(process):
 
 
 def remove(folder):
-    """Removes a scratch folder. If it cannot, it prints the path."""
-    try:
-        shutil.rmtree(folder)
-    except OSError:
+    """Removes all files that it can from a scratch folder. If the folder stays, it prints the path."""
+    shutil.rmtree(folder, ignore_errors=True)
+    if os.path.lexists(folder):
         say(f"Cannot remove the scratch folder: {folder}")
 
 
@@ -502,6 +501,16 @@ class Scratch:
             return next((n for n in names if n.startswith("run-")), None)
         except OSError:
             return None
+
+    def has_no_run(self):
+        """Tells if the list of runs shows that no run started. A read error does not show it."""
+        try:
+            names = os.listdir(os.path.join(self.project, RUNS))
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return not any(n.startswith("run-") for n in names)
 
     def run(self, text):
         """Runs `codeumbrella run`. After a signal, it stops the run."""
@@ -619,7 +628,7 @@ def measure(name):
                 line = measure_task(folder, task, sheet, roles, rules)
             except (Fault, OSError):
                 if folder is not None:
-                    if folder.run_id() is None:
+                    if folder.has_no_run():
                         remove(folder.top)
                     else:
                         say(f"Scratch project: {folder.project}")
@@ -663,7 +672,9 @@ def main(args):
         return 2
     try:
         if compare:
-            earlier, new = [(n, read_result(result_file(n))) for n in names]
+            # One read for each name, so each message about a file shows one time.
+            found = {n: read_result(result_file(n)) for n in dict.fromkeys(names)}
+            earlier, new = [(n, found[n]) for n in names]
             for n, lines in (earlier, new):
                 if not lines:
                     raise Fault(f"{result_file(n)} has no complete line, so there is nothing to compare.")

@@ -486,9 +486,9 @@ Your sheet must have the line `macos_checks_let_worker_code_read_tokens: true`. 
 
 The scratch folders of `bad` and `stopped` tasks stay in `~/.cache/codeumbrella/measure`. You can remove them.
 
-After an error in a task, the command prints the result of the complete tasks. If the run of that task started, its scratch folder stays, and the command prints `Scratch project:` with its path. After a write error of the result file, the printed result also has that task. The file does not have it, so keep the output.
+After an error in a task, the command prints the result of the complete tasks. If the run of that task started, its scratch folder stays, and the command prints `Scratch project:` with its path. It does the same if it cannot read the folder `runs` of the scratch project. After a write error of the result file, the printed result also has that task. The file does not have it, so keep the output.
 
-A full disk can keep a part of the last line in a result file. Such a line that is not complete does not count. The command names the file and the line. If the command cannot remove a scratch folder, it prints the path of that folder.
+A full disk can keep a part of the last line in a result file. Such a line that is not complete does not count. The command names the file and the line. If the command cannot remove a scratch folder, it prints the path of that folder. It first removes all files there that it can.
 
 ## When a run stops
 

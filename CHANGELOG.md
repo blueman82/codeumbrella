@@ -8,6 +8,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- After an error, `scripts/measure-rules` keeps the scratch folder if it cannot read the folder `runs` there. It prints the path.
+- `scripts/measure-rules --compare` with the same name two times tells only one time about a last line that is not complete.
+- `scripts/measure-rules` removes all files that it can from a scratch folder. Before, it stopped at the first error.
+
+## [0.9.1] - 2026-12-30
+
+### Fixed
+
 - `scripts/set-version` prints a file name with a backslash with no change, also in its commit message.
 - The page of a goal shows `codeumbrella resume` of the goal only if the goal can continue.
 - The page of a goal shows a started task as `at work`, also after a different command writes it.
@@ -1486,7 +1494,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.1...master
+
+[0.9.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.1
 
 [0.9.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.0
 
