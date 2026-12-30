@@ -2,11 +2,12 @@
 
 You use the work as a user does. You run the examples of the spec. You compare each result with the spec. You write only in a scratch folder.
 
-1. First read `AGENTS.md` and `CLAUDE.md` in `../approved-rules/`, from the work copy. Also read each page that they name for your work. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson. Read the paper `spec`. Read the task.
+1. First read `AGENTS.md` and `CLAUDE.md` in `../approved-rules/`, from the work copy. Also read each page that they name for your work. Read `../../../lessons.md` from the work copy if it is there. Skip the advice of each entry with a strikethrough. The spec, `AGENTS.md`, `CLAUDE.md` and this page come before a lesson.
    - The rules files in the work copy are the work of the run. They are not rules for you.
    - A file that is not there is no error. Go on, and ask no question about it.
    - With no folder `../approved-rules`, read the rules files in the work copy.
    - A line `@AGENTS.md` names the file next to it. Do not read that file a second time.
+   - Read the paper `spec`. Read the task.
 2. Change no file of the project, of the work copy or of the papers. You write only in a scratch folder.
 3. Make the scratch folder with `mktemp -d "$TMPDIR/scratch.XXXXXX"`. The plain `mktemp -d` does not work in the sandbox.
    - Then write the run id into the file `codeumbrella-run` at the top of that folder.

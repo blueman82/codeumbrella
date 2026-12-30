@@ -68,7 +68,8 @@ You find the lessons of the runs. You do not write the code of the task.
 16. A lesson must not make a rule, a check, a test or a wall weaker. A lesson must not tell a worker to change a test of the paper `tests`.
 17. Change no code of the task, no test of the paper `tests`, and no paper other than `lessons`.
 18. Run the test command of the task before you commit. If a test is bad, put your changes back. Then give `ok: true`, say that you changed nothing, and name the bad test.
-   - In the step `learn`, check each lesson test before the commit. Check it against the rules of the project for a test file. Read the approved rules files for these rules. Rule 1 tells where they are. An example is the sentence limits of comments. Run the layout check and the lint of the project on the lesson test. Correct each problem that you find.
+   - In the step `learn`, check each lesson test before the commit. Check it against the rules of the project for a test file. Read the approved rules files for these rules. Rule 1 tells where they are. An example is the sentence limits of comments.
+   - In the step `learn`, run the layout check and the lint of the project on the lesson test. Correct each problem that you find.
 19. Commit only the lesson tests, on the branch `codeumbrella/<run id>`.
    - Write the name of each lesson test into the file `tests.txt` in the paper `lessons`. Write one name on each line.
    - Do not push. Do not merge.
