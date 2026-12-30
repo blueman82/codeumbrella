@@ -711,10 +711,10 @@ fn sha256(text: &[u8]) -> String {
     let count = bits.to_be_bytes();
     let mut data = text.to_vec();
     data.push(0x80);
-    data.resize(
-        (data.len() + count.len()).next_multiple_of(BLOCK) - count.len(),
-        0,
-    );
+    // A loop needs no sum or difference of the lengths of file data.
+    while data.len() % BLOCK != const { BLOCK - size_of::<u64>() } {
+        data.push(0);
+    }
     data.extend(count);
     let mut hash = FIRST_HASH;
     for block in data.as_chunks::<BLOCK>().0 {
