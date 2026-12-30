@@ -292,9 +292,10 @@ pub fn sheet_reads() -> u32 {
 /// the path of the link.
 ///
 /// macOS examines each new command file at its first start, so all tests
-/// share one file for each text. The command gets the paths of its test from
-/// the environment, or from the folder of `$0`. To change the command later,
-/// remove the link first.
+/// share one file for each text. A shared file with a different text, or one
+/// that cannot be read, gets this text again. The command gets the paths of its
+/// test from the environment, or from the folder of `$0`. To change the command
+/// later, remove the link first.
 ///
 /// # Panics
 ///
@@ -330,7 +331,7 @@ pub fn tool_in(shared: &Path, folder: &Path, name: &str, text: &str) -> PathBuf 
     text.hash(&mut hasher);
     let file = shared.join(format!("{name}-{:016x}", hasher.finish()));
     let one = NEW_TOOL.lock().unwrap_or_else(PoisonError::into_inner);
-    if !file.exists() {
+    if !fs::read(&file).is_ok_and(|found| found == text.as_bytes()) {
         fs::create_dir_all(shared).expect("make the folder of the commands");
         let new = shared.join(format!("{name}-{}.new", std::process::id()));
         // A kill of an earlier test command can keep this file.

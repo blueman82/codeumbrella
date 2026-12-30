@@ -522,7 +522,7 @@ fn the_sheet_check_finds_errors() {
 fn the_sheet_of_the_project_is_correct() {
     let graph = common::default_sheet();
     assert!(Path::new(&root().join("roles/planner.md")).is_file());
-    // A good check goes to the check for locked folders, then the push.
+    // A good check goes to `run_tests`, then the locked folder check and the push.
     assert_eq!(
         graph.step("check").unwrap().next.as_deref(),
         Some("run_tests")
