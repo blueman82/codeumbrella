@@ -15,6 +15,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
+
+## [0.12.1] - 2026-12-30
+
+### Fixed
+
 - A leftover worker no longer blocks `status`, `stop`, `resume` or a goal with the run folder lock.
 
 ## [0.12.0] - 2026-12-30

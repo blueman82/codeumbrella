@@ -5,7 +5,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 ## The person and the merge
 
 - After the supervisor opens the PR, the run always stops for the person's approval. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
-  - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for the person.
+  - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master and the version files added. (D112, D140)
@@ -37,7 +37,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148) In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
-- The script `.codeumbrella/set-version` of `set_version` and `take_master` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. `take_master` starts it after its config check (D178). `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
+- `.codeumbrella/set-version` of `set_version`, `take_master` and `join_master` runs with no sandbox. Workers cannot write in `.codeumbrella`, so only the person writes it. `take_master` starts it after its config check (D178). `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - `test_before` runs the `Test command:` in the work copy before `plan`. (D101)

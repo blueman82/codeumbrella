@@ -2469,7 +2469,7 @@ Set by: the person, 27 December 2026, and again on 30 December 2026
   - a weaker safety wall
   - money that the work spends out of the factory
   - a removal with no yes of the person
-- The permission is only for the chat that owns the two issues, and not for a run of a goal. `look_at_tasks` and `approve_goal` do not change.
+- The permission is only for the chat that owns the two issues, and not for a run of a goal. `look_at_tasks` and `approve_goal` do not change. (D183 changed this for `look_at_tasks` and `approve_goal` only.)
 - For all other work, the rules of before stay.
 - This permission ends when the work of the two issues is complete. The chat then gives the person the question if the sentence can go out of `AGENTS.md`.
 - The sentence "Do not copy its text into a second file" went out of `AGENTS.md`. Point 3 of its part "Keep this file short" has that rule.
@@ -2749,3 +2749,45 @@ The person decided to build the two parts. The planner made these decisions:
 - The metrics exporter sends the message. The plan rejected Hollis, which is not on each computer. It also rejected the `run` command, which ends when the question starts.
 
 Rule: `monitoring/README.md`, parts "Repairs after a merge" and "Messages about a question".
+
+## D182. A different version number brings no second question
+
+Set by: the task of the person, 30 December 2026
+
+The cause:
+
+- Each run sets its own version. Two runs that change a different part of the number make a `conflict` in the version files.
+- From 28 to 30 December 2026, 14 of 21 joins were bad. In 4 of the 14, the version files had a `conflict`. In 2 of these 4, no other file had one.
+- Then all checkers, the full tests and the question of the person came again.
+
+The four solutions:
+
+- The version script gets the word `same-number`. In an open merge, it gives the version files the number of `master`. We use this one, because only the script knows the version files.
+- A new commit first gives the copy of the run the number of `master`. It adds a commit, and it does not repair the second merge of `take_master`.
+- The sheet starts the script on more copies and finds the version lines itself. It puts much more shell text into the sheet.
+- `join_master` uses the full version files of `master`. It also removes the change of a package.
+
+The proof of the wall:
+
+- One solution trusts the script, because only the person writes it. We compare its result with a result of git, because the wall must stay.
+- Before the word, `join_master` lists the text and mode that each file must have. After it, the index must be that list, and the merge must stay open.
+- The proof does not find a `conflict` that the script resolves with the lines of `master`.
+- `take_master` has no proof, because all checkers and the person look at its change.
+
+These sentences no longer apply: D161 that two runs with different types of change can give the PR question again. D174 that the version files stay a known limit.
+
+Rule: `docs/rules/versions.md`, `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`.
+## D183. The chat also answers the questions of a goal for issues 149 and 161
+
+Set by: the person, 29 December 2026, and again in a dialog on 30 December 2026
+
+- The chat that owns issues 149 and 161 can answer `look_at_tasks` and `approve_goal` for this work. A different helper must examine the list or the full goal first and say yes.
+- The cause: the ideas of the two issues come as goals. Each goal stops at these two questions, and the work waited while the person was away.
+- On 29 December, the person said this about the approval of a goal: "you will put it on and you answer". D171 said the opposite, and nobody told the person.
+- The dialog gave two other solutions. In the first, the chat answers only the list. In the second, the person answers the two. The person rejected them.
+- The dialog named the known risk. All tasks of a goal can go into `main` before the person sees them.
+- The other limits of D171 stay. A weaker safety wall, money out of the factory and a removal with no yes go to the person first.
+- The questions of a task run of a goal do not change. The rule of the supervisor answers them, or the person.
+- This permission ends together with the one of D171.
+
+Rule: `AGENTS.md`, part "What only the person does".
