@@ -247,7 +247,7 @@ pub trait Worker: Sync {
         bail!("no task run can start for {}", run.dir.display())
     }
 
-    /// Writes the page of the goal run `run`, and gives its path. `None` tells
+    /// Writes the page of the goal of the run `run`, and gives its path. `None` tells
     /// that there is no page. The default writes none.
     fn page(&self, _run: &Run, _graph: &Graph) -> Option<PathBuf> {
         None
@@ -1243,7 +1243,13 @@ impl Run {
         remove_or_print(&self.dir.join(WAITS));
         remove_or_print(&self.dir.join(NEW_WAITS));
         self.halt(Status::Running, String::new())?;
+        // The page is old after a `resume` and after an answer. It waits until
+        // a step took the answer, so it shows no answered question.
+        let mut stale = true;
         while let Some(name) = self.state.at.clone() {
+            if std::mem::take(&mut stale) && self.state.answer.is_none() {
+                worker.page(self, graph);
+            }
             let step = graph.step(&name)?;
             let start = Instant::now();
             self.state.since = Some(log::now()?);
@@ -1266,6 +1272,7 @@ impl Run {
                         self.state.last = Some(outcome.clone());
                         self.state.results.insert(name, outcome);
                         self.save()?;
+                        stale = step.kind == Kind::Person;
                         continue;
                     }
                     let note = format!("Step {name} gave a bad result: {}", outcome.summary);

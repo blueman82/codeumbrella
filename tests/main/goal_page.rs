@@ -126,6 +126,8 @@ fill)
   cp "$d"/papers/tasks/*.txt .codeumbrella/queue/
   ;;
 trial)
+  [ ! -f "$d/plan.md" ] || cp "$d/plan.md" "$CU_DATA/seen.md"
+  [ ! -f "$CU_DATA/no-trial" ] || { echo "no trial" >&2; exit 1; }
   git clone -q "$origin" "$d/clean"
   git -C "$d/clean" push -q origin "HEAD:refs/heads/codeumbrella/$run"
   ;;
@@ -594,6 +596,40 @@ fn each_turn_of_the_conductor_writes_the_page() {
     live.ends_good();
 }
 
+/// A step after the answer, and the step of a `resume`, read the page.
+#[test]
+fn a_later_step_sees_no_answered_question_and_no_ended_stop() {
+    let dir = conducted(false);
+    let goal = start(&dir);
+    let bad = dir.join("bin/no-trial");
+    fs::write(&bad, "").unwrap();
+    let seen = dir.join("bin/seen.md");
+    let old = [
+        "waits for your yes",
+        "the goal waits",
+        "the goal stopped",
+        "this task can start",
+        "codeumbrella run --next",
+    ];
+    let check = || {
+        let text = read(&seen);
+        has(
+            &text,
+            &["**You:** nothing at this time.", "| 1 | a | - | waits |"],
+        );
+        for words in old {
+            assert!(!text.contains(words), "{words}: {text}");
+        }
+        fs::remove_file(&seen).unwrap();
+    };
+    good(&dir, &yes(&goal, LIST));
+    check();
+    tells(&page(&goal), &["the goal stopped"]);
+    fs::remove_file(&bad).unwrap();
+    good(&dir, &["--min-free-gb", "0", "resume", id(&goal)]);
+    check();
+}
+
 #[test]
 fn a_goal_at_its_last_question_shows_each_result() {
     let dir = conducted(true);
@@ -916,6 +952,22 @@ fn the_page_follows_no_link() {
     let text = shown(&dir, &goal);
     assert!(!text.contains("a private text"), "{text}");
     has(&text, &["Done: the run has no title."]);
+}
+
+/// A read of a FIFO does not end, so the page reads only plain files.
+#[test]
+fn the_page_reads_no_fifo() {
+    let dir = project("");
+    let goal = put_goal(&dir, false, "Done", "");
+    let run = put_task(&goal, "run-901", 1, "Done", (1.0, 0.5));
+    let title = run.join("papers/pr/title.txt");
+    fs::create_dir_all(run.join("papers/pr")).unwrap();
+    if title.exists() {
+        fs::remove_file(&title).unwrap();
+    }
+    let made = common::output(Command::new("mkfifo").arg(&title));
+    assert!(made.status.success(), "{}", all(&made));
+    has(&shown(&dir, &goal), &["Done: the run has no title."]);
 }
 
 /// `Done` with no record of a merge is not a complete task.

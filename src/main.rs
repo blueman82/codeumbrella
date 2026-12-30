@@ -358,9 +358,6 @@ fn main() -> Result<()> {
         Cmd::Resume { by, .. } => resume(&mut run, *by, &graph),
         _ => {}
     }
-    if matches!(cli.command, Cmd::Answer { .. } | Cmd::Resume { .. }) {
-        write_page(&run.dir, Some(&graph), &[]);
-    }
     let task_run = matches!(cli.command, Cmd::GoalTask { .. });
     if task_run || matches!(cli.command, Cmd::Run { .. } | Cmd::Goal { .. }) {
         let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
@@ -2211,7 +2208,7 @@ struct Row {
 }
 
 /// The text of the file `path` under `base`. A link in `path` or a thing that
-/// is not a file gives `None`.
+/// is not a file gives `None`. A read of a FIFO would not end.
 fn plain(base: &Path, path: &str) -> Option<String> {
     let mut full = base.to_path_buf();
     for part in Path::new(path).components() {
@@ -2220,7 +2217,8 @@ fn plain(base: &Path, path: &str) -> Option<String> {
             return None;
         }
     }
-    fs::read_to_string(full).ok()
+    let file = fs::symlink_metadata(&full).is_ok_and(|m| m.is_file());
+    file.then(|| fs::read_to_string(full).ok()).flatten()
 }
 
 /// The tasks of the paper `tasks` of the goal `goal`, in the sequence of their
@@ -2371,8 +2369,7 @@ fn needs<'a>(row: &'a Row, rows: &'a [Row]) -> impl Iterator<Item = Option<&'a R
     names.map(|n| rows.iter().find(|r| r.file == n.trim()))
 }
 
-/// The word of the column `State` for a task, and its run. `yes` tells that
-/// the list has a yes.
+/// The word of the column `State` for a task, and its run.
 fn state_of(
     goal: &Run,
     runs: &Path,
@@ -2601,7 +2598,7 @@ fn page_text(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<S
             }
         }
     }
-    let total = count(rows.len() as u64, "task");
+    let total = count(u64::try_from(rows.len())?, "task");
     let number = |word| rows.iter().filter(|r| r.word == word).count();
     let stopped = match number(STOPPED) {
         0 => String::new(),
