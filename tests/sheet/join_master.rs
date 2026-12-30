@@ -1027,7 +1027,10 @@ fn join_master_refuses_the_loss_of_a_link_line() {
 /// A dot of the name `CHANGELOG.md` is not any character.
 #[test]
 fn join_master_refuses_a_file_with_a_name_like_the_changelog() {
-    refuses_the_file("echo x > CHANGELOG_md\ngit add CHANGELOG_md", "CHANGELOG_md");
+    refuses_the_file(
+        "echo x > CHANGELOG_md\ngit add CHANGELOG_md",
+        "CHANGELOG_md",
+    );
 }
 
 #[test]
