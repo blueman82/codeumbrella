@@ -6,11 +6,24 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- Hollis can change a task that waits in the queue. A card shows the lines before and after the change.
+
+### Changed
+
+- In Hollis, each bar of the numbers and each stream of a task moves at all times.
+- In Hollis, the ring of a task, the cylinder of a step and the memory also move at all times.
+- In Hollis, a label on the ring or the cylinder tells if the work is done or at work.
+
 ### Fixed
 
 - Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
 - Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
 - One question by voice can have 90 seconds, not 30.
+- The click robot of Hollis accepts a click on a step or a card that is open.
+- In Hollis, each list of a project shows one task or more. Before, on a small screen it could show none.
+- In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
 
 ## [0.9.4] - 2026-12-30
 
