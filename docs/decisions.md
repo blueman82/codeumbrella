@@ -2568,3 +2568,25 @@ Lines that went out, to make space:
 - `docs/rules/safety.md`: the words that tell that a decision has the cause of a rule.
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
+## D174. Two runs that each add a changelog line merge with no conflict
+
+Set by: the task for the changelog merge, 30 December 2026
+
+- Runs that work at the same time each add lines to `CHANGELOG.md`. From 28 to 30 December 2026, `take_master` got a `conflict` 20 times. `CHANGELOG.md` was the first file 14 times.
+- D140 gave this file no union merge, because an entry can then come below an incorrect version. D167 let the version script move each entry to its version. So the file gets the union merge.
+- There were four solutions. A is the union merge. B is one file for each change, which is larger and gives each run a new rule. C is a merge driver, which needs a line in the git config that the walls refuse. D is a line check in `join_master`, which gives the default sheet knowledge of this project.
+- The plan took A with three repairs in `scripts/set-version`. It puts the versions in sequence. It removes an entry that came back or came two times. It keeps a new entry of the run below `[Unreleased]`.
+- The script stops for two different texts of one entry, because no script can know the correct one. The person then corrects the file.
+- The script compares counts, not the meaning of a text. If the two sides removed one entry and one side added a line, the script also stops.
+- If the two sides add the same new line and also change one entry differently, the script does not stop. The two texts then stay.
+- An entry that the run puts back stays if the merge commit did not have it. If the merge commit had it, the script removes it.
+- Two entries can have the same text. The script sees that one came back only if one side has no entry with that text.
+- A corrected entry of the run can stay below `[Unreleased]` after master gave the earlier text a version.
+- In a run of a goal, `join_master` starts no version script. A removed entry can come back there, and two texts or two headings can stay. `copy_trial` repairs only the two headings. A repair for the others needs a new mode of the script in each project.
+- A run that started before this change has no new line in `.gitattributes`. It can get the `conflict` one more time.
+- With no line of master to move, a moved line of the run makes `join_master` bad, as D167 tells.
+- The version files do not change. A union merge can put two version lines into a file. A special merge in `join_master` changes a wall, which D161 refused.
+- These sentences no longer apply: D140 that `CHANGELOG.md` gets no union merge. D167 that an entry of the run stays below a version only for a changed entry of master there.
+
+Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
