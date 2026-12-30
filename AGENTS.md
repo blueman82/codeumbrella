@@ -1,6 +1,6 @@
 # Codeumbrella
 
-This file holds the current rules for all agents. `CLAUDE.md` imports it. Do not copy its text into a second file.
+This file is for all agents. `CLAUDE.md` imports it.
 
 ## What this project is
 
@@ -15,7 +15,7 @@ The supervisor knows three things about software work. They are the exit code of
 ## What only the person does
 
 - The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. The merge comes only after these two answers. In a run of a goal, the rule of the supervisor gives them.
-- No worker, no inspector and no chat answers these two questions or `look_at_tasks`. Only Hollis can, with an `order` of the person for named tasks, but not for `look_at_tasks`. In a run of a goal, Hollis answers none: the rule or the person does. The rule answers no `look_at_tasks` or `approve_goal`. (D143, D155, D159)
+- No worker, inspector or chat answers these two questions or `look_at_tasks`. Only Hollis can, with an `order` of the person for named tasks, but not for `look_at_tasks`. For issues 149 and 161, the chat can answer the two after a different helper examined them (D171). In a run of a goal, Hollis answers none: the rule or the person does. The rule answers no `look_at_tasks` or `approve_goal`. (D143, D155, D159)
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.
 - The chat runs `resume` only after a yes of the person, or for a `known cause`. It runs `stop` only after the person says stop.

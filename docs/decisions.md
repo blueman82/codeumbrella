@@ -2456,3 +2456,21 @@ Set by: notes of `check_security` and `check_review` in run run-1798585393-6510,
 - The check of the folder name `.git` read only small letters. macOS sees `.GIT` as the same folder.
 
 Rule: `docs/rules/versions.md`, the parts "How the script finds the new lines" and "After a merge of master".
+
+## D171. The chat answers the two questions for issues 149 and 161
+
+Set by: the person, 27 December 2026, and again on 30 December 2026
+
+- One chat owns the work of issues 149 and 161. On 27 December, the person let it answer `look_at_tests` and `approval` for this work.
+- `AGENTS.md` did not tell this, so checkers reported such answers as a possible fault.
+- Before each answer, a different helper examines the plan or the change. The chat does not merge if that helper says no.
+- The text of each answer starts with `The chat gave this yes, not the person` or `The chat gave this no, not the person`.
+- Three things continue to go to the person first:
+  - a weaker safety wall
+  - money that the work spends out of the factory
+  - a removal with no yes of the person
+- `look_at_tasks` and `approve_goal` do not change. For all other work, the rules of before stay.
+- This permission ends when the work of the two issues is complete. The chat then gives the person the question if the sentence can go out of `AGENTS.md`.
+- The sentence "Do not copy its text into a second file" went out of `AGENTS.md`. Point 3 of its part "Keep this file short" has that rule.
+
+Rule: `AGENTS.md`, part "What only the person does".
