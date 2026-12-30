@@ -196,6 +196,7 @@ async function walk(b, size, until) {
     if (r === false && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind, c.thing);
     if (b.errors.length > errors) await fault('an error of the page: ' + b.errors.at(-1).slice(0, 160), kind);
     if (home && await kindOf() === 'home' && !await js('J.view().task')) { await wait(700); const z = await ball(); if (z[2] === home[2] && Math.hypot(z[0] - home[0], z[1] - home[1]) > 8) await fault(`a click on "${c.label}" moves the ball ${Math.round(Math.hypot(z[0] - home[0], z[1] - home[1]) / 10) * 10} pixels`, kind, `${home[3]} became ${z[3]}`); }
+    lost = 0;
    } catch (e) { if (++lost > 5) throw e; console.error(`${size} after ${trail.slice(-3).join(' > ')}: ${e.message}`); await wait(1000); await b.load(''); } // one bad moment of the browser does not end the run
   }
   return { found, clicks, views, done };
@@ -237,7 +238,7 @@ try {
     for (let i = 0; i < 60; i++) { await wait(250); if (await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false)) break; }
     await new Promise(r => start('--open').on('exit', r)); const key = fs.readFileSync(home + '/opened', 'utf8').split('#')[1].split('"')[0];
     const b = await browser(port, key, size, folder); ends.push(b.end);
-    if (LOOK) await look(b, size); const r = await walk(b, size, Date.now() + SECONDS * 1000); await voice(b, size, r.found); return [size, r];
+    if (LOOK) await look(b, size); const r = await walk(b, size, Date.now() + SECONDS * 1000); await voice(b, size, r.found).catch(async e => { console.error(`${size} after the voice check: ${e.message}`); await b.load(''); await voice(b, size, r.found); }); return [size, r];
   }));
   for (const [size, r] of parts) {
     console.log(`${size}: ${r.clicks} clicks on ${r.done.size} different things in ${r.views.size} views. Seed ${SEED}.`);

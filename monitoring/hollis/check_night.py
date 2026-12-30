@@ -15,7 +15,7 @@ def clicks():
     for _ in range(2):
         try:
             p = subprocess.run(['node', os.path.join(HERE, 'check_clicks.mjs'), '--seconds', str(SECONDS), '--seed', time.strftime('%j')], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=SECONDS * 3)
-            lines, cause = p.stdout.splitlines(), '\n'.join([x for x in (p.stdout + p.stderr).splitlines() if 'robot stopped' in x] or [p.stderr[-600:]])
+            lines, cause = p.stdout.splitlines(), '\n'.join([x for x in (p.stdout + p.stderr).splitlines() if 'robot stopped' in x or ' after ' in x] or [p.stderr[-600:]])
         except (OSError, subprocess.TimeoutExpired) as e:
             lines, cause = [], str(e)
         if not any(' clicks on ' in x for x in lines):
