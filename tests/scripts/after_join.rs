@@ -214,6 +214,28 @@ fn two_entries_of_the_run_with_one_number_stop_the_script() {
     }
 }
 
+/// The first number is so large that a count up to it has no end. An entry of
+/// master with such a number also stops the script. The number 9999 is good.
+#[test]
+fn a_decision_number_above_9999_stops_the_script() {
+    for big in ["D99999999999999999999", "D10000"] {
+        let project = merged(&[(2, "The run")], &[(2, "Master")]);
+        let text = project.read(HISTORY);
+        let own = format!("## {big}. The run");
+        project.put(HISTORY, &text.replace("## D2. The run", &own));
+        project.commit();
+        project.stops(&[HISTORY, big]);
+        project.git(&["update-ref", "refs/remotes/origin/master", "HEAD"]);
+        project.stops(&[HISTORY, big]);
+    }
+    let project = merged(&[(9999, "The run")], &[(9999, "Master")]);
+    project.stops(&[HISTORY, "D10000"]);
+    let project = merged(&[(9998, "The run")], &[(9998, "Master")]);
+    project.good();
+    let all = [(9998, "Master"), (9999, "The run")];
+    assert_eq!(project.read(HISTORY), history(&all));
+}
+
 #[test]
 fn a_number_that_master_has_two_times_stays() {
     let all = [(2, "Master"), (2, "Also master")];
