@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 840 688" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="path-4-check-title path-4-check-desc" id="path-4-check-root">
         <title id="path-4-check-title">Part 4: the checks</title>
-        <desc id="path-4-check-desc">Flowchart showing the PR text, the size check, the plain English check, the fan of four readers, the full tests in run_tests, and the repair path that goes back to the PR text.</desc>
+        <desc id="path-4-check-desc">Flowchart of the PR text, the size check, and the plain English check. Then come four readers, run_tests with the full tests, and the repair path.</desc>
         <defs>
       <style>#path-4-check-root { --color-paper:   #f5f5f5;   
       --color-ink:     #2d3142;   

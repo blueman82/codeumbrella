@@ -215,7 +215,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The person removes the lock file only if no run works on the lessons.
   - The two steps refuse a lessons file that is a symbolic link. The person puts a plain file there and uses `resume`.
 - The person can set `ste_check` to go to `supervisor_check` before a run. The supervisor runs the check file described in the README. A good result goes to `check`. Exit status 1 goes to `repair`. Other errors stop the run for the owner. (D109)
-- `check` goes to `run_tests`, and `run_tests` goes to `no_locked_files`. `run_tests` keeps no test result. Only `same_master` and `wait_for_joined_checks` go to `merge`.
+- `check` goes to `run_tests`, and `run_tests` goes to `no_locked_files`. `run_tests` keeps no test result. Only `same_master` and `wait_for_joined_checks` go to `merge`. (D168)
 - The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
   - The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`. That part goes into one file. (D147)
   - The learner first reads each file of an earlier cycle. It removes a file only if the change shows the repair of its problem. The kept files count for the maximum of 3 files. (D124)

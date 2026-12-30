@@ -3754,8 +3754,8 @@ steps:
   #
   # From `take_master`, the run does `learn`,
   # `look_for_stops`, `set_version`, `write_pr`, `size_check`, `ste_check`,
-  # `check`, `no_locked_files`, `push`, `follow_up`, `check_follow_ups`,
-  # `find_pr` and `show_github_checks` again. After a stop in the run, the
+  # `check`, `run_tests`, `no_locked_files`, `push`, `follow_up`,
+  # `check_follow_ups`, `find_pr` and `show_github_checks` again. After a stop in the run, the
   # lesson check comes after `look_for_stops`. For a task with a line
   # `Limit check:`, `check_limit` comes after `set_version`. Then you get the
   # PR question again.

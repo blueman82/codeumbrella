@@ -6,13 +6,24 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
+
+## [0.7.0] - 2026-12-30
+
 ### Added
 
 - Each goal has one page `plan.md` in its run folder. It shows what you must do, each task with its result, and the result of the goal. `codeumbrella status <goal run id>` and the question about the list give its path.
 
+### Fixed
+
+- On the phone, the box for the cause of a no is not on top of a list.
+
+## [0.6.0] - 2026-12-30
+
 ### Changed
 
-- The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
 - A timer can start the checks of Hollis each night. A new fault becomes one task in the queue. `monitoring/README.md` tells how to install it.
 - In the box of a step, a click on a line opens that moment.
 - Below the rings of a step, Hollis tells which step you look into and what a ring is.
@@ -28,7 +39,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The light of a task that waits for you moves slowly and gathers at the ball. Before, it did not move.
 - The ball of Hollis stays in its position when you send a no.
 - A click on a different part of the screen stops the tour of Hollis for that time.
-- On the phone, the box for the cause of a no is not on top of a list.
 - The next question does not move the ball of Hollis, and a long project name shows in full.
 
 ## [0.5.0] - 2026-12-29
@@ -1440,7 +1450,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.5.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.7.0...master
+
+[0.7.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.7.0
+
+[0.6.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.6.0
 
 [0.5.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.5.0
 
