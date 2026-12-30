@@ -96,7 +96,7 @@ function inPage() {
         R.at.push(e); out.push({ n: R.at.length - 1, label: label(e), look: e.tagName + '.' + [...e.classList].join('.') + (e.parentElement?.id || e.parentElement?.className || ''), way: !e.closest('#tour') && /^(back|close|home|all tasks|not now|leave|shut|end)\b|\bclose\b|back to/i.test(label(e)) || !!e.closest('#trail') });
       }
       const c = document.querySelector('#c'); // the drawn things: the page tells what is at a point, with the code that gets the click
-      if (!top && J.hit) { const found = new Map(); for (let y = 8; y < innerHeight; y += 24) for (let x = 8; x < innerWidth; x += 24) if (document.elementFromPoint(x, y) === c) { const id = J.hit(x, y); if (id && id !== 'moment ' + J.view().seen) found.set(id, [...(found.get(id) || []), [x, y]]); } for (const [id, p] of found) out.push({ at: p[p.length >> 1], thing: id, label: 'the drawn ' + id.split(' ')[0], look: 'drawn' }); }
+      if (!top && J.hit) { const found = new Map(); for (let y = 8; y < innerHeight; y += 24) for (let x = 8; x < innerWidth; x += 24) if (document.elementFromPoint(x, y) === c) { const id = J.hit(x, y); if (id && id !== 'moment ' + J.view().seen && id !== 'step ' + J.view().id) found.set(id, [...(found.get(id) || []), [x, y]]); } for (const [id, p] of found) out.push({ at: p[p.length >> 1], thing: id, label: 'the drawn ' + id.split(' ')[0], look: 'drawn' }); }
       return out;
     },
     point(n) {
