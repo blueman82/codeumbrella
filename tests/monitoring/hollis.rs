@@ -817,7 +817,7 @@ assert len(made) == 7 and any('a dead click' in open(shop + '/.codeumbrella/queu
 for x in made:
     os.remove(shop + '/.codeumbrella/queue/' + x)
 answers = []
-real_run, check_night.subprocess.run = check_night.subprocess.run, lambda *a, **k: types.SimpleNamespace(stdout=answers.pop(0))
+real_run, check_night.subprocess.run = check_night.subprocess.run, lambda *a, **k: types.SimpleNamespace(stdout=answers.pop(0), stderr='')
 head = 'Mac: 40 clicks on 30 different things in 9 views. Seed 3.\n'
 answers[:] = [head + 'FAULT Mac: no logo (home, task)\nFAULT phone: no logo (memory)\nFAULT Mac: by chance (home)\n', head + 'FAULT Mac: no logo (home, task)\n']
 assert check_night.clicks() == {'no logo'}

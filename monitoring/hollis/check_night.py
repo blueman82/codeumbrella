@@ -1,6 +1,6 @@
 """The checks of Hollis at night: the record check, then the click robot. A new fault becomes one task in the queue of the project.
 launchd starts it with `codeumbrella.hollis-checks.plist`. It starts no run and gives no answer. By hand: check_night.py <project folder>"""
-import fcntl, json, os, re, subprocess, sys, tempfile, time
+import fcntl, json, os, re, subprocess, sys, time
 
 import check_records
 
@@ -15,10 +15,11 @@ def clicks():
     for _ in range(2):
         try:
             p = subprocess.run(['node', os.path.join(HERE, 'check_clicks.mjs'), '--seconds', str(SECONDS), '--seed', time.strftime('%j')], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=SECONDS * 3)
-            lines = p.stdout.splitlines()
-        except (OSError, subprocess.TimeoutExpired):
-            lines = []
+            lines, cause = p.stdout.splitlines(), '\n'.join([x for x in (p.stdout + p.stderr).splitlines() if 'robot stopped' in x] or [p.stderr[-600:]])
+        except (OSError, subprocess.TimeoutExpired) as e:
+            lines, cause = [], str(e)
         if not any(' clicks on ' in x for x in lines):
+            print('The click robot gave no result.', cause, flush=True)
             seen.append({'the click robot gave no result'})
             continue
         # The size and the view are not a part of the name, so one fault is one task.
