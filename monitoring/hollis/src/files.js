@@ -3,27 +3,30 @@
 import { call } from './voice.js';
 
 // A text of the factory with its headings, lists, tables and code. Each part is text only. A line joins the one before it only if that one is long, because a short line ends there.
-export function markdown(el, t) {
-  const line = (tag, t, c) => { const e = el(tag, c); t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).forEach(x => e.append(/^`.+`$/.test(x) ? el('code', '', x.slice(1, -1)) : /^\*\*.+\*\*$/.test(x) ? el('b', '', x.slice(2, -2)) : x)); return e; };
+// `link` is only for the page of a goal: it opens a linked file. In that page, a text of a task or a worker stands 4 spaces in, and it shows as it is, with no marks.
+export function markdown(el, t, link) {
+  const line = (tag, t, c) => { const e = el(tag, c); t.split(link ? /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([\w./-]+\))/ : /(`[^`]+`|\*\*[^*]+\*\*)/).forEach(x => e.append(link && /^\[.+\)$/.test(x) ? link(...x.slice(1, -1).split('](')) : /^`.+`$/.test(x) ? el('code', '', x.slice(1, -1)) : /^\*\*.+\*\*$/.test(x) ? el('b', '', x.slice(2, -2)) : x)); return e; };
   const out = [], l = t.split('\n');
   for (let k = 0; k < l.length; k++) {
     const x = l[k], h = /^(#{1,6}) (.+)/.exec(x), fence = /^\s*(`{3,})(.*)/.exec(x), last = out.at(-1);
-    if (fence) { const end = new RegExp(`^\\s*\`{${fence[1].length},}\\s*$`), c = fence[2].trim() ? [fence[2]] : []; /* each word of the text shows: a person says yes to it */ while (++k < l.length && !end.test(l[k])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); }
+    if (link && x.startsWith('    ')) out.push(el('p', 'said', x.trim()));
+    else if (fence) { const end = new RegExp(`^\\s*\`{${fence[1].length},}\\s*$`), c = fence[2].trim() ? [fence[2]] : []; /* each word of the text shows: a person says yes to it */ while (++k < l.length && !end.test(l[k])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); }
     else if (h) out.push(line(`h${Math.min(4, h[1].length + 1)}`, h[2]));
-    else if (/^\s*\|/.test(x)) { const b = el('table'), w = el('div', 'wide'); for (; k < l.length && /^\s*\|/.test(l[k]); k++) if (!/^[\s|:-]+$/.test(l[k])) { const r = el('tr'); l[k].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).forEach(c => r.append(line(b.childElementCount ? 'td' : 'th', c.trim()))); b.append(r); } k--; w.append(b); out.push(w); }
+    else if (/^\s*\|/.test(x)) { const b = el('table', link ? 'slim' : ''), w = el('div', 'wide'); for (; k < l.length && /^\s*\|/.test(l[k]); k++) if (!/^[\s|:-]+$/.test(l[k])) { const r = el('tr'); l[k].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).forEach(c => r.append(line(b.childElementCount ? 'td' : 'th', c.trim()))); b.append(r); } k--; w.append(b); out.push(w); }
     else if (/^\s*([-*]|\d+\.) /.test(x)) { const e = line('p', x.trim().replace(/^[-*] /, '• '), 'li'); e.style.marginLeft = `${Math.min(3, x.search(/\S/) / 2)}em`; out.push(e); }
     else if (x.trim()) { if (last?.tagName === 'P' && l[k - 1]?.trim().length > 60 && !/^[A-Z][\w ]*:/.test(x)) last.append(' ', ...line('p', x.trim()).childNodes); else out.push(line('p', x)); }
   }
   return out;
 }
 
-const FIRST = 20, PAPERS = ['task.txt', 'spec.md', 'tests', 'pr', 'lessons', 'follow_ups'];
+const FIRST = 20, PAPERS = ['task.txt', 'plan.md', 'spec.md', 'tests', 'pr', 'lessons', 'follow_ups'];
+const OWN = ['task.txt', 'plan.md']; // these two stand with the papers of a run, not in its records
 export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, leave, blip, whoosh }) {
   const box = el('section'), list = el('div', 'p fl'), text = el('div', 'p ft'), find = el('input'), rows = el('div', 's fr'), head = el('div', 'fh'), body = el('div', 's fb text'), shut = button('Close', leave, 'way fx');
   box.id = 'files'; box.hidden = true; box.setAttribute('aria-label', 'Files'); find.type = 'search'; find.autocomplete = 'off'; body.tabIndex = 0; head.setAttribute('aria-live', 'polite'); list.append(el('h2', '', 'Files'), find, rows); text.append(head, body); box.append(shut, list, text); document.body.append(box);
   let kids, names, bad, open, more, file, cur, hits, stage = '', began = 0, turn = 0;
   const size = n => n == null ? '' : n < 1000 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`, day = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? `today ${hm(t)}` : date(t); };
-  const base = p => p.split('/').pop(), project = p => p.split('/')[0], isRuns = p => /^[^/]+\/\.codeumbrella\/runs$/.test(p), isQueue = p => /^[^/]+\/\.codeumbrella\/queue$/.test(p), isRun = p => /^[^/]+\/\.codeumbrella\/runs\/run-[\w-]+$/.test(p), runOf = p => runs().find(r => r[6] === `${project(p)}/${base(p)}`);
+  const base = p => p.split('/').pop(), project = p => p.split('/')[0], isRuns = p => /^[^/]+\/\.codeumbrella\/runs$/.test(p), isQueue = p => /^[^/]+\/\.codeumbrella\/queue$/.test(p), isPage = p => /^[^/]+\/\.codeumbrella\/runs\/run-[\w-]+\/plan\.md$/.test(p), isRun = p => /^[^/]+\/\.codeumbrella\/runs\/run-[\w-]+$/.test(p), runOf = p => runs().find(r => r[6] === `${project(p)}/${base(p)}`);
   const ask = async (p, at = 'files', times = 1) => { const r = await call(`${at}.json?${encodeURIComponent(p)}&${times}`); if (!r.ok) throw r.status; return r.json(); };
   const node = (dir, [name, kind, n, time, label]) => ({ path: dir ? `${dir}/${name}` : name, name: label || name, kind, n, time });
 
@@ -32,7 +35,7 @@ export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, l
     if (kids.has(p)) return kids.get(p); const got = async q => { const d = await ask(q); return Object.assign((d.list || []).map(x => node(q, x)), { note: d.note, more: d.more }); }; let l;
     if (isRun(p)) {
       const all = await got(p), papers = all.find(x => base(x.path) === 'papers' && x.kind === 'folder'), inner = papers ? await got(papers.path) : [], spec = inner.find(x => base(x.path) === 'spec' && x.kind === 'folder'), plan = spec ? await got(spec.path) : [];
-      const top = [...all.filter(x => base(x.path) === 'task.txt'), ...plan, ...inner.filter(x => x !== spec)], rest = all.filter(x => x !== papers && base(x.path) !== 'task.txt'), rank = x => { const k = PAPERS.indexOf(base(x.path)); return k < 0 ? 9 : k; };
+      const top = [...all.filter(x => OWN.includes(base(x.path))), ...plan, ...inner.filter(x => x !== spec)], rest = all.filter(x => x !== papers && !OWN.includes(base(x.path))), rank = x => { const k = PAPERS.indexOf(base(x.path)); return k < 0 ? 9 : k; };
       l = papers ? top.sort((a, b) => rank(a) - rank(b)) : all; if (papers && rest.length) { const r = { path: p + '/*', name: 'The records', kind: 'folder', n: rest.length }; kids.set(r.path, rest); rest.forEach(keep); l.push(r); }
     } else if (isRuns(p)) { l = (await got(p)).filter(x => x.kind === 'folder'); l.forEach(x => { const r = runOf(x.path); x.name = r?.[4] || x.name; x.time = r?.[0] || x.time; x.run = true; }); l.sort((a, b) => b.time - a.time); }
     else if (isQueue(p)) { l = await got(p); const t = tasks(project(p)); l.forEach(x => { x.name = t?.queue[t.queued.indexOf(x.name)] || x.name; }); }
@@ -43,7 +46,7 @@ export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, l
   // The folder that holds a path in this list. The papers of a run are in the run, and its other files are in "The records".
   function parent(p) {
     const up = p.split('/').slice(0, -1).join('/'), run = /^([^/]+\/\.codeumbrella\/runs\/run-[\w-]+)\/papers(\/[^/]+|\/spec\/[^/]+)$/.exec(p)?.[1]; if (run) return run; if (isRuns(p) || isQueue(p)) return project(p);
-    return isRun(up) && !['*', 'task.txt'].includes(base(p)) && !(kids.has(up) && !kids.has(up + '/*')) ? up + '/*' : up;
+    return isRun(up) && !['*', ...OWN].includes(base(p)) && !(kids.has(up) && !kids.has(up + '/*')) ? up + '/*' : up;
   }
   const way = p => { const out = []; for (; p; p = parent(p)) out.unshift(p); return out; };
 
@@ -88,9 +91,9 @@ export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, l
   async function show(p, name, times = 1) {
     file = p; if (name) names.set(p, name); draw(); blip(1500, .03); const n = called(p), trail = el('nav', 'crumbs'); trail.setAttribute('aria-label', 'The folders of this file'); way(p).slice(0, -1).filter(q => q !== p).forEach(q => trail.append(button(called(q), () => reveal(q), 'link'))); trail.append(el('b', '', n));
     let d; try { d = await ask(p, 'files', times); } catch { return file === p && trouble(p); } if (file !== p) return;
-    let t = d.text ?? ''; const md = /\.md$|\/\.codeumbrella\/.*\.txt$/i.test(p), prose = md || /\.txt$/i.test(p), top = md && /^# (.+)\n?/.exec(t); if (top) t = t.slice(top[0].length); const tree = /\.jsonl?$/i.test(p) && t.trim() && data(t, /l$/i.test(p));
+    let t = d.text ?? ''; const md = /\.md$|\/\.codeumbrella\/.*\.txt$/i.test(p), prose = md || /\.txt$/i.test(p), top = md && (isPage(p) ? /^# .*\n+ {4}(.+)\n/ : /\/(queue|papers\/tasks)\/[^/]+\.txt$/.test(p) ? /^(?:# )?(.+)\n?/ : /^# (.+)\n?/).exec(t); if (top) t = t.slice(top[0].length); const tree = /\.jsonl?$/i.test(p) && t.trim() && data(t, /l$/i.test(p));
     head.replaceChildren(trail, el('h1', '', top ? top[1].replace(/[`*]/g, '') : n), el('p', 'sub', [top && n, base(p) !== n && base(p), size(d.size), d.time && `changed ${day(d.time)}${day(d.time).startsWith('today') ? '' : ' ' + hm(d.time)}`, d.cut && 'only the first part is here'].filter(Boolean).join(', ')));
-    body.replaceChildren(...(d.note ? [el('p', 'note', d.note)] : !t.trim() ? [el('p', 'note', 'This file is empty.')] : tree ? tree : md ? markdown(el, t) : [code(t, prose)]), ...(d.cut ? [el('p', 'note', 'This file is long. Only its first part is here.'), ...(times < 64 ? [button('Show more of this file', e => { e.currentTarget.textContent = 'I get more of it…'; show(p, name, times * 4); }, 'link')] : [])] : [])); if (times > 1) return body.focus({ preventScroll: true }); body.scrollTo(0, 0); if (phone()) shut.focus({ preventScroll: true });
+    const held = times > 1 || body.contains(document.activeElement); body.replaceChildren(...(d.note ? [el('p', 'note', d.note)] : !t.trim() ? [el('p', 'note', 'This file is empty.')] : tree ? tree : md ? markdown(el, t, isPage(p) && ((word, to) => button(word, async () => { const q = `${parent(p)}/${to}`; await reveal(parent(q)); if (!box.hidden) show(q); }, 'link'))) : [code(t, prose)]), ...(d.cut ? [el('p', 'note', 'This file is long. Only its first part is here.'), ...(times < 64 ? [button('Show more of this file', e => { e.currentTarget.textContent = 'I get more of it…'; show(p, name, times * 4); }, 'link')] : [])] : [])); if (held) body.focus({ preventScroll: true }); if (times > 1) return; body.scrollTo(0, 0); if (phone()) shut.focus({ preventScroll: true });
   }
   // Opens each folder on the way to one path.
   async function reveal(p) { find.value = ''; hits = null; for (const q of way(p)) { await load(q).catch(() => { }); open.delete(q); open.add(q); } cur = p; if (phone()) file = null; draw(); [...rows.children].find(b => b.dataset.path === p)?.scrollIntoView({ block: 'nearest' }); }
@@ -110,12 +113,12 @@ export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, l
   return {
     // One step back on a phone: from the text to the list, and then from folder to folder. False if there is no more.
     back() { if (!phone() || !(file || cur)) return false; if (file) file = null; else cur = parent(cur); draw(); return true; },
-    async show(id, part) { // `id` is a task: `project/run`, or a file of the queue: `project/.codeumbrella/queue/file`. `part` is a folder of its papers: `tests` or `pr`
+    async show(id, part) { // `id` is a task: `project/run`, or a file of the queue: `project/.codeumbrella/queue/file`. `part` is a folder of its papers, `tests` or `pr`, or the page `plan.md` of a goal
       const next = id?.includes('/.codeumbrella/queue/') && id;
       kids = new Map(); names = new Map(); bad = ''; open = new Set(); more = new Map(); file = null; hits = null; cur = ''; find.value = ''; box.hidden = false; rows.replaceChildren(el('p', 'sub', 'One moment.')); shut.textContent = 'Close'; box.classList.remove('reads');
       try { const all = await load(''), first = id ? project(id) : [...runs()].sort((a, b) => b[0] - a[0]).map(r => project(r[6])).find(p => all.some(x => x.path === p)) || all[0]?.path; if (first) { await load(first); open.add(first); if (phone()) cur = first; }
         if (next) { cur = parent(next); await load(cur); open.add(cur); } else if (id) { const runs_ = `${first}/.codeumbrella/runs`, run = `${runs_}/${id.split('/')[1]}`; await load(runs_); await load(run); open.add(runs_); open.add(run); cur = run; const p = part && kids.get(run).find(x => base(x.path) === part && x.kind === 'folder'); if (p) { await load(p.path); open.add(p.path); cur = p.path; } } } catch { bad = 'I cannot read the folders now. Close this, and open it again.'; }
-      if (box.hidden) return; draw(); if (bad) return; const plan = next ? { path: next } : id && kids.get(cur)?.find(x => (part && cur.endsWith('/' + part) ? ['README.md', 'body.md'] : ['spec.md']).includes(base(x.path))); start(); if (!phone()) find.focus({ preventScroll: true }); if (id) [...rows.children].find(b => b.dataset.path === cur)?.scrollIntoView({ block: 'nearest' }); if (plan) setTimeout(() => { if (!box.hidden && !file) show(plan.path, plan.name); }, still ? 0 : 1500);
+      if (box.hidden) return; draw(); if (bad) return; const plan = next ? { path: next } : id && kids.get(cur)?.find(x => (part === 'plan.md' ? [part] : part && cur.endsWith('/' + part) ? ['README.md', 'body.md'] : ['spec.md']).includes(base(x.path))); start(); if (!phone()) (part === 'plan.md' ? body : find).focus({ preventScroll: true }); if (id) [...rows.children].find(b => b.dataset.path === cur)?.scrollIntoView({ block: 'nearest' }); if (plan) setTimeout(() => { if (!box.hidden && !file) show(plan.path, plan.name); }, still ? 0 : 1500);
     },
     hide() { end(); box.hidden = true; began = 0; turn++; },
     redraw() { if (!box.hidden) draw(); },
