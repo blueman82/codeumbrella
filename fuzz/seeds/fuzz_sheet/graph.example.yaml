@@ -4089,6 +4089,8 @@ steps:
           index() { g -C "$j" --no-replace-objects -c core.quotePath=false ls-files --stage; }
           # plain: `<mode> <object><tab><path>` for each entry with no `conflict`.
           plain() { awk -F '\t' '{ split($1, e, " "); if (e[3] == 0) print e[1] " " e[2] "\t" $2 }' "$1"; }
+          # unmerged <index>: each path with a `conflict`, one time.
+          unmerged() { awk -F '\t' '{ split($1, e, " "); if (e[3] != 0) print $2 }' "$1" | sort -u; }
           # entry <stage>: the mode and object of `$path` at that stage.
           entry() {
             P=$path awk -F '\t' -v stage="$1" '$2 == ENVIRON["P"] { split($1, e, " "); if (e[3] == stage) print e[1], e[2] }' "$c/index-merge"
@@ -4101,7 +4103,7 @@ steps:
           same_number() {
             version_files
             index > "$c/index-merge" || exit 1
-            awk -F '\t' '{ split($1, e, " "); if (e[3] != 0) print $2 }' "$c/index-merge" | sort -u > "$c/conflict-files"
+            unmerged "$c/index-merge" > "$c/conflict-files"
             plain "$c/index-merge" > "$c/index-want"
             # A file with a `conflict` must get the lines of the default branch
             # at each `conflict`.
@@ -4128,7 +4130,7 @@ steps:
               [ "$(g -C "$j" rev-parse --verify HEAD)" = "$head_before" ] ||
               no "set-version did not keep the merge open"
             index > "$c/index-word" || exit 1
-            left=$(awk -F '\t' '{ split($1, e, " "); if (e[3] != 0) print $2 }' "$c/index-word" | sort -u | one_line)
+            left=$(unmerged "$c/index-word" | one_line)
             [ -z "$left" ] || no "cannot merge $default into the commit $old with no conflict: $left"
             plain "$c/index-word" > "$c/index-got"
             differ=$(sort "$c/index-want" "$c/index-got" | uniq -u | cut -f 2- | sort -u)
