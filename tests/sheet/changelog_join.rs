@@ -173,17 +173,31 @@ fn join_master_stays_bad_for_two_different_corrections_of_one_entry() {
     assert_eq!(world.tip(BRANCH), head, "the branch moved");
 }
 
-/// The run has 40.8.0 and master has 40.7.2. The run then goes to
-/// `take_master`, as before.
+/// The run has 40.8.0 and master has 40.7.2. The changelog is correct after
+/// that merge too. `version_join.rs` tests the version files.
 #[test]
-fn join_master_stays_bad_for_two_different_version_numbers() {
+fn join_master_merges_two_runs_with_different_version_numbers() {
     let world = two_branches();
     let run = [TOP, "## [Unreleased]\n\n### Added\n\n- Run.\n\n"];
     work(&world, BRANCH, "run.txt", run);
     let other = ["- Before.", "- Other.\n- Before."];
     work(&world, "master", "other.txt", other);
-    let head = world.tip(BRANCH);
-    let error = join(&world).unwrap_err();
-    assert!(error.contains("with no conflict"), "{error}");
-    assert_eq!(world.tip(BRANCH), head, "the branch moved");
+    join(&world).unwrap();
+    let want = [
+        "# Changelog",
+        "## [Unreleased]",
+        "### Added",
+        "- Run.",
+        "## [40.7.2]",
+        "### Fixed",
+        "- Other.",
+        "## [40.7.1]",
+        "### Fixed",
+        "- Before.",
+        "- Kept.",
+        "## [40.7.0]",
+        "### Added",
+        "- One.",
+    ];
+    assert_eq!(lines(&world), want);
 }
