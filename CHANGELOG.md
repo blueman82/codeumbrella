@@ -8,9 +8,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- After an error, `scripts/measure-rules` keeps the scratch folder if it cannot read the folder `runs` there. It prints the path.
-- `scripts/measure-rules --compare` with the same name two times tells only one time about a last line that is not complete.
-- `scripts/measure-rules` removes all files that it can from a scratch folder. Before, it stopped at the first error.
 - A run at the merge lock sees a dead run after two minutes, also with GNU `find`.
 
 ### Security
@@ -19,6 +16,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The step `join_master` refuses a joined commit that changes `.github`, `.claude` or `.codeumbrella`.
 - The squash commit of a merge gets the body `Merged by codeumbrella.` and no PR text. A line such as `Closes #1` in the PR text can close that issue at the merge, as before. A merge queue ignores this body.
 - To get these changes of the default sheet, run `codeumbrella init --update`.
+
+## [0.9.2] - 2026-12-30
+
+### Fixed
+
+- After an error, `scripts/measure-rules` keeps the scratch folder if it cannot read the folder `runs` there. It prints the path.
+- `scripts/measure-rules --compare` with the same name two times tells only one time about a last line that is not complete.
+- `scripts/measure-rules` removes all files that it can from a scratch folder. Before, it stopped at the first error.
 
 ## [0.9.1] - 2026-12-30
 
@@ -1497,7 +1502,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.2...master
+
+[0.9.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.2
 
 [0.9.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.1
 
