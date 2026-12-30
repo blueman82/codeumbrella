@@ -1878,6 +1878,8 @@ steps:
           r=.codeumbrella/runs/{run}
           t=$r/two-texts
           max=$1
+          # The error of this number for two texts stops the run.
+          limit=3
           script=.codeumbrella/set-version
           # Only a version script with the word `two-texts` has the look.
           looks() { [ -f "$script" ] && grep -q two-texts "$script"; }
@@ -1901,10 +1903,10 @@ steps:
             if [ -f "$h" ]; then
               number=$(tail -n 1 "$h" | jq -r .number) || exit 2
               if [ "$number" -ge "$max" ]; then
-                while [ "$n" -lt 3 ]; do record; done
+                while [ "$n" -lt "$limit" ]; do record; done
               fi
             fi
-            [ "$n" -lt 3 ] || exit 2
+            [ "$n" -lt "$limit" ] || exit 2
             exit 1
           }
           open=$w/.git/MERGE_HEAD
@@ -1922,32 +1924,30 @@ steps:
               last=$(tail -n 1 "$r/log.jsonl" | jq -r .step) || exit 2
             fi
             case $last in
-              fix_merge | take_master) keep=1 ;;
-              *) keep= ;;
+              fix_merge | take_master)
+                if looks; then
+                  count
+                  first=$(head -n 1 "$t") || exit 2
+                  check=1
+                  if [ "$n" -ge "$limit" ]; then
+                    # After the stop, a new commit of the person ends the check.
+                    now=$($g -C "$w" rev-parse --verify HEAD) || exit 2
+                    at=$(tail -n 1 "$t") || exit 2
+                    [ "$now" = "$at" ] || check=
+                  fi
+                  if [ -n "$check" ]; then
+                    s=0
+                    said=$(sh "$script" "$w" two-texts "$first" 2>&1) || s=$?
+                    case $s in
+                      0) ;;
+                      3)
+                        if [ "$n" -ge "$limit" ]; then printf "%s\\n" "$said" >&2; exit 2; fi
+                        two_texts "$said" ;;
+                      *) printf "%s\\n" "$said" >&2; exit 2 ;;
+                    esac
+                  fi
+                fi ;;
             esac
-            if [ -n "$keep" ] && looks; then
-              count
-              first=$(head -n 1 "$t") || exit 2
-              stopped=
-              if [ "$n" -ge 3 ]; then
-                # After the stop, a new commit of the person ends the check.
-                stopped=1
-                now=$($g -C "$w" rev-parse --verify HEAD) || exit 2
-                at=$(tail -n 1 "$t") || exit 2
-                [ "$now" = "$at" ] || keep=
-              fi
-              if [ -n "$keep" ]; then
-                s=0
-                said=$(sh "$script" "$w" two-texts "$first" 2>&1) || s=$?
-                case $s in
-                  0) ;;
-                  3)
-                    if [ -n "$stopped" ]; then printf "%s\\n" "$said" >&2; exit 2; fi
-                    two_texts "$said" ;;
-                  *) printf "%s\\n" "$said" >&2; exit 2 ;;
-                esac
-              fi
-            fi
             rm -f "$t" || exit 2
           fi
           default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 2

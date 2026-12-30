@@ -592,7 +592,7 @@ if ! has_nul "$log"; then
           if (!most) most = 1
           if (!(key in allowed) || most < allowed[key]) allowed[key] = most
         }
-        if (b && !o && !t) lost_by_both[n]++
+        if (both_lost(n, key)) lost_by_both[n]++
         if (!b && o && t) new_in_both[n]++
         if (!b && c && (!o != !t)) new_in_one[n] = 1
       }
