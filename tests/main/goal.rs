@@ -369,7 +369,7 @@ fn the_list_waits_for_the_person_in_the_sequence_of_the_supervisor() {
     assert!(prompt.contains(TEXT), "{prompt}");
 }
 
-/// A read error of a task file gives one line, and no silent gap in the page.
+/// A read error of a task file is a bad write: one line, and no page with a gap.
 /// A read of a FIFO does not end, so the page reads only plain files.
 #[test]
 fn the_page_reads_only_plain_files_and_names_a_read_error() {
@@ -384,7 +384,9 @@ fn the_page_reads_only_plain_files_and_names_a_read_error() {
     assert!(made.success(), "mkfifo");
     let text = all(&cu(&dir, &["status", id(&run)]));
     let line = format!("cannot read {}", bad.canonicalize().unwrap().display());
-    assert!(text.contains(&line), "{text}");
+    assert_eq!(text.matches(&line).count(), 1, "{text}");
+    assert!(text.contains("cannot write the page"), "{text}");
+    assert!(!run.join("plan.md").exists(), "a page with a gap: {text}");
     assert!(!text.contains("09-pipe"), "{text}");
 }
 

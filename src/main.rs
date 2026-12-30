@@ -2208,24 +2208,22 @@ struct Row {
 }
 
 /// The text of the file `path` under `base`. A link in `path` or a thing that
-/// is not a file gives `None`. A read of a FIFO would not end. A file that the
-/// command cannot read gives `None` and one line.
-fn plain(base: &Path, path: &str) -> Option<String> {
+/// is not a file, or that is not there, gives `None`. A read of a FIFO would not
+/// end. A file that the command cannot read is an error.
+fn plain(base: &Path, path: &str) -> Result<Option<String>> {
     let mut full = base.to_path_buf();
     for part in Path::new(path).components() {
         full.push(part);
         if full.is_symlink() {
-            return None;
+            return Ok(None);
         }
     }
-    fs::symlink_metadata(&full)
-        .and_then(|m| m.is_file().then(|| fs::read_to_string(&full)).transpose())
-        .unwrap_or_else(|e| {
-            if e.kind() != ErrorKind::NotFound {
-                log::warn(&hide(&format!("cannot read {}: {e}", full.display())));
-            }
-            None
-        })
+    let read = fs::symlink_metadata(&full)
+        .and_then(|m| m.is_file().then(|| fs::read_to_string(&full)).transpose());
+    match read {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        read => read.with_context(|| format!("cannot read {}", full.display())),
+    }
 }
 
 /// The tasks of the paper `tasks` of the goal `goal`, in the sequence of their
@@ -2249,7 +2247,7 @@ fn goal_rows(goal: &Path) -> Result<Vec<Row>> {
         let (true, Ok(number)) = (digits && name.chars().all(good), number.parse()) else {
             continue;
         };
-        if let Some(text) = plain(goal, &format!("papers/tasks/{file}")) {
+        if let Some(text) = plain(goal, &format!("papers/tasks/{file}"))? {
             let name = name.to_owned();
             rows.push(Row {
                 file,
@@ -2452,8 +2450,8 @@ fn cause_of(
     let state = run.map(|d| Run::open(d.to_path_buf())).transpose()?;
     let state = state.map(|r| r.state);
     let status = state.as_ref().map(|s| s.status);
-    let merged =
-        run.is_some_and(|d| merge_commit(&plain(d, "merged").unwrap_or_default()).is_some());
+    let record = run.map(|d| plain(d, "merged")).transpose()?.flatten();
+    let merged = record.is_some_and(|r| merge_commit(&r).is_some());
     let cause = match (row.word, run) {
         (CHANGED_WORD, _) => "the task changed after the yes".to_owned(),
         (NOT_FOUND, _) => "the queue and the runs do not have it".to_owned(),
@@ -2562,7 +2560,8 @@ fn task_parts(
         parts.push_str(&block(purpose.unwrap_or_default()));
         if word == COMPLETE {
             let title = row.run.as_deref();
-            match title.and_then(|d| plain(d, "papers/pr/title.txt")) {
+            let title = title.map(|d| plain(d, "papers/pr/title.txt"));
+            match title.transpose()?.flatten() {
                 Some(title) => {
                     let _ = write!(parts, "\nDone:\n{}", block(&title));
                 }
@@ -2584,7 +2583,8 @@ fn page_text(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<S
     let state = &goal.state;
     let runs = dir.parent().context("the run has no runs folder")?;
     let id = run_id(dir);
-    if plain(dir, "task.txt").as_deref() != Some(state.task.as_str()) {
+    // The page writes this file, so a bad one gets the text again.
+    if plain(dir, "task.txt").ok().flatten().as_deref() != Some(state.task.as_str()) {
         replace(dir, &dir.join("task.txt"), &state.task)?;
     }
     let at = state.at.as_deref().unwrap_or_default();
@@ -2678,17 +2678,17 @@ fn page_text(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<S
         "\n| # | Task | Waits for | State |\n|---|---|---|---|\n{table}"
     );
     page.push_str(&parts);
-    page.push_str(&goal_end(&goal, graph));
+    page.push_str(&goal_end(&goal, graph)?);
     let _ = write!(page, "\n{PAGE_END}\n");
     Ok(page)
 }
 
 /// The part of the page about the full goal: the test, the PR, the examples
 /// and the cause of a stop.
-fn goal_end(goal: &Run, graph: Option<&Graph>) -> String {
+fn goal_end(goal: &Run, graph: Option<&Graph>) -> Result<String> {
     let line = graph.and_then(|g| g.conductor.as_ref());
     let again = line.map_or("copy_trial", |c| c.again.as_str());
-    let log = plain(&goal.dir, "log.jsonl").unwrap_or_default();
+    let log = plain(&goal.dir, "log.jsonl")?.unwrap_or_default();
     let log: Vec<Value> = log
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
@@ -2736,7 +2736,7 @@ fn goal_end(goal: &Run, graph: Option<&Graph>) -> String {
     if goal.state.status == Status::Stopped {
         let _ = write!(part, "\nCause:\n{}", cause_block(&goal.state.note));
     }
-    part
+    Ok(part)
 }
 
 /// Tells if `word` is a full `https://` link of a pull request, with no
