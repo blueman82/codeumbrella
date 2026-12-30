@@ -2457,18 +2457,6 @@ Set by: notes of `check_security` and `check_review` in run run-1798585393-6510,
 
 Rule: `docs/rules/versions.md`, the parts "How the script finds the new lines" and "After a merge of master".
 
-## D171. The page of a goal keeps the started tasks in the notebook and examines the run folders
-
-Set by: the task for small faults of the goal page, 30 December 2026
-
-- Only the command of a goal knows which task commands it started. Each other command writes the page too.
-- One solution stops the page of a task command while the goal works. Then `status` can write an incorrect page.
-- So the notebook of the goal has the list `goal_started`. It repairs each writer of the page. The list counts only while the goal command works.
-- The older readers of run files follow links. A change of these readers also changes `run --next`, `stop` and other commands.
-- So the page examines the files of each run before it reads them. A link gives no page, because an empty file can give an incorrect result.
-
-Rule: `docs/rules/sheet.md`, the part "The page of a goal".
-
 ## D171. The chat answers the two questions for issues 149 and 161
 
 Set by: the person, 27 December 2026, and again on 30 December 2026
@@ -2487,3 +2475,15 @@ Set by: the person, 27 December 2026, and again on 30 December 2026
 - The sentence "Do not copy its text into a second file" went out of `AGENTS.md`. Point 3 of its part "Keep this file short" has that rule.
 
 Rule: `AGENTS.md`, part "What only the person does".
+
+## D172. The page of a goal keeps the started tasks in the notebook and examines the run folders
+
+Set by: the task for small faults of the goal page, 30 December 2026
+
+- Only the command of a goal knows which task commands it started. Each other command writes the page too.
+- One solution stops the page of a task command while the goal works. Then `status` can write an incorrect page.
+- So the notebook of the goal has the list `goal_started`. It repairs each writer of the page. The list counts only while the goal command works.
+- The older readers of run files follow links. A change of these readers also changes `run --next`, `stop` and other commands.
+- So the page examines the files of each run before it reads them. A link gives no page, because an empty file can give an incorrect result.
+
+Rule: `docs/rules/sheet.md`, the part "The page of a goal".
