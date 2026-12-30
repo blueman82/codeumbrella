@@ -2591,19 +2591,6 @@ Lines that went out, to make space:
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.
 
-## D176. Small faults of the supervisor: locks, pipes, records and fingerprints
-
-Set by: the task for small faults of the supervisor, 30 December 2026
-
-- A read of a named pipe in a paper has no end. So the supervisor refuses each path there that is not a usual file, before the read. A read in a thread with a time limit is larger and has a wait.
-- A leftover worker can get the kernel lock of `lock`. The command counts as dead only if `kill -0` says `No such process`. An empty answer of `ps` is no proof (D163).
-- The record of an answer reads the start of the text. One text with no name removes the person from each record. A new option of `answer` changes each sender.
-- A marked command with one `&` at its end is no test run. This is also correct when the `Test command:` line has that `&`. The change is in the one function that the two checks use.
-- The fingerprint of a goal task is a small SHA-256 function in the code. The package `sha2` adds more packages, and no worker can prove their age. `shasum` starts one more command, and its error looks like a changed task.
-- A number from an earlier version continues to count. If not, each goal with such a yes stops with an incorrect cause.
-
-Rule: `docs/rules/safety.md`, `docs/rules/sheet.md`.
-
 ## D176. A time warning for the builder, and a message for a bad time limit
 
 Set by: the chat, 30 December 2026, with the authority of the person, two points of the queue
@@ -2636,3 +2623,16 @@ Limits:
 - The hook cannot tell a worker about the time during a command.
 - Codex can skip a hook that the person did not trust. Then no warning comes, but the time limit stays.
 - No live session proves the warning, for Claude or for Codex.
+
+## D177. Small faults of the supervisor: locks, pipes, records and fingerprints
+
+Set by: the task for small faults of the supervisor, 30 December 2026
+
+- A read of a named pipe in a paper has no end. So the supervisor refuses each path there that is not a usual file, before the read. A read in a thread with a time limit is larger and has a wait.
+- A leftover worker can get the kernel lock of `lock`. The command counts as dead only if `kill -0` says `No such process`. An empty answer of `ps` is no proof (D163).
+- The record of an answer reads the start of the text. One text with no name removes the person from each record. A new option of `answer` changes each sender.
+- A marked command with one `&` at its end is no test run. This is also correct when the `Test command:` line has that `&`. The change is in the one function that the two checks use.
+- The fingerprint of a goal task is a small SHA-256 function in the code. The package `sha2` adds more packages, and no worker can prove their age. `shasum` starts one more command, and its error looks like a changed task.
+- A number from an earlier version continues to count. If not, each goal with such a yes stops with an incorrect cause.
+
+Rule: `docs/rules/safety.md`, `docs/rules/sheet.md`.
