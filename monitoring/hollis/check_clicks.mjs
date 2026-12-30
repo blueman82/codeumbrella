@@ -93,7 +93,7 @@ function inPage() {
       for (const e of (top || document).querySelectorAll('button,a[href],summary,[role=button],[onclick],canvas:not(#c)')) {
         if (!seen(e) || e.disabled || getComputedStyle(e).pointerEvents === 'none' || e.tagName === 'CANVAS' && !e.onclick) continue;
         const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
-        R.at.push(e); out.push({ n: R.at.length - 1, label: label(e), look: e.tagName + '.' + [...e.classList].join('.') + (e.parentElement?.id || e.parentElement?.className || ''), way: !e.closest('#tour') && /^(back|close|home|all tasks|not now|leave|shut|end)\b|\bclose\b|back to/i.test(label(e)) || !!e.closest('#trail') });
+        R.at.push(e); out.push({ n: R.at.length - 1, open: e.ariaPressed === 'true', label: label(e), look: e.tagName + '.' + [...e.classList].join('.') + (e.parentElement?.id || e.parentElement?.className || ''), way: !e.closest('#tour') && /^(back|close|home|all tasks|not now|leave|shut|end)\b|\bclose\b|back to/i.test(label(e)) || !!e.closest('#trail') });
       }
       const c = document.querySelector('#c'); // the drawn things: the page tells what is at a point, with the code that gets the click
       if (!top && J.hit) { const found = new Map(); for (let y = 8; y < innerHeight; y += 24) for (let x = 8; x < innerWidth; x += 24) if (document.elementFromPoint(x, y) === c) { const id = J.hit(x, y); if (id && id !== 'moment ' + J.view().seen && id !== 'step ' + J.view().id) found.set(id, [...(found.get(id) || []), [x, y]]); } for (const [id, p] of found) out.push({ at: p[p.length >> 1], thing: id, label: 'the drawn ' + id.split(' ')[0], look: 'drawn' }); }
@@ -198,7 +198,8 @@ async function walk(b, size, until) {
     const ball = () => js('robot.ball()'), rest = async () => { const a = await ball(); await wait(250); const z = await ball(); return Math.hypot(a[0] - z[0], a[1] - z[1]) < 1 && z; }, home = kind === 'home' && await rest(), errors = b.errors.length; let r;
     try { r = await changes(() => press(c)); } catch (e) { await fault('the page gave no answer after a click: ' + e.message); await b.load(''); continue; }
     if (r?.behind) { await wait(500); const again = c.n != null && await js(`robot.point(${c.n})`); if (again?.behind) await fault(`"${c.label}" is behind "${again.behind}"`, kind); continue; }
-    if (r === false && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind, c.thing);
+    // A click on a card that is open already changes nothing.
+    if (r === false && !c.open && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind, c.thing);
     if (b.errors.length > errors) await fault('an error of the page: ' + b.errors.at(-1).slice(0, 160), kind);
     if (home && await kindOf() === 'home' && !await js('J.view().task')) { await wait(700); const z = await ball(); if (z[2] === home[2] && Math.hypot(z[0] - home[0], z[1] - home[1]) > 8) await fault(`a click on "${c.label}" moves the ball ${Math.round(Math.hypot(z[0] - home[0], z[1] - home[1]) / 10) * 10} pixels`, kind, `${home[3]} became ${z[3]}`); }
     lost = 0;
