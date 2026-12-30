@@ -781,7 +781,7 @@ acts.press(card(edit('20-two.txt', new='A line'))['id'])
 assert raw(two) == 'Make the café.\r\nPurpose: coffee\r\nA line\r\n'.encode(), raw(two)
 assert 'must be done first' in card(edit(new='Needs: 20-two.txt'))['wait'][0]
 for q, said in ((edit(find='slow', new='x'), 'do not find'), (edit(find='e', new='x'), 'more than one'), (edit(find='quick', new='quick'), 'nothing'), (edit(new=' '), 'nothing'), (edit(find='Make the page.', new=''), 'its name'),
-                (edit(find='make test', new='true'), 'tests'), (edit(new='Full check: true'), 'tests'), (edit(new='a\u202eb'), 'hidden marks'), (edit(new='a\rb'), 'hidden marks'), (edit('../graph.yaml'), 'do not find'), (edit('30-no.txt'), 'do not find'), (edit(project='secret'), 'do not find')):
+                (edit(find='make test', new='true'), 'tests'), (edit(new='Full check: true'), 'tests'), (edit(new='Limit check: true'), 'tests'), (edit(find='Test command:', new=' Test command:'), 'tests'), (edit(new='a\u202eb'), 'hidden marks'), (edit(new='a\rb'), 'hidden marks'), (edit(new='\u00a0x'), 'hidden marks'), (edit(new='x\U000e0101'), 'hidden marks'), (edit('../graph.yaml'), 'do not find'), (edit('30-no.txt'), 'do not find'), (edit(project='secret'), 'do not find')):
     assert said in refused(card, q), q
 # A text that is not exact, a link, a second name and a task of a goal stay as they are.
 bad = shop + '/.codeumbrella/queue/30-bad.txt'
@@ -813,6 +813,17 @@ act.time.sleep = lambda s: seen.append(os.path.exists(one))
 acts.press(c['id'])
 act.time.sleep = sleep
 assert seen == [False] and raw(one).endswith(b'Other\nx\n'), seen
+# An editor writes the task in the pause. Its text stays, and the copy of Hollis never comes back into the queue.
+c = card(edit(new='y'))
+before = raw(one)
+act.time.sleep = lambda s: put(one, b'By an editor\n')
+assert 'could not' in refused(acts.press, c['id'])
+act.time.sleep = sleep
+assert raw(one) == b'By an editor\n'
+os.remove(one)
+acts.put_back()
+assert not os.path.exists(one), 'the copy came back'
+put(one, before)
 # An end of Hollis in the middle of a change loses no task.
 kept, away = raw(one), shop + '/.codeumbrella/.change-10-one.txt'
 os.rename(one, away)

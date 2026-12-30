@@ -18,6 +18,7 @@ class Refused(Exception):
     """The reason, in words for the person."""
 
 
+COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a task that hold a command, as `is_command` in the sheet
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 
@@ -339,7 +340,7 @@ class Acts:
         end = '\r\n' if '\r\n' in old else '\n'
         find, put = (str(q.get(k) or '').replace('\r\n', '\n') for k in ('find', 'put'))
         # A mark that nobody sees can hide or turn the words that the person reads on the card.
-        if any(unicodedata.category(x) in ('Cc', 'Cf', 'Zl', 'Zp') and x not in '\n\t' for x in put) or len(put) > 6000:
+        if any(unicodedata.category(x) in ('Cc', 'Cf', 'Zl', 'Zp', 'Zs') and x not in '\n\t ' or re.match('[\ufe00-\ufe0f\U000e0100-\U000e01ef]', x) for x in put) or len(put) > 6000:
             raise Refused('The new words have hidden marks or are too long, so I do not use them.')
         find, put = find.replace('\n', end), put.replace('\n', end)
         if find:
@@ -353,8 +354,9 @@ class Acts:
             raise Refused('That changes nothing in the task.')
         if not new.split('\n')[0].strip():
             raise Refused('The first line of a task is its name, so it cannot be empty.')
-        fields = lambda *names: [[l.strip() for l in t.split('\n') if l.strip().lower().startswith(names)] for t in (old, new)]
-        a, b = fields('test command:', 'full check:')
+        # The spaces before a line count: the factory reads such a line only at the start.
+        fields = lambda *names: [[l.rstrip('\r') for l in t.split('\n') if l.strip().lower().startswith(names)] for t in (old, new)]
+        a, b = fields(*COMMANDS)
         if a != b:
             raise Refused('That changes the command of the tests. I do not do that on a card. Please do it in a chat.')
         wait = [f'this changes {what}' for name, what in (('files:', 'which files the task can change'), ('needs:', 'which task must be done first')) if (lambda x: x[0] != x[1])(fields(name))]
@@ -373,7 +375,8 @@ class Acts:
 
     def change(self, c):
         """Changes a task that waits. The file first goes out of the queue, so a start at the same moment gets no task, or the full task of before.
-        ponytail: a fixed pause covers a start that has the text already and moves the file at its end. A lock of the factory is better, if a start ever needs more time."""
+        ponytail: a fixed pause covers a start that has the text already and moves the file at its end. A lock of the factory is better, if a start ever needs more time.
+        In that pause, `run --next` starts the task after this one, as if this one waits."""
         path, folder = c['path'], os.path.dirname(os.path.dirname(c['path']))
         away = f'{folder}/.change-{os.path.basename(path)}'
         try:
@@ -406,8 +409,10 @@ class Acts:
             for f in os.listdir(folder) if os.path.isdir(folder) else []:
                 if f.startswith('.change-') and f.endswith('.txt.new'):
                     os.remove(folder + f)
-                elif f.startswith('.change-') and f.endswith('.txt') and not os.path.lexists(folder + 'queue/' + f[8:]):
-                    os.rename(folder + f, folder + 'queue/' + f[8:])
+                elif f.startswith('.change-') and f.endswith('.txt'):
+                    # A different program wrote the task in the pause. The copy stays with a name that nothing puts back, so no task starts two times.
+                    there = os.path.lexists(folder + 'queue/' + f[8:])
+                    os.rename(folder + f, folder + (f'.kept-{time.time():.0f}-' if there else 'queue/') + f[8:])
 
     def free(self, project):
         """The queue from the first task that can start. `run --next` goes past each task that waits for an earlier one."""
