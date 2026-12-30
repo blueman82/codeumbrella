@@ -223,18 +223,3 @@ fn join_master_refuses_a_new_line_and_a_lost_entry() {
         assert_eq!(world.tip(BRANCH), head, "the branch moved: {script}");
     }
 }
-
-/// A link line that is not the address of a version is not free to go.
-#[test]
-fn join_master_refuses_the_loss_of_a_link_line() {
-    let start = format!("{}[notes]: https://example.invalid/notes\n", placed());
-    let world = two_branches(&start);
-    let own = format!("{TOP}### Fixed\n\n- Run.\n\n");
-    run_changes(&world, [TOP, &own]);
-    hand_changes(&world, [TOP, &two_entries()]);
-    let script = REMOVES.replace("^- Run[.]", "^.notes]:");
-    fs::write(world.project.join(SCRIPT), script).unwrap();
-    let error = join(&world).unwrap_err();
-    let want = "not version files: CHANGELOG.md";
-    assert!(error.contains(want), "{error}");
-}

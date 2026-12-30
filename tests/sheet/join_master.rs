@@ -976,6 +976,8 @@ const LINES: &str = "# Changelog
 ### Added
 
 - One.
+
+[notes]: https://example.invalid/notes
 ";
 
 /// A bad `join_master` with a version script that does `change` to the
@@ -1009,6 +1011,12 @@ fn refuses_the_lines(change: &str) {
     let want = "not version files: CHANGELOG.md";
     assert!(error.contains(want), "{change}: {error}");
     assert_eq!(world.tip("codeumbrella/run-3"), head, "{change}");
+}
+
+/// A link line that is not the address of a version is not free to go.
+#[test]
+fn join_master_refuses_the_loss_of_a_link_line() {
+    refuses_the_lines("grep -v '^.notes]:' CHANGELOG.md > new.txt\nmv new.txt CHANGELOG.md");
 }
 
 #[test]

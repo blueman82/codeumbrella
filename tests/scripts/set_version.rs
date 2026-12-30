@@ -660,3 +660,14 @@ fn a_correction_needs_a_commit_and_a_commit_with_two_texts() {
     let before = git(&project.work, &["rev-parse", &format!("{commit}^1")]);
     gives(&project, &["two-texts", &before], 3);
 }
+
+#[test]
+fn the_error_of_a_bad_commit_names_that_commit() {
+    let project = open_merge();
+    project.commit("merge");
+    let words = ["two-texts", "no-such-commit"];
+    let out = common::output(project.script().args(words));
+    assert_eq!(out.status.code(), Some(1), "{}", shown(&out));
+    let text = shown(&out);
+    assert!(text.contains("the commit no-such-commit"), "{text}");
+}
