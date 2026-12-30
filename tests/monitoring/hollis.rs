@@ -1152,6 +1152,23 @@ assert [who(old=31), who('approve_goal'), who(goal='run-1-1')] == ['gate'] * 3
 tasks = {f'{rid}-01-a.txt': 1}
 assert [who(x, goal_tasks=tasks) for x in ('look_at_tasks', 'approve_goal', 'approval')] == ['chat', 'chat', 'gate']
 assert who('approve_goal', old=31, goal_tasks=tasks) == 'gate'
+# The view of that goal has no work for the person while the chat has its time.
+old = open(d + '/state.json').read()
+def view(minutes):
+    who('approve_goal', old=minutes)
+    open(d + '/state.json', 'w').write(json.dumps(dict(json.loads(old), at='approve_goal', goal_tasks=tasks)))
+    g = facts.goal(key)
+    return bool(g['you']), g['asks'], g['step'] == 'The chat answers this'
+assert [view(1), view(31)] == [(False, False, True), (True, True, False)]
+open(d + '/state.json', 'w').write(old)
+# Many active tasks do not hide a task that stopped a short time ago.
+kept, begun = {k: getattr(facts, k) for k in ('every_run', 'read_run', 'factory', 'unique')}, int(time.time()) - 60
+facts.every_run = lambda places: [(seen, f'run-{begun + n}-0001', dict(status='Running' if n else 'Stopped')) for n in range(9)]
+facts.read_run, facts.factory, facts.unique = lambda p, rid, s, plain: dict(items=[1], status=s['status']), lambda *a: {}, lambda runs: None
+got = facts.data(Plain)['runs']
+assert [r['status'] for r in got] == ['Running'] * 8 + ['Stopped'], got
+for k, v in kept.items():
+    setattr(facts, k, v)
 assert who(first=[dict(time='2025-12-01T11:00:00Z', event='started', queue_file='run-1-1-02-x.txt')]) == 'gate', 'a task of a goal'
 os.rename(out, home + '/out')
 open(home + '/out', 'a').write('one more line\n')

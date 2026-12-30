@@ -289,7 +289,7 @@ def by_chat(project, rid, state, events):
     """A chat answers this question, and not the person. The chat of the issues 149 and 161 writes the id of each of its runs into a file (D171).
     It also answers the two questions of its goals (D183). A task of a goal and an old question stay with the person: that chat can be off."""
     asked = next((e for e in reversed(events) if e['event'] == 'asked'), {})
-    if state['status'] != 'Waiting' or time.time() - ms(asked['time']) / 1000 > CHAT_TIME or state.get('goal') or goal_of(events):
+    if state['status'] != 'Waiting' or not asked or time.time() - ms(asked['time']) / 1000 > CHAT_TIME or state.get('goal') or goal_of(events):
         return False
     if asked.get('step') not in (('look_at_tasks', 'approve_goal') if goal_names(project, rid, state) else ('look_at_tests', 'approval', 'look_at_tasks')):
         return False
