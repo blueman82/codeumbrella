@@ -983,6 +983,11 @@ const LINES: &str = "# Changelog
 /// A bad `join_master` with a version script that does `change` to the
 /// changelog of the joined copy. Each side has a new entry.
 fn refuses_the_lines(change: &str) {
+    refuses_the_file(change, "CHANGELOG.md");
+}
+
+/// The same bad step, with the error for the file `name`.
+fn refuses_the_file(change: &str, name: &str) {
     let world = World::new();
     let start = world.change("master", |copy| {
         fs::write(copy.join("CHANGELOG.md"), LINES).unwrap();
@@ -1008,8 +1013,8 @@ fn refuses_the_lines(change: &str) {
     fs::write(run.join("pushed"), format!("{head}\n")).unwrap();
     fs::write(run.join("approved-tests"), "").unwrap();
     let error = world.step("join_master", "run-3").unwrap_err();
-    let want = "not version files: CHANGELOG.md";
-    assert!(error.contains(want), "{change}: {error}");
+    let want = format!("not version files: {name}");
+    assert!(error.contains(&want), "{change}: {error}");
     assert_eq!(world.tip("codeumbrella/run-3"), head, "{change}");
 }
 
@@ -1017,6 +1022,12 @@ fn refuses_the_lines(change: &str) {
 #[test]
 fn join_master_refuses_the_loss_of_a_link_line() {
     refuses_the_lines("grep -v '^.notes]:' CHANGELOG.md > new.txt\nmv new.txt CHANGELOG.md");
+}
+
+/// A dot of the name `CHANGELOG.md` is not any character.
+#[test]
+fn join_master_refuses_a_file_with_a_name_like_the_changelog() {
+    refuses_the_file("echo x > CHANGELOG_md\ngit add CHANGELOG_md", "CHANGELOG_md");
 }
 
 #[test]

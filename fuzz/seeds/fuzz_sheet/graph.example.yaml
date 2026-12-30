@@ -3978,7 +3978,7 @@ steps:
           [ $? -le 1 ] || exit 1
           # The script can also repair only `CHANGELOG.md`. Then its lines must
           # prove that it has no new text and loses no entry.
-          if printf '%s\n' "$bad" | grep -qx CHANGELOG.md; then
+          if printf '%s\n' "$bad" | grep -qxF CHANGELOG.md; then
             root=$(g -C "$j" merge-base "$old" "$tip") || exit 1
             # log <folder> <commit> <name>
             log() { g -C "$1" --no-replace-objects cat-file blob "$2:CHANGELOG.md" > "$c/log-$3" || no "set-version changed files that are not version files: CHANGELOG.md"; }
@@ -4019,7 +4019,7 @@ steps:
                 }
               }
             ' f=base "$c/log-base" f=one "$c/log-one" f=two "$c/log-two" f=merged "$c/log-merged" f=default "$c/log-default" f=new "$c/log-new"; then
-              bad=$(printf '%s\n' "$bad" | grep -vx CHANGELOG.md)
+              bad=$(printf '%s\n' "$bad" | grep -vxF CHANGELOG.md)
             fi
           fi
           [ -z "$bad" ] || no "set-version changed files that are not version files: $bad"
