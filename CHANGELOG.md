@@ -18,7 +18,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- A list and the box for the cause of a no are not on top of each other on the phone.
+- On the phone, a list and the box for the cause of a no do not overlap.
 
 ## [0.6.0] - 2026-12-30
 
