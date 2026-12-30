@@ -8,6 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
+
+## [0.12.1] - 2026-12-30
+
+### Fixed
+
 - A leftover worker no longer blocks `status`, `stop`, `resume` or a goal with the run folder lock.
 
 ## [0.12.0] - 2026-12-30
@@ -16,12 +22,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The user checker also tries things that no example names, and records each result. Run `codeumbrella init --update`.
 - The reviewer and the attacker give no word point for a comment. With a `ste` line, they also give none for a text that the line checks. Run `codeumbrella init --update`.
-
-## [0.11.2] - 2026-12-30
-
-### Fixed
-
-- A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
 
 ## [0.11.2] - 2026-12-30
 
@@ -1601,10 +1601,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.11.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.12.1...master
 
-[0.11.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.11.2
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.12.0...master
+[0.12.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.12.1
 
 [0.12.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.12.0
 

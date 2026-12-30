@@ -188,7 +188,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D108)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`.
-- `take_master` comes between `work_was_done` and `learn`. It merges the newest master into the branch. It has `max_tries: 3` and the line `history`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. Not one of only the number. (D180) A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
+- `take_master` comes between `work_was_done` and `learn`. It merges the newest master into the branch. It has `max_tries: 3` and the line `history`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. Not one of only the number. (D182) A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
 - `take_master` then merges the run branch on GitHub with `--no-ff`. A merge error names its ref. (D112)
 - `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a stopped merge, an open merge at the start or two texts of one changelog entry. (D113, D178)
   - With an open merge at the start, the step starts no merge and changes no file.
