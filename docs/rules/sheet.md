@@ -129,13 +129,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
-- The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D148)
-  - With `local`, `show_github_checks` and `wait_for_joined_checks` run each folder of `.codeumbrella/local-checks` as a check, on the commit in `pushed`. No step reads the GitHub checks.
-  - The folder has the name of the required check, and a file `command` with shell commands. With a file `image`, the check runs in Docker. Then a file `network` with the word `open` gives it a network. With no `image`, it runs in `sandbox-exec`, only with the line `macos_checks_let_worker_code_read_tokens: true`. A name that starts with a dot is not a check file.
-  - `local-checks` in the run folder has the commit and `good`, `bad` or `late` for each check. `late` is bad: the check ran for more than 3600 seconds. `local-output/<name>.log` has the last 1000000 bytes of output.
-  - Each result goes to GitHub as a commit status, and into the part `## Local checks` of the PR text.
-  - A bad check goes to `repair` with the end of its output. After a repair with no new commit, it goes to `approval`. From `wait_for_joined_checks` it goes to `take_master` with the exit code 1. A fault of the setup has the exit code 5 and stops the run. A goal stops at a bad check of `check_goal_pr`, with no `repair`.
-  - `merge` needs a good result of each check for the commit in `pushed`. The files of a check must be as at its run. It sends the results again directly before the merge. It stops at a merge queue.
+- The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D148) `docs/rules/merge.md` has the rules of `local`.
 - The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
