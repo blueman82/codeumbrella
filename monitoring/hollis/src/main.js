@@ -139,17 +139,17 @@ const openOf = items => { const open = items.filter(i => !i.end); return open.fi
 const waitsFor = n => `${n} ${n === 1 ? 'waits' : 'wait'} for the computer`;
 let shown = 0;
 function panels() {
-  shown = at; const all = R, L = $('#left'), Q = $('#right'), ys = [...document.querySelectorAll('.p .s')].map(s => s.scrollTop); L.replaceChildren(); Q.replaceChildren(); const list = at == null ? all : all.map(past).filter(r => r.items.length || view.task?.id === r.id), r = view.task && list.find(r => r.id === view.task.id), i = view.item && ((r || view.old).items.find(i => i.id === view.item.id) || view.item);
+  shown = at; const all = R, L = $('#left'), Q = $('#right'), ys = [...document.querySelectorAll('.p .s')].map(s => s.till > Date.now() ? s.to : s.scrollTop); L.replaceChildren(); Q.replaceChildren(); const list = at == null ? all : all.map(past).filter(r => r.items.length || view.task?.id === r.id), r = view.task && list.find(r => r.id === view.task.id), i = view.item && ((r || view.old).items.find(i => i.id === view.item.id) || view.item);
   if (view.page === 'numbers') num.panels(L); else if (view.page === 'files') fil.redraw(); else if (view.page === 'goal') gol.refresh(); else if (view.page === 'memory' && !i) memoryPanels(L, Q); else if (i && i.kind === 'gate') gatePanels(L, Q, r || i.run, i); else if (i && i.kind === 'wait') waitPanels(L, i); else if (i) workerPanels(L, Q, i); else if (r) taskPanels(L, Q, r); else homePanels(L, Q, list);
   shine(list); document.body.classList.toggle('door', !!drawer);  document.body.classList.toggle('home', view.page === 'home' && !view.task && !i); document.body.classList.toggle('full', full); whole(); if (fresh) $('#cols').scrollTop = 0; else [...document.querySelectorAll('.p .s')].forEach((s, k) => { s.scrollTop = ys[k] || 0; }); fresh = false; document.body.classList.toggle('drum', !!Drum.drum); rawLink($('#left')); trail(); card(); spotlight();
 }
-// A list shows full rows only, and tells how many more there are.
+// A list shows full rows only, one row at the minimum, and tells how many more there are.
 function whole() {
-  const tells = []; document.querySelectorAll('p.under').forEach(b => b.remove()); if (phone()) return;
-  document.querySelectorAll('.p .s').forEach(s => { s.style.maxHeight = ''; s.onscroll = null; const rows = [...s.children]; if (!rows.length || s.scrollHeight <= s.clientHeight + 2) return;
-    const b = el('p', 'under'), go_ = button('More below', () => s.scrollBy({ top: s.clientHeight, behavior: still ? 'auto' : 'smooth' }), 'link'), top = rows[0].offsetTop, end = r => r.offsetTop + r.offsetHeight - top, more_ = s.parentElement.querySelector('.more'); if (!more_) { b.append(go_); s.after(b); } const n = rows.filter(r => end(r) <= s.clientHeight + 1).length; s.style.maxHeight = (n ? end(rows[n - 1]) + 1 : 0) + 'px';
+  const tells = [], short = []; document.querySelectorAll('p.under').forEach(b => b.remove()); if (phone()) return;
+  document.querySelectorAll('.p .s').forEach(s => { s.style.minHeight = s.style.maxHeight = ''; s.onscroll = null; const rows = [...s.children]; if (!rows.length || s.scrollHeight <= s.clientHeight + 2) return;
+    const b = el('p', 'under'), go_ = button('More below', () => { s.to = s.scrollTop + s.clientHeight; s.till = Date.now() + 700; /* a new drawing in that time goes to the same position */ s.scrollTo({ top: s.to, behavior: still ? 'auto' : 'smooth' }); }, 'link'), top = rows[0].offsetTop, end = r => r.offsetTop + r.offsetHeight - top, more_ = s.parentElement.querySelector('.more'); if (!more_) { b.append(go_); s.after(b); } const n = rows.filter(r => end(r) <= s.clientHeight + 1).length; if (n === rows.length) return b.remove(); s.style.maxHeight = end(rows[n ? n - 1 : 0]) + 1 + 'px'; short.push([s, end(rows.find(r => r.tagName !== 'H3') || rows[0]) + 1]);
     if (more_) return; const tell = () => { const k = rows.filter(r => r.tagName !== 'H3' && end(r) > s.scrollTop + s.clientHeight + 14).length; go_.textContent = k ? `${k} more below` : 'That is all'; go_.disabled = !k; }; s.onscroll = tell; tells.push(tell); });
-  tells.forEach(f => f()); // each list gets its last size only after all of them
+  short.forEach(([s, h]) => { if (s.clientHeight < h) { s.style.minHeight = s.style.maxHeight = h + 'px'; s.parentElement.style.flexShrink = 0; } }); tells.forEach(f => f()); // each list gets its last size only after all of them
 }
 // All questions for the person, in one box.
 function waiting(S, l) {
@@ -163,7 +163,7 @@ const narrow = name => { view.project = view.project === name ? null : name; bli
 const work = name => { const l = at == null ? R.filter(r => r.project === name && !over(r.status)) : []; return l.filter(r => !r.goal || r.goal === r.id || !l.some(g => g.id === r.goal)); };
 const state = c => [c.wait && `${c.wait} ${c.wait === 1 ? 'waits' : 'wait'} for you`, c.work && `${c.wait ? c.work + ' ' : ''}at work`, c.dead && `${c.dead} ${c.dead === 1 ? 'gives' : 'give'} no sign of life`, c.paused && waitsFor(c.paused), !c.work && !c.wait && !c.dead && !c.paused && (c.parked ? 'parked' : !c.queue && 'quiet'), c.queue && `${c.queue} in the queue`].filter(Boolean).join(' · ');
 function board(list) {
-  const b = el('nav', 'board'); b.setAttribute('aria-label', 'Projects');
+  const b = el('nav', 'board s'); b.setAttribute('aria-label', 'Projects');
   counts(list).forEach(c => { const w = work(c.name), one = w.length === 1, on = view.project === c.name, e = button('', () => one ? open_(w[0]) : narrow(c.name), 'proj ' + (c.wait ? 'wait' : c.dead ? 'dead' : c.work ? 'on' : 'still') + (view.project && view.project !== c.name ? ' off' : '')); if (one) e.title = 'Open the work of this moment'; else e.setAttribute('aria-pressed', on); e.append(el('strong', '', c.wait ? '!' : c.dead ? '?' : c.work || ''), one ? el('b', '', c.name) : Object.assign(el('b', '', c.name), { title: c.name }), el('small', '', state(c))); if (c.name.length > 16) e.querySelector('b').style.fontSize = `${Math.max(16, 500 / c.name.length)}px`; b.append(e); if (on && !one) w.forEach(r => { const t = button('', () => open_(r), 'now'); t.append(el('b', '', r.name), el('small', '', r.quiet ? 'Gives no sign of life' : r.open ? `${r.open.kind === 'gate' ? 'Waits for your answer' : r.open.name}, ${dur(now() - r.open.start)}` : 'Between two steps')); b.append(t); }); });
   return b;
 }
@@ -192,7 +192,7 @@ function touched(a, id) {
 function homePanels(L, Q, all) {
   if (!drawer) return; const list = view.project ? all.filter(r => r.project === view.project) : all, is = (...k) => k.includes(drawer) || drawer === 'all', f = D.factory.projects; if (is('order')) orderPanel(Q);
   if (is('wait', 'stopped') && drawer !== 'all') taskList(Q, all.filter(r => drawer === 'wait' ? r.open?.kind === 'gate' : r.status === 'Stopped' && gone(r)));
-  if (is('projects')) { P(Q, 'Projects').append(board(all)); taskList(Q, list); }
+  if (is('projects')) { P(Q, 'Projects', 'grow').append(board(all)); taskList(Q, list); }
   if (is('problems')) { const bad = list.flatMap(r => r.bad).sort((a, c) => c.stop - a.stop).slice(0, 30), b = P(Q, bad.length ? 'Latest problems' : 'No problems', 'grow'), s = el('div', 's'); few(bad, 3).forEach(q => s.append(row(hm(q.stop), q.run.name, `${q.name.replace('?', '')}. ${why(q)}`, '', 'bad', () => go(q.run, q)))); if (!bad.length) s.append(el('p', 'sub', 'No step of these tasks ended badly.')); b.append(s); more(b, bad.length, 3, 'problems'); }
   const next = at == null && (is('queue') || view.project) ? f.filter(p => !view.project || p.name === view.project).flatMap(p => (p.queue || []).map((n, k) => [n, p.name, p.held?.[k], p.queued?.[k]])) : [], stay = next.filter(n => n[2]).length;
   if (next.length) { const b = P(Q, `${many(next.length, 'task')} in the queue`, 'grow'), s = el('div', 's'); if (stay) b.append(el('p', 'sub', `${stay} of them ${stay === 1 ? 'waits' : 'wait'} for an earlier task.`)); (drawer === 'queue' ? next : few(next, 2)).forEach(([n, q, h, f]) => s.append(row('', n, h ? `${q}. ${h}.` : q, '', 'queued', f && (() => openFiles(`${q}/.codeumbrella/queue/${f}`))))); b.append(s); if (drawer !== 'queue') more(b, next.length, 2, 'tasks'); }

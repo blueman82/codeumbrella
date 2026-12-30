@@ -11,6 +11,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
 - One question by voice can have 90 seconds, not 30.
 - The click robot of Hollis accepts a click on a step or a card that is open.
+- In Hollis, each list of a project shows at least one task. Before, on a small screen it could show none.
+- In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
 
 ## [0.9.4] - 2026-12-30
 
