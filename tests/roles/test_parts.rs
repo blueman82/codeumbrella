@@ -122,12 +122,14 @@ fn a_check_with_a_short_part_runs_again_with_no_plan() {
     let at = at.expect("no check");
     let want = [
         "check",
+        "run_tests",
         "repair",
         "look_for_lesson",
         "write_pr",
         "size_check",
         "ste_check",
         "check",
+        "run_tests",
     ];
     assert_eq!(all[at..at + want.len()], want, "{all:?}");
     let plans = all.iter().filter(|s| *s == "plan").count();

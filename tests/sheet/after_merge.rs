@@ -78,18 +78,19 @@ const REAL: [&str; 6] = [
 ];
 
 /// The steps that `World::path` shows.
-const SHOWN: [&str; 7] = [
+const SHOWN: [&str; 8] = [
     "build",
     "take_master",
     "set_version",
     "check_limit",
     "repair",
     "check",
+    "run_tests",
     "plan",
 ];
 
 /// The path of today between the two questions.
-const TODAY: [&str; 25] = [
+const TODAY: [&str; 26] = [
     "mark",
     "copy_tests",
     "build",
@@ -103,12 +104,13 @@ const TODAY: [&str; 25] = [
     "write_pr",
     "size_check",
     "ste_check",
-    "check_tests",
     "check_safety",
     "check_review",
     "check_security",
     "check_use",
     "check",
+    "check_tests",
+    "run_tests",
     "no_locked_files",
     "push",
     "follow_up",
@@ -575,6 +577,7 @@ fn a_broken_limit_goes_to_repair_and_a_shorter_code_gets_to_approval() {
         "check_limit bad",
         "repair good",
         "check good",
+        "run_tests good",
     ];
     assert_eq!(w.path(), want);
     let result = w.limit_result();
@@ -595,6 +598,7 @@ fn code_at_the_limit_uses_no_try_of_repair() {
         "set_version bad",
         "check_limit good",
         "check good",
+        "run_tests good",
     ];
     assert_eq!(w.path(), want);
     assert_eq!(w.sim.count("repair"), 0);

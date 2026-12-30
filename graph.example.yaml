@@ -2274,7 +2274,7 @@ steps:
   # The last command finds the commit of the run branch one time, and it reads
   # only that commit. A good result writes the full SHA into `tested` in the
   # run folder. This is the one record of the tested commit for all checks. The
-  # cause: the other checks come between this step and the push. `push` and
+  # cause: `check` and `run_tests` come between this step and the push. `push` and
   # `merge` refuse a different commit. The record does not show a change of the
   # work copy with no commit.
   size_check:
@@ -2572,7 +2572,8 @@ steps:
   # To enable this check, set next of ste_check to supervisor_check before a run.
   # The person writes the command in the project folder. Its first argument is
   # the run id. Its second argument is the work copy path from the project folder.
-  # The checkers get its output. The repair worker gets its error text.
+  # The four readers get its output, and `check_tests` gets the report of `check`.
+  # The repair worker gets its error text.
   supervisor_check:
     type: command
     run:
@@ -2593,20 +2594,29 @@ steps:
     on_bad: repair
     next: check
 
-  # Five checkers look at the work at the same time. This step is a fan.
+  # Four readers look at the work at the same time. This step is a fan.
   # The result is good only if all the steps in the `fan` line are good.
-  # A bad result goes to the repair step, with the report of each checker.
-  # Before that, `check_tests` can get one second check (see `check_tests`).
-  # The second check uses no try of `repair`, and the other checkers do not
-  # run again.
+  # A good result goes to `run_tests`, which runs the full tests. A bad result
+  # goes to the repair step, with the report of each reader. So a change that a
+  # reader refuses uses no full test.
   #
   # With `keep_if_only`, a repair that changes only the paper `pr` keeps the
   # good results. The bad parts and each part that reads `pr` run again. A
   # change of the code, the commit or a different paper runs all parts.
   check:
     type: fan
-    fan: [check_tests, check_safety, check_review, check_security, check_use]
+    fan: [check_safety, check_review, check_security, check_use]
     keep_if_only: [pr]
+    on_bad: repair
+    next: run_tests
+
+  # The full tests run only after the good results of the four readers. This
+  # step is a fan of one checker, so `check_tests` can get its second check. It
+  # has no line `keep_if_only`, so it keeps no test result of an earlier check.
+  # A bad result goes to the repair step.
+  run_tests:
+    type: fan
+    fan: [check_tests]
     on_bad: repair
     next: no_locked_files
 
@@ -2619,10 +2629,10 @@ steps:
   #
   # The command can be incorrect, and not the code. So this
   # checker then gets one second check, with the first result as the result
-  # before. A bad second check goes to `repair` with the fan `check`.
+  # before. No reader starts again for it. A bad second check goes to `repair`
+  # with the fan `run_tests`.
   #
-  # If this checker itself says bad, there is no second check. If a different
-  # checker is bad at the same time, there is also no second check.
+  # If this checker itself says bad, there is no second check.
   #
   # The checker also runs the command of the line `Limit check:`, if the task
   # has that line. So a repair cannot break the limit of the task.
@@ -2692,7 +2702,7 @@ steps:
   # A builder repairs the code. The builder gets the report of the checker.
   # Then `look_for_lesson` reads the summary of the builder. Then the writer
   # makes the PR text agree with the new change. Then `ste_check` runs, and
-  # the checkers look again.
+  # `check` and `run_tests` work again.
   #
   # A bad GitHub check of the PR also comes here, with the end of its log. The
   # names and the log are data from GitHub.
@@ -3785,7 +3795,8 @@ steps:
   # No AI. Master changed after your yes. This step merges the new master into
   # the commit in `pushed`, in a new copy in `clean/joined` of the run folder.
   # A merge with a `conflict` is a bad result, and the run goes to
-  # `take_master`. There all checkers look, and you get the question again.
+  # `take_master`. There all five checkers look again, and you get the question
+  # again.
   #
   # The copy gets its commits only from the clean copy, and no `include.path`.
   # So no commit that is only in `work` gets into it. Then the step runs

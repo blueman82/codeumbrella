@@ -16,7 +16,7 @@ use std::process::Command;
 use std::sync::Mutex;
 
 /// Each step of the default sheet with an `on_bad` line, and its target.
-const ON_BAD: [(&str, &str); 38] = [
+const ON_BAD: [(&str, &str); 39] = [
     ("test_before", "test_before"),
     ("attack_plan", "correct_plan"),
     ("attack_plan_2", "correct_plan_2"),
@@ -31,6 +31,7 @@ const ON_BAD: [(&str, &str); 38] = [
     ("ste_check", "repair"),
     ("supervisor_check", "repair"),
     ("check", "repair"),
+    ("run_tests", "repair"),
     ("work_was_done", "do_work"),
     ("take_master", "fix_merge"),
     ("fix_merge", "look_for_outdated_test"),
@@ -164,7 +165,7 @@ fn the_help_names_step_minutes_and_its_default() {
 // ---------------------------------------------------------------------
 
 /// A simulated worker on a computer with an error. In its first `broken`
-/// times, each part of the fan gives `No check:`. The step `repair` changes
+/// times, `check_tests` gives `No check:`. The step `repair` changes
 /// no file and gives a bad result. The planner writes only the first time.
 struct NoCheck {
     broken: usize,
@@ -195,7 +196,7 @@ impl Worker for NoCheck {
                 fs::write(path.join("file.md"), job.step)?;
             }
         }
-        let broken = job.step.starts_with("check_") && tries <= self.broken;
+        let broken = job.step == "check_tests" && tries <= self.broken;
         let (ok, summary) = if broken {
             (false, "No check: the shell does not start, ENOTSUP")
         } else if job.step == "repair" {

@@ -39,7 +39,7 @@ In a task run of a goal, the words `default branch` and `master` on this page me
 - A bad `same_master` goes to `join_master`. With no file `pushed`, `same_master` examines only master. (D140)
   - `join_master` merges the new master into the commit in `pushed`, in `clean/joined`, and pushes it. It has `max_tries: 3` and the line `history`. In a run of a goal, it sets no version, and `copy_trial` sets it.
   - `check_joined` then looks at the merged code, and `wait_for_joined_checks` at the GitHub checks. Only that step writes `tested`, and goes to `merge`.
-  - No checker of `check` runs again, and the person gets no question. A bad result of these three steps goes to `take_master`, and then to the question.
+  - No checker of `check` or `run_tests` runs again, and the person gets no question. A bad result of these three steps goes to `take_master`, and then to the question.
 - With `error_is_bad: true`, an error of the worker gives a bad result, and its summary starts with `No result: `. Only a worker step with `on_bad` can have this line. (D140)
 - `merge` merges only the commit in `pushed`, into the default branch. It has `on_bad: same_master` and `on_bad_exit: 3`. A changed PR head and a new default branch give the exit code 3. Each other error stops the run, and its note starts with `Step merge: Error:`. (D112) In a run of a goal, `merge` merges into the trial branch.
   - `merge` reads the PR first, and again after an error of the merge. If the pushed commit merged into the default branch, the step is good and starts no second merge. (D116)

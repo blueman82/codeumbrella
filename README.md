@@ -12,7 +12,7 @@ Before the plan, the step `test_before` runs your test command in the sandbox of
 
 `muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
 
-An attacker looks for weak points in the plan before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Five checkers look at each piece of work at the same time. One runs the tests that you gave approval for. One reads the change for safety problems. A reviewer reads it for errors.
+An attacker looks for weak points in the plan before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
 A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does.
 
@@ -211,7 +211,7 @@ The step `supervisor_check` is for a check that uses a local service, such as a 
 1. Put the commands of the check in the file `.codeumbrella/supervisor-check`. It is an executable plain file with one link. The supervisor runs it from the project folder. It gives the run ID as `$1` and the run checkout path as `$2`. For Docker, the commands build an image and run the tests in it.
 2. Use the run checkout to select the commit to build. Run the test code of the project in a container or an isolated runner. Use only commands that you set in the check file. Read task text and worker output as data.
 3. Before you start a run, set `next: supervisor_check` in the `ste_check` step of `.codeumbrella/graph.yaml`.
-4. After a good result, print a short result with the commit and the tests. For Docker, also print the image ID. The checkers see that output.
+4. After a good result, print a short result with the commit and the tests. For Docker, also print the image ID. The four readers see that output.
 5. After an error, write the cause to standard error. The run stops for the owner when the error status is not 1. Use these exit statuses:
    - Exit status 1 is for bad project tests or a bad build that the worker can repair.
    - Exit status 2 is for setup errors. Check the access to the service first. For Docker, use `docker info`.
@@ -517,7 +517,7 @@ Eight stops have their own cause:
 | The line `Cause:` starts with `New task:` | No try of the run can do the task as its text is. Change the task text and start a new run. |
 | GitHub removed the PR from the merge queue with no merge | The note gives the reason of GitHub. A usual `resume` stops again. For a new try, write `merge` as the value of `at` in `state.json`, and then use `resume`. |
 | `body.md` has the heading `## For the person` or `## PR text checklist` | That text does not go to GitHub. Write `write_pr` as the value of `at` in `state.json`, and then use `resume`. Do not correct `body.md` by hand. |
-| `Step check: the fan part` or `Step check: the fan parts` | One or more checkers gave no result. The other checkers keep their results, and `resume` starts only the checkers with no result. If you changed the code by hand, first write `write_pr` as the value of `at` in `state.json`. Then `resume` starts all checkers again. |
+| `Step check: the fan part`, `Step check: the fan parts` or `Step run_tests: the fan part` | One or more checkers gave no result. The other checkers keep their results, and `resume` starts only the checkers with no result. If you changed the code by hand, first write `write_pr` as the value of `at` in `state.json`. Then `resume` starts all checkers again. |
 | A different command works on this run | Wait until that command ends. After a kill, run `codeumbrella status <run-id>`. It repairs the run and shows Stopped. |
 
 The factory does not work in a linked git worktree.

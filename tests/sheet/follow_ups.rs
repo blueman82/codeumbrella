@@ -130,7 +130,10 @@ fn ways_to(graph: &Graph, to: &str) -> Vec<String> {
 fn push_goes_to_follow_up_and_follow_up_to_check_follow_ups() {
     let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
-    assert_eq!(check.next.as_deref(), Some("no_locked_files"));
+    assert_eq!(check.next.as_deref(), Some("run_tests"));
+    let tests = graph.step("run_tests").unwrap();
+    assert_eq!(tests.next.as_deref(), Some("no_locked_files"));
+    assert_eq!(tests.on_bad.as_deref(), Some("repair"));
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
     let push = graph.step("push").unwrap();
     assert_eq!(push.next.as_deref(), Some("follow_up"));
@@ -153,7 +156,8 @@ fn no_worker_step_comes_between_check_and_push() {
     let locked = graph.step("no_locked_files").unwrap();
     assert_eq!(locked.kind, Kind::Command);
     assert_eq!(locked.next.as_deref(), Some("push"));
-    assert_eq!(ways_to(&graph, "no_locked_files"), ["check"]);
+    assert_eq!(ways_to(&graph, "run_tests"), ["check"]);
+    assert_eq!(ways_to(&graph, "no_locked_files"), ["run_tests"]);
     assert_eq!(ways_to(&graph, "push"), ["no_locked_files"]);
     let push = graph.step("push").unwrap();
     assert_eq!(push.kind, Kind::Command);
@@ -392,6 +396,7 @@ fn after_the_push_the_run_goes_to_follow_up_and_then_to_find_pr() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -412,6 +417,7 @@ fn a_bad_check_of_the_tasks_goes_to_correct_follow_ups_and_back() {
     assert_eq!(run.state.at.as_deref(), Some("approval"));
     let path = pairs(&[
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),

@@ -12,6 +12,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
 - A timer can start the checks of Hollis each night. A new fault becomes one task in the queue. `monitoring/README.md` tells how to install it.
 - In the box of a step, a click on a line opens that moment.
 - Below the rings of a step, Hollis tells which step you look into and what a ring is.
@@ -27,7 +28,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The light of a task that waits for you moves slowly and gathers at the ball. Before, it did not move.
 - The ball of Hollis stays in its position when you send a no.
 - A click on a different part of the screen stops the tour of Hollis for that time.
-- A list and the box for the cause of a no are not on top of each other on the phone.
+- On the phone, the box for the cause of a no is not on top of a list.
 - The next question does not move the ball of Hollis, and a long project name shows in full.
 
 ## [0.5.0] - 2026-12-29

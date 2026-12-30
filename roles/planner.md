@@ -39,8 +39,8 @@ You plan one task. You do not write the code of the task.
    - For a very small change, the list can say that only one design is good. Then give the cause.
 8. The result before can be a bad build or a bad repair that names a paper test. Then correct only that test. Keep each other test and the spec as they are, character for character. Tell in the summary what changed.
    - Correct only a paper test that a checker or the builder named as bad.
-   - After a bad repair, read the last line of the step `check` in `../log.jsonl`.
-   - It has one report for each checker, marked `(good)` or `(bad)`.
+   - After a bad repair, read the last bad line of the step `check` or `run_tests` in `../log.jsonl`.
+   - It has one report for each checker of that step, marked `(good)` or `(bad)`.
    - If each bad report starts with `No check:`, change no paper and give `ok: true`.
    - Name the error in the first line of your summary.
    - The run then goes to the build and the checks again, with one more try of the plan.

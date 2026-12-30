@@ -84,7 +84,7 @@ const REAL: [&str; 17] = [
 ];
 
 /// The steps from a good `take_master` to the next PR question.
-pub const AGAIN: [&str; 14] = [
+pub const AGAIN: [&str; 15] = [
     "take_master",
     "learn",
     "look_for_stops",
@@ -93,6 +93,7 @@ pub const AGAIN: [&str; 14] = [
     "size_check",
     "ste_check",
     "check",
+    "run_tests",
     "no_locked_files",
     "push",
     "follow_up",

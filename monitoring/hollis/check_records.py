@@ -16,6 +16,7 @@ QUIET = {
     'required_checks': 'a bad result is on the page', 'show_github_checks': 'the question after it has the count of the checks', 'wait_for_joined_checks': 'a bad result is on the page',
     'work_was_done': 'a guard with nothing to tell', 'no_locked_files': 'a guard with nothing to tell', 'check_joined': 'a guard with nothing to tell',
     'check': 'the start of the checkers, and each checker is on the page',
+    'run_tests': 'the start of the full tests, and check_tests is on the page',
     'look_for_no': 'it picks the next step', 'look_for_stops': 'it picks the next step', 'look_for_lesson': 'it picks the next step', 'look_for_outdated_test': 'it picks the next step',
     'same_master': 'it picks the next step', 'join_master': 'it picks the next step', 'find_pr': 'it picks the next step',
     'push': 'a part of the PR, and the question has its link', 'open_pr': 'a part of the PR, and the question has its link',
@@ -26,7 +27,7 @@ QUIET = {
 }
 # A bad result of these commands only picks the next step, and the run goes on. A bad result that stops the run is always on the page.
 CHOICE = {
-    'check': 'the bad checker is on the page', 'find_pr': 'there is no PR yet', 'same_master': 'the main branch changed', 'join_master': 'the merge with the main branch comes next, and it is on the page',
+    'check': 'the bad checker is on the page', 'run_tests': 'the bad checker is on the page', 'find_pr': 'there is no PR yet', 'same_master': 'the main branch changed', 'join_master': 'the merge with the main branch comes next, and it is on the page',
     'look_for_no': 'it picks the next step', 'look_for_stops': 'it picks the next step', 'look_for_lesson': 'it picks the next step', 'look_for_outdated_test': 'it picks the next step',
     'work_was_done': 'the builder works again, and that is on the page', 'merge': 'the main branch changed, and the factory does the steps before it again',
 }
