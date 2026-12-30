@@ -6,6 +6,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-30
+
 ### Fixed
 
 - A run at the merge lock sees a dead run after two minutes, also with GNU `find`.
@@ -1512,7 +1514,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.3...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.4...master
+
+[0.9.4]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.4
 
 [0.9.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.3
 
