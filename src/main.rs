@@ -2216,7 +2216,7 @@ fn plain(base: &Path, path: &str) -> Option<String> {
     let mut full = base.to_path_buf();
     for part in Path::new(path).components() {
         full.push(part);
-        if fs::symlink_metadata(&full).map_or(true, |m| m.is_symlink()) {
+        if full.is_symlink() {
             return None;
         }
     }
@@ -2227,8 +2227,7 @@ fn plain(base: &Path, path: &str) -> Option<String> {
 /// numbers. Each other file does not count.
 fn goal_rows(goal: &Path) -> Result<Vec<Row>> {
     let start = format!("{}-", run_id(goal));
-    let link = |p: &str| fs::symlink_metadata(goal.join(p)).is_ok_and(|m| m.is_symlink());
-    if link("papers") || link("papers/tasks") {
+    if goal.join("papers").is_symlink() || goal.join("papers/tasks").is_symlink() {
         return Ok(Vec::new());
     }
     let mut rows = Vec::new();
@@ -2308,8 +2307,7 @@ fn write_page(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Option<
 /// Holds the lock of the page from the first read to the rename.
 fn locked_page(goal: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<()> {
     let path = goal.join("plan.lock");
-    let link = fs::symlink_metadata(&path).is_ok_and(|m| m.is_symlink());
-    ensure!(!link, "{} is a link", path.display());
+    ensure!(!path.is_symlink(), "{} is a link", path.display());
     let lock = fs::OpenOptions::new()
         .append(true)
         .create(true)
