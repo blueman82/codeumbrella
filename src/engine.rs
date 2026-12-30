@@ -161,8 +161,8 @@ const MAX_STOPS: usize = 2;
 const TESTS: &str = "look_at_tests";
 const APPROVAL: &str = "approval";
 
-/// The question about the tasks of a goal.
-const LIST: &str = "look_at_tasks";
+/// The step with the question about the list of a goal.
+pub const LIST: &str = "look_at_tasks";
 
 /// The maximum number of new attacks before one question of a run of a goal.
 const MAX_ATTACKS: u32 = 3;
@@ -245,6 +245,12 @@ pub trait Worker: Sync {
     /// Gives an error if it cannot do the task runs.
     fn tasks(&self, run: &mut Run, _graph: &Graph) -> Result<Outcome> {
         bail!("no task run can start for {}", run.dir.display())
+    }
+
+    /// Writes the page of the goal of the run `run`, and gives its path. `None` tells
+    /// that there is no page. The default writes none.
+    fn page(&self, _run: &Run, _graph: &Graph) -> Option<PathBuf> {
+        None
     }
 }
 
@@ -593,7 +599,7 @@ fn text_print(text: &[u8]) -> u64 {
 
 /// The lines of the goal text `task` that give an example: `E`, a number, and
 /// `.` or `:`.
-fn examples(task: &str) -> impl Iterator<Item = &str> {
+pub fn examples(task: &str) -> impl Iterator<Item = &str> {
     task.lines().map(str::trim_end).filter(|line| {
         let rest = line.strip_prefix('E').unwrap_or_default();
         let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
@@ -1237,7 +1243,13 @@ impl Run {
         remove_or_print(&self.dir.join(WAITS));
         remove_or_print(&self.dir.join(NEW_WAITS));
         self.halt(Status::Running, String::new())?;
+        // The page is old after a `resume` and after an answer. It waits until
+        // a step took the answer, so it shows no answered question.
+        let mut stale = true;
         while let Some(name) = self.state.at.clone() {
+            if std::mem::take(&mut stale) && self.state.answer.is_none() {
+                worker.page(self, graph);
+            }
             let step = graph.step(&name)?;
             let start = Instant::now();
             self.state.since = Some(log::now()?);
@@ -1260,6 +1272,7 @@ impl Run {
                         self.state.last = Some(outcome.clone());
                         self.state.results.insert(name, outcome);
                         self.save()?;
+                        stale = step.kind == Kind::Person;
                         continue;
                     }
                     let note = format!("Step {name} gave a bad result: {}", outcome.summary);
@@ -1650,7 +1663,7 @@ impl Run {
         // Before each step, also a step for the person: no paper changed.
         self.check_papers(step)?;
         if step.kind == Kind::Person {
-            return self.ask(name, step, graph, before);
+            return self.ask(name, step, graph, worker, before);
         }
         if step.kind == Kind::Runs {
             self.state.conducting = true;
@@ -1739,6 +1752,7 @@ impl Run {
         name: &str,
         step: &Step,
         graph: &Graph,
+        worker: &dyn Worker,
         before: Option<Outcome>,
     ) -> Result<Did> {
         let answer = self.state.answer.take();
@@ -1764,6 +1778,15 @@ impl Run {
                 "{head}{goal}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
             );
             self.halt(Status::Waiting, note)?;
+            // The page reads the notebook with the question. Its path comes
+            // directly after the start of the note, so that a cut keeps it.
+            if name == LIST
+                && let Some(page) = worker.page(self, graph)
+            {
+                let page = format!("Plan: {} . ", page.display());
+                self.state.note.insert_str(head.len(), &page);
+                self.save()?;
+            }
             log::event(&self.dir, "asked", json!({"step": name}));
         }
         // Each answer of the person, yes or no, starts a new cycle: the named
@@ -2799,7 +2822,8 @@ fn needed(clean: &str) -> Vec<(&str, Vec<&str>)> {
 }
 
 /// The text of the line `Test command:` of a task.
-fn test_line(task: &str) -> Option<&str> {
+#[must_use]
+pub fn test_line(task: &str) -> Option<&str> {
     task.lines().find_map(|l| l.strip_prefix("Test command:"))
 }
 

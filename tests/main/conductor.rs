@@ -91,6 +91,7 @@ fill)
   cp "$d"/papers/tasks/*.txt .codeumbrella/queue/
   ;;
 trial)
+  [ ! -f "$d/plan.md" ] || cp "$d/plan.md" "$CU_DATA/seen.md"
   [ ! -f "$CU_DATA/no-trial" ] || { echo "no trial branch" >&2; exit 1; }
   one=
   [ ! -f "$CU_DATA/one-branch" ] || one="--single-branch"
@@ -622,6 +623,42 @@ fn task_output(goal: &Path, name: &str) -> String {
 // ---------------------------------------------------------------------
 // The setting
 // ---------------------------------------------------------------------
+
+/// A step after the answer, and the step of a `resume`, read the page of the
+/// goal.
+#[test]
+fn a_later_step_sees_no_answered_question_and_no_ended_stop() {
+    let dir = project(BLOCK);
+    add(&dir, "01-a.txt", "part-a.txt", "");
+    let goal = start(&dir);
+    let bad = dir.join("bin/no-trial");
+    fs::write(&bad, "").unwrap();
+    let seen = dir.join("bin/seen.md");
+    let old = [
+        "waits for your yes",
+        "the goal waits",
+        "the goal stopped",
+        "this task can start",
+        "codeumbrella run --next",
+    ];
+    let check = || {
+        let text = read(&seen);
+        for line in ["**You:** nothing at this time.", "| 1 | a | - | waits |"] {
+            assert!(text.lines().any(|l| l == line), "no line {line}: {text}");
+        }
+        for words in old {
+            assert!(!text.contains(words), "{words}: {text}");
+        }
+        fs::remove_file(&seen).unwrap();
+    };
+    yes(&dir, &goal, "look_at_tasks");
+    check();
+    let page = read(&goal.join("plan.md"));
+    assert!(page.contains("the goal stopped"), "{page}");
+    fs::remove_file(&bad).unwrap();
+    resume(&dir, &goal);
+    check();
+}
 
 /// Example E1 of the task.
 #[test]

@@ -49,7 +49,7 @@ export function streams(h) {
     const was = F.at; F = f; const l = f.list.slice(0, MOST), jump = first || f.at !== was;
     for (const t of [...S]) if (!l.some(r => r.id === t.id) && !t.leave) { const done = !jump && f.at == null && f.done(t.id); t.leave = done ? 4.5 : .8; if (done) { t.mood = 'done'; t.p = 1; t.words = 'Merged'; } else if (jump && f.at != null) end(t); }
     l.forEach(r => { let t = S.find(t => t.id === r.id); if (t?.leave) { end(t); t = null; } t ||= start(r); Object.assign(t, { p: r.p, mood: r.mood, words: r.words, sub: r.sub, name: r.name }); if (jump) t.u.uHead.value = t.p; });
-    S.forEach(tell); const max = Math.max(3, ...S.map(t => t.slot + 1)); if (max !== slots && S.length) slots = l.length > slots || max > slots ? max : slots; if (!S.length || S.every(t => t.slot < 3) && slots > 3) slots = 3; // the lines go near each other again only when there is space
+    S.forEach(tell); slots = S.every(t => t.slot < 3) ? 3 : Math.max(slots, ...S.map(t => t.slot + 1)); // the lines go near each other again only when there is space
     first = false; history(); question(); head();
   }
   const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', silent: ' bad' })[t.mood] || '';
@@ -90,10 +90,10 @@ export function streams(h) {
   past.onpointerleave = e => { if (e.pointerType === 'touch') return setTimeout(() => { if (hot === say.last) { hot = tap = -1; dirty = true; say(''); } }, 4000); hot = -1; dirty = true; say(''); }; past.onclick = () => { if (!touch || tap === say.last) return h.act('memory'); tap = say.last; }; // on a phone, the first tap shows the day
 
   // ---------- where the light goes. All sizes come from the window, as pixels.
-  function room() { const w = V.w, H = V.h = innerHeight; V.w = innerWidth; const size = `${V.w} ${H}`, high = F.asks.length ? gate.offsetHeight : 0; if (tall.size !== size || !high) tall = { size, high }; tall.high = Math.max(tall.high, high, F.asks.length ? most : 0); // the next question can be shorter, and the ball does not move for that
-    const n = h.narrow(), foot = Math.max(n ? 178 : 176, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; const r = { w: V.w, top, foot, b: n && F.asks.length && gate.offsetTop ? gate.offsetTop + high - tall.high + 18 : H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? tall.high + 10 : 0)), cx: V.w / 2 }; const key = `${V.w} ${H}`; if (F.drawer && held?.key === key) r.b = held.b; else held = { key, b: r.b }; return r; } // an open list does not move the ball
+  function room() { const H = V.h = innerHeight; V.w = innerWidth; const size = `${V.w} ${H}`, high = F.asks.length ? gate.offsetHeight : 0; if (tall.size !== size || !high) tall = { size, high }; tall.high = Math.max(tall.high, high, F.asks.length ? most : 0); // the next question can be shorter, and the ball does not move for that
+    const n = h.narrow(), foot = Math.max(n ? 178 : 176, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; const r = { w: V.w, top, foot, b: n && F.asks.length && gate.offsetTop ? gate.offsetTop + high - tall.high + 18 : H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? tall.high + 10 : 0)), cx: V.w / 2 }; if (F.drawer && held?.key === size) r.b = held.b; else held = { key: size, b: r.b }; return r; } // an open list does not move the ball
   function place(t) {
-    const n = slots, k = n === 1 ? .5 : t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, side = Math.min(V.cx, V.w - V.cx), low = V.h - 176 - 92, high = document.body.classList.contains('deep') ? 226 : 190;
+    const n = slots, k = t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, side = Math.min(V.cx, V.w - V.cx), low = V.h - 176 - 92, high = document.body.classList.contains('deep') ? 226 : 190;
     u.uA.value.set(T ? -(V.cy - foot0 - 8) / q : -(V.cx - 8) / q, T ? (1 - 2 * k) * side * .8 / q : (V.cy - (high + (low - high) * k)) / q, (k - .4) * 3);
     const far = T ? V.h - V.foot - Math.min(V.h * .3, 262) + 18 - V.cy : Math.min(side * .6, side - 292, (V.cy - 96) / .56); u.uB.value.set(Math.max(40, far) / q, half - 2 * half * k, Math.min(.26, 1.05 / n), (.5 - k) * 2.4); u.uC.value.set((V.w - (T ? 24 : 44) - V.cx) / q, (V.cy - (V.h - 122)) / q, .6);
   }

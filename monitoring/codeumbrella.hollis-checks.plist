@@ -26,8 +26,6 @@
     <key>Minute</key>
     <integer>0</integer>
   </dict>
-  <key>ProcessType</key>
-  <string>Background</string>
   <key>StandardOutPath</key>
   <string>{home}/Library/Logs/codeumbrella-hollis-checks.log</string>
   <key>StandardErrorPath</key>

@@ -4,14 +4,15 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, Lock, Numbers, Outcome, Run, Status,
-    Worker, end_command, hook, next_pause, number, parent_has_lock, process, record_command,
-    remove_alive, trial_branch, wait_notes, walled_git,
+    ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers, Outcome, Run,
+    Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock, process,
+    record_command, remove_alive, test_line, trial_branch, wait_notes, walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider};
 use codeumbrella::log::{self, count, print_line};
 use codeumbrella::{claude::Claude, codex::Codex};
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 use std::io::{self, ErrorKind, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -126,7 +127,11 @@ impl Worker for Mixed {
     fn tasks(&self, run: &mut Run, graph: &Graph) -> Result<Outcome> {
         let line = graph.conductor.as_ref();
         let line = line.context("the sheet has no block conductor")?;
-        conduct(run, usize::try_from(line.max_runs)?, &self.options)
+        conduct(run, graph, usize::try_from(line.max_runs)?, &self.options)
+    }
+
+    fn page(&self, run: &Run, graph: &Graph) -> Option<PathBuf> {
+        write_page(&run.dir, Some(graph), &[])
     }
 }
 
@@ -295,27 +300,24 @@ fn main() -> Result<()> {
     let target = match &cli.command {
         Cmd::Hook => return hook().map_or(Ok(()), |text| out.line(&text)),
         Cmd::Queue => return queue(&runs, &mut out),
-        Cmd::Stop { run } => return stop(&run_folder(&runs, run)?, run, &mut out),
+        Cmd::Stop { run } => {
+            let dir = run_folder(&runs, run)?;
+            let stopped = stop(&dir, run, &mut out);
+            refresh_page(&cli, &dir);
+            return stopped;
+        }
         Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),
-        Cmd::Requeue { run, not_merged } => return requeue(&runs, run, *not_merged, &mut out),
+        Cmd::Requeue { run, not_merged } => {
+            requeue(&runs, run, *not_merged, &mut out)?;
+            refresh_page(&cli, &runs.join(run));
+            return Ok(());
+        }
         Cmd::Init { update } => {
             init(*update, &mut out)?;
             add_project();
             return Ok(());
         }
-        Cmd::Status { run, wait } => {
-            let (dir, others) = match run {
-                Some(id) => (runs.join(id), 0),
-                None => oldest_question(&runs)?,
-            };
-            repair(&dir, &mut out)?;
-            let run = if *wait {
-                wait_for(&dir, &mut out)?
-            } else {
-                Run::open(dir)?
-            };
-            return show(&run, others, &mut out);
-        }
+        Cmd::Status { run, wait } => return status(&cli, &runs, run.as_deref(), *wait, &mut out),
         Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(runs.join(run)),
         Cmd::Run { .. } | Cmd::Goal { .. } => None,
         Cmd::GoalTask { goal, file } => goal_task_target(&runs, goal, file)?,
@@ -330,7 +332,7 @@ fn main() -> Result<()> {
     if let Cmd::GoalTask { goal, .. } = &cli.command {
         check_conductor(&run_folder(&runs, goal)?, &graph)?;
     }
-    let (mut run, _lock) = match (&cli.command, target.zip(lock)) {
+    let (mut run, lock) = match (&cli.command, target.zip(lock)) {
         (Cmd::Run { task, .. }, _) => {
             start_run(&cli, &runs, task.as_deref(), None, &graph, &mut out)?
         }
@@ -343,7 +345,7 @@ fn main() -> Result<()> {
             (Run::open(dir)?, lock)
         }
     };
-    let _beat = Heartbeat::start(&run.dir, BEAT);
+    let beat = Heartbeat::start(&run.dir, BEAT);
     match &cli.command {
         Cmd::Answer {
             step, answer, text, ..
@@ -371,8 +373,35 @@ fn main() -> Result<()> {
         run.go(&graph, &cli.roles, &worker)?;
     }
     // A step error comes first. Then the kept print error comes.
-    show(&run, 0, &mut out)?;
+    show(&run, 0, None, &mut out)?;
+    // The run is free before the page, so the page shows no ended task at work.
+    drop((beat, lock));
+    write_page(&run.dir, Some(&graph), &[]);
     out.error.map_or(Ok(()), Err)
+}
+
+/// Writes the page for a command that did not load the sheet.
+fn refresh_page(cli: &Cli, dir: &Path) -> Option<PathBuf> {
+    let graph = Graph::load(&cli.sheet, &cli.roles).ok();
+    write_page(dir, graph.as_ref(), &[])
+}
+
+/// Shows where the run `id` is, or the run of the oldest question. With
+/// `wait`, it first waits until the run is not `Running`.
+fn status(cli: &Cli, runs: &Path, id: Option<&str>, wait: bool, out: &mut Out) -> Result<()> {
+    let (dir, others) = match id {
+        Some(id) => (runs.join(id), 0),
+        None => oldest_question(runs)?,
+    };
+    repair(&dir, out)?;
+    let run = if wait {
+        wait_for(&dir, out)?
+    } else {
+        Run::open(dir)?
+    };
+    // Only the status of the goal itself names the page.
+    let page = refresh_page(cli, &run.dir).filter(|p| p.parent() == Some(run.dir.as_path()));
+    show(&run, others, page.as_deref(), out)
 }
 
 /// Tells if the task run of a goal has work. A new run and a run that a kill
@@ -1168,7 +1197,7 @@ fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         remove_alive(dir);
         remove(&lock)?;
     }
-    show(&run, 0, out)
+    show(&run, 0, None, out)
 }
 
 /// Returns `text` with no terminal codes and one space for each other
@@ -1208,7 +1237,7 @@ fn hide(text: &str) -> String {
 
 /// Prints the status text of a run. `others` is the count of the other
 /// questions that wait. Gives back the print error of `out`.
-fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
+fn show(run: &Run, others: usize, page: Option<&Path>, out: &mut Out) -> Result<()> {
     // The screen gets a short note. The full text is in the log.
     // The start of a question note stays whole, so the PR link stays in the text.
     let head = run.head();
@@ -1265,6 +1294,9 @@ fn show(run: &Run, others: usize, out: &mut Out) -> Result<()> {
     } else if state.status == Status::Stopped {
         out.line(&format!("To continue: codeumbrella resume {id}"))?;
         out.line("Resume only after the person says yes. An AI must not give this approval.")?;
+    }
+    if let Some(page) = page {
+        line(out, "Plan:", &page.display().to_string())?;
     }
     if others > 0 {
         let others = u64::try_from(others).unwrap_or(u64::MAX);
@@ -1460,13 +1492,18 @@ fn task_cause(runs: &Path, goal: &Run, name: &str) -> Result<String> {
     })
 }
 
+/// Tells if the merge `commit` of a task counts for the goal. A goal that is
+/// `Done`, or with no clean copy, has only the records.
+fn merged_in_goal(goal: &Run, commit: &str) -> bool {
+    let record_only = goal.state.status == Status::Done || !goal.dir.join("clean").exists();
+    record_only || in_trial(&goal.dir, commit)
+}
+
 /// The lines of `status` about the tasks of a goal.
 fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
     let runs = run.dir.parent().context("the run has no runs folder")?;
     let goal = run_id(&run.dir);
     let (mut lines, mut done) = (Vec::new(), 0);
-    // A goal that is `Done`, or with no clean copy, has only the records.
-    let record_only = run.state.status == Status::Done || !run.dir.join("clean").exists();
     for name in run.state.goal_tasks.keys() {
         let task = task_of(runs, name)?;
         if is_killed(run, name, &task)? {
@@ -1474,7 +1511,7 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
             continue;
         }
         let line = match task {
-            Task::Complete(dir, commit) if record_only || in_trial(&run.dir, &commit) => {
+            Task::Complete(dir, commit) if merged_in_goal(run, &commit) => {
                 done += 1;
                 ("Done:", format!("{name}  {}", run_id(&dir)))
             }
@@ -1746,7 +1783,7 @@ impl Conductor {
 
 /// Does the task runs of the goal `goal`, up to `max` at the same time. A bad
 /// result tells each task that is not complete, with its cause.
-fn conduct(goal: &mut Run, max: usize, options: &[String]) -> Result<Outcome> {
+fn conduct(goal: &mut Run, graph: &Graph, max: usize, options: &[String]) -> Result<Outcome> {
     let runs = goal.dir.parent().context("the run has no runs folder")?;
     let runs = runs.to_path_buf();
     let names: Vec<String> = goal.state.goal_tasks.keys().cloned().collect();
@@ -1756,6 +1793,7 @@ fn conduct(goal: &mut Run, max: usize, options: &[String]) -> Result<Outcome> {
         error: None,
     };
     goal.state.goal_failed.clear();
+    goal.save()?;
     let mut conductor = Conductor::default();
     let mut no_fetch = None;
     loop {
@@ -1774,6 +1812,8 @@ fn conduct(goal: &mut Run, max: usize, options: &[String]) -> Result<Outcome> {
                 conductor.working.insert(name.clone(), working);
             }
         }
+        let started: Vec<&String> = conductor.working.keys().collect();
+        write_page(&goal.dir, Some(graph), &started);
         if conductor.working.is_empty() {
             break;
         }
@@ -2136,6 +2176,579 @@ fn write(path: &Path, data: &[u8]) -> Result<()> {
     fs::create_dir_all(folder)
         .with_context(|| format!("cannot make the folder {}", folder.display()))?;
     fs::write(path, data).with_context(|| format!("cannot write {}", path.display()))
+}
+
+/// The name of the page of a goal in its run folder.
+const PAGE: &str = "plan.md";
+
+/// The last line of the page.
+const PAGE_END: &str = "Indented text is from a task or a worker. Nobody checked it.";
+
+/// The words of the column `State`. Only the supervisor writes them.
+const YOUR_YES: &str = "waits for your yes";
+const WAITS_WORD: &str = "waits";
+const AT_WORK: &str = "at work";
+const FOR_YOU: &str = "waits for you";
+const STOPPED: &str = "stopped";
+const CHANGED_WORD: &str = "changed after your yes";
+const COMPLETE: &str = "complete";
+const NOT_FOUND: &str = "not found";
+
+/// One task of the page.
+struct Row {
+    /// The file name in the paper `tasks`.
+    file: String,
+    number: u64,
+    name: String,
+    /// The text of that file. It is the approved text of the task.
+    text: String,
+    word: &'static str,
+    /// The run of the task, if the queue does not have it.
+    run: Option<PathBuf>,
+}
+
+/// The text of the file `path` under `base`. A link in `path` or a thing that
+/// is not a file, or that is not there, gives `None`. A read of a FIFO would not
+/// end. A file that the command cannot read is an error.
+fn plain(base: &Path, path: &str) -> Result<Option<String>> {
+    let mut full = base.to_path_buf();
+    for part in Path::new(path).components() {
+        full.push(part);
+        if full.is_symlink() {
+            return Ok(None);
+        }
+    }
+    let read = fs::symlink_metadata(&full)
+        .and_then(|m| m.is_file().then(|| fs::read_to_string(&full)).transpose());
+    match read {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        read => read.with_context(|| format!("cannot read {}", full.display())),
+    }
+}
+
+/// The tasks of the paper `tasks` of the goal `goal`, in the sequence of their
+/// numbers. Each other file does not count.
+fn goal_rows(goal: &Path) -> Result<Vec<Row>> {
+    let start = format!("{}-", run_id(goal));
+    if goal.join("papers").is_symlink() || goal.join("papers/tasks").is_symlink() {
+        return Ok(Vec::new());
+    }
+    let mut rows = Vec::new();
+    for path in sorted(&goal.join("papers/tasks"))? {
+        let file = run_id(&path);
+        let parts = file
+            .strip_prefix(&start)
+            .and_then(|f| f.strip_suffix(".txt"));
+        let Some((number, name)) = parts.and_then(|p| p.split_once('-')) else {
+            continue;
+        };
+        let good = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+        let digits = number.chars().all(|c| c.is_ascii_digit());
+        let (true, Ok(number)) = (digits && name.chars().all(good), number.parse()) else {
+            continue;
+        };
+        if let Some(text) = plain(goal, &format!("papers/tasks/{file}"))? {
+            let name = name.to_owned();
+            rows.push(Row {
+                file,
+                number,
+                name,
+                text,
+                word: YOUR_YES,
+                run: None,
+            });
+        }
+    }
+    rows.sort_by_key(|r| r.number);
+    Ok(rows)
+}
+
+/// The goal run of the run in `dir`: the run itself if it has tasks. If not,
+/// it is the goal of its task.
+fn goal_of(dir: &Path) -> Result<Option<PathBuf>> {
+    if !goal_rows(dir)?.is_empty() {
+        return Ok(Some(dir.to_path_buf()));
+    }
+    let runs = dir.parent().context("the run has no runs folder")?;
+    if let Some(goal) = Run::open(dir.to_path_buf())?.state.goal {
+        return Ok(Some(run_folder(runs, &goal)?));
+    }
+    // With no conductor, the queue name of the task tells the goal.
+    let lines = events(dir)?;
+    let started = lines.iter().find(|l| l["event"] == "started");
+    let Some(name) = started.and_then(|l| l["queue_file"].as_str()) else {
+        return Ok(None);
+    };
+    let has = |goal: &PathBuf| goal.join("papers/tasks").join(name).is_file();
+    Ok(sorted(runs)?.into_iter().find(has))
+}
+
+/// Writes the page of the goal of the run in `dir`, and gives its path. Each
+/// task of `started` has a command of the conductor. A bad write removes the
+/// page from before, prints one line and gives `None`. It does not stop the
+/// command.
+fn write_page(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Option<PathBuf> {
+    // A run with no goal has no page.
+    let goal = match goal_of(dir) {
+        Ok(goal) => goal?,
+        Err(e) => return bad_page(dir, &e),
+    };
+    if goal_rows(&goal).is_ok_and(|r| r.is_empty()) {
+        return None;
+    }
+    let path = goal.join(PAGE);
+    match locked_page(&goal, graph, started) {
+        Ok(()) => Some(path),
+        Err(e) => bad_page(&goal, &e),
+    }
+}
+
+/// Removes the page from before in the run folder `dir`, and prints one line
+/// about the error `e`. Always gives `None`.
+fn bad_page(dir: &Path, e: &anyhow::Error) -> Option<PathBuf> {
+    let path = dir.join(PAGE);
+    let mut line = format!("cannot write the page {}: {e:#}", path.display());
+    if let Err(e) = remove(&path) {
+        let _ = write!(line, ". The old page stays: {e:#}");
+    }
+    log::warn(&hide(&line));
+    None
+}
+
+/// Holds the lock of the page from the first read to the rename.
+fn locked_page(goal: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<()> {
+    let path = goal.join("plan.lock");
+    ensure!(!path.is_symlink(), "{} is a link", path.display());
+    let lock = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&path)
+        .with_context(|| format!("cannot open {}", path.display()))?;
+    lock.lock().context("cannot lock the page")?;
+    let written =
+        page_text(goal, graph, started).and_then(|text| replace(goal, &goal.join(PAGE), &text));
+    let unlocked = lock.unlock().context("cannot unlock the page");
+    written.and(unlocked)
+}
+
+/// Puts `text` into the file `path` of the goal folder, through a temporary
+/// file of this command. So a reader sees no part of the text.
+fn replace(goal: &Path, path: &Path, text: &str) -> Result<()> {
+    let temp = goal.join(format!("{PAGE}.{}", std::process::id()));
+    remove(&temp)?;
+    let written = fs::File::create_new(&temp)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .and_then(|()| fs::rename(&temp, path));
+    if written.is_err() {
+        remove(&temp)?;
+    }
+    written.with_context(|| format!("cannot write {}", path.display()))
+}
+
+/// A text of a task, a worker, a note or a test as one indented block, after
+/// an empty line. It has no hidden character and 300 characters at the maximum.
+fn block(text: &str) -> String {
+    let hidden = |c: &char| {
+        matches!(c, '\u{ad}' | '\u{34f}' | '\u{115f}' | '\u{1160}' | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}'
+            | '\u{e0000}'..='\u{e0fff}')
+    };
+    let shown: String = hide(text).chars().filter(|c| !hidden(c)).collect();
+    let shown: String = shown.trim().chars().take(NOTE_CHARS).collect();
+    let shown = if shown.is_empty() { "-" } else { &shown };
+    format!("\n    {shown}\n")
+}
+
+/// A cause as a block, with plain words for the branch of the goal.
+fn cause_block(cause: &str) -> String {
+    block(&cause.replace("trial branch", "branch of the goal"))
+}
+
+/// The two commands that answer the question of the step `step` of `id`.
+fn answers(id: &str, step: &str) -> String {
+    format!("`codeumbrella answer {id} {step} yes` or `codeumbrella answer {id} {step} no \"why\"`")
+}
+
+/// The step that ends a stop, for the person.
+fn try_again(id: &str) -> String {
+    format!("To try it again, say yes in the chat, or run `codeumbrella resume {id}`.")
+}
+
+/// The numbers of the tasks in the lines `Needs:` of `row`. `None` is a name
+/// that is not a task of the goal.
+fn needs<'a>(row: &'a Row, rows: &'a [Row]) -> impl Iterator<Item = Option<&'a Row>> {
+    let names = row.text.lines().filter_map(|l| l.strip_prefix("Needs:"));
+    names.map(|n| rows.iter().find(|r| r.file == n.trim()))
+}
+
+/// The word of the column `State` for a task, and its run.
+fn state_of(
+    goal: &Run,
+    runs: &Path,
+    row: &Row,
+    started: &[&String],
+) -> Result<(&'static str, Option<PathBuf>)> {
+    let mut task = task_of(runs, &row.file)?;
+    // The file can move from the queue into a run during the first look.
+    if matches!(task, Task::Gone) {
+        task = task_of(runs, &row.file)?;
+    }
+    let mut changed = false;
+    if matches!(task, Task::Queued) {
+        // The approved text is the file in the paper `tasks` of the goal run.
+        match task_text(&queue_file(&row.file)) {
+            Ok(text) => changed = text != row.text,
+            Err(e) => {
+                task = task_of(runs, &row.file)?;
+                ensure!(!matches!(task, Task::Queued), e);
+            }
+        }
+    }
+    let started = started.contains(&&row.file);
+    let failed = goal.state.goal_failed.contains_key(&row.file);
+    let after_queue = goal.state.status == Status::Done || goal.state.conducting;
+    Ok(match task {
+        Task::Complete(dir, commit) if merged_in_goal(goal, &commit) => (COMPLETE, Some(dir)),
+        Task::Complete(dir, _) => (STOPPED, Some(dir)),
+        Task::AtWork(dir) => (AT_WORK, Some(dir)),
+        Task::Idle(dir) if started => (AT_WORK, Some(dir)),
+        _ if started => (AT_WORK, None),
+        Task::Idle(dir) => {
+            let waiting = Run::open(dir.clone())?.state.status == Status::Waiting;
+            (if waiting { FOR_YOU } else { STOPPED }, Some(dir))
+        }
+        Task::Queued if changed => (CHANGED_WORD, None),
+        _ if failed => (STOPPED, None),
+        Task::Gone if after_queue => (NOT_FOUND, None),
+        _ => (WAITS_WORD, None),
+    })
+}
+
+/// What the page says about a task that has a cause: the cause, the step of
+/// the person for the line `**You:**`, and the text of the line `Next:`.
+fn cause_of(
+    goal: &Run,
+    runs: &Path,
+    row: &Row,
+    rows: &[Row],
+    conducted: bool,
+) -> Result<(String, Option<String>, String)> {
+    let n = row.number;
+    let open: Vec<String> = needs(row, rows)
+        .filter(|r| r.is_none_or(|r| r.word != COMPLETE))
+        .map(|r| {
+            r.map_or("a different task".to_owned(), |r| {
+                format!("task {}", r.number)
+            })
+        })
+        .collect();
+    let failed = goal.state.goal_failed.get(&row.file);
+    let goal_id = run_id(&goal.dir);
+    let run = row.run.as_deref();
+    let id = run.map_or_else(String::new, run_id);
+    let state = run.map(|d| Run::open(d.to_path_buf())).transpose()?;
+    let state = state.map(|r| r.state);
+    let status = state.as_ref().map(|s| s.status);
+    let record = run.map(|d| plain(d, "merged")).transpose()?.flatten();
+    let merged = record.is_some_and(|r| merge_commit(&r).is_some());
+    let cause = match (row.word, run) {
+        (CHANGED_WORD, _) => "the task changed after the yes".to_owned(),
+        (NOT_FOUND, _) => "the queue and the runs do not have it".to_owned(),
+        (STOPPED, Some(_)) if status == Some(Status::Done) && merged => {
+            "The branch of the goal does not have the merge of this task.".to_owned()
+        }
+        (_, Some(_)) if failed.is_none() => task_cause(runs, goal, &row.file)?,
+        _ => match failed {
+            Some(cause) => cause.clone(),
+            None if !open.is_empty() => "it waits for a different task".to_owned(),
+            None => "it did not start".to_owned(),
+        },
+    };
+    let (you, next) = match row.word {
+        CHANGED_WORD => {
+            let mut back = "Put the approved text back into its queue file.".to_owned();
+            if !conducted {
+                back.push_str(" `codeumbrella run --next` also starts the changed text.");
+            }
+            let you = format!("task {n} changed after your yes. {back}");
+            (Some(you), back)
+        }
+        FOR_YOU => {
+            let at = state.and_then(|s| s.at).unwrap_or_default();
+            let step = format!("Run {}.", answers(&id, &at));
+            (Some(format!("task {n} waits for you. {step}")), step)
+        }
+        STOPPED => {
+            let paper = state.is_some_and(|s| s.note.contains(CHANGED));
+            let step = if failed.is_some() {
+                try_again(&goal_id)
+            } else if paper {
+                "A person must put the paper back first.".to_owned()
+            } else if status == Some(Status::Done) {
+                format!("Look at it with `codeumbrella status {id}`.")
+            } else {
+                try_again(&id)
+            };
+            (Some(format!("task {n} stopped. {step}")), step)
+        }
+        NOT_FOUND => (
+            None,
+            "look at the queue with `codeumbrella queue`.".to_owned(),
+        ),
+        _ if !open.is_empty() => (None, format!("this task waits for {}.", open.join(" and "))),
+        _ if conducted => (None, "the goal starts this task.".to_owned()),
+        _ => (None, "this task can start.".to_owned()),
+    };
+    Ok((cause, you, next))
+}
+
+/// The time and the cost of all `runs` of one task.
+fn costs(runs: &[PathBuf]) -> Result<String> {
+    if runs.is_empty() {
+        return Ok(String::new());
+    }
+    let (mut seconds, mut dollars, mut workers, mut unknown) = (0.0, 0.0, 0_u64, 0_u64);
+    for dir in runs {
+        let total = Run::open(dir.clone())?.state.total;
+        seconds += total.seconds;
+        dollars += total.dollars;
+        workers = workers.saturating_add(total.workers);
+        unknown = unknown.saturating_add(total.no_cost);
+    }
+    let cost = if unknown == 0 {
+        format!("${dollars:.2}")
+    } else if unknown == workers {
+        "cost not known".to_owned()
+    } else {
+        let workers = count(unknown, "worker");
+        format!("${dollars:.2} and {workers} with no known cost")
+    };
+    Ok(format!("{:.0} min, {cost}. ", seconds / 60.0))
+}
+
+/// The rows of the table, the part of each task, and the steps of the person
+/// for the tasks. `history` has all runs of each task.
+fn task_parts(
+    goal: &Run,
+    runs: &Path,
+    rows: &[Row],
+    history: &BTreeMap<String, Vec<PathBuf>>,
+    yes: bool,
+    conducted: bool,
+) -> Result<(String, String, Vec<String>)> {
+    let state = &goal.state;
+    let (mut table, mut parts, mut yours) = (String::new(), String::new(), Vec::new());
+    for row in rows {
+        let waits: Vec<String> = needs(row, rows)
+            .map(|r| r.map_or("other".to_owned(), |r| r.number.to_string()))
+            .collect();
+        let waits = if waits.is_empty() {
+            "-".to_owned()
+        } else {
+            waits.join(", ")
+        };
+        let (n, name, word) = (row.number, &row.name, row.word);
+        let _ = writeln!(table, "| {n} | {name} | {waits} | {word} |");
+        let _ = write!(parts, "\n## {n} {name}: {word}\n\n");
+        if word == COMPLETE && conducted && state.status != Status::Done {
+            parts.push_str("Not yet merged into your project. ");
+        }
+        let all = history.get(&row.file).map_or(&[][..], Vec::as_slice);
+        let _ = writeln!(parts, "{}[task](papers/tasks/{})", costs(all)?, row.file);
+        let purpose = row.text.lines().find_map(|l| l.strip_prefix("Purpose:"));
+        parts.push_str(&block(purpose.unwrap_or_default()));
+        if word == COMPLETE {
+            let title = row.run.as_deref();
+            let title = title.map(|d| plain(d, "papers/pr/title.txt"));
+            match title.transpose()?.flatten() {
+                Some(title) => {
+                    let _ = write!(parts, "\nDone:\n{}", block(&title));
+                }
+                None => parts.push_str("\nDone: the run has no title.\n"),
+            }
+        } else if yes && word != AT_WORK {
+            let (cause, you, next) = cause_of(goal, runs, row, rows, conducted)?;
+            let _ = write!(parts, "\nCause:\n{}\nNext: {next}\n", cause_block(&cause));
+            yours.extend(you);
+        }
+    }
+    Ok((table, parts, yours))
+}
+
+/// The full text of the page of the goal in `dir`. It also writes the goal
+/// text into `task.txt`, for the link of the page.
+fn page_text(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<String> {
+    let goal = Run::open(dir.to_path_buf())?;
+    let state = &goal.state;
+    let runs = dir.parent().context("the run has no runs folder")?;
+    let id = run_id(dir);
+    // The page writes this file, so a bad one gets the text again.
+    if plain(dir, "task.txt").ok().flatten().as_deref() != Some(state.task.as_str()) {
+        replace(dir, &dir.join("task.txt"), &state.task)?;
+    }
+    let at = state.at.as_deref().unwrap_or_default();
+    let answer = state.answer.as_ref().filter(|_| at == LIST);
+    let yes = answer
+        .or_else(|| state.results.get(LIST))
+        .is_some_and(|a| a.ok);
+    let conducted = state.conducting || !state.goal_tasks.is_empty();
+    let mut rows = goal_rows(dir)?;
+    if yes {
+        for row in &mut rows {
+            (row.word, row.run) = state_of(&goal, runs, row, started)?;
+        }
+    }
+    let mut history: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    for run in sorted(runs)?
+        .into_iter()
+        .filter(|d| d.join("state.json").exists())
+    {
+        for line in events(&run)?.iter().filter(|l| l["event"] == "started") {
+            if let Some(name) = line["queue_file"].as_str() {
+                history
+                    .entry(name.to_owned())
+                    .or_default()
+                    .push(run.clone());
+            }
+        }
+    }
+    let total = count(u64::try_from(rows.len())?, "task");
+    let number = |word| rows.iter().filter(|r| r.word == word).count();
+    let stopped = match number(STOPPED) {
+        0 => String::new(),
+        n => format!(" {n} stopped."),
+    };
+    let done = number(COMPLETE);
+    let first = state.task.lines().find(|l| !l.trim().is_empty());
+    let (table, parts, mut yours) = task_parts(&goal, runs, &rows, &history, yes, conducted)?;
+    // With no conductor, the person starts each task.
+    if yes && !conducted && number(AT_WORK) == 0 {
+        let ready: Vec<&Row> = rows
+            .iter()
+            .filter(|r| r.word == WAITS_WORD)
+            .filter(|r| needs(r, &rows).all(|n| n.is_some_and(|n| n.word == COMPLETE)))
+            .collect();
+        if !ready.is_empty() {
+            let pull = ready.iter().any(|r| needs(r, &rows).next().is_some());
+            let pull = if pull { "`git pull`, then " } else { "" };
+            yours.push(format!(
+                "a task can start. Run {pull}`codeumbrella run --next`."
+            ));
+        }
+    }
+    match state.status {
+        Status::Waiting => yours = vec![format!("the goal waits. Run {}.", answers(&id, at))],
+        Status::Stopped if state.note.contains(CHANGED) => {
+            yours.push("the goal stopped. A person must put the paper back first.".to_owned());
+        }
+        Status::Stopped => yours.push(format!(
+            "the goal stopped. To go on, say yes in the chat, or run `codeumbrella resume {id}`."
+        )),
+        Status::Running | Status::Done => {}
+    }
+    if yours.is_empty() {
+        yours.push("nothing at this time.".to_owned());
+    }
+
+    let mut page = format!("# Goal {id}\n{}", block(first.unwrap_or_default()));
+    let _ = write!(page, "\n[full goal](task.txt)\n\n");
+    let _ = writeln!(page, "**{done} of {total} complete.{stopped}**");
+    for line in yours {
+        let _ = write!(page, "\n**You:** {line}\n");
+    }
+    let now = OffsetDateTime::now_utc();
+    let (day, month) = (now.day(), now.month());
+    let (hour, minute) = (now.hour(), now.minute());
+    let _ = write!(
+        page,
+        "\nUpdated: {day} {month}, {hour:02}:{minute:02} UTC.\n"
+    );
+    if !yes {
+        let _ = write!(
+            page,
+            "\nA later edit of a task file shows only after `codeumbrella status {id}` or your answer.\n"
+        );
+        if graph.is_some_and(|g| g.conductor.is_none()) {
+            page.push_str("\nThe tasks go to the queue after your yes. No run starts by itself.\n");
+        }
+    }
+    let _ = write!(
+        page,
+        "\n| # | Task | Waits for | State |\n|---|---|---|---|\n{table}"
+    );
+    page.push_str(&parts);
+    page.push_str(&goal_end(&goal, graph)?);
+    let _ = write!(page, "\n{PAGE_END}\n");
+    Ok(page)
+}
+
+/// The part of the page about the full goal: the test, the PR, the examples
+/// and the cause of a stop.
+fn goal_end(goal: &Run, graph: Option<&Graph>) -> Result<String> {
+    let line = graph.and_then(|g| g.conductor.as_ref());
+    let again = line.map_or("copy_trial", |c| c.again.as_str());
+    let log = plain(&goal.dir, "log.jsonl")?.unwrap_or_default();
+    let log: Vec<Value> = log
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    // Only the entries after the last new copy of the goal count.
+    let from = log
+        .iter()
+        .rposition(|l| l["step"] == again)
+        .map_or(0, |i| i + 1);
+    let log = &log[from..];
+    let last = |step| log.iter().rfind(|l| l["step"] == step);
+    let test = last("test_goal").filter(|_| test_line(&goal.state.task).is_some());
+    let test = match test.map(|l| l["ok"] == true) {
+        Some(true) => "good",
+        Some(false) => "bad",
+        None => "not done",
+    };
+    let pr = log.iter().rfind(|l| {
+        l["ok"] == true && (l["step"] == "check_goal_pr" || l["step"] == "open_goal_pr")
+    });
+    let pr = pr.and_then(|l| l["summary"].as_str()).unwrap_or_default();
+    let url = pr.split_whitespace().find(|w| is_pr_link(w));
+    let url = url.unwrap_or("none yet");
+    let mut part =
+        format!("\n## Goal\n\nFull test: {test}. Pull request (the change for your yes): {url}.\n");
+    let tried = last("try_goal").map(|l| l["summary"].as_str().unwrap_or_default());
+    for example in examples(&goal.state.task) {
+        let rest = example.get(1..).unwrap_or_default();
+        let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        let says = |word: &str| {
+            let start = format!("E{number}: {word}:");
+            tried.is_some_and(|t| t.lines().any(|l| l.starts_with(&start)))
+        };
+        let word = if says("differs") {
+            "bad"
+        } else if says("agrees") {
+            "good"
+        } else if tried.is_some() {
+            "not run"
+        } else {
+            "not tried"
+        };
+        let _ = write!(part, "\nExample {number}: {word}\n");
+    }
+    if goal.state.status == Status::Stopped {
+        let _ = write!(part, "\nCause:\n{}", cause_block(&goal.state.note));
+    }
+    Ok(part)
+}
+
+/// Tells if `word` is a full `https://` link of a pull request, with no
+/// character that Markdown can read.
+fn is_pr_link(word: &str) -> bool {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._-/".contains(c);
+    let Some(rest) = word.strip_prefix("https://") else {
+        return false;
+    };
+    let number = rest.rsplit_once("/pull/").map(|(_, n)| n);
+    rest.chars().all(plain)
+        && number.is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
 }
 
 #[cfg(test)]
