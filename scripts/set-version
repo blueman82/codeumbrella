@@ -10,6 +10,11 @@
 # marks in the lines of the run get that number too. Each changelog entry goes
 # below its version.
 #
+# `CHANGELOG.md` has the union merge, so git keeps the lines of both sides.
+# The script then removes an entry that came back or came twice, and puts the
+# headings and addresses in sequence. It stops if the two sides of a merge gave
+# one entry two different texts.
+#
 # The new lines of the part `Unreleased` in `CHANGELOG.md` select the number.
 # A new line in a part that is not `Fixed` or `Security` adds 1 to the middle
 # number and sets the last number to 0. Each other case adds 1 to the last
@@ -158,6 +163,38 @@ if [ -n "$found" ]; then
   before=$(g cat-file blob "$base:CHANGELOG.md") ||
     cannot_read "CHANGELOG.md of the commit $base"
 fi
+
+# Writes the `CHANGELOG.md` of the commit `$1` to the file `$2`. With no such
+# file, `$2` is empty.
+log_of() {
+  found=$(g ls-tree --name-only "$1" -- CHANGELOG.md) ||
+    cannot_read "the files of the commit $1"
+  : > "$2"
+  [ -z "$found" ] || g cat-file blob "$1:CHANGELOG.md" > "$2" ||
+    cannot_read "CHANGELOG.md of the commit $1"
+}
+# Each merge commit of the run, the newest first. The repair of the entries
+# compares its merge base, its two parents and the merge commit itself.
+merges=$(g log --no-show-signature --first-parent --merges --format='%H %P' origin/master..HEAD) ||
+  cannot_read "the merge commits of the run"
+number=0
+while read -r commit one two _; do
+  [ -n "$commit" ] || continue
+  number=$((number + 1))
+  root=$(g merge-base "$one" "$two") || cannot_read "the merge base of $commit"
+  later=$(g --literal-pathspecs log --no-show-signature --first-parent --no-merges \
+    --format=%H "$commit..HEAD" -- CHANGELOG.md) ||
+    cannot_read "the commits after $commit"
+  log_of "$root" "$tmp/history/base-$number"
+  log_of "$one" "$tmp/history/one-$number"
+  log_of "$two" "$tmp/history/two-$number"
+  log_of "$commit" "$tmp/history/all-$number"
+  set -- "$@" "m=$number" "id=$commit" "later=${later:+1}" \
+    role=mbase "$tmp/history/base-$number" role=mone "$tmp/history/one-$number" \
+    role=mtwo "$tmp/history/two-$number" role=mall "$tmp/history/all-$number"
+done <<EOF
+$merges
+EOF
 
 # The `awk` function that gives each full mark in a line its new number from
 # the array `new`. Both passes over the marks use it.
@@ -311,7 +348,8 @@ if grep -Fqx CHANGELOG.md "$tmp/changed"; then
   log=$stage
 fi
 if ! has_nul "$log"; then
-  awk -v end="$(has_last_end "$log")" "$trim_end"'
+  status=0
+  awk -v end="$(has_last_end "$log")" -v said="$tmp/said" "$trim_end"'
     function label(s) {
       s = trim(s)
       if (s == "## [Unreleased]" || s == "## Unreleased") return "Unreleased"
@@ -346,6 +384,13 @@ if ! has_nul "$log"; then
         entries_of_master++
         if (lab == "Unreleased") unreleased[key]++
         else wants(key, lab, 1)
+      } else if (kind ~ /^m/) {
+        seen_in[m, key] = 1
+        count_in[m, kind, key]++
+        merge_id[m] = id
+        has_later[m] = later
+        if (m + 0 > merge_count) merge_count = m + 0
+        if (kind == "mone" && lab == "Unreleased") of_run[key] = 1
       } else if (kind == "history") {
         if (lab == "Unreleased" && (key in unreleased) && !(key in first)) first[key] = version
       } else {
@@ -353,7 +398,6 @@ if ! has_nul "$log"; then
         body[k] = text
         gaps[k] = gap
         keys[k] = key
-        in_work[key] = 1
         at[k] = section
         of[k] = piece
         list[section, piece] = list[section, piece] " " k
@@ -378,6 +422,7 @@ if ! has_nul "$log"; then
     function new_section(v, head) {
       slab[++sections] = v
       shead[sections] = head
+      order[++ordered] = sections
       if (!(v in found)) found[v] = sections
       return sections
     }
@@ -424,7 +469,6 @@ if ! has_nul "$log"; then
         if (trim($0) == master_head[lab]) sub(/^[^\n]*/, trim($0), shead[section])
       } else {
         section = new_section(lab, $0 "\n")
-        order[++ordered] = section
       }
       next
     }
@@ -455,26 +499,16 @@ if ! has_nul "$log"; then
       if (!s) {
         if (to == "Unreleased") return
         s = new_section(to, ((to in master_head) ? master_head[to] : "## [" to "] - " day[to]) "\n\n")
-        fresh[s] = 1
-        place(s)
       }
       name = pname[at[k], of[k]]
       p = part_of(s, name, name "\n\n")
       if (!p) {
         p = parts[s]
         tail[s, p] = "\n"
-        added[s, p] = 1
       }
       lost[at[k], of[k]] = 1
       gone[k] = 1
       moved[s, p] = moved[s, p] " " k
-    }
-    # A new version heading goes above the next lower version.
-    function place(s,   i, j) {
-      for (i = 1; i <= ordered; i++)
-        if (is_version(slab[order[i]]) && lower(slab[order[i]], slab[s])) break
-      for (j = ++ordered; j > i; j--) order[j] = order[j - 1]
-      order[i] = s
     }
     function heading(text) {
       if (out != "" && out !~ /\n\n$/) out = out "\n"
@@ -490,10 +524,88 @@ if ! has_nul "$log"; then
       between[i] = i < a ? "\n" : ""
     }
 
+    # Reads what each merge did with each entry. It gives the keys that came
+    # back, and the keys that the merge gave too many copies.
+    function read_merges(   pair, cut, n, key, b, o, t, c, most) {
+      for (pair in seen_in) {
+        cut = index(pair, SUBSEP)
+        n = substr(pair, 1, cut - 1)
+        key = substr(pair, cut + 1)
+        b = count_in[n, "mbase", key] + 0
+        o = count_in[n, "mone", key] + 0
+        t = count_in[n, "mtwo", key] + 0
+        c = count_in[n, "mall", key] + 0
+        if (b && (!o || !t) && c) returned[key] = 1
+        most = o > t ? o : t
+        if (c > most) {
+          if (!most) most = 1
+          if (!(key in allowed) || most < allowed[key]) allowed[key] = most
+        }
+        if (b && !o && !t) lost_by_both[n]++
+        if (!b && o && t) new_in_both[n]++
+        if (!b && c && (!o != !t)) new_in_one[n] = 1
+      }
+      # Two texts for one entry: no script can know the correct one.
+      for (n = 1; n <= merge_count; n++)
+        if (lost_by_both[n] > new_in_both[n] + 0 && new_in_one[n] && !has_later[n]) {
+          printf "set-version: two different changes of one entry in CHANGELOG.md, merge %s\n", merge_id[n] > "/dev/stderr"
+          print "set-version: correct CHANGELOG.md, commit it and start again" > "/dev/stderr"
+          exit 3
+        }
+    }
+    function drop(k) { lost[at[k], of[k]] = 1; gone[k] = 1 }
+    # The sequence of the versions: `Unreleased`, then the newest version.
+    function above(a, b) {
+      if (b == "Unreleased") return 0
+      return a == "Unreleased" || lower(b, a)
+    }
+    function ranked(s) { return s == "Unreleased" || is_version(s) }
+    # A section with a different name stays below the same version.
+    function sort_sections(   i, g, groups, last, name, head, members, all) {
+      for (i = 1; i <= ordered; i++) {
+        name = slab[order[i]]
+        if (ranked(name)) {
+          for (g = ++groups; g > 1 && above(name, head[g - 1]); g--) {
+            head[g] = head[g - 1]
+            members[g] = members[g - 1]
+          }
+          head[g] = name
+          members[g] = " " order[i]
+          last = g
+        } else if (groups) members[last] = members[last] " " order[i]
+        else all = all " " order[i]
+      }
+      for (g = 1; g <= groups; g++) all = all members[g]
+      ordered = split(all, order, " ")
+    }
+    # The same sequence for the addresses of the versions.
+    function sort_addresses(   i, j, one, gap, name) {
+      for (i = 2; i <= a; i++) {
+        one = address[i]
+        gap = between[i]
+        name = name_of(one)
+        if (!ranked(name)) continue
+        for (j = i; j > 1; j--) {
+          if (!ranked(name_of(address[j - 1])) || !above(name, name_of(address[j - 1]))) break
+          address[j] = address[j - 1]
+          between[j] = between[j - 1]
+        }
+        address[j] = one
+        between[j] = gap
+      }
+      for (i = 1; i <= a; i++)
+        if (between[i] ~ /^[ \t\r\n]*$/) between[i] = i < a ? "\n" : ""
+    }
+
     END {
       if (kind == "work") close_part()
+      read_merges()
+      for (i = 1; i <= k; i++) if (keys[i] in returned) { drop(i); came_back++ }
+      if (came_back) print "set-version: removed again from CHANGELOG.md: " came_back >> said
       site = "https://github.com/blueman82/codeumbrella"
       for (key in unreleased) wants(key, (key in first) ? first[key] : "Unreleased", unreleased[key])
+      # An entry that came back does not count as an entry of the work copy.
+      for (i = 1; i <= k; i++) if (!gone[i]) in_work[keys[i]] = 1
       # The run changed or removed an entry of master below these versions.
       for (pair in want) {
         # A key has line ends, and some `awk` also splits at them.
@@ -502,12 +614,20 @@ if ! has_nul "$log"; then
       }
       # A copy at the correct version stays at its position.
       for (i = 1; i <= k; i++) {
+        if (gone[i]) continue
         v = slab[at[i]]
+        have_now[keys[i]]++
         if (want[keys[i], v] > 0) { want[keys[i], v]--; done[i] = 1 }
       }
+      # The copies that the merge made go away, a copy at a wrong version first.
+      for (i = k; i >= 1; i--)
+        if (!gone[i] && !done[i] && (keys[i] in allowed) && have_now[keys[i]] > allowed[keys[i]]) {
+          have_now[keys[i]]--
+          drop(i)
+        }
       originals = sections
       for (i = 1; i <= k; i++) {
-        if (done[i]) continue
+        if (done[i] || gone[i]) continue
         v = slab[at[i]]
         if (keys[i] in on_master) {
           to = ""
@@ -515,14 +635,16 @@ if ! has_nul "$log"; then
           for (j = 1; j < count; j++)
             if (want[keys[i], place_of[j]] > 0 && (to == "" || to == "Unreleased")) to = place_of[j]
           if (to != "") { want[keys[i], to]--; move(i, to) }
-          else if (v != "Unreleased") { lost[at[i], of[i]] = 1; gone[i] = 1 }
-        } else if (entries_of_master && is_version(v) && !(v in changed)) move(i, "Unreleased")
+          else if (v != "Unreleased") drop(i)
+        } else if (is_version(v) && ((keys[i] in of_run) || (entries_of_master && !(v in changed))))
+          move(i, "Unreleased")
       }
 
+      sort_sections()
       out = top
       for (o = 1; o <= ordered; o++) {
         s = order[o]
-        if (fresh[s]) heading(shead[s]); else out = out shead[s]
+        heading(shead[s])
         for (p = 1; p <= parts[s]; p++) {
           count = split(list[s, p], ids, " ")
           text = ""
@@ -537,7 +659,7 @@ if ! has_nul "$log"; then
             gap = ""
           }
           if (text == "" && lost[s, p]) continue
-          if (added[s, p]) heading(phead[s, p]); else out = out phead[s, p]
+          heading(phead[s, p])
           if (text != "") out = out text tail[s, p]
         }
       }
@@ -570,14 +692,19 @@ if ! has_nul "$log"; then
           }
         }
       }
+      sort_addresses()
+      gsub(/\n\n\n+/, "\n\n", out)
+      if (a) heading("")
       for (i = 1; i <= a; i++) out = out address[i] "\n" between[i]
       if (!end) sub(/\n$/, "", out)
       printf "%s", out
     }
-  ' "$@" role=refs "$tmp/refs" role=work "$log" > "$tmp/log" || {
-    echo "set-version: awk cannot compare CHANGELOG.md" >&2
+  ' "$@" role=refs "$tmp/refs" role=work "$log" > "$tmp/log" || status=$?
+  # The code 3 has its own error text.
+  if [ "$status" -ne 0 ]; then
+    [ "$status" -eq 3 ] || echo "set-version: awk cannot compare CHANGELOG.md" >&2
     exit 1
-  }
+  fi
   if ! cmp -s "$tmp/log" "$log"; then
     stage_of CHANGELOG.md
     cat "$tmp/log" > "$stage"
