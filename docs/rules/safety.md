@@ -37,8 +37,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148) In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
-- The script `.codeumbrella/set-version` of the step `set_version` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
-- `take_master` also starts that script with no sandbox, after its check of the config. (D175)
+- The script `.codeumbrella/set-version` of `set_version` and `take_master` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. `take_master` starts it after its config check (D175). The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
 - The step `test_before` runs the `Test command:` in the work copy before `plan`. (D101)
@@ -46,20 +45,20 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox. No command step runs a part of that line. (D115)
 - The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
 - No worker can write the list, the runner or the results of `required_checks`. A changed file of the person stops the run. The runner has no sandbox of the supervisor. (D125)
-- The step `recall` runs with no sandbox. It gives each text of the task to `muninn` as one word. It runs no text as a command. (D105)
+- `recall` runs with no sandbox. It gives each text of the task to `muninn` as one word. It runs no text as a command. (D105)
 - `recall` uses only a ref with ASCII letters, digits, `_`, `.`, `:` and `-`. It uses no ref that starts with `-`.
 - The text of a hit of `muninn` is private data of the person. It stays out of the PR text, the commit messages, the code, the comments and the tests.
 - The builder and the learner can read the store of `muninn`. (D105)
-- The step `no_locked_files` stops the run if the work changes `.github`, `.claude` or `.codeumbrella`. A worker cannot write there, but git can commit such a file.
+- `no_locked_files` stops the run if the work changes `.github`, `.claude` or `.codeumbrella`. A worker cannot write there, but git can commit such a file.
 - That step reads a capital letter and a small letter as the same letter. (D3)
-- `push` writes the SHA of its commit into `pushed` in the run folder. No worker can write there. `merge` gives GitHub that SHA. With no file `pushed` or a different base branch, nothing merges. (D112)
-- The push does not send tags.
+- `push` writes the SHA of its commit into `pushed` in the run folder. Workers cannot write there. `merge` gives GitHub that SHA. With no file `pushed` or a different base branch, nothing merges. (D112)
+- The push sends no tags.
 - The first step `copy` clones the project into `work` in the run folder. Each worker starts in that copy.
 - A run does not change the project folder or its branch.
-- A worker can write to `.git` of its copy. So that step and the push use a clean copy in the run folder. No worker can write there.
-- The clean copy gets the code of GitHub from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
-- The push gives the full name of the run `branch` two times. (D4)
-- The clean copy reads the `origin` settings from `.git/config` of the project. Thus the factory does not work in a linked git worktree. The chat page stops there before the first command.
+- A worker can write to `.git` of its copy. So that step and the push use a clean copy in the run folder that no worker can write.
+- The clean copy gets GitHub code from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
+- The push gives the full run `branch` name two times. (D4)
+- The clean copy reads the `origin` settings from `.git/config` of the project. So the factory does not work in a linked git worktree. The chat page stops there first.
 - The steps with `gh` read the clean copy, not the `.git` folder of the project. The word `GIT_DIR` in the sheet does this.
 
 ## Locks, stop and repair
