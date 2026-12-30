@@ -10,10 +10,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - In Hollis, the view of a goal opens the page `plan.md` of that goal. Its links open the files of the tasks.
 
-### Changed
-
-- The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
-
 ### Fixed
 
 - `scripts/set-version` prints a file name with a backslash with no change, also in its commit message.
@@ -23,6 +19,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - A setting for signatures and a commit at the position of `Cargo.toml` start no signature command in `scripts/set-version`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
 - `scripts/set-version` also refuses a `.git` folder name with capital letters.
+
+## [0.8.0] - 2026-12-30
+
+### Changed
+
+- The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
 
 ## [0.7.2] - 2026-12-30
 
@@ -1470,7 +1472,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.7.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.8.0...master
+
+[0.8.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.8.0
 
 [0.7.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.7.2
 
