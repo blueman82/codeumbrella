@@ -1473,10 +1473,15 @@ fn is_killed(goal: &Run, name: &str, task: &Task) -> Result<bool> {
     })
 }
 
+/// The end of a cause that tells how to start the task again.
+fn start_again(goal: &Run) -> String {
+    let id = run_id(&goal.dir);
+    format!(". To start the task again, run `codeumbrella resume {id}`")
+}
+
 /// The cause of a task whose command got a kill.
 fn kill_cause(goal: &Run) -> String {
-    let id = run_id(&goal.dir);
-    format!("its command got a kill. To start the task again, run `codeumbrella resume {id}`")
+    format!("its command got a kill{}", start_again(goal))
 }
 
 /// Why the task `name` of the goal `goal` is not complete.
@@ -2258,8 +2263,8 @@ fn plain(base: &Path, path: &str) -> Result<Option<String>> {
     }
 }
 
-/// Gives an error for a run folder that is a link, or for a file of a run that
-/// the page reads and that is not a plain file. So the page follows no link.
+/// Gives an error for a run folder that is a link. It also gives one for a
+/// `state.json`, events, `lock` or `merged` file of a run that is not plain.
 fn check_links(runs: &Path) -> Result<()> {
     for dir in sorted(runs)? {
         let kind =
@@ -2533,8 +2538,7 @@ fn cause_of(
         None
     };
     let cause = if blocked.is_some() {
-        let resume = format!(". To start the task again, run `codeumbrella resume {goal_id}`");
-        cause.replace(&resume, "")
+        cause.replace(&start_again(goal), "")
     } else {
         cause
     };

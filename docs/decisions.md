@@ -2484,6 +2484,6 @@ Set by: the task for small faults of the goal page, 30 December 2026
 - One solution stops the page of a task command while the goal works. Then `status` can write an incorrect page.
 - So the notebook of the goal has the list `goal_started`. It repairs each writer of the page. The list counts only while the goal command works.
 - The older readers of run files follow links. A change of these readers also changes `run --next`, `stop` and other commands.
-- So the page examines the files of each run before it reads them. A link gives no page, because an empty file can give an incorrect result.
+- So the page examines some files of each run before it reads them. It examines the run folder, `state.json`, `events.jsonl`, `lock` and `merged`. A link there gives no page, because an empty file can give an incorrect result.
 
 Rule: `docs/rules/sheet.md`, the part "The page of a goal".
