@@ -2502,7 +2502,7 @@ Set by: the task for the changelog merge, 30 December 2026
 - An entry that the run puts back stays if the merge commit did not have it. If the merge commit had it, the script removes it.
 - Two entries can have the same text. The script sees that one came back only if one side has no entry with that text.
 - A corrected entry of the run can stay below `[Unreleased]` after master gave the earlier text a version.
-- In a run of a goal, `join_master` starts no version script. A removed entry can come back there, and two texts or two headings can stay until `copy_trial`. A repair needs a new mode of the script in each project.
+- In a run of a goal, `join_master` starts no version script. A removed entry can come back there, and two texts or two headings can stay. `copy_trial` repairs only the two headings. A repair for the others needs a new mode of the script in each project.
 - A run that started before this change has no new line in `.gitattributes`. It can get the `conflict` one more time.
 - With no line of master to move, a moved line of the run makes `join_master` bad, as D167 tells.
 - The version files do not change. A union merge can put two version lines into a file. A special merge in `join_master` changes a wall, which D161 refused.
