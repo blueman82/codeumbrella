@@ -664,7 +664,8 @@ const TICKS: &str = r"#!/bin/sh
     i=$((i + 1))
   done
 ) > /dev/null 2>&1 &
-while [ ! -e ticks.txt ]; do sleep .01; done
+i=0
+while [ -e typed.txt ] && [ ! -e ticks.txt ] && [ $i -lt 180000 ]; do sleep .01; i=$((i + 1)); done
 END
 ";
 

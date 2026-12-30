@@ -120,14 +120,14 @@ for name in ('open', 'xdg-open'):
     open(home + '/bin/' + name, 'w').write('#!/bin/sh\necho "$1" >> "$HOME/opened"\n')
     os.chmod(home + '/bin/' + name, 0o755)
 open(home + '/bin/tailscale', 'w').write(f'''#!{sys.executable}
-import json, os, signal, sys
+import json, os, signal, sys, time
 open({home!r} + '/tailscale', 'a').write(' '.join(sys.argv[1:]) + chr(10))
 if sys.argv[1] == 'status': print(json.dumps(dict(BackendState='Running', Self=dict(DNSName='mac.net.example.', UserID=7), User={{'7': dict(LoginName='me@example')}})))
 elif not os.path.exists({home!r} + '/https'): print('Serve is not on. Visit: https://login.tailscale.com/f/serve?node=a'); sys.exit(1)
 else:
     open({home!r} + '/path', 'w').write(str(os.getpid())); signal.signal(signal.SIGTERM, lambda *a: (os.remove({home!r} + '/path'), sys.exit()))
     print('Available within your tailnet:', flush=True)
-    while True: signal.pause()
+    time.sleep(1800)
 ''')
 os.chmod(home + '/bin/tailscale', 0o755)
 # These ears are simulated: the words of a sound are its bytes.
@@ -266,7 +266,9 @@ try:
     # The off button also stops an answer that the phone started, with its AI.
     key, long = phone_key, threading.Thread(target=lambda: ends(lambda: ask('POST', '/ask', '{"text": "Take a long time"}', **away)))
     long.start()
-    while not os.path.exists(home + '/long') or not open(home + '/long').read(): time.sleep(.1)
+    for _ in range(18000):
+        if os.path.exists(home + '/long') and open(home + '/long').read(): break
+        time.sleep(.1)
     key = computer
     # A pause needs a Face ID, so that the phone can always come back from away. The phone sets it up in the ten minutes after its code.
     def phone_box(**q): return json.loads(ask('POST', '/phone', json.dumps(q), **good)[1])
