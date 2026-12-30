@@ -21,7 +21,6 @@ list="$agents/$name.plist"
 exporter=codeumbrella.metrics-exporter
 stack=codeumbrella.monitoring
 password="$HOME/.config/codeumbrella/grafana-password"
-on_line="  To turn it on: $here/switch on"
 
 loaded() { launchctl print "gui/$(id -u)/${1:-$name}" > /dev/null 2>&1; }
 listener() { lsof -nP -t -iTCP:"${1:-8851}" -sTCP:LISTEN 2> /dev/null | head -1; }
@@ -236,7 +235,7 @@ case "${1:-}" in
     drop "$app"
     mkdir -p "$data" && : > "$no"
     echo 'Hollis is off.'
-    echo "$on_line"
+    echo "  To turn it on: $here/switch on"
     ;;
   history) mac; history_on ;;
   charts) mac; charts_on ;;

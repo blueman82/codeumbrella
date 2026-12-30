@@ -575,7 +575,7 @@ def factory(places, runs, plain):
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
 
-def data(plain, hidden=(), limit=RINGS):
+def data(plain, hidden=()):
     places = projects(hidden)
     runs = sorted(every_run(places), key=lambda x: start_of(x[1]), reverse=True)
     active = sorted((r for r in runs if r[2]['status'] not in ('Done', 'Stopped')), key=lambda r: r[2]['status'] != 'Waiting')
@@ -583,7 +583,7 @@ def data(plain, hidden=(), limit=RINGS):
     if not active and not fresh:
         fresh = runs[:3]
     shown, unread = [], []
-    for p, rid, s in (active + fresh)[:max(limit, min(len(active), 8))]:
+    for p, rid, s in (active + fresh)[:max(RINGS, min(len(active), 8))]:
         try:
             shown.append(read_run(p, rid, s, plain))
         except Exception as e:  # a new factory can write a record that this code does not know. The other tasks still show.

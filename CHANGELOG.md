@@ -24,6 +24,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The light of a task that waits for you moves slowly and gathers at the ball. Before, it did not move.
 - The ball of Hollis stays in its position when you send a no.
 - A click on a different part of the screen stops the tour of Hollis for that time.
+- A list and the box for the cause of a no are not on top of each other on the phone.
 - The next question does not move the ball of Hollis, and a long project name shows in full.
 
 ## [0.4.0] - 2026-12-29

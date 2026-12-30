@@ -564,7 +564,6 @@ def handler(o):
                 pass  # the person stopped Hollis
             except Exception as e:
                 if self.path in ('/ask', '/show') and re.search('authenticat|log ?in', str(e), re.I):
-                    e = 'no login'
                     self.reply(200, 'application/x-ndjson', json.dumps(dict(say='I cannot reach Claude, because its login on this computer has ended. Please log in again: open a terminal, and type claude auth login.')).encode() + b'\n')
                     return print('/ask failed: Claude has no login', file=sys.stderr, flush=True)
                 print(self.path, 'failed:', type(e).__name__ if large or o.eyes.names else repr(e)[:300], file=sys.stderr, flush=True)
