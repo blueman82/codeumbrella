@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- Each goal has one page `plan.md` in its run folder. It shows what you must do, each task with its result, and the result of the goal. `codeumbrella status <goal run id>` and the question about the list give its path.
+
 ### Changed
 
 - The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.

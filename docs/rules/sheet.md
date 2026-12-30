@@ -255,6 +255,16 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - It copies the files into `tasks` of the run folder and examines them before the first move. It replaces no file of the queue. (D155)
   - After a sudden stop, a second start moves only the files that are in `tasks`. (D155)
 
+### The page of a goal (D165)
+
+- The supervisor writes `plan.md` into the goal run folder, with no AI. It also writes the goal text into `task.txt` there.
+- It writes the page at the question `look_at_tasks` and at each turn of the conductor. It also writes it after each answer or `resume`, at `requeue` and at `status`. So does the end of each command of the goal or of a task run.
+- One lock on `plan.lock` holds from the first read to the rename. A bad write removes the page and prints one line. It does not stop the goal.
+- The approved text of a task is its file in the paper `tasks` of the goal run. A queue file with a different text is `changed after your yes`.
+- Each text from a task, a worker, a note or a test is only in an indented block. It has one line and 300 characters at the maximum, with no hidden character.
+- No step and no worker reads the page. Hollis reads the run files.
+- A task is `complete` as in `status`. See the merge commits below.
+
 ### The conductor (D159)
 
 - The block `conductor` has `max_runs`, `after`, `next` and `again`. The default sheet has no block. Its comment shows the text.
