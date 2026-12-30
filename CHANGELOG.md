@@ -13,7 +13,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - Below the rings of a step, Hollis tells which step you look into and what a ring is.
-- The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
 ### Fixed
 
@@ -25,6 +24,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The light of a task that waits for you moves slowly and gathers at the ball. Before, it did not move.
 - The ball of Hollis stays in its position when you send a no.
 - A click on a different part of the screen stops the tour of Hollis for that time.
+
+## [0.5.0] - 2026-12-29
+
+### Changed
+
+- The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
 ## [0.4.0] - 2026-12-29
 
@@ -1429,7 +1434,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.4.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.5.0...master
+
+[0.5.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.5.0
 
 [0.4.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.4.0
 
