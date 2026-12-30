@@ -5,8 +5,8 @@ use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
     ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers, Outcome, Run,
-    Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock, process,
-    record_command, remove_alive, test_line, trial_branch, wait_notes, walled_git,
+    Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock, plan_part,
+    process, record_command, remove_alive, test_line, trial_branch, wait_notes, walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider};
 use codeumbrella::log::{self, count, print_line};
@@ -1258,16 +1258,16 @@ fn show(run: &Run, others: usize, page: Option<&Path>, out: &mut Out) -> Result<
         });
         split.unwrap_or_else(|| text.chars().take(NOTE_CHARS).collect())
     };
-    let plan = format!("Plan: {} . ", run.dir.join(PAGE).display());
+    let plan = plan_part(&run.dir.join(PAGE));
     let id_part = format!(" ({id}): ");
     let task = head.strip_suffix(&id_part).unwrap_or_default();
     let note = run.state.note.strip_prefix(&head).map_or_else(
         || cut_note(&run.state.note),
         |rest| {
-            let after = rest.strip_prefix(&plan);
-            let page = after.map_or_else(String::new, |_| hide(&plan));
-            let rest = cut_note(after.unwrap_or(rest));
-            format!("{}{id_part}{page}{rest}", hide(task))
+            let (page, rest) = rest
+                .strip_prefix(&plan)
+                .map_or_else(|| (String::new(), rest), |after| (hide(&plan), after));
+            format!("{}{id_part}{page}{}", hide(task), cut_note(rest))
         },
     );
     // One fact on each line. Each value starts at character 11.
@@ -2532,16 +2532,15 @@ fn cause_of(
     } else {
         None
     };
-    let mut cause = cause;
-    if blocked.is_some() {
+    let cause = if blocked.is_some() {
         let resume = format!(". To start the task again, run `codeumbrella resume {goal_id}`");
-        cause = cause.replace(&resume, "");
-    }
-    let (you, next) = match row.word {
-        STOPPED if failed.is_some() && blocked.is_some() => {
-            (None, blocked.unwrap_or_default().to_owned())
-        }
-        CHANGED_WORD => {
+        cause.replace(&resume, "")
+    } else {
+        cause
+    };
+    let (you, next) = match (row.word, blocked) {
+        (STOPPED, Some(why)) if failed.is_some() => (None, why.to_owned()),
+        (CHANGED_WORD, _) => {
             let mut back = "Put the approved text back into its queue file.".to_owned();
             if !conducted {
                 back.push_str(" `codeumbrella run --next` also starts the changed text.");
@@ -2549,12 +2548,12 @@ fn cause_of(
             let you = format!("task {n} changed after your yes. {back}");
             (Some(you), back)
         }
-        FOR_YOU => {
+        (FOR_YOU, _) => {
             let at = state.and_then(|s| s.at).unwrap_or_default();
             let step = format!("Run {}.", answers(&id, &at));
             (Some(format!("task {n} waits for you. {step}")), step)
         }
-        STOPPED => {
+        (STOPPED, _) => {
             let paper = state.is_some_and(|s| s.note.contains(CHANGED));
             let step = if failed.is_some() {
                 try_again(&goal_id)
@@ -2567,7 +2566,7 @@ fn cause_of(
             };
             (Some(format!("task {n} stopped. {step}")), step)
         }
-        NOT_FOUND => (
+        (NOT_FOUND, _) => (
             None,
             "look at the queue with `codeumbrella queue`.".to_owned(),
         ),

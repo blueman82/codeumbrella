@@ -572,6 +572,12 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
+/// The part of a question note that names the page of the goal.
+#[must_use]
+pub fn plan_part(page: &Path) -> String {
+    format!("Plan: {} . ", page.display())
+}
+
 /// The name of the trial branch of the goal run `goal`.
 #[must_use]
 pub fn trial_branch(goal: &str) -> String {
@@ -1786,7 +1792,7 @@ impl Run {
             if name == LIST
                 && let Some(page) = worker.page(self, graph)
             {
-                let page = format!("Plan: {} . ", page.display());
+                let page = plan_part(&page);
                 self.state.note.insert_str(head.len(), &page);
                 self.save()?;
             }
