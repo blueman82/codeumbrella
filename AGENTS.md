@@ -57,7 +57,7 @@ codeumbrella resume <run-id> [--by person|chat] # try a stopped step again, with
 codeumbrella requeue <run-id> [--not-merged] # put the task of a stopped queue run back, with its first file name. An error after a merge of its PR
 ```
 
-Run all four `cargo` commands before you say that work is complete. A chat starts a full test with `lockf -k ~/.config/codeumbrella/test.lock cargo test`. A worker uses no `lockf`, because its sandbox cannot write that file. Start no `lockf` in a different `lockf`. (D165)
+Run all four `cargo` commands before you say that work is complete. A chat starts a full test with `lockf -k ~/.config/codeumbrella/test.lock cargo test`. A worker uses no `lockf`, because its sandbox cannot write that file. Start no `lockf` in a different `lockf`. (D166)
 
 ## Words
 
@@ -170,11 +170,11 @@ The status text has one fact on each line. Each value starts at character 11. Th
 `More:` with the path of the log is the last line. A line with no value is not there.
 
 - `Cause:` comes right after `Note:`. It is the line of the inspector from the last stop, with 300 characters at the maximum. Each terminal code of that line goes away in full. Each other control character shows as a space.
-- `Record:` comes right before `More:`. It is the full path of `inspector.jsonl`, if the run folder has that file.
+- `Record:` comes right before `More:`. It is the full path of `inspector.jsonl`, if the run folder has that file. `status` of a goal puts `Plan:`, the path of its page, before it.
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run.
 - A question note starts with the first line of the task, then the run id in brackets, then `: `. The supervisor uses 80 characters of that line at the maximum.
-- The line `Note:` shows that start in full, and then 300 characters. A long path, the line `Joined code:` or many bad checks can cut the PR link at `approval`. `state.json` has the full text. Each other note has 300 characters at the maximum.
+- The line `Note:` shows that start in full, and then 300 characters. A long path, the line `Joined code:` or many bad checks can cut the PR link at `approval`. `state.json` has the full text.
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is the sum of the worker times in minutes, not the time on the clock.
 - `Cost:` is the sum of the dollars that Claude writes.
