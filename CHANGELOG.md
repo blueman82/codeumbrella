@@ -8,6 +8,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- Two texts of one changelog entry go to the builder, not to you. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
+- A run no longer gets all checks again for a `CHANGELOG.md` that only the version script repaired. Run `codeumbrella init --update`.
+- The version script no longer counts the last entry of one merge in the next merge. Copy `scripts/set-version` again.
+
+## [0.11.1] - 2026-12-30
+
+### Fixed
+
 - A named pipe in a paper folder cannot stop the supervisor. The step or `answer` gives an error with the path.
 - A leftover worker cannot block `status`, `stop` and `resume` with the file `lock`.
 - A command tells the cause when it cannot remove the file `lock`.
@@ -53,10 +61,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
 - The click robot of Hollis accepts a click on a step or a card that is open.
 - In Hollis, each list of a project shows one task or more. Before, on a small screen it could show none.
 - In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
-- The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
 
 ## [0.9.6] - 2026-12-30
 
@@ -1574,7 +1582,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.11.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.11.1...master
+
+[0.11.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.11.1
 
 [0.11.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.11.0
 

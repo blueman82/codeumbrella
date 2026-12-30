@@ -4,8 +4,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
 `graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. Two more lines are `full_tests` and `keep_if_only` (D146). Also `history` and `again_model` (D147), and `one_at_a_time` (D153). The sheet also has one `start` line, and can have one line `goal` (D155) and the block `global_override`.
 
-- A step with `type: person` stops the run until the person answers yes or no.
-- A person step can have a `skip_if` line: a list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
+- A `type: person` step stops the run until the person answers yes or no.
+- A person step can have a `skip_if` list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A worker step with a good `skip_if` starts no worker. Elsewhere, or empty, it is an error.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
 - A step in a `fan` line has only `role`, `reads`, `provider` and `model`. It can also have `effort`, `exit_codes`, `full_tests` and `one_at_a_time`. No `writes`.
@@ -189,10 +189,10 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`.
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3` and the line `history`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
-- `take_master` then merges the run branch from GitHub with `--no-ff`, if that branch is there. The error of a merge names the ref that it could not merge. (D112)
-- `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a merge that stopped, or for an open merge at the start. (D113)
+- `take_master` then merges the GitHub run branch, if there, with `--no-ff`. A merge error names the ref that failed. (D112)
+- `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a stopped merge, an open merge at the start or two texts of one changelog entry. (D113, D178)
   - With an open merge at the start, the step starts no merge and changes no file.
-  - The exit status 2 stops the run at the first try. It is for each other error, and for a `conflict` in `.github`, `.claude` or `.codeumbrella`. In that `conflict`, the step removes the merge.
+  - The exit status 2 stops the run at the first try. It is for each other error and a `conflict` in `.github`, `.claude` or `.codeumbrella`. The step removes that merge. A third or last-try two-texts error also gets it.
   - The config check comes before the check for an open merge.
 - Before its first merge, `take_master` writes the commit of the default branch into `default-commit.txt` in the run folder. A write error gives the exit status 2. With an open merge at the start, the file stays as it is. (D114)
 - The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114)
@@ -207,7 +207,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - After that stop, `resume` does not stop for the same summary again. A bad `build` or `repair` goes to `plan`, and a bad `fix_merge` goes to `fix_merge`. (D115)
 - Only one step at a time changes `.codeumbrella/lessons.md`. `save_lessons` and `tidy_lessons` hold the lock `.codeumbrella/lessons.lock` from the read to the end of the write. (D127)
   - The lock has the run id and the number of the shell command. The shell makes it with `set -C`, so only one step gets it.
-  - The write is one move, so a reader sees the full text of before or the full new text. The mode of the file stays. The step `copy` and the roles only read the file, so they use no lock.
+  - The write is one move, so a reader sees the full text of before or the full new text. The mode of the file stays. `copy` and the roles only read the file, so they use no lock.
   - After a sudden stop, the lock can stay. At its start, a step removes a lock of its own run if the command with that number ended.
   - A step does not remove the lock of a different run.
   - For such a lock, the step waits 60 seconds. Then the run stops, and the lessons file and the lock stay. The note names the lock file, the run and the next step.
