@@ -28,6 +28,20 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+
+### Added
+
+- The builder gets one warning in the last third of the total time of its step. To get the new page of the builder, run `codeumbrella init --update`.
+
+### Fixed
+
+- Unreadable built-in settings of the builder give a line about the maximum time limit. Before, the fault stayed hidden.
+- On a phone, a long text that Hollis says does not hide the last line of a list.
+
+## [0.10.0] - 2026-12-30
+
+### Changed
+
 - The workers read `AGENTS.md` and `CLAUDE.md` of the approved base commit, not of the work of the run.
 - The workers that plan, build and review also read these files of each folder that the change touches.
 - Codex no longer reads `AGENTS.md` of the work copy by itself. So your own role pages must name the files of `approved-rules`.

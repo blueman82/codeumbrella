@@ -82,6 +82,12 @@ const HOOK_BIN: &str = "CODEUMBRELLA_BIN";
 /// hook files have the same path with a different end.
 const HOOK_TRACE: &str = "CODEUMBRELLA_TRACE";
 
+/// The environment value with the end of the total time, in Unix seconds.
+const HOOK_END: &str = "CODEUMBRELLA_END";
+
+/// The environment value with the seconds of the last part of the total time.
+const HOOK_LAST: &str = "CODEUMBRELLA_LAST";
+
 /// The hook event before a tool call of Claude.
 pub(crate) const BEFORE_TOOL: &str = "PreToolUse";
 
@@ -141,6 +147,9 @@ const RUNS_FILE: &str = "runs.jsonl";
 
 /// The end of the hook file with one line for each error of the worker.
 const ERRORS_FILE: &str = "errors.jsonl";
+
+/// The end of the hook file that records the time warning of the try.
+const TIME_FILE: &str = "time_warning";
 
 /// The end of the hook file with one line for each refusal.
 const REFUSED_FILE: &str = "refused";
@@ -2774,10 +2783,15 @@ fn minutes(seconds: f64) -> String {
     log::count((seconds / 60.0).ceil().max(0.0), "minute")
 }
 
+/// The time from 1970 to this moment. It is 0 with a clock before 1970.
+fn since_1970() -> Duration {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.unwrap_or_default()
+}
+
 /// The Unix time of this moment in seconds. It is 0 with a clock before 1970.
 fn unix_now() -> f64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    since.unwrap_or_default().as_secs_f64()
+    since_1970().as_secs_f64()
 }
 
 /// The maximum time of all waits for the load in one start of a step.
@@ -3310,12 +3324,24 @@ pub(crate) fn is_builder(rules: &Path) -> bool {
 }
 
 /// The environment values for the hook of the builder. `trace` is the
-/// `trace` file of the try. A different role gets none.
-pub(crate) fn hook_env(rules: &Path, trace: &Path) -> Vec<(&'static str, OsString)> {
+/// `trace` file of the try, and `limit` is the limit of the step. The worker
+/// starts at this moment. A different role gets none.
+pub(crate) fn hook_env(
+    rules: &Path,
+    trace: &Path,
+    limit: Duration,
+) -> Vec<(&'static str, OsString)> {
     // With no path of this command, the hook does nothing.
     match env::current_exe() {
         Ok(bin) if is_builder(rules) => {
-            vec![(HOOK_BIN, bin.into()), (HOOK_TRACE, trace.into())]
+            let total = limit.saturating_mul(TOTAL_LIMITS).as_secs();
+            let end = since_1970().as_secs().saturating_add(total);
+            vec![
+                (HOOK_BIN, bin.into()),
+                (HOOK_TRACE, trace.into()),
+                (HOOK_END, end.to_string().into()),
+                (HOOK_LAST, limit.as_secs().to_string().into()),
+            ]
         }
         _ => Vec::new(),
     }
@@ -3355,11 +3381,34 @@ fn hook_answer() -> Option<String> {
         }
         _ => {
             keep_record(&trace, &input);
-            let warning = warning(&trace, &input, event)?;
-            json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": warning}})
+            let error = warning(&trace, &input, event);
+            let after = [AFTER_TOOL, AFTER_BAD_TOOL].contains(&event);
+            let time = after.then(|| time_warning(&trace)).flatten();
+            let texts: Vec<String> = [error, time].into_iter().flatten().collect();
+            if texts.is_empty() {
+                return None;
+            }
+            json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": texts.join("\n")}})
         }
     };
     Some(answer.to_string())
+}
+
+/// Gives the warning about the time, one time in a try. It comes in the last
+/// part of the total time. A missing or unreadable value gives none.
+fn time_warning(trace: &Path) -> Option<String> {
+    let seconds = |name| env::var(name).ok()?.parse::<u64>().ok();
+    let left = seconds(HOOK_END)?.saturating_sub(since_1970().as_secs());
+    if left > seconds(HOOK_LAST)? {
+        return None;
+    }
+    // Only one of the hooks at the same time can make the file. With no
+    // record, the warning could come after each tool use.
+    fs::File::create_new(trace.with_extension(TIME_FILE)).ok()?;
+    let minutes = left / 60;
+    Some(format!(
+        "Minutes left: {minutes}. The supervisor stops this step at its time limit. Start no new part of the work. Commit your complete work. Then do each necessary marked test run, and give your result. If these runs cannot end in time, give `ok: false`. The summary then names each run that did not end."
+    ))
 }
 
 /// Checks a good result as the supervisor does. A bad check gives the text

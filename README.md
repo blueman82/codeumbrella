@@ -494,6 +494,10 @@ A full disk can keep a part of the last line in a result file. Such a line that 
 
 A worker stops after 30 minutes with no new output, or after 90 minutes in total. `--step-minutes <number>` changes the first limit, and the second one is 3 times that.
 
+A hook warns the builder one time, in the last third of the total time. With the default, that is the last 30 minutes. The builder then starts no new work, commits and runs its tests. The warning comes only after a tool use, thus after a long command ends. No other role gets it, and it stops no worker.
+
+Codex gets the same hook. It can skip a hook that you did not trust, and then no warning comes, but the time limit stays.
+
 | Look here | What it has |
 |---|---|
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |

@@ -5,10 +5,12 @@ use crate::engine::{
     AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Hidden, Job, Numbers,
     Outcome, Shell, Stop, Worker, hook_env, is_builder, try_files, wait,
 };
+use crate::log;
 use anyhow::{Context, Error, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::process::Command;
+use std::sync::LazyLock;
 use std::time::Duration;
 use std::{env, fmt::Write as _, fs, fs::File, path::Path};
 
@@ -120,7 +122,7 @@ impl Claude {
             // The worker does not get the GitHub token of the person.
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
-            .envs(hook_env(job.rules, &out))
+            .envs(hook_env(job.rules, &out, self.time_limit))
             .current_dir(job.dir.join("work"))
             .stdout(File::create(&out)?)
             .stderr(File::create(&err)?)
@@ -367,10 +369,29 @@ pub(crate) fn acts(text: &str) -> Vec<Act> {
     items("assistant", "tool_use").filter_map(act).collect()
 }
 
-/// The maximum time limit of one Bash command, in milliseconds.
-fn max_timeout() -> Option<u64> {
-    let file: Value = serde_json::from_str(BUILDER_SETTINGS).ok()?;
-    file["env"]["BASH_MAX_TIMEOUT_MS"].as_str()?.parse().ok()
+/// The maximum of the built-in settings. One start of the command reads it one
+/// time, so the line about bad settings comes one time.
+static MAX_TIMEOUT: LazyLock<Option<u64>> = LazyLock::new(|| max_timeout(BUILDER_SETTINGS));
+
+/// Returns the maximum time limit of one Bash command in the settings text
+/// `settings`, in milliseconds.
+///
+/// Unreadable settings give `None` and print one line to stderr.
+#[must_use]
+pub fn max_timeout(settings: &str) -> Option<u64> {
+    let found = serde_json::from_str::<Value>(settings)
+        .map_err(|e| e.to_string())
+        .and_then(|file| {
+            let value = &file["env"]["BASH_MAX_TIMEOUT_MS"];
+            let number = value.as_str().and_then(|v| v.parse().ok());
+            number.ok_or_else(|| value.to_string())
+        });
+    let bad = |cause: String| {
+        log::warn(&format!(
+            "The value BASH_MAX_TIMEOUT_MS of the built-in settings (roles/builder.claude.json) is unreadable: {cause}. Two stops of a test command at the maximum time limit do not count as a test run. Correct the file and build codeumbrella again, or install it again."
+        ));
+    };
+    found.map_err(bad).ok()
 }
 
 /// Tells if Claude stopped the Bash command `call`, which has the exit code
@@ -386,7 +407,7 @@ fn stopped(call: &Value, result: &Value) -> Stop {
         let text = format!("{}m {}s", max / 60_000, max / 1000 % 60);
         limit.is_some_and(|l| l >= max) && time == text
     };
-    if max_timeout().is_some_and(at_maximum) {
+    if MAX_TIMEOUT.is_some_and(at_maximum) {
         Stop::AtMaximum
     } else {
         Stop::Other

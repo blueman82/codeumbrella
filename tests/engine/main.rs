@@ -33,6 +33,7 @@ mod small_repairs;
 mod speed;
 mod step_tools;
 mod test_position;
+mod time_warning;
 mod work_copy;
 mod worker_limit;
 mod worker_wait;
