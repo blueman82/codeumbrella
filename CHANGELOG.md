@@ -6,6 +6,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- The Grafana screen shows the repairs after a merge.
+- A question that waits for 1 hour gives a message on your computer. Start the metrics exporter again.
+
+## [0.12.2] - 2026-12-30
+
 ### Fixed
 
 - A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
@@ -1601,7 +1608,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.12.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.12.2...master
+
+[0.12.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.12.2
 
 [0.12.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.12.1
 
