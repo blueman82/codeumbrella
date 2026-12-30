@@ -12,6 +12,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- Hollis shows a question that the factory chat answers as "The chat answers this". It does not say that question aloud.
+- After 30 minutes with no answer, such a question becomes a question for you.
 - In Hollis, each bar of the numbers and each stream of a task moves at all times.
 - In Hollis, the ring of a task, the cylinder of a step and the memory also move at all times.
 - In Hollis, a label on the ring or the cylinder tells if the work is done or at work.

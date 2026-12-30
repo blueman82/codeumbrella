@@ -14,7 +14,7 @@ export const known = s => !!spot(s);
 // `usual(i)` gives the usual seconds of a step. The light goes on inside a step, but it does not get to the next one before the task does.
 export function way(r, now, usual = () => 0) {
   const l = r.items.filter(i => i.kind !== 'wait' && i.step !== 'inspector'), n = l.findLastIndex(i => !i.end), i = l[n] || l.at(-1); if (!i) return .02;
-  if (i.kind === 'gate') { const q = AT[i.step] || (l.some(x => x.kind === 'gate' && x !== i) ? Q2 : Q1); return !i.end ? q : i.bad ? q - .02 : q + .02; }
+  if (['gate', 'chat'].includes(i.kind)) { const q = AT[i.step] || (l.some(x => x.kind === 'gate' && x !== i) ? Q2 : Q1); return !i.end ? q : i.bad ? q - .02 : q + .02; }
   const k = l.findLastIndex((x, k) => k <= l.indexOf(i) && known(x.step)), s = k < 0 ? [.02, 0] : spot(l[k].step); // a step with no name here stays at the last known one
   return s[0] + s[1] * (i.end ? .95 : .9 * (1 - Math.exp(-Math.max(0, now - i.start) / 1000 / (usual(i) || 300))));
 }
