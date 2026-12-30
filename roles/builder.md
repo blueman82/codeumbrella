@@ -156,6 +156,11 @@ You write the code for one task.
    - The error can name the default branch or the run branch from GitHub.
    - Repair each file with a `conflict` that the error names, and commit. A `conflict` is the git word: git cannot merge two changes to one file.
    - Do not start the merge again and do not remove it.
+   - The error can show two texts of one entry of `CHANGELOG.md`, also for two or more entries. Correct all of them in one try.
+     - For each entry, keep one entry with the facts of its two texts. Write it at the position of the text of the default branch.
+     - Change, add and remove no other entry. Commit `CHANGELOG.md`.
+     - Do not start the version script, and write no file in `.codeumbrella`.
+     - If a different entry went away in an earlier try, put it back.
    - Write no file in `.github`, `.claude` or `.codeumbrella`. Git put these files into the open merge.
    - In the merge of the default branch, they are the files of the default branch. In the merge of the run branch, they are the files of the run branch from GitHub.
    - With no open merge, repair the cause that the error names. An example is a new file with no commit. Start no merge, because `take_master` does that.

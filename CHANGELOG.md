@@ -9,6 +9,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+- Two texts of one changelog entry go to the builder, not to you. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
+- A run no longer gets all checks again for a `CHANGELOG.md` that only the version script repaired. Run `codeumbrella init --update`.
+- The version script no longer counts the last entry of one merge in the next merge. Copy `scripts/set-version` again.
 - Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
 - One question by voice can have 90 seconds, not 30.
 

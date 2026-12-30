@@ -600,3 +600,63 @@ fn a_changelog_with_bytes_that_are_not_utf_8_works() {
     project.commit("change");
     assert_eq!(project.version_after(), "3.8.0");
 }
+
+// ---------------------------------------------------------------------
+// The look for two texts of one entry
+// ---------------------------------------------------------------------
+
+/// The run and master give one entry two texts, and the merge is open. The
+/// lines of the two sides are in `CHANGELOG.md`.
+fn open_merge() -> Project {
+    let fixed = |line: &str| log(&part("Fixed", line));
+    let project = Project::new("3.7.3", &fixed("The box is on the list."));
+    project.put(".gitattributes", "CHANGELOG.md merge=union\n");
+    project.commit("rules");
+    project.push();
+    project.change(&fixed("The box is not on the list."));
+    git(
+        &project.work,
+        &["checkout", "--quiet", "--detach", "origin/master"],
+    );
+    project.change(&fixed("The box and the list do not overlap."));
+    project.push();
+    git(
+        &project.work,
+        &["checkout", "--quiet", "codeumbrella/run-1"],
+    );
+    let merge = ["merge", "--quiet", "--no-commit", "origin/master"];
+    git(&project.work, &merge);
+    project
+}
+
+/// Starts the script with these words. It must give this exit code.
+fn gives(project: &Project, words: &[&str], code: i32) {
+    let out = common::output(project.script().args(words));
+    assert_eq!(out.status.code(), Some(code), "{words:?}: {}", shown(&out));
+}
+
+#[test]
+fn a_merge_commit_that_keeps_one_text_needs_no_correction() {
+    let project = open_merge();
+    let text = fs::read_to_string(project.work.join(LOG)).unwrap();
+    project.change(&text.replace("- The box is not on the list.\n", ""));
+    gives(&project, &["two-texts"], 0);
+}
+
+#[test]
+fn a_correction_needs_a_commit_and_a_commit_with_two_texts() {
+    let project = open_merge();
+    project.commit("merge");
+    let commit = git(&project.work, &["rev-parse", "HEAD"]);
+    gives(&project, &["two-texts"], 3);
+    let merged = fs::read_to_string(project.work.join(LOG)).unwrap();
+    let good = merged.replace("- The box is not on the list.\n", "");
+    // The change has no commit.
+    project.put(LOG, &good);
+    gives(&project, &["two-texts", &commit], 3);
+    project.commit("correction");
+    gives(&project, &["two-texts", &commit], 0);
+    // The commit before the merge has no two texts.
+    let before = git(&project.work, &["rev-parse", &format!("{commit}^1")]);
+    gives(&project, &["two-texts", &before], 3);
+}

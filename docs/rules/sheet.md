@@ -192,6 +192,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - `take_master` comes after `work_was_done` and before `learn`. It merges the newest master into the branch. It has `max_tries: 3` and the line `history`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
 - `take_master` then merges the run branch from GitHub with `--no-ff`, if that branch is there. The error of a merge names the ref that it could not merge. (D112)
 - `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a merge that stopped, or for an open merge at the start. (D113)
+  - The exit status 1 is also for two texts of one changelog entry. (D175)
+  - The exit status 2 is also for the third such error, and for such an error at the last try. (D175)
   - With an open merge at the start, the step starts no merge and changes no file.
   - The exit status 2 stops the run at the first try. It is for each other error, and for a `conflict` in `.github`, `.claude` or `.codeumbrella`. In that `conflict`, the step removes the merge.
   - The config check comes before the check for an open merge.

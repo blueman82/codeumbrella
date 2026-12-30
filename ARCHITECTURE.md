@@ -106,6 +106,7 @@ The path has six parts. Each part has its own diagram below.
 - `take_master` also merges the branch of the run from GitHub, if it is there. Thus a new commit of a different person there gets all checks.
 - The step `same_master` comes before `merge`. It sends the run to `join_master` if master or the run branch on GitHub changed. It has 3 tries for the same commit of master.
 - The step `take_master` has 3 tries for the same commit of master. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
+- Two texts of one entry of `CHANGELOG.md` also go to `fix_merge`. The third such error stops the run.
 - A merge can make an approved test incorrect. The builder then gives a line `Outdated test:` with a proof. The step `look_for_outdated_test` reads it after a bad `build`, `repair` or `fix_merge`. It has no AI.
 - With an accepted proof, the run goes to `plan`, and the merge stays in the branch. You always see the new test at `look_at_tests`. Each other bad `fix_merge` goes to `fix_merge` again, with 3 tries.
 - The same test can be bad again with the same commit of the default branch. Then the run stops for you.

@@ -1856,6 +1856,7 @@ steps:
   # of the step.
   take_master:
     type: command
+    max_tries: &take_master_tries 3
     run:
       - - sh
         - -c
@@ -1874,12 +1875,80 @@ steps:
           conflicts() {
             $g -C "$w" -c core.quotePath=false diff --cached --name-only --diff-filter=U -- "$@"
           }
+          r=.codeumbrella/runs/{run}
+          t=$r/two-texts
+          max=$1
+          script=.codeumbrella/set-version
+          # Only a version script with the word `two-texts` has the look.
+          looks() { [ -f "$script" ] && grep -q two-texts "$script"; }
+          # count: the number of lines of the record of the errors.
+          count() {
+            n=$(wc -l < "$t") || exit 2
+            n=$((n))
+          }
+          # record: adds the commit of `HEAD` to the record.
+          record() {
+            now=$($g -C "$w" rev-parse --verify HEAD) || exit 2
+            printf "%s\\n" "$now" >> "$t" || exit 2
+            count
+          }
+          # two_texts <error>: the builder gets two corrections. The third error
+          # and the last try stop the run.
+          two_texts() {
+            printf "%s\\n" "$1" >&2
+            record
+            h=$r/history-take_master.jsonl
+            if [ -f "$h" ]; then
+              number=$(tail -n 1 "$h" | jq -r .number) || exit 2
+              if [ "$number" -ge "$max" ]; then
+                while [ "$n" -lt 3 ]; do record; done
+              fi
+            fi
+            [ "$n" -lt 3 ] || exit 2
+            exit 1
+          }
           open=$w/.git/MERGE_HEAD
           if [ -e "$open" ]; then
             sha=$($g -C "$w" rev-parse --verify MERGE_HEAD) || exit 2
             files=$(conflicts) || exit 2
             echo "the merge of $sha is open, with no commit. Files with a conflict: ${files:-none}" >&2
             exit 1
+          fi
+          # The check of a correction of the builder. The record counts only
+          # directly after `fix_merge` or `take_master`.
+          if [ -e "$t" ]; then
+            last=
+            if [ -f "$r/log.jsonl" ]; then
+              last=$(tail -n 1 "$r/log.jsonl" | jq -r .step) || exit 2
+            fi
+            case $last in
+              fix_merge | take_master) keep=1 ;;
+              *) keep= ;;
+            esac
+            if [ -n "$keep" ] && looks; then
+              count
+              first=$(head -n 1 "$t") || exit 2
+              stopped=
+              if [ "$n" -ge 3 ]; then
+                # After the stop, a new commit of the person ends the check.
+                stopped=1
+                now=$($g -C "$w" rev-parse --verify HEAD) || exit 2
+                at=$(tail -n 1 "$t") || exit 2
+                [ "$now" = "$at" ] || keep=
+              fi
+              if [ -n "$keep" ]; then
+                s=0
+                said=$(sh "$script" "$w" two-texts "$first" 2>&1) || s=$?
+                case $s in
+                  0) ;;
+                  3)
+                    if [ -n "$stopped" ]; then printf "%s\\n" "$said" >&2; exit 2; fi
+                    two_texts "$said" ;;
+                  *) printf "%s\\n" "$said" >&2; exit 2 ;;
+                esac
+              fi
+            fi
+            rm -f "$t" || exit 2
           fi
           default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 2
           branch=refs/remotes/origin/codeumbrella/{run}
@@ -1907,14 +1976,23 @@ steps:
           }
           merge "$default"
           [ -z "$branch" ] || merge "$branch" --no-ff
-    max_tries: &take_master_tries 3
+          # Two texts of one changelog entry are for the builder too. A run of a
+          # goal sets no version, so it does not look.
+          goal=$(jq -r ".goal // empty" "$r/state.json" 2> /dev/null) || goal=
+          if [ -z "$goal" ] && looks; then
+            s=0
+            said=$(sh "$script" "$w" two-texts 2>&1) || s=$?
+            [ "$s" -ne 3 ] || two_texts "$said"
+          fi
+        - sh
+        - *take_master_tries
     history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
     on_bad: fix_merge
     on_bad_exit: 1
     next: learn
 
-  # A builder repairs a merge that `take_master` could not do. The builder
-  # gets the error of `take_master`. The merge is open in the work copy. The
+  # A builder repairs a merge that `take_master` could not do, or two texts
+  # of one changelog entry. The builder gets the error of `take_master`. The merge is open in the work copy. The
   # builder repairs each file with a `conflict` and commits. It starts no
   # merge and removes none.
   #
@@ -1923,6 +2001,10 @@ steps:
   # branch, they are the files of the run branch from GitHub. Thus the builder
   # does not write them. An error with no open merge names a different cause,
   # and the builder repairs that cause.
+  #
+  # For two texts of one entry of `CHANGELOG.md`, no merge is open. The
+  # builder keeps one entry with the facts of the two texts and commits.
+  # `take_master` then checks that no other entry changed.
   #
   # After the commit, the builder runs the test command. Then the run goes to
   # `take_master` again.
@@ -3800,6 +3882,14 @@ steps:
   # `take_master`. There all five checkers look again, and you get the question
   # again.
   #
+  # `CHANGELOG.md` can also change if the default branch has no line to move.
+  # Then each line of the new file must be in the merged file or in the file
+  # that the script made for the default branch, as many times or more. A line
+  # of the merged file can go only if it is a heading or an address of a
+  # version, a second copy, or a text that the merge brought back. An empty
+  # line does not count. Two texts of one entry after your yes are bad here,
+  # and the run goes to `take_master`.
+  #
   # The copy gets its commits only from the clean copy, and no `include.path`.
   # So no commit that is only in `work` gets into it. Then the step runs
   # `.codeumbrella/set-version` on it. A second new copy, with only the default
@@ -3878,6 +3968,52 @@ steps:
           g -C "$j" diff --name-only --no-renames --no-ext-diff --no-textconv "$merged" "$new" > "$c/changed-files" || exit 1
           bad=$(grep -Fvx -f "$c/version-files" "$c/changed-files")
           [ $? -le 1 ] || exit 1
+          # The script can also repair only `CHANGELOG.md`. Then its lines must
+          # prove that it has no new text and loses no entry.
+          if printf '%s\n' "$bad" | grep -qx CHANGELOG.md; then
+            root=$(g -C "$j" merge-base "$old" "$tip") || exit 1
+            # log <folder> <commit> <name>
+            log() { g -C "$1" --no-replace-objects cat-file blob "$2:CHANGELOG.md" > "$c/log-$3" || no "set-version changed files that are not version files: CHANGELOG.md"; }
+            log "$j" "$root" base
+            log "$j" "$old" one
+            log "$j" "$tip" two
+            log "$j" "$merged" merged
+            log "$v" HEAD default
+            log "$j" "$new" new
+            if awk '
+              function version(s,   t) {
+                if (s !~ /^## \[?[0-9]+\.[0-9]+\.[0-9]+/) return ""
+                match(s, /[0-9]+\.[0-9]+\.[0-9]+/)
+                return substr(s, RSTART, RLENGTH)
+              }
+              /^[ \t\r]*$/ { next }
+              {
+                count[f, $0]++
+                line[$0] = 1
+                if (version($0) != "") head[f, version($0)]++
+              }
+              END {
+                for (l in line) {
+                  new = count["new", l] + 0
+                  merged = count["merged", l] + 0
+                  if (new > merged && new > count["default", l] + 0) exit 1
+                  if (new >= merged) continue
+                  v = version(l)
+                  if (v != "") {
+                    if ((head["one", v] || head["two", v]) && !head["new", v]) exit 1
+                    continue
+                  }
+                  if (l ~ /^\[[^]]*\]:/) continue
+                  one = count["one", l] + 0
+                  two = count["two", l] + 0
+                  if (count["base", l] && (!one || !two)) continue
+                  if (!merged || new < (one > two ? one : two)) exit 1
+                }
+              }
+            ' f=base "$c/log-base" f=one "$c/log-one" f=two "$c/log-two" f=merged "$c/log-merged" f=default "$c/log-default" f=new "$c/log-new"; then
+              bad=$(printf '%s\n' "$bad" | grep -vx CHANGELOG.md)
+            fi
+          fi
           [ -z "$bad" ] || no "set-version changed files that are not version files: $bad"
           open=$(g -C "$j" status --porcelain) || exit 1
           [ -z "$open" ] || no "set-version left changes with no commit: $open"

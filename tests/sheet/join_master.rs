@@ -7,6 +7,7 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+use crate::conductor::{World, git as conductor_git};
 use crate::merge_checks::{clock, merged, ready};
 use crate::merge_head::{
     AGAIN, Answer, Flow, HISTORY, HISTORY_FILE, LINK, NO_RESULT, PARTS, RULES, RUN_ENTRY, commit,
@@ -959,4 +960,67 @@ fn the_next_question_does_not_show_an_earlier_problem() {
     let lines = last_lines(&flow);
     assert_eq!(lines.len(), 3, "{lines:?}");
     assert!(lines[0].starts_with("Checks: "), "{lines:?}");
+}
+
+// ---------------------------------------------------------------------
+// The lines of a `CHANGELOG.md` that only the version script changed
+// ---------------------------------------------------------------------
+
+/// The changelog of master before the two sides.
+const LINES: &str = "# Changelog
+
+## [Unreleased]
+
+## [40.7.0] - 2026-12-01
+
+### Added
+
+- One.
+";
+
+/// A bad `join_master` with a version script that does `change` to the
+/// changelog of the joined copy. Each side has a new entry.
+fn refuses_the_lines(change: &str) {
+    let world = World::new();
+    let start = world.change("master", |copy| {
+        fs::write(copy.join("CHANGELOG.md"), LINES).unwrap();
+    });
+    let origin = world.base.join("origin.git");
+    conductor_git(&origin, &["branch", "codeumbrella/run-3", &start]);
+    let add = |branch: &str, after: &str| {
+        world.change(branch, |copy| {
+            let text = LINES.replacen(after, &format!("{after}- {branch}.\n"), 1);
+            fs::write(copy.join("CHANGELOG.md"), text).unwrap();
+            fs::write(copy.join(branch.replace('/', "-")), "work\n").unwrap();
+        })
+    };
+    let head = add("codeumbrella/run-3", "## [Unreleased]\n\n");
+    add("master", "### Added\n\n");
+    let script = format!(
+        "set -e\ncd \"$1\"\n[ -f codeumbrella-run-3 ] || exit 0\n{change}\n\
+         git commit --quiet -a -m Version\n"
+    );
+    fs::write(world.project.join(".codeumbrella/set-version"), script).unwrap();
+    world.notebook("run-3", &json!({"task": "A usual task."}));
+    let run = world.run("run-3");
+    fs::write(run.join("pushed"), format!("{head}\n")).unwrap();
+    fs::write(run.join("approved-tests"), "").unwrap();
+    let error = world.step("join_master", "run-3").unwrap_err();
+    let want = "not version files: CHANGELOG.md";
+    assert!(error.contains(want), "{change}: {error}");
+    assert_eq!(world.tip("codeumbrella/run-3"), head, "{change}");
+}
+
+#[test]
+fn join_master_refuses_a_line_that_is_there_more_times() {
+    refuses_the_lines("echo '- One.' >> CHANGELOG.md");
+}
+
+#[test]
+fn join_master_refuses_the_loss_of_a_version_heading_or_a_part_heading() {
+    for heading in ["^## \\[40.7.0\\]", "^### Added"] {
+        refuses_the_lines(&format!(
+            "grep -v '{heading}' CHANGELOG.md > new.txt\nmv new.txt CHANGELOG.md"
+        ));
+    }
 }
