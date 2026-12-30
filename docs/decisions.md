@@ -2469,7 +2469,7 @@ Set by: the person, 27 December 2026, and again on 30 December 2026
   - a weaker safety wall
   - money that the work spends out of the factory
   - a removal with no yes of the person
-- The permission is only for the chat that owns the two issues, and not for a run of a goal. `look_at_tasks` and `approve_goal` do not change.
+- The permission is only for the chat that owns the two issues, and not for a run of a goal. `look_at_tasks` and `approve_goal` do not change. (D183 changed this for `look_at_tasks` and `approve_goal` only.)
 - For all other work, the rules of before stay.
 - This permission ends when the work of the two issues is complete. The chat then gives the person the question if the sentence can go out of `AGENTS.md`.
 - The sentence "Do not copy its text into a second file" went out of `AGENTS.md`. Point 3 of its part "Keep this file short" has that rule.
@@ -2760,3 +2760,17 @@ The proof of the wall:
 These sentences no longer apply: D161 that two runs with different types of change can give the PR question again. D174 that the version files stay a known limit.
 
 Rule: `docs/rules/versions.md`, `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`.
+## D183. The chat also answers the questions of a goal for issues 149 and 161
+
+Set by: the person, 29 December 2026, and again in a dialog on 30 December 2026
+
+- The chat that owns issues 149 and 161 can answer `look_at_tasks` and `approve_goal` for this work. A different helper must examine the list or the full goal first and say yes.
+- The cause: the ideas of the two issues come as goals. Each goal stops at these two questions, and the work waited while the person was away.
+- On 29 December, the person said this about the approval of a goal: "you will put it on and you answer". D171 said the opposite, and nobody told the person.
+- The dialog gave two other solutions. In the first, the chat answers only the list. In the second, the person answers the two. The person rejected them.
+- The dialog named the known risk. All tasks of a goal can go into `main` before the person sees them.
+- The other limits of D171 stay. A weaker safety wall, money out of the factory and a removal with no yes go to the person first.
+- The questions of a task run of a goal do not change. The rule of the supervisor answers them, or the person.
+- This permission ends together with the one of D171.
+
+Rule: `AGENTS.md`, part "What only the person does".
