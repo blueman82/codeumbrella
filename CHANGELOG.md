@@ -8,7 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
-- In Hollis, each bar of the numbers and each stream of a task moves at all times, also when the task waits.
+- In Hollis, each bar of the numbers and each stream of a task moves at all times.
 
 ### Fixed
 
