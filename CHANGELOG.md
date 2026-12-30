@@ -8,6 +8,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- After an error, `scripts/measure-rules` keeps the scratch folder if it cannot read the folder `runs` there. It prints the path.
+- `scripts/measure-rules --compare` with the same name two times tells only one time about a last line that is not complete.
+- `scripts/measure-rules` removes all files that it can from a scratch folder. Before, it stopped at the first error.
 - A run at the merge lock sees a dead run after two minutes, also with GNU `find`.
 
 ### Security

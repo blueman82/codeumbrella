@@ -2476,7 +2476,7 @@ Set by: the person, 27 December 2026, and again on 30 December 2026
 
 Rule: `AGENTS.md`, part "What only the person does".
 
-## D172. The merge steps have no hidden character, no locked file and no PR text in the commit
+## D172. The merge steps have no hidden character, no locked file and no PR text in the commit body
 
 Set by: notes of `check_security`, `check_safety` and `check_review`, 30 December 2026
 
