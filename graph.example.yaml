@@ -3881,7 +3881,7 @@ steps:
           [ -z "$bad" ] || no "set-version changed files that are not version files: $bad"
           open=$(g -C "$j" status --porcelain) || exit 1
           [ -z "$open" ] || no "set-version left changes with no commit: $open"
-          # `.gitmodules` can hide a change from `diff`, so no submodule is ignored.
+          # `.gitmodules` can hide a change from `diff`, so `diff` ignores no submodule.
           bad=$(g -C "$j" --no-replace-objects diff --name-only --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$tip" "$new" -- ":(icase).github" ":(icase).claude" ":(icase).codeumbrella") || no "cannot compare the locked folders of the joined commit"
           [ -z "$bad" ] || no "the joined commit changes locked files: $bad"
           printf '%s\n' "$tip" > "$r/default-commit.txt" || exit 1
