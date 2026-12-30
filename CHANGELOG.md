@@ -6,8 +6,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- The line `Package age: 14 days` in `AGENTS.md` or `CLAUDE.md` refuses a package version that is too new. Run `codeumbrella init --update`.
+- The line `Many inputs: <tool>` there sets tests with many different inputs. Run `codeumbrella init --update`.
+
 ### Changed
 
+- The workers refuse a new mark that turns a check off, with no permission from you. Run `codeumbrella init --update`.
+- The workers refuse very long lines that go below a limit for the count of lines. Run `codeumbrella init --update`.
 - The user checker also tries things that no example names, and records each result. Run `codeumbrella init --update`.
 - The reviewer and the attacker give no word point for a comment. With a `ste` line, they also give none for a text that the line checks. Run `codeumbrella init --update`.
 
