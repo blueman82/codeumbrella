@@ -20,9 +20,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - Hollis can change a task that waits in the queue. A card shows the lines before and after the change.
+- The builder gets one warning in the last third of the total time of its step. To get the new page of the builder, run `codeumbrella init --update`.
 
 ### Fixed
 
+- Unreadable built-in settings of the builder give a line about the maximum time limit. Before, the fault stayed hidden.
 - The click robot of Hollis accepts a click on a step or a card that is open.
 - In Hollis, each list of a project shows one task or more. Before, on a small screen it could show none.
 - In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
