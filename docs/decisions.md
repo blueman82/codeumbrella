@@ -2469,7 +2469,8 @@ Set by: the person, 27 December 2026, and again on 30 December 2026
   - a weaker safety wall
   - money that the work spends out of the factory
   - a removal with no yes of the person
-- `look_at_tasks` and `approve_goal` do not change. For all other work, the rules of before stay.
+- The permission is only for the chat that owns the two issues, and not for a run of a goal. `look_at_tasks` and `approve_goal` do not change.
+- For all other work, the rules of before stay.
 - This permission ends when the work of the two issues is complete. The chat then gives the person the question if the sentence can go out of `AGENTS.md`.
 - The sentence "Do not copy its text into a second file" went out of `AGENTS.md`. Point 3 of its part "Keep this file short" has that rule.
 
