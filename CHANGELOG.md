@@ -14,6 +14,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
+- One question by voice can have 90 seconds, not 30.
+
+## [0.9.4] - 2026-12-30
+
+### Fixed
+
 - A run at the merge lock sees a dead run after two minutes, also with GNU `find`.
 
 ### Security

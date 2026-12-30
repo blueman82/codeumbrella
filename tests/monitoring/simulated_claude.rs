@@ -6,6 +6,7 @@
 
 use crate::common;
 
+use std::io::{self, Write};
 use std::process::Command;
 use std::time::Duration;
 use std::{env, fs};
@@ -37,7 +38,8 @@ fn the_hollis_test_starts_no_other_claude() {
 
     let before = env::var("PATH").expect("read PATH");
     let mut command = Command::new(env::current_exe().expect("own path"));
-    command.args([HOLLIS, "--exact"]).env(CALLS, &calls);
+    command.args([HOLLIS, "--exact", "--show-output"]);
+    command.env(CALLS, &calls);
     command.env("PATH", format!("{}:{before}", dir.path().display()));
     let found = common::output_in(&mut command, LIMIT);
     let found = found.expect("the Hollis test did not end");
@@ -46,4 +48,9 @@ fn the_hollis_test_starts_no_other_claude() {
     assert!(out.contains("1 passed"), "no Hollis test ran: {out}");
     let all = fs::read_to_string(&calls).expect("read the record");
     assert_eq!(all, first, "the Hollis test started a different claude");
+    // The test tool hides the output of a good test, but not a direct write.
+    if let Some(cause) = out.lines().find_map(|line| line.strip_prefix("skipped: ")) {
+        let name = "the_hollis_test_starts_no_other_claude";
+        writeln!(io::stderr(), "skipped: {name} shows nothing: {cause}").expect("write the line");
+    }
 }
