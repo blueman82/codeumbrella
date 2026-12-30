@@ -369,6 +369,43 @@ fn the_list_waits_for_the_person_in_the_sequence_of_the_supervisor() {
     assert!(prompt.contains(TEXT), "{prompt}");
 }
 
+/// A read error of a task file gives one line, and no silent gap in the page.
+/// A read of a FIFO does not end, so the page reads only plain files.
+#[test]
+fn the_page_reads_only_plain_files_and_names_a_read_error() {
+    let dir = project();
+    lists(&dir, &[LIST]);
+    let run = start(&dir);
+    let tasks = run.join("papers/tasks");
+    let bad = tasks.join(&two(&run)[0]);
+    fs::write(&bad, [0xff]).unwrap();
+    let fifo = tasks.join(format!("{}-09-pipe.txt", id(&run)));
+    let made = Command::new("mkfifo").arg(&fifo).status().unwrap();
+    assert!(made.success(), "mkfifo");
+    let text = all(&cu(&dir, &["status", id(&run)]));
+    let line = format!("cannot read {}", bad.canonicalize().unwrap().display());
+    assert!(text.contains(&line), "{text}");
+    assert!(!text.contains("09-pipe"), "{text}");
+}
+
+/// A goal whose tasks the command cannot list has no old page, and one line
+/// tells it.
+#[test]
+fn an_error_in_the_search_of_the_goal_removes_the_old_page() {
+    let dir = project();
+    lists(&dir, &[LIST]);
+    let run = start(&dir);
+    let page = run.join("plan.md");
+    assert!(page.is_file(), "{}", page.display());
+    let tasks = run.join("papers/tasks");
+    fs::remove_dir_all(&tasks).unwrap();
+    fs::write(&tasks, "").unwrap();
+    let text = all(&cu(&dir, &["status", id(&run)]));
+    assert!(text.contains("cannot write the page"), "{text}");
+    assert!(text.contains("papers/tasks"), "{text}");
+    assert!(!page.exists(), "the old page stays: {text}");
+}
+
 #[test]
 fn a_yes_puts_each_task_into_the_queue_and_starts_no_task() {
     let dir = project();

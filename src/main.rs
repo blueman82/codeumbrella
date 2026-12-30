@@ -2208,7 +2208,8 @@ struct Row {
 }
 
 /// The text of the file `path` under `base`. A link in `path` or a thing that
-/// is not a file gives `None`. A read of a FIFO would not end.
+/// is not a file gives `None`. A read of a FIFO would not end. A file that the
+/// command cannot read gives `None` and one line.
 fn plain(base: &Path, path: &str) -> Option<String> {
     let mut full = base.to_path_buf();
     for part in Path::new(path).components() {
@@ -2217,8 +2218,14 @@ fn plain(base: &Path, path: &str) -> Option<String> {
             return None;
         }
     }
-    let file = fs::symlink_metadata(&full).is_ok_and(|m| m.is_file());
-    file.then(|| fs::read_to_string(full).ok()).flatten()
+    fs::symlink_metadata(&full)
+        .and_then(|m| m.is_file().then(|| fs::read_to_string(&full)).transpose())
+        .unwrap_or_else(|e| {
+            if e.kind() != ErrorKind::NotFound {
+                log::warn(&hide(&format!("cannot read {}: {e}", full.display())));
+            }
+            None
+        })
 }
 
 /// The tasks of the paper `tasks` of the goal `goal`, in the sequence of their
@@ -2283,23 +2290,31 @@ fn goal_of(dir: &Path) -> Result<Option<PathBuf>> {
 /// page from before, prints one line and gives `None`. It does not stop the
 /// command.
 fn write_page(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Option<PathBuf> {
-    // A run with no readable notebook or with no goal has no page.
-    let goal = goal_of(dir).ok().flatten()?;
+    // A run with no goal has no page.
+    let goal = match goal_of(dir) {
+        Ok(goal) => goal?,
+        Err(e) => return bad_page(dir, &e),
+    };
     if goal_rows(&goal).is_ok_and(|r| r.is_empty()) {
         return None;
     }
     let path = goal.join(PAGE);
     match locked_page(&goal, graph, started) {
         Ok(()) => Some(path),
-        Err(e) => {
-            let mut line = format!("cannot write the page {}: {e:#}", path.display());
-            if let Err(e) = remove(&path) {
-                let _ = write!(line, ". The old page stays: {e:#}");
-            }
-            log::warn(&hide(&line));
-            None
-        }
+        Err(e) => bad_page(&goal, &e),
     }
+}
+
+/// Removes the page from before in the run folder `dir`, and prints one line
+/// about the error `e`. Always gives `None`.
+fn bad_page(dir: &Path, e: &anyhow::Error) -> Option<PathBuf> {
+    let path = dir.join(PAGE);
+    let mut line = format!("cannot write the page {}: {e:#}", path.display());
+    if let Err(e) = remove(&path) {
+        let _ = write!(line, ". The old page stays: {e:#}");
+    }
+    log::warn(&hide(&line));
+    None
 }
 
 /// Holds the lock of the page from the first read to the rename.
