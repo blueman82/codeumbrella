@@ -7,5 +7,6 @@
 mod common;
 mod document_hook;
 mod exit_codes;
+mod max_timeout;
 mod project_path;
 mod ste_hook;

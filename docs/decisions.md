@@ -2590,3 +2590,36 @@ Lines that went out, to make space:
 - `docs/rules/safety.md`: the words that tell that a decision has the cause of a rule.
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
+## D176. A time warning for the builder, and a message for a bad time limit
+
+Set by: the chat, 30 December 2026, with the authority of the person, two points of the queue
+
+The cause:
+
+- A worker did not see its time limit. A build reached its limit in a full test run with no commit (run-1798388296-1406).
+- The check of a review found that unreadable built-in settings gave no message.
+
+The decisions about the warning:
+
+- The warning is about the limit in total. A tool use is new output, so the limit with no output starts again when the hook runs.
+- It comes in the last third of the total time, which is one `--step-minutes`. One Claude command can use 20 minutes, so a warning with less time can come too late.
+- Only the builder gets it, because D141 gives the hook only to that role.
+- The supervisor gives the end time to the hook in two environment values. A second design was a file that the supervisor writes. The plan takes the values. They are smaller, they change no wait for a worker, and their tests end quickly.
+- Each try gets one warning at the maximum, and a new try gets its own one. The hook records it in a new file. With no record, no warning comes, because it could then come after each tool use.
+- The time warning and the error warning can come in one answer.
+- A missing or unreadable time value gives no warning and no error, because the hook must not stop the work.
+- Codex gets the same values and the same hook as Claude.
+
+The decisions about the message:
+
+- The function prints one line when it reads bad settings. A second design stopped the worker at its start. The plan takes the line. It is smaller, and a bad time limit then stops no work that does not use it.
+- The settings are a part of the built command. So the line tells the person to correct the file and build again, or to install again.
+- `src/codex.rs` needs no message, because no stop of Codex counts at the maximum time limit.
+
+Limits:
+
+- The limit of the supervisor does not count the sleep of the computer, but the clock does. Then the warning can come before the last third, with a number of minutes that is too small. It stops no worker, so the plan accepts this.
+- The hook cannot tell a worker about the time during a command.
+- Codex can skip a hook that the person did not trust. Then no warning comes, but the time limit stays.
+- No live session proves the warning, for Claude or for Codex.

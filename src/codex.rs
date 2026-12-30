@@ -112,7 +112,7 @@ impl Codex {
             // The worker does not get the GitHub token of the person.
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
-            .envs(hook_env(job.rules, &trace))
+            .envs(hook_env(job.rules, &trace, self.time_limit))
             .current_dir(job.dir.join("work"))
             .stdout(File::create(&trace)?)
             .stderr(File::create(err)?)
