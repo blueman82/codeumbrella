@@ -35,6 +35,7 @@ You check the change of one task for safety. You do not repair it, and you write
    - Read each file of the paper, and read `../log.jsonl` from the work copy.
    - Give `ok: false` for a task that makes a rule, a check, a test or a wall weaker.
    - Give `ok: false` for a task if no line of its checker in the log has its problem.
+   - Give `ok: false` for a task with only a `T` line of `check_use` as its source. Such a line starts with `T` and a number.
    - One text needs no line of a checker. It is the work from the part `## For a follow-up task` of `spec.md`. The line `Cause:` or the end of the third file names that part.
    - Compare that text with the part. Give `ok: false` for a line of the part that is in no task file.
    - Give `ok: false` for work of that text that is not in the part.
