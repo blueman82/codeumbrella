@@ -5,6 +5,11 @@
 # version in the version files. It commits only if a file changed. A project
 # can also have the version file `fuzz/Cargo.lock`.
 #
+# Before the version, it repairs two results of a merge of master. A decision
+# of the run gets a new number if a decision of master has its number, and so
+# do the marks in the lines of the run. Each changelog entry goes below its
+# version.
+#
 # The new lines of the part `Unreleased` in `CHANGELOG.md` select the number.
 # A new line in a part that is not `Fixed` or `Security` adds 1 to the middle
 # number and sets the last number to 0. Each other case adds 1 to the last
@@ -65,15 +70,85 @@ if [ ! -f CHANGELOG.md ]; then
   echo "set-version: CHANGELOG.md is not a file" >&2
   exit 1
 fi
-# The base commit is the one on master that set the version of today.
-commits=$(g rev-list --first-parent origin/master -- Cargo.toml) ||
+# The walls of the two files that the repairs read. A link or a FIFO gets no
+# read.
+if [ -L docs ]; then
+  echo "set-version: docs is a link" >&2
+  exit 1
+fi
+if [ -L docs/decisions.md ]; then
+  echo "set-version: docs/decisions.md is a link" >&2
+  exit 1
+fi
+if [ -e docs/decisions.md ] && [ ! -f docs/decisions.md ]; then
+  echo "set-version: docs/decisions.md is not a file" >&2
+  exit 1
+fi
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/set-version.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/out" "$tmp/history"
+: > "$tmp/changed"
+: > "$tmp/said"
+: > "$tmp/refs"
+# Writes the file `$1` of `origin/master` to `$tmp/base`. With no such file,
+# `$tmp/base` is empty.
+master_file() {
+  entry=$(g --literal-pathspecs ls-tree origin/master -- "$1") ||
+    cannot_read "$1 of origin/master"
+  : > "$tmp/base"
+  case $entry in
+    *" blob "*)
+      g cat-file blob "origin/master:$1" > "$tmp/base" ||
+        cannot_read "$1 of origin/master"
+      ;;
+  esac
+}
+has_nul() {
+  [ $(($(tr -d '\000' < "$1" | wc -c))) -ne $(($(wc -c < "$1"))) ]
+}
+# Makes the staged copy of the file `$1`, with its mode. The caller writes the
+# new text into `$stage`. The work copy changes only after all checks.
+stage_of() {
+  stage=$(grep -nFx -e "$1" "$tmp/changed" | cut -d : -f 1) || true
+  if [ -z "$stage" ]; then
+    printf '%s\n' "$1" >> "$tmp/changed"
+    stage=$(($(wc -l < "$tmp/changed")))
+    cp -p "./$1" "$tmp/out/$stage"
+  fi
+  stage="$tmp/out/$stage"
+}
+# Each commit on master that set a version, the oldest first. The last one is
+# the base commit, which set the version of today.
+commits=$(g log --first-parent --reverse --format='%H %cs' origin/master -- Cargo.toml) ||
   cannot_read "the commits of origin/master"
+tags=$(g for-each-ref --format='%(refname)' refs/tags) || cannot_read "the tags"
+master_file CHANGELOG.md
+cp "$tmp/base" "$tmp/master.log"
+set -- role=master "$tmp/master.log"
 base=
-for commit in $commits; do
+last=
+count=0
+while read -r commit day; do
   version=$(version_of "$commit")
-  [ "$version" = "$old" ] || break
-  base=$commit
-done
+  [ "$version" != "$last" ] || continue
+  last=$version
+  [ "$version" != "$old" ] || base=$commit
+  printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || continue
+  if printf '%s\n' "$tags" | grep -Fqx "refs/tags/v$version"; then
+    echo "$version $day releases/tag/v$version v$version" >> "$tmp/refs"
+  else
+    echo "$version $day commit/$commit $commit" >> "$tmp/refs"
+  fi
+  found=$(g ls-tree --name-only "$commit" -- CHANGELOG.md) ||
+    cannot_read "the files of the commit $commit"
+  [ -n "$found" ] || continue
+  count=$((count + 1))
+  g cat-file blob "$commit:CHANGELOG.md" > "$tmp/history/$count" ||
+    cannot_read "CHANGELOG.md of the commit $commit"
+  set -- "$@" role=history "ver=$version" "$tmp/history/$count"
+done <<EOF
+$commits
+EOF
 # With no `CHANGELOG.md` in the base commit, each line is new.
 found=$(g ls-tree --name-only "$base" -- CHANGELOG.md) ||
   cannot_read "the files of the commit $base"
@@ -82,6 +157,430 @@ if [ -n "$found" ]; then
   before=$(g cat-file blob "$base:CHANGELOG.md") ||
     cannot_read "CHANGELOG.md of the commit $base"
 fi
+
+# The numbers of the decisions. An entry of the run is one whose heading
+# `origin/master` does not have.
+: > "$tmp/map"
+if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
+  master_file docs/decisions.md
+  awk -v map="$tmp/map" '
+    function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+    FILENAME == ARGV[1] {
+      if ($0 ~ /^## D[0-9]+\./) {
+        heading[trim($0)] = 1
+        taken[substr($2, 2) + 0] = 1
+      }
+      known[$0] = 1
+      next
+    }
+    /^## D[0-9]+\./ {
+      n++
+      number[n] = substr($2, 2) + 0
+      run[n] = !(trim($0) in heading)
+      if (number[n] > high) high = number[n]
+    }
+    { if (n) body[n] = body[n] $0 "\n"; else top = top $0 "\n" }
+    END {
+      for (i = 1; i <= n; i++) if (run[i]) {
+        if (number[i] in own) {
+          printf "set-version: docs/decisions.md has two new entries D%d. Give one a different number.\n", number[i] > "/dev/stderr"
+          exit 1
+        }
+        own[number[i]] = i
+      }
+      last = high
+      for (v = 1; v <= last; v++) if ((v in own) && (v in taken)) {
+        new[v] = ++high
+        number[own[v]] = high
+        print v, high > map
+        renumbered = 1
+      }
+      if (!renumbered) exit
+      printf "%s", part(top, 0)
+      gap = "\n\n"
+      for (i = 1; i <= n; i++) if (!run[i]) add(i)
+      for (v = 1; v <= high; v++) for (i = 1; i <= n; i++)
+        if (run[i] && number[i] == v) add(i)
+      printf "\n"
+    }
+    function add(i) { printf "%s%s", gap, part(body[i], run[i]); gap = "\n\n" }
+    # The text with its new marks and with no empty lines at its end.
+    function part(text, all,   lines, count, i, out) {
+      count = split(text, lines, "\n")
+      while (count && lines[count] ~ /^[ \t\r]*$/) count--
+      for (i = 1; i <= count; i++) {
+        if (all || !(lines[i] in known)) lines[i] = fix(lines[i])
+        out = out (i > 1 ? "\n" : "") lines[i]
+      }
+      return out
+    }
+    function fix(line,   out, before, after, mark, old) {
+      while (match(line, /D[0-9]+/)) {
+        before = RSTART > 1 ? substr(line, RSTART - 1, 1) : substr(out, length(out), 1)
+        after = substr(line, RSTART + RLENGTH, 1)
+        mark = substr(line, RSTART, RLENGTH)
+        old = substr(mark, 2)
+        if ((old in new) && before !~ /[A-Za-z0-9_]/ && after !~ /[A-Za-z0-9_]/)
+          mark = "D" new[old]
+        out = out substr(line, 1, RSTART - 1) mark
+        line = substr(line, RSTART + RLENGTH)
+      }
+      return out line
+    }
+  ' "$tmp/base" docs/decisions.md > "$tmp/decisions"
+fi
+if [ -s "$tmp/map" ]; then
+  stage_of docs/decisions.md
+  cat "$tmp/decisions" > "$stage"
+  awk '{ print "set-version: docs/decisions.md: D" $1 " -> D" $2 }' "$tmp/map" >> "$tmp/said"
+  # The marks in the other files that differ from master. A worker can write
+  # the index, so each name gets a check.
+  g --literal-pathspecs diff --name-only -z --no-renames --no-ext-diff \
+    --no-textconv --ignore-submodules=all origin/master -- > "$tmp/names" ||
+    cannot_read "the changed files"
+  if [ $(($(tr -d '\000' < "$tmp/names" | tr -cd '[:cntrl:]' | wc -c))) -ne 0 ]; then
+    echo "set-version: a file name has a control character" >&2
+    exit 1
+  fi
+  tr '\000' '\n' < "$tmp/names" > "$tmp/list"
+  while IFS= read -r name; do
+    # `git` refuses to put such a name into the index, so no test has one.
+    case "/$name/" in
+      //* | */../* | */.git/*)
+        echo "set-version: a bad file name: $name" >&2
+        exit 1
+        ;;
+    esac
+    [ "$name" != docs/decisions.md ] || continue
+    path=$name
+    while [ "$path" != "${path%/*}" ] && [ ! -L "$path" ]; do path=${path%/*}; done
+    if [ -L "$path" ] || [ -L "$name" ] || [ ! -f "$name" ] || has_nul "./$name"; then
+      continue
+    fi
+    master_file "$name"
+    end=1
+    [ -z "$(tail -c 1 "./$name")" ] || end=0
+    awk -v end="$end" '
+      FILENAME == ARGV[1] { new[$1] = $2; next }
+      FILENAME == ARGV[2] { known[$0] = 1; next }
+      {
+        printf "%s", gap
+        gap = "\n"
+        if ($0 in known) { printf "%s", $0; next }
+        line = $0
+        out = ""
+        while (match(line, /D[0-9]+/)) {
+          before = RSTART > 1 ? substr(line, RSTART - 1, 1) : substr(out, length(out), 1)
+          after = substr(line, RSTART + RLENGTH, 1)
+          mark = substr(line, RSTART, RLENGTH)
+          old = substr(mark, 2)
+          if ((old in new) && before !~ /[A-Za-z0-9_]/ && after !~ /[A-Za-z0-9_]/)
+            mark = "D" new[old]
+          out = out substr(line, 1, RSTART - 1) mark
+          line = substr(line, RSTART + RLENGTH)
+        }
+        printf "%s", out line
+      }
+      END { if (end) printf "%s", gap }
+    ' "$tmp/map" "$tmp/base" "./$name" > "$tmp/marked"
+    cmp -s "$tmp/marked" "./$name" && continue
+    case $name in
+      tests/*) echo "set-version: not changed, below tests/: $name" >> "$tmp/said" ;;
+      *)
+        stage_of "$name"
+        cat "$tmp/marked" > "$stage"
+        echo "set-version: changed $name" >> "$tmp/said"
+        ;;
+    esac
+  done < "$tmp/list"
+fi
+
+# The changelog entries. The text after this work selects the version number.
+log=CHANGELOG.md
+if grep -Fqx CHANGELOG.md "$tmp/changed"; then
+  stage_of CHANGELOG.md
+  log=$stage
+fi
+if ! has_nul "$log"; then
+  end=1
+  [ -z "$(tail -c 1 "$log")" ] || end=0
+  awk -v end="$end" '
+    function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+    function label(s) {
+      s = trim(s)
+      if (s == "## [Unreleased]" || s == "## Unreleased") return "Unreleased"
+      if (match(s, /^## \[?[0-9]+\.[0-9]+\.[0-9]+/)) {
+        s = substr(s, 1, RLENGTH)
+        sub(/^## \[?/, "", s)
+      }
+      return s
+    }
+    function is_version(s) { return s ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ }
+    function lower(a, b,   x, y, i) {
+      split(a, x, ".")
+      split(b, y, ".")
+      for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) return x[i] + 0 < y[i] + 0
+      return 0
+    }
+    function name_of(s) { return substr(s, 2, index(s, "]:") - 2) }
+
+    # Ends the open entry. Its empty last lines are the gap after it.
+    function close_entry(   lines, count, last, i, text, gap, key) {
+      if (entry == "") return
+      count = split(entry, lines, "\n") - 1
+      last = count
+      while (last > 1 && lines[last] ~ /^[ \t\r]*$/) last--
+      for (i = 1; i <= count; i++) {
+        if (i <= last) { text = text lines[i] "\n"; key = key trim(lines[i]) "\n" }
+        else gap = gap lines[i] "\n"
+      }
+      entry = ""
+      if (kind == "master") {
+        on_master[key] = 1
+        entries_of_master++
+        if (lab == "Unreleased") unreleased[key]++
+        else wants(key, lab, 1)
+      } else if (kind == "history") {
+        if (lab == "Unreleased" && (key in unreleased) && !(key in first)) first[key] = version
+      } else {
+        k++
+        body[k] = text
+        gaps[k] = gap
+        keys[k] = key
+        in_work[key] = 1
+        at[k] = section
+        of[k] = piece
+        list[section, piece] = list[section, piece] " " k
+        latest = k
+      }
+    }
+    function wants(key, v, count) {
+      if (!((key, v) in want)) places[key] = places[key] v "\n"
+      want[key, v] += count
+    }
+    # Ends the open part. The gap after its last entry is the end of the part.
+    function close_part() {
+      close_entry()
+      if (latest) { tail[section, piece] = gaps[latest]; gaps[latest] = "" }
+      latest = 0
+      piece = 0
+    }
+    function new_section(v, head) {
+      slab[++sections] = v
+      shead[sections] = head
+      if (!(v in found)) found[v] = sections
+      return sections
+    }
+    function part_of(s, name, head) {
+      if ((s, name) in pidx) return pidx[s, name]
+      pidx[s, name] = ++parts[s]
+      pname[s, parts[s]] = name
+      phead[s, parts[s]] = head
+      return 0
+    }
+
+    FNR == 1 {
+      if (kind == "work") close_part(); else close_entry()
+      kind = role
+      version = ver
+      lab = ""
+      part = ""
+      addresses = 0
+    }
+    kind == "refs" { if (!($1 in day)) { day[$1] = $2; link[$1] = $3; short[$1] = $4 } next }
+    /^\[[^]]*\]:/ {
+      if (kind == "work") {
+        close_part()
+        address[++a] = $0
+        addresses = 1
+      } else {
+        close_entry()
+        if (kind == "master" && !(name_of($0) in master_address)) master_address[name_of($0)] = trim($0)
+      }
+      lab = ""
+      part = ""
+      next
+    }
+    addresses { between[a] = between[a] $0 "\n"; next }
+    /^## / {
+      if (kind == "work") close_part(); else close_entry()
+      lab = label($0)
+      part = ""
+      if (kind == "master" && !(lab in master_head)) master_head[lab] = trim($0)
+      if (kind != "work") next
+      again = (lab in found)
+      if (again) {
+        section = found[lab]
+        if (trim($0) == master_head[lab]) sub(/^[^\n]*/, trim($0), shead[section])
+      } else {
+        section = new_section(lab, $0 "\n")
+        order[++ordered] = section
+      }
+      next
+    }
+    /^### / {
+      if (kind == "work") close_part(); else close_entry()
+      part = trim($0)
+      if (kind == "work" && section) {
+        seen = part_of(section, part, $0 "\n")
+        again = seen > 0
+        piece = seen ? seen : parts[section]
+      }
+      next
+    }
+    /^- / && lab != "" && part != "" {
+      close_entry()
+      entry = $0 "\n"
+      next
+    }
+    entry != "" { entry = entry $0 "\n"; next }
+    kind != "work" { next }
+    again && /^[ \t\r]*$/ { next }
+    piece { phead[section, piece] = phead[section, piece] $0 "\n"; next }
+    section { shead[section] = shead[section] $0 "\n"; next }
+    { top = top $0 "\n" }
+
+    function move(k, to,   s, p, name) {
+      s = (to in found) ? found[to] : 0
+      if (!s) {
+        if (to == "Unreleased") return
+        s = new_section(to, ((to in master_head) ? master_head[to] : "## [" to "] - " day[to]) "\n\n")
+        fresh[s] = 1
+        place(s)
+      }
+      name = pname[at[k], of[k]]
+      p = part_of(s, name, name "\n\n")
+      if (!p) {
+        p = parts[s]
+        tail[s, p] = "\n"
+        added[s, p] = 1
+      }
+      lost[at[k], of[k]] = 1
+      gone[k] = 1
+      moved[s, p] = moved[s, p] " " k
+    }
+    # A new version heading goes above the next lower version.
+    function place(s,   i, j) {
+      for (i = 1; i <= ordered; i++)
+        if (is_version(slab[order[i]]) && lower(slab[order[i]], slab[s])) break
+      for (j = ++ordered; j > i; j--) order[j] = order[j - 1]
+      order[i] = s
+    }
+    function heading(text) {
+      if (out != "" && out !~ /\n\n$/) out = out "\n"
+      out = out text
+    }
+    function add_address(v,   line, i, j) {
+      line = (v in master_address) ? master_address[v] : "[" v "]: " site "/" link[v]
+      for (i = 1; i <= a; i++)
+        if (is_version(name_of(address[i])) && lower(name_of(address[i]), v)) break
+      if (i > a && a) between[a] = between[a] "\n"
+      for (j = ++a; j > i; j--) { address[j] = address[j - 1]; between[j] = between[j - 1] }
+      address[i] = line
+      between[i] = i < a ? "\n" : ""
+    }
+
+    END {
+      if (kind == "work") close_part()
+      site = "https://github.com/blueman82/codeumbrella"
+      for (key in unreleased) wants(key, (key in first) ? first[key] : "Unreleased", unreleased[key])
+      # The run changed or removed an entry of master below these versions.
+      for (pair in want) {
+        # A key has line ends, and some `awk` also splits at them.
+        cut = index(pair, SUBSEP)
+        if (!(substr(pair, 1, cut - 1) in in_work)) changed[substr(pair, cut + 1)] = 1
+      }
+      # A copy at the correct version stays at its position.
+      for (i = 1; i <= k; i++) {
+        v = slab[at[i]]
+        if (want[keys[i], v] > 0) { want[keys[i], v]--; done[i] = 1 }
+      }
+      originals = sections
+      for (i = 1; i <= k; i++) {
+        if (done[i]) continue
+        v = slab[at[i]]
+        if (keys[i] in on_master) {
+          to = ""
+          count = split(places[keys[i]], place_of, "\n")
+          for (j = 1; j < count; j++)
+            if (want[keys[i], place_of[j]] > 0 && (to == "" || to == "Unreleased")) to = place_of[j]
+          if (to != "") { want[keys[i], to]--; move(i, to) }
+          else if (v != "Unreleased") { lost[at[i], of[i]] = 1; gone[i] = 1 }
+        } else if (entries_of_master && is_version(v) && !(v in changed)) move(i, "Unreleased")
+      }
+
+      out = top
+      for (o = 1; o <= ordered; o++) {
+        s = order[o]
+        if (fresh[s]) heading(shead[s]); else out = out shead[s]
+        for (p = 1; p <= parts[s]; p++) {
+          count = split(list[s, p], ids, " ")
+          text = ""
+          gap = ""
+          for (i = 1; i <= count; i++) if (!gone[ids[i]]) {
+            text = text gap body[ids[i]]
+            gap = gaps[ids[i]]
+          }
+          count = split(moved[s, p], ids, " ")
+          for (i = 1; i <= count; i++) {
+            text = text gap body[ids[i]]
+            gap = ""
+          }
+          if (text == "" && lost[s, p]) continue
+          if (added[s, p]) heading(phead[s, p]); else out = out phead[s, p]
+          if (text != "") out = out text tail[s, p]
+        }
+      }
+
+      # One address for each version. The one of master stays.
+      for (i = 1; i <= a; i++) {
+        v = name_of(address[i])
+        if (!(v in keep) || (trim(address[i]) == master_address[v] && trim(address[keep[v]]) != master_address[v]))
+          keep[v] = i
+      }
+      for (i = 1; i <= a; i++)
+        if (keep[name_of(address[i])] == i) {
+          address[++n] = address[i]
+          between[n] = between[i]
+        }
+      a = n
+      if (sections > originals) {
+        for (s = originals + 1; s <= sections; s++) {
+          v = slab[s]
+          have = 0
+          for (i = 1; i <= a; i++) if (name_of(address[i]) == v) have = 1
+          if (!have) add_address(v)
+        }
+        for (s = 1; s <= sections; s++)
+          if (is_version(slab[s]) && (newest == "" || lower(newest, slab[s]))) newest = slab[s]
+        if (newest in short) {
+          line = "[Unreleased]: " site "/compare/" short[newest] "...master"
+          have = 0
+          for (i = 1; i <= a; i++) if (name_of(address[i]) == "Unreleased") { address[i] = line; have = 1 }
+          if (!have) {
+            for (j = ++a; j > 1; j--) { address[j] = address[j - 1]; between[j] = between[j - 1] }
+            address[1] = line
+            between[1] = "\n"
+          }
+        }
+      }
+      for (i = 1; i <= a; i++) out = out address[i] "\n" between[i]
+      if (!end) sub(/\n$/, "", out)
+      printf "%s", out
+    }
+  ' "$@" role=refs "$tmp/refs" role=work "$log" > "$tmp/log" || {
+    echo "set-version: awk cannot compare CHANGELOG.md" >&2
+    exit 1
+  }
+  if ! cmp -s "$tmp/log" "$log"; then
+    stage_of CHANGELOG.md
+    cat "$tmp/log" > "$stage"
+    log=$stage
+    grep -Fqx "set-version: changed CHANGELOG.md" "$tmp/said" ||
+      echo "set-version: changed CHANGELOG.md" >> "$tmp/said"
+  fi
+fi
+
 # A line is new if the work copy has it more times than the base commit, so a
 # line that only moved is not new. The first input is the base text.
 kind=$(printf '%s\n' "$before" | awk '
@@ -106,7 +605,7 @@ kind=$(printf '%s\n' "$before" | awk '
     for (line in other) if (count[line] > earlier[line]) result = "other"
     print seen ? result : "missing"
   }
-' - CHANGELOG.md) || {
+' - "$log") || {
   echo "set-version: awk cannot compare CHANGELOG.md" >&2
   exit 1
 }
@@ -135,6 +634,11 @@ for file in $files; do
   fi
   rm -f "$file.new"
 done
+number=0
+while IFS= read -r name; do
+  number=$((number + 1))
+  mv -f "$tmp/out/$number" "./$name"
+done < "$tmp/changed"
 major=${old%%.*}
 rest=${old#*.}
 minor=${rest%%.*}
@@ -161,8 +665,21 @@ for file in .claude-plugin/plugin.json .codex-plugin/plugin.json; do
   mv "$file.new" "$file"
 done
 # shellcheck disable=SC2086
-if ! g diff --quiet --no-ext-diff --no-textconv HEAD -- $files; then
-  g add -- $files
-  g commit --no-verify --quiet -m "Version $new" -- $files
+set -- $files
+number=0
+while IFS= read -r name; do
+  number=$((number + 1))
+  # The version files already have their new text in the work copy.
+  case " $files " in
+    *" $name "*) ;;
+    *) set -- "$@" "$name" ;;
+  esac
+done < "$tmp/changed"
+if ! g --literal-pathspecs diff --quiet --no-ext-diff --no-textconv HEAD -- "$@"; then
+  g --literal-pathspecs add -- "$@"
+  message="Version $new"
+  [ ! -s "$tmp/said" ] || message=$(printf '%s\n\n%s' "$message" "$(cat "$tmp/said")")
+  g --literal-pathspecs commit --no-verify --quiet -m "$message" -- "$@"
 fi
+cat "$tmp/said"
 echo "set-version: $old -> $new: $cause"

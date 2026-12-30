@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- After a merge of master, a decision number no longer comes two times, and changelog lines go below their version. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+
+## [0.5.0] - 2026-12-29
+
 ### Changed
 
 - The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
@@ -1413,7 +1419,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.4.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/7cd24c386450780a55f8f83a8b65812c7f8284ae...master
+
+[0.5.0]: https://github.com/blueman82/codeumbrella/commit/7cd24c386450780a55f8f83a8b65812c7f8284ae
 
 [0.4.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.4.0
 
