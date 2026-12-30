@@ -8,7 +8,7 @@ export function markdown(el, t) {
   const out = [], l = t.split('\n');
   for (let k = 0; k < l.length; k++) {
     const x = l[k], h = /^(#{1,6}) (.+)/.exec(x), fence = /^\s*(`{3,})(.*)/.exec(x), last = out.at(-1);
-    if (fence) { const c = /\s\S/.test(fence[2]) ? [fence[2]] : []; while (++k < l.length && !l[k].trim().startsWith(fence[1])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); }
+    if (fence) { const end = new RegExp(`^\\s*\`{${fence[1].length},}\\s*$`), c = fence[2].trim() ? [fence[2]] : []; /* each word of the text shows: a person says yes to it */ while (++k < l.length && !end.test(l[k])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); }
     else if (h) out.push(line(`h${Math.min(4, h[1].length + 1)}`, h[2]));
     else if (/^\s*\|/.test(x)) { const b = el('table'), w = el('div', 'wide'); for (; k < l.length && /^\s*\|/.test(l[k]); k++) if (!/^[\s|:-]+$/.test(l[k])) { const r = el('tr'); l[k].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).forEach(c => r.append(line(b.childElementCount ? 'td' : 'th', c.trim()))); b.append(r); } k--; w.append(b); out.push(w); }
     else if (/^\s*([-*]|\d+\.) /.test(x)) { const e = line('p', x.trim().replace(/^[-*] /, '• '), 'li'); e.style.marginLeft = `${Math.min(3, x.search(/\S/) / 2)}em`; out.push(e); }
