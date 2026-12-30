@@ -910,7 +910,8 @@ fn stop_ends_a_child_started_after_the_first_process_listing() {
     }
     let dir = check_project(
         r"echo $$ > bin/worker.pid
-while test ! -f bin/proceed; do sleep .02; done
+i=0
+while test ! -f bin/proceed && [ $i -lt 90000 ]; do sleep .02; i=$((i + 1)); done
 sleep 600 &
 echo $! > bin/child.pid
 wait",
@@ -972,7 +973,8 @@ echo $! > bin/child-one.pid
 sleep 600 &
 echo $! > bin/child-two.pid
 echo $$ > bin/worker.pid
-while test ! -f bin/leave; do sleep .02; done",
+i=0
+while test ! -f bin/leave && [ $i -lt 90000 ]; do sleep .02; i=$((i + 1)); done",
     );
     if fail_scan {
         fs::write(dir.join("bin/fail-once"), "").unwrap();
@@ -1053,7 +1055,8 @@ steps:
 trap "" TERM
 trap "trap - TERM; : > bin/allow-stop" USR1
 echo $$ > bin/worker.pid
-while :; do sleep 1; done
+i=0
+while [ $i -lt 1800 ]; do sleep 1; i=$((i + 1)); done
 ' &
 wait"#,
     );

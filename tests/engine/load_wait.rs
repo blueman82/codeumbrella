@@ -34,7 +34,7 @@ steps:
   one:
     type: command
     run:
-      - [sh, -c, 'echo one >> ../started; while test -e ../slow; do sleep .1; done']
+      - [sh, -c, 'echo one >> ../started; i=0; while test -e ../slow && [ $i -lt 18000 ]; do sleep .1; i=$((i + 1)); done']
 ";
 
 /// The start of a sheet with a work copy. The second command puts the file
@@ -134,7 +134,8 @@ exec tr . , < "$here/load"
 const CLAUDE: &str = r#"#!/bin/sh
 top=$(dirname "$0")/..
 echo $$ >> "$top/started"
-while test -e "$top/slow"; do sleep .1; done
+i=0
+while test -e "$top/slow" && [ $i -lt 18000 ]; do sleep .1; i=$((i + 1)); done
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'
 "#;
 

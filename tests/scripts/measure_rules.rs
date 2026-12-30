@@ -100,7 +100,7 @@ exit 0
 const BOX: &str = r#"#!/bin/sh
 d=$(dirname "$0")/../data
 if [ -f "$d/no-box" ]; then echo 'not permitted' >&2; exit 71; fi
-while :; do
+while [ $# -gt 0 ]; do
   case $1 in
     -D) echo "$2" >> "$d/box"; shift 2 ;;
     -p) rules=$2; shift 2 ;;

@@ -848,7 +848,7 @@ fn a_bad_list_stops_the_run_before_the_first_check() {
 #[test]
 fn the_time_limit_ends_a_check() {
     let mut local = Local::new(LOCAL);
-    let command = "while :; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; done\n";
+    let command = "i=0; while [ $i -lt 90000 ]; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; i=$((i + 1)); done\n";
     local.linux("linux", command);
     local.check("macos", command);
     local.flow.put("fast", "");
@@ -868,7 +868,7 @@ fn the_time_limit_ends_a_check() {
 #[test]
 fn no_command_of_a_check_continues_after_its_end() {
     let mut local = Local::new(LOCAL);
-    let command = "while :; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; done &
+    let command = "i=0; while [ $i -lt 90000 ]; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; i=$((i + 1)); done &
 /bin/sleep 0.5
 ";
     local.check("test", command);

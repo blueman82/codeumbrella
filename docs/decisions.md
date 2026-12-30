@@ -2391,3 +2391,19 @@ Set by: the person, 29 December 2026
 - It replaces the sentence of D140 about two runs with the same number.
 
 Rule: docs/rules/versions.md, part After a merge of master
+
+## D166. The tests keep no loop, use 6 threads, and a chat runs one full test at a time
+
+Date: 30 December 2026
+
+- The cause: `SLOW_DF` waited for a file in a folder that its test removed. In 25 runs of one test, 22 left a loop. On 30 December, 38 loops were at work, and the oldest started 10 hours before. One loop of a local check test stayed for 16 hours after a kill.
+- A second cause: each minute with a load above 60 had a full test at work. The computer has 12 cores. Two measurements compared 6 test threads with 12. The commands that wanted a core went from 31 to 12, and from 26 to 19. The tests used 0 to 21 % more time.
+- Solution A puts a counter in the head of each loop. Solution B is one shared shell function in `tests/common`. Solution C only looks at the folder. We use A. The scripts are constant texts for different shells, so B changes many more files. A kill can keep the folder, so C does not help.
+- The maximum is 1800 seconds. Each wait of a test has a limit of 120 seconds with no new sign. The waits of one test with such a loop are 1200 seconds or fewer in total. This number comes from the code, not from a measurement.
+- A test in `tests/project_rules` finds a loop with no maximum. This check reads the text of the code in the test files.
+- Some of these tests also read named scripts from the test files. A usual edit of such a script can make its test bad. Then the test changes with the script.
+- A chat starts a full test with `lockf`. A worker takes no lock, because its sandbox cannot write the lock file.
+- The local check takes no lock, because it can hold `merge.lock` during the wait.
+- This decision changes only the part of D153 about the test runs of chats.
+
+Rule: `AGENTS.md`, the part "Commands".
