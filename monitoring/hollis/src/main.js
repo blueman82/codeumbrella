@@ -312,7 +312,9 @@ function go(task = null, item = null, o = {}) {
 function inside(keep) {
   const i = view.item, d = Drum.drum, n = i && usualOf(i), last = keep && d && d.seen === d.list.length - 1, from = keep && d?.list[d.seen]?.[0]; Drum.close(); if (!i || i.kind !== 'worker') return; Drum.open(i, Date.now(), n && n[1] * 1000, D.limit * 6e4, rel, keep && d, noLife(i.run)); const l = Drum.drum.list; if (!l.length) return;
   // A live worker opens at its present moment. A finished one opens at the moment that took the most time.
-  Drum.face(last || (!keep && !i.end) ? l.length - 1 : keep ? Math.max(0, l.findLastIndex(m => m[0] <= from)) : l.reduce((b, m, k) => m[1] - m[0] > l[b][1] - l[b][0] ? k : b, 0)); if (!keep) Drum.drum.spin = Drum.drum.to - 1.6;
+  Drum.face(last || (!keep && !i.end) ? l.length - 1 : keep ? Math.max(0, l.findLastIndex(m => m[0] <= from)) : l.reduce((b, m, k) => m[1] - m[0] > l[b][1] - l[b][0] ? k : b, 0)); const e = Drum.drum; if (!keep) e.spin = e.to - 1.6;
+  // New facts: the drum stays where it is, with the same light. A longer life makes each angle smaller, so the same moment stays in front.
+  else if (d) { const f = x => { x += Math.PI; return (x - Math.ceil(x / TAU) * TAU) * d.span / e.span - Math.PI; }; e.spin = f(d.spin); if (!last) e.to = f(d.to); e.to -= Math.round((e.to - e.spin) / TAU) * TAU; e.m.userData.u.uA.value = d.m.userData.u.uA.value; }
 }
 // The numbers. A task that opens from them leads back to them.
 let came = false; const num = numbers({ el, button, row, page: (...a) => page(...a), P: (...a) => P(...a), D: () => D, open: async id => { came = true; await openOld(id); }, render: () => { panels(); tags(); }, tags: () => tags(), blip, still, phone: () => phone(), tall: () => tall() });
