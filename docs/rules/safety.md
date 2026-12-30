@@ -5,7 +5,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 ## The person and the merge
 
 - After the supervisor opens the PR, the run always stops for the person's approval. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
-  - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for the person.
+  - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master and the version files added. (D112, D140)
