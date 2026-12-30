@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::{env, fs};
 
 /// The queue folder of a project.
@@ -367,6 +367,59 @@ fn the_list_waits_for_the_person_in_the_sequence_of_the_supervisor() {
     assert_eq!(run_count(&dir), 1);
     let prompt = read(&dir.join("bin/prompt.1"));
     assert!(prompt.contains(TEXT), "{prompt}");
+}
+
+/// A read of a FIFO does not end, so the page reads only plain files. No other
+/// bad file is there, so the command gets to the FIFO.
+#[test]
+fn the_page_reads_only_plain_files() {
+    let dir = project();
+    lists(&dir, &[LIST]);
+    let run = start(&dir);
+    let fifo = run.join(format!("papers/tasks/{}-09-pipe.txt", id(&run)));
+    let made = Command::new("mkfifo").arg(&fifo).status().unwrap();
+    assert!(made.success(), "mkfifo");
+    let mut status = command(env!("CARGO_BIN_EXE_codeumbrella"), &dir);
+    status.args(["status", id(&run)]);
+    status.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let out = common::finish(status.spawn().expect("start codeumbrella"));
+    assert!(out.status.success(), "{}", all(&out));
+    let page = read(&run.join("plan.md"));
+    assert!(!page.contains("09-pipe"), "{page}");
+}
+
+/// A read error of a task file is a bad write: one line, and no page with a gap.
+#[test]
+fn a_read_error_of_a_task_file_is_a_bad_write_of_the_page() {
+    let dir = project();
+    lists(&dir, &[LIST]);
+    let run = start(&dir);
+    let tasks = run.join("papers/tasks");
+    let bad = tasks.join(&two(&run)[0]);
+    fs::write(&bad, [0xff]).unwrap();
+    let text = all(&cu(&dir, &["status", id(&run)]));
+    let line = format!("cannot read {}", bad.canonicalize().unwrap().display());
+    assert_eq!(text.matches(&line).count(), 1, "{text}");
+    assert!(text.contains("cannot write the page"), "{text}");
+    assert!(!run.join("plan.md").exists(), "a page with a gap: {text}");
+}
+
+/// A goal whose tasks the command cannot list has no old page, and one line
+/// tells it.
+#[test]
+fn an_error_in_the_search_of_the_goal_removes_the_old_page() {
+    let dir = project();
+    lists(&dir, &[LIST]);
+    let run = start(&dir);
+    let page = run.join("plan.md");
+    assert!(page.is_file(), "{}", page.display());
+    let tasks = run.join("papers/tasks");
+    fs::remove_dir_all(&tasks).unwrap();
+    fs::write(&tasks, "").unwrap();
+    let text = all(&cu(&dir, &["status", id(&run)]));
+    assert!(text.contains("cannot write the page"), "{text}");
+    assert!(text.contains("papers/tasks"), "{text}");
+    assert!(!page.exists(), "the old page stays: {text}");
 }
 
 #[test]

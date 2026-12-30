@@ -2351,3 +2351,18 @@ Set by: the person, 29 December 2026
 - D3. A new plan can skip the tests question. Then `build` gets no text. The checkers continue to look for the points of that text.
 
 Rule: `docs/rules/sheet.md` and `docs/rules/merge.md`
+
+## D165. One page `plan.md` shows the plan of a goal
+
+Set by: the person, 29 December 2026
+
+The cause: the tasks and their results were in many files. The person wants to open one file.
+
+The decisions:
+
+- D1. Solution A is one function in `src/main.rs` that writes the page. Solution B puts the code into `src/engine.rs`. We use A, because the functions that find a task and its cause are in `src/main.rs`.
+- D2. The link to the full goal needs a file. Solution A writes the goal text into `task.txt`. Solution B links to `state.json`. We use A, because a person cannot easily read JSON.
+- D4. `status`, `stop` and `requeue` work with no sheet. The page reads it only if it is good. With a bad sheet, it uses the step name `copy_trial` for the last new copy of the goal.
+- D6. A complete task follows the same rule as `status`. So the page and `status` give the same count.
+
+Rule: `docs/rules/sheet.md`, the part "The page of a goal".

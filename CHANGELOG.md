@@ -6,12 +6,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- Each goal has one page `plan.md` in its run folder. It shows what you must do, each task with its result, and the result of the goal. `codeumbrella status <goal run id>` and the question about the list give its path.
+
 ### Changed
 
 - A timer can start the checks of Hollis each night. A new fault becomes one task in the queue. `monitoring/README.md` tells how to install it.
 - In the box of a step, a click on a line opens that moment.
 - Below the rings of a step, Hollis tells which step you look into and what a ring is.
-- The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
 ### Fixed
 
@@ -26,6 +29,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A click on a different part of the screen stops the tour of Hollis for that time.
 - A list and the box for the cause of a no are not on top of each other on the phone.
 - The next question does not move the ball of Hollis, and a long project name shows in full.
+
+## [0.5.0] - 2026-12-29
+
+### Changed
+
+- The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
 ## [0.4.0] - 2026-12-29
 
@@ -1430,7 +1439,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.4.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.5.0...master
+
+[0.5.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.5.0
 
 [0.4.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.4.0
 
