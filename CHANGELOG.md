@@ -8,9 +8,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
-- Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
-- One question by voice can have 90 seconds, not 30.
 - A named pipe in a paper folder cannot stop the supervisor. The step or `answer` gives an error with the path.
 - A leftover worker cannot block `status`, `stop` and `resume` with the file `lock`.
 - A command tells the cause when it cannot remove the file `lock`.
@@ -20,6 +17,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Security
 
 - The notebook of a goal keeps the SHA-256 sum of each task file. So a changed task after your yes stops its run.
+
+## [0.9.6] - 2026-12-30
+
+### Fixed
+
+- Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+- Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
+- One question by voice can have 90 seconds, not 30.
 
 ## [0.9.4] - 2026-12-30
 
@@ -1529,7 +1534,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.4...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.6...master
+
+[0.9.6]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.6
 
 [0.9.4]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.4
 

@@ -64,7 +64,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why. 
 ## Locks, stop and repair
 
 - Only one command can work on a run at a time. The file `lock` in the run folder shows this, with that command's number and start time. (D128)
-- A command holds a kernel lock on `lock`. Until that command is dead, no command repairs or starts the run. `stop` needs `ps` to find that command. (D163, D174)
+- A command holds a kernel lock on `lock`. Until that command is dead, no command repairs or starts the run. `stop` needs `ps` to find that command. (D163, D175)
 - With no start time, `lock` has only the number, as from `stop` at a question or an earlier version. Then it gets no start time check. (D128, D130)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs the person's yes. (D107)
   - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
@@ -130,7 +130,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why. 
 ## Papers
 
 - A paper can change only in a step that lists it in `writes`. Before each step, the supervisor compares each paper with its fingerprint. A changed paper stops the run. The person can change a paper while the run waits for an answer. The answer renews the fingerprints.
-- A paper path that is not a usual file stops the step. (D174)
+- A paper path that is not a usual file stops the step. (D175)
 - A paper that a step writes is not compared before that step.
 - After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first.
 
@@ -214,7 +214,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why. 
 - After such a bad step in a fan, a second check runs one time. Only its own good exit codes make the part good. A bad result of a worker gets no second check. (D118)
 - The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
-- Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. Signs of the `Test command:` line do not count, but one end `&` does. (D110, D174)
+- Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. Signs of the `Test command:` line do not count, but one end `&` does. (D110, D175)
 - A changed Codex `trace` format gives the incorrect bad result `No test run:`. (D110)
 - A good result of the builder needs a good marked run of each test part after its last edit. A run of some test targets counts, and `check_tests` runs all tests. (D141, D169)
 - The builder hook is a fixed text with a time limit. Its fault stops nothing. Codex can skip it. (D141)

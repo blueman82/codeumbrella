@@ -2521,19 +2521,6 @@ Limits:
 
 Rule: `docs/rules/merge.md`.
 
-## D174. Small faults of the supervisor: locks, pipes, records and fingerprints
-
-Set by: the task for small faults of the supervisor, 30 December 2026
-
-- A read of a named pipe in a paper has no end. So the supervisor refuses each path there that is not a usual file, before the read. A read in a thread with a time limit is larger and has a wait.
-- A leftover worker can get the kernel lock of `lock`. The command counts as dead only if `kill -0` says `No such process`. An empty answer of `ps` is no proof (D163).
-- The record of an answer reads the start of the text. One text with no name removes the person from each record. A new option of `answer` changes each sender.
-- A marked command with one `&` at its end is no test run. This is also correct when the `Test command:` line has that `&`. The change is in the one function that the two checks use.
-- The fingerprint of a goal task is a small SHA-256 function in the code. The package `sha2` adds more packages, and no worker can prove their age. `shasum` starts one more command, and its error looks like a changed task.
-- A number from an earlier version continues to count. If not, each goal with such a yes stops with an incorrect cause.
-
-Rule: `docs/rules/safety.md`, `docs/rules/sheet.md`.
-
 ## D174. Two runs that each add a changelog line merge with no conflict
 
 Set by: the task for the changelog merge, 30 December 2026
@@ -2555,3 +2542,16 @@ Set by: the task for the changelog merge, 30 December 2026
 - These sentences no longer apply: D140 that `CHANGELOG.md` gets no union merge. D167 that an entry of the run stays below a version only for a changed entry of master there.
 
 Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
+
+## D175. Small faults of the supervisor: locks, pipes, records and fingerprints
+
+Set by: the task for small faults of the supervisor, 30 December 2026
+
+- A read of a named pipe in a paper has no end. So the supervisor refuses each path there that is not a usual file, before the read. A read in a thread with a time limit is larger and has a wait.
+- A leftover worker can get the kernel lock of `lock`. The command counts as dead only if `kill -0` says `No such process`. An empty answer of `ps` is no proof (D163).
+- The record of an answer reads the start of the text. One text with no name removes the person from each record. A new option of `answer` changes each sender.
+- A marked command with one `&` at its end is no test run. This is also correct when the `Test command:` line has that `&`. The change is in the one function that the two checks use.
+- The fingerprint of a goal task is a small SHA-256 function in the code. The package `sha2` adds more packages, and no worker can prove their age. `shasum` starts one more command, and its error looks like a changed task.
+- A number from an earlier version continues to count. If not, each goal with such a yes stops with an incorrect cause.
+
+Rule: `docs/rules/safety.md`, `docs/rules/sheet.md`.
