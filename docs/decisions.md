@@ -2421,3 +2421,15 @@ Date: 30 December 2026
 - The person refused a kept test result. So `run_tests` has no line `keep_if_only`.
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
+## D169. The version script has one more wall against git settings and bad file names
+
+Set by: notes of `check_security` and `check_review` in run run-1798585393-6510, 30 December 2026
+
+- The script runs with no sandbox in a folder that a worker can write.
+- With `log.showSignature`, `git log` can start a signature command. An automatic `security` review of 30 December names this attack too. The check of the setting names stops it today, and this is one more wall.
+- `git show` can also show a signed commit at the position of `Cargo.toml`. So the script reads that object only as a file.
+- On macOS, `echo` changes a backslash in a file name. So the output, the errors and the commit message had a different name.
+- The check of the folder name `.git` read only small letters. macOS sees `.GIT` as the same folder.
+
+Rule: `docs/rules/versions.md`, the parts "How the script finds the new lines" and "After a merge of master".
