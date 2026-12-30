@@ -10,6 +10,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - `scripts/compare-claude` starts the actual Claude one time. It shows where Claude does not agree with the simulated worker of the tests.
 
+## [0.12.2] - 2026-12-30
+
 ### Fixed
 
 - A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
@@ -1605,7 +1607,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.12.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/52c1e50d279caf45e12ce7be0a7716e1c26b3961...master
+
+[0.12.2]: https://github.com/blueman82/codeumbrella/commit/52c1e50d279caf45e12ce7be0a7716e1c26b3961
 
 [0.12.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.12.1
 
