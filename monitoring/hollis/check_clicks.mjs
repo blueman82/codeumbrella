@@ -119,7 +119,7 @@ function inPage() {
         if (!e.closest('pre,code,.tree,.said,input') && /^#{1,6} \S|```|`[^`\n]+`|\*\*\S[^*]*\*\*/m.test(s)) out.add(`a text with raw markdown marks: "${label(e)}"`);
         const range = document.createRange(); range.selectNodeContents(t); const all = [...range.getClientRects()].filter(r => r.width > 1); if (!all.length) continue;
         let r = range.getBoundingClientRect(), l = Math.max(0, r.left), a = Math.max(0, r.top), k = Math.min(innerWidth, r.right), b = Math.min(innerHeight, r.bottom), side = false;
-        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && r.right > q.right + 3 && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
+        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && r.right > q.right + 6 /* the space at the end of a line can stick out */ && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
         if (k - l < 2 || b - a < 4) continue;
         if (!side && (r.right > innerWidth + 3 || r.left < -3)) out.add(`a text that leaves the window: "${label(e)}"`);
         const lines = new Set(all.map(r => Math.round(r.top / 6))).size, name = e.closest('button:not(.name),h1,h2,h3') && s.length <= 24 && e.textContent.trim() === s || !/[\s/.]/.test(s) && s.length <= 40; if (name && lines > 1) out.add(`a short text on ${lines} lines: "${s.replace(/\d+/g, '0')}"`);
@@ -170,8 +170,9 @@ async function walk(b, size, until) {
   const found = new Map(), done = new Map(), looks = new Map(), views = new Map(), pick = random(SEED), { js } = b; let clicks = 0, trail = [];
   const fault = async (rule, kind, more) => { const key = `${size}: ${rule} (${kind || 'first screen'})`; if (found.has(key)) return; found.set(key, [...trail.slice(-6), ...(more ? [more] : [])]); if (OUT) await b.shot(path.join(OUT, `${size}-${found.size}.png`)); };
   const state = () => js('robot.state()'), kindOf = () => js('robot.kind()'), more = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-  const press = async c => { const where = () => js(`robot.where(${JSON.stringify(c.thing)})`); let p = c.at && await where() || c.at;
-    for (let k = 0, z; c.at && k < 8; k++, p = z || p) { await wait(200); z = await where(); if (z && Math.hypot(z[0] - p[0], z[1] - p[1]) < 3) break; } // the view can turn to its new position
+  const press = async c => { const where = () => js(`robot.where(${JSON.stringify(c.thing)})`); let p = c.at && await where() || c.at, z;
+    for (let k = 0; c.at && k < 8; k++, p = z || p) { await wait(200); z = await where(); if (z && Math.hypot(z[0] - p[0], z[1] - p[1]) < 3) break; } // the view can turn to its new position
+    if (c.at && !z) return 'gone'; // it turned out of sight
     if (!p) { p = await js(`robot.point(${c.n})`); if (!p) return 'gone'; if (p.behind) return p; } clicks++; trail.push(c.label); await b.click(...p); return 'ok'; };
   // True if the page shows a change in 1.5 seconds that it does not make by itself.
   const changes = async act => {

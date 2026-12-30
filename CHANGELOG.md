@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - In Hollis, each bar of the numbers and each stream of a task moves at all times.
+- In Hollis, the light in the ring of a task, the cylinder of a step and the memory also moves at all times.
 
 ### Fixed
 
