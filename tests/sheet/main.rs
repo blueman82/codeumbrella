@@ -38,6 +38,7 @@ mod merge_head;
 mod merge_lock;
 mod merge_queue;
 mod merge_record;
+mod merge_walls;
 mod new_roles;
 mod open_merge;
 mod outdated_test;
