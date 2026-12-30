@@ -40,10 +40,14 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The output and the commit message then have the line `set-version: removed again from CHANGELOG.md: <number>`. (D174)
 - An entry that the merge gave two times is then there one time. (D174)
 - The two sides can give one entry two different texts. The script then stops with an error and changes nothing. (D174)
-- The person then corrects `CHANGELOG.md`, commits it and starts the run again with `codeumbrella resume`. (D174)
+- The error shows each earlier entry with the text of each side. (D178)
+- In a run, `take_master` finds such an entry first. The builder step `fix_merge` then keeps one text with the facts of the two. (D178)
+- The builder gets two corrections. The third error, or the last try of `take_master`, stops the run. (D178)
+- The person decides if one side has no text for the entry, for example after a removal. The person corrects `CHANGELOG.md`, commits it and uses `codeumbrella resume`. (D178)
 - After a merge by hand, the person starts `scripts/set-version` and looks at `CHANGELOG.md` before the push. (D174)
 - A number that comes two times makes `join_master` bad. The run goes to `take_master`, and you get the PR question again. (D167)
-- `join_master` accepts the moved lines of master. With no line of master to move, a moved line of the run makes it bad too. (D167)
+- `join_master` accepts the moved lines of master. (D167)
+- With no line of master to move, `join_master` also accepts a `CHANGELOG.md` that the script repaired. Its lines must prove that the script added no text and removed no entry. (D178)
 
 ## The entries
 

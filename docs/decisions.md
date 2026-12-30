@@ -34,7 +34,7 @@ Set by: a test, 16 November 2026
 
 - The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`. Tests on 16 November 2026 showed these attacks with git.
 
-Rule: docs/rules/safety.md, part Pushes and the clean copy: "The push gives the full name of the"
+Rule: docs/rules/safety.md, part Pushes and the clean copy: "The push names the run `branch` two times, in full."
 
 ## D5. Repair after a kill
 
@@ -1461,7 +1461,7 @@ Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
   - "A worker can write that config." in the rule about `take_master`.
 - The rules about `lock` and `worker.<number>` there have new words. They replace the texts about only a number, only a name and only a worker.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "It holds the number and the start time of that command.", and the other lines with the mark D128
+Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder shows this, with that command's number and start time." The other lines with the mark D128 also apply
 
 ## D129. Seven small repairs of the sheet and the documents
 
@@ -2615,3 +2615,64 @@ These sentences no longer apply: D68 for a comment and for a text that the comma
 The other solution was one more script for the words of comments. The person refused word rules for comments, so there is no such script.
 
 Rule: `docs/rules/safety.md`, part "Plain words and STE". `roles/reviewer.md`, rule 13. `roles/attacker.md`, the rule for the paper tests.
+## D176. A time warning for the builder, and a message for a bad time limit
+
+Set by: the chat, 30 December 2026, with the authority of the person, two points of the queue
+
+The cause:
+
+- A worker did not see its time limit. A build reached its limit in a full test run with no commit (run-1798388296-1406).
+- The check of a review found that unreadable built-in settings gave no message.
+
+The decisions about the warning:
+
+- The warning is about the limit in total. A tool use is new output, so the limit with no output starts again when the hook runs.
+- It comes in the last third of the total time, which is one `--step-minutes`. One Claude command can use 20 minutes, so a warning with less time can come too late.
+- Only the builder gets it, because D141 gives the hook only to that role.
+- The supervisor gives the end time to the hook in two environment values. A second design was a file that the supervisor writes. The plan takes the values. They are smaller, they change no wait for a worker, and their tests end quickly.
+- Each try gets one warning at the maximum, and a new try gets its own one. The hook records it in a new file. With no record, no warning comes, because it could then come after each tool use.
+- The time warning and the error warning can come in one answer.
+- A missing or unreadable time value gives no warning and no error, because the hook must not stop the work.
+- Codex gets the same values and the same hook as Claude.
+
+The decisions about the message:
+
+- The function prints one line when it reads bad settings. A second design stopped the worker at its start. The plan takes the line. It is smaller, and a bad time limit then stops no work that does not use it.
+- The settings are a part of the built command. So the line tells the person to correct the file and build again, or to install again.
+- `src/codex.rs` needs no message, because no stop of Codex counts at the maximum time limit.
+
+Limits:
+
+- The limit of the supervisor does not count the sleep of the computer, but the clock does. Then the warning can come before the last third, with a number of minutes that is too small. It stops no worker, so the plan accepts this.
+- The hook cannot tell a worker about the time during a command.
+- Codex can skip a hook that the person did not trust. Then no warning comes, but the time limit stays.
+- No live session proves the warning, for Claude or for Codex.
+
+## D177. Small faults of the supervisor: locks, pipes, records and fingerprints
+
+Set by: the task for small faults of the supervisor, 30 December 2026
+
+- A read of a named pipe in a paper has no end. So the supervisor refuses each path there that is not a usual file, before the read. A read in a thread with a time limit is larger and has a wait.
+- A leftover worker can get the kernel lock of `lock`. The command counts as dead only if `kill -0` says `No such process`. An empty answer of `ps` is no proof (D163).
+- The record of an answer reads the start of the text. One text with no name removes the person from each record. A new option of `answer` changes each sender.
+- A marked command with one `&` at its end is no test run. This is also correct when the `Test command:` line has that `&`. The change is in the one function that the two checks use.
+- The fingerprint of a goal task is a small SHA-256 function in the code. The package `sha2` adds more packages, and no worker can prove their age. `shasum` starts one more command, and its error looks like a changed task.
+- A number from an earlier version continues to count. If not, each goal with such a yes stops with an incorrect cause.
+
+Rule: `docs/rules/safety.md`, `docs/rules/sheet.md`.
+
+## D178. Two texts of one changelog entry go to the builder
+
+Set by: the task for two texts of one entry, 30 December 2026
+
+- The person asked for this task. That a worker selects the text is a proposal of Hollis. It is not a decision of the person. The checkers and the person see the text in the change.
+- There were two solutions for the position of the look. A sends `set_version` to `fix_merge`, which needs a new step, because `check_limit` uses its `on_bad`. B lets `take_master` look after its merges. We use B, which has no new step and no change in `src/`.
+- The look is a second word of the version script, with its own exit status. A usual start keeps the exit status 1, so `set_version`, `join_master` and `copy_trial` work as before.
+- The script compares the words of the entries. A new entry is a text of an earlier entry if it has half of its words. With no text for one side, the person decides.
+- A subsequent commit of `CHANGELOG.md` ends the error. So `take_master` compares the entries before and after the correction.
+- The builder gets two corrections. The third error stops the run.
+- `join_master` had two solutions. One accepts each change of `CHANGELOG.md` by the script. The other compares the lines. We use the second one, because the wall must stay.
+- The goal path needs a worker path and more starts of the script. That is too large for this task, so it is a known limit.
+- These sentences no longer apply: D167 that a moved line of the run makes `join_master` bad. D174 that the person corrects two texts, and that a moved line of the run makes `join_master` bad.
+
+Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.

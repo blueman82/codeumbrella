@@ -368,7 +368,7 @@ fn main() -> Result<()> {
         out.line(&format!("{:<10}{id}", "Run:"))?;
     }
     run.position = position();
-    let time_limit = Duration::from_secs(cli.step_minutes * 60);
+    let time_limit = Duration::from_secs(cli.step_minutes.saturating_mul(60));
     if !task_run || goes_on(&mut run, &graph)? {
         let worker = Mixed {
             time_limit,
