@@ -675,13 +675,13 @@ fn the_script_changes_only_the_work_copy_and_does_not_push() {
 fn the_script_reads_origin_master_and_not_the_branch() {
     let (base, work) = copy_with_origin();
     // The branch has a different version, but origin/master has the old one.
-    let toml = read(&work, "Cargo.toml").replace(OLD, "0.9.0");
+    let toml = read(&work, "Cargo.toml").replace(OLD, "7.9.0");
     fs::write(work.join("Cargo.toml"), toml).unwrap();
     git(&work, &["commit", "--quiet", "-am", "other version"]);
     let out = set_version(&base, &work);
     assert!(out.status.success(), "{}", all(&out));
     let toml = read(&work, "Cargo.toml");
-    assert!(toml.contains(NEW) && !toml.contains("0.9.0"), "{toml}");
+    assert!(toml.contains(NEW) && !toml.contains("7.9.0"), "{toml}");
 }
 
 #[test]

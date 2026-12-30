@@ -10,6 +10,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
 
+### Fixed
+
+- `scripts/set-version` prints a file name with a backslash with no change, also in its commit message.
+
+### Security
+
+- A setting for signatures and a commit at the position of `Cargo.toml` start no signature command in `scripts/set-version`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+- `scripts/set-version` also refuses a `.git` folder name with capital letters.
+
 ## [0.7.2] - 2026-12-30
 
 ### Fixed
