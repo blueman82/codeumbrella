@@ -8,6 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- A build, a repair, a merge repair and a simplification run only the test targets that their change can break. `check_tests` runs all tests, as before. To get the new rules pages, run `codeumbrella init --update`.
 - The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
 
 ## [0.7.2] - 2026-12-30

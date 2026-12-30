@@ -20,6 +20,18 @@ One run of `cargo test` can use more than 20 minutes. Then run these parts:
 
 Add the other words of the test command, such as `--offline`, to each part.
 
+The builder and the simplifier select the targets that a change can break. The checker runs all targets. Select with these facts:
+
+- A changed file in `tests/<name>/`, or a changed file `tests/<name>.rs`, selects the target `<name>`.
+- A changed test file that many targets use selects each of these targets. An example is `tests/common/mod.rs`.
+- A changed file in `src/` selects `--lib --bins`. It also selects each target that uses the changed code or starts the built command for it.
+- A file that `src/` reads with `include_str!` also counts as code of `src/`.
+- A changed code example in a description selects `--doc`.
+- A test can read a file by its path. So look in `tests/` for the name and the folder of each changed file.
+- A test that reads all files of a folder counts for each changed file of that folder.
+- A change of `Cargo.toml`, `Cargo.lock`, `build.rs` or the Rust version selects all targets.
+- A changed document that no test reads selects no target.
+
 To run only some tests, add a part of the test name: `cargo test --test <name> <part of the name>`. To build and run no test: `cargo test --no-run`.
 
 Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
