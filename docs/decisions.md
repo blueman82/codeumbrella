@@ -2705,3 +2705,20 @@ The cause: the planned examples can miss a fault. After the examples, the user c
 A limit: no live run shows that the checker finds such a fault.
 
 Rule: `roles/user.md`, rule 19.
+
+## D181. The dashboard counts the repairs, and a question that waits gives a message
+
+Set by: the person, 27 December 2026
+
+The cause: the person wants to see how much work comes back after a merge. The person also does not want to forget a question.
+
+The person decided to build the two parts. The planner made these decisions:
+
+- A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. A `repair` step comes before the merge, so it does not count.
+- The count is a minimum. A task by hand has no link to a merged run. The plan contains the work of `1-other-parts.txt`.
+- The two panels read the table `events`, so the runs of earlier versions also count. The plan rejected a new table of the exporter, which gives the same numbers with more code. It also rejected the git history, because the exporter has no access to git.
+- The limit for a question is 1 hour. A chat can have 30 minutes for its answer, so a shorter limit gives messages that are not necessary.
+- Each question gives one message. The plan rejected a message each hour, which gives many messages in one night.
+- The metrics exporter sends the message. The plan rejected Hollis, which is not on each computer. It also rejected the `run` command, which ends when the question starts.
+
+Rule: `monitoring/README.md`, parts "Repairs after a merge" and "Messages about a question".

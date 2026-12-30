@@ -6,6 +6,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- The Grafana screen shows the repairs after a merge.
+- A question that waits for 1 hour gives a message on your computer. Start the metrics exporter again.
+
 ### Changed
 
 - The user checker also tries things that no example names, and records each result. Run `codeumbrella init --update`.
