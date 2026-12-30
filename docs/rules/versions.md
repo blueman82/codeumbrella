@@ -27,7 +27,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - Two entries of the run with one number stop the script. A person then gives one entry a different number. (D165)
 - A changelog entry of master goes below the version that master gives it. (D165)
 - An entry of the run goes below `[Unreleased]`. It stays below a version if the run changed or removed an entry of master there. (D165)
-- `[Unreleased]` and each version then have one heading and one address. (D165)
+- `[Unreleased]` and each version then have one heading and one address at the maximum. (D165)
 - A number that comes two times makes `join_master` bad. The run goes to `take_master`, and you get the PR question again. (D165)
 - `join_master` accepts the moved lines of master. With no line of master to move, a moved line of the run makes it bad too. (D165)
 

@@ -20,8 +20,9 @@
 # A worker can write `.git/config` of the work copy, and this script runs with
 # no sandbox. So each git call has `-c core.fsmonitor=false`, and a filter in
 # that config stops the script with an error. The version must be three
-# numbers, a linked file or folder stops the script, and the commit is not
-# signed, so no program of that config runs.
+# numbers, and the commit is not signed, so no program of that config runs.
+# A link stops the script at `CHANGELOG.md`, `docs`, `docs/decisions.md`,
+# the version files, their folders and their `.new` files.
 set -eu
 # The changelog can have bytes that are not UTF-8.
 export LC_ALL=C
