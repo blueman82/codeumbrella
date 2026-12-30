@@ -76,7 +76,7 @@ fn folder() -> common::TempDir {
 // ---------------------------------------------------------------------
 
 #[test]
-fn the_check_is_a_fan_of_five_parts_in_this_sequence() {
+fn the_check_is_a_fan_of_four_parts_in_this_sequence() {
     let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(check.kind, Kind::Fan);

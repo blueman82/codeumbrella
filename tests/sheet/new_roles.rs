@@ -101,7 +101,7 @@ fn the_default_sheet_has_the_step_simplify_between_build_and_learn() {
 }
 
 #[test]
-fn the_fan_of_the_check_has_five_parts() {
+fn the_fan_of_the_check_has_four_parts() {
     let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(
