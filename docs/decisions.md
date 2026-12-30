@@ -2544,22 +2544,6 @@ Set by: the task for the changelog merge, 30 December 2026
 
 Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
 
-## D175. Two texts of one changelog entry go to the builder
-
-Set by: the task for two texts of one entry, 30 December 2026
-
-- The person asked for this task. That a worker selects the text is a proposal of Hollis. It is not a decision of the person. The checkers and the person see the text in the change.
-- There were two solutions for the position of the look. A sends `set_version` to `fix_merge`, which needs a new step, because `check_limit` uses its `on_bad`. B lets `take_master` look after its merges. We use B, which has no new step and no change in `src/`.
-- The look is a second word of the version script, with its own exit status. A usual start keeps the exit status 1, so `set_version`, `join_master` and `copy_trial` work as before.
-- The script compares the words of the entries. A new entry is a text of an earlier entry if it has half of its words. With no text for one side, the person decides.
-- A subsequent commit of `CHANGELOG.md` ends the error. So `take_master` compares the entries before and after the correction.
-- The builder gets two corrections. The third error stops the run.
-- `join_master` had two solutions. One accepts each change of `CHANGELOG.md` by the script. The other compares the lines. We use the second one, because the wall must stay.
-- The goal path needs a worker path and more starts of the script. That is too large for this task, so it is a known limit.
-- These sentences no longer apply: D167 that a moved line of the run makes `join_master` bad. D174 that the person corrects two texts, and that a moved line of the run makes `join_master` bad.
-
-Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
-
 ## D175. Workers read the approved rules files
 
 Set by: the person, 27 December 2026 and 30 December 2026, a part of issue 161
@@ -2653,3 +2637,19 @@ Set by: the task for small faults of the supervisor, 30 December 2026
 - A number from an earlier version continues to count. If not, each goal with such a yes stops with an incorrect cause.
 
 Rule: `docs/rules/safety.md`, `docs/rules/sheet.md`.
+
+## D178. Two texts of one changelog entry go to the builder
+
+Set by: the task for two texts of one entry, 30 December 2026
+
+- The person asked for this task. That a worker selects the text is a proposal of Hollis. It is not a decision of the person. The checkers and the person see the text in the change.
+- There were two solutions for the position of the look. A sends `set_version` to `fix_merge`, which needs a new step, because `check_limit` uses its `on_bad`. B lets `take_master` look after its merges. We use B, which has no new step and no change in `src/`.
+- The look is a second word of the version script, with its own exit status. A usual start keeps the exit status 1, so `set_version`, `join_master` and `copy_trial` work as before.
+- The script compares the words of the entries. A new entry is a text of an earlier entry if it has half of its words. With no text for one side, the person decides.
+- A subsequent commit of `CHANGELOG.md` ends the error. So `take_master` compares the entries before and after the correction.
+- The builder gets two corrections. The third error stops the run.
+- `join_master` had two solutions. One accepts each change of `CHANGELOG.md` by the script. The other compares the lines. We use the second one, because the wall must stay.
+- The goal path needs a worker path and more starts of the script. That is too large for this task, so it is a known limit.
+- These sentences no longer apply: D167 that a moved line of the run makes `join_master` bad. D174 that the person corrects two texts, and that a moved line of the run makes `join_master` bad.
+
+Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
