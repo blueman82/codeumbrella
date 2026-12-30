@@ -149,6 +149,7 @@ impl Place {
             "monitoring/codeumbrella.metrics-exporter.plist",
             "monitoring/codeumbrella.monitoring.plist",
             "monitoring/hollis/switch",
+            "monitoring/hollis/check_clicks.mjs",
             "monitoring/hollis/film.sh",
             "monitoring/hollis/frames.pack.gz",
         ] {
