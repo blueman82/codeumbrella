@@ -2732,3 +2732,31 @@ Limits:
 - An unknown command can keep the folder after a good `resume`. The command of the run is then live, so `stop` gives the error of today (D12 of the plan).
 
 Rule: `docs/rules/safety.md`, part "Locks, stop and repair".
+
+## D182. A different version number brings no second question
+
+Set by: the task of the person, 30 December 2026
+
+The cause:
+
+- Each run sets its own version. Two runs that change a different part of the number make a `conflict` in the version files.
+- From 28 to 30 December 2026, 14 of 21 joins were bad. In 4 of the 14, the version files had a `conflict`. In 2 of these 4, no other file had one.
+- Then all checkers, the full tests and the question of the person came again.
+
+The four solutions:
+
+- The version script gets the word `same-number`. In an open merge, it gives the version files the number of `master`. We use this one, because only the script knows the version files.
+- A new commit first gives the copy of the run the number of `master`. It adds a commit, and it does not repair the second merge of `take_master`.
+- The sheet starts the script on more copies and finds the version lines itself. It puts much more shell text into the sheet.
+- `join_master` uses the full version files of `master`. It also removes the change of a package.
+
+The proof of the wall:
+
+- One solution trusts the script, because only the person writes it. We compare its result with a result of git, because the wall must stay.
+- Before the word, `join_master` lists the text and mode that each file must have. After it, the index must be that list, and the merge must stay open.
+- The proof does not find a `conflict` that the script resolves with the lines of `master`.
+- `take_master` has no proof, because all checkers and the person look at its change.
+
+These sentences no longer apply: D161 that two runs with different types of change can give the PR question again. D174 that the version files stay a known limit.
+
+Rule: `docs/rules/versions.md`, `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`.
