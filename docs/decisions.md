@@ -650,7 +650,7 @@ Set by: an incident, 25 November 2026
 
 - A run of this project showed the cause on 25 November 2026. One word in a paper test stopped it.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker checks the comments and texts of"
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker checks the texts of the paper"
 
 ## D79. Work for the person in the spec
 
@@ -2605,8 +2605,12 @@ The cause:
 The decisions:
 
 - A comment gets no word point of the reviewer or of the attacker. The person accepts that this makes a check weaker. A comment that tells an incorrect fact stays a problem.
-- Where the command of the `ste` line reads a text, the command decides. The reviewer and the attacker give no word point for it. So a list item can have more than 6 sentences.
+- A comment that a command shows as its help text is a text for a person. The reviewer checks its words.
+- Where the command of the `ste` line reads a text, the command decides. The reviewer and the attacker give no word point for it.
+- The checker of this project is less strict than the reviewer. A sentence of a paragraph can have 25 words, and a list item can have more than 6 sentences. Passive voice gives only a warning. The rule for the workers that write stays at 20 words.
 - With no `ste` line, the reviewer counts the words of documents and of the paper `pr`, as before. It also does this for a text that `ste_check` names in a line `not checked:`.
+
+These sentences no longer apply: D68 for a comment and for a text that the command reads. D78 for a comment.
 
 The other solution was one more script for the words of comments. The person refused word rules for comments, so there is no such script.
 

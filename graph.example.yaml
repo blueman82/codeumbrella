@@ -2731,7 +2731,7 @@ steps:
   # A reviewer reads the change for errors, hidden errors, tests that show
   # nothing, wrong comments and broken project rules. It cannot write a file.
   # It also compares the paper `pr` with the change.
-  # It also reads the paper `lessons` for plain words.
+  # It checks the words of the paper `lessons` only if `ste_check` did not.
   #
   # This is for new runs.
   # A run reads the sheet at each command, so do not change the sheet
