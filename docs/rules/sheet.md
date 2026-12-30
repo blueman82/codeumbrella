@@ -257,6 +257,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The approved text of a task is its file in the paper `tasks` of the goal run. A queue file with a different text is `changed after your yes`.
 - Each text from a task, a worker, a note or a test is only in an indented block. It has one line and 300 characters at the maximum, with no hidden character.
 - No step and no worker reads the page. Hollis reads the run files.
+- The goal notebook lists the started tasks in `goal_started`. They show as `at work` only while the goal command works.
+- The page follows no link. A link or a file that is not plain in a run folder stops the page.
 - A task is `complete` as in `status`. See the merge commits below.
 
 ### The conductor (D159)

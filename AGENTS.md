@@ -174,7 +174,7 @@ The status text has one fact on each line. Each value starts at character 11. Th
 - `Waiting:` comes right before `Record:`. It is the count of the other questions, for example `1 other question`. Only `status` with no run id prints it, and only with two or more runs in Waiting.
 - With two or more runs in Waiting, `status` with no run id shows the run with the earliest `since`. With one such run or none, it shows the newest run.
 - A question note starts with the first line of the task, then the run id in brackets, then `: `. The supervisor uses 80 characters of that line at the maximum.
-- The line `Note:` shows that start in full, and then 300 characters. A long path, the line `Joined code:` or many bad checks can cut the PR link at `approval`. `state.json` has the full text.
+- The line `Note:` shows that start, the `Plan:` part and the first run folder path in full, then 300 characters. `Joined code:` or many checks can cut the PR link. `state.json` has all.
 - `Workers:` is the count of the workers that gave their time. Each try counts.
 - `Time:` is the sum of the worker times in minutes, not the time on the clock.
 - `Cost:` is the sum of the dollars that Claude writes.

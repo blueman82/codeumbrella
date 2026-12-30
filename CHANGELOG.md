@@ -9,6 +9,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - `scripts/set-version` prints a file name with a backslash with no change, also in its commit message.
+- The page of a goal shows `codeumbrella resume` of the goal only if the goal can continue.
+- The page of a goal shows a started task as `at work`, also after a different command writes it.
+- The page of a goal follows no link in a run folder.
+- `status` shows the path of the page and the first run folder path in full. So a long path cuts less of the note.
+- After a bad fetch and with long causes of tasks, the note of a goal gives the fetch error first.
 
 ### Security
 

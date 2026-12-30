@@ -1263,3 +1263,46 @@ fn many_writers_at_the_same_time_make_one_full_page() {
     assert_eq!(text.lines().next_back(), Some(LAST), "{text}");
     assert_eq!(plan_files(&goal), ["plan.lock", "plan.md"]);
 }
+
+// ---------------------------------------------------------------------
+// The `resume` of the goal and links in run folders
+// ---------------------------------------------------------------------
+
+/// The note of a goal has the causes of its tasks below its first line. A
+/// cause with these words does not tell of a paper of the goal.
+#[test]
+fn the_cause_of_a_task_with_a_changed_paper_keeps_the_resume_of_the_goal() {
+    let dir = project(BLOCK);
+    let goal = put_goal(&dir, true, "Stopped", "work");
+    put_queued(&dir, &goal, 1, "");
+    let cause = format!("the paper tasks is {CHANGED}");
+    set(&goal, "goal_failed", &json!({task_name(1): cause}));
+    let note = format!(
+        "Step work: tasks are not complete.\n{}: {cause}",
+        task_name(1)
+    );
+    set(&goal, "note", &json!(note));
+    let text = shown(&dir, &goal);
+    let resume = format!("`codeumbrella resume {ID}`");
+    assert!(line_of(&text, "Next: ").contains(&resume), "{text}");
+    assert!(
+        line_of(&text, "**You:** the goal stopped.").contains(&resume),
+        "{text}"
+    );
+}
+
+/// The page reads each run folder of the project, so a link in a run that is
+/// not part of the goal also stops the page.
+#[test]
+fn a_link_in_a_run_that_is_not_part_of_the_goal_stops_the_page() {
+    let dir = project(BLOCK);
+    let goal = put_goal(&dir, true, "Done", "");
+    shown(&dir, &goal);
+    let other = put_run(&dir, "run-800", "Stopped", "copy");
+    let away = dir.join("away");
+    fs::write(&away, "a private text\n").unwrap();
+    symlink(&away, other.join("events.jsonl")).unwrap();
+    let out = good(&dir, &["status", ID]);
+    assert!(out.contains("run-800/events.jsonl"), "{out}");
+    assert!(!goal.join("plan.md").exists(), "{out}");
+}
