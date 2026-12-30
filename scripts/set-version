@@ -6,9 +6,9 @@
 # can also have the version file `fuzz/Cargo.lock`.
 #
 # Before the version, it repairs two results of a merge of master. A decision
-# of the run gets a new number if a decision of master has its number, and so
-# do the marks in the lines of the run. Each changelog entry goes below its
-# version.
+# of the run gets a new number if a decision of master has its number. The
+# marks in the lines of the run get that number too. Each changelog entry goes
+# below its version.
 #
 # The new lines of the part `Unreleased` in `CHANGELOG.md` select the number.
 # A new line in a part that is not `Fixed` or `Security` adds 1 to the middle

@@ -10,14 +10,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - After a merge of master, a decision number no longer comes two times, and changelog lines go below their version. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
 
-## [0.5.0] - 2026-12-29
+## [0.6.0] - 2026-12-30
 
 ### Changed
 
 - A timer can start the checks of Hollis each night. A new fault becomes one task in the queue. `monitoring/README.md` tells how to install it.
 - In the box of a step, a click on a line opens that moment.
 - Below the rings of a step, Hollis tells which step you look into and what a ring is.
-- The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
 ### Fixed
 
@@ -31,6 +30,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The ball of Hollis stays in its position when you send a no.
 - A click on a different part of the screen stops the tour of Hollis for that time.
 - The next question does not move the ball of Hollis, and a long project name shows in full.
+
+## [0.5.0] - 2026-12-29
+
+### Changed
+
+- The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
 
 ## [0.4.0] - 2026-12-29
 
@@ -1435,9 +1440,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/7cd24c386450780a55f8f83a8b65812c7f8284ae...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.6.0...master
 
-[0.5.0]: https://github.com/blueman82/codeumbrella/commit/7cd24c386450780a55f8f83a8b65812c7f8284ae
+[0.6.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.6.0
+
+[0.5.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.5.0
 
 [0.4.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.4.0
 

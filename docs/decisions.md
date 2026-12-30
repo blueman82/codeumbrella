@@ -2366,7 +2366,9 @@ Set by: the person, 29 December 2026
 - The number D134 comes two times on master. It stays, because nobody can tell which entry a mark names.
 - Two tasks of one goal can have the same new number. Then `copy_trial` stops the goal. The person gives one entry a different number in the trial branch, and starts the goal again with `codeumbrella resume`. `copy_trial` has no `merge.conflictStyle=diff3`, so git can mix the lines of two new entries there.
 - The changelog had two solutions. One looks only below `[Unreleased]`. The other compares each entry with `origin/master`. The person selected the second one. A clean merge can put a new entry of the run below a version of master.
-- Three known limits of the changelog rule. First: a new entry with the same text as an earlier entry counts as a second copy below a version. The script removes it there. Second: a run cannot move an entry of master to a different version. It also cannot add one to an earlier version with no correction there. Third: master can change the text of an entry. An earlier text in the work copy then counts as an entry of the run.
+- Three known limits of the changelog rule. First: a new entry with the same text as an earlier entry counts as a second copy below a version. The script removes it there.
+- Second limit of that rule: a run cannot move an entry of master to a different version. It also cannot add one to an earlier version with no correction there.
+- Third limit: master can change the text of an entry. An earlier text in the work copy then counts as an entry of the run.
 - With no changelog entry on `origin/master`, the script moves no changelog entry. If not, a run that adds a first changelog gets all its versions below `[Unreleased]`.
 - The script selects the version number from the corrected changelog. If not, an entry that git put below a version does not count. A second start then gives a different number.
 - The idea of the person: each task gets its number at the start, from a list that all runs see. The cause against it: a PR by hand does not see that list. So the check after the merge stays necessary, and it is sufficient alone.
