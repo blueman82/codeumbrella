@@ -67,7 +67,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A command holds a kernel lock on `lock`. Until it is dead, no command repairs or starts the run. `stop` needs `ps` to find it. (D163, D177)
 - With no start time, as from `stop` at a question or an earlier version, `lock` gets no start time check. (D128, D130)
 - `stop` works only on a run with status Running or Waiting. On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run needs `resume`, with the person's yes. (D107)
-  - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
+  - `stop` of a goal, also of a Stopped goal, ends its open task runs too.
 - After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`. (D128)
 - The command in `lock` is live only if number, name `codeumbrella` and start time agree. If not, `stop` does not end it, and a free `lock` gets the repair. (D128)
@@ -77,7 +77,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The repair reads `lock` again after it opens the notebook. New text means a new command: no repair.
 - The file `worker.<number>` has the start time of a worker or step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
 - The repair ends that worker or command only if its start time agrees. (D128)
-- `ps` sometimes gives no name or start time of a live command. Then `stop` and the repair of a free `lock` give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
+- `ps` can give no name or start time of a live command. Then `stop` and the repair of a free `lock` give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
 - The chat runs `stop` only after the person says stop. No AI stops a run alone.
 - `answer` and `resume` get the lock before they read the notebook.
 - `stop`, `answer`, `resume`, a goal task and each repair first lock `command.lock` (mode `0200`). A goal waits for it after a task kill. (D181)
