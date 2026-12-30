@@ -167,7 +167,11 @@ To change the page, edit `hollis/src/`. Then run `npm ci && npm run build` in `m
 
 `node monitoring/hollis/check_clicks.mjs` is the click robot. It opens Hollis with an invented factory in a hidden Chrome, on the sizes of a Mac and a phone. It clicks for 45 seconds and prints each fault, for example a click that does nothing or a text on a different text. It opens no task of yours.
 
-`--seconds` sets the time. `--seed` does the clicks of an earlier run again. `--out` keeps a picture of each fault.
+`--seconds` sets the time. `--seed` does the clicks of an earlier run again. `--out` keeps a picture of each fault. `--look` makes one picture of each view.
+
+`monitoring/codeumbrella.hollis-checks.plist` is the timer that starts these two checks each night at 04:00. No command installs it. Its first lines tell the two words that you replace. It waits until no test of the factory runs.
+
+Each new fault becomes one task in the queue of the project, and it starts no run. The same fault gives no second task. The names of the known faults are in `~/.local/share/codeumbrella/hollis/known-faults.json`. To get a task for a fault again, remove its line there.
 
 ## Waits for the computer
 
