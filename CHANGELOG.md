@@ -28,7 +28,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The click robot of Hollis accepts a click on a step or a card that is open.
 - In Hollis, each list of a project shows one task or more. Before, on a small screen it could show none.
 - In Hollis, a list scrolls to its next part also if the page gets new data at that moment.
-- On a phone, a long text that Hollis says does not cover the last line of a list.
+- On a phone, a long text that Hollis says does not hide the last line of a list.
 - The bars and the cylinder of Hollis do not jump when new facts come or a step ends.
 
 ## [0.9.6] - 2026-12-30
