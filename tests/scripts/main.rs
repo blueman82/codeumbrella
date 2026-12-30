@@ -16,3 +16,4 @@ mod fuzz_repair;
 mod measure_rules;
 mod set_version;
 mod test_kept;
+mod version_walls;

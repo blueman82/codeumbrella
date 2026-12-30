@@ -15,6 +15,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 ## How the script finds the new lines
 
 - The script takes the commit on `origin/master` that set the version of today. It counts each line of the full `CHANGELOG.md` there and in the work copy. A line is new only if the work copy has it more times. So a line that only moved is not new. (D161)
+- The `git log` command of the script shows no signature, so `log.showSignature` starts no command. (D170)
+- The script reads `Cargo.toml` of a commit only as a file. Each other object there stops the script. (D170)
 - A repair after the step `set_version` does not start the script again. A repair can move an entry to a different part. The number then stays until the next merge of master. (D161)
 - Two runs can have different types of change. The version files then have a `conflict`, and you can get the PR question again. (D161)
 - The same `conflict` can come at a second start of `copy_trial`, after master got a different number. It stops the goal. The person then merges master into the trial branch. (D161)
@@ -24,6 +26,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - `scripts/set-version` gives a decision of the run a new number if a decision of master has its number. An entry is of the run if `origin/master` does not have its heading. (D167)
 - The marks of that number change only in lines that the same file on `origin/master` does not have. Each line of a new entry of the run also counts. (D167)
 - A file below `tests/` stays. The output names it. (D167)
+- The output, the errors and the commit message have each file name with no change, also a backslash. (D170)
+- A changed file in a `.git` folder stops the script. Capital letters in that folder name make no difference. (D170)
 - Two entries of the run with one number stop the script. A person then gives one entry a different number. (D167)
 - A decision number above 9999 in `docs/decisions.md` also stops the script, and so does a new number above 9999. (D167)
 - A changelog entry of master goes below the version that master gives it. (D167)

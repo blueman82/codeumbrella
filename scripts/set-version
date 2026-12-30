@@ -49,13 +49,13 @@ if [ -n "$names" ]; then
   exit 1
 fi
 cannot_read() {
-  echo "set-version: git cannot read $1" >&2
+  printf '%s\n' "set-version: git cannot read $1" >&2
   exit 1
 }
 # The version in the `Cargo.toml` of a commit. A pipe from git would hide an
 # error of git.
 version_of() {
-  toml=$(g show "$1:Cargo.toml") || cannot_read "Cargo.toml of $1"
+  toml=$(g cat-file blob "$1:Cargo.toml") || cannot_read "Cargo.toml of $1"
   printf '%s\n' "$toml" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1
 }
 old=$(version_of origin/master)
@@ -120,7 +120,7 @@ stage_of() {
 }
 # Each commit on master that set a version, the oldest first. The last one is
 # the base commit, which set the version of today.
-commits=$(g log --first-parent --reverse --format='%H %cs' origin/master -- Cargo.toml) ||
+commits=$(g log --no-show-signature --first-parent --reverse --format='%H %cs' origin/master -- Cargo.toml) ||
   cannot_read "the commits of origin/master"
 tags=$(g for-each-ref --format='%(refname)' refs/tags) || cannot_read "the tags"
 master_file CHANGELOG.md
@@ -267,10 +267,11 @@ if [ -s "$tmp/map" ]; then
   fi
   tr '\000' '\n' < "$tmp/names" > "$tmp/list"
   while IFS= read -r name; do
-    # `git` refuses to put such a name into the index, so no test has one.
+    # `git` refuses to put a `.git` folder into the index, but the files of
+    # `origin/master` can have one. macOS sees `.GIT` as the same folder.
     case "/$name/" in
-      //* | */../* | */.git/*)
-        echo "set-version: a bad file name: $name" >&2
+      //* | */../* | */.[Gg][Ii][Tt]/*)
+        printf '%s\n' "set-version: a bad file name: $name" >&2
         exit 1
         ;;
     esac
@@ -293,11 +294,11 @@ if [ -s "$tmp/map" ]; then
     ' "$tmp/map" "$tmp/base" "./$name" > "$tmp/marked"
     cmp -s "$tmp/marked" "./$name" && continue
     case $name in
-      tests/*) echo "set-version: not changed, below tests/: $name" >> "$tmp/said" ;;
+      tests/*) printf '%s\n' "set-version: not changed, below tests/: $name" >> "$tmp/said" ;;
       *)
         stage_of "$name"
         cat "$tmp/marked" > "$stage"
-        echo "set-version: changed $name" >> "$tmp/said"
+        printf '%s\n' "set-version: changed $name" >> "$tmp/said"
         ;;
     esac
   done < "$tmp/list"

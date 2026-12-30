@@ -237,8 +237,8 @@ fn the_first_number_stays() {
     for (old, name, new) in [
         ("3.9.9", "Fixed", "3.9.10"),
         ("3.9.9", "Added", "3.10.0"),
-        ("1.4.2", "Security", "1.4.3"),
-        ("1.4.2", "Removed", "1.5.0"),
+        ("7.4.2", "Security", "7.4.3"),
+        ("7.4.2", "Removed", "7.5.0"),
     ] {
         let project = Project::new(old, &log(""));
         project.change(&log(&part(name, "A thing.")));
