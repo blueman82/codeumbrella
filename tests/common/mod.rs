@@ -315,6 +315,7 @@ pub fn put_tool(folder: &Path, name: &str, text: &str) -> PathBuf {
 }
 
 /// Does the work of [`put_tool`] with the shared files in `shared`.
+/// It compares a shared file with `text` before it uses that file again.
 ///
 /// # Panics
 ///
