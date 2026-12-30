@@ -12,7 +12,19 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- Below the rings of a step, Hollis tells which step you look into and what a ring is.
 - The text of a yes gets to a worker. `build` gets it from `look_at_tests`. `fix_merge` gets it from `approval`. Run `codeumbrella init --update` in your project.
+
+### Fixed
+
+- Hollis shows the merge as the last step of a task, in green. After your answer to a question, its panel also shows what came next.
+- Hollis shows each command that stopped a task, for example a bad push or a bad merge. Before, a second try hid some of them.
+- Hollis shows the plan, the tests, a task and a goal as formatted text, with headings, lists and tables. Before, you saw the marks of the text.
+- The name of a task is next to its light on the first screen.
+- The name `codeumbrella` shows in each view of Hollis.
+- The light of a task that waits for you moves slowly and gathers at the ball. Before, it did not move.
+- The ball of Hollis stays in its position when you send a no.
+- A click on a different part of the screen stops the tour of Hollis for that time.
 
 ## [0.4.0] - 2026-12-29
 
