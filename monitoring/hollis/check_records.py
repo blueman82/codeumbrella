@@ -28,7 +28,7 @@ QUIET = {
 CHOICE = {
     'check': 'the bad checker is on the page', 'find_pr': 'there is no PR yet', 'same_master': 'the main branch changed', 'join_master': 'the merge with the main branch comes next, and it is on the page',
     'look_for_no': 'it picks the next step', 'look_for_stops': 'it picks the next step', 'look_for_lesson': 'it picks the next step', 'look_for_outdated_test': 'it picks the next step',
-    'work_was_done': 'the builder works again, and that is on the page',
+    'work_was_done': 'the builder works again, and that is on the page', 'merge': 'the main branch changed, and the factory does the steps before it again',
 }
 
 

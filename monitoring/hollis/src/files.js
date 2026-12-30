@@ -8,7 +8,7 @@ export function markdown(el, t) {
   const out = [], l = t.split('\n');
   for (let k = 0; k < l.length; k++) {
     const x = l[k], h = /^(#{1,6}) (.+)/.exec(x), fence = /^\s*(`{3,})(.*)/.exec(x), last = out.at(-1);
-    if (fence) { const c = /\s\S/.test(fence[2]) ? [fence[2]] : []; while (++k < l.length && !l[k].trim().startsWith(fence[1])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); }
+    if (fence) { const end = new RegExp(`^\\s*\`{${fence[1].length},}\\s*$`), c = fence[2].trim() ? [fence[2]] : []; /* each word of the text shows: a person says yes to it */ while (++k < l.length && !end.test(l[k])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); }
     else if (h) out.push(line(`h${Math.min(4, h[1].length + 1)}`, h[2]));
     else if (/^\s*\|/.test(x)) { const b = el('table'), w = el('div', 'wide'); for (; k < l.length && /^\s*\|/.test(l[k]); k++) if (!/^[\s|:-]+$/.test(l[k])) { const r = el('tr'); l[k].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).forEach(c => r.append(line(b.childElementCount ? 'td' : 'th', c.trim()))); b.append(r); } k--; w.append(b); out.push(w); }
     else if (/^\s*([-*]|\d+\.) /.test(x)) { const e = line('p', x.trim().replace(/^[-*] /, '• '), 'li'); e.style.marginLeft = `${Math.min(3, x.search(/\S/) / 2)}em`; out.push(e); }
@@ -18,7 +18,7 @@ export function markdown(el, t) {
 }
 
 const FIRST = 20, PAPERS = ['task.txt', 'spec.md', 'tests', 'pr', 'lessons', 'follow_ups'];
-export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, ball, leave, blip, whoosh }) {
+export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, leave, blip, whoosh }) {
   const box = el('section'), list = el('div', 'p fl'), text = el('div', 'p ft'), find = el('input'), rows = el('div', 's fr'), head = el('div', 'fh'), body = el('div', 's fb text'), shut = button('Close', leave, 'way fx');
   box.id = 'files'; box.hidden = true; box.setAttribute('aria-label', 'Files'); find.type = 'search'; find.autocomplete = 'off'; body.tabIndex = 0; head.setAttribute('aria-live', 'polite'); list.append(el('h2', '', 'Files'), find, rows); text.append(head, body); box.append(shut, list, text); document.body.append(box);
   let kids, names, bad, open, more, file, cur, hits, stage = '', began = 0, turn = 0;

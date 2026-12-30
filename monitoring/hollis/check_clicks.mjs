@@ -15,13 +15,13 @@ import os from 'node:os';
 import path from 'node:path';
 
 const args = process.argv.slice(2), option = (name, other) => { const k = args.indexOf('--' + name); return k < 0 ? other : args[k + 1]; };
-const HERE = path.resolve(option('at', import.meta.dirname)), OUT = option('out'), SECONDS = +option('seconds', 60), SEED = +option('seed', Math.floor(Date.now() / 864e5));
+const HERE = path.resolve(option('at', import.meta.dirname)), OUT = option('out'), LOOK = option('look'), SECONDS = +option('seconds', 60), SEED = +option('seed', Math.floor(Date.now() / 864e5));
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
 
 // A click on these can correctly change nothing. Each one has its reason.
-const NOTHING = [[/Copied/, 'it is copied already'], [/Talk to Hollis/, 'the same message can be there already'], [/crumbs/, 'the list can show that folder already']];
+const NOTHING = [[/Copied/, 'it is copied already'], [/Talk to Hollis/, 'the same message can be there already'], [/Show me round/, 'the tour can be on its first page already'], [/crumbs/, 'the list can show that folder already']];
 
 // ---------- the invented factory
 function world(home) {
@@ -99,15 +99,18 @@ function inPage() {
     },
     point(n) {
       const e = R.at[n]; if (!e?.isConnected || !seen(e)) return null;
-      for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) { const a = e.getBoundingClientRect(), b = p.getBoundingClientRect(); if (a.top < b.top + 40 || a.bottom > b.bottom - 40) p.scrollTop += a.top - b.top - b.height / 2; } // only what a person can scroll
+      for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) { const a = e.getBoundingClientRect(), b = p.getBoundingClientRect(); if (a.top < b.top + 40 || a.bottom > b.bottom - 40) p.scrollTop += a.top - b.top - b.height / 2; } else if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1) p.scrollLeft += e.getBoundingClientRect().left - p.getBoundingClientRect().left - 20; // only what a person can scroll
       for (const r of e.getClientRects()) for (const [a, b] of [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]]) { const x = r.left + r.width * a, y = r.top + r.height * b, q = document.elementFromPoint(x, y); if (q && (e === q || e.contains(q))) return [x, y]; }
-      const r = e.getBoundingClientRect(), q = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const part = e => e?.closest('dialog,.col,#files,#goal,#tour,#deal,#card,#gate,#drawer,.drawer,.sheet');
+      const r = e.getBoundingClientRect(), q = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const part = e => e?.closest('dialog,.col,.gt,#files,#goal,#tour,#deal,#card,#gate,#drawer,.drawer,.sheet');
       if (q && part(q) && part(q) !== part(e)) return null; /* an open part is on it, and that part has its own exit */ return { behind: q ? q.id || q.className || q.tagName : 'the edge of the window' };
     },
-    ball() { const c = J.centre(); return [c.x, c.y, document.querySelector('#say').textContent + document.querySelector('#you').textContent]; },
+    // A drawn thing moves, so its position is of this moment.
+    where(id) { const p = [], c = document.querySelector('#c'); for (let y = 8; y < innerHeight; y += 12) for (let x = 8; x < innerWidth; x += 12) if (document.elementFromPoint(x, y) === c && J.hit(x, y) === id) p.push([x, y]); return p[p.length >> 1]; },
+    ball() { const c = J.centre(); return [c.x, c.y, document.querySelector('#say').textContent + document.querySelector('#you').textContent, ['gate', 'bar'].map(n => { const e = document.querySelector('#' + n); return `${n} ${e.offsetTop}+${e.offsetHeight}`; }).join(', ')]; },
     // The faults of the layout: each short text is on one line, in the window, and not on a different text.
     layout() {
       const out = new Set(), texts = [], top = modal();
+      for (const e of (top || document).querySelectorAll('div.r')) if (seen(e)) out.add(`a row that opens nothing: "${label(e)}"`);
       const walk = document.createTreeWalker(top || document.body, NodeFilter.SHOW_TEXT); while (walk.nextNode()) {
         const t = walk.currentNode, e = t.parentElement, s = t.data.trim(); if (!s || !seen(e) || e.closest('script,style,svg,#say,#you,[aria-hidden=true]')) continue;
         if (!e.closest('pre,code,.tree,input') && /^#{1,6} \S|```|`[^`\n]+`|\*\*\S[^*]*\*\*/m.test(s)) out.add(`a text with raw markdown marks: "${label(e)}"`);
@@ -159,16 +162,21 @@ async function browser(port, code, size, folder) {
 // ---------- the robot
 async function walk(b, size, until) {
   const found = new Map(), done = new Map(), looks = new Map(), views = new Map(), pick = random(SEED), { js } = b; let clicks = 0, trail = [];
-  const fault = async (rule, kind) => { const key = `${size}: ${rule} (${kind || 'first screen'})`; if (found.has(key)) return; found.set(key, trail.slice(-6)); if (OUT) await b.shot(path.join(OUT, `${size}-${found.size}.png`)); };
+  const fault = async (rule, kind, more) => { const key = `${size}: ${rule} (${kind || 'first screen'})`; if (found.has(key)) return; found.set(key, [...trail.slice(-6), ...(more ? [more] : [])]); if (OUT) await b.shot(path.join(OUT, `${size}-${found.size}.png`)); };
   const state = () => js('robot.state()'), kindOf = () => js('robot.kind()'), more = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-  const press = async c => { let p = c.at; if (!p) { p = await js(`robot.point(${c.n})`); if (!p) return 'gone'; if (p.behind) return p; } clicks++; trail.push(c.label); await b.click(...p); return 'ok'; };
+  const press = async c => { const where = () => js(`robot.where(${JSON.stringify(c.thing)})`); let p = c.at && await where() || c.at;
+    for (let k = 0, z; c.at && k < 8; k++, p = z || p) { await wait(200); z = await where(); if (z && Math.hypot(z[0] - p[0], z[1] - p[1]) < 3) break; } // the view can turn to its new position
+    if (!p) { p = await js(`robot.point(${c.n})`); if (!p) return 'gone'; if (p.behind) return p; } clicks++; trail.push(c.label); await b.click(...p); return 'ok'; };
   // True if the page shows a change in 1.5 seconds that it does not make by itself.
   const changes = async act => {
     const a = await state(); await wait(200); const z = new Set(await state()), before = new Set(a), moving = new Set([...a.filter(x => !z.has(x)), ...[...z].filter(x => !before.has(x))]), posts = b.asked(), said = await act(); if (said !== 'ok') return said;
     for (let i = 0; i < 10; i++) { await wait(150); if (b.asked() !== posts) return true; const now = new Set(await state()); if ([...now].some(x => !z.has(x) && !moving.has(x)) || [...z].some(x => !now.has(x) && !moving.has(x))) return true; } return false;
   };
   const same = async () => { const one = await js('robot.layout()'); if (!one.length) return []; await wait(700); const two = new Set(await js('robot.layout()')); return one.filter(x => two.has(x)); };
+  // A view can have no question or goal after the clicks before. Then the robot stays on the first screen.
+  const go = async n => { await js(`try { ${VIEWS[(SEED + n) % VIEWS.length][1]} } catch {} 0`); await wait(1500); }; let turn = 0, lost = 0; await go(0);
   while (Date.now() < until) {
+   try {
     const kind = await kindOf(), controls = await js('robot.controls()');
     if (!views.has(kind)) { views.set(kind, 0); await wait(900); for (const x of await same()) await fault(x, kind); }
     more(views, kind);
@@ -177,6 +185,7 @@ async function walk(b, size, until) {
       clicks++; let k = 0; const goes = new Set;
       for (; k < 20 && (await js('J.view().page') !== 'home' || await js('!!J.view().task') || await js('!!document.querySelector("dialog[open]")')); k++) { const out = (await js('robot.controls()')).filter(c => c.way), c = out.find(c => !goes.has(c.label)) || out[0]; if (!c) { await wait(900); if (k > 3) break; continue; } goes.add(c.label); await press(c); await wait(700); }
       if (await js('J.view().page') !== 'home' || await js('!!J.view().task') || await js('!!document.querySelector("dialog[open]")')) { await fault('no exit that a person can click', await kindOf()); await b.load(''); }
+      else { await go(++turn); } // so each view gets its clicks
       continue;
     }
     const key = c => `${kind}|${c.look}|${c.label}`, score = c => (done.get(key(c)) || 0) * 3 + (looks.get(kind + c.look) || 0) * .5 + (c.way ? 2 : 0) + pick(), c = controls.map(c => [score(c), c]).sort((x, y) => x[0] - y[0])[0][1];
@@ -184,19 +193,34 @@ async function walk(b, size, until) {
     const ball = () => js('robot.ball()'), rest = async () => { const a = await ball(); await wait(250); const z = await ball(); return Math.hypot(a[0] - z[0], a[1] - z[1]) < 1 && z; }, home = kind === 'home' && await rest(), errors = b.errors.length; let r;
     try { r = await changes(() => press(c)); } catch (e) { await fault('the page gave no answer after a click: ' + e.message); await b.load(''); continue; }
     if (r?.behind) { await wait(500); const again = c.n != null && await js(`robot.point(${c.n})`); if (again?.behind) await fault(`"${c.label}" is behind "${again.behind}"`, kind); continue; }
-    if (r === false && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind);
+    if (r === false && trail.at(-2) !== c.label && !NOTHING.some(([x]) => x.test(c.look + c.label)) && !await changes(() => press(c))) await fault(`a click on "${c.label}" changes nothing`, kind, c.thing);
     if (b.errors.length > errors) await fault('an error of the page: ' + b.errors.at(-1).slice(0, 160), kind);
-    if (home && await kindOf() === 'home' && !await js('J.view().task')) { await wait(700); const z = await ball(); if (z[2] === home[2] && Math.hypot(z[0] - home[0], z[1] - home[1]) > 8) await fault(`a click on "${c.label}" moves the ball ${Math.round(Math.hypot(z[0] - home[0], z[1] - home[1]) / 10) * 10} pixels`, kind); }
+    if (home && await kindOf() === 'home' && !await js('J.view().task')) { await wait(700); const z = await ball(); if (z[2] === home[2] && Math.hypot(z[0] - home[0], z[1] - home[1]) > 8) await fault(`a click on "${c.label}" moves the ball ${Math.round(Math.hypot(z[0] - home[0], z[1] - home[1]) / 10) * 10} pixels`, kind, `${home[3]} became ${z[3]}`); }
+    lost = 0;
+   } catch (e) { if (++lost > 5) throw e; console.error(`${size} after ${trail.slice(-3).join(' > ')}: ${e.message}`); await wait(1000); await b.load(''); } // one bad moment of the browser does not end the run
   }
   return { found, clicks, views, done };
 }
 
-// The voice goes on after a click on a thing, and only the page of the last touch speaks.
+// How to get to each view.
+const step = "{ const i = J.runs().findIndex(r => /prices/.test(r.name)); J.go(i, J.runs()[i].items.length - 1); }";
+const VIEWS = [['first', ''], ['list', "document.querySelector('#menu button').click()"], ['task', 'J.go(J.runs().findIndex(r => /prices/.test(r.name)))'], ['step', step], ['memory', 'J.memory()'], ['numbers', 'J.numbers()'], ['goal', 'J.goal(J.runs().find(r => r.goal).goal)'], ['files', "document.querySelector('#folder').click()"], ['no', "[...document.querySelectorAll('#gate button')].find(e => e.innerText.startsWith('No')).click()"], ['yes', "document.querySelector('#gate .yes').click()"]];
+
+// One picture of each view, for a person or an AI that looks at them.
+async function look(b, size) {
+  for (const [name, go] of VIEWS) {
+    await b.load(''); await b.js(go + ';0'); await wait(2600); await b.shot(path.join(LOOK, `${size}-${name}.png`));
+  }
+  await b.load('');
+}
+
+// The voice goes on after a click on a thing or a button, and only the page of the last touch speaks.
 async function voice(b, size, found) {
   const { js } = b, bad = x => found.set(`${size}: ${x}`, []); await b.load(''); await js('J.V.ac?.resume()'); await js('J.home()'); await wait(4500);
   const talk = async () => { await js("void J.say('This is a long sentence about the work of the factory, and it goes on for a time.')"); await wait(1200); return js('J.V.state'); };
   await b.click(size === 'phone' ? 195 : 720, 12); await wait(400); if (await talk() !== 'speaks') return bad('the voice does not start');
   const at = await js('J.flow && (c => J.runs().map(r => J.flow.spot(r.id)).find(p => p && Math.hypot(p[0] - c.x, p[1] - c.y) > c.orb / 2 && document.elementFromPoint(...p)?.id === "c"))(J.centre())'); if (at) { await b.click(...at); await wait(1300); if (!await js('!!J.view().task')) bad('a click on a stream opens no task'); if (await js('J.V.state') !== 'speaks') bad('a click on a stream stops the voice'); }
+  if (await talk() === 'speaks') { await js("document.querySelector('#folder').click()"); await wait(700); if (await js('J.V.state') !== 'speaks') bad('a click on “Files” stops the voice'); }
 }
 
 // ---------- the start
@@ -214,7 +238,7 @@ try {
     for (let i = 0; i < 60; i++) { await wait(250); if (await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false)) break; }
     await new Promise(r => start('--open').on('exit', r)); const key = fs.readFileSync(home + '/opened', 'utf8').split('#')[1].split('"')[0];
     const b = await browser(port, key, size, folder); ends.push(b.end);
-    const r = await walk(b, size, Date.now() + SECONDS * 1000); await voice(b, size, r.found); return [size, r];
+    if (LOOK) await look(b, size); const r = await walk(b, size, Date.now() + SECONDS * 1000); await voice(b, size, r.found).catch(async e => { console.error(`${size} after the voice check: ${e.message}`); await b.load(''); await voice(b, size, r.found); }); return [size, r];
   }));
   for (const [size, r] of parts) {
     console.log(`${size}: ${r.clicks} clicks on ${r.done.size} different things in ${r.views.size} views. Seed ${SEED}.`);

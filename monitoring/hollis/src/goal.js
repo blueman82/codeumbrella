@@ -1,6 +1,7 @@
 // The view of a goal: its tasks flow into the ball, in the sequence in which they wait for each other. A click on a task moves them into a list, with the text of that task.
 // Each text comes from a task or a worker, so it goes on the page as text only.
 import { call } from './voice.js';
+import { markdown } from './files.js';
 
 const NS = 'http://www.w3.org/2000/svg', COLOR = { ok: '#8effa8', work: '#ffffff', dead: '#9fb8d8', bad: '#ff6b98', ask: '#e8693f', later: '#7fb4c4' };
 export function goals({ el, button, dur, usd, many, still, phone, leave, openTask, openPlan, propose, blip, whoosh, hue }) {
@@ -51,7 +52,7 @@ export function goals({ el, button, dur, usd, many, still, phone, leave, openTas
     const col = n => cols.findIndex(l => l.some(t => t.n === n)), lanes = (n, t) => { const a = []; for (let c = col(n) + 1; c < col(t); c++) a.push(`${n}@${c}`); return a; }; g.tasks.forEach(t => t.needs.forEach(n => lanes(n, t.n).forEach(k => { const c = cols[k.split('@')[1]]; if (!c.some(x => x.n === k)) c.push({ n: k, needs: [n], lane: true }); }))); const gap = 46, w = Math.min(270, (right - 40 - gap * (cols.length - 1)) / cols.length); if (w < 176) return null; const gy = b.y + 40, foot = innerHeight - 44, at = new Map();
     for (const tight of [false, true]) {
       box.classList.toggle('tight', tight); inner.style.width = ''; g.tasks.forEach(t => { card(t.n).style.width = `${w}px`; }); const top = head.getBoundingClientRect().bottom + 22, h = t => t.lane ? 0 : card(t.n).offsetHeight, sum = l => l.reduce((a, t) => a + h(t) + 16, -16); if (cols.some(l => sum(l) > foot - top)) continue;
-      cols.forEach((l, c) => { const mean = t => t.needs.length ? t.needs.reduce((a, n) => a + at.get(n).y + at.get(n).h / 2, 0) / t.needs.length : t.n; l.sort((a, b) => mean(a) - mean(b) || !!b.lane - !!a.lane || a.n - b.n); const all = sum(l); let y = Math.max(top, Math.min(gy - all / 2, foot - all)); l.forEach(t => { at.set(t.n, { x: 40 + c * (w + gap), y, w, h: h(t) }); y += h(t) + 16; }); }); return { at, yes, gy, w, lanes };
+      cols.forEach((l, c) => { const mean = t => t.needs.length ? t.needs.reduce((a, n) => a + at.get(n).y + at.get(n).h / 2, 0) / t.needs.length : t.n; l.sort((a, b) => mean(a) - mean(b) || !!b.lane - !!a.lane || a.n - b.n); const all = sum(l); let y = Math.max(top, Math.min(gy - all / 2, foot - all)); l.forEach(t => { at.set(t.n, { x: 40 + c * (w + gap), y, w, h: h(t) }); y += h(t) + 16; }); }); return { at, yes, gy, lanes };
     }
     return null;
   }
@@ -69,7 +70,7 @@ export function goals({ el, button, dur, usd, many, still, phone, leave, openTas
   function shine(ms) {
     if (box.hidden) { lit = false; return; } requestAnimationFrame(shine); const q = Math.min(2, devicePixelRatio), w = innerWidth, h = innerHeight, t = still ? 0 : ms / 1000; if (glow.width !== w * q || glow.height !== h * q) { glow.width = w * q; glow.height = h * q; } pen.setTransform(q, 0, 0, q, 0, 0); pen.clearRect(0, 0, w, h); if (mode !== 'flow') return; pen.globalCompositeOperation = 'lighter'; const open = Math.min(1, (performance.now() - born - 700) / 900); if (open <= 0) return;
     for (const e of lines.children) { const s = e.getAttribute('class'), c = e.getAttribute('stroke'), P = e.pts ??= (() => { const n = e.getTotalLength(), m = Math.max(8, Math.ceil(n / 7)), l = []; for (let k = 0; k <= m; k++) { const a = e.getPointAtLength(n * k / m), b = e.getPointAtLength(Math.min(n, n * k / m + 1)), z = e.getPointAtLength(Math.max(0, n * k / m - 1)), d = Math.hypot(b.x - z.x, b.y - z.y) || 1; l.push([a.x, a.y, -(b.y - z.y) / d, (b.x - z.x) / d]); } return l; })(), n = P.length - 1, far = Math.floor(n * open), dim = s === 'later' ? .2 : 1, move = s === 'work' ? 1 : 0, wide = s === 'later' ? 4 : 11;
-      const y = (k, i) => wide * Math.sin(Math.PI * k / n) ** .5 * Math.sin(i * 2.4 + k * .16 + Math.sin(k * .09 + i) + t * move * .75); pen.strokeStyle = pen.fillStyle = c; pen.lineWidth = .8; pen.shadowColor = c; pen.shadowBlur = 0;
+      const y = (k, i) => wide * Math.sin(Math.PI * k / n) ** .5 * Math.sin(i * 2.4 + k * .16 + Math.sin(k * .09 + i) + t * move * .75); pen.strokeStyle = pen.fillStyle = c;
       pen.lineJoin = 'round'; for (const [lw, al] of [[26, .05], [15, .08], [7, .12]]) { pen.lineWidth = lw * (s === 'later' ? .5 : 1); pen.globalAlpha = al * dim; pen.beginPath(); for (let k = 0; k <= far; k++) pen.lineTo(P[k][0], P[k][1]); pen.stroke(); } pen.lineWidth = .9;
       for (let i = 0; i < 14; i++) { pen.globalAlpha = dim * (.5 + .1 * (i % 4)); pen.beginPath(); for (let k = 0; k <= far; k++) { const [a, b, u, v] = P[k], o = y(k, i); pen.lineTo(a + u * o, b + v * o); } pen.stroke(); }
       for (let i = 0; i < n * 1.6; i++) { const f = (i * .618 + t * move * (.03 + .05 * (i * .37 % 1))) % 1 * n, k = Math.floor(f); if (k > far) continue; const [a, b, u, v] = P[k], o = y(k, i % 14); pen.globalAlpha = dim * (.6 + .4 * (i * .71 % 1)); pen.beginPath(); pen.arc(a + u * o, b + v * o, .8 + 1.7 * (i * .53 % 1) ** 3, 0, 7); pen.fill(); } }

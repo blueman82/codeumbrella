@@ -1,6 +1,6 @@
 """What Hollis can do with the factory: one card for one action, and one order for the time when the person is away.
 The AI only proposes. This code makes the card from the files, and starts the command only after the person agrees."""
-import hashlib, json, os, re, secrets, shlex, subprocess, threading, time
+import hashlib, json, os, re, secrets, subprocess, threading, time
 from datetime import datetime, timedelta
 
 import facts, words
@@ -21,9 +21,9 @@ class Refused(Exception):
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 
 
-def text_of(path, most=LONG):
+def text_of(path):
     try:
-        return open(path, errors='replace').read(most)
+        return open(path, errors='replace').read(LONG)
     except OSError:
         return ''
 
@@ -201,7 +201,7 @@ class Acts:
                 wait.append(f'{len(opened)} points of the checklist are open')
             more += [['The change', paper('pr/title.txt') + '\n\n' + paper('pr/body.md')], ['Open points', '\n'.join(opened)], ['The checks of the examples', last('check_use')]]
         elif step == 'look_at_tests':
-            bar = '`' * 9  # the code of a test is code on the page, also with such marks in it
+            bar = '`' * (max([2] + [len(x) for t in (found or {}).values() for x in re.findall('`+', t)]) + 1)  # longer than each such mark in a test, so no test can end its own code
             tests = '\n\n'.join(f'## {x[6:]}\n{found[x]}' if x.endswith('.md') else f'## {x[6:]}\n{bar}\n{found[x]}\n{bar}' for x in found or {} if x.startswith('tests/'))
             more += [['Decisions', part(spec, 'Decisions')], ['The tests', tests], ['The plan', spec]]
         elif step == 'approve_goal':

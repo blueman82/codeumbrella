@@ -12,6 +12,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- A timer can start the checks of Hollis each night. A new fault becomes one task in the queue. `monitoring/README.md` tells how to install it.
+- In the box of a step, a click on a line opens that moment.
 - Below the rings of a step, Hollis tells which step you look into and what a ring is.
 
 ### Fixed
@@ -19,11 +21,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - Hollis shows the merge as the last step of a task, in green. After your answer to a question, its panel also shows what came next.
 - Hollis shows each command that stopped a task, for example a bad push or a bad merge. Before, a second try hid some of them.
 - Hollis shows the plan, the tests, a task and a goal as formatted text, with headings, lists and tables. Before, you saw the marks of the text.
+- No mark in a test can hide a part of the text below a question in Hollis.
 - The name of a task is next to its light on the first screen.
 - The name `codeumbrella` shows in each view of Hollis.
 - The light of a task that waits for you moves slowly and gathers at the ball. Before, it did not move.
 - The ball of Hollis stays in its position when you send a no.
 - A click on a different part of the screen stops the tour of Hollis for that time.
+- A list and the box for the cause of a no are not on top of each other on the phone.
+- The next question does not move the ball of Hollis, and a long project name shows in full.
 
 ## [0.5.0] - 2026-12-29
 
