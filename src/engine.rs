@@ -772,7 +772,12 @@ pub fn examples(task: &str) -> impl Iterator<Item = &str> {
 #[must_use]
 pub fn parent_has_lock(dir: &Path) -> bool {
     let text = fs::read_to_string(dir.join("lock")).unwrap_or_default();
-    text.lines().next().and_then(number) == Some(std::os::unix::process::parent_id())
+    holder(&text) == Some(std::os::unix::process::parent_id())
+}
+
+/// The number of the command in `text`, the content of the file `lock`.
+fn holder(text: &str) -> Option<u32> {
+    text.lines().next().and_then(number)
 }
 
 /// Who gave the answer `word` with the text `text`. A chat and Hollis name
@@ -865,15 +870,13 @@ impl Lock {
     #[must_use]
     pub fn is_held(dir: &Path) -> bool {
         // A shared lock: two commands that look do not see each other.
-        let held = |mut file: fs::File| {
+        let held = |file: fs::File| {
             if !matches!(file.try_lock_shared(), Err(fs::TryLockError::WouldBlock)) {
                 return false;
             }
             // The number comes from the file that has the lock.
-            let mut text = String::new();
-            let read = file.read_to_string(&mut text).is_ok();
-            let holder = text.lines().next().and_then(number);
-            !(read && holder.is_some_and(is_dead))
+            let text = std::io::read_to_string(file).unwrap_or_default();
+            !holder(&text).is_some_and(is_dead)
         };
         fs::File::open(dir.join("lock")).is_ok_and(held)
     }
