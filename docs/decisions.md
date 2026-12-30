@@ -2,7 +2,7 @@
 
 Each entry holds the history of one decision or incident, word for word. Each entry names the rule that it set.
 
-A new entry gets the next number. An entry keeps its number. When a task changes the words of a rule, it also changes the `Rule:` quote of its entry.
+A new entry gets the next number. An entry on master keeps its number, and only `scripts/set-version` gives a new one. When a task changes the words of a rule, it also changes the `Rule:` quote of its entry.
 
 ## D1. Reset of tries at the tests question
 
@@ -2382,6 +2382,31 @@ Date: 30 December 2026
 - This decision changes only the part of D153 about the test runs of chats.
 
 Rule: `AGENTS.md`, the part "Commands".
+
+## D167. After a merge of master, each decision number is there one time
+
+Set by: the person, 29 December 2026
+
+- The cause: two runs wrote the entry D161 on the same day. The file joins with `merge=union`, so git reported no problem. The marks then pointed to two entries. In the same join, the changelog lines of the version that merged first stayed below `[Unreleased]`.
+- The work goes into `scripts/set-version`, which the steps call. A second script that the sheet starts gives the default sheet knowledge of this project.
+- `join_master` refuses a version script that changes other files than version files. That wall stays. So a number that comes two times makes the step bad, and the run goes to `take_master`. `set_version` then changes the number, and all checkers look at it. The person gets the PR question again.
+- The changelog lines usually need no second question. The script also moves the lines of master in the clean copy of master, so `join_master` accepts `CHANGELOG.md`. With no line of master to move, a moved line of the run makes `join_master` bad.
+- The marks had two solutions. One reads the git history. The other compares the work copy with `origin/master`. The person selected the second one, because it is small. It found all marks in two earlier merges, and no other line. Each line of an entry of the run is a line of the run.
+- The rule has two known limits. First: a line of the run about the entry of master also gets the new number. Second: master has no file with the name of a moved file. So each line of a moved file is a line of the run.
+- The script changes no file below `tests/`, because the step `push` refuses a changed approved test. The output names the file.
+- A very large number had two solutions. One counts only the entries that are there. The other refuses a number above 9999. We use the second one. `awk` cannot add 1 to a very large number, so the first one can give one number to two entries.
+- The number D134 comes two times on master. It stays, because nobody can tell which entry a mark names.
+- Two tasks of one goal can have the same new number. Then `copy_trial` stops the goal. The person gives one entry a different number in the trial branch, and starts the goal again with `codeumbrella resume`. `copy_trial` has no `merge.conflictStyle=diff3`, so git can mix the lines of two new entries there.
+- The changelog had two solutions. One looks only below `[Unreleased]`. The other compares each entry with `origin/master`. The person selected the second one. A clean merge can put a new entry of the run below a version of master.
+- Three known limits of the changelog rule. First: a new entry with the same text as an earlier entry counts as a second copy below a version. The script removes it there.
+- Second limit of that rule: a run cannot move an entry of master to a different version. It also cannot add one to an earlier version with no correction there.
+- Third limit: master can change the text of an entry. An earlier text in the work copy then counts as an entry of the run.
+- With no changelog entry on `origin/master`, the script moves no changelog entry. If not, a run that adds a first changelog gets all its versions below `[Unreleased]`.
+- The script selects the version number from the corrected changelog. If not, an entry that git put below a version does not count. A second start then gives a different number.
+- The idea of the person: each task gets its number at the start, from a list that all runs see. The cause against it: a PR by hand does not see that list. So the check after the merge stays necessary, and it is sufficient alone.
+- It replaces the sentence of D140 about two runs with the same number.
+
+Rule: docs/rules/versions.md, part After a merge of master
 
 ## D168. The four readers check the change first, and only then the full tests run
 

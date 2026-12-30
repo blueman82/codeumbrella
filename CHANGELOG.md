@@ -10,6 +10,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
 
+## [0.7.2] - 2026-12-30
+
+### Fixed
+
+- After a merge of master, a decision number no longer comes two times, and changelog lines go below their version. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added
@@ -18,7 +24,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- On the phone, the box for the cause of a no is not on top of a list.
+- On the phone, a list and the box for the cause of a no do not overlap.
 
 ## [0.6.0] - 2026-12-30
 
@@ -1450,7 +1456,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.7.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.7.2...master
+
+[0.7.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.7.2
 
 [0.7.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.7.0
 

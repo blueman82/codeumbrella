@@ -2,6 +2,7 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+mod after_join;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;

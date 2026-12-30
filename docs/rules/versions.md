@@ -19,10 +19,23 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - Two runs can have different types of change. The version files then have a `conflict`, and you can get the PR question again. (D161)
 - The same `conflict` can come at a second start of `copy_trial`, after master got a different number. It stops the goal. The person then merges master into the trial branch. (D161)
 
+## After a merge of master
+
+- `scripts/set-version` gives a decision of the run a new number if a decision of master has its number. An entry is of the run if `origin/master` does not have its heading. (D167)
+- The marks of that number change only in lines that the same file on `origin/master` does not have. Each line of a new entry of the run also counts. (D167)
+- A file below `tests/` stays. The output names it. (D167)
+- Two entries of the run with one number stop the script. A person then gives one entry a different number. (D167)
+- A decision number above 9999 in `docs/decisions.md` also stops the script, and so does a new number above 9999. (D167)
+- A changelog entry of master goes below the version that master gives it. (D167)
+- An entry of the run goes below `[Unreleased]`. It stays below a version if the run changed or removed an entry of master there. (D167)
+- `[Unreleased]` and each version then have one heading and one address at the maximum. (D167)
+- A number that comes two times makes `join_master` bad. The run goes to `take_master`, and you get the PR question again. (D167)
+- `join_master` accepts the moved lines of master. With no line of master to move, a moved line of the run makes it bad too. (D167)
+
 ## The entries
 
 - Each change that a user can see gets an entry below `[Unreleased]`. (D139)
-- Before that, move each earlier entry there below its version and date. The git history gives the version and the date. A line that is not in `CHANGELOG.md` of the base commit stays in `[Unreleased]`. (D139, D161)
+- `scripts/set-version` moves each earlier entry there below its version and date. The builder does this work only if the script did not. A line that is not in `CHANGELOG.md` of the base commit stays in `[Unreleased]`. (D139, D161, D167)
 - An entry uses only the parts of Keep a Changelog. (D160)
 - A step for the person goes into the line of its change. (D160)
 - A line about a change that stops something that worked before starts with `Breaking:`. It tells what the person must do. (D161)
