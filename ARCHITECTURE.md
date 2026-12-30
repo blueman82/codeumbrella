@@ -132,7 +132,7 @@ The path has six parts. Each part has its own diagram below.
 - The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`, and for an HTML comment out of code. Such a problem goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`. A good result writes the commit into the file `tested`.
 - The step `ste_check` comes after `size_check` and before `check`. It runs the command of the `ste` line of the sheet. With no line, it checks no text. A bad result goes to `repair`.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show is a bad result. So is a sentence that the change shows as incorrect.
-- `check_use` clones the run branch into a scratch folder in the temp folder. It builds the work there and runs the examples of the spec.
+- `check_use` clones the run branch into a scratch folder in the temp folder. It builds the work there and runs the examples of the spec. Then it tries things that no example names.
 
 | Checker step | Its work |
 |---|---|
@@ -140,7 +140,7 @@ The path has six parts. Each part has its own diagram below.
 | `check_safety` | reads the change for problems |
 | `check_review` | reads the change for errors |
 | `check_security` | reads the change for `security` problems |
-| `check_use` | runs the examples as a user |
+| `check_use` | runs the examples as a user, and tries things that no example names |
 
 - The step `look_for_lesson` comes after `repair`. It has no AI. It looks for the words `Lesson test:` and `Lesson entry:` in the summary of the repair. With no such words, the run goes to `write_pr`.
 - With these words, its result is bad, and the run goes to `correct_lesson`. The log shows this as bad, but it is not an error.
@@ -163,7 +163,7 @@ The path has six parts. Each part has its own diagram below.
 - With the line `checks: local` in the sheet, the step runs the checks of `.codeumbrella/local-checks` on this computer. It does not read the GitHub checks. It sends each result to GitHub as a commit status. The part of the PR text is then `## Local checks`.
 - The picture does not show the step `show_github_checks`.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
-- The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair. After a new plan, the spec can have a part `## For a follow-up task`. The learner writes all its lines into one task.
+- The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair. A `T` line of `check_use` is no such note. After a new plan, the spec can have a part `## For a follow-up task`. The learner writes all its lines into one task.
 - The safety checker reads these tasks in the step `check_follow_ups`. A bad result goes to `correct_follow_ups`, which has 3 tries.
 - After the merge, the step `queue_follow_ups` copies them into `.codeumbrella/queue/`.
 

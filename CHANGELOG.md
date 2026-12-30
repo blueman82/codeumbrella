@@ -8,7 +8,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- The user checker also tries things that no example names, and records each result. Run `codeumbrella init --update`.
 - The reviewer and the attacker give no word point for a comment. With a `ste` line, they also give none for a text that the line checks. Run `codeumbrella init --update`.
+
+## [0.11.2] - 2026-12-30
 
 ### Fixed
 

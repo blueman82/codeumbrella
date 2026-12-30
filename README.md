@@ -14,7 +14,7 @@ Before the plan, the step `test_before` runs your test command in the sandbox of
 
 An attacker looks for weak points in the plan before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
-A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does.
+A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does. It also tries things that no example names.
 
 The learner turns each problem of a run into a lesson. A lesson that a test can show becomes a lesson test on the branch. Each other lesson becomes a short entry. A checker can find a problem in a lesson test. Then the learner corrects that test. The learner also corrects a new entry after a bad result of a checker.
 

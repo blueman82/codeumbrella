@@ -198,7 +198,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
 - An example that cannot run in the sandbox gets `Not run:`. That is not a bad result. The chat tells the person each such line at the approval.
-- Only an example that ran and differs from the spec gives a bad result. The user checker does not run the test command.
+- Only an example that ran and differs from the spec, or a `fault:` thing, is bad. (D180) The user checker does not run the test command.
   - In `try_goal`, a bad example gets `differs:`, and the result stays good.
 - Each `roles/*.claude.json` has an `env` block. `BASH_MAX_TIMEOUT_MS` is `1200000` and enforces the limit of 20 minutes. `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` is `1`, so no worker command goes to the background. `tests/roles/shell_limits.rs` tests this. (D95)
 - A part that stops two times gets `Not complete:`. For the builder, only stops of Claude at 20 minutes count. (D141)
