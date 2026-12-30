@@ -287,11 +287,11 @@ CHAT_TIME = 1800  # seconds that a chat has for its answer. After that time, the
 
 def by_chat(project, rid, state, events):
     """A chat answers this question, and not the person. The chat of the issues 149 and 161 writes the id of each of its runs into a file (D171).
-    A goal, one of its tasks and an old question stay with the person: that chat can be off."""
+    It also answers the two questions of its goals (D183). A task of a goal and an old question stay with the person: that chat can be off."""
     asked = next((e for e in reversed(events) if e['event'] == 'asked'), {})
-    if state['status'] != 'Waiting' or asked.get('step') not in ('look_at_tests', 'approval') or time.time() - ms(asked['time']) / 1000 > CHAT_TIME:
+    if state['status'] != 'Waiting' or time.time() - ms(asked['time']) / 1000 > CHAT_TIME or state.get('goal') or goal_of(events):
         return False
-    if state.get('goal') or goal_of(events) or goal_names(project, rid, state):
+    if asked.get('step') not in (('look_at_tasks', 'approve_goal') if goal_names(project, rid, state) else ('look_at_tests', 'approval', 'look_at_tasks')):
         return False
     return any(rid in (cached(f, chat_runs) or ()) for f in glob.glob(glob.escape(os.path.realpath(project['runs'][:-5])) + '/out-149161-*.txt'))
 
@@ -611,8 +611,9 @@ def data(plain, hidden=()):
     fresh = [r for r in runs if r not in active and start_of(r[1]) > (time.time() - 14 * 3600) * 1000]
     if not active and not fresh:
         fresh = runs[:3]
-    shown, unread = [], []
-    for p, rid, s in (active + fresh)[:max(RINGS, min(len(active), 8))]:
+    shown, unread, most = [], [], max(RINGS, min(len(active), 8))
+    stopped = [r for r in (active + fresh)[most:] if r[2]['status'] == 'Stopped'][:3]  # many active tasks must not hide a problem
+    for p, rid, s in (active + fresh)[:most] + stopped:
         try:
             shown.append(read_run(p, rid, s, plain))
         except Exception as e:  # a new factory can write a record that this code does not know. The other tasks still show.
@@ -1147,13 +1148,14 @@ def goal(key, hidden=()):
     test = last.get('test_goal')
     # What the person must do. Each task that stopped comes first, because the goal cannot merge without it.
     you = [dict(do='resume' if t['word'] == 'Stopped' else 'look', task=t['run'], n=t['n'], text=f"task {t['n']} stopped. The goal cannot merge without it." if t['word'] == 'Stopped' else f"task {t['n']} has a question for you.") for t in out if t['word'] in ('Stopped', 'Waits for you')]
-    if state['status'] == 'Waiting':
+    chat = by_chat(p, rid, state, lines(d + 'events.jsonl'))
+    if state['status'] == 'Waiting' and not chat:
         you.insert(0, dict(do='chat', task=key, n=0, text='look at the list of the tasks, and answer in a chat.' if state.get('at') == 'look_at_tasks' else 'the goal is complete. Answer in a chat if it can merge.' if state.get('at') == 'approve_goal' else 'the goal has a question. Answer it in a chat.'))
     elif state['status'] == 'Stopped':
         you.append(dict(do='resume', task=key, n=0, text='then start the goal again.' if you else 'the goal stopped. Look at the cause, and start it again.'))
     full = status_of(state, log, p['runs'])
     return dict(id=key, page=own(d + 'plan.md') is not None, title=cut(state['task'].strip().split('\n')[0], 160), text=shown(state['task'])[:6000], status=full, why=cut(reason(state.get('note') or ''), 600) if state['status'] == 'Stopped' else '', conductor=bool(state.get('conducting')) or not did,
-                merged=full == 'Done', step=words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you, asks=state['status'] == 'Waiting' and state.get('at') == 'approve_goal', question=shown(state.get('note') or '').strip()[:9000] if state['status'] == 'Waiting' else '',
+                merged=full == 'Done', step='The chat answers this' if chat else words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you, asks=state['status'] == 'Waiting' and state.get('at') == 'approve_goal' and not chat, question=shown(state.get('note') or '').strip()[:9000] if state['status'] == 'Waiting' else '',
                 dollars=((state.get('total') or {}).get('dollars') or 0) + sum(t['dollars'] for t in out))
 
 

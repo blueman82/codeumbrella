@@ -6,8 +6,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- Hollis shows that the factory chat answers the two questions of its goals.
+
 ### Fixed
 
+- A click on a count of Hollis, for example `2 wait for the computer`, opens only the tasks of that count.
+- Hollis also shows a stopped task when many tasks are active.
+- A new task has a stream that you can see, and a click on the tip of a stream opens its task.
 - A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
 
 ## [0.12.1] - 2026-12-30

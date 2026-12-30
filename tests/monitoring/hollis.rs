@@ -1147,7 +1147,11 @@ os.symlink(shop, home + '/other-path')
 usual, seen = seen, dict(seen, runs=home + '/other-path/.codeumbrella/runs/')
 assert who() == 'chat', 'the path of the project has a link'
 seen = usual
-assert [who(old=31), who('look_at_tasks'), who('approve_goal'), who(goal='run-1-1')] == ['gate'] * 4
+assert [who(old=31), who('approve_goal'), who(goal='run-1-1')] == ['gate'] * 3
+# The chat also answers the two questions of its goals, but no question of the work in a goal.
+tasks = {f'{rid}-01-a.txt': 1}
+assert [who(x, goal_tasks=tasks) for x in ('look_at_tasks', 'approve_goal', 'approval')] == ['chat', 'chat', 'gate']
+assert who('approve_goal', old=31, goal_tasks=tasks) == 'gate'
 assert who(first=[dict(time='2025-12-01T11:00:00Z', event='started', queue_file='run-1-1-02-x.txt')]) == 'gate', 'a task of a goal'
 os.rename(out, home + '/out')
 open(home + '/out', 'a').write('one more line\n')
