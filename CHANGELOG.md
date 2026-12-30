@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The reviewer and the attacker give no word point for a comment. With a `ste` line, they also give none for a text that the line checks. Run `codeumbrella init --update`.
+
 ### Fixed
 
 - Two texts of one changelog entry go to the builder, not to you. Copy `scripts/set-version` again, and run `codeumbrella init --update`.

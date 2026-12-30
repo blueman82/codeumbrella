@@ -650,7 +650,7 @@ Set by: an incident, 25 November 2026
 
 - A run of this project showed the cause on 25 November 2026. One word in a paper test stopped it.
 
-Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker checks the comments and texts of"
+Rule: docs/rules/safety.md, part Planning and the attacker: "The attacker checks the texts of the paper"
 
 ## D79. Work for the person in the spec
 
@@ -2652,3 +2652,28 @@ Set by: the task for two texts of one entry, 30 December 2026
 - These sentences no longer apply: D167 that a moved line of the run makes `join_master` bad. D174 that the person corrects two texts, and that a moved line of the run makes `join_master` bad.
 
 Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
+
+## D179. A comment gets no word point, and the text check decides
+
+Set by: the person, 28 December 2026 and 30 December 2026
+
+The cause:
+
+- On 28 December 2026, the person decided that code comments have no word rules. The rules pages did not get this change.
+- From 29 to 30 December 2026, 53 bad results of `check_review` had `Fault:` lines, in 23 runs. 46 of the 182 lines were about words. 28 of the 46 were not in a `.md` file, and most of these were in comments.
+- 7 of the 53 results had only faults about words. Six of them added 79 minutes in total. In the other one, `check_tests` was bad too.
+- The reviewer also refused texts that `ste_check` had accepted. Four pages of `roles/` had a list item with more than 6 sentences. The command of the `ste` line has no such limit for a list item.
+
+The decisions:
+
+- A comment gets no word point of the reviewer or of the attacker. The person accepts that this makes a check weaker. A comment that tells an incorrect fact stays a problem.
+- A comment that a command shows as its help text is a text for a person. The reviewer checks its words.
+- Where the command of the `ste` line reads a text, the command decides. The reviewer and the attacker give no word point for it.
+- The checker of this project is less strict than the reviewer. A sentence of a paragraph can have 25 words, and a list item can have more than 6 sentences. Passive voice gives only a warning. The rule for the workers that write stays at 20 words.
+- With no `ste` line, the reviewer counts the words of documents and of the paper `pr`, as before. It also does this for a text that `ste_check` names in a line `not checked:`.
+
+These sentences no longer apply: D68 for a comment and for a text that the command reads. D78 for a comment.
+
+The other solution was one more script for the words of comments. The person refused word rules for comments, so there is no such script.
+
+Rule: `docs/rules/safety.md`, part "Plain words and STE". `roles/reviewer.md`, rule 13. `roles/attacker.md`, the rule for the paper tests.
