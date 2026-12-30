@@ -21,7 +21,7 @@ export function goals({ el, button, dur, usd, many, still, phone, leave, openTas
   function draw() {
     // A new part takes the place of an old one, so the keyboard stays where it was.
     if (!lit) { lit = true; requestAnimationFrame(shine); } const on = document.activeElement, held = box.contains(on) && on.textContent; drawn = Date.now(); box.style.setProperty('--hue', hue(id)); box.style.setProperty('--done', green() ? COLOR.ok : hue(id));
-    head.replaceChildren(el('h1', '', g.title), el('p', 'gc', g.merged ? 'Merged' : `${g.done} of ${many(g.tasks.length, 'task')} complete`), ...(g.you.length && (sel == null || phone()) ? [todo(g.you)] : []));
+    head.replaceChildren(el('h1', '', g.title), el('p', 'gc', g.merged ? 'Merged' : `${g.done} of ${many(g.tasks.length, 'task')} complete`), ...(g.page ? [button('The plan page', () => openPlan(id, 'plan.md'), 'link')] : []), ...(g.you.length && (sel == null || phone()) ? [todo(g.you)] : []));
     g.tasks.forEach(t => { const c = card(t.n), s = small(t); c.className = `gk ${t.state}`; c.setAttribute('aria-pressed', sel === t.n); c.replaceChildren(el('b', '', `${t.n}. ${t.title}`), el('i', '', t.word), ...(s ? [el('small', '', s)] : [])); });
     const c = card(0); c.className = 'gk then'; c.setAttribute('aria-pressed', sel === 0); c.replaceChildren(el('b', '', 'Then'), ...(g.conductor ? end().map(([a, b, s]) => { const r = el('span', s, a); r.append(el('i', '', b)); return r; }) : [el('span', '', 'Each task merges by itself.')]));
     box.querySelectorAll('.gate').forEach(x => x.remove()); if (g.conductor) end().forEach(([a, b, s], k) => { const e = button('', () => pick(0), `gate ${s}`); e.append(el('b', '', a), b); if (k === 1) e.classList.add('up'); box.append(e); });
