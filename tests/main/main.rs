@@ -12,6 +12,7 @@ mod folder_lock;
 mod goal;
 mod goal_kills;
 mod goal_page;
+mod goal_page_and_note;
 mod init_update;
 mod kill_repair;
 mod needs;
