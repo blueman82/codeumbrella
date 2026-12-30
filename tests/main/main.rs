@@ -15,6 +15,7 @@ mod goal_page;
 mod goal_page_and_note;
 mod init_update;
 mod kill_repair;
+mod leftover_lock;
 mod needs;
 mod note_control;
 mod providers;
