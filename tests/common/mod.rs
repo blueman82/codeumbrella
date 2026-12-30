@@ -292,10 +292,10 @@ pub fn sheet_reads() -> u32 {
 /// the path of the link.
 ///
 /// macOS examines each new command file at its first start, so all tests
-/// share one file for each text. A shared file with a different text, or one
-/// that cannot be read, gets this text again. The command gets the paths of its
-/// test from the environment, or from the folder of `$0`. To change the command
-/// later, remove the link first.
+/// share one file for each text. If a shared file has a different text, or the
+/// function cannot read it, the function writes it again. The command gets the
+/// paths of its test from the environment, or from the folder of `$0`. To
+/// change the command later, remove the link first.
 ///
 /// # Panics
 ///
