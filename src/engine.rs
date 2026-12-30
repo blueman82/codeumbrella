@@ -531,7 +531,7 @@ pub struct State {
     pub goal: Option<String>,
     /// For a goal run, the task files of the yes, each with its fingerprint.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub goal_tasks: BTreeMap<String, u64>,
+    pub goal_tasks: BTreeMap<String, TaskPrint>,
     /// `true`: the goal run came to its task runs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub conducting: bool,
@@ -563,7 +563,10 @@ impl State {
     /// had at the yes.
     #[must_use]
     pub fn same_as_yes(&self, name: &str, text: &[u8]) -> bool {
-        self.goal_tasks.get(name) == Some(&text_print(text))
+        self.goal_tasks.get(name).is_some_and(|kept| match kept {
+            TaskPrint::Sum(sum) => *sum == sha256(text),
+            TaskPrint::Number(number) => *number == text_number(text),
+        })
     }
 }
 
@@ -599,11 +602,159 @@ pub fn walled_git(dir: &Path) -> Command {
     git
 }
 
-/// One number for the text of a task.
-fn text_print(text: &[u8]) -> u64 {
+/// The fingerprint of the text of a task of a goal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TaskPrint {
+    /// The SHA-256 sum, as 64 small hexadecimal characters.
+    Sum(String),
+    /// The number of an earlier version. It is not cryptographic.
+    Number(u64),
+}
+
+/// The number that an earlier version kept for the text of a task.
+fn text_number(text: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
     hasher.finish()
+}
+
+/// The round constants of SHA-256.
+const ROUNDS: [u32; 64] = [
+    0x428a_2f98,
+    0x7137_4491,
+    0xb5c0_fbcf,
+    0xe9b5_dba5,
+    0x3956_c25b,
+    0x59f1_11f1,
+    0x923f_82a4,
+    0xab1c_5ed5,
+    0xd807_aa98,
+    0x1283_5b01,
+    0x2431_85be,
+    0x550c_7dc3,
+    0x72be_5d74,
+    0x80de_b1fe,
+    0x9bdc_06a7,
+    0xc19b_f174,
+    0xe49b_69c1,
+    0xefbe_4786,
+    0x0fc1_9dc6,
+    0x240c_a1cc,
+    0x2de9_2c6f,
+    0x4a74_84aa,
+    0x5cb0_a9dc,
+    0x76f9_88da,
+    0x983e_5152,
+    0xa831_c66d,
+    0xb003_27c8,
+    0xbf59_7fc7,
+    0xc6e0_0bf3,
+    0xd5a7_9147,
+    0x06ca_6351,
+    0x1429_2967,
+    0x27b7_0a85,
+    0x2e1b_2138,
+    0x4d2c_6dfc,
+    0x5338_0d13,
+    0x650a_7354,
+    0x766a_0abb,
+    0x81c2_c92e,
+    0x9272_2c85,
+    0xa2bf_e8a1,
+    0xa81a_664b,
+    0xc24b_8b70,
+    0xc76c_51a3,
+    0xd192_e819,
+    0xd699_0624,
+    0xf40e_3585,
+    0x106a_a070,
+    0x19a4_c116,
+    0x1e37_6c08,
+    0x2748_774c,
+    0x34b0_bcb5,
+    0x391c_0cb3,
+    0x4ed8_aa4a,
+    0x5b9c_ca4f,
+    0x682e_6ff3,
+    0x748f_82ee,
+    0x78a5_636f,
+    0x84c8_7814,
+    0x8cc7_0208,
+    0x90be_fffa,
+    0xa450_6ceb,
+    0xbef9_a3f7,
+    0xc671_78f2,
+];
+
+/// The first hash value of SHA-256.
+const FIRST_HASH: [u32; 8] = [
+    0x6a09_e667,
+    0xbb67_ae85,
+    0x3c6e_f372,
+    0xa54f_f53a,
+    0x510e_527f,
+    0x9b05_688c,
+    0x1f83_d9ab,
+    0x5be0_cd19,
+];
+
+/// The SHA-256 sum of `text` (FIPS 180-4), as 64 small hexadecimal characters.
+/// The function keeps no secret, so it needs no constant time.
+fn sha256(text: &[u8]) -> String {
+    // The text, one bit, zero bytes and the count of the bits fill blocks of
+    // 64 bytes.
+    let mut data = text.to_vec();
+    data.push(0x80);
+    data.resize((data.len() + 8).next_multiple_of(64) - 8, 0);
+    data.extend((text.len() as u64).wrapping_mul(8).to_be_bytes());
+    let mut hash = FIRST_HASH;
+    for block in data.as_chunks::<64>().0 {
+        compress(&mut hash, block);
+    }
+    let mut sum = String::new();
+    for part in hash {
+        // A write into a `String` gives no error.
+        write!(sum, "{part:08x}").ok();
+    }
+    sum
+}
+
+/// Adds one block of 64 bytes to the hash value of SHA-256. The names `a` to
+/// `h` are those of FIPS 180-4.
+#[allow(clippy::many_single_char_names)]
+fn compress(hash: &mut [u32; 8], block: &[u8; 64]) {
+    let mut schedule = [0u32; 64];
+    for (word, bytes) in schedule.iter_mut().zip(block.as_chunks::<4>().0) {
+        *word = u32::from_be_bytes(*bytes);
+    }
+    for i in 16..64 {
+        let (early, late) = (schedule[i - 15], schedule[i - 2]);
+        let low = early.rotate_right(7) ^ early.rotate_right(18) ^ (early >> 3);
+        let high = late.rotate_right(17) ^ late.rotate_right(19) ^ (late >> 10);
+        schedule[i] = schedule[i - 16]
+            .wrapping_add(low)
+            .wrapping_add(schedule[i - 7])
+            .wrapping_add(high);
+    }
+    let mut state = *hash;
+    for (&round, &word) in ROUNDS.iter().zip(&schedule) {
+        let [a, b, c, d, e, f, g, h] = state;
+        let mix_e = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let choice = (e & f) ^ (!e & g);
+        let one = h
+            .wrapping_add(mix_e)
+            .wrapping_add(choice)
+            .wrapping_add(round)
+            .wrapping_add(word);
+        let mix_a = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let majority = (a & b) ^ (a & c) ^ (b & c);
+        let two = mix_a.wrapping_add(majority);
+        state = [one.wrapping_add(two), a, b, c, d.wrapping_add(one), e, f, g];
+    }
+    for (part, value) in hash.iter_mut().zip(state) {
+        *part = part.wrapping_add(value);
+    }
 }
 
 /// The lines of the goal text `task` that give an example: `E`, a number, and
@@ -622,6 +773,28 @@ pub fn examples(task: &str) -> impl Iterator<Item = &str> {
 pub fn parent_has_lock(dir: &Path) -> bool {
     let text = fs::read_to_string(dir.join("lock")).unwrap_or_default();
     text.lines().next().and_then(number) == Some(std::os::unix::process::parent_id())
+}
+
+/// Who gave the answer `word` with the text `text`. A chat and Hollis name
+/// themselves at the start of their text. The name gives no right.
+fn giver(word: &str, text: &str) -> &'static str {
+    let text = text.trim_start();
+    // The word of the answer must be a full word.
+    let starts = |start: String| {
+        text.strip_prefix(&start)
+            .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+    };
+    let chat = ["gave this", "gives this", "says"];
+    let capital = if word == "yes" { "Yes" } else { "No" };
+    if chat.iter().any(|v| starts(format!("The chat {v} {word}")))
+        || text.starts_with(&format!("{capital}. Given by the chat"))
+    {
+        "A chat"
+    } else if starts(format!("Hollis gave this {word}")) {
+        "Hollis"
+    } else {
+        "The person"
+    }
 }
 
 /// The JSON lines of a file of a run. A file that is not there has none.
@@ -687,14 +860,33 @@ impl Lock {
     }
 
     /// Tells if a live command has the kernel lock on the file `lock` of the
-    /// run folder `dir`.
+    /// run folder `dir`. A leftover worker can get that lock, so it does not
+    /// count if the command with the number in the file is dead.
     #[must_use]
     pub fn is_held(dir: &Path) -> bool {
         // A shared lock: two commands that look do not see each other.
-        let held =
-            |file: fs::File| matches!(file.try_lock_shared(), Err(fs::TryLockError::WouldBlock));
+        let held = |mut file: fs::File| {
+            if !matches!(file.try_lock_shared(), Err(fs::TryLockError::WouldBlock)) {
+                return false;
+            }
+            // The number comes from the file that has the lock.
+            let mut text = String::new();
+            let read = file.read_to_string(&mut text).is_ok();
+            let holder = text.lines().next().and_then(number);
+            !(read && holder.is_some_and(is_dead))
+        };
         fs::File::open(dir.join("lock")).is_ok_and(held)
     }
+}
+
+/// Tells if the computer has no command with the number `id`. Each other
+/// answer of `kill`, such as a refusal in a sandbox, is no proof.
+fn is_dead(id: u32) -> bool {
+    let mut kill = Command::new("kill");
+    kill.args(["-0", &id.to_string()]).env("LC_ALL", "C");
+    kill.output().is_ok_and(|out| {
+        !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("No such process")
+    })
 }
 
 /// Writes `text` into the new file `second`, takes its kernel lock and makes
@@ -727,7 +919,7 @@ impl Drop for Lock {
         if let Some(dir) = self.0.parent() {
             remove_alive(dir);
         }
-        let _ = fs::remove_file(&self.0);
+        remove_or_print(&self.0);
         // After the name went. A child that did not start its command yet has
         // a copy of the open file. An unlock also releases that copy.
         if let Err(e) = self.1.unlock() {
@@ -1223,7 +1415,8 @@ impl Run {
         for (paper, print) in &mut self.state.prints {
             *print = fingerprint(&papers.join(paper))?;
         }
-        let summary = format!("The person said {}. {text}", if ok { "yes" } else { "no" });
+        let said = if ok { "yes" } else { "no" };
+        let summary = format!("{} said {said}. {text}", giver(said, text));
         self.state.answer = Some(Outcome { ok, summary });
         if self.state.goal.is_some() {
             // The answer of the person counts as the last answer.
@@ -1522,14 +1715,15 @@ impl Run {
 
     /// The task files of the paper `tasks` of a goal run, with their
     /// fingerprints.
-    fn goal_task_prints(&self) -> Result<BTreeMap<String, u64>> {
+    fn goal_task_prints(&self) -> Result<BTreeMap<String, TaskPrint>> {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
         let start = format!("{id}-");
         let mut found = BTreeMap::new();
         for file in files(&self.paper("tasks"))? {
             let name = file.file_name().unwrap_or_default().to_string_lossy();
             if name.starts_with(&start) {
-                found.insert(name.into_owned(), text_print(&fs::read(&file)?));
+                let sum = TaskPrint::Sum(sha256(&fs::read(&file)?));
+                found.insert(name.into_owned(), sum);
             }
         }
         Ok(found)
@@ -2839,8 +3033,13 @@ pub fn test_line(task: &str) -> Option<&str> {
 /// Tells if the line `given` of the task has the marked command `text`. A
 /// sign of that line does not count.
 fn own(given: &str, text: &str) -> bool {
+    let text = text.trim();
+    // The shell does not wait for a command with one `&` at its end.
+    if text.ends_with('&') && !text.ends_with("&&") {
+        return false;
+    }
     let part = |t: &str| !t.is_empty() && given.contains(t);
-    part(text.trim()) || without_log(text.trim()).is_some_and(part)
+    part(text) || without_log(text).is_some_and(part)
 }
 
 /// The first `count` characters of `text`, with a space for each control
@@ -3373,6 +3572,8 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
             if path.is_dir() {
                 folders.push(path);
             } else {
+                // A read of a named pipe with no writer has no end.
+                ensure!(path.is_file(), "not a usual file: {}", path.display());
                 files.push(path);
             }
         }

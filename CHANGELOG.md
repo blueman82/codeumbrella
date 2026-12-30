@@ -13,6 +13,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The page of a goal follows no link in a run folder.
 - `status` shows the path of the page and the first run folder path in full. So a long path cuts less of the note.
 - After a bad fetch and with long causes of tasks, the note of a goal gives the fetch error first.
+- A named pipe in a paper folder cannot stop the supervisor. The step or `answer` gives an error with the path.
+- A leftover worker cannot block `status`, `stop` and `resume` with the file `lock`.
+- A command tells the cause when it cannot remove the file `lock`.
+- The log of a run says `A chat said` or `Hollis said` for their answers, not `The person said`. Run `codeumbrella init --update` in each project.
+- A marked test command that ends with one `&` is no test run.
+
+### Security
+
+- The notebook of a goal keeps the SHA-256 sum of each task file. So a changed task after your yes stops its run.
 
 ## [0.9.2] - 2026-12-30
 
