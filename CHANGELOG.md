@@ -13,7 +13,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The page of a goal follows no link in a run folder.
 - `status` shows the path of the page and the first run folder path in full. So a long path cuts less of the note.
 - After a bad fetch and with long causes of tasks, the note of a goal gives the fetch error first.
-- Two runs that each add a line to `CHANGELOG.md` now merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
+- Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
 
 ## [0.9.2] - 2026-12-30
 

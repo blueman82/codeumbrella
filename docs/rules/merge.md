@@ -77,7 +77,7 @@ In a task run of a goal, the words `default branch` and `master` on this page me
 - `take_master` merges the newest master into the branch with a merge commit, with no rebase or forced push. The clean copy fetches from GitHub. The work copy fetches only from the clean copy. A `filter.` entry or merge driver in its config is bad. (D42)
 - `take_master` also merges the run branch from GitHub, so it gets all checks. (D112)
 - `CHANGELOG.md` has the union merge, so it gets no `conflict`. The version script then repairs the result. (D173)
-- The version files can still have a `conflict`, when two runs change a different part of the number. (D173)
+- The version files can also have a `conflict`, when two runs change a different part of the number. (D173)
 - In a run of a goal, `join_master` starts no version script. Until `copy_trial`, the trial branch can keep a removed entry, two texts or two headings. Only `check_joined` can see this. (D173)
 - A merge with a `conflict` stays open for `fix_merge`. In `.github`, `.claude` or `.codeumbrella`, it stops the run at the first try, with no open merge. (D113)
 - `take_master` and the version script let through only the config names of a clean clone, and `user.name` and `user.email`. `mark` has `-c core.hooksPath=/dev/null`. (D43)
