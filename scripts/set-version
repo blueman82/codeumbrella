@@ -158,12 +158,30 @@ if [ -n "$found" ]; then
     cannot_read "CHANGELOG.md of the commit $base"
 fi
 
+# The `awk` function that gives each full mark in a line its new number from
+# the array `new`. Both passes over the marks use it.
+fix_marks='
+  function fix(line,   out, before, after, mark, old) {
+    while (match(line, /D[0-9]+/)) {
+      before = RSTART > 1 ? substr(line, RSTART - 1, 1) : substr(out, length(out), 1)
+      after = substr(line, RSTART + RLENGTH, 1)
+      mark = substr(line, RSTART, RLENGTH)
+      old = substr(mark, 2)
+      if ((old in new) && before !~ /[A-Za-z0-9_]/ && after !~ /[A-Za-z0-9_]/)
+        mark = "D" new[old]
+      out = out substr(line, 1, RSTART - 1) mark
+      line = substr(line, RSTART + RLENGTH)
+    }
+    return out line
+  }
+'
+
 # The numbers of the decisions. An entry of the run is one whose heading
 # `origin/master` does not have.
 : > "$tmp/map"
 if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
   master_file docs/decisions.md
-  awk -v map="$tmp/map" '
+  awk -v map="$tmp/map" "$fix_marks"'
     function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
     FILENAME == ARGV[1] {
       if ($0 ~ /^## D[0-9]+\./) {
@@ -214,19 +232,6 @@ if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
       }
       return out
     }
-    function fix(line,   out, before, after, mark, old) {
-      while (match(line, /D[0-9]+/)) {
-        before = RSTART > 1 ? substr(line, RSTART - 1, 1) : substr(out, length(out), 1)
-        after = substr(line, RSTART + RLENGTH, 1)
-        mark = substr(line, RSTART, RLENGTH)
-        old = substr(mark, 2)
-        if ((old in new) && before !~ /[A-Za-z0-9_]/ && after !~ /[A-Za-z0-9_]/)
-          mark = "D" new[old]
-        out = out substr(line, 1, RSTART - 1) mark
-        line = substr(line, RSTART + RLENGTH)
-      }
-      return out line
-    }
   ' "$tmp/base" docs/decisions.md > "$tmp/decisions"
 fi
 if [ -s "$tmp/map" ]; then
@@ -260,26 +265,13 @@ if [ -s "$tmp/map" ]; then
     master_file "$name"
     end=1
     [ -z "$(tail -c 1 "./$name")" ] || end=0
-    awk -v end="$end" '
+    awk -v end="$end" "$fix_marks"'
       FILENAME == ARGV[1] { new[$1] = $2; next }
       FILENAME == ARGV[2] { known[$0] = 1; next }
       {
         printf "%s", gap
         gap = "\n"
-        if ($0 in known) { printf "%s", $0; next }
-        line = $0
-        out = ""
-        while (match(line, /D[0-9]+/)) {
-          before = RSTART > 1 ? substr(line, RSTART - 1, 1) : substr(out, length(out), 1)
-          after = substr(line, RSTART + RLENGTH, 1)
-          mark = substr(line, RSTART, RLENGTH)
-          old = substr(mark, 2)
-          if ((old in new) && before !~ /[A-Za-z0-9_]/ && after !~ /[A-Za-z0-9_]/)
-            mark = "D" new[old]
-          out = out substr(line, 1, RSTART - 1) mark
-          line = substr(line, RSTART + RLENGTH)
-        }
-        printf "%s", out line
+        printf "%s", ($0 in known) ? $0 : fix($0)
       }
       END { if (end) printf "%s", gap }
     ' "$tmp/map" "$tmp/base" "./$name" > "$tmp/marked"
@@ -545,12 +537,8 @@ if ! has_nul "$log"; then
         }
       a = n
       if (sections > originals) {
-        for (s = originals + 1; s <= sections; s++) {
-          v = slab[s]
-          have = 0
-          for (i = 1; i <= a; i++) if (name_of(address[i]) == v) have = 1
-          if (!have) add_address(v)
-        }
+        for (s = originals + 1; s <= sections; s++)
+          if (!(slab[s] in keep)) add_address(slab[s])
         for (s = 1; s <= sections; s++)
           if (is_version(slab[s]) && (newest == "" || lower(newest, slab[s]))) newest = slab[s]
         if (newest in short) {
