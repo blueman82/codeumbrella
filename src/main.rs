@@ -4,7 +4,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers, Outcome, Run,
+    ALIVE, CHANGED, CommandLock, FIRST_PAUSE, Heartbeat, Job, LIST, Lock, Numbers, Outcome, Run,
     Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock, plan_part,
     process, record_command, remove_alive, test_line, trial_branch, wait_notes, walled_git,
 };
@@ -274,9 +274,11 @@ fn goal_task_target(runs: &Path, goal: &str, file: &str) -> Result<Option<PathBu
 
 /// Repairs the run after a kill, and gives its lock.
 fn lock_run(cli: &Cli, dir: &Path, out: &mut Out) -> Result<Lock> {
-    repair(dir, out)?;
     let busy = "another command works on this run";
-    let _folder = FolderLock::take(fs::File::open(dir)?).context(busy)?;
+    // Held until `lock` is there, so no second command comes between.
+    let command = CommandLock::take(dir)?.context(busy)?;
+    repair_locked(dir, &command, out)?;
+    let _folder = command.folder().context(busy)?;
     let lock = Lock::take(dir)?;
     ensure!(!stop_pending(dir)?, "the run still has commands to stop");
     // With the lock, no `requeue` can come between this check and the start.
@@ -1051,34 +1053,62 @@ fn end_workers(dir: &Path, stop: bool) -> Result<bool> {
 }
 
 /// Repairs a run after a kill of its command: ends the workers that stay,
-/// removes `lock` and writes Stopped. Gives `false` if it did nothing.
+/// gives `lock` the name `lock.dead` and writes Stopped. Gives `false` if it
+/// did nothing.
 fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
+    // With nothing to repair, the command makes no file in the run folder.
+    if dead_run(dir)?.is_none() {
+        return Ok(false);
+    }
+    match CommandLock::take(dir)? {
+        Some(command) => repair_locked(dir, &command, out),
+        None => Ok(false),
+    }
+}
+
+/// Gives the run with no live command that needs a repair. It also gives the
+/// text of its file `lock`, or none for a run with no such file.
+fn dead_run(dir: &Path) -> Result<Option<(Run, Option<String>)>> {
     // A live command has the kernel lock, also if `ps` does not find it.
     if Lock::is_held(dir) {
-        return Ok(false);
+        return Ok(None);
     }
     let lock = dir.join("lock");
     let missing = !lock.exists();
-    let first = fs::read_to_string(&lock).unwrap_or_default();
-    if holder(&first).map_or(Ok(!missing), is_runner)? {
-        return Ok(false);
+    let text = fs::read_to_string(&lock).unwrap_or_default();
+    if holder(&text).map_or(Ok(!missing), is_runner)? {
+        return Ok(None);
     }
-    let mut run = Run::open(dir.to_path_buf())?;
+    let run = Run::open(dir.to_path_buf())?;
+    // A live command has a lock. With no lock, only a Running run with no fresh
+    // heartbeat and no fresh notebook is dead. A starting command gets its lock before it saves the notebook.
+    let recent = [ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)));
+    let starting = missing && (run.state.status != Status::Running || recent);
+    let nothing = starting && !stop_pending(dir)?;
+    Ok((!nothing).then_some((run, (!missing).then_some(text))))
+}
+
+/// Does the repair for the command that has `command.lock`.
+fn repair_locked(dir: &Path, command: &CommandLock, out: &mut Out) -> Result<bool> {
+    // A different command can change the run before this command has the lock.
+    let Some((mut run, first)) = dead_run(dir)? else {
+        return Ok(false);
+    };
     // A repair must not clear the run lock while an explicit stop is in flight.
-    let _folder = match FolderLock::take(fs::File::open(dir)?) {
+    let _folder = match command.folder() {
         Ok(folder) => folder,
         Err(fs::TryLockError::WouldBlock) => return Ok(false),
         Err(e) => return Err(e.into()),
     };
     // A different text means that a new command got the lock.
-    if fs::read_to_string(&lock).unwrap_or_default() != first || missing && lock.exists() {
+    let lock = dir.join("lock");
+    let missing = first.is_none();
+    if fs::read_to_string(&lock).unwrap_or_default() != first.unwrap_or_default()
+        || missing && lock.exists()
+    {
         return Ok(false);
     }
-    // A live command has a lock. With no lock, only a Running run with no fresh
-    // heartbeat and no fresh notebook is dead. A starting command gets its lock before it saves the notebook.
-    let recent = [ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)));
-    let starting = missing && (run.state.status != Status::Running || recent);
-    if starting && !stop_pending(dir)? || !end_workers(dir, false)? {
+    if !end_workers(dir, false)? {
         ensure!(
             !missing && run.state.status == Status::Running || !stop_pending(dir)?,
             "the run still has commands to stop"
@@ -1094,7 +1124,7 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
         log::event(dir, "stopped", json!({"step": at, "why": "kill"}));
     }
     remove_alive(dir);
-    remove(&lock)?;
+    Lock::set_aside(dir)?;
     out.line("Repaired: the command of this run was dead.")
         .map(|()| true)
 }
@@ -1152,12 +1182,13 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     Ok(())
 }
 
-/// Ends the command of an active run and its workers, removes the lock and writes Stopped.
+/// Ends the command of an active run and its workers, writes Stopped and gives
+/// `lock` the name `lock.dead`.
 fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     let hint = format!("Wait until it ends, then run codeumbrella stop {id} again.");
     let busy = || format!("another command works on the run {id}. {hint}");
-    let folder = fs::File::open(dir).with_context(|| format!("cannot open run {id}"))?;
-    let _folder = FolderLock::take(folder).with_context(busy)?;
+    let command = CommandLock::take(dir)?.with_context(busy)?;
+    let _folder = command.folder().with_context(busy)?;
     let status = Run::open(dir.to_path_buf())?.state.status;
     ensure!(
         !ended(status) || stop_pending(dir)?,
@@ -1199,7 +1230,7 @@ fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
     if held.is_none() {
         remove_alive(dir);
-        remove(&lock)?;
+        Lock::set_aside(dir)?;
     }
     show(&run, 0, None, out)
 }
@@ -1777,11 +1808,9 @@ impl Conductor {
     ) -> Result<bool> {
         let dir = run_of_task(runs, name)?.filter(|_| !queue_file(name).exists());
         if let Some(dir) = &dir {
-            // A `stop` holds this lock until it wrote its record.
-            // The unlock also releases the copy that a child can have. (D138)
-            fs::File::open(dir)
-                .and_then(|folder| folder.lock().and_then(|()| folder.unlock()))
-                .with_context(|| format!("cannot lock the run folder {}", dir.display()))?;
+            // A `stop` holds `command.lock` until it wrote its record. A leftover
+            // worker can have the lock of the run folder, so no wait for that one.
+            CommandLock::wait(dir)?;
             let lines = events(dir)?;
             let last = lines.iter().rfind(|l| l["event"] == "stopped");
             let person = last.is_some_and(|l| l["why"] == "person_stop");

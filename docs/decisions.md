@@ -42,7 +42,7 @@ Set by: an incident, 18 November 2026
 
 - After a kill of a command, `lock`, a Running notebook and workers stay. Three runs on 18 November 2026 showed this. No code catches a signal, so the next command repairs the run.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "After a kill of a command, `lock`, a"
+Rule: docs/rules/safety.md, part Locks, stop and repair: "After a kill, `lock`, a Running"
 
 ## D6. Same run id in two folders
 
@@ -50,7 +50,7 @@ Set by: an incident, 19 November 2026
 
 - Two runs in two folders got the same id on 19 November 2026. The two runs pushed to one branch.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "The id of a new run is `run-<Unix"
+Rule: docs/rules/safety.md, part Locks, stop and repair: "A new run id is `run-<Unix"
 
 ## D7. Full disk and the Claude result line
 
@@ -1461,7 +1461,7 @@ Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
   - "A worker can write that config." in the rule about `take_master`.
 - The rules about `lock` and `worker.<number>` there have new words. They replace the texts about only a number, only a name and only a worker.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder shows this, with that command's number and start time." The other lines with the mark D128 also apply
+Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder has its number and start time." The other lines with the mark D128 also apply
 
 ## D129. Seven small repairs of the sheet and the documents
 
@@ -2722,3 +2722,30 @@ The person decided to build the two parts. The planner made these decisions:
 - The metrics exporter sends the message. The plan rejected Hollis, which is not on each computer. It also rejected the `run` command, which ends when the question starts.
 
 Rule: `monitoring/README.md`, parts "Repairs after a merge" and "Messages about a question".
+
+## D181. A leftover worker does not block a run with the lock of the run folder
+
+Set by: the task and its plan, 30 December 2026
+
+The cause:
+
+- PR 289 corrected the lock of the file `lock` only. A worker that stays after a kill can also get the lock of the run folder.
+- `stop` and `resume` then gave an error, and `status` did no repair. A goal waited with no end. No command could repair the run.
+
+The decisions:
+
+- The commands get a second lock, `command.lock`, that no worker can open. It keeps two commands apart (D3 of the plan).
+- The lock of the run folder does not count if the command of the run is dead. The proof is the proof of the file `lock`.
+- The repair gives `lock` the name `lock.dead`, so the number stays for a `resume` after it.
+
+Refused:
+
+- The commands ignore the folder lock if the number in `lock` is dead. Two commands that repair the same run then see the same number and work together (D4 of the plan).
+- The repair ends the recorded workers first, and then gets the folder lock. A leftover command with no record then continues to block the run (D5 of the plan).
+
+Limits:
+
+- A command of an earlier version does not know `command.lock`. With a dead number in `lock`, the new version does not see that command. This is possible only during an update (D11 of the plan).
+- An unknown command can keep the folder after a good `resume`. The command of the run is then live, so `stop` gives the error of today (D12 of the plan).
+
+Rule: `docs/rules/safety.md`, part "Locks, stop and repair".
