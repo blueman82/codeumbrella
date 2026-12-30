@@ -3180,11 +3180,10 @@ steps:
           # The line of a bad `check_joined` after the last answer at `approval`.
           joined=
           if [ -z "$mode" ] && [ -f "$r/log.jsonl" ]; then
-            joined=$(jq -rn 'reduce inputs as $l (null;
+            joined=$(jq -rn "$clean"'reduce inputs as $l (null;
                 if $l.step == "approval" then null elif $l.step == "check_joined" then $l else . end)
               | select(. != null and .ok == false)
-              | "Joined code: " + (.summary | explode
-                  | map(if . < 32 or (. > 126 and . < 160) then 32 else . end) | implode) | .[:160]' "$r/log.jsonl") || exit 1
+              | "Joined code: " + (.summary | explode | map(blank) | implode) | .[:160]' "$r/log.jsonl") || exit 1
           fi
           # The one read of `body.md`, right after its checks. The file can change
           # in the wait, and then nothing checks it again.
@@ -3430,13 +3429,16 @@ steps:
           # prints it. A control character or a change of the direction becomes
           # a space. Then no part of a name closes an issue or names a person.
           # Also, no part stops the GitHub checks in a commit message.
+          # The line `Joined code:` uses `blank` too. It has the one list of
+          # these characters.
           clean='
+            def blank:
+              if . < 32 or (. > 126 and . < 160) or . == 1564
+                  or . == 8206 or . == 8207 or (. > 8231 and . < 8239)
+                  or (. > 8293 and . < 8298) then 32 else . end;
             def clean:
               (explode
-              | map(if . < 32 or (. > 126 and . < 160) or . == 1564
-                  or . == 8206 or . == 8207 or (. > 8231 and . < 8239)
-                  or (. > 8293 and . < 8298) then 32
-                elif . == 96 then 39 else . end)
+              | map(blank | if . == 96 then 39 else . end)
               | implode)
               | gsub("\\["; "(") | gsub("\\]"; ")")
               | gsub("(?<mark>[#@]|(?<![A-Za-z0-9])GH-(?=[0-9]))"; "\(.mark) "; "i")
@@ -3812,6 +3814,12 @@ steps:
   # A try counts only if the default branch stayed at its commit, as at
   # `same_master`.
   #
+  # The step also compares the new commit with the commit of the default
+  # branch in `.github`, `.claude` and `.codeumbrella`. Git can move an edit of
+  # the run there, when the default branch gives a file a new path. A
+  # difference is bad, and `no_locked_files` then stops the run. If you remove
+  # a folder from the check of `no_locked_files`, remove it here too.
+  #
   # To remove the short path, remove the three steps `join_master`,
   # `check_joined` and `wait_for_joined_checks`. Then `on_bad` of `same_master`
   # becomes `take_master`, and the `reset_tries` lines do not have
@@ -3873,6 +3881,9 @@ steps:
           [ -z "$bad" ] || no "set-version changed files that are not version files: $bad"
           open=$(g -C "$j" status --porcelain) || exit 1
           [ -z "$open" ] || no "set-version left changes with no commit: $open"
+          # `.gitmodules` can hide a change from `diff`, so no submodule is ignored.
+          bad=$(g -C "$j" --no-replace-objects diff --name-only --no-renames --no-ext-diff --no-textconv --ignore-submodules=none "$tip" "$new" -- ":(icase).github" ":(icase).claude" ":(icase).codeumbrella") || no "cannot compare the locked folders of the joined commit"
+          [ -z "$bad" ] || no "the joined commit changes locked files: $bad"
           printf '%s\n' "$tip" > "$r/default-commit.txt" || exit 1
           bad=$(g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs -C "$j" "$@"; }
             eval "$1"
@@ -3999,6 +4010,10 @@ steps:
   # example `Add a test for the limits (#184)`. Without `--subject`, GitHub
   # uses the title of the commit for a PR with one commit. The title is data,
   # so the shell runs no part of it.
+  #
+  # The body of that commit is always `Merged by codeumbrella.`, so GitHub
+  # copies no PR text into the commit. With a merge queue, GitHub makes the
+  # message, and `--body` has no effect.
   #
   # Before it starts a merge, the step looks at the title. With an empty
   # title, or a title that `gh` cannot read, the run stops and nothing merges.
@@ -4200,7 +4215,7 @@ steps:
           # From here, GitHub can merge the PR. So the lock stays until the end
           # is known.
           free=
-          if gh pr merge codeumbrella/{run} --squash --match-head-commit "$sha" --subject "$title (#$number)"; then exit 0; fi
+          if gh pr merge codeumbrella/{run} --squash --match-head-commit "$sha" --subject "$title (#$number)" --body "Merged by codeumbrella."; then exit 0; fi
           check_pr
           if read_queue "$link" && [ "$inside" = false ]; then free=yes; fi
           exit 1
@@ -4272,7 +4287,9 @@ steps:
           }
           works() {
             is_run "$1" && [ "$(jq -r .status ".codeumbrella/runs/$1/state.json" 2> /dev/null)" = Running ] &&
-              [ -n "$(find ".codeumbrella/runs/$1/alive" -prune -mmin -3 2> /dev/null)" ]
+              # GNU `find` accepts an age of almost 3 minutes with `-mmin -3`.
+              # `! -mmin +2` is 120 seconds at the maximum with each `find`.
+              [ -n "$(find ".codeumbrella/runs/$1/alive" -prune ! -mmin +2 2> /dev/null)" ]
           }
           # Stops the run at the lock. `$1` is the cause.
           stop_at_lock() {
