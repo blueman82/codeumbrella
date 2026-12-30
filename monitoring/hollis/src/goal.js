@@ -1,11 +1,13 @@
 // The view of a goal: its tasks flow into the ball, in the sequence in which they wait for each other. A click on a task moves them into a list, with the text of that task.
 // Each text comes from a task or a worker, so it goes on the page as text only.
 import { call } from './voice.js';
+import { markdown } from './files.js';
 
 const NS = 'http://www.w3.org/2000/svg', COLOR = { ok: '#8effa8', work: '#ffffff', dead: '#9fb8d8', bad: '#ff6b98', ask: '#e8693f', later: '#7fb4c4' };
 export function goals({ el, button, dur, usd, many, still, phone, leave, openTask, openPlan, propose, blip, whoosh, hue }) {
   const box = el('section'), shut = button('Close', leave, 'way fx'), back = el('div', 'p gl'), head = el('div', 'gh'), list = el('div', 'gs'), inner = el('div', 'gi'), text = el('div', 'p gt s'), lines = document.createElementNS(NS, 'svg'), glow = el('canvas'), pen = glow.getContext('2d'), cards = new Map();
   box.id = 'goal'; box.hidden = true; box.setAttribute('aria-label', 'A goal and its tasks'); text.tabIndex = 0; lines.setAttribute('aria-hidden', 'true'); list.append(inner); box.append(glow, lines, back, head, list, text, shut); document.body.append(box);
+  const words = t => { const e = el('div', 'text'); e.append(...markdown(el, t)); return e; };
   let id = '', g = null, sel = null, last = '', mode = '', born = 0, turn = 0, drawn = 0, lit = false;
   const spent = t => t.seconds ? `${dur(t.seconds * 1000)}, ${usd(t.dollars)}` : '', small = t => t.state === 'ok' ? spent(t) : t.state === 'work' ? [t.step, t.since && dur(Date.now() - t.since)].filter(Boolean).join(', ') : t.state === 'dead' ? t.step : t.state === 'ask' ? t.step.replace(/^Question: (.)/, (_, c) => c.toUpperCase()) : t.why;
   const green = () => !g.conductor || g.merged; // green is for merged work only
@@ -31,11 +33,11 @@ export function goals({ el, button, dur, usd, many, still, phone, leave, openTas
     if (t) {
       const mine = g.you.filter(y => y.n === t.n), need = t.needs.map(n => g.tasks[n - 1]); l.push(top(`${t.n}. ${t.title}`), el('p', `gw ${t.state}`, t.word)); if (mine.length) l.push(todo(mine));
       fact('For what', t.purpose); fact('Result', t.result); fact('Cause', t.why); if (['work', 'ask', 'dead'].includes(t.state)) fact('Step', small(t)); fact('Waits for', need.map(n => `${n.n}. ${n.title} (${n.word.toLowerCase()})`).join(', ')); fact('So far', spent(t) && `${spent(t)}, ${many(t.workers, 'worker')}`); l.push(dl);
-      if (t.run) { const r = el('div', 'gb'); r.append(button('Open the task', () => openTask(t.run), 'link'), button('The plan', () => openPlan(t.run), 'link')); l.push(r); } l.push(el('h3', '', 'The text of the task'), el('pre', '', t.text.trim()));
+      if (t.run) { const r = el('div', 'gb'); r.append(button('Open the task', () => openTask(t.run), 'link'), button('The plan', () => openPlan(t.run), 'link')); l.push(r); } l.push(el('h3', '', 'The text of the task'), words(t.text));
     } else {
       l.push(top('The goal'), el('p', 'gw', g.merged ? 'Merged' : g.step || g.status)); const mine = g.you.filter(y => !y.n); if (mine.length) l.push(todo(mine)); fact('Cause', g.why); if (g.conductor) fact('Full test', test()); fact('So far', usd(g.dollars)); if (g.link) { const a = el('a', '', 'Open the pull request, the change for your yes'), d = el('dd'); a.href = g.link; a.target = '_blank'; a.rel = 'noreferrer'; d.append(a); fact('On GitHub', d); } l.push(dl);
       if (g.examples.length) { l.push(el('h3', '', 'The examples')); g.examples.forEach(x => { const p = el('p', `ge ${x.state}`, x.text); p.append(el('i', '', EX[x.state]), ...(x.said && x.state !== 'ok' ? [el('small', '', x.said)] : [])); l.push(p); }); }
-      if (g.question) l.push(el('h3', '', 'The question'), el('pre', '', g.question)); const r = el('div', 'gb'); r.append(button('The steps of the goal', () => openTask(id, true), 'link')); l.push(r, el('h3', '', 'The text of the goal'), el('pre', '', g.text.trim()));
+      if (g.question) l.push(el('h3', '', 'The question'), words(g.question)); const r = el('div', 'gb'); r.append(button('The steps of the goal', () => openTask(id, true), 'link')); l.push(r, el('h3', '', 'The text of the goal'), words(g.text));
     }
     text.replaceChildren(...l, el('p', 'sub', 'These texts come from tasks and workers. Nobody checked them.')); text.scrollTop = y;
   }

@@ -806,6 +806,27 @@ real, facts.stops = facts.stops, lambda *a: False
 assert found(12, [line('push', False), line('push')])[0] == ['a bad step that is not on the page: push']
 facts.stops = real
 
+# The night: one task for each new fault, not two for the same, and a robot with no result is a fault too.
+import check_night, types
+known = home + '/known'
+one = [('a dead click', 'robot'), ('a second fault', 'robot')]
+assert check_night.save(shop, one, known) == one and check_night.save(shop, one, known) == []
+assert check_night.save(shop, [(f'fault {n}', 'robot') for n in range(9)], known) == [(f'fault {n}', 'robot') for n in range(5)]
+made = [x for x in os.listdir(shop + '/.codeumbrella/queue') if x.startswith('~hollis-')]
+assert len(made) == 7 and any('a dead click' in open(shop + '/.codeumbrella/queue/' + x).read() for x in made)
+for x in made:
+    os.remove(shop + '/.codeumbrella/queue/' + x)
+answers = []
+real_run, check_night.subprocess.run = check_night.subprocess.run, lambda *a, **k: types.SimpleNamespace(stdout=answers.pop(0))
+head = 'Mac: 40 clicks on 30 different things in 9 views. Seed 3.\n'
+answers[:] = [head + 'FAULT Mac: no logo (home, task)\nFAULT phone: no logo (memory)\nFAULT Mac: by chance (home)\n', head + 'FAULT Mac: no logo (home, task)\n']
+assert check_night.clicks() == {'no logo'}
+answers[:] = [head]
+assert check_night.clicks() == set()
+answers[:] = ['', '']
+assert check_night.clicks() == {'the click robot gave no result'}
+check_night.subprocess.run = real_run
+
 # The order. A chat keeps its own tasks.
 open(home + '/theirs', 'w').write('run-5\n')
 open(acts.home + '/others.txt', 'w').write(home + '/theirs\n')
