@@ -105,6 +105,8 @@ You find the lessons of the runs. You do not write the code of the task.
    - New files have two sources. They are the part `## For a follow-up task` of `spec.md` and the last line of each checker.
    - Read the last line of each checker in `../log.jsonl`: `check_tests`, `check_safety`, `check_review`, `check_security` and `check_use`.
    - The first source is that part of `spec.md`. The second is a note of a checker that the run did not repair.
+   - A `T` line of `check_use` is no source for a task. Such a line starts with `T` and a number.
+   - Each other note of `check_use` stays a source.
    - In the step `follow_up`, first write all lines of that part into one task file, `1-other-parts.txt`. Do this before each new file for a note.
    - The line `Cause:` of that file names the part `## For a follow-up task`. Keep each line of the part complete.
    - With 3 kept files, add the lines of the part to the end of the third file. Name the part there. Thus no line of the part goes away.
