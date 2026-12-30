@@ -107,7 +107,6 @@ fn the_fan_of_the_check_has_five_parts() {
     assert_eq!(
         check.fan,
         [
-            "check_tests",
             "check_safety",
             "check_review",
             "check_security",
@@ -115,6 +114,9 @@ fn the_fan_of_the_check_has_five_parts() {
         ]
     );
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
+    let tests = graph.step("run_tests").unwrap();
+    assert_eq!(tests.fan, ["check_tests"]);
+    assert_eq!(tests.on_bad.as_deref(), Some("repair"));
     for (name, role) in [
         ("check_review", "reviewer"),
         ("check_security", "security"),

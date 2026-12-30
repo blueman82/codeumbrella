@@ -16,7 +16,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
 use std::{env, fs};
 
-/// The fan parts. They run at the same time, so their order is not fixed.
+/// `check_tests` and the four parts of the fan `check`. The fan parts run at
+/// the same time, and `check_tests` runs after them.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -143,7 +144,8 @@ impl Worker for Sim {
     }
 }
 
-/// The steps in the log, with their results. The fan parts are not in it.
+/// The steps in the log, with their results. The steps of `PARTS` are not in
+/// it.
 fn steps(run: &Run) -> Vec<(String, bool)> {
     let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
     let mut found = Vec::new();
@@ -208,6 +210,7 @@ fn good_path() -> Vec<(String, bool)> {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -273,6 +276,7 @@ fn a_commit_of_do_work_passes_the_second_check_and_goes_to_take_master() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -422,6 +426,7 @@ fn after_a_build_with_no_commit_a_bad_review_goes_to_repair() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -519,7 +524,10 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
     let build = graph.step("build").unwrap();
     assert_eq!(build.on_bad.as_deref(), Some("look_for_outdated_test"));
     let check = graph.step("check").unwrap();
-    assert_eq!(check.next.as_deref(), Some("no_locked_files"));
+    assert_eq!(check.next.as_deref(), Some("run_tests"));
+    let tests = graph.step("run_tests").unwrap();
+    assert_eq!(tests.next.as_deref(), Some("no_locked_files"));
+    assert_eq!(tests.on_bad.as_deref(), Some("repair"));
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
     let repair = graph.step("repair").unwrap();
     assert_eq!(repair.next.as_deref(), Some("look_for_lesson"));
@@ -529,7 +537,7 @@ fn the_default_sheet_has_mark_before_build_and_work_was_done_after_simplify() {
         ("mark", "look_at_tests"),
         ("copy_tests", "mark"),
         ("build", "copy_tests"),
-        ("no_locked_files", "check"),
+        ("no_locked_files", "run_tests"),
     ];
     for (name, step) in &graph.steps {
         let targets = [&step.next, &step.on_bad];

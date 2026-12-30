@@ -487,9 +487,10 @@ def normal(places):
                 if start_of(rid) > (time.time() - 7 * 86400) * 1000:
                     week.setdefault(x['step'], []).append(x['worker_seconds'])
     out = {k: [len(v), statistics.median(v), statistics.median(dollars[k]), bad[k], statistics.median(week.get(k, v))] for k, v in seconds.items() if len(v) >= 10}
-    # The checkers work at the same time, so all of them usually end when the slowest one ends.
-    fan = [out[k] for k in ('check_tests', 'check_safety', 'check_review', 'check_security', 'check_use') if k in out]
-    return out | ({'check': max(fan, key=lambda x: x[1])} if fan else {})
+    # The readers work at the same time, so all of them usually end when the slowest one ends.
+    fan = [out[k] for k in ('check_safety', 'check_review', 'check_security', 'check_use') if k in out]
+    out |= {'check': max(fan, key=lambda x: x[1])} if fan else {}
+    return out | ({'run_tests': out['check_tests']} if 'check_tests' in out else {})
 
 
 def port(number):
@@ -650,7 +651,7 @@ RESULT = dict(Done='merged', Trial='complete, and it merges with its goal', List
 
 def brief(d):
     """The facts for the AI: one line for each fact."""
-    out = past(d) + [f"KIND OF STEP {words.step(k)[1]}: {n} times, usually {s / 60:.0f} minutes and {c:.2f} dollars, a bad result {b} times. In the last 7 days usually {w / 60:.0f} minutes." for k, (n, s, c, b, w) in d['normal'].items() if k != 'check']
+    out = past(d) + [f"KIND OF STEP {words.step(k)[1]}: {n} times, usually {s / 60:.0f} minutes and {c:.2f} dollars, a bad result {b} times. In the last 7 days usually {w / 60:.0f} minutes." for k, (n, s, c, b, w) in d['normal'].items() if k not in ('check', 'run_tests')]
     for p in d['factory']['projects']:
         if p['hidden']:
             continue

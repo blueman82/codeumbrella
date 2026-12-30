@@ -115,7 +115,7 @@ fn files_in(flow: &Flow, sha: &str) -> Vec<String> {
     names.lines().map(str::to_owned).collect()
 }
 
-/// Checks how many times each checker of `check` ran.
+/// Checks how many times `check_tests` and each part of `check` ran.
 fn checkers_ran(flow: &Flow, times: usize) {
     for part in PARTS {
         assert_eq!(flow.count(part), times, "{part}");

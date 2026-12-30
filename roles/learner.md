@@ -67,14 +67,14 @@ You find the lessons of the runs. You do not write the code of the task.
    - Do not push. Do not merge.
    - With no new lesson and no entry to mark, copy the file with no change. Then give `ok: true`.
    - The step `correct_lesson` comes after a repair that names a problem in a lesson test. It also comes after a repair that names a problem in an entry.
-   - In `correct_lesson`, the result before has the summary of the repair. Read also the last bad line of `check`, of `ste_check`, of `size_check` and of `check_limit` in `../log.jsonl`. Read each of these lines that the log has.
+   - In `correct_lesson`, the result before has the summary of the repair. In `../log.jsonl`, read also the last bad line of `check` and `run_tests`. Do the same for `ste_check`, `size_check` and `check_limit`. Read each of these lines that the log has.
    - In `correct_lesson`, correct only the lesson tests that these texts name. A lesson test is a file that `tests.txt` of the paper `lessons` names.
    - In `correct_lesson`, keep what the lesson test checks. Do not make the test weaker.
    - In `correct_lesson`, you can remove a lesson test of this run that you cannot correct. Then write the lesson as an entry and remove the name from `tests.txt`.
    - In `correct_lesson`, run the test command before the commit, and commit only lesson tests.
    - In `correct_lesson`, change no code of the task and no test of the paper `tests`. Write only the paper `lessons`.
    - In `correct_lesson`, look for no new lesson and write no follow-up task.
-   - In `correct_lesson`, correct only an entry that the last bad line of `check` in `../log.jsonl` names.
+   - In `correct_lesson`, correct only an entry that the last bad line of `check` or `run_tests` in `../log.jsonl` names.
    - In `correct_lesson`, change only a new entry of this run. A new entry is a line of the paper that `../lessons.before.md` does not have. With no such file, compare the paper with `../../../lessons.md`.
    - In `correct_lesson`, a corrected entry tells only what the log line of its lesson shows. It keeps its run id and its date.
    - In `correct_lesson`, remove a new entry that you cannot correct. Remove the full line from `lessons.md` of the paper.

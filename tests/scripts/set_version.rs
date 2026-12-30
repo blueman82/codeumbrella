@@ -30,7 +30,7 @@ const FILES: [(&str, &str); 4] = [
 ];
 
 /// The end of each `CHANGELOG.md`: one earlier version and an address.
-const END: &str = "## [0.7.0] - 2026-12-01
+const END: &str = "## [3.7.0] - 2026-12-01
 
 ### Added
 
@@ -198,27 +198,27 @@ impl Project {
 #[test]
 fn a_repair_adds_one_to_the_last_number() {
     for name in ["Fixed", "Security"] {
-        let project = Project::new("0.7.3", &log(""));
+        let project = Project::new("3.7.3", &log(""));
         project.change(&log(&part(name, "A repair.")));
-        assert_eq!(project.version_after(), "0.7.4", "{name}");
+        assert_eq!(project.version_after(), "3.7.4", "{name}");
     }
 }
 
 #[test]
 fn a_new_or_changed_thing_adds_one_to_the_middle_number() {
     for name in ["Added", "Changed", "Deprecated", "Removed"] {
-        let project = Project::new("0.7.3", &log(""));
+        let project = Project::new("3.7.3", &log(""));
         project.change(&log(&part(name, "A new thing.")));
-        assert_eq!(project.version_after(), "0.8.0", "{name}");
+        assert_eq!(project.version_after(), "3.8.0", "{name}");
     }
 }
 
 #[test]
 fn no_line_adds_one_to_the_last_number() {
-    let project = Project::new("0.7.3", &log(""));
-    assert_eq!(project.version_after(), "0.7.4", "no part");
+    let project = Project::new("3.7.3", &log(""));
+    assert_eq!(project.version_after(), "3.7.4", "no part");
     project.change(&log("### Added\n\n### Changed\n \n### Fixed\n\n"));
-    assert_eq!(project.version_after(), "0.7.4", "parts with no line");
+    assert_eq!(project.version_after(), "3.7.4", "parts with no line");
 }
 
 #[test]
@@ -226,17 +226,17 @@ fn a_repair_next_to_a_new_thing_changes_the_middle_number() {
     let added = part("Added", "A new thing.");
     let fixed = part("Fixed", "A repair.");
     for new in [format!("{added}{fixed}"), format!("{fixed}{added}")] {
-        let project = Project::new("0.7.3", &log(""));
+        let project = Project::new("3.7.3", &log(""));
         project.change(&log(&new));
-        assert_eq!(project.version_after(), "0.8.0", "{new}");
+        assert_eq!(project.version_after(), "3.8.0", "{new}");
     }
 }
 
 #[test]
 fn the_first_number_stays() {
     for (old, name, new) in [
-        ("0.9.9", "Fixed", "0.9.10"),
-        ("0.9.9", "Added", "0.10.0"),
+        ("3.9.9", "Fixed", "3.9.10"),
+        ("3.9.9", "Added", "3.10.0"),
         ("1.4.2", "Security", "1.4.3"),
         ("1.4.2", "Removed", "1.5.0"),
     ] {
@@ -248,21 +248,21 @@ fn the_first_number_stays() {
 
 #[test]
 fn a_second_start_keeps_the_middle_number() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     project.change(&log(&part("Added", "A new thing.")));
-    assert_eq!(project.version_after(), "0.8.0");
+    assert_eq!(project.version_after(), "3.8.0");
     let before = project.look();
-    assert_eq!(project.version_after(), "0.8.0");
+    assert_eq!(project.version_after(), "3.8.0");
     assert_eq!(project.look(), before, "a second commit");
 }
 
 /// A part name is text of a worker, so the line does not have it.
 #[test]
 fn the_script_prints_one_line_with_the_numbers_and_the_cause() {
-    let none = "0.7.3 -> 0.7.4: no new line";
-    let repair = "0.7.3 -> 0.7.4: new lines only in Fixed or Security";
+    let none = "3.7.3 -> 3.7.4: no new line";
+    let repair = "3.7.3 -> 3.7.4: new lines only in Fixed or Security";
     let other = concat!(
-        "0.7.3 -> 0.8.0: a new line in a part ",
+        "3.7.3 -> 3.8.0: a new line in a part ",
         "that is not Fixed or Security"
     );
     for (new, words) in [
@@ -272,7 +272,7 @@ fn the_script_prints_one_line_with_the_numbers_and_the_cause() {
         (part("Added", "A new thing."), other),
         (part("New \u{1b}[31mthings", "A new thing."), other),
     ] {
-        let project = Project::new("0.7.3", &log(""));
+        let project = Project::new("3.7.3", &log(""));
         project.change(&log(&new));
         for start in ["first", "second"] {
             let out = project.start();
@@ -294,66 +294,66 @@ fn the_heading_can_have_no_link_and_other_line_ends() {
     let plain = text.replace("## [Unreleased]", "## Unreleased");
     let other = text.replace('\n', "\r\n");
     for text in [plain, other] {
-        let project = Project::new("0.7.3", &log(""));
+        let project = Project::new("3.7.3", &log(""));
         project.change(&text);
-        assert_eq!(project.version_after(), "0.8.0", "{text:?}");
+        assert_eq!(project.version_after(), "3.8.0", "{text:?}");
     }
 }
 
 #[test]
 fn a_line_in_a_part_with_a_different_name_changes_the_middle_number() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     project.change(&log(&part("New things", "A new thing.")));
-    assert_eq!(project.version_after(), "0.8.0");
+    assert_eq!(project.version_after(), "3.8.0");
 }
 
 #[test]
 fn a_text_before_the_first_part_does_not_count() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     project.change(&log("A text with no part.\n\n"));
-    assert_eq!(project.version_after(), "0.7.4");
+    assert_eq!(project.version_after(), "3.7.4");
 }
 
 /// With no version below `Unreleased`, the addresses are in its last part.
 #[test]
 fn the_addresses_at_the_end_do_not_count() {
     let address = "[Unreleased]: https://example.com/a\n";
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     project.change(&format!("## [Unreleased]\n\n### Added\n\n{address}"));
-    assert_eq!(project.version_after(), "0.7.4");
+    assert_eq!(project.version_after(), "3.7.4");
 }
 
 // ---------------------------------------------------------------------
 // The lines of an earlier version
 // ---------------------------------------------------------------------
 
-/// Version 0.7.3 is on master, and its line is not below its version.
+/// Version 3.7.3 is on master, and its line is not below its version.
 #[test]
 fn lines_of_an_earlier_version_do_not_count() {
     let earlier = part("Added", "An earlier thing.");
-    let project = Project::new("0.7.1", &log(""));
-    project.master_gets("0.7.3", &log(&earlier));
-    assert_eq!(project.version_after(), "0.7.4", "no new line");
+    let project = Project::new("3.7.2", &log(""));
+    project.master_gets("3.7.3", &log(&earlier));
+    assert_eq!(project.version_after(), "3.7.4", "no new line");
     let spaces = earlier.replace("thing.", "thing. \r");
     project.change(&log(&spaces));
-    assert_eq!(project.version_after(), "0.7.4", "a new line end");
+    assert_eq!(project.version_after(), "3.7.4", "a new line end");
     let fixed = part("Fixed", "A repair.");
     project.change(&log(&format!("{earlier}{fixed}")));
-    assert_eq!(project.version_after(), "0.7.4", "a new repair");
+    assert_eq!(project.version_after(), "3.7.4", "a new repair");
     let changed = part("Changed", "A new thing.");
     project.change(&log(&format!("{earlier}{changed}")));
-    assert_eq!(project.version_after(), "0.8.0", "a new thing");
+    assert_eq!(project.version_after(), "3.8.0", "a new thing");
 }
 
 #[test]
 fn a_moved_line_does_not_count() {
     let earlier = part("Added", "An earlier thing.");
-    let project = Project::new("0.7.1", &log(""));
-    project.master_gets("0.7.3", &log(&earlier));
+    let project = Project::new("3.7.2", &log(""));
+    project.master_gets("3.7.3", &log(&earlier));
     let fixed = part("Fixed", "A repair.");
-    let below = format!("{fixed}## [0.7.3] - 2026-12-02\n\n{earlier}");
+    let below = format!("{fixed}## [3.7.3] - 2026-12-02\n\n{earlier}");
     project.change(&log(&below));
-    assert_eq!(project.version_after(), "0.7.4");
+    assert_eq!(project.version_after(), "3.7.4");
 }
 
 /// A PR by hand can merge with no new version. The next version is the first
@@ -361,23 +361,23 @@ fn a_moved_line_does_not_count() {
 #[test]
 fn a_line_with_no_version_of_its_own_counts() {
     let added = part("Added", "A new thing.");
-    let project = Project::new("0.7.3", &log(""));
-    project.master_gets("0.7.3", &log(&added));
-    assert_eq!(project.version_after(), "0.8.0", "no new line");
+    let project = Project::new("3.7.3", &log(""));
+    project.master_gets("3.7.3", &log(&added));
+    assert_eq!(project.version_after(), "3.8.0", "no new line");
     let fixed = part("Fixed", "A repair.");
     project.change(&log(&format!("{added}{fixed}")));
-    assert_eq!(project.version_after(), "0.8.0", "a new repair");
+    assert_eq!(project.version_after(), "3.8.0", "a new repair");
 }
 
 /// A commit by hand can change `Cargo.toml` and keep the version. That commit
 /// did not set the version, so the lines before it can be new.
 #[test]
 fn a_change_of_cargo_toml_with_the_same_version_is_not_the_base() {
-    let project = Project::new("0.7.1", &log(""));
-    let toml = OWN.replace('V', "0.7.3");
-    project.set("0.7.3");
+    let project = Project::new("3.7.2", &log(""));
+    let toml = OWN.replace('V', "3.7.3");
+    project.set("3.7.3");
     project.put("Cargo.toml", &format!("{toml}edition = \"2024\"\n"));
-    project.commit("Version 0.7.3");
+    project.commit("Version 3.7.3");
     project.push();
     let added = part("Added", "A new thing.");
     project.put(LOG, &log(&added));
@@ -386,26 +386,26 @@ fn a_change_of_cargo_toml_with_the_same_version_is_not_the_base() {
     project.put("Cargo.toml", &toml);
     project.commit("a different change of Cargo.toml");
     project.push();
-    assert_eq!(project.version_after(), "0.8.0", "no new line");
+    assert_eq!(project.version_after(), "3.8.0", "no new line");
     let fixed = part("Fixed", "A repair.");
     project.change(&log(&format!("{added}{fixed}")));
-    assert_eq!(project.version_after(), "0.8.0", "a new repair");
+    assert_eq!(project.version_after(), "3.8.0", "a new repair");
 }
 
 #[test]
 fn a_new_line_with_the_text_of_an_earlier_version_counts() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     project.change(&log(&part("Added", "The first thing.")));
-    assert_eq!(project.version_after(), "0.8.0");
+    assert_eq!(project.version_after(), "3.8.0");
 }
 
 /// The branch sets its version, and a repair then adds the line. Only the
 /// merge commit on master has the two.
 #[test]
 fn a_merge_commit_has_the_lines_of_its_version() {
-    let project = Project::new("0.7.1", &log(""));
-    project.set("0.7.3");
-    project.commit("Version 0.7.3");
+    let project = Project::new("3.7.2", &log(""));
+    project.set("3.7.3");
+    project.commit("Version 3.7.3");
     project.change(&log(&part("Added", "An earlier thing.")));
     let detach = ["checkout", "--quiet", "--detach", "origin/master"];
     git(&project.work, &detach);
@@ -414,31 +414,31 @@ fn a_merge_commit_has_the_lines_of_its_version() {
     project.push();
     let branch = ["checkout", "--quiet", "-b", "codeumbrella/run-2"];
     git(&project.work, &branch);
-    assert_eq!(project.version_after(), "0.7.4");
+    assert_eq!(project.version_after(), "3.7.4");
 }
 
 #[test]
 fn master_with_no_changelog_or_no_part_has_no_earlier_line() {
     let text = log(&part("Added", "A new thing."));
-    let project = Project::new("0.7.3", "# Changelog\n");
+    let project = Project::new("3.7.3", "# Changelog\n");
     project.change(&text);
-    assert_eq!(project.version_after(), "0.8.0", "no part");
-    let project = Project::new("0.7.1", &log(""));
+    assert_eq!(project.version_after(), "3.8.0", "no part");
+    let project = Project::new("3.7.2", &log(""));
     fs::remove_file(project.work.join(LOG)).unwrap();
-    project.set("0.7.3");
+    project.set("3.7.3");
     project.commit("no changelog");
     project.push();
     project.change(&text);
-    assert_eq!(project.version_after(), "0.8.0", "no file");
+    assert_eq!(project.version_after(), "3.8.0", "no file");
 }
 
 /// A worker can write `.git` of the work copy. Git then reads a different
 /// text for the file on master, if the script does not refuse that.
 #[test]
 fn a_replace_ref_of_a_worker_changes_nothing() {
-    let project = Project::new("0.7.1", &log(""));
+    let project = Project::new("3.7.2", &log(""));
     let earlier = part("Added", "An earlier thing.");
-    project.master_gets("0.7.3", &log(&earlier));
+    project.master_gets("3.7.3", &log(&earlier));
     let path = format!("origin/master:{LOG}");
     let master = git(&project.work, &["rev-parse", &path]);
     let copy = project.top.join("copy.md");
@@ -448,16 +448,16 @@ fn a_replace_ref_of_a_worker_changes_nothing() {
     git(&project.work, &["replace", &master, &worker]);
     let read = git(&project.work, &["show", &path]);
     assert!(!read.contains("An earlier thing."), "{read}");
-    assert_eq!(project.version_after(), "0.7.4");
+    assert_eq!(project.version_after(), "3.7.4");
 }
 
 /// A worker can write `.git/info/grafts` of the work copy. With this one, git
 /// reads the last commit of master as the first commit.
 #[test]
 fn a_graft_of_a_worker_changes_nothing() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     let added = part("Added", "A new thing.");
-    project.master_gets("0.7.3", &log(&added));
+    project.master_gets("3.7.3", &log(&added));
     let master = git(&project.work, &["rev-parse", "origin/master"]);
     let info = project.work.join(".git/info");
     fs::create_dir_all(&info).unwrap();
@@ -465,7 +465,7 @@ fn a_graft_of_a_worker_changes_nothing() {
     let count = ["rev-list", "--count", "origin/master"];
     let count = git(&project.work, &count);
     assert_eq!(count, "1", "git does not read the graft");
-    assert_eq!(project.version_after(), "0.8.0");
+    assert_eq!(project.version_after(), "3.8.0");
 }
 
 // ---------------------------------------------------------------------
@@ -476,8 +476,8 @@ fn a_graft_of_a_worker_changes_nothing() {
 /// error that the script does not see gives an incorrect number.
 fn with_a_repair() -> Project {
     let earlier = part("Added", "An earlier thing.");
-    let project = Project::new("0.7.1", &log(""));
-    project.master_gets("0.7.3", &log(&earlier));
+    let project = Project::new("3.7.2", &log(""));
+    project.master_gets("3.7.3", &log(&earlier));
     let fixed = part("Fixed", "A repair.");
     project.change(&log(&format!("{earlier}{fixed}")));
     project
@@ -518,7 +518,7 @@ fn an_error_of_awk_stops_the_script() {
 /// A read of a FIFO waits with no end, so this test has a time limit.
 #[test]
 fn a_fifo_as_changelog_stops_the_script_with_no_wait() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     let path = project.work.join(LOG);
     fs::remove_file(&path).unwrap();
     let made = Command::new("mkfifo").arg(&path).status().unwrap();
@@ -534,13 +534,13 @@ fn a_fifo_as_changelog_stops_the_script_with_no_wait() {
     assert_eq!(after, before, "a new commit");
     for (name, text) in FILES {
         let have = fs::read_to_string(project.work.join(name)).unwrap();
-        assert_eq!(have, text.replace('V', "0.7.3"), "{name}");
+        assert_eq!(have, text.replace('V', "3.7.3"), "{name}");
     }
 }
 
 #[test]
 fn a_linked_changelog_stops_the_script() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     let path = project.work.join(LOG);
     let good = project.top.join("good.md");
     fs::write(&good, log("")).unwrap();
@@ -553,7 +553,7 @@ fn a_linked_changelog_stops_the_script() {
 
 #[test]
 fn a_changelog_that_is_no_file_stops_the_script() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     let path = project.work.join(LOG);
     fs::remove_file(&path).unwrap();
     project.stops_with("set-version: CHANGELOG.md is not a file");
@@ -564,7 +564,7 @@ fn a_changelog_that_is_no_file_stops_the_script() {
 /// The address of `Unreleased` in `END` is not the part.
 #[test]
 fn a_changelog_with_no_part_unreleased_stops_the_script() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     for text in [END, "", "Unreleased\n", "### Unreleased\n"] {
         project.change(text);
         let words = "set-version: CHANGELOG.md has no part Unreleased";
@@ -578,25 +578,25 @@ fn a_changelog_with_no_part_unreleased_stops_the_script() {
 
 #[test]
 fn the_script_runs_no_text_of_the_changelog() {
-    let project = Project::new("0.7.1", &log(""));
+    let project = Project::new("3.7.2", &log(""));
     let marker = project.top.join("marker");
     let bad = format!("touch {}", marker.display());
     let line = format!("$({bad}) `{bad}` '; {bad}; ' \"; {bad}; \" %s \\n &");
     let text = log(&part("Added", &line));
     project.change(&text);
-    assert_eq!(project.version_after(), "0.8.0", "a new line");
+    assert_eq!(project.version_after(), "3.8.0", "a new line");
     // The same line on master is a line of an earlier version.
-    project.master_gets("0.7.3", &text);
-    assert_eq!(project.version_after(), "0.7.4", "an earlier line");
+    project.master_gets("3.7.3", &text);
+    assert_eq!(project.version_after(), "3.7.4", "an earlier line");
     assert!(!marker.exists(), "a text of the changelog ran");
 }
 
 #[test]
 fn a_changelog_with_bytes_that_are_not_utf_8_works() {
-    let project = Project::new("0.7.3", &log(""));
+    let project = Project::new("3.7.3", &log(""));
     let mut bytes = b"## [Unreleased]\n\n### Added\n\n- A thing ".to_vec();
     bytes.extend([0xff, 0xfe, b'\n']);
     fs::write(project.work.join(LOG), bytes).unwrap();
     project.commit("change");
-    assert_eq!(project.version_after(), "0.8.0");
+    assert_eq!(project.version_after(), "3.8.0");
 }

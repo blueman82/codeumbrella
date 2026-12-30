@@ -16,7 +16,7 @@ use std::{env, fs};
 /// The summary of a simulated worker with a part that did not complete.
 const SHORT: &str = "Not complete: the part of tests/engine.rs.";
 
-/// The fan parts of `check`.
+/// `check_tests` and the four parts of the fan `check`.
 const FAN: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -122,12 +122,14 @@ fn a_check_with_a_short_part_runs_again_with_no_plan() {
     let at = at.expect("no check");
     let want = [
         "check",
+        "run_tests",
         "repair",
         "look_for_lesson",
         "write_pr",
         "size_check",
         "ste_check",
         "check",
+        "run_tests",
     ];
     assert_eq!(all[at..at + want.len()], want, "{all:?}");
     let plans = all.iter().filter(|s| *s == "plan").count();

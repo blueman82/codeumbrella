@@ -54,7 +54,7 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// A report of the fan `check` where `check_review` names these faults.
+/// A report of the checkers where `check_review` names these faults.
 fn fan(faults: &[&str]) -> String {
     let mut text = "check_tests (good): ok\n".to_owned();
     text.push_str("check_review (bad): The change is not good.\n");
@@ -66,7 +66,7 @@ fn fan(faults: &[&str]) -> String {
     text + "check_use (good): ok\n"
 }
 
-/// A report of the fan `check` where only `check_tests` is bad.
+/// A report of the checkers where only `check_tests` is bad.
 fn tests_say(text: &str) -> String {
     format!("check_tests (bad): {text}\ncheck_review (good): ok\n")
 }

@@ -2407,3 +2407,17 @@ Set by: the person, 29 December 2026
 - It replaces the sentence of D140 about two runs with the same number.
 
 Rule: docs/rules/versions.md, part After a merge of master
+
+## D168. The four readers check the change first, and only then the full tests run
+
+Date: 30 December 2026
+
+- The cause: since 27 December 2026, 35 of 102 checks had good tests, but a reader refused the change.
+- The middle time of `check_tests` is 453 seconds. The longest reader has 109 seconds.
+- For these 102 checks, the change saves approximately 264 minutes and costs 123 minutes.
+- Solution A is a second fan. `check` has the four readers, and the new step `run_tests` is a fan with only `check_tests`.
+- Solution B makes `check_tests` a usual worker step. We use A.
+- The second check and the start after a stop work only for a part of a fan. So B needs new code.
+- The person refused a kept test result. So `run_tests` has no line `keep_if_only`.
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.

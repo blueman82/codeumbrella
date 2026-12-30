@@ -209,6 +209,12 @@ printf '%s\n' 'image test passed'
         assert!(before[step].ok, "{step}");
         assert_eq!(before[step].summary, "image test passed", "{step}");
     }
+    // `check_tests` gets the report of the readers.
+    assert!(before["check_tests"].ok);
+    for step in &graph.steps["check"].fan {
+        let line = format!("{step} (good)");
+        assert!(before["check_tests"].summary.contains(&line), "{step}");
+    }
 }
 
 #[test]
@@ -269,7 +275,11 @@ fn a_bad_review_or_security_part_also_goes_to_repair() {
         assert_eq!(times("repair"), 1, "{part}");
         assert_eq!(times("simplify"), 1, "{part}");
         assert_eq!(times("learn"), 1, "{part}");
-        assert_eq!(times("check_tests"), 2, "{part}");
+        // The readers run again, and only then the full tests run one time.
+        let log = fs::read_to_string(dir.join("log.jsonl")).unwrap();
+        let line = format!("\"step\":\"{part}\"");
+        assert_eq!(log.matches(&line).count(), 2, "{part}");
+        assert_eq!(times("check_tests"), 1, "{part}");
     }
 }
 
@@ -515,6 +525,10 @@ fn the_sheet_of_the_project_is_correct() {
     // A good check goes to the check for locked folders, then the push.
     assert_eq!(
         graph.step("check").unwrap().next.as_deref(),
+        Some("run_tests")
+    );
+    assert_eq!(
+        graph.step("run_tests").unwrap().next.as_deref(),
         Some("no_locked_files")
     );
     assert_eq!(

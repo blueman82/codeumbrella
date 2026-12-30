@@ -15,7 +15,7 @@ use std::process::{Command, Output};
 use std::sync::Mutex;
 use std::{env, fs};
 
-/// The fan parts of `check`, in the sequence of the sheet.
+/// `check_tests` and the four parts of the fan `check`.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -80,9 +80,14 @@ fn the_check_is_a_fan_of_five_parts_in_this_sequence() {
     let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
     assert_eq!(check.kind, Kind::Fan);
-    assert_eq!(check.fan, PARTS);
+    assert_eq!(check.fan, PARTS[1..]);
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
-    assert_eq!(check.next.as_deref(), Some("no_locked_files"));
+    assert_eq!(check.next.as_deref(), Some("run_tests"));
+    let tests = graph.step("run_tests").unwrap();
+    assert_eq!(tests.kind, Kind::Fan);
+    assert_eq!(tests.fan, PARTS[..1]);
+    assert_eq!(tests.on_bad.as_deref(), Some("repair"));
+    assert_eq!(tests.next.as_deref(), Some("no_locked_files"));
 }
 
 #[test]
@@ -143,6 +148,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "ste_check",
         "supervisor_check",
         "check",
+        "run_tests",
         "work_was_done",
         "check_tests",
         "check_safety",
@@ -374,8 +380,8 @@ fn log(run: &Run) -> Vec<(String, bool)> {
     found
 }
 
-/// The steps of the log after the yes at `look_at_tests`. The fan parts
-/// are not in it.
+/// The steps of the log after the yes at `look_at_tests`. The steps of
+/// `PARTS` are not in it.
 fn after_yes(run: &Run) -> Vec<(String, bool)> {
     let all = log(run);
     let at = all.iter().rposition(|(s, _)| s == "look_at_tests");
@@ -434,6 +440,7 @@ fn a_bad_check_use_alone_goes_to_repair_with_its_report() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -443,15 +450,18 @@ fn a_bad_check_use_alone_goes_to_repair_with_its_report() {
     ]);
     assert_eq!(after_yes(&run), path);
     assert_eq!(part_results(&run, "check_use"), [false, true]);
-    for part in &PARTS[..4] {
+    for part in &PARTS[1..4] {
         assert_eq!(part_results(&run, part), [true, true], "{part}");
     }
+    // The full tests run only after the good readers.
+    assert_eq!(part_results(&run, "check_tests"), [true]);
     // The builder in `repair` gets the report of the fan.
     let repair = sim.calls("repair");
     assert_eq!(repair.len(), 1, "{repair:?}");
     let got = &repair[0].before;
     assert!(got.contains("check_use (bad)"), "{got}");
-    assert!(got.contains("check_tests (good)"), "{got}");
+    assert!(got.contains("check_safety (good)"), "{got}");
+    assert!(!got.contains("check_tests"), "{got}");
     check_use_jobs(&sim, 2);
 }
 
@@ -476,6 +486,7 @@ fn with_good_workers_the_run_goes_from_check_to_the_locked_files() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),

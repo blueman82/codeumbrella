@@ -1182,9 +1182,10 @@ fn a_bad_repair_with_a_proof_shows_the_facts_to_the_person() {
     w.yes();
     w.waits_at("approval");
     assert_eq!(w.test(), new_test(2));
-    let checkers = &w.graph.step("check").unwrap().fan;
-    assert!(!checkers.is_empty(), "no checker");
-    for name in checkers {
+    let readers = &w.graph.step("check").unwrap().fan;
+    let tests = &w.graph.step("run_tests").unwrap().fan;
+    assert!(!readers.is_empty() && !tests.is_empty(), "no checker");
+    for name in readers.iter().chain(tests) {
         assert_eq!(w.sim.got(name).len(), 2, "{name}");
     }
 }

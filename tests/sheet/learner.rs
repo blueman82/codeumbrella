@@ -15,7 +15,7 @@ use std::process::{Command, Output};
 use std::sync::Mutex;
 use std::{env, fs};
 
-/// The fan parts of `check`, in the sequence of the sheet.
+/// `check_tests` and the four parts of the fan `check`.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -596,6 +596,7 @@ fn a_run_does_learn_after_simplify_and_check_after_learn() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -646,13 +647,15 @@ fn a_bad_check_goes_to_repair_and_back_to_check_with_no_learn() {
         ("write_pr", true),
         ("size_check", true),
         ("ste_check", true),
-        ("check", false),
+        ("check", true),
+        ("run_tests", false),
         ("repair", true),
         ("look_for_lesson", true),
         ("write_pr", true),
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -691,6 +694,7 @@ fn after_a_no_at_approval_the_run_does_learn_again_before_check() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),

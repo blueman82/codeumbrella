@@ -184,7 +184,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - For a report of a worker, use this method:
   - Read the SHA in `.codeumbrella/runs/<run id>/pushed`. The step `no_locked_files` got the branch after the checks.
   - Read the commit time with `git -C .codeumbrella/runs/<run id>/clean show -s --format=%cI <SHA>`.
-  - Find the last line of each checker in `log.jsonl` of the run, for example of `check_tests`. Do not use the last `check` line. A checker can have its result from an earlier start.
+  - Find the last line of each checker in `log.jsonl` of the run, for example of `check_tests`. Do not use the last `check` or `run_tests` line. A checker can have its result from an earlier start.
   - The start of that checker is `time` minus `seconds` of its own line.
   - A commit time before that start shows that this checker read this commit. If not, the commit of this checker is not known.
 - For a GitHub check, use this method:
@@ -256,7 +256,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
   - Tell the person that a usual `resume` stops again with the same cause.
   - Offer a new try to the person. Only after a yes to it, change the value of `at` in `state.json` to `merge`, and run `resume`.
   - Before that change, make sure that the run folder has the copy `clean`. With no such copy, change nothing, and tell the person that this run cannot continue.
-- A run can stop at `check` because one or more checkers gave no result. The note then has `Step check: the fan part` or `Step check: the fan parts`. Show the person the note.
+- A run can stop at `check` or `run_tests` because one or more checkers gave no result. The note then has `Step check: the fan part`, `Step check: the fan parts` or `Step run_tests: the fan part`. Show the person the note.
   - Tell the person that the other checkers keep their results. A `resume` starts only the parts with no result.
   - The supervisor does not see a change of the code by hand. If the person changed the code by hand after the stop, offer to start all checkers again.
   - Only after a yes to that, change the value of `at` in `state.json` to `write_pr`, and run `resume`.

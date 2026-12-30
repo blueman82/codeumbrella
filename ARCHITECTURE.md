@@ -121,8 +121,10 @@ The path has six parts. Each part has its own diagram below.
 
 ![Part 4: the checks](docs/diagrams/path-4-check.svg)
 
-- A fan is a step that starts two or more worker steps at the same time. It waits for all of them.
-- `check_tests` can say good after a bad exit code of its test command. Then it gets one second check. If a different checker is bad too, the fan goes to `repair` immediately.
+- A fan is a step that starts one or more worker steps at the same time. It waits for all of them.
+- The fan `check` has the four readers. After its good result, the fan `run_tests` starts `check_tests`. So a change that a reader refuses uses no full test.
+- After a bad result of `check` or `run_tests`, the run goes to `repair`. After the repair, the two fans work again.
+- `check_tests` can say good after a bad exit code of its test command. Then it gets one second check, and no reader starts again.
 - A checker can give no result, for example after a time limit. Then the run stops, and the other checkers keep their results. After the stop, a new start does only the checker with no result.
 - The step `write_pr` comes after `set_version` or `check_limit`, and after each `repair`. Then the PR text agrees with the change before each check. A bad result of the writer stops the run.
 - The step `size_check` comes after `write_pr` and before `ste_check`. It first looks in `body.md` for a heading `## For the person` or `## PR text checklist`, and for an HTML comment out of code. Such a problem goes to `repair`, and then the writer corrects the text. The step also counts the lines and the bytes of `AGENTS.md` and of each file of `docs/rules/`. A file that the run changed and that is above its limit goes to `repair`. A good result writes the commit into the file `tested`.

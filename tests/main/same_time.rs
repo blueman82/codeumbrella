@@ -27,7 +27,8 @@ const BRANCH: &str = "codeumbrella/run-1";
 const MASTER: &str = "refs/remotes/origin/master";
 const NEW_FILE: &str = "from-master.txt";
 
-/// The fan parts. They run at the same time, so their sequence is not set.
+/// `check_tests` and the four parts of the fan `check`. The fan parts run at
+/// the same time, and `check_tests` runs after them.
 const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -486,10 +487,12 @@ fn work_was_done_comes_after_simplify_and_check_goes_to_the_locked_files() {
     let graph = common::default_sheet();
     assert_eq!(on_bad(&graph, "work_was_done"), "do_work");
     assert_eq!(next(&graph, "do_work"), "work_was_done");
-    assert_eq!(next(&graph, "check"), "no_locked_files");
+    assert_eq!(next(&graph, "check"), "run_tests");
+    assert_eq!(next(&graph, "run_tests"), "no_locked_files");
+    assert_eq!(on_bad(&graph, "run_tests"), "repair");
     assert_eq!(on_bad(&graph, "check"), "repair");
     assert_eq!(next(&graph, "repair"), "look_for_lesson");
-    assert_eq!(ways_to(&graph, "no_locked_files"), ["check"]);
+    assert_eq!(ways_to(&graph, "no_locked_files"), ["run_tests"]);
 }
 
 #[test]
@@ -947,7 +950,8 @@ impl Worker for Sim {
     }
 }
 
-/// The steps in the log, with their results. The fan parts are not in it.
+/// The steps in the log, with their results. The steps of `PARTS` are not in
+/// it.
 fn steps(run: &Run) -> Vec<(String, bool)> {
     let log = fs::read_to_string(run.dir.join("log.jsonl")).unwrap();
     let mut found = Vec::new();
@@ -1010,6 +1014,7 @@ fn a_run_with_work_goes_through_take_master_to_the_approval() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -1089,6 +1094,7 @@ fn a_commit_of_do_work_passes_the_second_check_and_goes_to_take_master() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -1136,6 +1142,7 @@ fn after_a_no_with_no_commit_files_txt_names_no_file_of_the_merge() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -1230,6 +1237,7 @@ fn after_a_bad_build_with_a_commit_a_build_with_no_commit_goes_on() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -1299,6 +1307,7 @@ fn a_new_commit_of_master_at_the_approval_sends_the_run_to_take_master() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -1393,6 +1402,7 @@ fn a_bad_fix_merge_goes_to_fix_merge_again_and_not_to_the_plan() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),
@@ -1603,6 +1613,7 @@ fn a_yes_at_the_approval_gives_fix_merge_new_tries() {
         ("size_check", true),
         ("ste_check", true),
         ("check", true),
+        ("run_tests", true),
         ("no_locked_files", true),
         ("push", true),
         ("follow_up", true),

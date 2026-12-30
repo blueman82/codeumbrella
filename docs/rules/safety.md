@@ -182,7 +182,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## The checkers
 
-- The default check step is a fan of five checkers. `check_tests` runs the tests. `check_safety`, `check_review` and `check_security` read the change. They cannot write a file. `check_use` runs the examples of the spec as a user does. It writes only in a scratch folder in the temp folder.
+- The default check has two steps. `check` is a fan of four readers. Then `run_tests` runs `check_tests`. `check_safety`, `check_review` and `check_security` cannot write a file. `check_use` runs the examples of the spec as a user does. It writes only in a scratch folder in the temp folder. (D168)
 - The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
 - The reviewer and the `security` checker have the settings of the safety checker. The simplifier has those of the builder.
 - The safety checker also reads the files that use the changed lines, for example settings files. (D38)

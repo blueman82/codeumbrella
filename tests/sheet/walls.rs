@@ -680,7 +680,6 @@ fn the_check_of_the_default_sheet_is_a_fan_with_five_checkers() {
     assert_eq!(
         check.fan,
         [
-            "check_tests",
             "check_safety",
             "check_review",
             "check_security",
@@ -688,6 +687,10 @@ fn the_check_of_the_default_sheet_is_a_fan_with_five_checkers() {
         ]
     );
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
+    let tests = graph.step("run_tests").unwrap();
+    assert_eq!(tests.kind, Kind::Fan);
+    assert_eq!(tests.fan, ["check_tests"]);
+    assert_eq!(tests.on_bad.as_deref(), Some("repair"));
     let role = |name| graph.step(name).unwrap().role.clone().unwrap();
     assert_eq!(role("check_tests"), "checker");
     assert_eq!(role("check_safety"), "safety");

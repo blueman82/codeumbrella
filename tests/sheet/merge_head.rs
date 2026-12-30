@@ -53,7 +53,8 @@ pub const RUN_ENTRY: &str = "\n## D2. The run\n\nA text of the run.\n";
 /// each of the two files has it 100 times.
 pub const RULES: &str = "A rule of the project.\n";
 
-/// The fan parts. They run at the same time, so their sequence is not set.
+/// `check_tests` and the four parts of the fan `check`. The fan parts run at
+/// the same time, and `check_tests` runs after them.
 pub const PARTS: [&str; 5] = [
     "check_tests",
     "check_safety",
@@ -84,7 +85,7 @@ const REAL: [&str; 17] = [
 ];
 
 /// The steps from a good `take_master` to the next PR question.
-pub const AGAIN: [&str; 14] = [
+pub const AGAIN: [&str; 15] = [
     "take_master",
     "learn",
     "look_for_stops",
@@ -93,6 +94,7 @@ pub const AGAIN: [&str; 14] = [
     "size_check",
     "ste_check",
     "check",
+    "run_tests",
     "no_locked_files",
     "push",
     "follow_up",

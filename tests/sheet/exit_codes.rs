@@ -24,14 +24,17 @@ fn the_default_sheet_checks_the_exit_codes_of_the_three_checker_steps() {
     assert_eq!(names, want, "{names:?}");
 }
 
-/// A bad `check` goes to `repair`. The second check of `check_tests` is a
-/// part of the step `check`, so the part has no path of its own.
+/// A bad `check` or `run_tests` goes to `repair`. The second check of
+/// `check_tests` is a part of the step `run_tests`, so the part has no path of
+/// its own.
 #[test]
 fn a_bad_check_tests_goes_to_repair_with_the_fan_check() {
     let graph = common::default_sheet();
     let check = graph.step("check").unwrap();
-    assert!(check.fan.iter().any(|s| s == "check_tests"));
     assert_eq!(check.on_bad.as_deref(), Some("repair"));
+    let tests = graph.step("run_tests").unwrap();
+    assert!(tests.fan.iter().any(|s| s == "check_tests"));
+    assert_eq!(tests.on_bad.as_deref(), Some("repair"));
     let part = graph.step("check_tests").unwrap();
     assert_eq!(part.on_bad, None);
     assert_eq!(part.max_tries, None);
@@ -90,7 +93,9 @@ fn an_incorrect_command_in_the_default_check_starts_only_check_tests_again() {
     run.go(&graph, &root().join("roles"), &sim).unwrap();
     assert_eq!(run.state.status, Status::Done, "{}", run.state.note);
     assert_eq!(sim.count("repair"), 0);
-    for part in &graph.step("check").unwrap().fan {
+    let readers = &graph.step("check").unwrap().fan;
+    let tests = &graph.step("run_tests").unwrap().fan;
+    for part in readers.iter().chain(tests) {
         let want = if part == "check_tests" { 2 } else { 1 };
         assert_eq!(sim.count(part), want, "{part}");
     }
