@@ -1126,6 +1126,34 @@ open(d + '/events.jsonl', 'w').write(json.dumps(dict(seq=1, time='2025-12-01T11:
 judge = facts.record(key, plain=Plain)['items'][-1]['judge']
 assert judge.startswith('check.rs:\nTHE TEST') and judge.endswith('only its first part.'), judge[:80]
 assert 'THE TEST' in str(facts.find('THE TEST', str))
+# A chat answers this question, because its file has the id of the run. All other questions stay with the person.
+import datetime
+rid, seen = key.split('/')[1], {p['name']: p for p in facts.projects()}['shop']
+def who(step='look_at_tests', old=0, first=(), **state):
+    at = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=old)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    open(d + '/events.jsonl', 'w').write(''.join(json.dumps(e) + '\n' for e in [*first, dict(time=at, event='asked', step=step)]))
+    s = dict(json.load(open(d + '/state.json')), at=step, **state)
+    r = facts.read_run(seen, rid, s, Plain)
+    all_ = facts.factory([seen], [(seen, rid, s)], Plain)['projects'][0]['runs'][0][1]
+    assert (r['items'][-1]['kind'] == 'chat') == (all_ == 'Chat') == ('A CHAT ANSWERS' in str(facts.steps(r, 1, dict(read=time.time() * 1000, normal={})))), (r['items'][-1], all_)
+    return r['items'][-1]['kind']
+out = shop + '/.codeumbrella/out-149161-07-x.txt'
+assert who() == 'gate', 'no file names this run'
+open(out, 'w').write(f'Run:      {rid}0\nThe text names {rid}\n')
+assert who() == 'gate', 'a different run'
+open(out, 'a').write(f'Run:      {rid}\nStatus:   Waiting\n')
+assert [who(), who('approval'), who(old=29)] == ['chat'] * 3
+os.symlink(shop, home + '/other-path')
+usual, seen = seen, dict(seen, runs=home + '/other-path/.codeumbrella/runs/')
+assert who() == 'chat', 'the path of the project has a link'
+seen = usual
+assert [who(old=31), who('look_at_tasks'), who('approve_goal'), who(goal='run-1-1')] == ['gate'] * 4
+assert who(first=[dict(time='2025-12-01T11:00:00Z', event='started', queue_file='run-1-1-02-x.txt')]) == 'gate', 'a task of a goal'
+os.rename(out, home + '/out')
+open(home + '/out', 'a').write('one more line\n')
+os.symlink(home + '/out', out)
+assert who() == 'gate', 'a link'
+os.remove(out)
 os.makedirs(d + '/papers/odd\n')
 os.link(home + '/private', d + '/papers/odd\n/a.rs')
 assert 'PRIVATE' not in str(facts.find('PRIVATE WORDS', str))

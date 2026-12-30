@@ -57,6 +57,7 @@ for line in sys.stdin: print(json.dumps(dict(sound=base64.b64encode(b.getvalue()
   };
   const text = (a, b) => `${a}\n\nPurpose: ${b}\n\nFiles: \`src/main.py\``;
   run('shop', 100, text('Send a receipt after each payment', 'A customer knows that the payment is good.'), 'Waiting', 'look_at_tests', 2);
+  put(base('garden') + 'out-149161-label.txt', `Run:      ${run('garden', 20, text('Print a label for each plant', 'The person finds a plant fast.'), 'Waiting', 'look_at_tests', 2)}\n`); // the chat answers this one
   run('garden', 130, text('Show the weather of the next day above the list of the plants', 'The person knows when to give water.'), 'Waiting', 'approval', 6);
   run('a-project-with-a-long-name', 60, text('Read the prices from a file', 'The person changes a price with no new version.'), 'Running', 'build', 3);
   run('shop', 200, text('Find a product by its color', 'A customer finds it faster.'), 'Stopped', 'check_tests', 4);
