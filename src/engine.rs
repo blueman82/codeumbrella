@@ -719,12 +719,7 @@ fn sha256(text: &[u8]) -> String {
     for block in data.as_chunks::<BLOCK>().0 {
         compress(&mut hash, block);
     }
-    let mut sum = String::new();
-    for part in hash {
-        // A write into a `String` gives no error.
-        write!(sum, "{part:08x}").ok();
-    }
-    sum
+    hash.map(|part| format!("{part:08x}")).concat()
 }
 
 /// Adds one block to the hash value of SHA-256. The names `a` to
