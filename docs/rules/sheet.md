@@ -242,7 +242,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The queue name is `<run id>-<number>-<name>`, and the number starts at `01`. The step changes only the lines `Needs:`. (D155)
   - It adds the lines `Test command:`, `Full check:` and `Limit check:` of the goal to each task. It writes the files into the paper `tasks`. (D155)
 - The person step `look_at_tasks` shows the list. A no goes back to `propose_tasks` with the text of the person. (D155)
-  - Wall: only the person answers `look_at_tasks`. No worker, no inspector and no `order` of Hollis answers it. (D155)
+  - Wall: only the person, or the D183 chat, answers `look_at_tasks`. No worker, inspector or Hollis `order` does. (D155)
 - The command step `queue_tasks` comes after a yes. With no block `conductor`, it is the last step, and it starts no run. (D155)
   - Wall: only `queue_tasks` puts the tasks of a goal into the queue. (D155)
   - It copies the files into `tasks` of the run folder and examines them before the first move. It replaces no file of the queue. (D155)
@@ -269,7 +269,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A task waits for the tasks of its lines `Needs:`. It also waits while a task run at work has the same path in `Files:`.
   - If no task can go on, the goal stops there. Its note names each task with its cause. The list `no_start` has `do_tasks`.
 - The goal steps are `open_trial`, `do_tasks`, `copy_trial`, `test_goal`, `try_goal` and `open_goal_pr`. Then come `check_goal_pr`, `show_goal` and `approve_goal`. The last are `merge_goal`, `wait_for_goal` and `clean_goal`.
-  - The tasks of a goal go into the trial branch `codeumbrella/<goal run id>`. Only your yes at `approve_goal` merges it.
+  - The tasks of a goal go into the trial branch `codeumbrella/<goal run id>`. Only a yes at `approve_goal` merges it.
   - After a move of a branch, `merge_goal` and `wait_for_goal` go back to `copy_trial`. The tests, the examples and the question come again.
   - A run of a goal sets no version in `set_version` or `join_master`. `copy_trial` sets it for the goal.
   - `resume` of a goal that stopped after `again` and before the next question starts at `again`.
