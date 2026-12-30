@@ -867,7 +867,7 @@ impl Lock {
     }
 
     /// Tells if a live command has the kernel lock on the file `lock` of the
-    /// run folder `dir`. A leftover worker can get that lock, so it does not
+    /// run folder `dir`. A leftover worker can get that lock. The lock does not
     /// count if the command with the number in the file is dead.
     #[must_use]
     pub fn is_held(dir: &Path) -> bool {

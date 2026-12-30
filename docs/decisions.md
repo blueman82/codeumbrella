@@ -1461,7 +1461,7 @@ Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
   - "A worker can write that config." in the rule about `take_master`.
 - The rules about `lock` and `worker.<number>` there have new words. They replace the texts about only a number, only a name and only a worker.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder shows this, with that command's number and start time.", and the other lines with the mark D128
+Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder shows this, with that command's number and start time." The other lines with the mark D128 also apply
 
 ## D129. Seven small repairs of the sheet and the documents
 
