@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The workers read `AGENTS.md` and `CLAUDE.md` of the approved base commit, not of the work of the run.
+- The workers that plan, build and review also read these files of each folder that the change touches.
+- Codex no longer reads `AGENTS.md` of the work copy by itself. So your own role pages must name the files of `approved-rules`.
+- With no short project map, the planner tells you in its list of decisions.
+- To get these changes of the default sheet and rules pages, run `codeumbrella init --update`.
+
 ### Fixed
 
 - A run at the merge lock sees a dead run after two minutes, also with GNU `find`.

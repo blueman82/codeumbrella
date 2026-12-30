@@ -1,6 +1,6 @@
 # Safety rules
 
-A mark such as (D12) points to the entry in `docs/decisions.md` that tells why the rule exists. Settings files, the sandbox, the command steps and `tests/sheet/walls.rs` enforce the walls.
+A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files, the sandbox, the command steps and `tests/sheet/walls.rs` enforce the walls.
 
 ## The person and the merge
 
@@ -91,7 +91,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
-- So Claude does not read `AGENTS.md` and `CLAUDE.md` by itself. Each rules page tells the worker to read them.
+- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. (D174)
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 - No role can read the folders of the usual browsers on a Mac. (D143)
