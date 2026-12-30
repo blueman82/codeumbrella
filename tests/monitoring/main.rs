@@ -10,6 +10,7 @@ mod dashboards;
 mod goal_card;
 mod hollis;
 mod hollis_skip;
+mod repairs_and_reminder;
 mod run_tests_step;
 mod simulated_claude;
 mod waits_are_no_work;
