@@ -1657,12 +1657,13 @@ steps:
               # `fix_merge` a good merge also ends it.
               | reduce $log[] as $l (null;
                   if $l.step == $question
-                    and ($l.summary | test("^The (person said|yes of the goal) ")) then $l.summary
+                    and ($l.summary | test("^(The person said|A chat said|Hollis said|The yes of the goal) ")) then $l.summary
                   elif $l.step == "plan"
                     or ($step == "fix_merge" and $l.step == "take_master" and $l.ok) then null
                   else . end)
-              | select(. != null and startswith("The person said yes."))
-              | ltrimstr("The person said yes.")
+              | "^(The person|A chat|Hollis) said yes[.]" as $yes
+              | select(. != null and test($yes))
+              | sub($yes; "")
               # Each control character other than a line end becomes a space.
               | explode | map(if . != 10 and (. < 32 or (. > 126 and . < 160)) then 32 else . end)
               | implode

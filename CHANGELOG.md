@@ -6,6 +6,25 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- A named pipe in a paper folder cannot stop the supervisor. The step or `answer` gives an error with the path.
+- A leftover worker cannot block `status`, `stop` and `resume` with the file `lock`.
+- A command tells the cause when it cannot remove the file `lock`.
+- The log of a run says `A chat said` or `Hollis said` for their answers, not `The person said`. Run `codeumbrella init --update` in each project.
+- A marked test command that ends with one `&` is no test run.
+
+### Security
+
+- The notebook of a goal keeps the SHA-256 sum of each task file. So a changed task after your yes stops its run.
+
+## [0.11.0] - 2026-12-30
+
+### Fixed
+
+- On a phone, a long text that Hollis says does not hide the last line of a list.
+- Unreadable built-in settings of the builder give a line about the maximum time limit. Before, the fault stayed hidden.
+
 ### Changed
 
 - Hollis shows a question that the factory chat answers as "The chat answers this". It does not say that question aloud.
@@ -14,11 +33,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - The builder gets one warning in the last third of the total time of its step. To get the new page of the builder, run `codeumbrella init --update`.
-
-### Fixed
-
-- Unreadable built-in settings of the builder give a line about the maximum time limit. Before, the fault stayed hidden.
-- On a phone, a long text that Hollis says does not hide the last line of a list.
 
 ## [0.10.0] - 2026-12-30
 
@@ -1560,7 +1574,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.10.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.11.0...master
+
+[0.11.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.11.0
 
 [0.10.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.10.0
 
