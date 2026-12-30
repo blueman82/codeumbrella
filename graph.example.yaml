@@ -325,23 +325,21 @@ steps:
             top=$r/approved-rules
             rm -rf "$new" "$old" || exit 1
             $g -C "$1" ls-tree -r -z --name-only "$2" > "$new.names" || exit 1
-            # One line for each rules file. A `bad` path gets no file.
-            jq -Rrs '
-              def odd: . < 32 or . >= 127 and . < 160;
-              split("\u0000")[]
-              | select(split("/") | last | . == "AGENTS.md" or . == "CLAUDE.md")
-              | if any(explode[]; odd) or any(split("/")[]; . == "" or . == "." or . == "..")
-                then "bad " + (explode | map(if odd then 63 else . end) | implode)
-                else "good " + . end' < "$new.names" > "$new.list" || exit 1
+            export LC_ALL=C
+            # One name on each line. A line end in a name becomes the byte 1.
+            tr '\n\000' '\001\n' < "$new.names" > "$new.lines" || exit 1
+            grep -E '(^|/)(AGENTS|CLAUDE)\.md$' "$new.lines" > "$new.list" || [ $? = 1 ] || exit 1
             mkdir "$new" || exit 1
+            # The bytes of the control characters U+0080 to U+009F.
+            c2=$(printf '\302') lo=$(printf '\200') hi=$(printf '\237')
             # `AGENTS.md` of a folder comes before its `CLAUDE.md`.
-            while IFS= read -r line; do
-              f=${line#* }
-              case $line in
-                "good "*)
+            while IFS= read -r f; do
+              case /$f in
+                *[[:cntrl:]]* | *"$c2"[$lo-$hi]* | *//* | */./* | */../*)
+                  found= f=$(printf '%s' "$f" | sed "s/$c2[$lo-$hi]/?/g; s/[[:cntrl:]]/?/g") ;;
+                *)
                   # A link gives its file, if the commit has that file.
                   found=$(printf '%s:%s\n' "$2" "$f" | $g -C "$1" cat-file --follow-symlinks --batch-check='%(objecttype) %(objectname)') || exit 1 ;;
-                *) found= ;;
               esac
               case $found in
                 "blob "*) ;;
@@ -353,7 +351,7 @@ steps:
               case ${f##*/} in CLAUDE.md) ;; *) continue ;; esac
               # It goes away with the same text as `AGENTS.md`, or with only
               # the import of that file.
-              if cmp -s "$new/$f" "$new/$d/AGENTS.md" || LC_ALL=C awk '
+              if cmp -s "$new/$f" "$new/$d/AGENTS.md" || awk '
                 { gsub(/^[[:space:]]+|[[:space:]]+$/, "") }
                 $0 != "" { n++; text = $0 }
                 END { exit !(n == 1 && text == "@AGENTS.md") }' < "$new/$f"
@@ -363,7 +361,7 @@ steps:
             done < "$new.list"
             [ ! -e "$top" ] || mv "$top" "$old" || exit 1
             mv "$new" "$top" || { [ ! -e "$old" ] || mv "$old" "$top"; exit 1; }
-            rm -rf "$old" "$new.names" "$new.list"
+            rm -rf "$old" "$new.names" "$new.lines" "$new.list"
           )
           # For a new work copy `$1`. After an error, the folder is empty, so
           # the clone of the next start accepts it.
