@@ -81,7 +81,7 @@ A chat runs all four `cargo` commands before it says that work is complete. A ch
 | `.codeumbrella/lessons.md` | The entries of the lessons of a project. The step `save_lessons` adds to it after the merge. The step `tidy_lessons` removes done entries. |
 | Role | The type of a worker. Its rules page is `.codeumbrella/roles/<role>.md` in a project. The folder `roles` holds the defaults. |
 | Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checks to `body.md` of the paper `pr`. It writes `checklist.md` and corrects incorrect sentences. |
-| Paper `follow_ups` | The follow-up tasks of a run: one text file for each checker note that the run did not repair. The learner writes it in `follow_up` and `correct_follow_ups`. |
+| Paper `follow_ups` | The follow-up tasks of a run. Rule 21 of `roles/learner.md` names their sources. The learner writes it in `follow_up` and `correct_follow_ups`. |
 | Attacker | The role `attacker`. It attacks the plan with four methods, and the fourth is `Expert views`. Rule 3 of `roles/attacker.md` gives them. (D97) |
 | Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. |
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. |
