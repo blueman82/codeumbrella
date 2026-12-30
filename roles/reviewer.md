@@ -90,7 +90,7 @@ You read the change of one task for errors. You do not repair it, and you write 
    - The second check also reads a changed rule line with a mark. If the entry of that mark keeps the quote from before the change, the result is bad.
    - Third check: each step of the sheet has its lines in `docs/rules/sheet.md` or `docs/rules/merge.md`. A changed step with no change of its page gives a bad result.
    - Fourth check: a change can make a line of `docs/rules/safety.md` or `docs/rules/merge.md` weaker. It can also make a wall of a goal in `docs/rules/sheet.md` weaker. If the task does not name that line, the result is bad.
-15. In the step `check_joined`, git merged a new master after the yes, with no `conflict`. Use only this rule and rule 2.
+15. In the step `check_joined`, git merged a new master after the yes. Git found no `conflict`, or the version script repaired one of only the version number. Use only this rule and rule 2.
    - Read the merged code in `../clean/joined`, and the commits that the result before names.
    - Look only at how the change of the run and the new changes of master work together.
    - Give `ok: false` only for an error that comes from the two changes together. Name the file and the line.

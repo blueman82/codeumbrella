@@ -1896,6 +1896,16 @@ steps:
   # No worker can write such a file. Then the step removes that merge and
   # gives the exit status 2. The error tells you to merge by hand.
   #
+  # A `conflict` of only the version number does not go to `fix_merge`. If
+  # `.codeumbrella/set-version` has the word `same-number`, the step starts it
+  # with that word. It commits a merge with no `conflict` left. A run of a goal
+  # does not start it. After an error of the script, the merge stays open.
+  #
+  # An own script must do this for the word. It gives the version files of the
+  # open merge the number of `origin/master`. It adds each file with no
+  # `conflict` left to the index, and it makes no commit. It must keep each
+  # other `conflict` unmerged. No step proves that here.
+  #
   # A merge error with no `conflict` leaves no open merge. It also gives the
   # exit status 1. An example is a new file with no commit, when master has a
   # file with the same name.
@@ -1953,8 +1963,10 @@ steps:
           # The error of this number for two texts stops the run.
           limit=3
           script=.codeumbrella/set-version
-          # Only a version script with the word `two-texts` has the look.
-          looks() { [ -f "$script" ] && grep -q two-texts "$script"; }
+          # has: the version script has the word. The word `two-texts` is the look.
+          has() { [ -f "$script" ] && grep -q "$1" "$script"; }
+          # A run of a goal sets no version. So it does not start the script.
+          goal=$(jq -r ".goal // empty" "$r/state.json" 2> /dev/null) || goal=
           # count: the number of lines of the record of the errors.
           count() {
             n=$(wc -l < "$t") || exit 2
@@ -1997,7 +2009,7 @@ steps:
             fi
             case $last in
               fix_merge | take_master)
-                if looks; then
+                if has two-texts; then
                   count
                   first=$(head -n 1 "$t") || exit 2
                   check=1
@@ -2037,6 +2049,19 @@ steps:
             files=$(conflicts) || exit 2
             locked=$(conflicts ":(icase).github" ":(icase).claude" ":(icase).codeumbrella") || exit 2
             if [ -n "$files" ] && [ -z "$locked" ]; then
+              # A `conflict` of only the version number needs no builder. After
+              # an error of the script, the open merge stays.
+              if [ -z "$goal" ] && has same-number; then
+                if said=$(sh "$script" "$w" same-number 2>&1); then
+                  files=$(conflicts) || exit 2
+                  if [ -z "$files" ]; then
+                    $g -C "$w" commit --quiet --no-verify --no-edit --cleanup=strip || exit 2
+                    return
+                  fi
+                else
+                  printf "%s\\n" "$said" >&2
+                fi
+              fi
               echo "cannot merge $1 into the branch of the run. Files with a conflict: $files" >&2
               exit 1
             fi
@@ -2052,9 +2077,8 @@ steps:
           merge "$default"
           [ -z "$branch" ] || merge "$branch" --no-ff
           # Two texts of one changelog entry are for the builder too. A run of a
-          # goal sets no version, so it does not look.
-          goal=$(jq -r ".goal // empty" "$r/state.json" 2> /dev/null) || goal=
-          if [ -z "$goal" ] && looks; then
+          # goal does not look.
+          if [ -z "$goal" ] && has two-texts; then
             s=0
             said=$(sh "$script" "$w" two-texts 2>&1) || s=$?
             [ "$s" -ne 3 ] || two_texts "$said"
@@ -2070,7 +2094,9 @@ steps:
   # A builder repairs a merge that `take_master` could not do, or two texts
   # of one changelog entry. The builder gets the error of `take_master`. With
   # a `conflict`, the merge is open in the work copy. The builder repairs each
-  # file with a `conflict` and commits. It starts no merge and removes none.
+  # file with a `conflict` and commits. It starts no merge and removes none. A
+  # `conflict` of only the version number does not come here, as at
+  # `take_master`.
   #
   # Git put files of `.github` into the open merge. In the merge of the default
   # branch, they are the files of the default branch. In the merge of the run
@@ -3958,6 +3984,19 @@ steps:
   # `take_master`. There all five checkers look again, and you get the question
   # again.
   #
+  # A `conflict` of only the version number is not bad. The step then starts
+  # `.codeumbrella/set-version` with the word `same-number`, if the script has
+  # that word. It commits the merge only after a proof. Each file with a
+  # `conflict` is a version file. The index has the merge of git, with the
+  # lines of the default branch at each `conflict`. The merge stays open, with
+  # the same two commits.
+  #
+  # An own script must do this for the word. It gives the version files the
+  # number of `origin/master`. It adds each file with no `conflict` left to the
+  # index, and it makes no commit. It must keep each other `conflict` unmerged.
+  # The proof does not find a `conflict` that the script resolves with the
+  # lines of the default branch.
+  #
   # `CHANGELOG.md` can also change if the default branch has no line to move.
   # Then each line of the new file must come from one of two files. These are
   # the merged file and the file that the script made for the default branch.
@@ -4036,16 +4075,84 @@ steps:
             g -C "$1" fetch --quiet --recurse-submodules=no "$PWD/$c" "+$default:$default" "+$track:$track" ${real:+"+$real:$real"} || exit 1
             g -C "$1" checkout --quiet -B codeumbrella/{run} "$2" || exit 1
           }
+          # version_files: the script changes a new copy of the default branch.
+          # The changed files are the version files. It runs one time.
+          listed=
+          version_files() {
+            [ -z "$listed" ] || return 0
+            copy "$v" "$tip"
+            [ -n "$goal" ] || sh .codeumbrella/set-version "$v" >&2 || no "set-version gave an error"
+            g -C "$v" -c core.quotePath=false diff --name-only --no-renames --no-ext-diff --no-textconv "$tip" HEAD > "$c/version-files" || exit 1
+            listed=1
+          }
+          # index: each entry of the index of the joined copy, with its stage.
+          index() { g -C "$j" --no-replace-objects -c core.quotePath=false ls-files --stage; }
+          # plain: `<mode> <object><tab><path>` for each entry with no `conflict`.
+          plain() { awk -F '\t' '{ split($1, e, " "); if (e[3] == 0) print e[1] " " e[2] "\t" $2 }' "$1"; }
+          # unmerged <index>: each path with a `conflict`, one time.
+          unmerged() { awk -F '\t' '{ split($1, e, " "); if (e[3] != 0) print $2 }' "$1" | sort -u; }
+          # entry <stage>: the mode and object of `$path` at that stage.
+          entry() {
+            P=$path awk -F '\t' -v stage="$1" '$2 == ENVIRON["P"] { split($1, e, " "); if (e[3] == stage) print e[1], e[2] }' "$c/index-merge"
+          }
+          # one_line: the lines of the input, with one space between them.
+          one_line() { paste -s -d ' ' -; }
+          # same_number: the script repairs a `conflict` of only the version
+          # number in the open merge. Then the step proves that each line comes
+          # from the run or from the default branch, and commits the merge.
+          same_number() {
+            version_files
+            index > "$c/index-merge" || exit 1
+            unmerged "$c/index-merge" > "$c/conflict-files"
+            plain "$c/index-merge" > "$c/index-want"
+            # A file with a `conflict` must get the lines of the default branch
+            # at each `conflict`.
+            while IFS= read -r path; do
+              base=$(entry 1)
+              one=$(entry 2)
+              two=$(entry 3)
+              [ -n "$one" ] && [ -n "$two" ] || continue
+              : > "$c/stage-base"
+              [ -z "$base" ] || g -C "$j" --no-replace-objects cat-file blob "${base#* }" > "$c/stage-base" || exit 1
+              g -C "$j" --no-replace-objects cat-file blob "${one#* }" > "$c/stage-one" || exit 1
+              g -C "$j" --no-replace-objects cat-file blob "${two#* }" > "$c/stage-two" || exit 1
+              g merge-file -p --theirs "$c/stage-one" "$c/stage-base" "$c/stage-two" > "$c/stage-want" ||
+                no "cannot merge $default into the commit $old with no conflict: $path"
+              object=$(g -C "$j" hash-object -w --no-filters --stdin < "$c/stage-want") || exit 1
+              mode=${one%% *}
+              [ "$mode" != "${base%% *}" ] || mode=${two%% *}
+              printf '%s %s\t%s\n' "$mode" "$object" "$path" >> "$c/index-want"
+            done < "$c/conflict-files"
+            head_before=$(g -C "$j" rev-parse --verify HEAD) || exit 1
+            merge_before=$(cat "$j/.git/MERGE_HEAD") || exit 1
+            sh .codeumbrella/set-version "$j" same-number >&2 || no "set-version gave an error"
+            [ -f "$j/.git/MERGE_HEAD" ] && [ "$(cat "$j/.git/MERGE_HEAD")" = "$merge_before" ] &&
+              [ "$(g -C "$j" rev-parse --verify HEAD)" = "$head_before" ] ||
+              no "set-version did not keep the merge open"
+            index > "$c/index-word" || exit 1
+            left=$(unmerged "$c/index-word" | one_line)
+            [ -z "$left" ] || no "cannot merge $default into the commit $old with no conflict: $left"
+            plain "$c/index-word" > "$c/index-got"
+            differ=$(sort "$c/index-want" "$c/index-got" | uniq -u | cut -f 2- | sort -u)
+            bad=$({ printf '%s\n' "$differ"; cat "$c/conflict-files"; } | grep . | grep -Fvx -f "$c/version-files" | sort -u | one_line)
+            [ -z "$bad" ] || no "set-version changed files that are not version files: $bad"
+            bad=$(printf '%s\n' "$differ" | grep . | one_line)
+            [ -z "$bad" ] || no "set-version changed more than the version number: $bad"
+            g -C "$j" commit --quiet --no-verify --no-edit --cleanup=strip >&2 || exit 1
+          }
           copy "$j" "$old"
-          g -C "$j" -c merge.conflictStyle=diff3 merge --quiet --no-ff --no-edit --no-verify "$tip" >&2 ||
-            no "cannot merge $default into the commit $old with no conflict"
+          if ! g -C "$j" -c merge.conflictStyle=diff3 merge --quiet --no-ff --no-edit --no-verify "$tip" >&2; then
+            if [ -z "$goal" ] && [ -f "$j/.git/MERGE_HEAD" ] && grep -qs same-number .codeumbrella/set-version; then
+              same_number
+            else
+              no "cannot merge $default into the commit $old with no conflict"
+            fi
+          fi
           merged=$(g -C "$j" rev-parse HEAD) || exit 1
           [ -n "$goal" ] || sh .codeumbrella/set-version "$j" >&2 || no "set-version gave an error"
           new=$(g -C "$j" rev-parse HEAD) || exit 1
-          copy "$v" "$tip"
-          [ -n "$goal" ] || sh .codeumbrella/set-version "$v" >&2 || no "set-version gave an error"
-          g -C "$v" diff --name-only --no-renames --no-ext-diff --no-textconv "$tip" HEAD > "$c/version-files" || exit 1
-          g -C "$j" diff --name-only --no-renames --no-ext-diff --no-textconv "$merged" "$new" > "$c/changed-files" || exit 1
+          version_files
+          g -C "$j" -c core.quotePath=false diff --name-only --no-renames --no-ext-diff --no-textconv "$merged" "$new" > "$c/changed-files" || exit 1
           bad=$(grep -Fvx -f "$c/version-files" "$c/changed-files")
           [ $? -le 1 ] || exit 1
           # The script can also repair only `CHANGELOG.md`. Then its lines must
