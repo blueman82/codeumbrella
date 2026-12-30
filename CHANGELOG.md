@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- In Hollis, the view of a goal opens the page `plan.md` of that goal. Its links open the files of the tasks.
+
 ### Changed
 
 - The four readers of a change check it first. The full tests run only after their good results, so a refused change uses no full test.
@@ -13,6 +17,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - `scripts/set-version` prints a file name with a backslash with no change, also in its commit message.
+- The click robot of Hollis closes each new window. Before, a new window stopped its clicks on the phone size.
 
 ### Security
 
