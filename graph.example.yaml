@@ -1845,10 +1845,14 @@ steps:
   # `look_for_outdated_test` reads it. A write error gives the exit status 2.
   # With an open merge at its start, the step does not change that file.
   #
-  # Each other error gives the exit status 2. `on_bad_exit: 1` sends only the
-  # exit status 1 to `fix_merge`. Thus the exit status 2 stops the run at the
-  # first try. Git can give the exit status 1 itself, so the shell text
-  # changes it into 2.
+  # Two texts of one changelog entry also give the exit status 1. The third
+  # such error and the last try give the exit status 2. The look can also give
+  # a different error. Then this step goes on, and `set_version` shows it.
+  #
+  # Each error that this comment does not name gives the exit status 2.
+  # `on_bad_exit: 1` sends only the exit status 1 to `fix_merge`. Thus the
+  # exit status 2 stops the run at once. Git can give the exit status 1
+  # itself, so the shell text changes it into 2.
   #
   # A try counts only if the default branch stayed at its commit. After the
   # third such try the run stops. A new commit there starts at 1 again. An
@@ -1992,9 +1996,9 @@ steps:
     next: learn
 
   # A builder repairs a merge that `take_master` could not do, or two texts
-  # of one changelog entry. The builder gets the error of `take_master`. The merge is open in the work copy. The
-  # builder repairs each file with a `conflict` and commits. It starts no
-  # merge and removes none.
+  # of one changelog entry. The builder gets the error of `take_master`. With
+  # a `conflict`, the merge is open in the work copy. The builder repairs each
+  # file with a `conflict` and commits. It starts no merge and removes none.
   #
   # Git put files of `.github` into the open merge. In the merge of the default
   # branch, they are the files of the default branch. In the merge of the run
@@ -3883,12 +3887,15 @@ steps:
   # again.
   #
   # `CHANGELOG.md` can also change if the default branch has no line to move.
-  # Then each line of the new file must be in the merged file or in the file
-  # that the script made for the default branch, as many times or more. A line
-  # of the merged file can go only if it is a heading or an address of a
-  # version, a second copy, or a text that the merge brought back. An empty
-  # line does not count. Two texts of one entry after your yes are bad here,
-  # and the run goes to `take_master`.
+  # Then each line of the new file must come from one of two files. These are
+  # the merged file and the file that the script made for the default branch.
+  # The line must be there as many times or more. A line of the merged file can
+  # go only for one of three causes. It is a heading or an address of a
+  # version. It is a second copy. Or the merge brought it back. An empty line
+  # does not count.
+  #
+  # Two texts of one entry after your yes are bad here, and the run goes to
+  # `take_master`.
   #
   # The copy gets its commits only from the clean copy, and no `include.path`.
   # So no commit that is only in `work` gets into it. Then the step runs
@@ -3981,7 +3988,7 @@ steps:
             log "$v" HEAD default
             log "$j" "$new" new
             if awk '
-              function version(s,   t) {
+              function version(s) {
                 if (s !~ /^## \[?[0-9]+\.[0-9]+\.[0-9]+/) return ""
                 match(s, /[0-9]+\.[0-9]+\.[0-9]+/)
                 return substr(s, RSTART, RLENGTH)
@@ -4003,7 +4010,7 @@ steps:
                     if ((head["one", v] || head["two", v]) && !head["new", v]) exit 1
                     continue
                   }
-                  if (l ~ /^\[[^]]*\]:/) continue
+                  if (l ~ /^\[(Unreleased|[0-9]+\.[0-9]+\.[0-9]+)\]:/) continue
                   one = count["one", l] + 0
                   two = count["two", l] + 0
                   if (count["base", l] && (!one || !two)) continue

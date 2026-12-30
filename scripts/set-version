@@ -17,7 +17,9 @@
 #
 # The second word `two-texts` starts only the look for such an entry. It
 # changes no file. The exit status is 3 if a merge of the run has two texts of
-# one entry, and 0 if it finds none. Each other error has the exit status 1.
+# one entry. It is 0 if the look finds none. Each other error has the exit
+# status 1.
+#
 # With a commit as the third word, it checks a correction. It compares
 # `CHANGELOG.md` of that commit with the one of `HEAD`. A bad correction also
 # has the exit status 3.
@@ -200,7 +202,8 @@ log_of() {
 # Each merge commit of the run, the newest first. The repair of the entries
 # compares its merge base, its two parents and the merge commit itself.
 if [ "$mode" = check ]; then
-  upto=$(g rev-parse --verify --quiet "$upto^{commit}") || cannot_read "the commit $3"
+  wanted=$upto
+  upto=$(g rev-parse --verify --quiet "$wanted^{commit}") || cannot_read "the commit $wanted"
 fi
 merges=$(g log --no-show-signature --first-parent --merges --format='%H %P' "origin/master..$upto") ||
   cannot_read "the merge commits of the run"

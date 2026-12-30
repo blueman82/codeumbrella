@@ -320,6 +320,13 @@ fn a_different_error_of_the_look_has_the_exit_code_1() {
     assert!(error.contains("CHANGELOG.md is a link"), "{error}");
 }
 
+#[test]
+fn the_error_of_a_bad_commit_names_that_commit() {
+    let project = Project::two_sides(EXAMPLES[0]);
+    let error = project.gives(1, &[LOOK, "no-such-commit"]);
+    assert!(error.contains("the commit no-such-commit"), "{error}");
+}
+
 // ---------------------------------------------------------------------
 // The correction
 // ---------------------------------------------------------------------
