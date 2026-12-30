@@ -42,7 +42,7 @@ Set by: an incident, 18 November 2026
 
 - After a kill of a command, `lock`, a Running notebook and workers stay. Three runs on 18 November 2026 showed this. No code catches a signal, so the next command repairs the run.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "After a kill of a command, `lock`, a"
+Rule: docs/rules/safety.md, part Locks, stop and repair: "After a kill, `lock`, a Running"
 
 ## D6. Same run id in two folders
 
@@ -50,7 +50,7 @@ Set by: an incident, 19 November 2026
 
 - Two runs in two folders got the same id on 19 November 2026. The two runs pushed to one branch.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "The id of a new run is `run-<Unix"
+Rule: docs/rules/safety.md, part Locks, stop and repair: "A new run id is `run-<Unix"
 
 ## D7. Full disk and the Claude result line
 
@@ -1461,7 +1461,7 @@ Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
   - "A worker can write that config." in the rule about `take_master`.
 - The rules about `lock` and `worker.<number>` there have new words. They replace the texts about only a number, only a name and only a worker.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder shows this, with that command's number and start time." The other lines with the mark D128 also apply
+Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder has its number and start time." The other lines with the mark D128 also apply
 
 ## D129. Seven small repairs of the sheet and the documents
 
