@@ -177,13 +177,22 @@ fix_marks='
   }
 '
 
+# The `awk` function that drops the white space at the end of a line.
+trim_end='
+  function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+'
+# Prints 1 if the file `$1` ends with a line end or is empty, else 0.
+has_last_end() {
+  if [ -z "$(tail -c 1 "$1")" ]; then echo 1; else echo 0; fi
+}
+
 # The numbers of the decisions. An entry of the run is one whose heading
 # `origin/master` does not have.
 : > "$tmp/map"
 if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
   master_file docs/decisions.md
-  awk -v map="$tmp/map" "$fix_marks"'
-    function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+  awk -v map="$tmp/map" "$fix_marks$trim_end"'
+    BEGIN { limit = 9999 }
     FILENAME == ARGV[1] {
       if ($0 ~ /^## D[0-9]+\./) {
         heading[trim($0)] = 1
@@ -196,13 +205,13 @@ if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
       n++
       number[n] = substr($2, 2) + 0
       # A count up to a very large number has no end.
-      if (number[n] > 9999 && big == "") big = substr($2, 1, index($2, ".") - 1)
+      if (number[n] > limit && big == "") big = substr($2, 1, index($2, ".") - 1)
       run[n] = !(trim($0) in heading)
       if (number[n] > high) high = number[n]
     }
     { if (n) body[n] = body[n] $0 "\n"; else top = top $0 "\n" }
     function too_large(mark) {
-      printf "set-version: docs/decisions.md has the number %s, above 9999.\n", mark > "/dev/stderr"
+      printf "set-version: docs/decisions.md has the number %s, above %d.\n", mark, limit > "/dev/stderr"
       exit 1
     }
     END {
@@ -217,7 +226,7 @@ if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
       last = high
       for (v = 1; v <= last; v++) if ((v in own) && (v in taken)) {
         new[v] = ++high
-        if (high > 9999) too_large("D" high)
+        if (high > limit) too_large("D" high)
         number[own[v]] = high
         print v, high > map
         renumbered = 1
@@ -272,9 +281,7 @@ if [ -s "$tmp/map" ]; then
       continue
     fi
     master_file "$name"
-    end=1
-    [ -z "$(tail -c 1 "./$name")" ] || end=0
-    awk -v end="$end" "$fix_marks"'
+    awk -v end="$(has_last_end "./$name")" "$fix_marks"'
       FILENAME == ARGV[1] { new[$1] = $2; next }
       FILENAME == ARGV[2] { known[$0] = 1; next }
       {
@@ -303,10 +310,7 @@ if grep -Fqx CHANGELOG.md "$tmp/changed"; then
   log=$stage
 fi
 if ! has_nul "$log"; then
-  end=1
-  [ -z "$(tail -c 1 "$log")" ] || end=0
-  awk -v end="$end" '
-    function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+  awk -v end="$(has_last_end "$log")" "$trim_end"'
     function label(s) {
       s = trim(s)
       if (s == "## [Unreleased]" || s == "## Unreleased") return "Unreleased"
@@ -355,6 +359,10 @@ if ! has_nul "$log"; then
         latest = k
       }
     }
+    # Ends the open part of the work copy, or the open entry of another input.
+    function close_open() {
+      if (kind == "work") close_part(); else close_entry()
+    }
     function wants(key, v, count) {
       if (!((key, v) in want)) places[key] = places[key] v "\n"
       want[key, v] += count
@@ -381,7 +389,7 @@ if ! has_nul "$log"; then
     }
 
     FNR == 1 {
-      if (kind == "work") close_part(); else close_entry()
+      close_open()
       kind = role
       version = ver
       lab = ""
@@ -404,7 +412,7 @@ if ! has_nul "$log"; then
     }
     addresses { between[a] = between[a] $0 "\n"; next }
     /^## / {
-      if (kind == "work") close_part(); else close_entry()
+      close_open()
       lab = label($0)
       part = ""
       if (kind == "master" && !(lab in master_head)) master_head[lab] = trim($0)
@@ -420,7 +428,7 @@ if ! has_nul "$log"; then
       next
     }
     /^### / {
-      if (kind == "work") close_part(); else close_entry()
+      close_open()
       part = trim($0)
       if (kind == "work" && section) {
         seen = part_of(section, part, $0 "\n")
