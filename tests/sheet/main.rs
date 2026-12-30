@@ -61,6 +61,7 @@ mod test_before;
 mod two_texts;
 mod unproved_facts;
 mod user_checker;
+mod version_join;
 mod wait_for_merge;
 mod walls;
 mod writer_fix;

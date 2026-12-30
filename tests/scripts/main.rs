@@ -17,6 +17,7 @@ mod exporter_two;
 mod fuzz_repair;
 mod measure_folders;
 mod measure_rules;
+mod same_number;
 mod set_version;
 mod test_kept;
 mod two_texts;
