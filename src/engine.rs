@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{ErrorKind, Read as _, Write as _};
-use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
@@ -892,6 +893,124 @@ impl Lock {
         };
         fs::File::open(dir.join("lock")).is_ok_and(held)
     }
+
+    /// Gives the file `lock` of a dead command the name `lock.dead`. So its
+    /// number stays as the proof for the lock of the run folder.
+    ///
+    /// # Errors
+    /// Gives an error if the computer cannot change the name. A file that is
+    /// not there is no error.
+    pub fn set_aside(dir: &Path) -> Result<()> {
+        let path = dir.join("lock");
+        match fs::rename(&path, dir.join(DEAD_LOCK)) {
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                bail!("cannot rename {}: {e}", path.display())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The file that keeps the commands of a run apart while they look at it.
+const COMMAND_LOCK: &str = "command.lock";
+
+/// The file `lock` of a dead command, after the repair or `stop`.
+const DEAD_LOCK: &str = "lock.dead";
+
+/// The kernel lock on the file `command.lock` of a run folder. No worker can
+/// open that file to read, so no leftover worker gets this lock. The end of the
+/// value removes the file.
+#[derive(Debug)]
+pub struct CommandLock {
+    dir: PathBuf,
+    file: fs::File,
+}
+
+impl CommandLock {
+    /// Locks the file `command.lock` of the run folder `dir`, with no wait.
+    /// Gives `None` if a different command has the lock.
+    ///
+    /// # Errors
+    /// Gives an error if the computer cannot make or lock the file.
+    pub fn take(dir: &Path) -> Result<Option<Self>> {
+        let path = dir.join(COMMAND_LOCK);
+        let at = || format!("cannot lock the file {}", path.display());
+        loop {
+            // The mode comes with the new file, so no worker can read it first.
+            let mut options = fs::OpenOptions::new();
+            options.write(true).create(true).mode(0o200);
+            let file = options.open(&path).with_context(at)?;
+            match file.try_lock() {
+                Ok(()) => {}
+                Err(fs::TryLockError::WouldBlock) => return Ok(None),
+                Err(fs::TryLockError::Error(e)) => return Err(e).with_context(at),
+            }
+            // The holder removes the file before it unlocks it. So the lock
+            // counts only if the path still has this file.
+            let own = file.metadata().with_context(at)?;
+            match fs::metadata(&path) {
+                Ok(now) if (now.dev(), now.ino()) == (own.dev(), own.ino()) => {
+                    let dir = dir.to_path_buf();
+                    return Ok(Some(Self { dir, file }));
+                }
+                Err(e) if e.kind() != ErrorKind::NotFound => return Err(e).with_context(at),
+                _ => {}
+            }
+        }
+    }
+
+    /// Waits until no command has the lock of `command.lock` in the run folder
+    /// `dir`. It makes and removes no file.
+    ///
+    /// # Errors
+    /// Gives an error if the computer cannot open or lock the file.
+    pub fn wait(dir: &Path) -> Result<()> {
+        let path = dir.join(COMMAND_LOCK);
+        let at = || format!("cannot lock the file {}", path.display());
+        let file = match fs::OpenOptions::new().write(true).open(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            file => file.with_context(at)?,
+        };
+        // The unlock also releases the copy that a child can have. (D138)
+        file.lock().and_then(|()| file.unlock()).with_context(at)
+    }
+
+    /// Locks the run folder, with no wait. Gives `None` if that lock is not
+    /// free and does not count, because the command of the run is dead.
+    ///
+    /// # Errors
+    /// Gives `WouldBlock` if the lock of the run folder counts, and `Error` if
+    /// the computer cannot lock the folder.
+    pub fn folder(&self) -> std::result::Result<Option<FolderLock>, fs::TryLockError> {
+        let folder = fs::File::open(&self.dir).map_err(fs::TryLockError::Error);
+        match folder.and_then(FolderLock::take) {
+            Ok(folder) => Ok(Some(folder)),
+            Err(fs::TryLockError::WouldBlock) if dead_command(&self.dir) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+impl Drop for CommandLock {
+    fn drop(&mut self) {
+        // The name goes first, so no command takes a file that goes away.
+        let path = self.dir.join(COMMAND_LOCK);
+        remove_or_print(&path);
+        if let Err(e) = self.file.unlock() {
+            let line = format!("cannot unlock the file {}: {e}", path.display());
+            log::warn(&line);
+        }
+    }
+}
+
+/// Tells if there is proof that the command of the run in `dir` is dead. Its
+/// number is in `lock`, or with no such file in `lock.dead`.
+fn dead_command(dir: &Path) -> bool {
+    let text = match fs::read_to_string(dir.join("lock")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => fs::read_to_string(dir.join(DEAD_LOCK)),
+        read => read,
+    };
+    text.is_ok_and(|text| holder(&text).is_some_and(is_dead))
 }
 
 /// Tells if the computer has no command with the number `id`. Each other

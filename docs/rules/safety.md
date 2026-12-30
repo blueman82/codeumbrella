@@ -63,26 +63,28 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## Locks, stop and repair
 
-- Only one command can work on a run at a time. The file `lock` in the run folder shows this, with that command's number and start time. (D128)
-- A command holds a kernel lock on `lock`. Until that command is dead, no command repairs or starts the run. `stop` needs `ps` to find that command. (D163, D177)
-- With no start time, `lock` has only the number, as from `stop` at a question or an earlier version. Then it gets no start time check. (D128, D130)
-- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs the person's yes. (D107)
+- Only one command works on a run at a time. The file `lock` in the run folder has its number and start time. (D128)
+- A command holds a kernel lock on `lock`. Until it is dead, no command repairs or starts the run. `stop` needs `ps` to find it. (D163, D177)
+- With no start time, as from `stop` at a question or an earlier version, `lock` gets no start time check. (D128, D130)
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run needs `resume`, with the person's yes. (D107)
   - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
-- After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. (D5)
-- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
-- A live command is the one in `lock` only if its number, its name `codeumbrella` and start time agree. If not, `stop` does not end it, and a free `lock` gets the repair. (D128)
-- For a Running run, the repair ends the workers, removes `lock` and writes Stopped with a note. A run with a different status keeps its notebook.
-- A Running run with no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets the lock before it writes the notebook. Its repair is the same (`why` `kill`). (D102, D126)
+- After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. (D5)
+- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`. (D128)
+- The command in `lock` is live only if number, name `codeumbrella` and start time agree. If not, `stop` does not end it, and a free `lock` gets the repair. (D128)
+- For a Running run, the repair ends workers, renames `lock` to `lock.dead`, writes Stopped. Others keep their notebook.
+- A Running run with no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets `lock` before the notebook write. Its repair is the same (`why` `kill`). (D102, D126)
 - An empty `lock` gets no repair. (D130)
-- The repair reads `lock` again after it opens the notebook. A new text means a new command: no repair.
-- The file `worker.<number>` has the start time of a worker, or of a step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
-- The repair ends such a worker or command only if its start time is the one in the file. (D128)
-- A live command can have a name or a start time that `ps` cannot give. Then `stop` and the repair of a free `lock` give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
-- The chat runs `stop` only after the person says stop. No AI stops a run on its own.
+- The repair reads `lock` again after it opens the notebook. New text means a new command: no repair.
+- The file `worker.<number>` has the start time of a worker or step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
+- The repair ends that worker or command only if its start time agrees. (D128)
+- `ps` sometimes gives no name or start time of a live command. Then `stop` and the repair of a free `lock` give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
+- The chat runs `stop` only after the person says stop. No AI stops a run alone.
 - `answer` and `resume` get the lock before they read the notebook.
+- `stop`, `answer`, `resume`, a goal task and each repair first lock `command.lock` (mode `0200`). A goal waits for it after a task kill. (D180)
+- A taken folder lock does not count if `lock`, else `lock.dead`, names a dead command (`kill -0`). (D180)
 - A command unlocks the run folder itself, so a child cannot keep that lock. (D138)
-- The id of a new run is `run-<Unix seconds>-<four digits>`.
-- The end of the workers first reads each file `worker.<number>`. So an error of `ps` changes no file.
+- A new run id is `run-<Unix seconds>-<four digits>`.
+- The end of the workers first reads each `worker.<number>`, so a `ps` error changes no file.
 
 ## Workers, settings and the sandbox
 

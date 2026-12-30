@@ -2677,3 +2677,30 @@ These sentences no longer apply: D68 for a comment and for a text that the comma
 The other solution was one more script for the words of comments. The person refused word rules for comments, so there is no such script.
 
 Rule: `docs/rules/safety.md`, part "Plain words and STE". `roles/reviewer.md`, rule 13. `roles/attacker.md`, the rule for the paper tests.
+
+## D180. A leftover worker does not block a run with the lock of the run folder
+
+Set by: the task and its plan, 30 December 2026
+
+The cause:
+
+- PR 289 corrected the lock of the file `lock` only. A worker that stays after a kill can also get the lock of the run folder.
+- `stop` and `resume` then gave an error, and `status` did no repair. A goal waited with no end. No command could repair the run.
+
+The decisions:
+
+- The commands get a second lock, `command.lock`, that no worker can open. It keeps two commands apart (D3 of the plan).
+- The lock of the run folder does not count if the command of the run is dead. The proof is the proof of the file `lock`.
+- The repair gives `lock` the name `lock.dead`, so the number stays for a `resume` after it.
+
+Refused:
+
+- The commands ignore the folder lock if the number in `lock` is dead. Two commands that repair the same run then see the same number and work together (D4 of the plan).
+- The repair ends the recorded workers first, and then gets the folder lock. A leftover command with no record then continues to block the run (D5 of the plan).
+
+Limits:
+
+- A command of an earlier version does not know `command.lock`. With a dead number in `lock`, the new version does not see that command. This is possible only during an update (D11 of the plan).
+- An unknown command can keep the folder after a good `resume`. The command of the run is then live, so `stop` gives the error of today (D12 of the plan).
+
+Rule: `docs/rules/safety.md`, part "Locks, stop and repair".
