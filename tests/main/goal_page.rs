@@ -134,14 +134,17 @@ merge)
   part=$(jq -r .task "$d/state.json" | sed -n 's/^Make part //p' | head -n 1)
   if [ -f "$CU_DATA/hold.$part" ]; then
     : > "$CU_DATA/held.$part"
-    while [ -f "$CU_DATA/hold.$part" ]; do sleep 0.05; done
+    i=0
+    while [ -f "$CU_DATA/hold.$part" ] && [ "$i" -lt 36000 ]; do sleep 0.05; i=$((i + 1)); done
   fi
   [ ! -f "$CU_DATA/no-merge" ] || { echo "no merge" >&2; exit 1; }
   mkdir -p "$d/papers/pr"
   echo "Add the part $part." > "$d/papers/pr/title.txt"
   new=2222222222222222222222222222222222222222
   if [ -n "$goal" ]; then
-    until mkdir "$CU_DATA/merge.d" 2> /dev/null; do sleep 0.05; done
+    i=0
+    while [ "$i" -lt 36000 ] && ! mkdir "$CU_DATA/merge.d" 2> /dev/null; do sleep 0.05; i=$((i + 1)); done
+    [ "$i" -lt 36000 ] || exit 1
     trap 'rmdir "$CU_DATA/merge.d"' EXIT
     b=refs/heads/codeumbrella/$goal
     tip=$(git -C "$origin" rev-parse "$b")

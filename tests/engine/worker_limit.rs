@@ -143,7 +143,10 @@ fn a_silent_worker_stops_with_the_text_of_no_new_output() {
 
 #[test]
 fn a_worker_with_endless_output_stops_at_the_total_limit() {
-    let dir = folder("claude", "while :; do echo '{}'; sleep .1; done");
+    let dir = folder(
+        "claude",
+        "i=0; while [ $i -lt 18000 ]; do echo '{}'; sleep .1; i=$((i + 1)); done",
+    );
     let said = work(&dir, "claude", 2);
     let text = "the worker did not end in 0 minutes in total";
     assert!(said.contains(text), "{said}");

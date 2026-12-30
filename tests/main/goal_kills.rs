@@ -92,7 +92,8 @@ hold=yes
 case $text in *'Make part b'*) hold=no ;; esac
 if [ "$hold" = yes ] && [ -f "$CU_DATA/hold" ]; then
   : > "$CU_DATA/held"
-  while [ -f "$CU_DATA/hold" ]; do sleep 0.05; done
+  i=0
+  while [ -f "$CU_DATA/hold" ] && [ "$i" -lt 36000 ]; do sleep 0.05; i=$((i + 1)); done
 fi
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"good"}}'
 "#;
@@ -122,7 +123,8 @@ echo start >> "$CU_DATA/df.txt"
 if [ ! -f "$CU_DATA/df.pid" ]; then
   echo $PPID > "$CU_DATA/df.new"
   mv "$CU_DATA/df.new" "$CU_DATA/df.pid"
-  while [ ! -f "$CU_DATA/go" ]; do sleep 0.05; done
+  i=0
+  while [ -d "$CU_DATA" ] && [ ! -f "$CU_DATA/go" ] && [ "$i" -lt 36000 ]; do sleep 0.05; i=$((i + 1)); done
 fi
 echo 'Filesystem blocks used left full at'
 echo 'disk 100 1 99999999999 1% /'

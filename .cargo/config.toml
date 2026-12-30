@@ -2,3 +2,8 @@
 # or the macOS shim `/usr/bin/git` adds a start of a command to each call.
 [target.'cfg(unix)']
 runner = ["sh", "-c", 'd=$(git --exec-path 2>/dev/null) && PATH="$d:$PATH"; exec "$@"', "sh"]
+
+# A full test with one thread for each core makes the computer slow. Thus
+# `cargo test` uses 6 test threads. A value from the shell wins.
+[env]
+RUST_TEST_THREADS = "6"

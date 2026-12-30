@@ -190,7 +190,8 @@ steps:
 const CLAUDE: &str = r#"#!/bin/sh
 top=../../../../..
 echo $$ >> $top/started
-while test -e $top/slow; do sleep .1; done
+i=0
+while test -e $top/slow && [ $i -lt 18000 ]; do sleep .1; i=$((i + 1)); done
 sleep 1
 echo '{"type":"result","is_error":false,"result":"","structured_output":{"ok":true,"summary":"done"}}'
 "#;

@@ -169,7 +169,9 @@ merge)
     echo "a new change is there" >&2
     exit 1
   fi
-  until mkdir "$CU_DATA/merge.d" 2> /dev/null; do sleep 0.1; done
+  i=0
+  while [ "$i" -lt 18000 ] && ! mkdir "$CU_DATA/merge.d" 2> /dev/null; do sleep 0.1; i=$((i + 1)); done
+  [ "$i" -lt 18000 ] || exit 1
   trap 'rmdir "$CU_DATA/merge.d"' EXIT
   to=$(git -C "$c" symbolic-ref refs/remotes/origin/HEAD)
   to=${to#refs/remotes/origin/}
@@ -200,7 +202,8 @@ echo "$name" >> calls
 [ ! -f "$name.new" ] || echo more >> "$papers/spec/new.md"
 if [ -f "$name.hold" ]; then
   : > "$name.held"
-  while [ -f "$name.hold" ]; do sleep 0.05; done
+  i=0
+  while [ -f "$name.hold" ] && [ "$i" -lt 36000 ]; do sleep 0.05; i=$((i + 1)); done
 fi
 if [ -f "$name.once" ]; then
   mv "$name.once" "$name.used"

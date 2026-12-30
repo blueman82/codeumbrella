@@ -34,30 +34,30 @@ The supervisor knows three things about software work. They are the exit code of
 ## Commands
 
 ```sh
-cargo fmt --check                          # layout
-cargo clippy --all-targets -- -D warnings  # usual errors, and a warning stops the code
-cargo test                                 # tests, with a simulated worker
-cargo build --locked                       # build
-cargo deny check && cargo audit            # look for bad packages, after a package change
-cargo +nightly fuzz run <target> --sanitizer none   # fuzz one target, with nightly Rust
+cargo fmt --check # layout
+cargo clippy --all-targets -- -D warnings # usual errors, and a warning stops the code
+cargo test # tests, with a simulated worker
+cargo build --locked # build
+cargo deny check && cargo audit # look for bad packages, after a package change
+cargo +nightly fuzz run <target> --sanitizer none # fuzz one target, with nightly Rust
 
-codeumbrella init                          # put the default sheet and rules pages into a project
-codeumbrella init --update                 # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
-codeumbrella run "<task>"                  # start a run for a task
-codeumbrella goal "<goal>"                 # divide a goal into queue tasks: line `goal:` of the sheet, role `task_planner`
-codeumbrella run --next                    # start the first task of the queue that is not held, or give an error. Other runs can be active
-codeumbrella clean [run-id]                # remove `work`, `clean` and the marked temp folders of each Done or Stopped run (not those of a stopped goal), or of one
-codeumbrella --min-free-gb <number> run "<task>"  # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
-codeumbrella queue                         # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets a line `Held:` with the cause
-codeumbrella status [run-id]               # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first.
-codeumbrella status --wait <run-id>        # wait until the run is not `Running`, then show it
-codeumbrella answer <run-id> <step> yes|no ["text"]   # answer the question of that step, then continue
-codeumbrella stop <run-id>                 # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
-codeumbrella resume <run-id> [--by person|chat]  # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`. A goal can start at the step of `again`
-codeumbrella requeue <run-id> [--not-merged]   # put the task of a stopped queue run back, with its first file name. An error after a merge of its PR
+codeumbrella init # put the default sheet and rules pages into a project
+codeumbrella init --update # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
+codeumbrella run "<task>" # start a run for a task
+codeumbrella goal "<goal>" # divide a goal into queue tasks: line `goal:` of the sheet, role `task_planner`
+codeumbrella run --next # start the first task of the queue that is not held, or give an error. Other runs can be active
+codeumbrella clean [run-id] # remove `work`, `clean` and the marked temp folders of each Done or Stopped run (not those of a stopped goal), or of one
+codeumbrella --min-free-gb <number> run "<task>" # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
+codeumbrella queue # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets a line `Held:` with the cause
+codeumbrella status [run-id] # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first.
+codeumbrella status --wait <run-id> # wait until the run is not `Running`, then show it
+codeumbrella answer <run-id> <step> yes|no ["text"] # answer the question of that step, then continue
+codeumbrella stop <run-id> # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
+codeumbrella resume <run-id> [--by person|chat] # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`. A goal can start at the step of `again`
+codeumbrella requeue <run-id> [--not-merged] # put the task of a stopped queue run back, with its first file name. An error after a merge of its PR
 ```
 
-Run all four `cargo` commands before you say that work is complete.
+Run all four `cargo` commands before you say that work is complete. A chat starts a full test with `lockf -k ~/.config/codeumbrella/test.lock cargo test`. A worker uses no `lockf`, because its sandbox cannot write that file. Start no `lockf` in a different `lockf`. (D166)
 
 ## Words
 
@@ -105,7 +105,7 @@ Run all four `cargo` commands before you say that work is complete.
 | `monitoring/` | Prometheus, Grafana and its dashboards, and `hollis/`, a page that tells and drives the runs. See its `README.md`. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
-| `.cargo/` | `config.toml`: `cargo test` and `cargo run` put the installed `git` first on `PATH`. |
+| `.cargo/` | `config.toml`: `cargo test` and `cargo run` put the installed `git` first on `PATH`. They also get 6 test threads. |
 | `docs/rules/` | The full rules: `sheet.md` for the steps of the sheet, `safety.md` for the walls, `versions.md` for versions. |
 | `docs/decisions.md` | The history: each decision, its cause and its date. |
 | `ARCHITECTURE.md`, `README.md` | The diagrams of the factory with their notes, and the guide for a new person. |
