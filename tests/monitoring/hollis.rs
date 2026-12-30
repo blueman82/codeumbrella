@@ -471,6 +471,7 @@ try:
     assert not any(x.get('permit') for x in out) and said == 'The answer was deny for r1.', out
     sys.path.insert(0, hollis)
     import server as code
+    os.environ['PATH'] = home + '/bin:' + os.environ['PATH']
     code.PATIENCE = 1  # no answer in time is a no
     asked, mind = [], code.Mind('opus', 'friend')
     def wait():
@@ -778,6 +779,53 @@ assert facts.record(key)['why'].startswith('The factory put this task to the sid
 key, d = run(9, log=[line('show_github_checks', summary='2 good, 1 bad, on this computer. Bad: `lint`.')], files={'local-output/lint.log': ''})
 r = facts.record(key)
 assert r['local'] and [(i['name'], i['checks'], i['bad']) for i in r['items']] == [('Run the checks on this computer', [2, 1, 0], False)], r
+
+# The merge is a step that the person sees, but only after the step that knows that it is complete.
+merge = [line('merge'), line('wait_for_merge')]
+key, d = run(9, status='Done', at=None, log=merge)
+assert [(i['name'], i['kind'], i['bad']) for i in facts.record(key)['items']] == [('Merged', 'merge', False)], facts.record(key)['items']
+key, d = run(9, status='Done', at=None, log=merge[:1])  # an earlier sheet
+assert [i['name'] for i in facts.record(key)['items']] == ['Merged']
+key, d = run(9, status='Stopped', at='wait_for_merge', log=[merge[0], line('wait_for_merge', False)])
+assert 'Merged' not in [i['name'] for i in facts.record(key)['items']]
+
+# The record check: each line of a record is on the page, or it has a reason.
+import check_records
+def found(n, log, status='Done', at=None, place=shop, **k):
+    key, _ = run(n, status=status, at=at, log=log, place=place)
+    p, rid, s = next(x for x in facts.every_run([dict(name=os.path.basename(place), runs=place + '/.codeumbrella/runs/', hidden=place != shop)]) if x[1] == f'run-{n}')
+    return check_records.faults(p, rid, s), [i['step'] for i in facts.read_run(p, rid, s, facts.Known)['items'] if i['bad']]
+assert found(12, [line('a_step_with_no_reason'), line('push')])[0] == ['a good step that is not on the page: a_step_with_no_reason']
+assert found(12, [line('push'), line('take_master', False)]) == ([], ['take_master'])
+# A bad result that picks the next step has a reason. One that stopped the run is on the page, also after a new start.
+assert found(12, [line('check', False), work('repair'), line('check', False), line('check')]) == ([], ['check'])
+for status in ('Stopped', 'Running'):
+    assert found(12, [line('push', False)], status, 'push') == ([], ['push'])
+assert found(12, [line('merge')], place=home + '/hidden-too')[0] == []
+real, facts.stops = facts.stops, lambda *a: False
+assert found(12, [line('push', False), line('push')])[0] == ['a bad step that is not on the page: push']
+facts.stops = real
+
+# The night: one task for each new fault, not two for the same, and a robot with no result is a fault too.
+import check_night, types
+known = home + '/known'
+one = [('a dead click', 'robot'), ('a second fault', 'robot')]
+assert check_night.save(shop, one, known) == one and check_night.save(shop, one, known) == []
+assert check_night.save(shop, [(f'fault {n}', 'robot') for n in range(9)], known) == [(f'fault {n}', 'robot') for n in range(5)]
+made = [x for x in os.listdir(shop + '/.codeumbrella/queue') if x.startswith('~hollis-')]
+assert len(made) == 7 and any('a dead click' in open(shop + '/.codeumbrella/queue/' + x).read() for x in made)
+for x in made:
+    os.remove(shop + '/.codeumbrella/queue/' + x)
+answers = []
+real_run, check_night.subprocess.run = check_night.subprocess.run, lambda *a, **k: types.SimpleNamespace(stdout=answers.pop(0))
+head = 'Mac: 40 clicks on 30 different things in 9 views. Seed 3.\n'
+answers[:] = [head + 'FAULT Mac: no logo (home, task)\nFAULT phone: no logo (memory)\nFAULT Mac: by chance (home)\n', head + 'FAULT Mac: no logo (home, task)\n']
+assert check_night.clicks() == {'no logo'}
+answers[:] = [head]
+assert check_night.clicks() == set()
+answers[:] = ['', '']
+assert check_night.clicks() == {'the click robot gave no result'}
+check_night.subprocess.run = real_run
 
 # The order. A chat keeps its own tasks.
 open(home + '/theirs', 'w').write('run-5\n')

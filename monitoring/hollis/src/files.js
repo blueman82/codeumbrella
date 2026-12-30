@@ -2,9 +2,24 @@
 // Each name and each text goes on the page as text only. So a file cannot put a link, a picture or a command on it.
 import { call } from './voice.js';
 
+// A text of the factory with its headings, lists, tables and code. Each part is text only. A line joins the one before it only if that one is long, because a short line ends there.
+export function markdown(el, t) {
+  const line = (tag, t, c) => { const e = el(tag, c); t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).forEach(x => e.append(/^`.+`$/.test(x) ? el('code', '', x.slice(1, -1)) : /^\*\*.+\*\*$/.test(x) ? el('b', '', x.slice(2, -2)) : x)); return e; };
+  const out = [], l = t.split('\n');
+  for (let k = 0; k < l.length; k++) {
+    const x = l[k], h = /^(#{1,6}) (.+)/.exec(x), fence = /^\s*(`{3,})(.*)/.exec(x), last = out.at(-1);
+    if (fence) { const end = new RegExp(`^\\s*\`{${fence[1].length},}\\s*$`), c = fence[2].trim() ? [fence[2]] : []; /* each word of the text shows: a person says yes to it */ while (++k < l.length && !end.test(l[k])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); }
+    else if (h) out.push(line(`h${Math.min(4, h[1].length + 1)}`, h[2]));
+    else if (/^\s*\|/.test(x)) { const b = el('table'), w = el('div', 'wide'); for (; k < l.length && /^\s*\|/.test(l[k]); k++) if (!/^[\s|:-]+$/.test(l[k])) { const r = el('tr'); l[k].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).forEach(c => r.append(line(b.childElementCount ? 'td' : 'th', c.trim()))); b.append(r); } k--; w.append(b); out.push(w); }
+    else if (/^\s*([-*]|\d+\.) /.test(x)) { const e = line('p', x.trim().replace(/^[-*] /, '• '), 'li'); e.style.marginLeft = `${Math.min(3, x.search(/\S/) / 2)}em`; out.push(e); }
+    else if (x.trim()) { if (last?.tagName === 'P' && l[k - 1]?.trim().length > 60 && !/^[A-Z][\w ]*:/.test(x)) last.append(' ', ...line('p', x.trim()).childNodes); else out.push(line('p', x)); }
+  }
+  return out;
+}
+
 const FIRST = 20, PAPERS = ['task.txt', 'spec.md', 'tests', 'pr', 'lessons', 'follow_ups'];
 export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, ball, leave, blip, whoosh }) {
-  const box = el('section'), list = el('div', 'p fl'), text = el('div', 'p ft'), find = el('input'), rows = el('div', 's fr'), head = el('div', 'fh'), body = el('div', 's fb'), shut = button('Close', leave, 'way fx');
+  const box = el('section'), list = el('div', 'p fl'), text = el('div', 'p ft'), find = el('input'), rows = el('div', 's fr'), head = el('div', 'fh'), body = el('div', 's fb text'), shut = button('Close', leave, 'way fx');
   box.id = 'files'; box.hidden = true; box.setAttribute('aria-label', 'Files'); find.type = 'search'; find.autocomplete = 'off'; body.tabIndex = 0; head.setAttribute('aria-live', 'polite'); list.append(el('h2', '', 'Files'), find, rows); text.append(head, body); box.append(shut, list, text); document.body.append(box);
   let kids, names, bad, open, more, file, cur, hits, stage = '', began = 0, turn = 0;
   const size = n => n == null ? '' : n < 1000 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`, day = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? `today ${hm(t)}` : date(t); };
@@ -60,10 +75,6 @@ export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, b
   }, 220); };
 
   // ---------- the text
-  const line = (tag, t, c) => { const e = el(tag, c); t.split(/(`[^`]+`|\*\*[^*]+\*\*)/).forEach(x => e.append(/^`.+`$/.test(x) ? el('code', '', x.slice(1, -1)) : /^\*\*.+\*\*$/.test(x) ? el('b', '', x.slice(2, -2)) : x)); return e; };
-  function page(t) { // headings, lists, tables and code of a .md file
-    const out = [], l = t.split('\n'); for (let k = 0; k < l.length; k++) { const x = l[k], h = /^(#{1,6}) (.+)/.exec(x); if (/^\s*```/.test(x)) { const c = []; while (++k < l.length && !/^\s*```/.test(l[k])) c.push(l[k]); out.push(el('pre', 'fence', c.join('\n'))); } else if (h) out.push(line(`h${Math.min(4, h[1].length + 1)}`, h[2])); else if (/^\s*\|/.test(x)) { const b = el('table'); for (; k < l.length && /^\s*\|/.test(l[k]); k++) if (!/^[\s|:-]+$/.test(l[k])) { const r = el('tr'); l[k].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).forEach(c => r.append(line(b.childElementCount ? 'td' : 'th', c.trim()))); b.append(r); } k--; const w = el('div', 'wide'); w.append(b); out.push(w); } else if (/^\s*([-*]|\d+\.) /.test(x)) { const e = line('p', x.trim().replace(/^[-*] /, '• '), 'li'); e.style.marginLeft = `${Math.min(3, x.search(/\S/) / 2)}em`; out.push(e); } else if (x.trim()) { const last = out.at(-1); if (last?.tagName === 'P' && l[k - 1]?.trim()) last.append(' ', ...line('p', x.trim()).childNodes); else out.push(line('p', x)); } } return out;
-  }
   // A JSON file, or each line of a JSONL file, as parts that open. Null if it is no good JSON. A bad line shows as it is.
   const words = v => { const c = v?.message?.content, b = Array.isArray(c) ? c[0] : c, x = v?.summary ?? v?.line ?? v?.why ?? (typeof b === 'string' ? b : b?.text ?? b?.thinking ?? b?.content ?? (b?.name && `${b.name}: ${Object.values(b.input || {}).find(i => typeof i === 'string') ?? ''}`)) ?? v?.result; return (typeof x === 'string' ? x : x ? JSON.stringify(x) : '').slice(0, 600); };
   function data(t, lines) {
@@ -77,9 +88,9 @@ export function files({ leaf, el, button, hm, date, still, phone, runs, tasks, b
   async function show(p, name, times = 1) {
     file = p; if (name) names.set(p, name); draw(); blip(1500, .03); const n = called(p), trail = el('nav', 'crumbs'); trail.setAttribute('aria-label', 'The folders of this file'); way(p).slice(0, -1).filter(q => q !== p).forEach(q => trail.append(button(called(q), () => reveal(q), 'link'))); trail.append(el('b', '', n));
     let d; try { d = await ask(p, 'files', times); } catch { return file === p && trouble(p); } if (file !== p) return;
-    let t = d.text ?? ''; const md = /\.md$/i.test(p), prose = md || /\.txt$/i.test(p), top = md && /^# (.+)\n?/.exec(t); if (top) t = t.slice(top[0].length); const tree = /\.jsonl?$/i.test(p) && t.trim() && data(t, /l$/i.test(p));
+    let t = d.text ?? ''; const md = /\.md$|\/\.codeumbrella\/.*\.txt$/i.test(p), prose = md || /\.txt$/i.test(p), top = md && /^# (.+)\n?/.exec(t); if (top) t = t.slice(top[0].length); const tree = /\.jsonl?$/i.test(p) && t.trim() && data(t, /l$/i.test(p));
     head.replaceChildren(trail, el('h1', '', top ? top[1].replace(/[`*]/g, '') : n), el('p', 'sub', [top && n, base(p) !== n && base(p), size(d.size), d.time && `changed ${day(d.time)}${day(d.time).startsWith('today') ? '' : ' ' + hm(d.time)}`, d.cut && 'only the first part is here'].filter(Boolean).join(', ')));
-    body.replaceChildren(...(d.note ? [el('p', 'note', d.note)] : !t.trim() ? [el('p', 'note', 'This file is empty.')] : tree ? tree : md ? page(t) : [code(t, prose)]), ...(d.cut ? [el('p', 'note', 'This file is long. Only its first part is here.'), ...(times < 64 ? [button('Show more of this file', e => { e.currentTarget.textContent = 'I get more of it…'; show(p, name, times * 4); }, 'link')] : [])] : [])); if (times > 1) return body.focus({ preventScroll: true }); body.scrollTo(0, 0); if (phone()) shut.focus({ preventScroll: true });
+    body.replaceChildren(...(d.note ? [el('p', 'note', d.note)] : !t.trim() ? [el('p', 'note', 'This file is empty.')] : tree ? tree : md ? markdown(el, t) : [code(t, prose)]), ...(d.cut ? [el('p', 'note', 'This file is long. Only its first part is here.'), ...(times < 64 ? [button('Show more of this file', e => { e.currentTarget.textContent = 'I get more of it…'; show(p, name, times * 4); }, 'link')] : [])] : [])); if (times > 1) return body.focus({ preventScroll: true }); body.scrollTo(0, 0); if (phone()) shut.focus({ preventScroll: true });
   }
   // Opens each folder on the way to one path.
   async function reveal(p) { find.value = ''; hits = null; for (const q of way(p)) { await load(q).catch(() => { }); open.delete(q); open.add(q); } cur = p; if (phone()) file = null; draw(); [...rows.children].find(b => b.dataset.path === p)?.scrollIntoView({ block: 'nearest' }); }

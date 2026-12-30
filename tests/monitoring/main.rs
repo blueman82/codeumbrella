@@ -9,4 +9,5 @@ mod conductor;
 mod dashboards;
 mod goal_card;
 mod hollis;
+mod simulated_claude;
 mod waits_are_no_work;
