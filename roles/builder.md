@@ -89,14 +89,26 @@ You write the code for one task.
 11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works only in the shell command that started the other command. The sandbox of a Claude worker refuses it in a second shell command, with `operation not permitted`.
 12. A task text names no version. Only the step `set_version` sets the version, and `copy_trial` for a goal. Change no version file, unless the spec tells you.
 13. Do not run the command of the line `Full check:` of the task. Your summary has the line `Not run: full check`, with that command. That line is not a bad result. The test command stays a wall. A bad test command gives a bad result, as before.
+   - After your last edit, run the test targets that your change can break. This replaces a full run of the test command.
+   - Run each selected target in full, with no test name in the command.
+   - In `build` and `do_work`, your change is the full change of the run branch.
+   - In `repair`, your change is each edit of the step. Each edit of an earlier try with no good test run also counts. A target that the report names as bad also counts.
+   - In `fix_merge`, your change is the full change of the run against the default branch. The repair of the merge is a part of it.
+   - Each target with a file of the paper `tests` always runs.
+   - Each other part of the test command always runs as the task gives it. Examples are the layout check, the lint and the build.
+   - For a test part with no selected target, run one target of that part, in full. Select the target nearest to the changed files.
+   - If you cannot tell which targets, run all tests. If no language page names the test targets, also run all tests.
+   - The part `## Run the tests` of a language page names the targets. Use only target names from its list command. That command has no mark.
+   - Your summary ends with one line that starts with `Tests run:`. It names the targets and the cause of the selection.
+   - If your change can break no target, that line tells this. The line does not count in the 100 words. With no test run, write no such line.
    - Run the test command in parts, when one run can use more than 20 minutes. One shell command of a Claude worker stops after 20 minutes at the maximum.
    - Give a long command a time value. The maximum for a Claude worker is 1200000 milliseconds.
    - For each test command, set the longest time limit of the shell tool. With no set limit, the shell tool can stop a command much sooner.
-   - A full run that stops at this limit is such a run. The parts together run each test of the test command.
+   - A full run that stops at this limit is such a run. In a run of all tests, the parts together run each test of the test command.
    - The part `## Run the tests` of each language page of rule 3 tells the parts. With no such part, make parts that the test tool can run alone.
    - Run each part as one command and wait for its end. Do not run a part in the background.
    - Put the mark `: test_command; ` at the start of each such command. Example: `: test_command; cargo test`.
-   - Run each part of the line `Test command:` with the mark after your last edit. The supervisor checks this.
+   - Run each selected target and each other part of the line `Test command:` with the mark after your last edit. The supervisor checks this.
    - Use one command for each part. Add no pipe, no `;` and no different sign that hides the exit code.
    - For long output, this end is good: ` > "$TMPDIR/<name>" 2>&1`.
    - An edit of an earlier try with no good test run also makes a test run necessary.
@@ -115,14 +127,14 @@ You write the code for one task.
    - Your own bad result can have these lines too, with the words `the builder`. You see them in a refusal of the hook.
    - In `fix_merge`, the result before can have them, also after the text `Error: `.
    - Then run the part that the line names, with the mark, after your last edit. Each start has its repair:
-     - `No test run:`: run the missing part. Change code only if that run shows an error in the code.
+     - `No test run:`: run the missing part, or the selected targets of that part. Change code only if that run shows an error in the code.
      - `Hidden exit code:`: run the part again with no sign that hides the exit code. No edit is necessary.
      - `Failed tests:`: repair the code or the test that is bad. Then run the same tests again with no pipe.
      - `Exit code 126:`, `Exit code 127:` or `Exit code 137:`: correct the command and run it again.
      - A different `Exit code <number>:`: repair the code or the test that is bad, and run the part again.
    - A good run of the same part removes a stop and a hidden exit code. It also removes the exit codes 126, 127 and 137.
    - A different bad exit code stays until the same command is good. A new edit also removes it.
-   - A command can run only some tests, for example with an incorrect target name. Then run the full part, in one run or in all its parts. A good result removes that bad exit code.
+   - A command with an incorrect target name gives a bad exit code. Then run all tests of that part, in one run or in all its parts. A good result removes that bad exit code.
    - `Failed tests:` stays until the same tests are good with no pipe. A new edit also removes it.
    - If a part has no good run after that, give `ok: false` and name the part. Only the two stops of Claude are different.
    - A report part of `check_tests` can start with a different `Exit code <number>:`. First run the command that the line names.
@@ -147,10 +159,10 @@ You write the code for one task.
    - Write no file in `.github`, `.claude` or `.codeumbrella`. Git put these files into the open merge.
    - In the merge of the default branch, they are the files of the default branch. In the merge of the run branch, they are the files of the run branch from GitHub.
    - With no open merge, repair the cause that the error names. An example is a new file with no commit. Start no merge, because `take_master` does that.
-   - Commit the merge when no line has two changes. Then run the test command.
+   - Commit the merge when no line has two changes. Then do the test runs of rule 13.
    - After that commit, also run the command of the line `Limit check:`, as rule 16 tells.
    - A test command that did not complete is not a cause to keep the merge open. The checks run the tests after the merge.
-   - After the commit of the merge, each part of the test command needs its good run with the mark.
+   - After the commit of the merge, each of these test runs needs its good run with the mark.
    - Only a part that Claude stopped two times at the maximum time limit gives `ok: true` with a line `Not run:`.
    - Run each other part that did not complete again as smaller parts. A Codex worker always does this.
    - If a part has no complete run after that, give `ok: false` and name the part. The merge stays committed.
@@ -183,7 +195,7 @@ You write the code for one task.
    - A hook can report the violations of a `.md` file after a write with the file tool. Then correct the file until no report comes.
 18. Time. A worker step has a time limit.
    - While you edit, run only the tests that your edit can change. Put no mark on such a run.
-   - Complete each edit first, also each edit of a document. Then commit the last part. Then do one full run of the test command. Its parts are all one full run.
+   - Complete each edit first, also each edit of a document. Then commit the last part. Then do the test runs of rule 13 one time.
    - Rules 13 and 15 and a refusal of a hook can make more runs necessary. You can do those runs.
    - Examples are a new part run after a stop at the time limit or a hidden exit code. Smaller parts and the runs of a merge are also examples.
    - You can run again after a new edit or a bad run. A test can have a random result. Do not run it again only until it is good. Find the cause, and name the test in your summary.
@@ -194,7 +206,7 @@ You write the code for one task.
    - An earlier run or measure can have a result for the same code. Then do not run it again.
    - The code is the same only with no edit and no commit after that run. Examine that `trace` and each subsequent one.
    - Also `git status` must be clean, and `git log` must have no commit that is newer than that run.
-   - An earlier `trace` does not replace a marked run of rule 13. A try with no result leaves its edits untested. Then run the test command with the mark in the new try.
+   - An earlier `trace` does not replace a marked run of rule 13. A try with no result leaves its edits untested. Then do the test runs of rule 13 in the new try.
    - Make each copy of the project in a folder from `mktemp -d "$TMPDIR/scratch.XXXXXX"`. Write the run id into the file `codeumbrella-run` at the top of that folder. Then `codeumbrella clean` finds it.
    - Before you give your result, remove only that folder. Give `rm -r` the full path that `mktemp` printed.
    - Commit each complete part immediately. In `fix_merge`, rule 15 tells when to commit. A commit of one part is not a cause for `ok: true`.

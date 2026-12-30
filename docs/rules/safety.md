@@ -183,7 +183,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 ## The checkers
 
 - The default check has two steps. `check` is a fan of four readers. Then `run_tests` runs `check_tests`. `check_safety`, `check_review` and `check_security` cannot write a file. `check_use` runs the examples of the spec as a user does. It writes only in a scratch folder in the temp folder. (D168)
-- The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if the test command passes. The step `repair` does not go through it.
+- The step `simplify` comes after `build`, with `look_for_no` and `check_no` between them. The simplifier changes no test file, and it commits only if its tests are good. (D169) The step `repair` does not go through it.
 - The reviewer and the `security` checker have the settings of the safety checker. The simplifier has those of the builder.
 - The safety checker also reads the files that use the changed lines, for example settings files. (D38)
 - No checker writes a file of the project.
@@ -214,8 +214,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
 - Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
-- Codex tests use lines the planner wrote. The Codex `trace` can change format. Then it gives the incorrect bad result `No test run:`. (D110)
-- A good result of the builder needs a good marked run of each test part after its last edit. This wall needs no hook. (D141)
+- A changed Codex `trace` format gives the incorrect bad result `No test run:`. (D110)
+- A good result of the builder needs a good marked run of each test part after its last edit. A run of some test targets counts, and `check_tests` runs all tests. (D141, D169)
 - The builder hook is a fixed text with a time limit. Its fault stops nothing. Codex can skip it. (D141)
 
 ## Builds and merges

@@ -3047,7 +3047,7 @@ fn stays_bad(needed: &[(&str, Vec<&str>)], runs: &[Marked], cover: Cover) -> Res
         if !ran || find(&stop_stays).is_some() {
             let part = shown(part, usize::MAX);
             return Err(format!(
-                "No test run: the builder has no complete run of `{part}` after its last edit. An edit of an earlier try with no good test run counts too. Next: run `{MARK}{part}`."
+                "No test run: the builder has no complete run of `{part}` after its last edit. An edit of an earlier try with no good test run counts too. Next: run `{MARK}{part}`. If this part has test targets, run only the test targets that your change can break, each one in full."
             ));
         }
     }
@@ -3162,7 +3162,7 @@ fn refusal(trace: &Path) -> Option<String> {
     // With no count, a refusal could come again and again.
     log::append(&file, "refused\n").ok()?;
     Some(format!(
-        "{line}\nThe supervisor does not accept this good result. Run each part of the test command as one command, with the mark `{MARK}` at its start. Then give your result again. If a part gets no good run, give `ok: false` and name the part."
+        "{line}\nThe supervisor does not accept this good result. Run the test targets that your change can break, each one in full, and each other part of the test command. If your change can break no target of a test part, run one target of that part. If you cannot tell which test targets, or if no language page names them, run all tests. After an incorrect target name, also run all tests. Run each one as one command, with the mark `{MARK}` at its start. Then give your result again. If a part gets no good run, give `ok: false` and name the part."
     ))
 }
 

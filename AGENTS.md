@@ -57,7 +57,7 @@ codeumbrella resume <run-id> [--by person|chat] # try a stopped step again, with
 codeumbrella requeue <run-id> [--not-merged] # put the task of a stopped queue run back, with its first file name. An error after a merge of its PR
 ```
 
-Run all four `cargo` commands before you say that work is complete. A chat starts a full test with `lockf -k ~/.config/codeumbrella/test.lock cargo test`. A worker uses no `lockf`, because its sandbox cannot write that file. Start no `lockf` in a different `lockf`. (D166)
+A chat runs all four `cargo` commands before it says that work is complete. A chat starts a full test with `lockf -k ~/.config/codeumbrella/test.lock cargo test`. A worker tests as its rules page tells, with no `lockf`. Start no `lockf` in a different `lockf`. (D166)
 
 ## Words
 
