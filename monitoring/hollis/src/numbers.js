@@ -142,10 +142,10 @@ export function numbers(h) { // h: what main.js lends to this view. h.tall tells
     float x=position.x*W*5.,y=mix(-.3,max(L,K)+.45,position.y);p=vec2(x,y);vec2 d=vec2(sin(a),cos(a)),s=vec2(d.y,-d.x);gl_Position=projectionMatrix*modelViewMatrix*vec4(d*(${R0.toFixed(2)}+y+aOn*.12)+s*x,aOn*.05,1.);}`,
     fragmentShader: `uniform vec3 uCol;uniform float uC,uA;varying vec2 p;varying float L,F,K,W,b,on,id;
     void main(){float u=abs(p.x)/(W*.5),px=max(fwidth(u),.001);float body=(1.-smoothstep(1.-px,1.+px,u))*step(0.,p.y)*step(p.y,F),glow=exp(-u*u*.3)*smoothstep(-.18,.05,p.y)*(1.-smoothstep(F,F+.3,p.y));
-    float along=clamp(p.y/max(F,.01),0.,1.),flow=.85+.15*sin(p.y*9.-uC*3.+id*2.);float core=exp(-u*u*14.);
-    float thr=0.;for(int i=0;i<9;i++){float n=float(i),q=W*.62*sin(n*2.4+p.y*(2.2+n*.3)+sin(p.y*4.+n)*.5-uC*.25)*(.35+.65*along);float e=abs(p.x-q)/max(fwidth(p.x),1e-4);thr+=(1.-smoothstep(.4,1.9,e))*(.3+.9*pow(fract(p.y*.9+n*.37-uC*.35),4.));}thr*=step(-.1,p.y)*step(p.y,F);vec3 c=uCol*thr*.95+uCol*glow*.22+mix(uCol,vec3(1.),.5)*core*body*.18;
+    float along=clamp(p.y/max(F,.01),0.,1.),flow=.85+.15*sin(p.y*9.-uC*3.+id*2.);float core=exp(-u*u*14.),run=pow(.5+.5*cos(6.2832*(p.y*.6-uC*.45+id*.37)),8.),air=.8+.2*sin(uC*1.7+id*1.9);
+    float thr=0.;for(int i=0;i<9;i++){float n=float(i),q=W*.62*sin(n*2.4+p.y*(2.2+n*.3)+sin(p.y*4.+n)*.5-uC*.7)*(.35+.65*along);float e=abs(p.x-q)/max(fwidth(p.x),1e-4);thr+=(1.-smoothstep(.4,1.9,e))*(.3+.9*pow(.5+.5*cos(6.2832*(p.y*.9+n*.37-uC*.6)),4.));}thr*=step(-.1,p.y)*step(p.y,F);vec3 c=uCol*thr*.95+uCol*glow*.22*air+mix(uCol,vec3(1.),.5)*core*body*(.18+.6*run);
     float ghost=step(0.,p.y)*step(p.y,L)*step(F,p.y)*(smoothstep(1.-px*3.,1.-px,u)*(1.-smoothstep(1.,1.+px,u))*.55+body+step(u,1.)*.05);c+=uCol*ghost;
-    vec2 q=vec2(p.x,p.y-F);float tip=exp(-dot(q,q)/(W*W*.2+.002));c+=mix(uCol,vec3(1.),.75)*tip*(F>.015?.9:.45);
+    vec2 q=vec2(p.x,p.y-F);float tip=exp(-dot(q,q)/(W*W*.2+.002));c+=mix(uCol,vec3(1.),.75)*tip*(F>.015?.9:.45)*air;
     if(K>0.){float k=1.-smoothstep(.018,.034,abs(p.y-K));c+=vec3(1.,.97,.9)*k*step(u,2.1)*.9;}
     gl_FragColor=vec4(min(c*b*(1.+on*.8),vec3(1.25))*uA,1.);}` });
   function lights(list) { // the new shape starts from where the light is now, so it flows into it

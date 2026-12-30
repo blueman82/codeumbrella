@@ -17,7 +17,8 @@ export let drum = null;
 export const angle = t => -(t - drum.i.start) / drum.span * SWEEP; // the time goes from left to right
 export function close() { if (drum) { free(drum.g); drum = null; } }
 export function open(i, now, usual, limit, rel, keep, dead) { // `dead`: the command of an open step gives no sign of life
-  close(); if (!i || i.kind !== 'worker') return; const g = new THREE.Group(), list = story(i, now), life = (i.end || now) - i.start, span = Math.max(life, usual && usual < life * 3 ? usual * 1.04 : 0, 4000);
+  close(); if (!i || i.kind !== 'worker') return; const g = new THREE.Group(), list = story(i, now), life = (i.end || now) - i.start,
+    span = keep && life <= keep.span ? keep.span : Math.max(i.end ? life : life * 1.25, usual && usual < life * 3 ? usual * 1.04 : 0, 4000); // a live worker has free space ahead, else each new fact moves the whole drum
   drum = { g, i, list, span, seen: 0, spin: -.5, to: 0 };
   // Only the kinds with work get a row. The rows lie below his heart, so he can be large.
   const rows = drum.rows = ROWS.filter((r, q) => list.some(m => row(m[2]) === q)).map((r, n) => [r[0], r[1], TOP - n * STEP, r[3]]), Z = q => rows.find(r => r[0] === ROWS[q][0])[2], top = TOP + TALL / 2 + .08, FOOT = drum.foot = TOP - Math.max(0, rows.length - 1) * STEP - TALL / 2 - .09;
@@ -25,7 +26,7 @@ export function open(i, now, usual, limit, rel, keep, dead) { // `dead`: the com
   const L = [], lanes = {}, place = []; list.forEach((m, k) => { const l = lanes[row(m[2])] ??= []; let n = l.findIndex(e => e <= m[0] + 1); if (n < 0) n = l.length; l[n] = m[1]; place[k] = n; });
   list.forEach((m, k) => { const q = row(m[2]), n = Math.min(6, lanes[q].length), h = TALL / n, a = angle(m[0]), b = angle(Math.max(m[1], m[0])), w = Math.max(.022, a - b); L.push({ k, a0: a, a1: a - w + Math.min(.004, w * .1), z: Z(q) + TALL / 2 - h * (Math.min(place[k], n - 1) + .5), r: R, h: h * .9, think: m[2] === 'think', t0: rel(m[0]), t1: m[7] && !dead ? 1e9 : rel(Math.max(m[1], m[0] + 500)), end: rel(Math.max(m[1], m[0] + 500)), c: m[5] ? '#ff2f87' : ROWS[q][3], b: m[2] === 'say' ? .75 : 1 }); });
   // A faint band of glass for each row, so the wall of the drum is there also where nothing happens.
-  rows.forEach(([, , z, c]) => L.push({ k: -1, a0: 0, a1: -SWEEP, z, r: R, h: TALL, t0: -1e9, t1: -1e9 + 1, c, b: .30, think: true }));
+  rows.forEach(([, , z, c]) => L.push({ k: -1, a0: 0, a1: -SWEEP, z, r: R, h: TALL, t0: -1e9, t1: -1e9 + 1, c, b: .55, think: true }));
   drum.m = hologram(L, true); g.add(drum.m); drum.m.userData.u.uIn.value = keep ? 1 : 0;
   const deco = drum.deco = new THREE.Group(), edge = (z, b) => deco.add(circle(R + .04, '#4fd6ff', b, z)); g.add(deco); [top, FOOT].forEach(z => edge(z, .5)); for (let k = 0; k < 2; k++) deco.add(circle(R + .3 + k * .07, '#4fd6ff', .3 - k * .15, FOOT));
   // Time marks at the foot: about 12 of them, at whole times.

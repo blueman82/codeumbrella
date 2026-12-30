@@ -788,10 +788,24 @@ def code(text, hidden=()):
     return [f'{len(out)} lines of code have these words:'] + out
 
 
+def queue_texts(project, name, hidden=()):
+    """The exact text of one task that waits. With no name: the file and the first line of each one."""
+    p = next((p for p in projects(hidden) if p['name'] == project and not p['hidden']), None)
+    files = {os.path.basename(f): f for f in queue(p['runs'][:-5])} if p else {}
+    out = []
+    for n, f in files.items() if not name else [(name, files[name])] if name in files else []:
+        with contextlib.suppress(OSError):  # it started a moment ago
+            text = SECRET.sub('(a secret)', plain_text(f) or '')
+            out += [f'{n} has this text:', *text[:20000].split('\n')] if name else [f'{n}: ' + text.split('\n')[0][:200]]
+    return out or ['No such task waits in the queue.']
+
+
 def code_file(text, hidden=()):
     """One file of a project, from 200 lines before the line that the AI names."""
     m = re.fullmatch(r'([^/\s]+)/([^:\n]+?)(?::(\d+))?', text.strip())
     good = m and '..' not in m[2].split('/') and m[2][0] != '/'
+    if good and m[2].startswith('.codeumbrella/queue'):
+        return queue_texts(m[1], m[2][20:].strip('/'), hidden)
     for p in projects(hidden) if good else []:
         if p['name'] == m[1] and not p['hidden'] and not private(p['runs'].split('/.codeumbrella/')[0] + '/' + m[2], hidden):
             found = SECRET.sub('(a secret)', git(p, 'cat-file', 'blob', f'HEAD:./{m[2]}')).split('\n')

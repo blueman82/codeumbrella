@@ -1,6 +1,6 @@
 """What Hollis can do with the factory: one card for one action, and one order for the time when the person is away.
 The AI only proposes. This code makes the card from the files, and starts the command only after the person agrees."""
-import hashlib, json, os, re, secrets, subprocess, threading, time
+import difflib, hashlib, json, os, re, secrets, subprocess, threading, time, unicodedata
 from datetime import datetime, timedelta
 
 import facts, words
@@ -18,6 +18,10 @@ class Refused(Exception):
     """The reason, in words for the person."""
 
 
+COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a task that hold a command, as `is_command` in the sheet
+# The marks and letters that show nothing. All other hidden characters have a category of Unicode that starts with C or Z.
+HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U0001d159\U000e0000-\U000e0fff]')
+PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 
 
@@ -34,6 +38,18 @@ def task_file(path):
         return facts.plain_text(path) or ''
     except OSError:
         return ''
+
+
+def queue_bytes(path):
+    """The exact bytes of a task that waits, or None. A link, a file with two names or a queue that is a link gives None."""
+    folder = os.path.dirname(path)
+    try:
+        if os.path.islink(folder) or os.path.islink(os.path.dirname(folder)) or facts.plain_text(path) is None:
+            return None
+        text = open(path, 'rb').read(LONG)
+        return text if len(text) < LONG else None
+    except OSError:
+        return None
 
 
 def part(text, title):
@@ -58,6 +74,7 @@ class Acts:
         self.order, self.options = self.load(self.path), self.load(self.options_path) or {}
         self.awake = None
         os.makedirs(home + '/acts', exist_ok=True)
+        self.put_back()
         if self.order is None and os.path.exists(self.path):
             os.replace(self.path, self.path + '.bad')
             self.order = dict(runs=[], until=time.time(), day='', log=[], tried={})
@@ -279,6 +296,8 @@ class Acts:
                 else:
                     task = self.task_text(p, str(q.get('text') or ''))
                     c.update(title=f'{"Start this task" if do == "start" else "Put this task into the queue"} in {p["name"]}?', text=task, press=read or do == 'start', args=['run', '--', task] if do == 'start' else None, task_text=task)
+            elif do == 'edit':
+                c.update(self.edit(q), press=True, asked=q)
             elif do == 'order':
                 until = self.until(str(q.get('until') or ''))
                 runs = [self.find(k) for k in dict.fromkeys(q.get('tasks') or [])]
@@ -303,7 +322,99 @@ class Acts:
 
     @staticmethod
     def shown(c):
-        return {k: c.get(k) for k in ('id', 'do', 'title', 'text', 'press', 'more', 'heard', 'task', 'link', 'wait')}
+        return {k: c.get(k) for k in ('id', 'do', 'title', 'text', 'press', 'more', 'heard', 'task', 'link', 'wait', 'diff', 'full', 'say')}
+
+    def edit(self, q):
+        """The change of one task that waits. Only the words that the person wants to change are different: the AI never writes the full task again."""
+        p, f = next((p for p in self.places() if p['name'] == q.get('project')), None), str(q.get('file') or '')
+        folder = p and p['runs'][:-5]
+        names = [os.path.basename(x) for x in facts.queue(folder)] if p else []
+        if f not in names:
+            raise Refused('I do not find that task in the queue now. It can be at work already.')
+        if f in facts.goal_tasks(folder) or re.match(r'run-\d+-\d+-\d\d-', f):
+            raise Refused('That is a task of a goal. You agreed to its text, so I do not change it.')
+        path = folder + 'queue/' + f
+        was = queue_bytes(path)
+        try:
+            old = was.decode()
+        except (AttributeError, UnicodeDecodeError):
+            raise Refused('I cannot read that task exactly, so I do not change it.')
+        end = '\r\n' if '\r\n' in old else '\n'
+        find, put = (str(q.get(k) or '').replace('\r\n', '\n') for k in ('find', 'put'))
+        # A mark that nobody sees can hide or turn the words that the person reads on the card.
+        if any(unicodedata.category(x)[0] in 'CZ' and x not in '\n\t ' or HIDDEN.match(x) for x in put) or len(put) > 6000:
+            raise Refused('The new words have hidden marks or are too long, so I do not use them.')
+        find, put = find.replace('\n', end), put.replace('\n', end)
+        if find:
+            n = sum(old.startswith(find, k) for k in range(len(old)))
+            if n != 1:
+                raise Refused('I do not find these exact words in the task.' if not n else 'These words are in the task more than one time. Tell me which ones.')
+            new = old.replace(find, put)
+        else:
+            new = old + ('' if not old or old.endswith('\n') else end) + put.rstrip() + end if put.strip() else old
+        if new == old:
+            raise Refused('That changes nothing in the task.')
+        if not new.split('\n')[0].strip():
+            raise Refused('The first line of a task is its name, so it cannot be empty.')
+        # The spaces before a line count: the factory reads such a line only at the start.
+        fields = lambda *names: [[l.rstrip('\r') for l in t.split('\n') if l.strip().lower().startswith(names)] for t in (old, new)]
+        a, b = fields(*COMMANDS)
+        if a != b:
+            raise Refused('That changes the command of the tests. I do not do that on a card. Please do it in a chat.')
+        wait = [f'this changes {what}' for name, what in (('files:', 'which files the task can change'), ('needs:', 'which task must be done first')) if (lambda x: x[0] != x[1])(fields(name))]
+        A, B, diff = old.replace('\r', '').rstrip('\n').split('\n'), new.replace('\r', '').rstrip('\n').split('\n'), []
+        for kind, a0, a1, b0, b1 in difflib.SequenceMatcher(None, A, B, False).get_opcodes():
+            diff += [['', x] for x in A[a0:a1]] if kind == 'equal' else [['-', x] for x in A[a0:a1]] + [['+', x] for x in B[b0:b1]]
+        near = [any(k for k, _ in diff[max(0, n - 1):n + 2]) for n in range(len(diff))]  # each change, with one line on each side
+        shown = [x if near[n] else ['…', ''] for n, x in enumerate(diff) if x != ['', ''] and (near[n] or n == 0 or near[n - 1])]
+        less, more = sum(k == '-' for k, _ in diff), sum(k == '+' for k, _ in diff)
+        name = words.clean(old.split('\n')[0].strip('# \r'))[:140]
+        verb = f'Add {more} {"line" if more == 1 else "lines"} to' if not less else f'Remove {less} {"line" if less == 1 else "lines"} from' if not more else 'Change'
+        # The words of the task go on the card, but only the new ones are spoken.
+        said = ' '.join(put.split()[:15]) + (' and more' if len(put.split()) > 15 else '')
+        return dict(title=f'{verb} “{name}”?', text=f'{p["name"]}, task {names.index(f) + 1} of {len(names)} in the queue.', wait=wait, diff=shown, full=new.replace('\r', ''), path=path, was=was, new=new.encode(),
+                    say=f'{verb} {name}? ' + (f'The new words: {said}.' if said else ''))
+
+    def change(self, c):
+        """Changes a task that waits. The file first goes out of the queue, so a start at the same moment gets no task, or the full task of before.
+        ponytail: a fixed pause covers a start that has the text already and moves the file at its end. A lock of the factory is better, if a start ever needs more time.
+        In that pause, `run --next` starts the task after this one, as if this one waits."""
+        path, folder = c['path'], os.path.dirname(os.path.dirname(c['path']))
+        away = f'{folder}/.change-{os.path.basename(path)}'
+        try:
+            if os.path.lexists(away):
+                raise Refused('A change of that task is open already. Try again in a minute.')
+            os.rename(path, away)
+        except OSError:
+            raise Refused('That task started a moment ago, so I changed nothing.')
+        try:
+            if queue_bytes(away) != c['was']:
+                raise Refused('That task changed after I showed it. Ask me again.')
+            time.sleep(PAUSE)
+            with open(away + '.new', 'xb') as f:
+                f.write(c['new'])
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(away + '.new', away)
+        finally:
+            self.put_back()
+        if queue_bytes(path) != c['new']:
+            raise Refused('I could not put the change into the queue. Look at that task.')
+        names = [os.path.basename(x) for x in facts.queue(folder + '/')]
+        facts.HELD.pop(folder + '/', None)
+        return f'Changed. It is task {names.index(os.path.basename(path)) + 1} in the queue.'
+
+    def put_back(self):
+        """Puts each task back that a change took out of its queue. Also after an end of Hollis in the middle of a change."""
+        for p in self.places():
+            folder = p['runs'][:-5]
+            for f in os.listdir(folder) if os.path.isdir(folder) else []:
+                if f.startswith('.change-') and f.endswith('.txt.new'):
+                    os.remove(folder + f)
+                elif f.startswith('.change-') and f.endswith('.txt'):
+                    # A different program wrote the task in the pause. The copy stays with a name that nothing puts back, so no task starts two times.
+                    there = os.path.lexists(folder + 'queue/' + f[8:])
+                    os.rename(folder + f, folder + (f'.kept-{time.time():.0f}-' if there else 'queue/') + f[8:])
 
     def free(self, project):
         """The queue from the first task that can start. `run --next` goes past each task that waits for an earlier one."""
@@ -365,6 +476,11 @@ class Acts:
                 with open(f'{folder}/90-{datetime.now():%m%d%H%M%S}-{slug}.txt', 'x') as f:
                     f.write(c['task_text'] + '\n')
                 return 'It waits in the queue.'
+            if c['do'] == 'edit':
+                again = self.edit(c['asked'])  # each refusal again: the task or its goal can be different now
+                if (again['path'], again['was']) != (c['path'], c['was']):
+                    raise Refused('That task changed after I showed it. Ask me again.')
+                return self.change(c)
             if c.get('task') and self.mark(self.find(c['task'])) != c['mark']:
                 raise Refused('That changed after I showed it. A chat or the factory was first. Please ask me again.')
             if c['do'] == 'next' and self.free(c['project'])[:1] + [folder_print(os.path.dirname(c['mark'][0]))] != c['mark']:
