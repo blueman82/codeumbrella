@@ -34,7 +34,6 @@ Set by: a test, 16 November 2026
 
 - The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`. Tests on 16 November 2026 showed these attacks with git.
 
-Rule: docs/rules/safety.md, part Pushes and the clean copy: "The push gives the full run"
 Rule: docs/rules/safety.md, part Pushes and the clean copy: "The push names the run `branch` two times, in full."
 
 ## D5. Repair after a kill
