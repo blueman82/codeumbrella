@@ -2733,23 +2733,6 @@ Limits:
 
 Rule: `docs/rules/safety.md`, part "Locks, stop and repair".
 
-## D182. The dashboard counts the repairs, and a question that waits gives a message
-
-Set by: the person, 27 December 2026
-
-The cause: the person wants to see how much work comes back after a merge. The person also does not want to forget a question.
-
-The person decided to build the two parts. The planner made these decisions:
-
-- A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. A `repair` step comes before the merge, so it does not count.
-- The count is a minimum. A task by hand has no link to a merged run. The plan contains the work of `1-other-parts.txt`.
-- The two panels read the table `events`, so the runs of earlier versions also count. The plan rejected a new table of the exporter, which gives the same numbers with more code. It also rejected the git history, because the exporter has no access to git.
-- The limit for a question is 1 hour. A chat can have 30 minutes for its answer, so a shorter limit gives messages that are not necessary.
-- Each question gives one message. The plan rejected a message each hour, which gives many messages in one night.
-- The metrics exporter sends the message. The plan rejected Hollis, which is not on each computer. It also rejected the `run` command, which ends when the question starts.
-
-Rule: `monitoring/README.md`, parts "Repairs after a merge" and "Messages about a question".
-
 ## D182. A different version number brings no second question
 
 Set by: the task of the person, 30 December 2026
@@ -2777,6 +2760,7 @@ The proof of the wall:
 These sentences no longer apply: D161 that two runs with different types of change can give the PR question again. D174 that the version files stay a known limit.
 
 Rule: `docs/rules/versions.md`, `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
 ## D183. The chat also answers the questions of a goal for issues 149 and 161
 
 Set by: the person, 29 December 2026, and again in a dialog on 30 December 2026
@@ -2791,3 +2775,20 @@ Set by: the person, 29 December 2026, and again in a dialog on 30 December 2026
 - This permission ends together with the one of D171.
 
 Rule: `AGENTS.md`, part "What only the person does".
+
+## D184. The dashboard counts the repairs, and a question that waits gives a message
+
+Set by: the person, 27 December 2026
+
+The cause: the person wants to see how much work comes back after a merge. The person also does not want to forget a question.
+
+The person decided to build the two parts. The planner made these decisions:
+
+- A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. A `repair` step comes before the merge, so it does not count.
+- The count is a minimum. A task by hand has no link to a merged run. The plan contains the work of `1-other-parts.txt`.
+- The two panels read the table `events`, so the runs of earlier versions also count. The plan rejected a new table of the exporter, which gives the same numbers with more code. It also rejected the git history, because the exporter has no access to git.
+- The limit for a question is 1 hour. A chat can have 30 minutes for its answer, so a shorter limit gives messages that are not necessary.
+- Each question gives one message. The plan rejected a message each hour, which gives many messages in one night.
+- The metrics exporter sends the message. The plan rejected Hollis, which is not on each computer. It also rejected the `run` command, which ends when the question starts.
+
+Rule: `monitoring/README.md`, parts "Repairs after a merge" and "Messages about a question".
