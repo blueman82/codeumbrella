@@ -348,9 +348,8 @@ if grep -Fqx CHANGELOG.md "$tmp/changed"; then
   log=$stage
 fi
 if ! has_nul "$log"; then
-  : > "$tmp/back"
   status=0
-  awk -v end="$(has_last_end "$log")" -v back="$tmp/back" "$trim_end"'
+  awk -v end="$(has_last_end "$log")" -v said="$tmp/said" "$trim_end"'
     function label(s) {
       s = trim(s)
       if (s == "## [Unreleased]" || s == "## Unreleased") return "Unreleased"
@@ -423,6 +422,7 @@ if ! has_nul "$log"; then
     function new_section(v, head) {
       slab[++sections] = v
       shead[sections] = head
+      order[++ordered] = sections
       if (!(v in found)) found[v] = sections
       return sections
     }
@@ -469,7 +469,6 @@ if ! has_nul "$log"; then
         if (trim($0) == master_head[lab]) sub(/^[^\n]*/, trim($0), shead[section])
       } else {
         section = new_section(lab, $0 "\n")
-        order[++ordered] = section
       }
       next
     }
@@ -500,25 +499,16 @@ if ! has_nul "$log"; then
       if (!s) {
         if (to == "Unreleased") return
         s = new_section(to, ((to in master_head) ? master_head[to] : "## [" to "] - " day[to]) "\n\n")
-        place(s)
       }
       name = pname[at[k], of[k]]
       p = part_of(s, name, name "\n\n")
       if (!p) {
         p = parts[s]
         tail[s, p] = "\n"
-        added[s, p] = 1
       }
       lost[at[k], of[k]] = 1
       gone[k] = 1
       moved[s, p] = moved[s, p] " " k
-    }
-    # A new version heading goes above the next lower version.
-    function place(s,   i, j) {
-      for (i = 1; i <= ordered; i++)
-        if (is_version(slab[order[i]]) && lower(slab[order[i]], slab[s])) break
-      for (j = ++ordered; j > i; j--) order[j] = order[j - 1]
-      order[i] = s
     }
     function heading(text) {
       if (out != "" && out !~ /\n\n$/) out = out "\n"
@@ -611,7 +601,7 @@ if ! has_nul "$log"; then
       if (kind == "work") close_part()
       read_merges()
       for (i = 1; i <= k; i++) if (keys[i] in returned) { drop(i); came_back++ }
-      if (came_back) print came_back > back
+      if (came_back) print "set-version: removed again from CHANGELOG.md: " came_back >> said
       site = "https://github.com/blueman82/codeumbrella"
       for (key in unreleased) wants(key, (key in first) ? first[key] : "Unreleased", unreleased[key])
       # An entry that came back does not count as an entry of the work copy.
@@ -645,7 +635,7 @@ if ! has_nul "$log"; then
           for (j = 1; j < count; j++)
             if (want[keys[i], place_of[j]] > 0 && (to == "" || to == "Unreleased")) to = place_of[j]
           if (to != "") { want[keys[i], to]--; move(i, to) }
-          else if (v != "Unreleased") { lost[at[i], of[i]] = 1; gone[i] = 1 }
+          else if (v != "Unreleased") drop(i)
         } else if (is_version(v) && ((keys[i] in of_run) || (entries_of_master && !(v in changed))))
           move(i, "Unreleased")
       }
@@ -714,9 +704,6 @@ if ! has_nul "$log"; then
   if [ "$status" -ne 0 ]; then
     [ "$status" -eq 3 ] || echo "set-version: awk cannot compare CHANGELOG.md" >&2
     exit 1
-  fi
-  if [ -s "$tmp/back" ]; then
-    echo "set-version: removed again from CHANGELOG.md: $(cat "$tmp/back")" >> "$tmp/said"
   fi
   if ! cmp -s "$tmp/log" "$log"; then
     stage_of CHANGELOG.md
