@@ -1009,7 +1009,7 @@ def label(path):
     return next((said for x, said in PAPERS if m and re.fullmatch(x, m[1])), '')
 
 
-PAPERS = [(r'task\.txt', 'The task'), (r'papers/spec/spec\.md', 'The plan'), (r'papers/spec', 'The plan and its files'), (r'papers/tests', 'The planned tests'), (r'papers/pr', 'The PR text'),
+PAPERS = [(r'task\.txt', 'The task'), (r'plan\.md', 'The plan page of the goal'), (r'papers/spec/spec\.md', 'The plan'), (r'papers/spec', 'The plan and its files'), (r'papers/tests', 'The planned tests'), (r'papers/pr', 'The PR text'),
           (r'papers/pr/title\.txt', 'The title of the PR'), (r'papers/pr/body\.md', 'The text of the PR'), (r'papers/pr/checklist\.md', 'The checklist'), (r'papers/lessons(/lessons\.md)?', 'The lessons'),
           (r'papers/follow_ups', 'The next tasks'), (r'papers/tasks', 'The tasks of the goal'), (r'papers', 'The papers'), (r'state\.json', 'The notebook'), (r'log\.jsonl', 'The log'), (r'events\.jsonl', 'The events'), (r'inspector\.jsonl', 'The record of the inspector')]
 
@@ -1110,7 +1110,7 @@ def goal(key, hidden=()):
     elif state['status'] == 'Stopped':
         you.append(dict(do='resume', task=key, n=0, text='then start the goal again.' if you else 'the goal stopped. Look at the cause, and start it again.'))
     full = status_of(state, log, p['runs'])
-    return dict(id=key, title=cut(state['task'].strip().split('\n')[0], 160), text=shown(state['task'])[:6000], status=full, why=cut(reason(state.get('note') or ''), 600) if state['status'] == 'Stopped' else '', conductor=bool(state.get('conducting')) or not did,
+    return dict(id=key, page=own(d + 'plan.md') is not None, title=cut(state['task'].strip().split('\n')[0], 160), text=shown(state['task'])[:6000], status=full, why=cut(reason(state.get('note') or ''), 600) if state['status'] == 'Stopped' else '', conductor=bool(state.get('conducting')) or not did,
                 merged=full == 'Done', step=words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you, asks=state['status'] == 'Waiting' and state.get('at') == 'approve_goal', question=shown(state.get('note') or '').strip()[:9000] if state['status'] == 'Waiting' else '',
                 dollars=((state.get('total') or {}).get('dollars') or 0) + sum(t['dollars'] for t in out))
 

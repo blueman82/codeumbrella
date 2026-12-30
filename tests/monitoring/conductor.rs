@@ -229,7 +229,14 @@ os.symlink(home + '/private', place + file(9))
 key_task = f'run-{g}-10-rotate-the-secret-key.txt'
 open(place + key_task, 'w').write('Change the key\n\nPurpose: For safety.\n')
 see = lambda: facts.goal(f'shop/run-{g}')
+page = place[:-len('papers/tasks/')] + 'plan.md'
+assert see()['page'] is False, 'a page that is not there'
+os.symlink(home + '/private', page)
+assert see()['page'] is False, 'a page that is a link'
+os.remove(page)
+open(page, 'w').write('# Goal\n')
 got = see()
+assert got['page'] is True and 'The plan page of the goal' in [x[4] for x in facts.files(f'shop/.codeumbrella/runs/run-{g}')['list']], got
 assert [t['n'] for t in got['tasks']] == list(range(1, 11)), got
 assert got['tasks'][9]['title'] == 'Change the key' and got['tasks'][8]['text'] == '', got['tasks'][8:]
 assert [t['word'] for t in got['tasks']][:3] == ['Not started', 'Not started', 'Waits for task 1 and 2'], got
