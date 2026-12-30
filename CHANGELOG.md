@@ -9,11 +9,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - Two runs that each add a line to `CHANGELOG.md` merge with no `conflict`. Copy `scripts/set-version` to `.codeumbrella/set-version` again.
-
-## [0.9.4] - 2026-12-30
-
-### Fixed
-
 - Hollis waits for 2 seconds of silence before it answers. Before, a short pause stopped your words.
 - One question by voice can have 90 seconds, not 30.
 
