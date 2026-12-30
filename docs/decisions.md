@@ -2363,6 +2363,7 @@ Set by: the person, 29 December 2026
 - The marks had two solutions. One reads the git history. The other compares the work copy with `origin/master`. The person selected the second one, because it is small. It found all marks in two earlier merges, and no other line. Each line of an entry of the run is a line of the run.
 - The rule has two known limits. First: a line of the run about the entry of master also gets the new number. Second: master has no file with the name of a moved file. So each line of a moved file is a line of the run.
 - The script changes no file below `tests/`, because the step `push` refuses a changed approved test. The output names the file.
+- A very large number had two solutions. One counts only the entries that are there. The other refuses a number above 9999. We use the second one. `awk` cannot add 1 to a very large number, so the first one can give one number to two entries.
 - The number D134 comes two times on master. It stays, because nobody can tell which entry a mark names.
 - Two tasks of one goal can have the same new number. Then `copy_trial` stops the goal. The person gives one entry a different number in the trial branch, and starts the goal again with `codeumbrella resume`. `copy_trial` has no `merge.conflictStyle=diff3`, so git can mix the lines of two new entries there.
 - The changelog had two solutions. One looks only below `[Unreleased]`. The other compares each entry with `origin/master`. The person selected the second one. A clean merge can put a new entry of the run below a version of master.

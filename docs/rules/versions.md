@@ -25,6 +25,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The marks of that number change only in lines that the same file on `origin/master` does not have. Each line of a new entry of the run also counts. (D165)
 - A file below `tests/` stays. The output names it. (D165)
 - Two entries of the run with one number stop the script. A person then gives one entry a different number. (D165)
+- A decision number above 9999 in `docs/decisions.md` also stops the script, and so does a new number above 9999. (D165)
 - A changelog entry of master goes below the version that master gives it. (D165)
 - An entry of the run goes below `[Unreleased]`. It stays below a version if the run changed or removed an entry of master there. (D165)
 - `[Unreleased]` and each version then have one heading and one address at the maximum. (D165)

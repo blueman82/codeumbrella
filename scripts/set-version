@@ -195,11 +195,18 @@ if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
     /^## D[0-9]+\./ {
       n++
       number[n] = substr($2, 2) + 0
+      # A count up to a very large number has no end.
+      if (number[n] > 9999 && big == "") big = substr($2, 1, index($2, ".") - 1)
       run[n] = !(trim($0) in heading)
       if (number[n] > high) high = number[n]
     }
     { if (n) body[n] = body[n] $0 "\n"; else top = top $0 "\n" }
+    function too_large(mark) {
+      printf "set-version: docs/decisions.md has the number %s, above 9999.\n", mark > "/dev/stderr"
+      exit 1
+    }
     END {
+      if (big != "") too_large(big)
       for (i = 1; i <= n; i++) if (run[i]) {
         if (number[i] in own) {
           printf "set-version: docs/decisions.md has two new entries D%d. Give one a different number.\n", number[i] > "/dev/stderr"
@@ -210,6 +217,7 @@ if [ -f docs/decisions.md ] && ! has_nul docs/decisions.md; then
       last = high
       for (v = 1; v <= last; v++) if ((v in own) && (v in taken)) {
         new[v] = ++high
+        if (high > 9999) too_large("D" high)
         number[own[v]] = high
         print v, high > map
         renumbered = 1
