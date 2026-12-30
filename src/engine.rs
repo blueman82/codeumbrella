@@ -699,17 +699,24 @@ const FIRST_HASH: [u32; 8] = [
     0x5be0_cd19,
 ];
 
+/// The count of bytes in one block of SHA-256.
+const BLOCK: usize = 64;
+
 /// The SHA-256 sum of `text` (FIPS 180-4), as 64 small hexadecimal characters.
 /// The function keeps no secret, so it needs no constant time.
 fn sha256(text: &[u8]) -> String {
-    // The text, one bit, zero bytes and the count of the bits fill blocks of
-    // 64 bytes.
+    // The text, one bit, zero bytes and the count of the bits fill the blocks.
+    // A computer holds no text whose count does not go into 64 bits.
+    let bits = u64::try_from(text.len()).map_or(u64::MAX, |n| n.wrapping_mul(8));
+    let count = bits.to_be_bytes();
     let mut data = text.to_vec();
     data.push(0x80);
-    data.resize((data.len() + 8).next_multiple_of(64) - 8, 0);
-    data.extend((text.len() as u64).wrapping_mul(8).to_be_bytes());
+    while data.len() % BLOCK != const { BLOCK - size_of::<u64>() } {
+        data.push(0);
+    }
+    data.extend(count);
     let mut hash = FIRST_HASH;
-    for block in data.as_chunks::<64>().0 {
+    for block in data.as_chunks::<BLOCK>().0 {
         compress(&mut hash, block);
     }
     let mut sum = String::new();
@@ -720,15 +727,15 @@ fn sha256(text: &[u8]) -> String {
     sum
 }
 
-/// Adds one block of 64 bytes to the hash value of SHA-256. The names `a` to
+/// Adds one block to the hash value of SHA-256. The names `a` to
 /// `h` are those of FIPS 180-4.
 #[allow(clippy::many_single_char_names)]
-fn compress(hash: &mut [u32; 8], block: &[u8; 64]) {
-    let mut schedule = [0u32; 64];
+fn compress(hash: &mut [u32; 8], block: &[u8; BLOCK]) {
+    let mut schedule = [0u32; ROUNDS.len()];
     for (word, bytes) in schedule.iter_mut().zip(block.as_chunks::<4>().0) {
         *word = u32::from_be_bytes(*bytes);
     }
-    for i in 16..64 {
+    for i in 16..schedule.len() {
         let (early, late) = (schedule[i - 15], schedule[i - 2]);
         let low = early.rotate_right(7) ^ early.rotate_right(18) ^ (early >> 3);
         let high = late.rotate_right(17) ^ late.rotate_right(19) ^ (late >> 10);

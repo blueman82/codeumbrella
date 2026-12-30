@@ -50,7 +50,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - With `exit_codes: true`, the supervisor checks a good result of the worker. The task must have a line that starts with `Test command:`. The provider part must give the shell commands of the `trace`. (D110)
 - Only a command that starts with the mark `: test_command; ` counts. The check has four parts, in this sequence: (D110)
   - `Failed tests:`: a marked command for which the provider found failing tests behind a pipe. (D110)
-  - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. But one `&` at the end always counts, also there. (D110)
+  - `Hidden exit code:`: a different command failed behind a pipe, or a sign can hide the exit code. A sign of the `Test command:` line does not count. But one `&` at the end always counts, also there. (D110, D174)
     - The marked command can have the end ` > "$TMPDIR/<name>" 2>&1`, also with no quotation marks. The supervisor removes one such end before the compare. (D133)
     - The name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. Each different end stays a part of the command. (D133)
     - If the text before the end stops at `;`, `|`, `&` or a line end, its signs count. The redirect is then a second command. (D133)
