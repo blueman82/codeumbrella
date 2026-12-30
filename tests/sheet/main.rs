@@ -2,6 +2,7 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+mod after_join;
 mod after_merge;
 mod approval_goes_to_planner;
 mod approved_tests;

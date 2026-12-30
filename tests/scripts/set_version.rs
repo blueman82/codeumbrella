@@ -331,7 +331,7 @@ fn the_addresses_at_the_end_do_not_count() {
 #[test]
 fn lines_of_an_earlier_version_do_not_count() {
     let earlier = part("Added", "An earlier thing.");
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     project.master_gets("0.7.3", &log(&earlier));
     assert_eq!(project.version_after(), "0.7.4", "no new line");
     let spaces = earlier.replace("thing.", "thing. \r");
@@ -348,7 +348,7 @@ fn lines_of_an_earlier_version_do_not_count() {
 #[test]
 fn a_moved_line_does_not_count() {
     let earlier = part("Added", "An earlier thing.");
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     project.master_gets("0.7.3", &log(&earlier));
     let fixed = part("Fixed", "A repair.");
     let below = format!("{fixed}## [0.7.3] - 2026-12-02\n\n{earlier}");
@@ -373,7 +373,7 @@ fn a_line_with_no_version_of_its_own_counts() {
 /// did not set the version, so the lines before it can be new.
 #[test]
 fn a_change_of_cargo_toml_with_the_same_version_is_not_the_base() {
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     let toml = OWN.replace('V', "0.7.3");
     project.set("0.7.3");
     project.put("Cargo.toml", &format!("{toml}edition = \"2024\"\n"));
@@ -403,7 +403,7 @@ fn a_new_line_with_the_text_of_an_earlier_version_counts() {
 /// merge commit on master has the two.
 #[test]
 fn a_merge_commit_has_the_lines_of_its_version() {
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     project.set("0.7.3");
     project.commit("Version 0.7.3");
     project.change(&log(&part("Added", "An earlier thing.")));
@@ -423,7 +423,7 @@ fn master_with_no_changelog_or_no_part_has_no_earlier_line() {
     let project = Project::new("0.7.3", "# Changelog\n");
     project.change(&text);
     assert_eq!(project.version_after(), "0.8.0", "no part");
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     fs::remove_file(project.work.join(LOG)).unwrap();
     project.set("0.7.3");
     project.commit("no changelog");
@@ -436,7 +436,7 @@ fn master_with_no_changelog_or_no_part_has_no_earlier_line() {
 /// text for the file on master, if the script does not refuse that.
 #[test]
 fn a_replace_ref_of_a_worker_changes_nothing() {
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     let earlier = part("Added", "An earlier thing.");
     project.master_gets("0.7.3", &log(&earlier));
     let path = format!("origin/master:{LOG}");
@@ -476,7 +476,7 @@ fn a_graft_of_a_worker_changes_nothing() {
 /// error that the script does not see gives an incorrect number.
 fn with_a_repair() -> Project {
     let earlier = part("Added", "An earlier thing.");
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     project.master_gets("0.7.3", &log(&earlier));
     let fixed = part("Fixed", "A repair.");
     project.change(&log(&format!("{earlier}{fixed}")));
@@ -578,7 +578,7 @@ fn a_changelog_with_no_part_unreleased_stops_the_script() {
 
 #[test]
 fn the_script_runs_no_text_of_the_changelog() {
-    let project = Project::new("0.7.2", &log(""));
+    let project = Project::new("0.7.1", &log(""));
     let marker = project.top.join("marker");
     let bad = format!("touch {}", marker.display());
     let line = format!("$({bad}) `{bad}` '; {bad}; ' \"; {bad}; \" %s \\n &");
