@@ -18,4 +18,5 @@ mod measure_folders;
 mod measure_rules;
 mod set_version;
 mod test_kept;
+mod two_texts;
 mod version_walls;
