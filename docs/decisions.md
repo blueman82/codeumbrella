@@ -2421,3 +2421,26 @@ Date: 30 December 2026
 - The person refused a kept test result. So `run_tests` has no line `keep_if_only`.
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
+## D169. The builder steps run only the tests that their change can break
+
+Date: 30 December 2026
+
+- The cause: from 27 to 29 December 2026, the builder steps did 187 of 412 full test runs. These are `build`, `repair`, the merge repair and `simplify`.
+- In 89 tries, the first full run was good in 73. A try used approximately 21 minutes for tests.
+- One more repair with its checks uses approximately 15 minutes. A second chat counted 82 tries and 23 % bad.
+- With D169, the builder and the simplifier run the test targets that their change can break. `check_tests` and the check before the merge run all tests.
+- Solution A puts the rule into the rules pages, and changes only a text of the supervisor. Solution B lets the supervisor select or check the targets. We use A. B needs a supervisor that knows the test tool of a language.
+- A test target is a part that a language page names in its part `## Run the tests`. With no such part, the worker runs all tests.
+- The change of a step differs. In `build` it is the full change of the run branch. In `repair` it is each edit of the step, also of an earlier try with no good test run.
+- In the merge repair it is the full change of the run. The tests of the default branch did not run with this work. For the simplifier it is its own edits.
+- The supervisor removes the exit code of an incorrect target name only after a good run of all tests. This check does not change.
+- A change can break no target. Solution A runs one target of the test part. Solution B runs all tests. Solution C changes the check of the supervisor. We use A. B is a full run with no use, and C changes a wall.
+- This changes two points of D151. The first is the full test command after the last edit. The second is the one full run that a plan can have.
+- After 10 runs with the new pages, a chat compares them with the 10 runs before.
+- The chat compares the middle time of a run and the middle count of bad results of `check_tests`. It also gives the number of runs that stopped, for each of the two groups.
+- The time of a run is its line `Time:` of `status`, the sum of the worker times. Only runs with a merge count for the two middle values, because a stopped run looks too short.
+- A bad result of `check_tests` is a line in `log.jsonl` of the run.
+- If the middle time increases, the rule of before comes back.
+
+Rule: roles/builder.md, rules 13, 15 and 18. roles/simplifier.md, rule 6. roles/languages/rust.md, part Run the tests. roles/planner.md, rule 21. roles/attacker.md, rule 6.

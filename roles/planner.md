@@ -184,9 +184,8 @@ You plan one task. You do not write the code of the task.
 21. The time of the builder. A worker step has a time limit.
    - Put a measure into the spec only if it is necessary for the task, the person or a decision.
    - A measure that the person asks for stays in the spec.
-   - The spec asks the builder for one full run of the test command after the work, at the maximum. Its parts are all one full run.
+   - The spec asks the builder for no full run of the test command. Rule 13 of `../../../roles/builder.md` tells which tests run.
    - The runs that rules 13 and 15 of `../../../roles/builder.md` permit do not count.
-   - Do not tell the builder to do two full runs at the same time.
    - A run or a measure that the task or the person demands stays a numbered point.
    - Each other full run goes into the part `## For the person` of `spec.md`.
    - `../log.jsonl` can have a line of the step `test_before`. Its `worker_seconds` is the time of the full worker, not of one command.
