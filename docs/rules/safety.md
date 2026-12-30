@@ -80,8 +80,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - `ps` sometimes gives no name or start time of a live command. Then `stop` and the repair of a free `lock` give an error and change no file. (D128) A sandbox blocks `ps`, so the person runs `stop` with no sandbox.
 - The chat runs `stop` only after the person says stop. No AI stops a run alone.
 - `answer` and `resume` get the lock before they read the notebook.
-- `stop`, `answer`, `resume`, a goal task and each repair first lock `command.lock` (mode `0200`). A goal waits for it after a task kill. (D180)
-- A taken folder lock does not count if `lock`, else `lock.dead`, names a dead command (`kill -0`). (D180)
+- `stop`, `answer`, `resume`, a goal task and each repair first lock `command.lock` (mode `0200`). A goal waits for it after a task kill. (D181)
+- A taken folder lock does not count if `lock`, else `lock.dead`, names a dead command (`kill -0`). (D181)
 - A command unlocks the run folder itself, so a child cannot keep that lock. (D138)
 - A new run id is `run-<Unix seconds>-<four digits>`.
 - The end of the workers first reads each `worker.<number>`, so a `ps` error changes no file.
