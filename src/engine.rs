@@ -2583,17 +2583,15 @@ fn minutes(seconds: f64) -> String {
     log::count((seconds / 60.0).ceil().max(0.0), "minute")
 }
 
-/// The full seconds of the Unix time of this moment. It is 0 with a clock
-/// before 1970.
-fn unix_seconds() -> u64 {
+/// The time from 1970 to this moment. It is 0 with a clock before 1970.
+fn since_1970() -> Duration {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    since.unwrap_or_default().as_secs()
+    since.unwrap_or_default()
 }
 
 /// The Unix time of this moment in seconds. It is 0 with a clock before 1970.
 fn unix_now() -> f64 {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    since.unwrap_or_default().as_secs_f64()
+    since_1970().as_secs_f64()
 }
 
 /// The maximum time of all waits for the load in one start of a step.
@@ -3131,7 +3129,7 @@ pub(crate) fn hook_env(
     match env::current_exe() {
         Ok(bin) if is_builder(rules) => {
             let total = limit.saturating_mul(TOTAL_LIMITS).as_secs();
-            let end = unix_seconds().saturating_add(total);
+            let end = since_1970().as_secs().saturating_add(total);
             vec![
                 (HOOK_BIN, bin.into()),
                 (HOOK_TRACE, trace.into()),
@@ -3180,7 +3178,7 @@ fn hook_answer() -> Option<String> {
             let error = warning(&trace, &input, event);
             let after = [AFTER_TOOL, AFTER_BAD_TOOL].contains(&event);
             let time = after.then(|| time_warning(&trace)).flatten();
-            let texts: Vec<String> = error.into_iter().chain(time).collect();
+            let texts: Vec<String> = [error, time].into_iter().flatten().collect();
             if texts.is_empty() {
                 return None;
             }
@@ -3194,7 +3192,7 @@ fn hook_answer() -> Option<String> {
 /// part of the total time. A missing or unreadable value gives none.
 fn time_warning(trace: &Path) -> Option<String> {
     let seconds = |name| env::var(name).ok()?.parse::<u64>().ok();
-    let left = seconds(HOOK_END)?.saturating_sub(unix_seconds());
+    let left = seconds(HOOK_END)?.saturating_sub(since_1970().as_secs());
     if left > seconds(HOOK_LAST)? {
         return None;
     }
