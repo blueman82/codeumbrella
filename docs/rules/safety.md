@@ -305,7 +305,7 @@ These lines are for `checks: local`. (D148)
 
 - The planner, the writer, the learner and the builder write 20 words and 6 sentences at most. (D67)
 - The reviewer checks the limits of plain words. (D68)
-- With a `ste` line, the step `ste_check` checks the words. (D69) The reviewer gives no word point for its texts, or for a comment. (D176)
+- With a `ste` line, the step `ste_check` checks the words. (D69) The reviewer gives no word point for its texts, or for a comment. (D179)
 - No hook of a role, a project or the person runs. With a `ste` line, a Claude worker with a paper and a Claude builder get the paper hook. A Codex worker gets none. (D134, D147)
 - The paper hook runs with no sandbox. It checks only a regular paper file of the step with one hard link and 1 MiB at the maximum. For the builder, it also checks new lines of `.md` work files. (D147) It follows no link. The checker gets a copy. No worker text runs as a command. (D134)
 - A worker gets 10 reports at the maximum, and the checker has 20 seconds. No result does not stop the worker. (D134)

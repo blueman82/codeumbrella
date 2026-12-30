@@ -115,7 +115,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - It has `next: write_pr`, `on_bad: repair` and `max_tries: 20`. `check_tests` runs the command again after a repair.
   - It comes after each merge of `take_master`, and before the next `build` or `repair` uses a try.
 - `work_was_done` also writes the files of the new commits into `files.txt` in the run folder. With no new commit and a `new-work.bundle`, the list stays. With no new commit and no bundle, it lists the changed files against the base.
-- `check_review` reads `spec`, `pr` and `lessons`. It checks the words of `lessons` only if `ste_check` did not.
+- `check_review` reads `spec`, `pr` and `lessons`. It checks words of `lessons` if `ste_check` did not.
 - The command step `mark` has no AI. It comes after `look_at_tests` and before `copy_tests`. It writes the commit of that moment into `refs/codeumbrella/before` of the work copy.
 - In its first time, `mark` also writes that commit into `first-yes.txt` in the run folder. It does this only if that file and the git name are not there.
 - The attacker runs the check "good before the code is written" on the commit in `first-yes.txt`. With no file, it uses the commit of the start of the run.

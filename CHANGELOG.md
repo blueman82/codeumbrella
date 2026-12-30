@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The reviewer and the attacker give no word point for a comment. With a `ste` line, they also give none for a text that the line checks. Run `codeumbrella init --update`.
+
 ### Fixed
 
 - Two texts of one changelog entry go to the builder, not to you. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
@@ -50,7 +54,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The workers that plan, build and review also read these files of each folder that the change touches.
 - Codex no longer reads `AGENTS.md` of the work copy by itself. So your own role pages must name the files of `approved-rules`.
 - With no short project map, the planner tells you in its list of decisions.
-- The reviewer and the attacker give no word point for a comment. With a `ste` line, they also give none for a text that the line checks.
 - To get these changes of the default sheet and rules pages, run `codeumbrella init --update`.
 - In Hollis, each bar of the numbers and each stream of a task moves at all times.
 - In Hollis, the ring of a task, the cylinder of a step and the memory also move at all times.
