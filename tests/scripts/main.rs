@@ -7,6 +7,7 @@ mod changelog_merge;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod compare_claude;
 mod exporter;
 mod exporter_boot;
 mod exporter_copy;

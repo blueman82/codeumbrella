@@ -18,6 +18,20 @@ import time
 TOOL, TOP, ARGS = sys.argv[1], sys.argv[2], sys.argv[3:]
 SUMMARY = "I am done."
 
+# The number fields in the last line of Claude. The supervisor reads them, and
+# `scripts/compare-claude` compares them with the actual Claude.
+NUMBERS = {
+    "total_cost_usd": 0.01,
+    "num_turns": 1,
+    "modelUsage": {"simulated-model": {}},
+    "usage": {
+        "input_tokens": 1,
+        "cache_creation_input_tokens": 1,
+        "cache_read_input_tokens": 1,
+        "output_tokens": 1,
+    },
+}
+
 
 def emit(line):
     """Writes one line of the `trace`."""
@@ -269,7 +283,7 @@ def claude_end(n, said):
             emit({"type": "user", "message": {"content": [back]}})
             return reason
     result = {"type": "result", "is_error": False, "result": ""}
-    emit({**result, "structured_output": said})
+    emit({**result, "structured_output": said, **NUMBERS})
     return None
 
 
