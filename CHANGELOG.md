@@ -8,6 +8,16 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The page of a goal shows `codeumbrella resume` of the goal only if the goal can continue.
+- The page of a goal shows a started task as `at work`, also after a different command writes it.
+- The page of a goal follows no link in a run folder.
+- `status` shows the path of the page and the first run folder path in full. So a long path cuts less of the note.
+- After a bad fetch and with long causes of tasks, the note of a goal gives the fetch error first.
+
+## [0.9.2] - 2026-12-30
+
+### Fixed
+
 - After an error, `scripts/measure-rules` keeps the scratch folder if it cannot read the folder `runs` there. It prints the path.
 - `scripts/measure-rules --compare` with the same name two times tells only one time about a last line that is not complete.
 - `scripts/measure-rules` removes all files that it can from a scratch folder. Before, it stopped at the first error.
@@ -1489,7 +1499,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.9.2...master
+
+[0.9.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.2
 
 [0.9.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.9.1
 

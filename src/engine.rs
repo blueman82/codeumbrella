@@ -535,6 +535,9 @@ pub struct State {
     /// `true`: the goal run came to its task runs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub conducting: bool,
+    /// For a goal run, the tasks that have a live task command.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub goal_started: BTreeSet<String>,
     /// For a goal run, why the command of a task did not start it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub goal_failed: BTreeMap<String, String>,
@@ -567,6 +570,12 @@ impl State {
 #[allow(clippy::trivially_copy_pass_by_ref)] // `serde` gives a reference.
 fn is_zero(n: &u32) -> bool {
     *n == 0
+}
+
+/// The part of a question note that names the page of the goal.
+#[must_use]
+pub fn plan_part(page: &Path) -> String {
+    format!("Plan: {} . ", page.display())
 }
 
 /// The name of the trial branch of the goal run `goal`.
@@ -1783,7 +1792,7 @@ impl Run {
             if name == LIST
                 && let Some(page) = worker.page(self, graph)
             {
-                let page = format!("Plan: {} . ", page.display());
+                let page = plan_part(&page);
                 self.state.note.insert_str(head.len(), &page);
                 self.save()?;
             }

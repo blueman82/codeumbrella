@@ -5,8 +5,8 @@ use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
     ALIVE, CHANGED, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers, Outcome, Run,
-    Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock, process,
-    record_command, remove_alive, test_line, trial_branch, wait_notes, walled_git,
+    Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock, plan_part,
+    process, record_command, remove_alive, test_line, trial_branch, wait_notes, walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider};
 use codeumbrella::log::{self, count, print_line};
@@ -34,6 +34,10 @@ const DF_BLOCK: u64 = 1024;
 
 /// The status text shows this many characters of a note or of a cause.
 const NOTE_CHARS: usize = 300;
+
+/// Causes of tasks with this many characters at the maximum come before the
+/// error of the fetch.
+const CAUSE_CHARS: usize = 100;
 
 /// The interval of the heartbeat of `run`, `answer` and `resume`.
 const BEAT: Duration = Duration::from_secs(5);
@@ -131,7 +135,7 @@ impl Worker for Mixed {
     }
 
     fn page(&self, run: &Run, graph: &Graph) -> Option<PathBuf> {
-        write_page(&run.dir, Some(graph), &[])
+        write_page(&run.dir, Some(graph))
     }
 }
 
@@ -376,14 +380,14 @@ fn main() -> Result<()> {
     show(&run, 0, None, &mut out)?;
     // The run is free before the page, so the page shows no ended task at work.
     drop((beat, lock));
-    write_page(&run.dir, Some(&graph), &[]);
+    write_page(&run.dir, Some(&graph));
     out.error.map_or(Ok(()), Err)
 }
 
 /// Writes the page for a command that did not load the sheet.
 fn refresh_page(cli: &Cli, dir: &Path) -> Option<PathBuf> {
     let graph = Graph::load(&cli.sheet, &cli.roles).ok();
-    write_page(dir, graph.as_ref(), &[])
+    write_page(dir, graph.as_ref())
 }
 
 /// Shows where the run `id` is, or the run of the oldest question. With
@@ -1243,11 +1247,28 @@ fn show(run: &Run, others: usize, page: Option<&Path>, out: &mut Out) -> Result<
     let head = run.head();
     let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
     let cut = |text: &str| hide(text).chars().take(NOTE_CHARS).collect::<String>();
+    // The path of the page and the first run folder path use none of the limit.
+    let folder = hide(&run.dir.display().to_string());
+    let cut_note = |text: &str| {
+        let text = hide(text);
+        let split = text.split_once(&folder).and_then(|(before, after)| {
+            let left = NOTE_CHARS.checked_sub(before.chars().count())?;
+            let after: String = after.chars().take(left).collect();
+            Some(format!("{before}{folder}{after}"))
+        });
+        split.unwrap_or_else(|| text.chars().take(NOTE_CHARS).collect())
+    };
+    let plan = plan_part(&run.dir.join(PAGE));
     let id_part = format!(" ({id}): ");
     let task = head.strip_suffix(&id_part).unwrap_or_default();
     let note = run.state.note.strip_prefix(&head).map_or_else(
-        || cut(&run.state.note),
-        |rest| format!("{}{id_part}{}", hide(task), cut(rest)),
+        || cut_note(&run.state.note),
+        |rest| {
+            let (page, rest) = rest
+                .strip_prefix(&plan)
+                .map_or_else(|| (String::new(), rest), |after| (hide(&plan), after));
+            format!("{}{id_part}{page}{}", hide(task), cut_note(rest))
+        },
     );
     // One fact on each line. Each value starts at character 11.
     let line = |out: &mut Out, name: &str, value: &str| out.line(&format!("{name:<10}{value}"));
@@ -1452,10 +1473,15 @@ fn is_killed(goal: &Run, name: &str, task: &Task) -> Result<bool> {
     })
 }
 
+/// The end of a cause that tells how to start the task again.
+fn start_again(goal: &Run) -> String {
+    let id = run_id(&goal.dir);
+    format!(". To start the task again, run `codeumbrella resume {id}`")
+}
+
 /// The cause of a task whose command got a kill.
 fn kill_cause(goal: &Run) -> String {
-    let id = run_id(&goal.dir);
-    format!("its command got a kill. To start the task again, run `codeumbrella resume {id}`")
+    format!("its command got a kill{}", start_again(goal))
 }
 
 /// Why the task `name` of the goal `goal` is not complete.
@@ -1713,6 +1739,8 @@ impl Conductor {
             if let Some(record) = self.working.remove(&name).and_then(|w| w.record) {
                 remove(&record)?;
             }
+            goal.state.goal_started.remove(&name);
+            goal.save()?;
             if end.signal().is_some() && self.after_a_kill(goal, runs, &name, out)? {
                 out.line(&format!("End: {name}  killed"))?;
                 continue;
@@ -1793,6 +1821,7 @@ fn conduct(goal: &mut Run, graph: &Graph, max: usize, options: &[String]) -> Res
         error: None,
     };
     goal.state.goal_failed.clear();
+    goal.state.goal_started.clear();
     goal.save()?;
     let mut conductor = Conductor::default();
     let mut no_fetch = None;
@@ -1810,10 +1839,11 @@ fn conduct(goal: &mut Run, graph: &Graph, max: usize, options: &[String]) -> Res
                 let working = start_task(&goal.dir, name, options)?;
                 out.line(&format!("Start: {name}"))?;
                 conductor.working.insert(name.clone(), working);
+                goal.state.goal_started.insert(name.clone());
+                goal.save()?;
             }
         }
-        let started: Vec<&String> = conductor.working.keys().collect();
-        write_page(&goal.dir, Some(graph), &started);
+        write_page(&goal.dir, Some(graph));
         if conductor.working.is_empty() {
             break;
         }
@@ -1834,11 +1864,18 @@ fn conduct(goal: &mut Run, graph: &Graph, max: usize, options: &[String]) -> Res
         let summary = "All tasks of the goal are complete.".to_owned();
         return Ok(Outcome { ok: true, summary });
     }
-    let error = no_fetch.map_or_else(String::new, |e| format!("\n{}", hide(&format!("{e:#}"))));
     let step = goal.state.at.as_deref().unwrap_or_default();
-    let left = left.join("\n");
-    // The causes come first, because `status` cuts a long note.
-    let summary = format!("Step {step}: tasks are not complete.\n{left}{error}");
+    let mut left = left.join("\n");
+    // `status` cuts a long note. So the error comes after short causes only.
+    if let Some(e) = no_fetch {
+        let error = hide(&format!("{e:#}"));
+        left = if left.chars().count() <= CAUSE_CHARS {
+            format!("{left}\n{error}")
+        } else {
+            format!("{error}\n{left}")
+        };
+    }
+    let summary = format!("Step {step}: tasks are not complete.\n{left}");
     Ok(Outcome { ok: false, summary })
 }
 
@@ -2226,6 +2263,29 @@ fn plain(base: &Path, path: &str) -> Result<Option<String>> {
     }
 }
 
+/// Gives an error for a run folder that is a link. It also gives one for a
+/// `state.json`, events, `lock` or `merged` file of a run that is not plain.
+fn check_links(runs: &Path) -> Result<()> {
+    for dir in sorted(runs)? {
+        let kind =
+            fs::symlink_metadata(&dir).with_context(|| format!("cannot read {}", dir.display()))?;
+        ensure!(!kind.is_symlink(), "{} is a link", dir.display());
+        // A plain file in `runs` is not a run folder.
+        if !kind.is_dir() {
+            continue;
+        }
+        for name in ["state.json", log::EVENTS, "lock", "merged"] {
+            let path = dir.join(name);
+            match fs::symlink_metadata(&path) {
+                Ok(m) => ensure!(m.is_file(), "{} is not a plain file", path.display()),
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => bail!("cannot read {}: {e}", path.display()),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The tasks of the paper `tasks` of the goal `goal`, in the sequence of their
 /// numbers. Each other file does not count.
 fn goal_rows(goal: &Path) -> Result<Vec<Row>> {
@@ -2283,11 +2343,10 @@ fn goal_of(dir: &Path) -> Result<Option<PathBuf>> {
     Ok(sorted(runs)?.into_iter().find(has))
 }
 
-/// Writes the page of the goal of the run in `dir`, and gives its path. Each
-/// task of `started` has a command of the conductor. A bad write removes the
-/// page from before, prints one line and gives `None`. It does not stop the
-/// command.
-fn write_page(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Option<PathBuf> {
+/// Writes the page of the goal of the run in `dir`, and gives its path. A bad
+/// write removes the page from before, prints one line and gives `None`. It
+/// does not stop the command.
+fn write_page(dir: &Path, graph: Option<&Graph>) -> Option<PathBuf> {
     // A run with no goal has no page.
     let goal = match goal_of(dir) {
         Ok(goal) => goal?,
@@ -2297,7 +2356,7 @@ fn write_page(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Option<
         return None;
     }
     let path = goal.join(PAGE);
-    match locked_page(&goal, graph, started) {
+    match locked_page(&goal, graph) {
         Ok(()) => Some(path),
         Err(e) => bad_page(&goal, &e),
     }
@@ -2316,7 +2375,7 @@ fn bad_page(dir: &Path, e: &anyhow::Error) -> Option<PathBuf> {
 }
 
 /// Holds the lock of the page from the first read to the rename.
-fn locked_page(goal: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<()> {
+fn locked_page(goal: &Path, graph: Option<&Graph>) -> Result<()> {
     let path = goal.join("plan.lock");
     ensure!(!path.is_symlink(), "{} is a link", path.display());
     let lock = fs::OpenOptions::new()
@@ -2325,8 +2384,7 @@ fn locked_page(goal: &Path, graph: Option<&Graph>, started: &[&String]) -> Resul
         .open(&path)
         .with_context(|| format!("cannot open {}", path.display()))?;
     lock.lock().context("cannot lock the page")?;
-    let written =
-        page_text(goal, graph, started).and_then(|text| replace(goal, &goal.join(PAGE), &text));
+    let written = page_text(goal, graph).and_then(|text| replace(goal, &goal.join(PAGE), &text));
     let unlocked = lock.unlock().context("cannot unlock the page");
     written.and(unlocked)
 }
@@ -2382,13 +2440,19 @@ fn needs<'a>(row: &'a Row, rows: &'a [Row]) -> impl Iterator<Item = Option<&'a R
     names.map(|n| rows.iter().find(|r| r.file == n.trim()))
 }
 
+/// Tells if the command of the goal works.
+fn works(goal: &Run) -> bool {
+    goal.state.status == Status::Running && Lock::is_held(&goal.dir)
+}
+
+/// Tells if a paper of the run with the stop note `note` changed. Only the first
+/// line counts, because the next lines of a goal note have the causes of tasks.
+fn paper_changed(note: &str) -> bool {
+    note.lines().next().is_some_and(|l| l.contains(CHANGED))
+}
+
 /// The word of the column `State` for a task, and its run.
-fn state_of(
-    goal: &Run,
-    runs: &Path,
-    row: &Row,
-    started: &[&String],
-) -> Result<(&'static str, Option<PathBuf>)> {
+fn state_of(goal: &Run, runs: &Path, row: &Row) -> Result<(&'static str, Option<PathBuf>)> {
     let mut task = task_of(runs, &row.file)?;
     // The file can move from the queue into a run during the first look.
     if matches!(task, Task::Gone) {
@@ -2405,7 +2469,7 @@ fn state_of(
             }
         }
     }
-    let started = started.contains(&&row.file);
+    let started = works(goal) && goal.state.goal_started.contains(&row.file);
     let failed = goal.state.goal_failed.contains_key(&row.file);
     let after_queue = goal.state.status == Status::Done || goal.state.conducting;
     Ok(match task {
@@ -2465,8 +2529,22 @@ fn cause_of(
             None => "it did not start".to_owned(),
         },
     };
-    let (you, next) = match row.word {
-        CHANGED_WORD => {
+    // Why `resume` of the goal gives an error at this time.
+    let blocked = if works(goal) {
+        Some("this task can start again after the goal stops. The goal works on its other tasks.")
+    } else if goal.state.status == Status::Stopped && paper_changed(&goal.state.note) {
+        Some("a person must put the paper of the goal back first.")
+    } else {
+        None
+    };
+    let cause = if blocked.is_some() {
+        cause.replace(&start_again(goal), "")
+    } else {
+        cause
+    };
+    let (you, next) = match (row.word, blocked) {
+        (STOPPED, Some(why)) if failed.is_some() => (None, why.to_owned()),
+        (CHANGED_WORD, _) => {
             let mut back = "Put the approved text back into its queue file.".to_owned();
             if !conducted {
                 back.push_str(" `codeumbrella run --next` also starts the changed text.");
@@ -2474,12 +2552,12 @@ fn cause_of(
             let you = format!("task {n} changed after your yes. {back}");
             (Some(you), back)
         }
-        FOR_YOU => {
+        (FOR_YOU, _) => {
             let at = state.and_then(|s| s.at).unwrap_or_default();
             let step = format!("Run {}.", answers(&id, &at));
             (Some(format!("task {n} waits for you. {step}")), step)
         }
-        STOPPED => {
+        (STOPPED, _) => {
             let paper = state.is_some_and(|s| s.note.contains(CHANGED));
             let step = if failed.is_some() {
                 try_again(&goal_id)
@@ -2492,7 +2570,7 @@ fn cause_of(
             };
             (Some(format!("task {n} stopped. {step}")), step)
         }
-        NOT_FOUND => (
+        (NOT_FOUND, _) => (
             None,
             "look at the queue with `codeumbrella queue`.".to_owned(),
         ),
@@ -2578,10 +2656,11 @@ fn task_parts(
 
 /// The full text of the page of the goal in `dir`. It also writes the goal
 /// text into `task.txt`, for the link of the page.
-fn page_text(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<String> {
+fn page_text(dir: &Path, graph: Option<&Graph>) -> Result<String> {
+    let runs = dir.parent().context("the run has no runs folder")?;
+    check_links(runs)?;
     let goal = Run::open(dir.to_path_buf())?;
     let state = &goal.state;
-    let runs = dir.parent().context("the run has no runs folder")?;
     let id = run_id(dir);
     // The page writes this file, so a bad one gets the text again.
     if plain(dir, "task.txt").ok().flatten().as_deref() != Some(state.task.as_str()) {
@@ -2596,7 +2675,7 @@ fn page_text(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<S
     let mut rows = goal_rows(dir)?;
     if yes {
         for row in &mut rows {
-            (row.word, row.run) = state_of(&goal, runs, row, started)?;
+            (row.word, row.run) = state_of(&goal, runs, row)?;
         }
     }
     let mut history: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
@@ -2639,7 +2718,7 @@ fn page_text(dir: &Path, graph: Option<&Graph>, started: &[&String]) -> Result<S
     }
     match state.status {
         Status::Waiting => yours = vec![format!("the goal waits. Run {}.", answers(&id, at))],
-        Status::Stopped if state.note.contains(CHANGED) => {
+        Status::Stopped if paper_changed(&state.note) => {
             yours.push("the goal stopped. A person must put the paper back first.".to_owned());
         }
         Status::Stopped => yours.push(format!(
