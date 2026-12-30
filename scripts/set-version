@@ -24,6 +24,14 @@
 # `CHANGELOG.md` of that commit with the one of `HEAD`. A bad correction also
 # has the exit status 3.
 #
+# The second word `same-number` works only on an open merge. In each version
+# file with a `conflict`, the two sides get the number of `origin/master` in the
+# lines of the version number. Git then merges the file again. A file with no other
+# `conflict` goes into the index. A file with a different `conflict` keeps only
+# that one. It makes no commit. The exit status is 0, also with a `conflict`
+# that stays and with no open merge. An error has the exit status 1 and changes
+# nothing.
+#
 # The new lines of the part `Unreleased` in `CHANGELOG.md` select the number.
 # A new line in a part that is not `Fixed` or `Security` adds 1 to the middle
 # number and sets the last number to 0. Each other case adds 1 to the last
@@ -43,11 +51,12 @@ export LC_ALL=C
 # A worker can write `.git/info/grafts` of the work copy.
 export GIT_GRAFT_FILE=/dev/null
 work=$1
-# Empty for a usual start, else `look` or `check`.
+# Empty for a usual start, else `same`, `look` or `check`.
 mode=
 upto=HEAD
 case ${2-} in
   '') ;;
+  same-number) mode=same ;;
   two-texts)
     mode=look
     if [ -n "${3-}" ]; then
@@ -94,6 +103,93 @@ if ! printf '%s\n' "$old" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
   echo "set-version: origin/master has no version of three numbers" >&2
   exit 1
 fi
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/set-version.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+# The version files of the project.
+version_files() {
+  files="Cargo.toml Cargo.lock .claude-plugin/plugin.json .codex-plugin/plugin.json"
+  [ ! -e fuzz/Cargo.lock ] || files="$files fuzz/Cargo.lock"
+}
+no_links() {
+  for path in .claude-plugin .codex-plugin fuzz fuzz/Cargo.lock $files; do
+    for one in "$path" "$path.new"; do
+      if [ -L "$one" ]; then
+        echo "set-version: $one is a link" >&2
+        exit 1
+      fi
+    done
+  done
+}
+# Writes the text of the file `$3` with the number `$2` in the lines of the
+# version of the version file `$1`.
+set_number() {
+  case $1 in
+    # The first `version =` line is the one of the package.
+    Cargo.toml) sed "1,/^version = /s/^version = \".*\"/version = \"$2\"/" "$3" ;;
+    # The line after `name = "codeumbrella"`.
+    *Cargo.lock) sed "/^name = \"codeumbrella\"\$/{n;s/^version = \".*\"/version = \"$2\"/;}" "$3" ;;
+    *) sed "s/^\( *\"version\": \)\".*\"/\1\"$2\"/" "$3" ;;
+  esac
+}
+# The blob of the stage `$1` in the index lines `$entries`, or nothing for a
+# stage that is not there or is not a file.
+blob_of() {
+  printf '%s\n' "$entries" | awk -v stage="$1" '$1 ~ /^100/ && $3 == stage { print $2 }'
+}
+# The word `same-number`. All new texts come first, so an error changes nothing.
+same_number() {
+  g rev-parse --verify --quiet MERGE_HEAD > /dev/null || return 0
+  version_files
+  no_links
+  changed=
+  merged=
+  mkdir "$tmp/new"
+  for file in $files; do
+    # One name for each file in the folder of the new texts.
+    new=$tmp/new/$(printf '%s' "$file" | tr / _)
+    entries=$(g --literal-pathspecs ls-files --unmerged -- "$file") ||
+      cannot_read "the index"
+    # A file that one side removed stays as git made it.
+    [ -n "$(blob_of 2)" ] && [ -n "$(blob_of 3)" ] || continue
+    if [ ! -f "$file" ]; then
+      echo "set-version: $file is not a file" >&2
+      exit 1
+    fi
+    for stage in 1 2 3; do
+      blob=$(blob_of "$stage")
+      : > "$tmp/blob"
+      [ -z "$blob" ] || g cat-file blob "$blob" > "$tmp/blob" ||
+        cannot_read "$file in the index"
+      # The merge base keeps its number, so the line of the number stays a
+      # changed line. Then a changed line next to it keeps its `conflict`.
+      if [ "$stage" = 1 ]; then
+        cp "$tmp/blob" "$tmp/stage-1"
+      else
+        set_number "$file" "$old" "$tmp/blob" > "$tmp/stage-$stage"
+      fi
+    done
+    cp -p "./$file" "$new"
+    # The exit status is the count of the conflicts, and above 127 an error.
+    status=0
+    g merge-file -p --diff3 -L HEAD -L base -L MERGE_HEAD "$tmp/stage-2" \
+      "$tmp/stage-1" "$tmp/stage-3" > "$new" || status=$?
+    if [ "$status" -gt 127 ]; then
+      echo "set-version: git cannot merge $file" >&2
+      exit 1
+    fi
+    changed="$changed $file"
+    [ "$status" -ne 0 ] || merged="$merged $file"
+  done
+  for file in $changed; do
+    mv -f "$tmp/new/$(printf '%s' "$file" | tr / _)" "./$file"
+  done
+  # shellcheck disable=SC2086
+  [ -z "$merged" ] || g --literal-pathspecs add -- $merged
+}
+if [ "$mode" = same ]; then
+  same_number
+  exit 0
+fi
 if [ -L CHANGELOG.md ]; then
   echo "set-version: CHANGELOG.md is a link" >&2
   exit 1
@@ -116,8 +212,6 @@ if [ -e docs/decisions.md ] && [ ! -f docs/decisions.md ]; then
   echo "set-version: docs/decisions.md is not a file" >&2
   exit 1
 fi
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/set-version.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/out" "$tmp/history"
 : > "$tmp/changed"
 : > "$tmp/said"
@@ -920,20 +1014,8 @@ if [ "$kind" = missing ]; then
   echo "set-version: CHANGELOG.md has no part Unreleased" >&2
   exit 1
 fi
-files="Cargo.toml Cargo.lock .claude-plugin/plugin.json .codex-plugin/plugin.json"
-locks=Cargo.lock
-if [ -e fuzz/Cargo.lock ]; then
-  locks="$locks fuzz/Cargo.lock"
-  files="$files fuzz/Cargo.lock"
-fi
-for path in .claude-plugin .codex-plugin fuzz fuzz/Cargo.lock $files; do
-  for one in "$path" "$path.new"; do
-    if [ -L "$one" ]; then
-      echo "set-version: $one is a link" >&2
-      exit 1
-    fi
-  done
-done
+version_files
+no_links
 for file in $files; do
   if [ ! -f "$file" ]; then
     echo "set-version: $file is not a file" >&2
@@ -959,16 +1041,8 @@ case $kind in
     cause="a new line in a part that is not Fixed or Security"
     ;;
 esac
-# Cargo.toml: the first `version =` line is the one of the package.
-sed "1,/^version = /s/^version = \".*\"/version = \"$new\"/" Cargo.toml > Cargo.toml.new
-mv Cargo.toml.new Cargo.toml
-# Each lock file: the line after `name = "codeumbrella"`.
-for file in $locks; do
-  sed "/^name = \"codeumbrella\"\$/{n;s/^version = \".*\"/version = \"$new\"/;}" "$file" > "$file.new"
-  mv "$file.new" "$file"
-done
-for file in .claude-plugin/plugin.json .codex-plugin/plugin.json; do
-  sed "s/^\( *\"version\": \)\".*\"/\1\"$new\"/" "$file" > "$file.new"
+for file in $files; do
+  set_number "$file" "$new" "$file" > "$file.new"
   mv "$file.new" "$file"
 done
 # shellcheck disable=SC2086

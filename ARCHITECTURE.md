@@ -106,7 +106,7 @@ The path has six parts. Each part has its own diagram below.
 - The step `take_master` merges the newest master into the branch before `learn`. Two runs of a project can work at the same time.
 - `take_master` also merges the branch of the run from GitHub, if it is there. Thus a new commit of a different person there gets all checks.
 - The step `same_master` comes before `merge`. It sends the run to `join_master` if master or the run branch on GitHub changed. It has 3 tries for the same commit of master.
-- The step `take_master` has 3 tries for the same commit of master. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try.
+- The step `take_master` has 3 tries for the same commit of master. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try. The version script repairs a `conflict` of only the version number.
 - Two texts of one entry of `CHANGELOG.md` also go to `fix_merge`. The third such error stops the run.
 - A merge can make an approved test incorrect. The builder then gives a line `Outdated test:` with a proof. The step `look_for_outdated_test` reads it after a bad `build`, `repair` or `fix_merge`. It has no AI.
 - With an accepted proof, the run goes to `plan`, and the merge stays in the branch. You always see the new test at `look_at_tests`. Each other bad `fix_merge` goes to `fix_merge` again, with 3 tries.
@@ -177,7 +177,7 @@ The path has six parts. Each part has its own diagram below.
 - A bad `same_master` goes to `join_master`. It merges the new master into the commit in `pushed`, in a new copy, and pushes it.
 - Then `check_joined` reads how the two changes work together, while GitHub runs its checks. `wait_for_joined_checks` waits for them and writes `tested`. Then `merge` comes, with no question.
 - With `checks: local`, `wait_for_joined_checks` runs the local checks on the new commit. `merge` then examines the local results. Each check must have a good result for the commit in `pushed`. It sends the results to GitHub again, directly before the merge.
-- A `conflict`, a problem or no good check goes to `take_master`. Then all checkers work, and you get the PR question again.
+- A `conflict`, a problem or no good check goes to `take_master`. Then all checkers work, and you get the PR question again. A `conflict` of only the version number does not go there, because the version script repairs it.
 - The picture does not show the steps `join_master`, `check_joined` and `wait_for_joined_checks`.
 - If GitHub merged that commit before, `merge` starts no second merge. An example is a network error after the merge.
 - The step `wait_for_merge` comes after `merge`. It reads the PR until GitHub reports `MERGED` for that commit. A PR in a merge queue can stay open for some time.

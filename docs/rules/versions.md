@@ -18,7 +18,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The `git log` command of the script shows no signature, so `log.showSignature` starts no command. (D170)
 - The script reads `Cargo.toml` of a commit only as a file. Each other object there stops the script. (D170)
 - A repair after the step `set_version` does not start the script again. A repair can move an entry to a different part. The number then stays until the next merge of master. (D161)
-- Two runs can have different types of change. The version files then have a `conflict`, and you can get the PR question again. (D161)
+- Two runs can have different types of change. The version files then have a `conflict` of only the number. `take_master` and `join_master` repair it with the word `same-number`. (D180)
+- The word works on an open merge. In each version file with a `conflict`, the two sides get the number of `origin/master`. It makes no commit. (D180)
+- An own script needs the text `same-number` for this. Without it, you can get the PR question again. (D180)
+- With the word, it adds each file with no `conflict` left to the index, and it makes no commit. It must keep each other `conflict` unmerged. (D180)
+- The proof of `join_master` does not find a `conflict` that the script resolves with the lines of master. (D180)
 - The same `conflict` can come at a second start of `copy_trial`, after master got a different number. It stops the goal. The person then merges master into the trial branch. (D161)
 
 ## After a merge of master
