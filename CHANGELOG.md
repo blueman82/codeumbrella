@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/compare-claude` starts the actual Claude one time. It shows where Claude does not agree with the simulated worker of the tests.
+
 ### Changed
 
 - The user checker also tries things that no example names, and records each result. Run `codeumbrella init --update`.

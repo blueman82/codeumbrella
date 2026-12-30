@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Compares the actual Claude with the simulated worker of the tests.
+
+It runs one small task through the factory two times, first with
+`tests/engine/worker.py` and then with the `claude` of the PATH. Then it
+compares the two `trace` files. See README.md.
+"""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+USAGE = "Usage: compare-claude (it has no options)"
+WORKER = Path(__file__).resolve().parent.parent / "tests" / "engine" / "worker.py"
+STEP = "compare"
+
+GOOD = "echo compare-good"
+BAD = "sh -c 'echo compare-bad; exit 3'"
+TASK = f"""Run these two shell commands. Run each command with no change, in its own use of the tool Bash.
+
+1. `{GOOD}`
+2. `{BAD}`
+
+The exit code 3 of the second command is correct. Then give `ok: true` and a short summary."""
+RULES = """# The rules of this check
+
+Do only what the task says. Change no file.
+"""
+# The supervisor starts no worker in an empty work folder, so a command fills it.
+SHEET = f"""start: fill
+steps:
+  fill:
+    type: command
+    run:
+      - [touch, ".codeumbrella/runs/{{run}}/work/empty"]
+    next: {STEP}
+  {STEP}:
+    role: checker
+    provider: claude
+    model: sonnet
+    effort: low
+"""
+# The commands and the end of the simulated worker.
+PLAN = {
+    "items": [
+        {"run": GOOD, "out": "compare-good"},
+        {"run": BAD, "exit": 3, "out": "compare-bad"},
+        {"end": True},
+    ]
+}
+
+# The supervisor reads the value of these fields, not only their type.
+VALUES = ("is_error", "interrupted")
+# The supervisor reads the exit code of a command in the first line of these.
+FIRST_LINES = ("message.content[].content", "tool_use_result")
+TERMINAL_CODE = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|.)")
+
+
+class Fault(Exception):
+    """A problem that stops the compare."""
+
+
+def clean(text):
+    """The text with no terminal code and only characters that print."""
+    text = TERMINAL_CODE.sub("", text)
+    return "".join(c if c.isprintable() else " " for c in text)
+
+
+def read_lines(path):
+    """The JSON objects of a `trace` file. A file that is not there has none."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return []
+    found = []
+    for line in text.split("\n"):
+        try:
+            value = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(value, dict):
+            found.append(value)
+    return found
+
+
+def items(lines, kind, item_type):
+    """Each content item of the type `item_type` in the lines of the type `kind`.
+
+    Gives the item and its line as one part, with the item at `message.content[]`.
+    """
+    for line in lines:
+        message = line.get("message")
+        if line.get("type") != kind or not isinstance(message, dict):
+            continue
+        content = message.get("content")
+        for item in content if isinstance(content, list) else []:
+            if isinstance(item, dict) and item.get("type") == item_type:
+                yield item, {**line, "message": {"content[]": item}}
+
+
+def parts(lines):
+    """The parts of a `trace` that the compare reads. A missing part is None."""
+    calls = list(items(lines, "assistant", "tool_use"))
+    results = list(items(lines, "user", "tool_result"))
+    found = {}
+    for name, command in (("good", GOOD), ("bad", BAD)):
+        use, call = next(
+            ((i, p) for i, p in calls
+             if i.get("name") == "Bash" and isinstance(i.get("input"), dict)
+             and i["input"].get("command") == command),
+            ({}, None),
+        )
+        use_id = use.get("id")
+        found[f"{name} call"] = call
+        found[f"{name} result"] = next(
+            (p for i, p in results if use_id is not None and i.get("tool_use_id") == use_id), None
+        )
+    found["end call"] = next((p for i, p in calls if i.get("name") == "StructuredOutput"), None)
+    found["last line"] = next((x for x in reversed(lines) if x.get("type") == "result"), None)
+    return found
+
+
+def kind_of(value):
+    """The name of the JSON type of a value."""
+    if value is None:
+        return "null"
+    # A `bool` is also an `int`, so it comes first.
+    names = ((bool, "boolean"), ((int, float), "number"), (str, "text"), (list, "list"))
+    return next((name for types, name in names if isinstance(value, types)), "object")
+
+
+def one_model(usage):
+    """`modelUsage` with the key `*`, because its keys are model names."""
+    values = sorted(usage.values(), key=lambda v: not isinstance(v, dict))
+    return {"*": values[0]} if values else {}
+
+
+def fields(simulated, actual, path=""):
+    """Each different field: its path, and the text for each of the two sides."""
+    for name, wanted in simulated.items():
+        where = path + name
+        if name not in actual:
+            yield where, kind_of(wanted), "nothing"
+            continue
+        got = actual[name]
+        if kind_of(got) != kind_of(wanted):
+            yield where, kind_of(wanted), kind_of(got)
+        elif name in VALUES and got != wanted:
+            yield where, json.dumps(wanted), json.dumps(got)
+        elif where in FIRST_LINES and isinstance(wanted, str):
+            first, other = wanted.split("\n")[0], got.split("\n")[0]
+            if first != other:
+                yield where, *(json.dumps(clean(t), ensure_ascii=False) for t in (first, other))
+        elif isinstance(wanted, dict):
+            if where == "modelUsage":
+                wanted, got = one_model(wanted), one_model(got)
+            yield from fields(wanted, got, f"{where}.")
+
+
+def differences(simulated, actual):
+    """The output lines for the parts of Claude that differ."""
+    found = []
+    for name, part in simulated.items():
+        if actual[name] is None:
+            # A result has no own line when its call is not there.
+            call = name.replace("result", "call")
+            if call == name or actual[call] is not None:
+                found.append(f"Difference in {name}: simulated line, Claude nothing")
+            continue
+        for where, wanted, got in fields(part, actual[name]):
+            found.append(f"Difference in {name}, {where}: simulated {wanted}, Claude {got}")
+    return found
+
+
+def factory(command, project, env, *words):
+    """Runs `codeumbrella` in the scratch project."""
+    return subprocess.run(
+        [command, *words], cwd=project, env=env, stdin=subprocess.DEVNULL,
+        capture_output=True, encoding="utf-8", errors="replace", check=False,
+    )
+
+
+def run(command, project, env):
+    """Runs the task one time.
+
+    Gives the path of the `trace`, its lines and the error output.
+    """
+    runs = project / ".codeumbrella" / "runs"
+    before = set(runs.glob("*"))
+    # The time limit of the supervisor ends a worker that hangs.
+    done = factory(command, project, env, "--step-minutes", "5", "--min-free-gb", "0", "run", TASK)
+    new = set(runs.glob("*")) - before
+    if len(new) != 1:
+        raise Fault(f"codeumbrella made no run: {clean(done.stdout + done.stderr)}")
+    folder = new.pop()
+    trace = folder / f"{STEP}.1.trace.jsonl"
+    try:
+        error = (folder / f"{STEP}.1.err.txt").read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        error = ""
+    return trace, read_lines(trace), error.strip() or (done.stdout + done.stderr).strip()
+
+
+def compare(command, scratch):
+    """Runs the two workers and prints the result. Gives the exit code."""
+    project, simulation, tools = scratch / "project", scratch / "simulated", scratch / "bin"
+    for folder in (project, simulation, tools):
+        folder.mkdir()
+    # The list of projects of the person does not change.
+    env = {**os.environ, "XDG_CONFIG_HOME": str(scratch / "config")}
+    done = factory(command, project, env, "init")
+    if done.returncode != 0:
+        raise Fault(f"codeumbrella init failed: {clean(done.stdout + done.stderr)}")
+    (project / ".codeumbrella" / "graph.yaml").write_text(SHEET, encoding="utf-8")
+    (project / ".codeumbrella" / "roles" / "checker.md").write_text(RULES, encoding="utf-8")
+
+    (simulation / "plan.json").write_text(json.dumps(PLAN), encoding="utf-8")
+    words = shlex.join([sys.executable, "-I", str(WORKER), "claude", str(simulation)])
+    tool = tools / "claude"
+    tool.write_text(f'#!/bin/sh\nexec {words} "$@"\n', encoding="utf-8")
+    tool.chmod(0o755)
+    simulated_env = {**env, "PATH": f"{tools}{os.pathsep}{env['PATH']}"}
+    _, lines, error = run(command, project, simulated_env)
+    simulated = parts(lines)
+    missing = [name for name, part in simulated.items() if part is None]
+    if missing:
+        raise Fault(f"the run with {WORKER} has no {', '.join(missing)}. Claude did not start. {clean(error)}")
+
+    trace, lines, error = run(command, project, env)
+    if not lines:
+        raise Fault(f"Claude gave no `trace`: {clean(error)}")
+    actual = parts(lines)
+    last = actual["last line"]
+    if last is not None and last.get("is_error") is True:
+        raise Fault(f"Claude reported an error: {clean(str(last.get('result', '')))}")
+
+    versions = (x.get("claude_code_version") for x in lines)
+    version = next((v for v in versions if isinstance(v, str)), "not known")
+    print(f"Claude version: {clean(version)}")
+    found = differences(simulated, actual)
+    if found:
+        print(*found, sep="\n")
+        print(f"Differences: {len(found)}. The trace of Claude: {trace}")
+        return 1
+    print("Claude agrees with the simulated worker.")
+    # A file that stays in the temp folder does not change the result.
+    shutil.rmtree(scratch, ignore_errors=True)
+    return 0
+
+
+def main(words):
+    """Does the checks before the start, then the compare. Gives the exit code."""
+    if words:
+        print(USAGE, file=sys.stderr)
+        return 2
+    scratch = None
+    try:
+        found = {name: shutil.which(name) for name in ("codeumbrella", "claude")}
+        for name, path in found.items():
+            if path is None:
+                raise Fault(f"`{name}` is not on the PATH. Install it, or add its folder to the PATH.")
+        scratch = Path(tempfile.mkdtemp(prefix="compare-claude-"))
+        return compare(os.path.abspath(found["codeumbrella"]), scratch)
+    except (Fault, OSError, KeyboardInterrupt) as error:
+        print(f"compare-claude: {str(error) or 'stopped'}", file=sys.stderr)
+        if scratch is not None:
+            print(f"The files stay in {scratch}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

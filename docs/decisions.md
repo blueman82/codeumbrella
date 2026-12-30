@@ -2705,3 +2705,21 @@ The cause: the planned examples can miss a fault. After the examples, the user c
 A limit: no live run shows that the checker finds such a fault.
 
 Rule: `roles/user.md`, rule 19.
+
+## D181. A command compares the actual Claude with the simulated worker
+
+On 27 December 2026, the person decided: build a monthly check that the simulated worker agrees with Claude. One command calls the actual Claude one time. It compares the shape of the reply and of the `trace`. It does not do this for Codex, because the person has no account.
+
+Three solutions were possible:
+
+- A: a script starts `codeumbrella run` two times in a scratch project, first with the simulated worker and then with Claude.
+- B: a script starts `claude` itself, with a copy of the options in `src/claude.rs`.
+- C: a Rust test starts Claude, and `cargo test` skips it.
+
+`scripts/compare-claude` uses A. Claude gets the options that a worker gets, and no copy of them can become incorrect. C breaks the rule that tests use a simulated worker.
+
+Known limits:
+
+- The command does not compare the hooks, the tools that change files, or Codex. It also does not compare `hiddenRunFailure`, `backgroundTaskId`, `input.timeout`, `run_in_background` or the time fields.
+- Claude can skip a command, or the connection can stop in the session. The output then shows a difference, and the person reads the `trace`.
+- After Ctrl-C, the Claude session can continue until its small task ends.

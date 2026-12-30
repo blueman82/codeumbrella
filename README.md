@@ -490,6 +490,36 @@ After an error in a task, the command prints the result of the complete tasks. I
 
 A full disk can keep a part of the last line in a result file. Such a line that is not complete does not count. The command names the file and the line. If the command cannot remove a scratch folder, it prints the path of that folder. It first removes all files there that it can.
 
+## Compare Claude with the simulated worker
+
+The tests of codeumbrella use a simulated worker, not Claude. `scripts/compare-claude` shows when a new version of Claude does not agree with it. Build codeumbrella, and put `codeumbrella` and `claude` on your `PATH`. Then start the command in the codeumbrella folder:
+
+```sh
+scripts/compare-claude
+```
+
+The command runs one small task two times in a scratch project, first with the simulated worker and then with Claude. Claude runs two shell commands. The command then compares the parts of the two `trace` files that the supervisor reads, and shows each difference.
+
+The exit code tells the result:
+
+- `0`: Claude agrees with the simulated worker.
+- `1`: there is a difference. The output names the `trace` of Claude.
+- `2`: there is a fault, such as a missing login. The command compared nothing.
+
+After a difference or a fault, the scratch folder stays in your temp folder. You can remove it.
+
+Each start costs money for one short Claude session. The command does not start by itself.
+
+The command does not compare these:
+
+- Codex.
+- The hooks.
+- The tools that change files.
+- The fields `hiddenRunFailure`, `backgroundTaskId`, `input.timeout` and `run_in_background`.
+- The time fields.
+
+Claude can skip a command, or the connection can stop in the session. The output then shows a missing line as a difference, so read the `trace`. After Ctrl-C, the Claude session can continue until its small task ends.
+
 ## When a run stops
 
 A worker stops after 30 minutes with no new output, or after 90 minutes in total. `--step-minutes <number>` changes the first limit, and the second one is 3 times that.
