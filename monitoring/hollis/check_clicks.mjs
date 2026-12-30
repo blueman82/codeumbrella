@@ -148,7 +148,7 @@ async function browser(port, code, size, folder) {
   ws.onmessage = e => {
     const m = JSON.parse(e.data); if (m.id) { open[m.id]?.(m.result || {}); delete open[m.id]; return; }
     if (m.method === 'Runtime.exceptionThrown') errors.push(String(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).split('\n').slice(0, 2).join(' '));
-    if (m.method === 'Page.windowOpen') front = alone();
+    if (m.method === 'Page.windowOpen') front = alone().catch(e => console.error(`${size}: ${e.message}`));
     if (m.method === 'Page.fileChooserOpened' || m.method === 'Page.windowOpen' || m.method === 'Page.downloadWillBegin' || m.method === 'Network.requestWillBeSent' && m.params.request.method === 'POST') asked++;
   };
   const cmd = (method, params = {}) => new Promise((r, no) => { const t = setTimeout(() => no(new Error('no answer to ' + method)), 20000); open[++id] = x => { clearTimeout(t); r(x); }; ws.send(JSON.stringify({ id, method, params })); });
@@ -161,7 +161,7 @@ async function browser(port, code, size, folder) {
   const click = async (x, y) => { await front; if (phone) { await cmd('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cmd('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); } else for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cmd('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 }); };
   const load = async hash => { await cmd('Page.navigate', { url: `http://127.0.0.1:${port}/${hash}` }); for (let i = 0; i < 60 && !await js('!!(window.J && window.robot && document.querySelector("#wake"))').catch(() => 0); i++) await wait(150); await js('document.querySelector("#wake").click()'); for (let i = 0; i < 40 && !await js('J.runs().length'); i++) await wait(200); await wait(1600); };
   await load('#' + code).catch(async e => { throw new Error(`${e.message}. The page: ${errors[0] || await js('document.body?.innerText.slice(0, 200)')}`); });
-  return { js, cmd, click, load, errors, asked: () => asked, shot: async file => fs.writeFileSync(file, Buffer.from((await cmd('Page.captureScreenshot')).data, 'base64')), end: () => { ws.close(); chrome.kill(); } };
+  return { js, cmd, click, load, errors, front: () => front, asked: () => asked, shot: async file => fs.writeFileSync(file, Buffer.from((await cmd('Page.captureScreenshot')).data, 'base64')), end: () => { ws.close(); chrome.kill(); } };
 }
 
 // ---------- the robot
@@ -182,7 +182,7 @@ async function walk(b, size, until) {
   const go = async n => { await js(`try { ${VIEWS[(SEED + n) % VIEWS.length][1]} } catch {} 0`); await wait(1500); }; let turn = 0, lost = 0; await go(0);
   while (Date.now() < until) {
    try {
-    const kind = await kindOf(), controls = await js('robot.controls()');
+    await b.front(); const kind = await kindOf(), controls = await js('robot.controls()');
     if (!views.has(kind)) { views.set(kind, 0); await wait(900); for (const x of await same()) await fault(x, kind); }
     more(views, kind);
     // From time to time it goes to the first screen as a person does: with clicks only.
