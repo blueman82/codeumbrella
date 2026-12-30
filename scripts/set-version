@@ -268,7 +268,7 @@ if [ -s "$tmp/map" ]; then
     [ "$name" != docs/decisions.md ] || continue
     path=$name
     while [ "$path" != "${path%/*}" ] && [ ! -L "$path" ]; do path=${path%/*}; done
-    if [ -L "$path" ] || [ -L "$name" ] || [ ! -f "$name" ] || has_nul "./$name"; then
+    if [ -L "$path" ] || [ ! -f "$name" ] || has_nul "./$name"; then
       continue
     fi
     master_file "$name"
