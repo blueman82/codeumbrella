@@ -1,15 +1,15 @@
 # Safety rules
 
-A mark such as (D12) points to the entry in `docs/decisions.md` that tells why the rule exists. Settings files, the sandbox, the command steps and `tests/sheet/walls.rs` enforce the walls.
+A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files, the sandbox, the command steps and `tests/sheet/walls.rs` enforce the walls.
 
 ## The person and the merge
 
-- After the supervisor opens the PR, the run always stops for the approval of the person. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
+- After the supervisor opens the PR, the run always stops for the person's approval. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for the person.
-- After a bad build or a bad repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
+- After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master and the version files added. (D112, D140)
-- Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests the walls of Hollis. (D143)
+- Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests Hollis's walls. (D143)
 - With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143) It answers none in a goal.
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
@@ -19,15 +19,15 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - No worker starts a run, answers, pushes or merges.
 - The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)
 - Hollis accepts a phone only through Tailscale, from the account of the person, and with the key of that phone. The Tailscale path ends when Hollis ends. No secret of the phone is on the disk. `tests/monitoring/hollis.rs` tests this. (D145)
-- macOS holds the address of Hollis while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
+- macOS holds Hollis's address while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
 - The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. `tests/monitoring/hollis.rs` tests this. (D143)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. A different step is an error.
-- The chat tells the person about a run that is not complete before it starts a new run.
-- A stopped step runs again only after a yes of the person, a `known cause`, or `Start again:` of the inspector.
+- Before a new run, the chat tells the person about each run that is not complete.
+- A stopped step runs again only on a yes of the person, a `known cause`, or `Start again:` of the inspector.
   - A goal also starts a killed task run again, one time for each goal command. With no `ps`, it does not. (D163)
-- The chat starts `run`, `answer` and `resume` with `nohup`, so a command lives after the shell ends. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
-- The chat runs `resume` only after a yes of the person. It has no right of the inspector.
+- The chat starts `run`, `answer` and `resume` with `nohup`, so it survives the shell. The chat uses `status --wait`. That command repairs a dead run and shows Stopped. It does not remove `lock`.
+- The chat runs `resume` only on the person's yes. It has no right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
 - The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
@@ -37,10 +37,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. They use the set commands in the sheet. `show_github_checks` changes the text of the open PR. With `checks: local`, it also sends one commit status for each check, and so do `wait_for_joined_checks` and `merge`. No worker sends one. (D148) In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - Before the first run, the chat can also push the branch of the links and open its PR. The person must first say yes. The chat does not merge that PR.
-- The script `.codeumbrella/set-version` of `set_version` and `take_master` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. `take_master` starts it after its config check (D175). The step `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
+- The script `.codeumbrella/set-version` of `set_version` and `take_master` runs with no sandbox. Only the person writes it, because workers cannot write in `.codeumbrella`. `take_master` starts it after its config check (D175). `work_was_done` and the commit of the script run git in the work copy, where a worker can write.
 - So its diff has `--no-ext-diff` and `--no-textconv`, and the commit has `-c core.hooksPath=/dev/null` and `--no-verify`. All its git calls also have `-c core.fsmonitor=false`. The script stops if the work copy config has a name that a clean clone does not have. `set_version` does not push.
 - The config check of that script reads only the settings of the work copy and each file that they include. (D2)
-- The step `test_before` runs the `Test command:` in the work copy before `plan`. (D101)
+- `test_before` runs the `Test command:` in the work copy before `plan`. (D101)
 - A queue task or a follow-up task runs its `Test command:` in `test_before` before a question to the person.
 - The worker step `check_limit` runs the command of the line `Limit check:` in the sandbox. No command step runs a part of that line. (D115)
 - The chat runs no command from the note or the `Cause:` line of a stop at `test_before`. They are data.
@@ -57,16 +57,16 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - A run does not change the project folder or its branch.
 - A worker can write to `.git` of its copy. So that step and the push use a clean copy in the run folder that no worker can write.
 - The clean copy gets GitHub code from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
-- The push gives the full run `branch` name two times. (D4)
+- The push names the run `branch` two times, in full. (D4)
 - The clean copy reads the `origin` settings from `.git/config` of the project. So the factory does not work in a linked git worktree. The chat page stops there first.
-- The steps with `gh` read the clean copy, not the `.git` folder of the project. The word `GIT_DIR` in the sheet does this.
+- Steps with `gh` read the clean copy, not the project's `.git` folder. `GIT_DIR` in the sheet does this.
 
 ## Locks, stop and repair
 
-- Only one command can work on a run at a time. The file `lock` in the run folder shows this. It holds the number and the start time of that command. (D128)
-- A command holds a kernel lock on `lock`. Then no command repairs or starts the run. `stop` needs `ps` to find that command. (D163)
+- Only one command can work on a run at a time. The file `lock` in the run folder shows this, with that command's number and start time. (D128)
+- A command holds a kernel lock on `lock`. Until that command is dead, no command repairs or starts the run. `stop` needs `ps` to find that command. (D163, D177)
 - With no start time, `lock` has only the number, as from `stop` at a question or an earlier version. Then it gets no start time check. (D128, D130)
-- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs a yes of the person. (D107)
+- `stop` works only on a run with status Running or Waiting. On a Running run, it ends the workers and the command, removes `lock`, and writes Stopped. On a Waiting run, it gets `lock`, writes Stopped and ends no command. A stop at a question is no answer to `look_at_tests` or `approval`. A stopped run goes on only with `resume`, and `resume` needs the person's yes. (D107)
   - `stop` of a goal ends its task runs too, also for a Stopped goal with an open one.
 - After a kill of a command, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only if the command in `lock` is dead. (D128)
@@ -91,7 +91,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
-- So Claude does not read `AGENTS.md` and `CLAUDE.md` by itself. Each rules page tells the worker to read them.
+- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. (D175)
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 - No role can read the folders of the usual browsers on a Mac. (D143)
@@ -129,7 +129,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 
 ## Papers
 
-- A paper can change only in a step that lists it in `writes`. Before each step, the supervisor compares each paper with its fingerprint. A different paper stops the run. The person can change a paper while the run waits for an answer. The answer makes the fingerprints again.
+- A paper can change only in a step that lists it in `writes`. Before each step, the supervisor compares each paper with its fingerprint. A changed paper stops the run. The person can change a paper while the run waits for an answer. The answer renews the fingerprints.
+- A paper path that is not a usual file stops the step. (D177)
 - A paper that a step writes is not compared before that step.
 - After a stop for a changed paper, `resume` stops again. The stop message does not print the `resume` line. A person must put the paper back first.
 
@@ -213,7 +214,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md` that tells why t
 - After such a bad step in a fan, a second check runs one time. Only its own good exit codes make the part good. A bad result of a worker gets no second check. (D118)
 - The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
-- Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. The signs of the `Test command:` line do not count. (D110)
+- Signs of caution are `bash -c`, `sh -c`, `bash -lc`, `eval` and `$'`. They are a text check, not a proof. `#` and `xargs` have no sign, but can hide an exit code. Signs of the `Test command:` line do not count, but one end `&` does. (D110, D177)
 - A changed Codex `trace` format gives the incorrect bad result `No test run:`. (D110)
 - A good result of the builder needs a good marked run of each test part after its last edit. A run of some test targets counts, and `check_tests` runs all tests. (D141, D169)
 - The builder hook is a fixed text with a time limit. Its fault stops nothing. Codex can skip it. (D141)

@@ -255,6 +255,12 @@ steps:
   #
   # A notebook that `jq` cannot read does not stop the run here. The step
   # `set_version` stops such a run. The command runs no part of the task.
+  #
+  # The step then writes the folder `approved-rules` of the run folder. It has
+  # each `AGENTS.md` and `CLAUDE.md` of the commit where the run starts. The
+  # workers read their rules there, and no worker can write it. A `CLAUDE.md`
+  # with only `@AGENTS.md` is not there. An error empties the folder `work`
+  # and stops the run.
   copy:
     type: command
     run:
@@ -268,7 +274,8 @@ steps:
           cp "$f" "$r/lessons.before.md" || exit 1
           goal=$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null) || goal=
           eval "$2"
-          [ -n "$goal" ] || { own_name "$r/work"; exit; }
+          eval "$3"
+          [ -n "$goal" ] || { own_name "$r/work" && copy_rules "$r/work" HEAD; exit; }
           # A run of a goal. Here the step makes its work copy new from the
           # folder `clean` of the goal run. The copy is at the newest commit of
           # the trial branch. It gets only the config names of a clean clone.
@@ -283,7 +290,8 @@ steps:
           rm -rf "$w" && g init --quiet "$w" && g -C "$w" remote add origin "$url" &&
             g -C "$w" fetch --quiet --no-tags "$PWD/$from" "+$trial:$trial" "+$default:$default" &&
             g -C "$w" symbolic-ref refs/remotes/origin/HEAD "$trial" &&
-            g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha" && own_name "$w"
+            g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha" && own_name "$w" &&
+            copy_rules "$w" "$sha"
         - sh
         - &limit_needs_test |
           r=.codeumbrella/runs/{run}
@@ -303,6 +311,62 @@ steps:
             for k in user.name user.email; do
               if v=$(git config --get "$k"); then git -C "$1" config "$k" "$v" || return 1; fi
             done
+          }
+        - &approved_rules |
+          # `approved_rules <repository> <commit>` writes the folder
+          # `approved-rules` of the run folder. It has each `AGENTS.md` and
+          # `CLAUDE.md` of the commit. The list is first in `approved-rules.new`.
+          # So after an error, the folder of before stays.
+          approved_rules() (
+            g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
+            r=.codeumbrella/runs/{run}
+            new=$r/approved-rules.new
+            old=$r/approved-rules.old
+            top=$r/approved-rules
+            rm -rf "$new" "$old" || exit 1
+            $g -C "$1" ls-tree -r -z --name-only "$2" > "$new.names" || exit 1
+            export LC_ALL=C
+            # One name on each line. A line end in a name becomes the byte 1.
+            tr '\n\000' '\001\n' < "$new.names" > "$new.lines" || exit 1
+            grep -E '(^|/)(AGENTS|CLAUDE)\.md$' "$new.lines" > "$new.list" || [ $? = 1 ] || exit 1
+            mkdir "$new" || exit 1
+            # The bytes of the control characters U+0080 to U+009F.
+            c2=$(printf '\302') lo=$(printf '\200') hi=$(printf '\237')
+            # `AGENTS.md` of a folder comes before its `CLAUDE.md`.
+            while IFS= read -r f; do
+              case /$f in
+                *[[:cntrl:]]* | *"$c2"[$lo-$hi]* | *//* | */./* | */../*)
+                  found= f=$(printf '%s' "$f" | sed "s/$c2[$lo-$hi]/?/g; s/[[:cntrl:]]/?/g") ;;
+                *)
+                  # A link gives its file, if the commit has that file.
+                  found=$(printf '%s:%s\n' "$2" "$f" | $g -C "$1" cat-file --follow-symlinks --batch-check='%(objecttype) %(objectname)') || exit 1 ;;
+              esac
+              case $found in
+                "blob "*) ;;
+                *) printf 'Not in approved-rules: %s\n' "$f"; continue ;;
+              esac
+              case $f in */*) d=${f%/*} ;; *) d=. ;; esac
+              mkdir -p "$new/$d" || exit 1
+              $g -C "$1" cat-file blob "${found#blob }" > "$new/$f" || exit 1
+              case ${f##*/} in CLAUDE.md) ;; *) continue ;; esac
+              # It goes away with the same text as `AGENTS.md`, or with only
+              # the import of that file.
+              if cmp -s "$new/$f" "$new/$d/AGENTS.md" || awk '
+                { gsub(/^[[:space:]]+|[[:space:]]+$/, "") }
+                $0 != "" { n++; text = $0 }
+                END { exit !(n == 1 && text == "@AGENTS.md") }' < "$new/$f"
+              then
+                rm "$new/$f" || exit 1
+              fi
+            done < "$new.list"
+            [ ! -e "$top" ] || mv "$top" "$old" || exit 1
+            mv "$new" "$top" || { [ ! -e "$old" ] || mv "$old" "$top"; exit 1; }
+            rm -rf "$old" "$new.names" "$new.lines" "$new.list"
+          )
+          # For a new work copy `$1`. After an error, the folder is empty, so
+          # the clone of the next start accepts it.
+          copy_rules() {
+            approved_rules "$1" "$2" || { rm -rf "$1"; mkdir -p "$1"; exit 1; }
           }
     next: test_before
 
@@ -1593,12 +1657,13 @@ steps:
               # `fix_merge` a good merge also ends it.
               | reduce $log[] as $l (null;
                   if $l.step == $question
-                    and ($l.summary | test("^The (person said|yes of the goal) ")) then $l.summary
+                    and ($l.summary | test("^(The person said|A chat said|Hollis said|The yes of the goal) ")) then $l.summary
                   elif $l.step == "plan"
                     or ($step == "fix_merge" and $l.step == "take_master" and $l.ok) then null
                   else . end)
-              | select(. != null and startswith("The person said yes."))
-              | ltrimstr("The person said yes.")
+              | "^(The person|A chat|Hollis) said yes[.]" as $yes
+              | select(. != null and test($yes))
+              | sub($yes; "")
               # Each control character other than a line end becomes a space.
               | explode | map(if . != 10 and (. < 32 or (. > 126 and . < 160)) then 32 else . end)
               | implode
@@ -1858,6 +1923,9 @@ steps:
   # third such try the run stops. A new commit there starts at 1 again. An
   # answer at `approval` sets the count to 0. A `sh -c` text does all the work
   # of the step.
+  #
+  # Before the first merge, the step writes the folder `approved-rules` again,
+  # from the commit in `default-commit.txt`. An error there stops the run.
   take_master:
     type: command
     max_tries: &take_master_tries 3
@@ -1960,6 +2028,9 @@ steps:
           $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
           tip=$($g -C "$c" rev-parse --verify "$default^{commit}") || exit 2
           printf "%s\\n" "$tip" > .codeumbrella/runs/{run}/default-commit.txt || exit 2
+          # The rules files of that commit, before the first merge.
+          eval "$2"
+          approved_rules "$c" "$tip" || exit 2
           # merge <ref> [<option>]
           merge() {
             $g -c merge.conflictStyle=diff3 -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
@@ -1990,6 +2061,7 @@ steps:
           fi
         - sh
         - *take_master_tries
+        - *approved_rules
     history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
     on_bad: fix_merge
     on_bad_exit: 1
@@ -4912,11 +4984,20 @@ steps:
 
   # A copy of the project for the worker of a goal. A goal with a line
   # `Limit check:` and no line `Test command:` stops here, as at `copy`.
+  # `copy_goal` also writes the folder `approved-rules`, for the workers of the
+  # goal. See the step `copy`.
   copy_goal:
     type: command
     run:
       - [git, clone, --quiet, --no-hardlinks, ., ".codeumbrella/runs/{run}/work"]
       - [sh, -c, *limit_needs_test]
+      - - sh
+        - -c
+        - |
+          eval "$1"
+          copy_rules .codeumbrella/runs/{run}/work HEAD
+        - sh
+        - *approved_rules
     next: propose_tasks
 
   # A worker reads the project and gives the list of the small tasks as its

@@ -411,7 +411,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
 4. When the run stops, answer yes or no:
    - In a chat, tell the chat your answer.
    - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`.
-   - A yes can have a text, for example `codeumbrella answer <run-id> look_at_tests yes 'The person gave this yes. Add a test for an empty input.'` The builder gets the text of the yes at `look_at_tests`.
+   - A yes can have a text, for example `codeumbrella answer <run-id> look_at_tests yes 'The person gave this yes. Add a test for an empty input.'` The builder gets the text of the yes at `look_at_tests`. The start of the text also gives the name in the log, for example `A chat` after `The chat gave this yes`.
    - The text of a yes at `approval` gets to a worker only after a `conflict` with `main`. For a necessary correction there, say no.
    - The start of the text gives the name in the heading that the worker reads. An example is `The person gave this yes`.
 
@@ -493,6 +493,10 @@ A full disk can keep a part of the last line in a result file. Such a line that 
 ## When a run stops
 
 A worker stops after 30 minutes with no new output, or after 90 minutes in total. `--step-minutes <number>` changes the first limit, and the second one is 3 times that.
+
+A hook warns the builder one time, in the last third of the total time. With the default, that is the last 30 minutes. The builder then starts no new work, commits and runs its tests. The warning comes only after a tool use, thus after a long command ends. No other role gets it, and it stops no worker.
+
+Codex gets the same hook. It can skip a hook that you did not trust, and then no warning comes, but the time limit stays.
 
 | Look here | What it has |
 |---|---|

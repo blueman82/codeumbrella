@@ -94,6 +94,8 @@ impl Codex {
             .args(["--enable", "network_proxy"])
             .args(["-c", "default_permissions=\"role\""])
             .args(["-c", &format!("permissions.role={settings}")])
+            // Codex reads no `AGENTS.md` of `work` by itself: a worker can change it.
+            .args(["-c", "project_doc_max_bytes=0"])
             .args(job.model.iter().flat_map(|m| ["-m", m]))
             .args(
                 job.effort
@@ -110,7 +112,7 @@ impl Codex {
             // The worker does not get the GitHub token of the person.
             .env_remove("GH_TOKEN")
             .env_remove("GITHUB_TOKEN")
-            .envs(hook_env(job.rules, &trace))
+            .envs(hook_env(job.rules, &trace, self.time_limit))
             .current_dir(job.dir.join("work"))
             .stdout(File::create(&trace)?)
             .stderr(File::create(err)?)

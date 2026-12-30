@@ -35,6 +35,7 @@ Set by: a test, 16 November 2026
 - The push gives the full name of the run `branch` two times. Thus it cannot go to a different `branch`. Tests on 16 November 2026 showed these attacks with git.
 
 Rule: docs/rules/safety.md, part Pushes and the clean copy: "The push gives the full run"
+Rule: docs/rules/safety.md, part Pushes and the clean copy: "The push names the run `branch` two times, in full."
 
 ## D5. Repair after a kill
 
@@ -1461,7 +1462,7 @@ Set by: the person, 26 December 2026, for problems 3 and 9 of issue 165
   - "A worker can write that config." in the rule about `take_master`.
 - The rules about `lock` and `worker.<number>` there have new words. They replace the texts about only a number, only a name and only a worker.
 
-Rule: docs/rules/safety.md, part Locks, stop and repair: "It holds the number and the start time of that command.", and the other lines with the mark D128
+Rule: docs/rules/safety.md, part Locks, stop and repair: "The file `lock` in the run folder shows this, with that command's number and start time." The other lines with the mark D128 also apply
 
 ## D129. Seven small repairs of the sheet and the documents
 
@@ -2558,3 +2559,97 @@ Set by: the task for two texts of one entry, 30 December 2026
 - These sentences no longer apply: D167 that a moved line of the run makes `join_master` bad. D174 that the person corrects two texts, and that a moved line of the run makes `join_master` bad.
 
 Rule: `docs/rules/versions.md`, the part "After a merge of master", and `docs/rules/merge.md`.
+
+## D175. Workers read the approved rules files
+
+Set by: the person, 27 December 2026 and 30 December 2026, a part of issue 161
+
+The cause:
+
+- The planner read only the root `AGENTS.md`. No worker read an `AGENTS.md` of a folder.
+
+The decisions of 27 December 2026:
+
+- Workers read the root `AGENTS.md` from the approved base commit, not from the work of the run.
+- Workers that plan, build and review also read each `AGENTS.md` of a folder that the change touches. The nearer file adds to the root file and removes no rule of it.
+- With no short project map in a project, the planner tells the person that there is none.
+
+The decisions of 30 December 2026:
+
+- A project can have no root `AGENTS.md`, no `AGENTS.md` in a folder, or none of the two. Each run goes on with no error and no question.
+- All these points are also for `CLAUDE.md`. A `CLAUDE.md` that only imports `AGENTS.md` adds nothing.
+
+How a worker gets the approved files:
+
+- In one solution, each worker reads the base commit with git. The Claude planner and the inspector have no shell, so they cannot.
+- In the other one, command steps write the files into `approved-rules` of the run folder, where no worker can write. The work takes the second one.
+
+The files that Codex reads by itself:
+
+- Codex puts `AGENTS.md` of its start folder into its prompt. A worker can change that file.
+- In one solution, the rules pages tell the worker to ignore that text. The text is then in the prompt, so this is no wall.
+- In the other one, `src/codex.rs` gives the option `project_doc_max_bytes=0`. The work takes the second one.
+
+Limits:
+
+- `join_master` does not write the folder again. It comes after the yes of the person, and that yes was for the files of before.
+- In a goal, only `copy_goal` writes the folder of the goal run. `copy_trial` does not write it again.
+- A page that a rules file names stays a page of the work copy.
+- A path with a control character gives no file. One line in the output tells it.
+- In a goal, the trial branch can change the rules files with no yes of the person.
+- In a goal, a rule of the supervisor answers the tests question. So the person can miss the line `No project map:`.
+
+Lines that went out, to make space:
+
+- `docs/rules/sheet.md`: the line that names `skills/codeumbrella/SKILL.md`, which `AGENTS.md` also names.
+- `docs/rules/sheet.md`: the line about `test_before` and the `no_start` list. The line of `inspector` has the list.
+- `docs/rules/sheet.md`: the line about `Test command:` at `check_limit`. The line of the second command of `copy` tells it.
+- `docs/rules/safety.md`: the words that tell that a decision has the cause of a rule.
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
+## D176. A time warning for the builder, and a message for a bad time limit
+
+Set by: the chat, 30 December 2026, with the authority of the person, two points of the queue
+
+The cause:
+
+- A worker did not see its time limit. A build reached its limit in a full test run with no commit (run-1798388296-1406).
+- The check of a review found that unreadable built-in settings gave no message.
+
+The decisions about the warning:
+
+- The warning is about the limit in total. A tool use is new output, so the limit with no output starts again when the hook runs.
+- It comes in the last third of the total time, which is one `--step-minutes`. One Claude command can use 20 minutes, so a warning with less time can come too late.
+- Only the builder gets it, because D141 gives the hook only to that role.
+- The supervisor gives the end time to the hook in two environment values. A second design was a file that the supervisor writes. The plan takes the values. They are smaller, they change no wait for a worker, and their tests end quickly.
+- Each try gets one warning at the maximum, and a new try gets its own one. The hook records it in a new file. With no record, no warning comes, because it could then come after each tool use.
+- The time warning and the error warning can come in one answer.
+- A missing or unreadable time value gives no warning and no error, because the hook must not stop the work.
+- Codex gets the same values and the same hook as Claude.
+
+The decisions about the message:
+
+- The function prints one line when it reads bad settings. A second design stopped the worker at its start. The plan takes the line. It is smaller, and a bad time limit then stops no work that does not use it.
+- The settings are a part of the built command. So the line tells the person to correct the file and build again, or to install again.
+- `src/codex.rs` needs no message, because no stop of Codex counts at the maximum time limit.
+
+Limits:
+
+- The limit of the supervisor does not count the sleep of the computer, but the clock does. Then the warning can come before the last third, with a number of minutes that is too small. It stops no worker, so the plan accepts this.
+- The hook cannot tell a worker about the time during a command.
+- Codex can skip a hook that the person did not trust. Then no warning comes, but the time limit stays.
+- No live session proves the warning, for Claude or for Codex.
+
+## D177. Small faults of the supervisor: locks, pipes, records and fingerprints
+
+Set by: the task for small faults of the supervisor, 30 December 2026
+
+- A read of a named pipe in a paper has no end. So the supervisor refuses each path there that is not a usual file, before the read. A read in a thread with a time limit is larger and has a wait.
+- A leftover worker can get the kernel lock of `lock`. The command counts as dead only if `kill -0` says `No such process`. An empty answer of `ps` is no proof (D163).
+- The record of an answer reads the start of the text. One text with no name removes the person from each record. A new option of `answer` changes each sender.
+- A marked command with one `&` at its end is no test run. This is also correct when the `Test command:` line has that `&`. The change is in the one function that the two checks use.
+- The fingerprint of a goal task is a small SHA-256 function in the code. The package `sha2` adds more packages, and no worker can prove their age. `shasum` starts one more command, and its error looks like a changed task.
+- A number from an earlier version continues to count. If not, each goal with such a yes stops with an incorrect cause.
+
+Rule: `docs/rules/safety.md`, `docs/rules/sheet.md`.

@@ -2,6 +2,8 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+mod answer_giver;
+mod background_run;
 mod builder_hook;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
@@ -11,6 +13,7 @@ mod error_is_bad;
 mod exit_code_run;
 mod exit_codes;
 mod folder_lock;
+mod goal_task_hash;
 mod heartbeat_clock;
 mod history;
 mod inspector;
@@ -18,6 +21,8 @@ mod inspector_cli;
 mod inspector_fields;
 mod kept_results;
 mod load_wait;
+mod lock_drop_error;
+mod paper_pipe;
 mod providers;
 mod refusal_text;
 mod remove_alive;
@@ -28,6 +33,7 @@ mod small_repairs;
 mod speed;
 mod step_tools;
 mod test_position;
+mod time_warning;
 mod work_copy;
 mod worker_limit;
 mod worker_wait;

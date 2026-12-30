@@ -5,6 +5,7 @@
 mod after_join;
 mod after_merge;
 mod approval_goes_to_planner;
+mod approved_rules;
 mod approved_tests;
 mod attack_reads_pr;
 mod attacker;
@@ -63,4 +64,5 @@ mod user_checker;
 mod wait_for_merge;
 mod walls;
 mod writer_fix;
+mod yes_giver;
 mod yes_text;

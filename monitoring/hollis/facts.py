@@ -282,6 +282,33 @@ def stops(log, n, state):
     return not log[n]['ok'] and (log[n + 1]['step'] == log[n]['step'] if n + 1 < len(log) else state.get('at') == log[n]['step'])
 
 
+CHAT_TIME = 1800  # seconds that a chat has for its answer. After that time, the question is for the person.
+
+
+def by_chat(project, rid, state, events):
+    """A chat answers this question, and not the person. The chat of the issues 149 and 161 writes the id of each of its runs into a file (D171).
+    A goal, one of its tasks and an old question stay with the person: that chat can be off."""
+    asked = next((e for e in reversed(events) if e['event'] == 'asked'), {})
+    if state['status'] != 'Waiting' or asked.get('step') not in ('look_at_tests', 'approval') or time.time() - ms(asked['time']) / 1000 > CHAT_TIME:
+        return False
+    if state.get('goal') or goal_of(events) or goal_names(project, rid, state):
+        return False
+    return any(rid in (cached(f, chat_runs) or ()) for f in glob.glob(glob.escape(os.path.realpath(project['runs'][:-5])) + '/out-149161-*.txt'))
+
+
+def chat_runs(path):
+    try:
+        return set(re.findall(r'^Run: +(run-[\w-]+)$', plain_text(path) or '', re.M))
+    except OSError:
+        return set()
+
+
+def goal_of(events):
+    """The goal of a task. The name of its queue file starts with the id of that goal."""
+    of = next((re.match(r'(run-\d+-\d+)-\d\d-', str(e.get('queue_file'))) for e in events if e['event'] == 'started'), None)
+    return of and of[1]
+
+
 def read_run(project, rid, state, plain):
     d = project['runs'] + rid + '/'
     log, events, inspector = lines(d + 'log.jsonl'), lines(d + 'events.jsonl'), lines(d + 'inspector.jsonl')
@@ -292,7 +319,7 @@ def read_run(project, rid, state, plain):
         x = x or {}
         count[step] = count.get(step, 0) + 1
         job, name = words.step(step)
-        if kind == 'gate' and not name.startswith('Question'):
+        if kind in ('gate', 'chat') and not name.startswith('Question'):
             name = 'Question: ' + name[0].lower() + name[1:]
         if local and step in CHECKS:
             name = 'Run the checks on this computer'
@@ -346,7 +373,7 @@ def read_run(project, rid, state, plain):
             add(step, 'gate', ms(x['time']) - round(x['seconds'] * 1000), ms(x['time']), not x['ok'], x.get('summary'))
             items[-1]['late_start'] = True
     if asked and state['status'] == 'Waiting':
-        add(asked['step'], 'gate', ms(asked['time']), None, False, state.get('note'))
+        add(asked['step'], 'chat' if by_chat(project, rid, state, events) else 'gate', ms(asked['time']), None, False, state.get('note'))
     began = work_start(d, state, events, waits) if state['status'] == 'Running' and state.get('at') else None
     if began is not None:
         add(state['at'], 'worker', began, None, False, '')
@@ -384,9 +411,8 @@ def read_run(project, rid, state, plain):
     r = dict(id=key, project=project['name'], name='', why='', task=words.clean(whole)[:600], ended=reason(state.get('note') or '') if state['status'] == 'Stopped' else '', purpose=purpose, status=status_of(state, log, project['runs']), began=start_of(rid),
              next='', since=ms(state['since']) if state.get('since') else None, total=dict(dollars=total.get('dollars') or 0, workers=total.get('workers') or 0), items=items,
              local=local, parked=state['status'] == 'Stopped' and 'Parked:' in (state.get('note') or ''))
-    # A goal has the files of its tasks. A task of a goal has the id of the goal in the name of its queue file.
-    of = next((re.match(r'(run-\d+-\d+)-\d\d-', str(e.get('queue_file'))) for e in events if e['event'] == 'started'), None)
-    r['goal'] = f"{project['name']}/{of[1]}" if of else key if goal_names(project, rid, state) else None
+    of = goal_of(events)
+    r['goal'] = f"{project['name']}/{of}" if of else key if goal_names(project, rid, state) else None
     if state['status'] == 'Running':
         r['quiet'] = dead_since(d, time.time()) is not None
     if project['hidden']:
@@ -412,7 +438,7 @@ def read_run(project, rid, state, plain):
     for k, i in enumerate(items):
         checks, link = re.search(r'(\d+) good, (\d+) bad(?:, (\d+) skipped)?', i['own']), re.search(r'https://github\.com/[\w.-]+/[\w.-]+/pull/\d+', i['own'])
         i['checks'], i['link'] = checks and [int(n or 0) for n in checks.groups()], link and link[0]
-        if i['kind'] == 'gate' and not i['end']:
+        if i['kind'] in ('gate', 'chat') and not i['end']:
             i['text'], i['own'] = r['purpose'], purpose
             if i['step'] == 'look_at_tasks':
                 i['judge'] = 'This question is about a list of tasks. Read the list and answer in a chat.'
@@ -558,6 +584,8 @@ def factory(places, runs, plain):
         task = s['task'].split('\n')[0]
         name = 'Hidden task' if p['hidden'] else plain.get(task, 'name', last=True) or short(words.clean(task))
         status = status_of(s, lines(p['runs'] + rid + '/log.jsonl') if s['status'] == 'Done' else [], p['runs'])
+        if by_chat(p, rid, s, lines(p['runs'] + rid + '/events.jsonl') if s['status'] == 'Waiting' else []):
+            status = 'Chat'
         out[p['name']]['runs'].append([start_of(rid), status, round(t.get('dollars') or 0, 2), round(t.get('seconds') or 0), name,
                                       '' if p['hidden'] else words.clean(task)[:150], p['name'] + '/' + rid, ms(s['since']) if s.get('since') else start_of(rid)])
     waits = {n: (c, s) for n, c, s in query("select replace(project, rtrim(project, replace(project, '/', '')), ''), count(*), avg(seconds) from waits where answered is not null group by 1")}
@@ -646,7 +674,7 @@ def past(d):
     return [f"DAY {k[0]:%A %d %B %Y}, {k[1]}: {n} tasks started, " + ', '.join(f'{c} {RESULT.get(s, s)}' for s, c in by.items()) + f', {cost:.2f} dollars.' for k, (n, by, cost) in sorted(days.items())] + [l for _, l in sorted(out)[-800:]]
 
 
-RESULT = dict(Done='merged', Trial='complete, and it merges with its goal', Listed='complete, with its tasks in the queue', Stopped='stopped', Running='at work', Waiting='waits for an answer')
+RESULT = dict(Done='merged', Trial='complete, and it merges with its goal', Listed='complete, with its tasks in the queue', Stopped='stopped', Running='at work', Waiting='waits for an answer', Chat='waits for a chat, which answers it')
 
 
 def brief(d):
@@ -680,8 +708,8 @@ def steps(r, t, d):
     for n, i in enumerate(r['items'], 1):
         took, usual = ((i['end'] or d['read']) - i['start']) / 6e4, None if i['kind'] == 'wait' else d['normal'].get(i['step'])
         out.append(f"T{t}.{n} {clock(i['start'])}-{clock(i['end'])} {i['name']}, {took:.0f} min" + (f", usually {usual[1] / 60:.0f}" if usual else '') + (f", ${i['dollars']:.2f}" if i['dollars'] else '') + (f", by {i['model']}" if i.get('model') else '')
-                   + (', PROBLEM' if i['bad'] else '') + (', STILL OPEN' if not i['end'] else '') + '. ' + ' '.join(i.get('text', '').split())[:700] + (' CAUSE: ' + i['cause'][:300] if i.get('cause') else ''))
-        if i['kind'] == 'gate' and i.get('checks'):
+                   + (', PROBLEM' if i['bad'] else '') + (', STILL OPEN' if not i['end'] else '') + (', A CHAT ANSWERS THIS and the person has nothing to do' if i['kind'] == 'chat' else '') + '. ' + ' '.join(i.get('text', '').split())[:700] + (' CAUSE: ' + i['cause'][:300] if i.get('cause') else ''))
+        if i['kind'] in ('gate', 'chat') and i.get('checks'):
             out.append(f"T{t}.{n} Checks {'on this computer' if r.get('local') else 'on GitHub'}: {i['checks'][0]} good, {i['checks'][1]} bad, {i['checks'][2]} skipped.")
         if not i['end']:
             out += [f"T{t}.{n} {clock(a[0])} {a[3][:240]}{' ' + a[5] if a[5] else ''}{'' if a[1] else ' (still runs)'}" for a in i.get('acts', [])[-6:]]
