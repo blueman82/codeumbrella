@@ -777,11 +777,12 @@ assert raw(one) == b'Make the page.\n\nPurpose: it is quick.\nTest command: make
 refused(acts.press, c['id'])
 acts.press(card(edit('20-two.txt', 'tea', 'coffee'))['id'])
 assert raw(two) == 'Make the café.\r\nPurpose: coffee'.encode(), raw(two)
+assert card(edit('20-two.txt', new='Crème brûlée – “50 €” 😀 日本'))['press'], 'usual words are good'
 acts.press(card(edit('20-two.txt', new='A line'))['id'])
 assert raw(two) == 'Make the café.\r\nPurpose: coffee\r\nA line\r\n'.encode(), raw(two)
 assert 'must be done first' in card(edit(new='Needs: 20-two.txt'))['wait'][0]
 for q, said in ((edit(find='slow', new='x'), 'do not find'), (edit(find='e', new='x'), 'more than one'), (edit(find='quick', new='quick'), 'nothing'), (edit(new=' '), 'nothing'), (edit(find='Make the page.', new=''), 'its name'),
-                (edit(find='make test', new='true'), 'tests'), (edit(new='Full check: true'), 'tests'), (edit(new='Limit check: true'), 'tests'), (edit(find='Test command:', new=' Test command:'), 'tests'), (edit(new='a\u202eb'), 'hidden marks'), (edit(new='a\rb'), 'hidden marks'), (edit(new='\u00a0x'), 'hidden marks'), (edit(new='x\U000e0101'), 'hidden marks'), (edit('../graph.yaml'), 'do not find'), (edit('30-no.txt'), 'do not find'), (edit(project='secret'), 'do not find')):
+                (edit(find='make test', new='true'), 'tests'), (edit(new='Full check: true'), 'tests'), (edit(new='Limit check: true'), 'tests'), (edit(find='Test command:', new=' Test command:'), 'tests'), (edit(new='a\u202eb'), 'hidden marks'), (edit(new='a\rb'), 'hidden marks'), (edit(new='\u00a0x'), 'hidden marks'), *((edit(new='x' + x), 'hidden marks') for x in '\U000e0101\U000e01f0\u3164\u2800\u180b\u034f\ue000\u200d'), (edit('../graph.yaml'), 'do not find'), (edit('30-no.txt'), 'do not find'), (edit(project='secret'), 'do not find')):
     assert said in refused(card, q), q
 # A text that is not exact, a link, a second name and a task of a goal stay as they are.
 bad = shop + '/.codeumbrella/queue/30-bad.txt'

@@ -19,6 +19,8 @@ class Refused(Exception):
 
 
 COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a task that hold a command, as `is_command` in the sheet
+# The marks and letters that show nothing. All other hidden characters have a category of Unicode that starts with C or Z.
+HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U0001d159\U000e0000-\U000e0fff]')
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 
@@ -340,7 +342,7 @@ class Acts:
         end = '\r\n' if '\r\n' in old else '\n'
         find, put = (str(q.get(k) or '').replace('\r\n', '\n') for k in ('find', 'put'))
         # A mark that nobody sees can hide or turn the words that the person reads on the card.
-        if any(unicodedata.category(x) in ('Cc', 'Cf', 'Zl', 'Zp', 'Zs') and x not in '\n\t ' or re.match('[\ufe00-\ufe0f\U000e0100-\U000e01ef]', x) for x in put) or len(put) > 6000:
+        if any(unicodedata.category(x)[0] in 'CZ' and x not in '\n\t ' or HIDDEN.match(x) for x in put) or len(put) > 6000:
             raise Refused('The new words have hidden marks or are too long, so I do not use them.')
         find, put = find.replace('\n', end), put.replace('\n', end)
         if find:
