@@ -2492,7 +2492,7 @@ Rule: `docs/rules/sheet.md`, the part "The page of a goal".
 
 Set by: the task for the changelog merge, 30 December 2026
 
-- Runs that work at the same time each add lines to `CHANGELOG.md`. From 28 to 30 December 2026, it was the first file in 14 of 20 cases of a `conflict` at `take_master`.
+- Runs that work at the same time each add lines to `CHANGELOG.md`. From 28 to 30 December 2026, `take_master` got a `conflict` 20 times. `CHANGELOG.md` was the first file 14 times.
 - D140 gave this file no union merge, because an entry can then come below an incorrect version. D167 let the version script move each entry to its version. So the file gets the union merge.
 - There were four solutions. A is the union merge. B is one file for each change, which is larger and gives each run a new rule. C is a merge driver, which needs a line in the git config that the walls refuse. D is a line check in `join_master`, which gives the default sheet knowledge of this project.
 - The plan took A with three repairs in `scripts/set-version`. It puts the versions in sequence. It removes an entry that came back or came two times. It keeps a new entry of the run below `[Unreleased]`.
