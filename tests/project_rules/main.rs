@@ -11,6 +11,7 @@ mod loop_limits;
 mod no_muninn_store;
 mod pub_descriptions;
 mod script_error_causes;
+mod shared_tool_text;
 mod supervisor_lines;
 mod temp_cleanup;
 mod test_layout;
