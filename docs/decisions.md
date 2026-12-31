@@ -2962,7 +2962,41 @@ Set by: the person, 30 December 2026
 
 Rule: `docs/rules/safety.md`, `docs/rules/sheet.md` and `docs/rules/merge.md`.
 
-## D192. All full tests of the factory use one position
+## D192. A run does less work again: five small repairs
+
+Set by: the task and its plan, 30 and 31 December 2026
+
+The causes, from the last 14 runs on 29 December 2026 and from subsequent runs:
+
+- 56 test commands of workers had a `cd` before the mark `: test_command; `. The supervisor refused such runs only after the tests ended.
+- Run run-1798510096-7642 did its checks 9 times. Checks 2 to 7 failed only on the review, and each one named a new location of the same fault.
+- `scripts/test-kept` kept a good result after a change of the sandbox settings or of the factory version.
+- In run-1798629164-0100, a plain `mktemp -d` of an example failed. The script continued in the clone of all examples, and two examples ran on an incorrect commit.
+- In run-1798670484-8822, a full test reached the limit of 20 minutes. Good parts after it did not change the bad result.
+
+The solutions:
+
+- The builder hook refuses the command before the shell starts it. We use this one. A supervisor that accepts such a command was rejected, because a refused result becomes accepted. A hook for the checker was rejected, because it changes a checker.
+- The hook reads quotation marks, comments and `$(...)`. So a mark that is only data gets no refusal. We rejected a refusal of each mark after other text, because it refuses commands that work today.
+- The reviewer and the builder search the full change of the run for the same fault. A new step for the search was rejected.
+- The supervisor gives the version and the two paths to each command of the sheet. A script that finds them itself was rejected, because the command on the `PATH` can be a different one.
+- Each example gets a new clone, with one build. A build for each clone was rejected, because it costs much more time.
+- The Rust page tells to run a full test in parts from the start. A good part that removes the exit code of a stopped run was rejected.
+
+The person approved the rules for the examples on 2026-12-30. They are only rules, not a new step.
+
+This sentence of D146 no longer applies: "The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version."
+
+The known limits:
+
+- A mark in quotation marks, as in `bash -c '...'`, or after `<<` gets no refusal from the hook. The check at the end refuses it, as before.
+- A mark as a word of a different command, as in `echo : test_command; ls`, gets the refusal.
+- Codex skips a hook that the person did not trust.
+- Two builds of the factory with the same version number have the same key.
+
+Rule: `docs/rules/safety.md`, the lines with the mark D192.
+
+## D193. All full tests of the factory use one position
 
 Date: 31 December 2026
 
@@ -3004,37 +3038,3 @@ Date: 31 December 2026
 - This changes these sentences. D153: the local check takes no lock. D150: "Refused: a lock for one test command at a time" stays for worker commands only. D166: the local check takes no lock. D166: 6 test threads. The rules pages of D169: with targets that it cannot tell, the worker runs all tests.
 
 Rule: docs/rules/sheet.md, the part about `one_at_a_time`. roles/builder.md, rule 13. roles/simplifier.md, rule 6. roles/languages/rust.md, part Run the tests. AGENTS.md, the row `.cargo/`.
-
-## D192. A run does less work again: five small repairs
-
-Set by: the task and its plan, 30 and 31 December 2026
-
-The causes, from the last 14 runs on 29 December 2026 and from subsequent runs:
-
-- 56 test commands of workers had a `cd` before the mark `: test_command; `. The supervisor refused such runs only after the tests ended.
-- Run run-1798510096-7642 did its checks 9 times. Checks 2 to 7 failed only on the review, and each one named a new location of the same fault.
-- `scripts/test-kept` kept a good result after a change of the sandbox settings or of the factory version.
-- In run-1798629164-0100, a plain `mktemp -d` of an example failed. The script continued in the clone of all examples, and two examples ran on an incorrect commit.
-- In run-1798670484-8822, a full test reached the limit of 20 minutes. Good parts after it did not change the bad result.
-
-The solutions:
-
-- The builder hook refuses the command before the shell starts it. We use this one. A supervisor that accepts such a command was rejected, because a refused result becomes accepted. A hook for the checker was rejected, because it changes a checker.
-- The hook reads quotation marks, comments and `$(...)`. So a mark that is only data gets no refusal. We rejected a refusal of each mark after other text, because it refuses commands that work today.
-- The reviewer and the builder search the full change of the run for the same fault. A new step for the search was rejected.
-- The supervisor gives the version and the two paths to each command of the sheet. A script that finds them itself was rejected, because the command on the `PATH` can be a different one.
-- Each example gets a new clone, with one build. A build for each clone was rejected, because it costs much more time.
-- The Rust page tells to run a full test in parts from the start. A good part that removes the exit code of a stopped run was rejected.
-
-The person approved the rules for the examples on 2026-12-30. They are only rules, not a new step.
-
-This sentence of D146 no longer applies: "The script `test-kept` uses a good result again for 24 hours, with the same commit, command and Rust version."
-
-The known limits:
-
-- A mark in quotation marks, as in `bash -c '...'`, or after `<<` gets no refusal from the hook. The check at the end refuses it, as before.
-- A mark as a word of a different command, as in `echo : test_command; ls`, gets the refusal.
-- Codex skips a hook that the person did not trust.
-- Two builds of the factory with the same version number have the same key.
-
-Rule: `docs/rules/safety.md`, the lines with the mark D192.
