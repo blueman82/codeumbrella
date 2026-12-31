@@ -11,6 +11,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
+## [0.18.0] - 2026-12-31
+
 ### Changed
 
 - The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
@@ -1705,7 +1707,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.17.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.18.0...master
+
+[0.18.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.18.0
 
 [0.17.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.17.1
 
