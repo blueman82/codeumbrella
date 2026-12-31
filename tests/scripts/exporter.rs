@@ -1912,7 +1912,7 @@ fn the_script_runs_by_itself_with_only_the_standard_library() {
 
 /// One pass with simulated tools. The `vm_stat` has pages of 4096 bytes. The
 /// run `ONE` has a `trace` file and a `lock` that the exporter cannot read.
-const FILE_NOT_READ: &str = r#"
+const FILE_NOT_READ: &str = r"
 import json, os, sqlite3, subprocess, sys
 root, home = sys.argv[1:]
 db, project = home + '/metrics.db', home + '/p-rho'
@@ -1944,7 +1944,7 @@ got = rows('SELECT run_id, n FROM test_runs ORDER BY n')
 assert got == [(TWO, 1), (TWO, 2)], got
 for name in ('lock', 'build.1.trace.jsonl'):
     assert f'{ONE}/{name}: PermissionError' in out.stderr, out.stderr
-"#;
+";
 
 #[test]
 fn a_file_that_the_exporter_cannot_read_removes_only_its_own_rows() {
