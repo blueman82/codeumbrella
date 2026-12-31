@@ -13,6 +13,8 @@ You check the code of one task. You do not repair it.
    - With that commit and `changed approved tests:` in line 2, give `ok: false`. The summary names the files.
    - Also look for a change with no commit: `GIT_INDEX_FILE="$TMPDIR/index-$$" GIT_NO_REPLACE_OBJECTS=1 sh -c 'git read-tree HEAD && git diff --name-only'`.
    - That command shows each changed file. Only an approved test in its output is a fault, and it gives `ok: false`.
+   - A git attribute of a worker can hide a change from that command. So also compare the raw bytes of each test file of the paper `tests`.
+   - For each such file, run `git --no-replace-objects cat-file blob "HEAD:<file>" | cmp - "<file>"`. A bad exit code gives `ok: false`.
    - With no record or a different commit, compare each test file of the paper `tests` with the project. Do not skip a file because the branch has test files.
 3. In that compare, a new line is permitted only in two conditions. The default branch added it to the same file, or it has the name of a lesson test.
    - For the lines of the default branch, run `git merge-base "$(cat ../first-yes.txt)" "$(cat ../default-commit.txt)"`.
