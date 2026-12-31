@@ -20,6 +20,16 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.23.0] - 2026-12-31
 
+### Changed
+
+- The checker notes of one run become one queue task with points. Run `codeumbrella init --update`.
+
+### Fixed
+
+- The factory does not give the task of a run again as a follow-up task. Run `codeumbrella init --update`.
+
+## [0.23.0] - 2026-12-31
+
 ### Added
 
 - The tests question shows the lines `About the task:` of the first attack. They tell if the work is there today, or if a smaller change is sufficient. Run `codeumbrella init --update` to get them.

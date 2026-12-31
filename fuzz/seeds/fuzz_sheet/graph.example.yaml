@@ -3208,11 +3208,13 @@ steps:
 
   # A learner writes the follow-up tasks. They have three sources. One is a
   # note of a checker that the run did not repair. The learner reads the last
-  # line of each checker in the log. One is a point of a yes at
+  # line of each checker in the log. All these notes go into one task, with one
+  # point for each problem. A note that gives only the goal of its run gets no
+  # point. The second is a point of a yes at
   # `look_at_tests` that the yes names as a follow-up task.
   #
   # A note or a point of a yes can weaken a hold or an automatic yes. With no
-  # permission of the person, it gets no task.
+  # permission of the person, it gets no task and no point.
   #
   # The third is the part `## For a follow-up task` of the spec. The planner
   # writes that part when it divides the task after a repair that asked for a
@@ -3220,7 +3222,7 @@ steps:
   # has 3 files at the maximum.
   #
   # First it reads each file of the paper from an earlier cycle. It removes the
-  # file of a note only if the change shows the repair of its problem. The text
+  # point of a note only if the change shows the repair of its problem. The text
   # of the third source agrees with the spec of this cycle. The files that it
   # keeps count for the maximum.
   #
@@ -3244,7 +3246,7 @@ steps:
 
   # The safety checker reads the paper `follow_ups`. A task that makes a rule,
   # a check, a test or a wall weaker gives a bad result. So does a task with
-  # no source.
+  # no source. So does a point that only gives the goal of its run again.
   #
   # The sources are a note of a checker in the log, a point of a yes at
   # `look_at_tests` and a line in the part `## For a follow-up task` of the
@@ -3259,7 +3261,8 @@ steps:
     next: find_pr
 
   # A learner corrects or removes each task file that the report of
-  # `check_follow_ups` names. Then the check runs again. After the third try
+  # `check_follow_ups` names. In the task with the checker notes, it changes
+  # only each named point. Then the check runs again. After the third try
   # the run stops. A yes at `look_at_tests` or at `approval` gives 3 new tries.
   correct_follow_ups:
     role: learner

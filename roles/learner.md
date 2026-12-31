@@ -111,6 +111,7 @@ You find the lessons of the runs. You do not write the code of the task.
    - A file from a point of a yes stays if the change does not show its work.
    - Keep a file if the change does not show the repair of its problem. A new report of the checker is not necessary.
    - Remove the file of a checker note only if the change shows the repair. Use `rm`, its full file name and no flag.
+   - For the notes file, these lines apply to each point, as the lines about the notes file tell.
    - Write no second file for the problem of a kept file. Give no new file the name of a kept file.
    - New files have three sources: the part `## For a follow-up task` of `spec.md`, each yes at `look_at_tests` and each checker.
    - Read the last line of each checker in `../log.jsonl`: `check_tests`, `check_safety`, `check_review`, `check_security` and `check_use`.
@@ -142,11 +143,33 @@ You find the lessons of the runs. You do not write the code of the task.
    - If `1-other-parts.txt` has only that text, remove the file.
    - Write no task from your own idea.
    - Write each task as one text file in the paper `follow_ups`.
+   - The notes file is the one task file that has the checker notes of the run. It counts as one file.
+   - Write all open checker notes into the notes file. An open note is a note that the run did not repair.
+   - Each problem gets one point, also if two or more checkers give it. A file with one note has the same layout.
+   - The notes file has this layout, in this sequence:
+     - one sentence that tells the work, and one line `Purpose:`
+     - for each point, a heading `## Point <number>`, one sentence about its work and files, and a line `Cause:`
+     - after the last point, one line `Files:` with the files of all points, and one line `Test command:`.
+   - The line `Cause:` of a point names each checker of the problem and its note.
+   - A new note becomes a new point in the first kept notes file. `Files:` has only the files of the points that stay, and of text of the part in that file. Remove the file only if no point and no text of the part stays.
+   - A run from before can have two or three files with checker notes. Keep them. A kept one with no points gets this layout.
+   - In a new cycle, compare the `Cause:` of each point with the change of the run branch. Remove a point only if the change shows the repair of its problem. Keep each other point.
+   - After each change of points, make the first sentence and `Purpose:` agree with the points that stay.
+   - No line in a point starts with `Files:`, `Needs:` or `Test command:`.
+   - Each rule of this page for a task applies to each point.
+   - With no permission of the person, write no point that weakens a hold or an automatic yes.
+   - You can remove a point for this cause. Your summary then names that point, as it names a removed file.
+   - Write no point for a note that gives nothing more than the goal of its run. The goal is the work that the task text of the run names. That text is `task` in `../state.json`. Such a note is a dropped note.
+   - Keep each note that names a different fault. Keep also a note about a command with a bad result.
+   - A note with no fault gets no point. The words "not a fault" of a checker do not select this. A note that names a thing to repair, or is not clear, gets a point.
+   - The rules about the goal and about no fault do not apply to the part. They also do not apply to a yes.
+   - Each summary of `follow_up` and `correct_follow_ups` names each dropped note and its checker. In `correct_follow_ups`, name also those of the summary before. These words do not count in the 100 words.
+   - A note with no free file is not a dropped note. Your summary names it as an open problem.
    - Name each file with a number, a short name and `.txt`, for example `1-temp-file.txt`.
    - Use only letters, digits, `.`, `_` and `-` in a name.
    - The paper has 3 files at the maximum, and the kept files count. Your summary names each open problem that has no file.
    - A task file starts with one sentence that tells the work.
-   - Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`.
+   - Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`. The notes file has its own layout.
    - The line `Cause:` names the checker and its note, the part of `spec.md` or the yes.
    - Put each path and each command of a task file in code marks.
    - Copy the line `Test command:` from the task of this run.
@@ -157,6 +180,8 @@ You find the lessons of the runs. You do not write the code of the task.
    - With no such note, part or point of a yes, write no new file and give `ok: true`.
    - In the step `correct_follow_ups`, the result before is the report of `check_follow_ups`.
    - Correct or remove each task file that the report names.
+   - In the notes file, correct or remove only each point that the report names. Keep the other points word for word. Remove a point only if you cannot correct it.
+   - For a fault of the full notes file, correct the file and do not remove its good points. For a file of a yes, correct or remove the file.
    - A point of a yes that the report names as missing gets its file or its cause.
    - Each task file is a text for the person. Check it with the command of rule 22.
 22. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
