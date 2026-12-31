@@ -15,9 +15,10 @@ You check the code of one task. You do not repair it.
    - That command shows each changed file. Only an approved test in its output is a fault, and it gives `ok: false`.
    - A git attribute of a worker can hide a change from that command. So also compare the raw bytes of each test file of the paper `tests`.
    - For each such file, run `git --no-replace-objects cat-file blob "HEAD:<file>" | cmp - "<file>"`. A bad exit code gives `ok: false`.
+   - A worker can rewrite a git object, and these commands then read the incorrect text. So also run `git fsck --no-dangling`. A bad exit code gives `ok: false`.
    - With no record or a different commit, compare each test file of the paper `tests` with the project. Do not skip a file because the branch has test files.
 3. In that compare, a new line is permitted only in two conditions. The default branch added it to the same file, or it has the name of a lesson test.
-   - For the lines of the default branch, run `git merge-base "$(cat ../first-yes.txt)" "$(cat ../default-commit.txt)"`.
+   - For the lines of the default branch, run `GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null git -c core.commitGraph=false --no-replace-objects merge-base "$(cat ../first-yes.txt)" "$(cat ../default-commit.txt)"`.
    - Then compare the file from that commit to the commit in `../default-commit.txt`. With no such file, the default branch added no line.
    - The file `../papers/lessons/tests.txt` names the lesson tests.
    - A removed, changed or different new line gives `ok: false`. A missing file does too. The summary names the file.

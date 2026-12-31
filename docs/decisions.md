@@ -2955,6 +2955,8 @@ Set by: the person, 30 December 2026
 - The limit: the record does not show a change with no commit. The checker looks for such a change with its own command.
 - A git attribute can hide such a change from `git diff`. So the checker also compares the raw bytes of each approved test.
 - The limit: a filter or a line end setting of the project can change a checked out file. The checker then refuses it.
+- A worker can give a commit incorrect parents with two files of the work copy. So `size_check` does not read these files.
+- A worker can rewrite a git object. So the checker also runs `git fsck`.
 - The limit: five other merged PRs that change after the last merge push it out of the list.
 - The limit: the search of GitHub can show a merge some seconds late. The step then uses the merge before it.
 

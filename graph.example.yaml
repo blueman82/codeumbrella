@@ -2601,9 +2601,12 @@ steps:
         - -c
         - |
           export LC_ALL=C GIT_ALLOW_PROTOCOL=none
+          # A worker can write these two files of the work copy. Each one
+          # changes the parents of a commit, and so the merge base.
+          export GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null
           r=.codeumbrella/runs/{run}
           record=$r/compared-tests
-          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs -C "$r/work" "$@"; }
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.commitGraph=false --no-replace-objects --literal-pathspecs -C "$r/work" "$@"; }
           no() { echo "size_check: cannot $1 $record." >&2; exit 1; }
           rm -f "$record" || no remove
           [ -f "$r/approved-tests" ] || exit 0
