@@ -8,11 +8,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- The Grafana screen shows the repairs after a merge.
-- A question that waits for 1 hour gives a message on your computer. Start the metrics exporter again.
+- The line `Package age: 14 days` in `AGENTS.md` or `CLAUDE.md` refuses a package version that is too new. Run `codeumbrella init --update`.
+- The line `Many inputs: <tool>` there sets tests with many different inputs. Run `codeumbrella init --update`.
 
 ### Changed
 
+- The workers refuse a new mark that turns a check off, with no permission from you. Run `codeumbrella init --update`.
+- The workers refuse very long lines that go below a limit for the count of lines. Run `codeumbrella init --update`.
 - Hollis shows that the factory chat answers the two questions of its goals.
 - The numbers of Hollis show the repairs after a merge.
 
@@ -22,6 +24,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - Hollis also shows a stopped task when many tasks are active.
 - A new task in Hollis has a stream that you can see.
 - A click on the tip of a stream of Hollis opens its task.
+
+## [0.13.0] - 2026-12-30
+
+### Added
+
+- The Grafana screen shows the repairs after a merge.
+- A question that waits for 1 hour gives a message on your computer. Start the metrics exporter again.
 
 ## [0.12.2] - 2026-12-30
 
@@ -1620,7 +1629,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.12.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.13.0...master
+
+[0.13.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.13.0
 
 [0.12.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.12.2
 
