@@ -2837,6 +2837,9 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
         if let Some(mine) = mine {
             let merged = merge_sheet(&merge_temp(), &base, &mine, new)
                 .with_context(|| format!("cannot merge {}", path.display()))?;
+            if let Some(cause) = merged.cause {
+                return Ok(Err(cause));
+            }
             // A new default also gives a merge that keeps each line of the person.
             sheet.word = if base == new && merged.text == mine {
                 None
@@ -2919,8 +2922,8 @@ fn look_at_runs(graph: &Graph) -> Result<(Vec<String>, Vec<String>)> {
 }
 
 impl SheetUpdate {
-    /// Writes `graph.yaml.before`, the sheet and the copy, in this sequence,
-    /// and prints the lines of the sheet.
+    /// Writes `graph.yaml.before` and the sheet, prints the lines of the sheet,
+    /// and then writes the copy.
     fn write(self, out: &mut Out) -> Result<()> {
         let path = Path::new(HOME).join(SHEET);
         if let Some(old) = self.old.as_ref().filter(|_| self.keep_before) {
@@ -2938,11 +2941,8 @@ impl SheetUpdate {
             };
             replace_file(&target, self.text.as_bytes(), mode).with_context(at)?;
         }
-        replace_file(
-            &Path::new(HOME).join(SHEET_COPY),
-            default_sheet().as_bytes(),
-            None,
-        )?;
+        // The new sheet is in use. So its lines come before the write of the
+        // copy, which can fail.
         if let Some(word) = self.word {
             out.line(&format!("{word} {}", path.display()))?;
         }
@@ -2953,7 +2953,11 @@ impl SheetUpdate {
         for line in self.report.iter().chain(&self.runs) {
             out.line(&plain_lines(line))?;
         }
-        Ok(())
+        replace_file(
+            &Path::new(HOME).join(SHEET_COPY),
+            default_sheet().as_bytes(),
+            None,
+        )
     }
 }
 

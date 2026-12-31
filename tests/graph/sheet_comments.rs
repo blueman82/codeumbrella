@@ -103,3 +103,35 @@ fn a_comment_after_a_tab_stays_when_the_one_line_map_gets_a_block() {
     let done = merge(BASE, &mine, &new);
     assert!(done.text.contains("  # Mine.\n"), "{}", done.text);
 }
+
+/// YAML lets a `{...}` map continue at the column of its key.
+#[test]
+fn a_map_that_continues_at_the_column_of_its_key_stops_the_merge() {
+    let base = BASE;
+    let rows = [
+        ("{max_dollars: 200,\nno_start: [push]}", "inspector", 1),
+        ("\n  {max_dollars: 200,\nno_start: [push]\n}", "inspector", 1),
+    ];
+    let new = base.replace("200", "250");
+    for (value, name, line) in rows {
+        let mine = base.replace("{max_dollars: 200, no_start: [push]}", value);
+        let done = merge(base, &mine, &new);
+        let want = format!("the map `{name}: {{...}}` at line {line} is on more than one line.");
+        assert!(
+            done.cause.as_deref().is_some_and(|c| c.starts_with(&want)),
+            "{value:?}: {:?}",
+            done.cause
+        );
+        assert_eq!(done.text, mine);
+    }
+    let step = "  push: {type: command,\n  run: [[git, push]]}\n";
+    let mine = base.replace("  push:\n    type: command\n    run: [[git, push]]\n", step);
+    let new = base.replace("[[git, push]]", "[[git, push, -q]]");
+    let done = merge(base, &mine, &new);
+    let want = "the map `push: {...}` at line 6 is on more than one line.";
+    assert!(
+        done.cause.as_deref().is_some_and(|c| c.starts_with(want)),
+        "{:?}",
+        done.cause
+    );
+}

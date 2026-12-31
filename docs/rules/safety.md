@@ -144,7 +144,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - For each other file, and in a project with no copy, `Kept as .before` means this. The file has the new default, and the file of before is `<name>.before`. This comes after two changes of the same lines, a failed merge, or a file that is not UTF-8. (D201)
 - A removed step or top line comes back only if the default changed it. It stays away if the sheet does not have each necessary step and anchor. A removed block or setting stays away. (D201)
 - These stop the update: a `Running` run, a new run folder with no notebook and an unreadable notebook. So does a run that waits at a step that the new sheet does not have. (D201)
-- The update writes `graph.yaml.before`, `graph.yaml` and its copy after all other files. Each one comes from a new file and a rename. (D201)
+- The update writes `graph.yaml.before`, `graph.yaml` and its copy after all other files. Each one comes from a new file and a rename. The report comes before the write of the copy. (D201)
+- A `{...}` map of the project on more than one line stops the update, if the new default changed that map. This is for each step and each top line with its own keys. (D201)
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
 - `init --update` makes its temp file with `create_new`. A file or a symbolic link with that name gives an error. The merge follows no link at the name of its temp file or temp folder. A sheet can be a link. The link then stays, and the update writes the file of that link. (D14, D201)

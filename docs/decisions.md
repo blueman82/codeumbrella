@@ -3273,6 +3273,11 @@ The two designs:
 
 The merge finds each key by its full path. `git merge-file --diff3` gets the text of one key at a time. So two keys on lines that touch are no clash, and a moved step is there one time.
 
+A `{...}` map on more than one line stops the update, if the new default changed that map. The merge cannot read the keys of such a map, so a clash replaced the settings of the person with no line in the report. The two designs that we do not use:
+
+- The new default replaces the map. It was rejected, because settings go away.
+- The merge reads each key of such a map. This is a follow-up task, so it is not in this change.
+
 A run that waits does not stop the update, if the new sheet has its step. A refusal for each run that waits was rejected. One question that waits for weeks then stops each update.
 
 These rule sentences no longer apply:

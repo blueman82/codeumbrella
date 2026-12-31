@@ -671,6 +671,9 @@ pub struct SheetMerge {
     /// `true`: the merge replaced or removed something of the person, so the
     /// old sheet must stay as a file.
     pub keep_before: bool,
+    /// Why the merge stopped, with one line for each fault. `text` is then the
+    /// sheet of the person.
+    pub cause: Option<String>,
 }
 
 /// The top line with the steps.
@@ -841,14 +844,23 @@ fn split_block(body: &str, at: At) -> (Vec<Part>, String) {
     let column = body.lines().find(content).map_or(0, indent);
     let mut parts: Vec<Part> = Vec::new();
     let mut pending = String::new();
+    // The end of the `{...}` map of the last key. Each line before it belongs
+    // to that key, also at the column of the key.
+    let (mut offset, mut open_until) = (0_usize, 0_usize);
     for line in body.split_inclusive('\n') {
+        let start = offset;
+        offset = offset.saturating_add(line.len());
         let word = line.trim();
         let here = indent(line);
-        if word.is_empty() || (word.starts_with('#') && here <= column) {
+        let inside = start < open_until;
+        if !inside && (word.is_empty() || (word.starts_with('#') && here <= column)) {
             pending.push_str(line);
             continue;
         }
-        let starts = here == column && !word.starts_with(['-', ']', '}', '#']);
+        let starts = !inside && here == column && !word.starts_with(['-', ']', '}', '#']);
+        if starts && let Some(end) = body.get(start..).and_then(flow_end) {
+            open_until = start.saturating_add(end);
+        }
         match parts.last_mut() {
             Some(last) if !starts => {
                 last.text.push_str(&pending);
@@ -874,8 +886,107 @@ fn split_block(body: &str, at: At) -> (Vec<Part>, String) {
     (parts, pending)
 }
 
+/// The byte after the `}` of the `{...}` map that is the value of the key in
+/// the first line of `text`. The map can start on a later line.
+fn flow_end(text: &str) -> Option<usize> {
+    let first = text.split_inclusive('\n').next()?;
+    let (token, _) = key_of(first.trim_start())?;
+    let colon = indent(first).checked_add(token.len())?;
+    let mut value = text.get(colon.checked_add(1)?..)?;
+    // Comments and an anchor can come before the map.
+    loop {
+        value = value.trim_start();
+        let skip = match value.chars().next()? {
+            '#' => value.find('\n')?,
+            '&' => value.find(char::is_whitespace)?,
+            '{' => break,
+            _ => return None,
+        };
+        value = value.get(skip..)?;
+    }
+    let open = text.len().saturating_sub(value.len());
+    let mut depth = 0_u32;
+    let (mut quote, mut escaped, mut comment, mut before) = (None, false, false, ' ');
+    for (i, c) in value.char_indices() {
+        if comment {
+            comment = c != '\n';
+        } else if let Some(q) = quote {
+            if c == q && !escaped {
+                quote = None;
+            }
+            escaped = q == '"' && c == '\\' && !escaped;
+        } else {
+            match c {
+                '#' if before.is_whitespace() => comment = true,
+                '"' | '\'' if before.is_whitespace() || "[{,:".contains(before) => quote = Some(c),
+                '{' | '[' => depth = depth.checked_add(1)?,
+                '}' | ']' => depth = depth.checked_sub(1)?,
+                _ => {}
+            }
+            if depth == 0 {
+                return open.checked_add(i)?.checked_add(1);
+            }
+        }
+        before = c;
+    }
+    None
+}
+
+/// Tells if the key at the start of `text` has a `{...}` map that does not
+/// start and end on the line of the key.
+fn is_long_map(text: &str) -> bool {
+    flow_end(text).is_some_and(|end| text.get(..end).is_some_and(|t| t.contains('\n')))
+}
+
+/// One cause for each long map of the sheet `mine` that the default changed,
+/// in the sequence of the sheet. The merge cannot read the keys of such a map.
+fn long_maps(base: &Map, mine: &Map, new: &Map) -> Vec<String> {
+    let text = mine.render();
+    let mut found = Vec::new();
+    let mut check = |offset: usize, part: &Part, base: Option<&Part>, new: Option<&Part>| {
+        let from = text.get(offset.saturating_add(part.lead.len())..);
+        if base.map(|p| &p.text) == new.map(|p| &p.text) || !from.is_some_and(is_long_map) {
+            return;
+        }
+        let before = text.get(..offset.saturating_add(part.lead.len()));
+        let line = before.unwrap_or_default().matches('\n').count();
+        found.push(format!(
+            "the map `{}: {{...}}` at line {} is on more than one line. The update cannot merge a change of the new default into it. Write the key and its map on one line.",
+            part.name,
+            line.saturating_add(1)
+        ));
+    };
+    let mut offset = 0_usize;
+    for part in &mine.parts {
+        if part.name == STEPS || MAPS.contains(&part.name.as_str()) {
+            check(offset, part, base.get(&part.name), new.get(&part.name));
+        }
+        if part.name == STEPS
+            && let Some(steps) = &part.map
+        {
+            let mut inner = offset
+                .saturating_add(part.lead.len())
+                .saturating_add(steps.head.len());
+            for step in &steps.parts {
+                let of = |sheet| steps_of(sheet).and_then(|s| s.get(&step.name));
+                check(inner, step, of(base), of(new));
+                inner = inner
+                    .saturating_add(step.lead.len())
+                    .saturating_add(step.text.len());
+            }
+        }
+        offset = offset
+            .saturating_add(part.lead.len())
+            .saturating_add(part.text.len());
+    }
+    found
+}
+
 /// The map in the value of the key with the lines `text`.
 fn map_of(text: &str, at: At) -> Option<Map> {
+    if is_long_map(text) {
+        return None;
+    }
     let first = text.split_inclusive('\n').next()?;
     let body = text.get(first.len()..)?;
     let (_, rest) = key_of(first.trim_start())?;
@@ -1844,6 +1955,7 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
         text: text.to_owned(),
         report: Vec::new(),
         keep_before: false,
+        cause: None,
     };
     // A sheet that is no map has no keys. The check then tells the fault.
     let Some(own) = read(mine).filter(|v| v.as_mapping().is_some()) else {
@@ -1851,14 +1963,21 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
     };
     let old: Value = yaml_serde::from_str(base).context("the default of before is not YAML")?;
     let fresh: Value = yaml_serde::from_str(new).context("the new default is not YAML")?;
+    let (b, m, n) = (sheet_map(base), sheet_map(mine), sheet_map(new));
+    let causes = long_maps(&b, &m, &n);
+    if !causes.is_empty() {
+        return Ok(SheetMerge {
+            cause: Some(causes.join("\n")),
+            ..as_is(mine)
+        });
+    }
     let mut merge = Merge {
         temp: temp.to_owned(),
         ..Merge::default()
     };
     let mut sheet = if base == new {
-        sheet_map(mine)
+        m
     } else {
-        let (b, m, n) = (sheet_map(base), sheet_map(mine), sheet_map(new));
         merge.map(At::Top, Some(&b), &m, &n)?
     };
     let stays = merge.settle(&mut sheet, &fresh);
@@ -1896,6 +2015,7 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
         text,
         report,
         keep_before,
+        cause: None,
     })
 }
 
