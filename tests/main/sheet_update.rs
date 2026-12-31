@@ -1118,6 +1118,25 @@ fn a_tab_after_the_anchor_of_the_steps_keeps_the_names_of_the_merged_steps() {
     says(&done, line);
 }
 
+/// The step `my_scan` of the person has a tab after its `:`. The sheet has
+/// that step, so the name stays.
+#[test]
+fn a_tab_after_the_key_of_a_step_keeps_its_name_in_no_start() {
+    let step = "  my_scan:\t{run: [[\"true\"]]}\n";
+    let mine = swap(BASE, "no_start: [push]", "no_start: [push, my_scan]");
+    let mine = format!("{mine}{step}");
+    let new = swap(BASE, TIMES_BEFORE, TIMES);
+    let merged = swap(&mine, TIMES_BEFORE, TIMES);
+    let list = format!("{OWN} my_scan, the line inspector");
+    // First with the same default, and then with a new one.
+    for (default, want) in [(BASE, &mine), (new.as_str(), &merged)] {
+        let done = merge(BASE, &mine, default);
+        assert_eq!(done.text, *want);
+        assert_eq!(done.report, [KEPT, list.as_str()]);
+        assert!(!done.keep_before);
+    }
+}
+
 #[test]
 fn a_second_update_changes_nothing() {
     let mine = swap(BASE, "max_dollars: 200", "max_dollars: 900");
