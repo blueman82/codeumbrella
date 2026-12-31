@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- The factory refuses a follow-up task that weakens a hold or an automatic yes with no answer of the person. Run `codeumbrella init --update`.
+
+## [0.22.0] - 2026-12-31
+
 ### Added
 
 - The tests question shows the lines `About the task:` of the first attack. They tell if the work is there today, or if a smaller change is sufficient. Run `codeumbrella init --update` to get them.
@@ -16,6 +22,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - Hollis has three new cards: clean one task, start a goal, and turn the automatic start on or off. Each one needs your press.
+- Hollis can be an app on the Home Screen of an iPhone. The button with the phone tells how.
+- That app can get a message when a question waits or a task stops. The signal goes through Apple, with no text.
+- A phone shows the full ball of Hollis, with its glow. A slow phone gets the light ball.
 
 ### Changed
 

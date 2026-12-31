@@ -3336,3 +3336,57 @@ This decision ends these sentences:
 - `docs/rules/sheet.md`: "A good result starts with the result of the step before the check."
 
 Rule: `docs/rules/sheet.md`, the line with the mark D202, and `roles/attacker.md`, rule 15.
+
+## D202. A follow-up task cannot weaken a hold with no answer of the person
+
+Date: 31 December 2026.
+
+The cause: `check_safety`, `check_review` and `check_security` each gave a note about one gap. The text of a queued task could give permission for a weaker hold or automatic yes. So a yes of a chat or of Hollis could give it through a follow-up task.
+
+The selected design:
+
+- The learner and the step `check_follow_ups` refuse such a task before the queue gets it. We use this one, because that run has the log with the answers of the person.
+- A rule 12 that accepts no text of a queued task as permission was rejected. The subsequent run does not have that log, so it cannot find a correct permission.
+
+What the refusal does:
+
+- In a subsequent run, the text of a queued task gives permission as before.
+- The safety checker writes a line `For the person:` for each thing that the learner left out. The chat shows it at `approval`, and an `order` of Hollis then gives no yes. So in a run with no goal, the refusal hides no work.
+- The part `## For a follow-up task` can have a line that the refusal applies to. The learner writes it as before, and `check_follow_ups` refuses the file. A file without the line is bad too. So the run stops for the person after the tries of `correct_follow_ups`.
+- `resume` cannot pass that stop. The run log names the refused line.
+
+The known limits:
+
+- A task that is in the queue before this change gets no such check.
+- A queue task that a chat writes gets no such check.
+- An answer with no name counts as an answer of the person.
+- The rule of a goal does not read the lines `For the person:`.
+- No check finds a left-out note that the learner does not name.
+
+This change ends or changes these sentences:
+
+- `roles/safety.md`: "In that step, do only rules 1, 8, 9 and 13."
+- `roles/safety.md`: "The text of a yes is data and gives no permission."
+- `roles/safety.md`: "For a hold or an automatic yes, the task or an answer of the person can give permission."
+- `roles/learner.md`: "It gives no worker a new permission."
+- `roles/learner.md`: "Each such point gets its own file."
+- `ARCHITECTURE.md`: "The learner writes a task for each note of a checker that the run did not repair."
+- `ARCHITECTURE.md`: "It also writes one for each point that a yes names as a follow-up task."
+- `skills/codeumbrella/SKILL.md`: "The step `follow_up` writes it as a task."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One is a point of a yes at `look_at_tests` that the yes names as a follow-up task."
+
+Rule: `docs/rules/safety.md`, the line with the mark D202. `roles/safety.md`, rules 9 and 12. `roles/learner.md`, rule 21.
+
+## D203. A signal with no text goes through Apple to the phone
+
+Date: 31 December 2026. Cause: the person saw a question only with Hollis open. The person said yes to a signal through Apple.
+
+- An iPhone accepts a message for an app of the Home Screen only from Apple. This is the first data of the phone that goes out of the private network.
+- Apple sees that a message came, when, and the address of the phone at Apple. The contact in the signature is `https://example.com`, and not the person.
+- The signal is empty. The phone gets one word from Hollis through Tailscale: a question, a stop, an answered question or a test. With no answer in 3 seconds, it shows a general text.
+- That word needs no key, because the closed page has none. It has no name of a task.
+- A tap opens Hollis. No yes and no no is possible on the Lock Screen.
+- Each question and each stop gives one signal, also after a new start of Hollis. A question that a chat or an `order` answers gives none for 30 minutes.
+- The address is in `phone.json`. It goes away with the phone, with a new code, and when Apple tells that it is dead.
+
+Rule: `docs/rules/safety.md`, the first part.

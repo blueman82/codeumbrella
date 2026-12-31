@@ -17,8 +17,8 @@ export const door = { state, face: face !== '-', at: Date.now() };
 async function signs(id, challenge) { const r = (await navigator.credentials.get({ publicKey: { rpId: location.hostname, challenge, allowCredentials: [{ type: 'public-key', id: raw(id) }], userVerification: 'required' } })).response; return { client: url(r.clientDataJSON), about: url(r.authenticatorData), sign: url(r.signature) }; }
 // All that takes time comes before the tap: Safari wants Face ID to start directly from it.
 export async function faceDoor() {
-  const pair = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']), half = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)), asked = raw(question), bound = await crypto.subtle.digest('SHA-256', new Uint8Array([...asked, ...half]));
-  return async () => { if (!await enter({ question, public: b64(half), ...await signs(face, bound) })) return false; await store('readwrite', s => s.put(pair.privateKey, 'phone')); return true; };
+  const pair = await crypto.subtle.generateKey(EC, false, ['sign', 'verify']), half = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)), asked = raw(question), bound = await crypto.subtle.digest('SHA-256', new Uint8Array([...asked, ...half])), push = await navigator.serviceWorker?.getRegistration().then(r => r?.pushManager?.getSubscription()).then(s => s?.endpoint).catch(() => ''); // the address for its messages
+  return async () => { if (!await enter({ question, public: b64(half), push, ...await signs(face, bound) })) return false; await store('readwrite', s => s.put(pair.privateKey, 'phone')); return true; };
 }
 let made = null; // after an error in the test, the next tap does only the test
 export async function setFace() {

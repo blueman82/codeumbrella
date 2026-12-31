@@ -3210,6 +3210,9 @@ steps:
   # line of each checker in the log. One is a point of a yes at
   # `look_at_tests` that the yes names as a follow-up task.
   #
+  # A note or a point of a yes can weaken a hold or an automatic yes. With no
+  # permission of the person, it gets no task.
+  #
   # The third is the part `## For a follow-up task` of the spec. The planner
   # writes that part when it divides the task after a repair that asked for a
   # new plan. All lines of that part go into one file. The paper `follow_ups`
