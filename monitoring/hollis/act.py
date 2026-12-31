@@ -32,6 +32,7 @@ WRITTEN = re.compile(f'^(?:(?:{"|".join(map(re.escape, GIVEN.values()))}) ?)+')
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 OFF = 'auto-start.off'  # while this file is there, no task starts by itself
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
+WORDS = 1500  # the most characters that Hollis takes from the words of an answer or of a reader
 # A line of a checker for the person, and a line of a list. Spaces, a list mark or a bold mark can come first.
 MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
 NOTE = re.compile(rf'(?:{MARK})?[ \t]*(?:\*\*|__)?For the person\b[^:]*:')
@@ -46,7 +47,7 @@ def unseen(text):
 def answer_words(text):
     """The words of an answer: with no hidden mark, and with no start that the AI wrote."""
     seen = ''.join(x for x in ' '.join(text.split()) if not unseen(x))
-    return WRITTEN.sub('', ' '.join(seen.split()))[:1500]
+    return WRITTEN.sub('', ' '.join(seen.split()))[:WORDS]
 
 
 def text_of(path):
@@ -791,11 +792,11 @@ class Acts:
         what = 'tests' if step == 'look_at_tests' else 'change'
         said = f"Hollis gave this {v['verdict']}, not the person, with the authority the person gave on {self.order['day'] if self.order else ''}. A new reader checked the {'plan' if what == 'tests' else 'change'} first."
         if v['verdict'] == 'person' or v['verdict'] == 'no' and not self.once(r, f'no {step}', 2):
-            return self.told(r['id'], 'waits for you: ' + words.clean(v['reason'])[:1500])
+            return self.told(r['id'], 'waits for you: ' + words.clean(v['reason'])[:WORDS])
         if self.mark(self.find(r['id'])) != mark:
             return  # a chat was first
-        text = said + (' ' + ' '.join(v['reason'].split())[:1500] if v['verdict'] == 'no' else '')
-        news = f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:1500]
+        text = said + (' ' + ' '.join(v['reason'].split())[:WORDS] if v['verdict'] == 'no' else '')
+        news = f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:WORDS]
         with self.lock:
             if self.order:
                 self.order['sent'] = [r['id'], news, self.answers(r['id'])]
