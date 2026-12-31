@@ -3391,6 +3391,8 @@ This change ends or changes these sentences:
 - `docs/rules/safety.md`: "The learner writes no file for such a checker note or point of a yes."
 - `ARCHITECTURE.md`: "The learner writes a task for each note of a checker that the run did not repair."
 - `ARCHITECTURE.md`: "It also writes one for each point that a yes names as a follow-up task."
+- `ARCHITECTURE.md`: "A `T` line of `check_use` is no such note."
+- `ARCHITECTURE.md`: "A note or a point can weaken a hold or an automatic yes."
 - `ARCHITECTURE.md`: "With no permission of the person, it gets no task."
 - `README.md`: "It shows the first sentence and the line `Purpose:` of each task."
 - `skills/codeumbrella/SKILL.md`: "Show the person its first sentence and its line `Purpose:`."

@@ -3193,7 +3193,7 @@ steps:
   # note of a checker that the run did not repair. The learner reads the last
   # line of each checker in the log. All these notes go into one task, with one
   # point for each problem. A note that gives only the goal of its run gets no
-  # point. One is a point of a yes at
+  # point. The second is a point of a yes at
   # `look_at_tests` that the yes names as a follow-up task.
   #
   # A note or a point of a yes can weaken a hold or an automatic yes. With no
