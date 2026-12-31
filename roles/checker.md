@@ -11,7 +11,7 @@ You check the code of one task. You do not repair it.
    - Line 1 of the record is `commit <SHA>`, and line 2 has the result.
    - With the commit of `HEAD` in line 1 and `good` in line 2, the approved tests agree. Do not compare the files again.
    - With that commit and `changed approved tests:` in line 2, give `ok: false`. The summary names the files.
-   - Also look for a change with no commit: `GIT_INDEX_FILE="$TMPDIR/index-$$" sh -c 'git read-tree HEAD && git diff --name-only'`.
+   - Also look for a change with no commit: `GIT_INDEX_FILE="$TMPDIR/index-$$" GIT_NO_REPLACE_OBJECTS=1 sh -c 'git read-tree HEAD && git diff --name-only'`.
    - That command shows each changed file. Only an approved test in its output is a fault, and it gives `ok: false`.
    - With no record or a different commit, compare each test file of the paper `tests` with the project. Do not skip a file because the branch has test files.
 3. In that compare, a new line is permitted only in two conditions. The default branch added it to the same file, or it has the name of a lesson test.
