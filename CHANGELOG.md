@@ -12,8 +12,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.20.1] - 2026-12-31
 
-## [0.20.1] - 2026-12-31
-
 ### Fixed
 
 - A point of a yes that names a follow-up task gets a task, or the learner names it. Run `codeumbrella init --update`.
