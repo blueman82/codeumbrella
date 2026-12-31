@@ -8,6 +8,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
+- In Hollis, you can say "first" or "last" for a new task, and the card shows its position.
+- A chat adds a queue task with `python3 -B monitoring/hollis/queue_names.py add`.
 - With `checks: local`, the local checks wait for the test position, as the full tests do. Install the new command before you add the line `one_at_a_time` to a command step. An earlier command refuses that sheet. Run `codeumbrella init --update`.
 - The builder and the simplifier no longer run all tests when a change can break all targets. The step `run_tests` does the full test. Run `codeumbrella init --update`.
 

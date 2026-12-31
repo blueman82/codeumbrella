@@ -85,7 +85,7 @@ If a run stops because a package is not on the computer, install that package. T
 |---|---|
 | A task | `codeumbrella run "<task>"` |
 | A goal, a large task to divide | `codeumbrella goal "<goal>"`, with a line `Test command: <command>` in the goal. Start it as `run`. |
-| A task, while a run of the project is `Running` or `Waiting` | Write the task as a file in `.codeumbrella/queue/`, for example `01-name.txt`. Add a line `Files: a, b` if you know the files. If the task needs an earlier queue task, add a line `Needs: <file name of that task>`. Use a new file name. Tell the person the ids of the active runs first. Then run `codeumbrella run --next`, but not with the line `auto_start`, because the factory starts the task. |
+| A task, while a run of the project is `Running` or `Waiting` | Add the task to the queue, as "Add a task to the queue" tells. Add a line `Files: a, b` if you know the files. If the task needs an earlier queue task, add a line `Needs: <name>`, with the name that `add` printed for that task. Tell the person the ids of the active runs first. Then run `codeumbrella run --next`, but not with the line `auto_start`, because the factory starts the task. |
 | The next task of the queue | `codeumbrella run --next`. It picks the first task that is not held. |
 | No task | `codeumbrella status` |
 
@@ -303,6 +303,36 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 - Count only the tasks that you start without a word of the person. A task that the person tells you to start does not count. A word of the person to go on sets the count to 0. A yes to a tests question or to a PR question does not. Each such yes is for one run only.
 - At the stop after 3 tasks, if the queue has tasks, tell the person each one. Give its file name, its first line and its line `Purpose:`.
 
+### Add a task to the queue
+
+Add each queue task with the command `add`. It reads the task from its input, and it prints `Added: <name>`.
+
+```sh
+d=$(cd -P "<folder of this page>" && pwd -P)
+python3 -B "$d/../../monitoring/hollis/queue_names.py" add <project> "<short name>" < <task file>
+```
+
+- The folder of this page can be a link, so `cd -P` finds the folder behind it.
+- The task goes last. Add `--first` only if the person says that it goes first.
+- With no folder `monitoring`, make the name by hand: `<date>-<time>-000-<short name>.txt`. Get the date and the time with `date -u +%Y%m%d-%H%M%S`.
+- That short name has only `a-z`, `0-9` and `-`. It has 40 characters at the maximum, and no `-` at its start or end.
+- That name must sort after the last name of `ls -A | LC_ALL=C sort`. So put the characters `~` or above from the start of the last name before the date. If the name does not sort last, add one `~` before the date. Replace no file.
+
+### New names for the tasks that wait
+
+1. Do this only if no run is `Running` or `Waiting`, as rule 2 tells.
+2. Automatic starts must be off. With the line `auto_start`, the file `.codeumbrella/auto-start.off` stops them. Make and remove it only when the person says so.
+3. Keep the names in the sequence of `ls | LC_ALL=C sort`. A goal task keeps its name: it starts with the run id of the goal and has no `~`.
+4. A new name is `<time>-<number>-<short name>.txt`. Get one `<time>` with `date -u +%Y%m%d-%H%M%S`. The numbers are `001`, `002` and so on.
+5. Make the short name as for `add`. Remove all numbers, times and run ids at its start: `90-1230140516-abc.txt` becomes `<time>-001-abc.txt`.
+6. A follow-up task keeps `.<run id>` before `.txt`. That run id comes after the last `~`, and the number after it goes away. Example: `~run-1795000001-0002-1-four.txt` becomes `<time>-002-four.run-1795000001-0002.txt`.
+7. A name can have the layout `<time>-short.<run id>.txt`, also after `~`. Its short name is the part between the time and the `.`, and it keeps its run id.
+8. A task after a goal task gets one `~` before the time. A task between two goal tasks keeps its name.
+9. Show the person a list of each earlier name and its new name. Change nothing before a yes.
+10. After the yes, use the names of that list. If the queue changed after the list, show a new list and wait again.
+11. Replace no file: make sure that no file has the new name, and then use `mv -n`.
+12. Change each line `Needs:` that has an earlier name of the list to the new name.
+
 ### With the line `auto_start`
 
 - With the line `auto_start` in `graph.yaml`, the factory starts the next queue task itself. Do not start it with `run --next`, apart from the next point. This also applies after `requeue`. A parked stop holds all starts until `resume`, `requeue` or `stop` for that run. Add the line only when the person says so.
@@ -316,7 +346,7 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 
 This rule is for work that the task does not name, or that no worker can do.
 
-- If a worker can do it, write it as a task at the end of the queue.
+- If a worker can do it, add it at the end of the queue with the command `add`.
 - A note of a checker that the run did not repair is not such work. The step `follow_up` writes it as a task.
 - A cause in the factory goes into the queue of the factory project. A cause in the project goes into the queue of the project.
 - If you do not know the folder of the factory project, get it from the person.

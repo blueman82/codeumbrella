@@ -229,6 +229,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - Then one move puts each task into the queue. So the queue has no part of a task.
   - After a sudden stop, a second start adds only the tasks that are in `follow-ups`. A task that is not there is in the queue, or a run took it.
   - Each start finds the last name of the queue again. So a new task comes after each task that waits.
+  - A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`, with the time in UTC. A `~` comes before it only if the last name makes it necessary. `mv -n` replaces no file. A name has 200 bytes at the maximum. `monitoring/hollis/queue_names.py` has the same rule. (D194)
 - `clean_up` accepts a folder `work` or `clean` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127)
 - A project in the temp folder of the computer does not go into the list of projects.
 
