@@ -10,7 +10,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - A line that `main` added to an approved test file stops no run at `check_tests`. Run `codeumbrella init --update`.
 - A new commit on the default branch stops the wait of the step `merge` before it starts.
-- The list of the merged PRs starts with the PR that changed last. So it has the last merge.
+- The list of the merged PRs starts with the PR that changed last. But five other merged PRs that change subsequently can push out the last merge.
 
 ## [0.16.0] - 2026-12-31
 
