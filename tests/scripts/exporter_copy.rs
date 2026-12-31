@@ -114,7 +114,7 @@ frees = []
 served = []
 real = m.time.sleep
 def nap(secs):
-    # `subprocess` also sleeps while it waits for a tool.
+    # `subprocess` also sleeps here while it waits for a slow tool.
     if secs != m.TICK_SECONDS:
         return real(secs)
     sleeps.append(secs)
@@ -196,7 +196,7 @@ sleeps = []
 frees = []
 real = m.time.sleep
 def nap(secs):
-    # `subprocess` also sleeps while it waits for a tool.
+    # `subprocess` also sleeps here while it waits for a slow tool.
     if secs != m.TICK_SECONDS:
         return real(secs)
     sleeps.append(secs)

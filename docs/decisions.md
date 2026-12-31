@@ -3504,11 +3504,11 @@ This change ends or changes these sentences:
 
 - `roles/safety.md`: "For a hold or an automatic yes, a task that tells the work to make the change names it."
 - `roles/safety.md`: "The words `weaker` or `permission` are not necessary."
-- `roles/safety.md`: "The task gives no permission for a change that it does not tell the work to make."
 - `roles/safety.md`: "Give `ok: false` for a line in a point that starts with `Files:`, `Needs:` or `Test command:`."
 - `roles/safety.md`: "The lines `Files:` and `Test command:` after the last point are not in a point."
 - `roles/learner.md`: "No line in a point starts with `Files:`, `Needs:` or `Test command:`."
 - `skills/codeumbrella/SKILL.md`: "After a no, run `codeumbrella answer <run id> <step> no '<what the person said>'`."
 - `README.md`: "An answer of a chat, of Hollis or of the rule of a goal gives no permission."
+- `roles/planner.md`: "Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D207. `roles/safety.md`, rules 9, 11 and 12. `roles/learner.md`, rule 21.

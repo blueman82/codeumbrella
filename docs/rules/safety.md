@@ -15,7 +15,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A change that makes an automatic yes, a hold or a wall weaker with no permission is a fault. The spec alone gives none. Rule 12 of `roles/safety.md` gives the meanings. (D199)
 - An answer gives a permission or a release date only with a start. It is `The person gave this yes.` or `The person gave this no.`, after the label of the log. An answer that refuses or takes back a permission counts with or without it. (D207)
 - Hollis adds that start only to the text of a card that needs the press. It removes each start that its AI wrote, and each hidden mark. (D207)
-- A task permits a weaker hold or automatic yes only with the exact words of the person, with their date. The words name the weaker thing. (D207)
+- A task permits a weaker hold or automatic yes only with the exact words of the person, with their date. The words name the weaker thing. The task must also tell the work to make the change. (D207)
 - A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
 - With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.

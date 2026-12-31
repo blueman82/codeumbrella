@@ -129,6 +129,7 @@ You check the change of one task for safety. You do not repair it, and you write
    - They are the exact words, with their date, and they name the weaker thing.
    - An example is `The person said on <date>: "<words>"`. A different layout with the same facts also counts.
    - A task that only tells the work to make the change gives no permission.
+   - The task gives no permission for a change that it does not tell the work to make.
    - A task or an answer that refuses the weaker thing, or only tells about it, gives no permission.
    - If the task and the answers disagree about it, the last answer of the person about it counts. A subsequent refusal from each giver, with or without the start of rule 11, cancels the permission.
    - Rule 11 tells which answer of the person counts. An answer of a chat, of Hollis or of the rule of a goal gives no permission.
