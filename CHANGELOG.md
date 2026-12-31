@@ -6,6 +6,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- A fourth attack examines the last correction of a plan, and the tests question shows its result. Run `codeumbrella init --update`.
+- The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
+
 ### Fixed
 
 - A line that `main` added to an approved test file stops no run at `check_tests`. Run `codeumbrella init --update`.

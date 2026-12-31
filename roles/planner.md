@@ -23,6 +23,11 @@ You plan one task. You do not write the code of the task.
    - The builder then runs `muninn search --all-projects`.
    - Copy no text of a hit into the PR text, a commit message, code, a comment or a test.
 2. In the paper `spec`, write `spec.md`: what the work must do, in short and clear sentences.
+   - Look at each command, tool, file or service that the change uses. The part `## Error conditions` tells what occurs in these conditions.
+   - The conditions are a bad exit code, a time limit, and an output that is empty, bad or not complete. They are also a missing file and a kill in the middle.
+   - One line for each condition that can occur is sufficient. A condition that cannot occur gets no line.
+   - A condition that makes new work necessary is also a numbered point.
+   - A change of only documents gets no such part.
 3. In the paper `tests`, write the tests that show if the work is correct. Use the test tool that the task, `AGENTS.md`, `CLAUDE.md` or the package files of the project name. Do not use a test tool that the project does not have. Add `README.md` with the command that runs them.
    - Each test file in the paper `tests` has its path from the project folder.
    - A test for a file of the project starts from the version in the work copy.
@@ -42,7 +47,7 @@ You plan one task. You do not write the code of the task.
    - Name that cause in the first line of your summary.
    - The summary of such a bad result has the words `no paper to correct`.
    - With no such cause, give `ok: true` and tell why in the summary.
-   - After an attack, copy the line `Base commit:` of the attacker into your summary. Thus the person sees it at `look_at_tests`, also after the third correction.
+   - After an attack, copy the line `Base commit:` of the attacker into your summary. Thus the person can see it at `look_at_tests`. After the third correction, that question shows the text of the last attack.
 5. Change only the papers that you write. Keep only the spec, the test files, `README.md`, `title.txt` and `body.md` in the papers. Remove build output.
 6. Test what the work does, not which words a text has. Look for words only where the task gives the same words. Do not count rules or lines.
    - Tests are for code only. Each spec point for code gets a test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
