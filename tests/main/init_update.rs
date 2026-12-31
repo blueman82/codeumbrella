@@ -249,6 +249,24 @@ fn update_keeps_a_line_of_the_project_in_the_middle() {
 }
 
 #[test]
+fn update_keeps_a_binary_role_page_as_before_with_all_its_bytes() {
+    let dir = after_init();
+    let new = read(&home(&dir, "roles/builder.md"));
+    let old = without_line(&new, AT);
+    put_copy(&dir, "roles/builder.md", &old);
+    let mut ours = b"\0\n".to_vec();
+    ours.extend_from_slice(old.as_bytes());
+    fs::write(home(&dir, "roles/builder.md"), &ours).unwrap();
+    let o = cu(&dir, &["init", "--update"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(read(&home(&dir, "roles/builder.md")), new);
+    let kept = fs::read(home(&dir, "roles/builder.md.before")).unwrap();
+    assert_eq!(kept, ours);
+    let said = line_for(&out(&o), "roles/builder.md");
+    assert!(said.starts_with("Kept as .before "), "{said}");
+}
+
+#[test]
 fn update_names_git_and_the_file_when_git_cannot_start() {
     let dir = after_init();
     let new = read(&home(&dir, "graph.yaml"));
@@ -340,6 +358,56 @@ fn update_gives_the_new_default_to_a_file_that_the_project_did_not_change() {
     let said = line_for(&out(&o), "graph.yaml");
     assert!(said.starts_with("Updated "), "{said}");
     copies_are_the_defaults(&dir);
+}
+
+#[test]
+fn update_names_the_merge_that_keeps_each_line_of_the_project() {
+    let dir = after_init();
+    let new = read(&home(&dir, "graph.yaml"));
+    let mine = new.replace("max_dollars: 200", "max_dollars: 900");
+    let old = new.replace("max_dollars: 200", "max_dollars: 100");
+    put_copy(&dir, "graph.yaml", &old);
+    fs::write(home(&dir, "graph.yaml"), &mine).unwrap();
+    let o = cu(&dir, &["init", "--update"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(read(&home(&dir, "graph.yaml")), mine);
+    let said = line_for(&out(&o), "graph.yaml");
+    assert!(said.starts_with("Merged "), "{said}");
+}
+
+#[test]
+fn update_merges_a_block_of_the_project_with_comments() {
+    let dir = after_init();
+    let new = read(&home(&dir, "graph.yaml"));
+    let line = new
+        .lines()
+        .find(|l| l.starts_with("inspector: {"))
+        .expect("the line inspector");
+    let block = "inspector:
+  role: inspector
+  provider: claude
+  model: sonnet
+  # my own line
+  effort: low   # my own note
+  max_starts: 3
+  max_dollars: 100
+  no_start: [push]";
+    put_copy(
+        &dir,
+        "graph.yaml",
+        &new.replace("max_dollars: 200", "max_dollars: 100"),
+    );
+    fs::write(home(&dir, "graph.yaml"), new.replace(line, block)).unwrap();
+    let o = cu(&dir, &["init", "--update"]);
+    assert!(o.status.success(), "{} {}", out(&o), err(&o));
+    let sheet = read(&home(&dir, "graph.yaml"));
+    let want = [
+        "  # my own line\n  effort: low   # my own note\n",
+        "  max_dollars: 200\n",
+    ];
+    for part in want {
+        assert!(sheet.contains(part), "no {part:?} in:\n{sheet}");
+    }
 }
 
 #[test]
@@ -477,6 +545,27 @@ fn update_replaces_an_old_before_file() {
     fs::write(home(&dir, "graph.yaml"), "newer").unwrap();
     assert!(cu(&dir, &["init", "--update"]).status.success());
     assert_eq!(read(&home(&dir, "graph.yaml.before")), "newer");
+}
+
+#[test]
+fn update_does_not_touch_the_runs_folder() {
+    let dir = after_init();
+    let papers = home(&dir, "runs/run-1/papers/spec");
+    fs::create_dir_all(&papers).unwrap();
+    fs::write(papers.join("spec.md"), "keep").unwrap();
+    let state = r#"{"task": "a", "status": "Stopped", "at": "plan", "note": "",
+"tries": {}, "results": {}, "prints": {}, "last": null}"#;
+    fs::write(home(&dir, "runs/run-1/state.json"), state).unwrap();
+    let new = read(&home(&dir, "graph.yaml"));
+    let old = without_line(&new, AT);
+    put_copy(&dir, "graph.yaml", &old);
+    fs::write(home(&dir, "graph.yaml"), format!("{old}{STE}")).unwrap();
+    let files = files_in(&home(&dir, "runs"));
+    let o = cu(&dir, &["init", "--update"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(files_in(&home(&dir, "runs")), files);
+    assert_eq!(read(&papers.join("spec.md")), "keep");
+    assert_eq!(read(&home(&dir, "runs/run-1/state.json")), state);
 }
 
 #[test]

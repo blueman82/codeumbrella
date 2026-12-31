@@ -673,14 +673,29 @@ pub struct SheetMerge {
     pub keep_before: bool,
 }
 
+/// The top line with the steps.
+const STEPS: &str = "steps";
+
+/// The block that sets one model for all workers.
+const GLOBAL_OVERRIDE: &str = "global_override";
+
+/// The lists of step names in a block: the block and the key.
+const NAME_LISTS: [(&str, &str); 2] = [("inspector", "no_start"), ("busy", "no_wait")];
+
+/// The spaces before a key of a step, if no other key shows them.
+const STEP_KEY_COLUMN: usize = 4;
+
+/// The spaces before a key of a block, if no other key shows them.
+const BLOCK_KEY_COLUMN: usize = 2;
+
 /// The blocks that the person can remove, and then they stay away.
-const BLOCKS: [&str; 3] = ["inspector", "busy", "global_override"];
+const BLOCKS: [&str; 3] = ["inspector", "busy", GLOBAL_OVERRIDE];
 
 /// The top lines that are maps with their own keys.
 const MAPS: [&str; 5] = [
     "inspector",
     "busy",
-    "global_override",
+    GLOBAL_OVERRIDE,
     "conductor",
     "auto_start",
 ];
@@ -717,7 +732,7 @@ impl<'a> At<'a> {
     /// The place of the map of the key `name`. `None`: its value is one piece.
     fn child(self, name: &'a str) -> Option<At<'a>> {
         match self {
-            At::Top if name == "steps" => Some(At::Steps),
+            At::Top if name == STEPS => Some(At::Steps),
             At::Top if MAPS.contains(&name) => Some(At::Block(name)),
             At::Steps => Some(At::Step(name)),
             _ => None,
@@ -728,7 +743,7 @@ impl<'a> At<'a> {
         match self {
             At::Top => TOP_SETTINGS.contains(&key),
             At::Steps => false,
-            At::Block("global_override") if key == "enabled" => true,
+            At::Block(GLOBAL_OVERRIDE) if key == "enabled" => true,
             At::Step(_) | At::Block(_) => SETTINGS.contains(&key),
         }
     }
@@ -787,7 +802,8 @@ impl Map {
 }
 
 fn indent(line: &str) -> usize {
-    line.len() - line.trim_start_matches(' ').len()
+    line.len()
+        .saturating_sub(line.trim_start_matches(' ').len())
 }
 
 /// The key token at the start of `text`, and the rest after its `:`.
@@ -800,12 +816,12 @@ fn key_of(text: &str) -> Option<(&str, &str)> {
                 escaped = quote == '"' && c == '\\' && !escaped;
                 found
             })?;
-            close.0 + 1
+            close.0.saturating_add(1)
         }
         _ => {
             text.match_indices(':')
                 .find(|(i, _)| {
-                    text.get(i + 1..)
+                    text.get(i.saturating_add(1)..)
                         .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\n', '\r']))
                 })?
                 .0
@@ -884,16 +900,21 @@ fn map_of(text: &str, at: At) -> Option<Map> {
     if !value.starts_with('{') || !comments(body) {
         return None;
     }
-    split_flow(text, first.len() - rest.len() + rest.find('{')?)
+    let before = first.len().checked_sub(rest.len())?;
+    split_flow(text, before.checked_add(rest.find('{')?)?)
 }
 
 /// Splits a one-line map that opens at the byte `open` of `text`.
 fn split_flow(text: &str, open: usize) -> Option<Map> {
     let mut depth = 0_u32;
     let (mut quote, mut escaped) = (None, false);
-    let mut start = open + 1;
+    let mut start = open.saturating_add(1);
     let mut parts = Vec::new();
-    for (i, c) in text.get(open..)?.char_indices().map(|(i, c)| (i + open, c)) {
+    for (i, c) in text
+        .get(open..)?
+        .char_indices()
+        .map(|(i, c)| (i.saturating_add(open), c))
+    {
         if let Some(q) = quote {
             if c == q && !escaped {
                 quote = None;
@@ -903,7 +924,7 @@ fn split_flow(text: &str, open: usize) -> Option<Map> {
         }
         match c {
             '"' | '\'' => quote = Some(c),
-            '{' | '[' => depth += 1,
+            '{' | '[' => depth = depth.checked_add(1)?,
             '}' | ']' => depth = depth.checked_sub(1)?,
             '\n' => return None,
             _ => {}
@@ -913,7 +934,7 @@ fn split_flow(text: &str, open: usize) -> Option<Map> {
             let raw = text.get(start..i)?;
             let word = raw.trim();
             if !word.is_empty() {
-                let lead = raw.len() - raw.trim_start().len();
+                let lead = raw.len().saturating_sub(raw.trim_start().len());
                 parts.push(Part {
                     name: name_of(key_of(word).map_or(word, |(t, _)| t)),
                     lead: raw.get(..lead)?.to_owned(),
@@ -922,8 +943,12 @@ fn split_flow(text: &str, open: usize) -> Option<Map> {
                 });
             }
             if closed {
-                let space = raw.len() - raw.trim_end().len();
-                let end = if word.is_empty() { start } else { i - space };
+                let space = raw.len().saturating_sub(raw.trim_end().len());
+                let end = if word.is_empty() {
+                    start
+                } else {
+                    i.saturating_sub(space)
+                };
                 return Some(Map {
                     flow: true,
                     head: text.get(..=open)?.to_owned(),
@@ -931,7 +956,7 @@ fn split_flow(text: &str, open: usize) -> Option<Map> {
                     tail: text.get(end..)?.to_owned(),
                 });
             }
-            start = i + 1;
+            start = i.saturating_add(1);
         }
     }
     None
@@ -956,10 +981,10 @@ fn sheet_map(text: &str) -> Map {
 fn marks(text: &str, sign: char) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     let mut block: Option<usize> = None;
-    let mut offset = 0;
+    let mut offset = 0_usize;
     for line in text.split_inclusive('\n') {
         let start = offset;
-        offset += line.len();
+        offset = offset.saturating_add(line.len());
         if block.is_some_and(|column| line.trim().is_empty() || indent(line) > column) {
             continue;
         }
@@ -974,15 +999,17 @@ fn marks(text: &str, sign: char) -> Vec<(usize, String)> {
             } else if matches!(c, '"' | '\'') && " [{,".contains(before) {
                 quote = Some(c);
             } else if c == sign && " [{,".contains(before) {
-                let rest = line.get(i + 1..).unwrap_or_default();
+                let rest = line.get(i.saturating_add(1)..).unwrap_or_default();
                 let end = rest.find(|c: char| c.is_whitespace() || ",[]{}".contains(c));
                 let name = rest.get(..end.unwrap_or(rest.len())).unwrap_or_default();
                 if !name.is_empty() {
-                    found.push((start + i, name.to_owned()));
+                    found.push((start.saturating_add(i), name.to_owned()));
                 }
             }
             if !c.is_whitespace() {
-                last = line.get(i..i + c.len_utf8()).unwrap_or_default();
+                last = line
+                    .get(i..i.saturating_add(c.len_utf8()))
+                    .unwrap_or_default();
             }
             before = c;
         }
@@ -1042,9 +1069,17 @@ fn with_anchor(mine: &str, new: &str) -> String {
 }
 
 /// A map with the other layout, so that its keys merge with those of `flow`.
-/// `None`: a value has more than one line, so it cannot be in one line.
+/// `None`: a value has more than one line, or the map has a comment, so it
+/// cannot be in one line.
 fn relayout(map: &Map, to: &Map) -> Option<Map> {
-    let column = to.parts.first().map_or(4, |p| indent(&p.text));
+    let comment = |l: &str| l.trim_start().starts_with('#') || l.contains(" #");
+    if to.flow && map.render().lines().any(comment) {
+        return None;
+    }
+    let column = to
+        .parts
+        .first()
+        .map_or(STEP_KEY_COLUMN, |p| indent(&p.text));
     let mut parts = map.parts.clone();
     for part in &mut parts {
         let word = part.text.trim();
@@ -1113,7 +1148,8 @@ impl Merge {
         match output.status.code() {
             Some(0) => {
                 let mut text = String::from_utf8(output.stdout)?;
-                if !new.ends_with('\n') && text.ends_with('\n') {
+                // An empty new text does not take the line end of the text of the person.
+                if ![mine, new].iter().any(|t| t.ends_with('\n')) && text.ends_with('\n') {
                     text.pop();
                 }
                 Ok(Some(text))
@@ -1158,16 +1194,21 @@ impl Merge {
         }
         if let (Some(m), Some(n), Some(child)) = (&mine.map, &new.map, at.child(&new.name)) {
             let base_map = base.and_then(|b| b.map.as_ref());
-            let same = |map: &Map| {
-                if map.flow == n.flow {
+            let same = |map: &Map, to: &Map| {
+                if map.flow == to.flow {
                     Some(map.clone())
                 } else {
-                    relayout(map, n)
+                    relayout(map, to)
                 }
             };
-            if let Some(m) = same(m) {
-                let base_map = base_map.and_then(same);
-                let map = self.map(child, base_map.as_ref(), &m, n)?;
+            // The default has the layout. If the map of the person cannot
+            // take it, the default takes the layout of the person.
+            let pair = same(m, n)
+                .map(|m| (m, n.clone()))
+                .or_else(|| same(n, m).map(|n| (m.clone(), n)));
+            if let Some((m, n)) = pair {
+                let base_map = base_map.and_then(|b| same(b, &n));
+                let map = self.map(child, base_map.as_ref(), &m, &n)?;
                 return Ok(Part {
                     name: new.name.clone(),
                     lead,
@@ -1177,8 +1218,8 @@ impl Merge {
             }
         }
         let names = matches!(
-            (at, new.name.as_str()),
-            (At::Block("inspector"), "no_start") | (At::Block("busy"), "no_wait")
+            at,
+            At::Block(block) if NAME_LISTS.contains(&(block, new.name.as_str()))
         );
         // The names get their own merge after this one.
         let text = if names {
@@ -1278,14 +1319,14 @@ impl Merge {
                 .iter()
                 .rev()
                 .find_map(|p| parts.iter().position(|r| r.name == p.name));
-            let mut to = anchor.map_or(0, |a| a + 1);
+            let mut to = anchor.map_or(0, |a| a.saturating_add(1));
             // The new keys of the default at this position come first.
             while anchor.is_some()
                 && parts.get(to).is_some_and(|p| {
                     mine.get(&p.name).is_none() && base.is_none_or(|b| b.get(&p.name).is_none())
                 })
             {
-                to += 1;
+                to = to.saturating_add(1);
             }
             parts.insert(to, m.clone());
         }
@@ -1366,7 +1407,7 @@ impl Merge {
                 let parts = mine.map.as_ref().map_or(&[][..], |m| &m.parts);
                 let off = parts
                     .iter()
-                    .find(|p| name == "global_override" && p.text.trim() == "enabled: false");
+                    .find(|p| name == GLOBAL_OVERRIDE && p.text.trim() == "enabled: false");
                 let words = match off {
                     Some(p) => p.text.trim().to_owned(),
                     None => parts
@@ -1403,7 +1444,7 @@ impl Merge {
         {
             let gone = back.remove(i);
             let parts = if gone.step {
-                let steps = sheet.parts.iter_mut().find(|p| p.name == "steps");
+                let steps = sheet.parts.iter_mut().find(|p| p.name == STEPS);
                 steps.and_then(|s| s.map.as_mut()).map(|m| &mut m.parts)
             } else {
                 Some(&mut sheet.parts)
@@ -1447,7 +1488,7 @@ fn find<'a>(sheet: &'a Map, key: &Back) -> Option<&'a Part> {
 }
 
 fn steps_of(sheet: &Map) -> Option<&Map> {
-    sheet.get("steps")?.map.as_ref()
+    sheet.get(STEPS)?.map.as_ref()
 }
 
 fn rerender(sheet: &mut Map) {
@@ -1478,7 +1519,7 @@ fn words(value: Option<&Value>) -> Vec<String> {
 /// The first step or anchor in the text of `part` that the sheet does not have.
 fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<String> {
     let value = if key.step {
-        new.get("steps").and_then(|s| s.get(key.name.as_str()))
+        new.get(STEPS).and_then(|s| s.get(key.name.as_str()))
     } else {
         new.get(key.name.as_str())
     };
@@ -1506,7 +1547,7 @@ fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<Str
         .filter(|n| !has_step(sheet, n))
         .map(|n| {
             (
-                after + tail.find(n.as_str()).unwrap_or(0),
+                after.saturating_add(tail.find(n.as_str()).unwrap_or(0)),
                 format!("the step {n}"),
             )
         })
@@ -1530,7 +1571,7 @@ fn has_step(sheet: &Map, name: &str) -> bool {
 fn merge_names(sheet: &mut Map, base: &Value, mine: &Value, new: &Value) -> (Vec<String>, bool) {
     let mut lines = Vec::new();
     let mut changed = false;
-    for (block, key) in [("inspector", "no_start"), ("busy", "no_wait")] {
+    for (block, key) in NAME_LISTS {
         let list = |v: &Value| words(v.get(block).and_then(|b| b.get(key)));
         let (old, own, defaults) = (list(base), list(mine), list(new));
         if new.get(block).and_then(|b| b.get(key)).is_none() {
@@ -1581,7 +1622,10 @@ fn merge_names(sheet: &mut Map, base: &Value, mine: &Value, new: &Value) -> (Vec
 /// Writes the list `names` as the value of `key` in a block.
 fn set_names(map: &mut Map, key: &str, names: &[String]) {
     let list = format!("[{}]", names.join(", "));
-    let column = map.parts.first().map_or(2, |p| indent(&p.text));
+    let column = map
+        .parts
+        .first()
+        .map_or(BLOCK_KEY_COLUMN, |p| indent(&p.text));
     let line = if map.flow {
         format!("{key}: {list}")
     } else {
@@ -1602,8 +1646,9 @@ fn set_names(map: &mut Map, key: &str, names: &[String]) {
         }
         return;
     };
-    let value: Value = yaml_serde::from_str(part.text.trim()).unwrap_or(Value::Null);
-    if words(value.get(key)) == names {
+    // A line that does not parse alone, such as one with an alias, gets the list.
+    let value = yaml_serde::from_str::<Value>(part.text.trim());
+    if value.is_ok_and(|v| words(v.get(key)) == names) {
         return;
     }
     let brackets = part.text.find('[').zip(part.text.find(']'));
@@ -1625,7 +1670,7 @@ fn reach(sheet: &Value) -> std::collections::BTreeSet<String> {
     let mut todo: Vec<String> = roots.into_iter().flat_map(words).collect();
     let mut found = std::collections::BTreeSet::new();
     while let Some(name) = todo.pop() {
-        let step = sheet.get("steps").and_then(|s| s.get(name.as_str()));
+        let step = sheet.get(STEPS).and_then(|s| s.get(name.as_str()));
         if let Some(step) = step
             && found.insert(name)
         {
@@ -1660,7 +1705,7 @@ fn differs(at: At, one: Option<&Value>, two: Option<&Value>) -> bool {
 /// The list of the steps and top lines that differ from the new default.
 fn own_parts(sheet: &Value, new: &Value) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    let (steps, defaults) = (sheet.get("steps"), new.get("steps"));
+    let (steps, defaults) = (sheet.get(STEPS), new.get(STEPS));
     let mut names = keys(steps);
     names.extend(keys(defaults));
     for name in names {
@@ -1673,7 +1718,7 @@ fn own_parts(sheet: &Value, new: &Value) -> Vec<String> {
     let mut lines = keys(Some(sheet));
     lines.extend(keys(Some(new)));
     for name in lines {
-        let skip = name == "steps" || TOP_SETTINGS.contains(&name);
+        let skip = name == STEPS || TOP_SETTINGS.contains(&name);
         let line = format!("the line {name}");
         if !skip
             && differs(At::Block(name), sheet.get(name), new.get(name))
@@ -1710,10 +1755,8 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
     let Some(own) = read(mine).filter(|v| v.as_mapping().is_some()) else {
         return Ok(as_is(mine));
     };
-    let (old, fresh) = (
-        read(base).unwrap_or(Value::Null),
-        read(new).unwrap_or(Value::Null),
-    );
+    let old: Value = yaml_serde::from_str(base).context("the default of before is not YAML")?;
+    let fresh: Value = yaml_serde::from_str(new).context("the new default is not YAML")?;
     let mut merge = Merge {
         temp: temp.to_owned(),
         ..Merge::default()
@@ -1735,7 +1778,7 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
     }
     let lost = read(&text).map_or_else(Vec::new, |result| {
         let (reached, had_mine, had_new) = (reach(&result), reach(&own), reach(&fresh));
-        keys(result.get("steps"))
+        keys(result.get(STEPS))
             .into_iter()
             .filter(|n| !reached.contains(*n) && (had_mine.contains(*n) || had_new.contains(*n)))
             .map(|n| {
@@ -1769,7 +1812,11 @@ fn report(
     lost: Vec<String>,
     differ: &[String],
 ) -> Vec<String> {
-    let mut head = match merge.removed_blocks.len() + merge.removed_settings.len() {
+    let removed = merge
+        .removed_blocks
+        .len()
+        .saturating_add(merge.removed_settings.len());
+    let mut head = match removed {
         0 => "Your settings: all kept.".to_owned(),
         1 => "Your settings: 1 is removed.".to_owned(),
         n => format!("Your settings: {n} are removed."),

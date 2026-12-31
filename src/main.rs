@@ -28,6 +28,12 @@ const HOME: &str = ".codeumbrella";
 const START_LOCK: &str = "auto-start.lock";
 const START_LOG: &str = "auto-start.log";
 const START_ERROR: &str = "auto-start.error";
+/// The name of the sheet in the folder of the factory.
+const SHEET: &str = "graph.yaml";
+
+/// The copy of the default sheet of before.
+const SHEET_COPY: &str = "defaults/graph.yaml";
+
 const START_OFF: &str = "auto-start.off";
 
 /// The bytes of 1 GB.
@@ -60,7 +66,7 @@ const KEPT: &str = "Kept as .before";
 /// The default files that `init` writes into the folder of the factory.
 macro_rules! defaults {
     ($($role:literal),*) => {
-        &[(".gitignore", "*\n"), ("graph.yaml", include_str!("../graph.example.yaml")),
+        &[(".gitignore", "*\n"), (SHEET, include_str!("../graph.example.yaml")),
           // For a project that has no ignore file. The path goes up to the project folder.
           ("../.gitignore", include_str!("../default.gitignore")),
           $(shipped!("roles/", $role, ".md"), shipped!("roles/", $role, ".claude.json"),
@@ -171,7 +177,7 @@ impl Out {
 enum Cmd {
     /// Put the default sheet and rules pages into this project.
     Init {
-        /// Merge the new defaults with the changes of the project. The sheet merges key by key. An old file stays as `.before`.
+        /// Merge the new defaults with the changes of the project. The sheet merges key by key. A file with a replaced change of yours stays as `.before`.
         #[arg(long)]
         update: bool,
     },
@@ -2688,7 +2694,7 @@ fn init(update: bool, out: &mut Out) -> Result<()> {
     }
     let sheet = update.then(|| plan_update(out)).transpose()?;
     // The update writes the sheet later, and keeps the `.gitignore`.
-    let wanted = |(n, _): &&(&str, &str)| !(update && (*n == "graph.yaml" || n.starts_with("..")));
+    let wanted = |(n, _): &&(&str, &str)| !(update && (*n == SHEET || n.starts_with("..")));
     for (name, text) in DEFAULTS.iter().filter(wanted) {
         let path = Path::new(HOME).join(name);
         let old = bytes(&path)?;
@@ -2747,39 +2753,47 @@ fn plain_lines(text: &str) -> String {
 /// Works out the new sheet and runs its check and the look at the runs.
 /// Prints why it changes no file, and gives an error then.
 fn plan_update(out: &mut Out) -> Result<SheetUpdate> {
-    let not_changed = format!("Not changed: {HOME}/graph.yaml");
     let mut sheet = match new_sheet()? {
         Ok(sheet) => sheet,
         Err(cause) => {
-            out.line(&not_changed)?;
-            out.line(&plain_lines(&format!("Cause: {cause}")))?;
-            out.line("No factory file changed. Give these lines to your chat. After the repair, run `codeumbrella init --update` again.")?;
-            bail!("the update changed no file");
+            let after = "No factory file changed. Give these lines to your chat. After the repair, run `codeumbrella init --update` again.";
+            return not_changed(out, &[cause], &[after]);
         }
     };
     let graph = Graph::parse(&sheet.text)?;
     let (causes, runs) = look_at_runs(&graph)?;
     if !causes.is_empty() {
-        out.line(&not_changed)?;
-        for cause in causes {
-            out.line(&plain_lines(&format!("Cause: {cause}")))?;
-        }
-        out.line("No factory file changed. When no such run is there, run `codeumbrella init --update` again.")?;
-        out.line("`codeumbrella status <run-id>` repairs a run with a dead command.")?;
-        out.line(&format!(
+        let starts = format!(
             "To stop the automatic starts, make the file `{HOME}/{START_OFF}`. Remove it after the update."
-        ))?;
-        bail!("the update changed no file");
+        );
+        let after = [
+            "No factory file changed. When no such run is there, run `codeumbrella init --update` again.",
+            "`codeumbrella status <run-id>` repairs a run with a dead command.",
+            &starts,
+        ];
+        return not_changed(out, &causes, &after);
     }
     sheet.runs = runs;
     Ok(sheet)
+}
+
+/// Prints why the update changes no file, and gives the error.
+fn not_changed(out: &mut Out, causes: &[String], after: &[&str]) -> Result<SheetUpdate> {
+    out.line(&format!("Not changed: {HOME}/{SHEET}"))?;
+    for cause in causes {
+        out.line(&plain_lines(&format!("Cause: {cause}")))?;
+    }
+    for line in after {
+        out.line(line)?;
+    }
+    bail!("the update changed no file")
 }
 
 /// The sheet of the default.
 fn default_sheet() -> &'static str {
     DEFAULTS
         .iter()
-        .find(|(name, _)| *name == "graph.yaml")
+        .find(|(name, _)| *name == SHEET)
         .map_or("", |(_, text)| text)
 }
 
@@ -2787,20 +2801,26 @@ fn default_sheet() -> &'static str {
 /// new default. The inner error tells the person why the update cannot use a
 /// sheet.
 fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
-    let path = Path::new(HOME).join("graph.yaml");
-    let copy = Path::new(HOME).join("defaults/graph.yaml");
+    let path = Path::new(HOME).join(SHEET);
+    let copy = Path::new(HOME).join(SHEET_COPY);
     let new = default_sheet();
     let text_of = |path: &Path| -> std::result::Result<Option<String>, String> {
         let found = bytes(path).map_err(|e| format!("{e:#}"))?;
         found
             .map(String::from_utf8)
             .transpose()
-            .map_err(|_| format!("the file {} is not UTF-8", path.display()))
+            .map_err(|e| format!("the file {} is not UTF-8: {e}", path.display()))
     };
     let base = match text_of(&copy) {
         Ok(base) => base,
         Err(bad) => return Ok(Err(bad)),
     };
+    if let Some(Err(e)) = base
+        .as_deref()
+        .map(yaml_serde::from_str::<yaml_serde::Value>)
+    {
+        return Ok(Err(format!("the file {} is not YAML: {e}", copy.display())));
+    }
     let mut sheet = SheetUpdate {
         old: None,
         text: new.to_owned(),
@@ -2817,7 +2837,8 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
         if let Some(mine) = mine {
             let merged = merge_sheet(&merge_temp(), &base, &mine, new)
                 .with_context(|| format!("cannot merge {}", path.display()))?;
-            sheet.word = if merged.text == mine {
+            // A new default also gives a merge that keeps each line of the person.
+            sheet.word = if base == new && merged.text == mine {
                 None
             } else if base == mine {
                 Some("Updated")
@@ -2859,7 +2880,9 @@ fn look_at_runs(graph: &Graph) -> Result<(Vec<String>, Vec<String>)> {
     };
     for dir in folders.into_iter().filter(|d| d.is_dir()) {
         let id = run_id(&dir);
-        if fs::symlink_metadata(dir.join("state.json")).is_err() {
+        // A different read error goes on, and `Run::open` then gives the cause.
+        let notebook = fs::symlink_metadata(dir.join("state.json"));
+        if matches!(&notebook, Err(e) if e.kind() == ErrorKind::NotFound) {
             if fresh(&dir) {
                 at_work.push(id);
             }
@@ -2899,19 +2922,24 @@ impl SheetUpdate {
     /// Writes `graph.yaml.before`, the sheet and the copy, in this sequence,
     /// and prints the lines of the sheet.
     fn write(self, out: &mut Out) -> Result<()> {
-        let path = Path::new(HOME).join("graph.yaml");
+        let path = Path::new(HOME).join(SHEET);
         if let Some(old) = self.old.as_ref().filter(|_| self.keep_before) {
             replace_file(&path.with_extension("yaml.before"), old, None)?;
         }
         if self.old.as_deref() != Some(self.text.as_bytes()) {
+            let at = || format!("cannot write {}", path.display());
             // A sheet can be a link. The link stays, and its file gets the text.
-            let target = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            let mode = fs::metadata(&target).ok().map(|m| m.permissions());
-            replace_file(&target, self.text.as_bytes(), mode)
-                .with_context(|| format!("cannot write {}", path.display()))?;
+            let (target, mode) = if self.old.is_some() {
+                let target = fs::canonicalize(&path).with_context(at)?;
+                let mode = fs::metadata(&target).with_context(at)?.permissions();
+                (target, Some(mode))
+            } else {
+                (path.clone(), None)
+            };
+            replace_file(&target, self.text.as_bytes(), mode).with_context(at)?;
         }
         replace_file(
-            &Path::new(HOME).join("defaults/graph.yaml"),
+            &Path::new(HOME).join(SHEET_COPY),
             default_sheet().as_bytes(),
             None,
         )?;
@@ -2930,7 +2958,7 @@ impl SheetUpdate {
 }
 
 /// Puts `data` into a new file in the folder of `path`, and renames it to
-/// `path`. A failure leaves no new file.
+/// `path`. So a reader sees no part of the data. A failure leaves no new file.
 fn replace_file(path: &Path, data: &[u8], mode: Option<fs::Permissions>) -> Result<()> {
     let folder = path.parent().context("the path has no folder")?;
     fs::create_dir_all(folder)
@@ -2941,6 +2969,8 @@ fn replace_file(path: &Path, data: &[u8], mode: Option<fs::Permissions>) -> Resu
         name.to_string_lossy(),
         std::process::id()
     ));
+    // A kill can leave the file of an earlier command with the same number.
+    remove(&temp)?;
     let at = || format!("cannot write {}", path.display());
     let mut file = fs::OpenOptions::new()
         .write(true)
@@ -3207,23 +3237,10 @@ fn locked_page(goal: &Path, graph: Option<&Graph>) -> Result<()> {
         .open(&path)
         .with_context(|| format!("cannot open {}", path.display()))?;
     lock.lock().context("cannot lock the page")?;
-    let written = page_text(goal, graph).and_then(|text| replace(goal, &goal.join(PAGE), &text));
+    let written = page_text(goal, graph)
+        .and_then(|text| replace_file(&goal.join(PAGE), text.as_bytes(), None));
     let unlocked = lock.unlock().context("cannot unlock the page");
     written.and(unlocked)
-}
-
-/// Puts `text` into the file `path` of the goal folder, through a temporary
-/// file of this command. So a reader sees no part of the text.
-fn replace(goal: &Path, path: &Path, text: &str) -> Result<()> {
-    let temp = goal.join(format!("{PAGE}.{}", std::process::id()));
-    remove(&temp)?;
-    let written = fs::File::create_new(&temp)
-        .and_then(|mut f| f.write_all(text.as_bytes()))
-        .and_then(|()| fs::rename(&temp, path));
-    if written.is_err() {
-        remove(&temp)?;
-    }
-    written.with_context(|| format!("cannot write {}", path.display()))
 }
 
 /// A text of a task, a worker, a note or a test as one indented block, after
@@ -3487,7 +3504,7 @@ fn page_text(dir: &Path, graph: Option<&Graph>) -> Result<String> {
     let id = run_id(dir);
     // The page writes this file, so a bad one gets the text again.
     if plain(dir, "task.txt").ok().flatten().as_deref() != Some(state.task.as_str()) {
-        replace(dir, &dir.join("task.txt"), &state.task)?;
+        replace_file(&dir.join("task.txt"), state.task.as_bytes(), None)?;
     }
     let at = state.at.as_deref().unwrap_or_default();
     let answer = state.answer.as_ref().filter(|_| at == LIST);
