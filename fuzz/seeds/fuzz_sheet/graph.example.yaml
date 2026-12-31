@@ -862,8 +862,11 @@ steps:
           # comes the result of the last step. This check and its correction do
           # not count as that step.
           before=$(jq -rs '
+            def about: startswith("About the task: ");
+            def part: startswith("Not complete:");
+            def bad: "Bad last attack: ";
             (map(select(.step == "attack_plan")) | last | .summary // "" | split("\n")
-              | map(select(startswith("About the task: ")))) as $about
+              | map(select(about))) as $about
             | (reduce .[] as $l ("";
               if $l.step == "look_at_tests" then ""
               elif $l.step == "look_for_outdated_test" and $l.ok
@@ -872,14 +875,14 @@ steps:
             | map(select(.step != "ste_check_plan" and .step != "correct_words")) | last
             | (.summary // "") as $raw
             | (if .step != "attack_plan" then $raw else $raw | split("\n")
-               | map(select(startswith("About the task: ") | not)) | join("\n") end) as $said
+               | map(select(about | not)) | join("\n") end) as $said
             | (if .step != "attack_plan_4" or .ok then $said
-               elif $said | startswith("Not complete:") then
-                 $said | split("\n") | .[0] + "\nBad last attack: " + (.[1:] | join("\n"))
-               else "Bad last attack: " + $said end) as $result
+               elif $said | part then
+                 $said | split("\n") | .[0] + "\n" + bad + (.[1:] | join("\n"))
+               else bad + $said end) as $result
             | ($result | split("\n")) as $lines
-            | (if ($lines[0] // "") | startswith("Not complete:") then 1 else 0 end) as $n
-            | (if ($lines[$n] // "") | startswith("Bad last attack: ") then $n + 1 else $n end) as $n
+            | (if ($lines[0] // "") | part then 1 else 0 end) as $n
+            | (if ($lines[$n] // "") | startswith(bad) then $n + 1 else $n end) as $n
             | [$facts, ($lines[:$n] + $about + $lines[$n:] | join("\n"))]
             | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) ||
             before='not checked: the result of the attack (cannot read log.jsonl)'
