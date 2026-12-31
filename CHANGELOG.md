@@ -11,6 +11,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A fourth attack examines the last correction of a plan, and the tests question shows its result. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
+## [0.17.0] - 2026-12-31
+
 ### Changed
 
 - With `checks: local`, the local checks wait for the test position, as the full tests do. Install the new command before you add the line `one_at_a_time` to a command step. An earlier command refuses that sheet. Run `codeumbrella init --update`.
@@ -1690,7 +1692,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.16.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.17.0...master
+
+[0.17.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.17.0
 
 [0.16.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.2
 

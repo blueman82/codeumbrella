@@ -135,12 +135,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D148) `docs/rules/merge.md` has the rules of `local`.
 - The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
-- The worker step `attack_plan_4` comes after `correct_plan_3`, with the role `attacker`, `model: sonnet` and `error_is_bad`. A good and a bad result go to `ste_check_plan`, so no fourth correction comes. (D192)
+- The worker step `attack_plan_4` comes after `correct_plan_3`, with the role `attacker`, `model: sonnet` and `error_is_bad`. A good and a bad result go to `ste_check_plan`, so no fourth correction comes. (D194)
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3` and the line `history`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
 - A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
-- After a bad `attack_plan_4`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D192)
+- After a bad `attack_plan_4`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D194)
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
 - The command step `required_checks` has no AI. It is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125)
   - The list is the folder `.codeumbrella/required-checks`, with one folder for each check. A check has the four plain files `test`, `good`, `bad` and `error`. The runner is `.codeumbrella/required-check-runner`.
