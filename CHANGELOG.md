@@ -8,6 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- A test that Claude stops at its time limit gives no result, not a bad one. This needs `.codeumbrella/test-cover`. Install the new command and run `codeumbrella init --update`.
+
+## [0.18.1] - 2026-12-31
+
+### Fixed
+
 - After `codeumbrella clean`, a run with a fault no longer holds the automatic start. `clean` prints a line `Closed:` for each such run.
 - No task starts automatically while `queue` or `status` repairs a dead run.
 - An error of a queue read at an automatic start starts with `queue: `.
@@ -20,10 +26,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
 - In Hollis, you can say "first" or "last" for a new task, and the card shows its position.
 - A chat adds a queue task with `python3 -B monitoring/hollis/queue_names.py add`.
-
-### Fixed
-
-- A test that Claude stops at its time limit gives no result, not a bad one. This needs `.codeumbrella/test-cover`. Install the new command and run `codeumbrella init --update`.
 
 ## [0.17.1] - 2026-12-31
 
@@ -1713,7 +1715,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.18.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.18.1...master
+
+[0.18.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.18.1
 
 [0.18.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.18.0
 
