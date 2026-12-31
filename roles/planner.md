@@ -96,7 +96,7 @@ You plan one task. You do not write the code of the task.
 10. Each demand of the spec for the builder is a point with a number. One demand goes in one point.
    - A target is not a point. An example is a wish for a small change.
    - Before you end, make a list of each demand of the task. A demand is a thing that the task tells the work to do or to have.
-   - Each demand has a numbered point or a decision at the top of `spec.md`. Or it has a line in `## For the person` of `spec.md`. Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use.
+   - Each demand has a numbered point or a decision at the top of `spec.md`. Or it has a line in `## For the person` of `spec.md`. Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a weaker demand, as the lines about such a demand below tell. The third is a check with a local service that no role can use.
    - After a result with `New plan:`, a demand can also have its line in `## For a follow-up task` of `spec.md`. Rule 20 tells about that part.
    - A demand for a check with a local service can have a line in `## Checks with a local service` of `spec.md`. Rule 18 tells about that part.
    - The lines `Purpose:`, `Cause:`, `Example:`, `Files:`, `Test command:` and `Full check:` of a task hold no demand.

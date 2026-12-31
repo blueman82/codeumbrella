@@ -8,7 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
-- Breaking: a permission in an answer needs a start. It is `The person gave this yes.` or `The person gave this no.` A task for a weaker hold or automatic yes needs your exact words and their date. Run `codeumbrella init --update` for the pages and `monitoring/hollis/switch on` for Hollis.
+- Breaking: a permission in an answer needs a start. Use `The person gave this yes.` for a yes. Use `The person gave this no.` for a no. A task for a weaker hold or automatic yes needs your exact words and their date. Run `codeumbrella init --update` for the pages and `monitoring/hollis/switch on` for Hollis.
 - `init --update` merges the sheet key by key. Your settings stay, and a report tells each change that it replaced or removed.
 - `init --update` checks the new sheet before its first write. A bad sheet changes no file.
 - Breaking: `init --update` refuses for a `Running` run, an unreadable notebook or a new run folder with no notebook. It also refuses for a run that waits at a step that the new sheet does not have.
