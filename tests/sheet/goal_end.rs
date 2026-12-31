@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The names of the two tasks. The first one has the run `TASK`.
 const A: &str = "run-1-01-a.txt";
@@ -124,9 +126,24 @@ fn goal_with(change: impl Fn(&Path)) -> World {
     world
 }
 
-/// A goal whose second task changes no test of the first one.
-fn goal() -> World {
-    goal_with(|_| ())
+/// The count of the setups that made [`SETUP`].
+static FULL_SETUPS: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of a goal whose second task changes no test of the first one.
+/// Each test gets a copy of it.
+static SETUP: LazyLock<common::Kept> = LazyLock::new(|| {
+    FULL_SETUPS.fetch_add(1, Ordering::SeqCst);
+    common::Kept::read(&goal_with(|_| ()).base)
+});
+
+/// Makes a copy of the shared setup.
+pub(crate) fn goal() -> World {
+    World::copy_of(&SETUP)
+}
+
+/// How many times this `process` made the shared setup.
+pub(crate) fn full_setups() -> u32 {
+    FULL_SETUPS.load(Ordering::SeqCst)
 }
 
 /// Does the steps up to the PR.
