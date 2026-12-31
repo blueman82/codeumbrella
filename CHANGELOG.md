@@ -20,6 +20,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
 
+### Fixed
+
+- On a phone, Hollis shows the text `All is quiet` in one line, not one word on each line.
+
 ## [0.20.1] - 2026-12-31
 
 ### Fixed
