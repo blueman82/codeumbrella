@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
+
 ## [0.20.1] - 2026-12-31
 
 ### Fixed

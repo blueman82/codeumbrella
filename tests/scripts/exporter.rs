@@ -1909,3 +1909,61 @@ fn the_script_runs_by_itself_with_only_the_standard_library() {
     let out = bare.output().unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
 }
+
+/// One pass with simulated tools. The `vm_stat` has pages of 4096 bytes. The
+/// run `ONE` has a `trace` file and a `lock` that the exporter cannot read.
+const FILE_NOT_READ: &str = r"
+import json, os, sqlite3, subprocess, sys
+root, home = sys.argv[1:]
+db, project = home + '/metrics.db', home + '/p-rho'
+ONE, TWO = 'run-1764583200-0001', 'run-1764583200-0002'
+test = dict(type='tool_use', id='a', name='Bash', input=dict(command=': test_command; cargo test'))
+done = dict(type='tool_result', tool_use_id='a', content='')
+lines = [dict(type='assistant', message=dict(content=[test]), timestamp='2025-12-01T10:00:00Z'),
+         dict(type='user', message=dict(content=[done]), timestamp='2025-12-01T10:01:00Z')]
+text = ''.join(json.dumps(x) + '\n' for x in lines * 2)
+for run, pid in ((ONE, 100), (TWO, 200)):
+    folder = f'{project}/.codeumbrella/runs/{run}'
+    os.makedirs(folder)
+    files = {'state.json': json.dumps(dict(status='Running')), 'alive': '',
+             'lock': f'{pid}\n', 'build.1.trace.jsonl': text}
+    for name, body in files.items():
+        with open(f'{folder}/{name}', 'w') as f:
+            f.write(body)
+for name in ('lock', 'build.1.trace.jsonl'):
+    os.chmod(f'{project}/.codeumbrella/runs/{ONE}/{name}', 0)
+place = dict(os.environ, HOME=home, XDG_CONFIG_HOME=home + '/config', PATH=home + ':' + os.environ['PATH'])
+command = [sys.executable, '-I', root + '/scripts/metrics-exporter', '--once', '--no-notify',
+           '--db', db, '--project', project]
+out = subprocess.run(command, env=place, capture_output=True, encoding='utf-8')
+assert out.returncode == 0, out.stderr
+rows = lambda sql: sqlite3.connect(db).execute(sql).fetchall()
+assert rows('SELECT memory_used FROM computer_samples') == [(930000 * 4096,)]
+assert rows('SELECT run_id FROM task_cpu') == [(TWO,)]
+got = rows('SELECT run_id, n FROM test_runs ORDER BY n')
+assert got == [(TWO, 1), (TWO, 2)], got
+for name in ('lock', 'build.1.trace.jsonl'):
+    assert f'{ONE}/{name}: PermissionError' in out.stderr, out.stderr
+";
+
+#[test]
+fn a_file_that_the_exporter_cannot_read_removes_only_its_own_rows() {
+    let home = common::temp_folder("exporter-not-read");
+    common::put_tool(&home, "ps", "#!/bin/sh\nprintf '100 1 50\\n200 1 50\\n'\n");
+    common::put_tool(
+        &home,
+        "vm_stat",
+        "#!/bin/sh\ncat <<'END'\nMach Virtual Memory Statistics: (page size of 4096 bytes)\n\
+         Pages wired down: 200000.\nPages purgeable: 10000.\nAnonymous pages: 490000.\n\
+         Pages occupied by compressor: 250000.\nEND\n",
+    );
+    common::put_tool(&home, "sysctl", "#!/bin/sh\nprintf '1\\nused = 0.00M\\n'\n");
+    let out = Command::new("python3")
+        .args(["-I", "-B", "-c", FILE_NOT_READ])
+        .arg(env!("CARGO_MANIFEST_DIR"))
+        .arg(&*home)
+        .output()
+        .expect("start python3");
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{error}");
+}

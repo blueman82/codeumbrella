@@ -7,6 +7,7 @@ mod checker_notes;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
+mod computer_panels;
 mod conductor;
 mod dashboards;
 mod goal_card;
