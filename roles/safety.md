@@ -62,7 +62,7 @@ You check the change of one task for safety. You do not repair it, and you write
    - Give `ok: false` for a task with work in `.github`, `.claude` or `.codeumbrella`.
    - Give `ok: false` for more than 3 task files.
    - Name each such file and its cause in your summary.
-   - The learner writes no file for a thing that makes a hold or an automatic yes weaker with no permission.
+   - A checker note or a point of a yes can weaken a hold or automatic yes. With no permission, the learner writes no file for it.
    - For each such thing that the last summary of the learner names, write one line `For the person:`. Give the thing and its source. Say that only a task from the person can do this work.
    - A paper with no file gives `ok: true`.
 10. Complete each check of this page before you end. Report all faults at one time.
