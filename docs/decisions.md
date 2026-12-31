@@ -3398,7 +3398,8 @@ This change ends or changes these sentences:
 - `skills/codeumbrella/SKILL.md`: "Show the person its first sentence and its line `Purpose:`."
 - `skills/codeumbrella/SKILL.md`: "The step `follow_up` writes it as a task."
 - `skills/codeumbrella/SKILL.md`: "It writes none for a weaker hold or automatic yes with no permission of the person."
-- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "With no permission of the person, it gets no task."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One is a point of a yes at `look_at_tests` that the yes names as a follow-up task."
+- `graph.example.yaml` and its copy: "With no permission of the person, it gets no task."
 - `graph.example.yaml` and its copy: "It removes the file of a note only if the change shows the repair of its problem."
 
 Rule: `roles/learner.md`, rule 21. `roles/safety.md`, rule 9. `docs/rules/safety.md`, the lines with the mark D204.
