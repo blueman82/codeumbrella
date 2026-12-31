@@ -130,7 +130,10 @@ exec "$@"
 /// - `options` gets a line for each option of `run`, with its value.
 /// - `images` gets the image of each `run`.
 /// - `ends` gets a line for each command that ends or removes a container.
+/// - `version-pid` gets the number of the command `version`.
 /// - With `docker-off`, each command gives an error.
+/// - With `docker-slow`, `version` starts slowly and answers slowly.
+/// - With `docker-hangs`, `version` gives no answer.
 const DOCKER: &str = r#"#!/bin/sh
 d=$CU_DATA
 if [ -f "$d/docker-off" ]; then
@@ -144,7 +147,14 @@ case $verb in
     [ ! -f "$d/no-image" ] || { echo "Unable to find the image" >&2; exit 125; }
     ;;
   kill | rm | stop | container) echo "$verb $*" >> "$d/ends"; exit 0 ;;
-  version | info | ps | image | images | pull) exit 0 ;;
+  version)
+    [ ! -f "$d/docker-slow" ] || /bin/sleep 0.7
+    echo $$ > "$d/version-pid"
+    [ ! -f "$d/docker-slow" ] || /bin/sleep 0.7
+    [ ! -f "$d/docker-hangs" ] || exec /bin/sleep 600
+    exit 0
+    ;;
+  info | ps | image | images | pull) exit 0 ;;
   *) echo "the simulated docker does not know: $verb" >&2; exit 1 ;;
 esac
 entry=
@@ -175,8 +185,10 @@ exec env -i PATH="$PATH" HOME="$c" TMPDIR="$c/tmp" "$@"
 "#;
 
 /// The simulated `sleep`. It moves the simulated clock. It also waits a short
-/// time, so a short check ends before the time limit. With the file `fast`, it
-/// does not wait, and each second counts as 10 seconds.
+/// time, so a short check ends before the time limit. With the file `fast`,
+/// each second counts as 10 seconds, and only the first `sleep` waits. It
+/// waits for the end of `docker version`, so a slow answer does not move the
+/// clock. The file `version-ended` then shows that end.
 const SLEEP: &str = r#"#!/bin/sh
 c=0
 [ ! -f "$CU_DATA/clock" ] || read -r c < "$CU_DATA/clock"
@@ -184,6 +196,16 @@ n=${1%s}
 [ ! -f "$CU_DATA/fast" ] || n=$((n * 10))
 echo $((c + n)) > "$CU_DATA/clock"
 [ -f "$CU_DATA/fast" ] || exec /bin/sleep 0.05
+[ ! -f "$CU_DATA/version-ended" ] || exit 0
+i=0
+while [ "$i" -lt 36000 ]; do
+  if [ -s "$CU_DATA/version-pid" ]; then
+    kill -0 "$(cat "$CU_DATA/version-pid")" 2> /dev/null || break
+  fi
+  /bin/sleep 0.05
+  i=$((i + 1))
+done
+echo x > "$CU_DATA/version-ended"
 "#;
 
 fn roles() -> PathBuf {
@@ -845,9 +867,10 @@ fn a_bad_list_stops_the_run_before_the_first_check() {
     }
 }
 
-#[test]
-fn the_time_limit_ends_a_check() {
-    let mut local = Local::new(LOCAL);
+/// Runs two checks that do not end, and examines what the time limit does.
+/// Each check gets 3650 seconds of the simulated clock. The wait for Docker
+/// adds 50 seconds at the maximum.
+fn the_limit_ends_two_checks(local: &mut Local) {
     let command = "i=0; while [ $i -lt 90000 ]; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; i=$((i + 1)); done\n";
     local.linux("linux", command);
     local.check("macos", command);
@@ -858,11 +881,40 @@ fn the_time_limit_ends_a_check() {
     assert!(note.contains("Checks: 0 good, 2 bad,"), "{note}");
     assert!(note.contains("time limit"), "{note}");
     let time = clock(&local.flow);
-    assert!((7200..7400).contains(&time), "{time}");
+    assert!((7300..7400).contains(&time), "{time}");
     local.no_beat();
     // One removal comes before the start, and one comes at the limit.
     let ends = local.flow.data("ends");
     assert!(ends.lines().count() >= 2, "{ends}");
+}
+
+#[test]
+fn the_time_limit_ends_a_check() {
+    let mut local = Local::new(LOCAL);
+    the_limit_ends_two_checks(&mut local);
+}
+
+/// Here `docker version` is always slow, as on a busy computer.
+#[test]
+fn a_slow_docker_does_not_change_the_time_limit() {
+    let mut local = Local::new(LOCAL);
+    local.flow.put("docker-slow", "");
+    the_limit_ends_two_checks(&mut local);
+}
+
+#[test]
+fn a_docker_that_never_answers_stops_the_run() {
+    let mut local = Local::new(LOCAL);
+    local.check("a", "echo x >> DATA/ran\n");
+    local.linux("b", "echo x >> DATA/ran\n");
+    local.flow.put("docker-hangs", "");
+    local.ask();
+    let error = local.stop("show_github_checks");
+    assert!(error.contains("Docker does not answer"), "{error}");
+    assert_eq!(local.flow.data("ran"), "", "a check ran");
+    assert_eq!(local.flow.data("statuses"), "");
+    // The limit is 60 seconds, and the next `sleep` of 5 seconds goes above it.
+    assert_eq!(clock(&local.flow), 65);
 }
 
 #[test]

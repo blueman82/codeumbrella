@@ -6,6 +6,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-31
+
 ### Changed
 
 - Breaking: a permission in an answer needs a start. Use `The person gave this yes.` for a yes. Use `The person gave this no.` for a no. A task for a weaker hold or automatic yes needs your exact words and their date. Run `codeumbrella init --update` for the pages and `monitoring/hollis/switch on` for Hollis.
@@ -1805,7 +1807,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.25.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.26.0...master
+
+[0.26.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.26.0
 
 [0.25.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.25.0
 
