@@ -30,7 +30,7 @@
 # `conflict` goes into the index. A file with a different `conflict` keeps only
 # that one. It makes no commit. The exit status is 0, also with a `conflict`
 # that stays and with no open merge. An error has the exit status 1 and changes
-# nothing.
+# nothing. After a bad write or `git add`, the script puts the files back.
 #
 # The new lines of the part `Unreleased` in `CHANGELOG.md` select the number.
 # A new line in a part that is not `Fixed` or `Security` adds 1 to the middle
@@ -85,7 +85,7 @@ names=$(g config --local --includes --list --name-only) || {
 }
 names=$(printf '%s\n' "$names" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)') || true
 if [ -n "$names" ]; then
-  echo "set-version: the config of the work copy has: $names" >&2
+  printf '%s\n' "set-version: the config of the work copy has: $names" >&2
   exit 1
 fi
 cannot_read() {
@@ -120,15 +120,47 @@ no_links() {
     done
   done
 }
-# Writes the text of the file `$3` with the number `$2` in the lines of the
-# version of the version file `$1`.
+has_nul() {
+  [ $(($(tr -d '\000' < "$1" | wc -c))) -ne $(($(wc -c < "$1"))) ]
+}
+# Prints 1 if the file `$1` ends with a line end or is empty, else 0.
+has_last_end() {
+  if [ -z "$(tail -c 1 "$1")" ]; then echo 1; else echo 0; fi
+}
+# Writes the text of the file `$3` with the number `$2` as the version of the
+# version file `$1`. In a `plugin.json`, only the value of the key `version` of
+# the outer object changes. One with a NUL byte stays, because `awk` can drop
+# the text after that byte.
 set_number() {
   case $1 in
     # The first `version =` line is the one of the package.
     Cargo.toml) sed "1,/^version = /s/^version = \".*\"/version = \"$2\"/" "$3" ;;
     # The line after `name = "codeumbrella"`.
     *Cargo.lock) sed "/^name = \"codeumbrella\"\$/{n;s/^version = \".*\"/version = \"$2\"/;}" "$3" ;;
-    *) sed "s/^\( *\"version\": \)\".*\"/\1\"$2\"/" "$3" ;;
+    *)
+      if has_nul "$3"; then
+        cat "$3"
+        return
+      fi
+      # `rest` is the text after the last token: a JSON string or a bracket.
+      awk -v number="$2" -v end="$(has_last_end "$3")" '
+        { rest = rest (NR > 1 ? "\n" : "") $0 }
+        END {
+          while (match(rest, /"(\\.|[^"\\])*"|[][{}]/)) {
+            token = substr(rest, RSTART, RLENGTH)
+            printf "%s", substr(rest, 1, RSTART - 1)
+            rest = substr(rest, RSTART + RLENGTH)
+            if (value) token = "\"" number "\""
+            value = depth == 1 && token == "\"version\"" &&
+              rest ~ /^[ \t\r\n]*:[ \t\r\n]*"/
+            if (token == "{" || token == "[") depth++
+            if (token == "}" || token == "]") depth--
+            printf "%s", token
+          }
+          printf "%s%s", rest, (NR && end) ? "\n" : ""
+        }
+      ' "$3"
+      ;;
   esac
 }
 # The blob of the stage `$1` in the index lines `$entries`, or nothing for a
@@ -140,7 +172,20 @@ blob_of() {
 new_text() {
   printf '%s/new/%s' "$tmp" "$(printf '%s' "$1" | tr / _)"
 }
-# The word `same-number`. All new texts come first, so an error changes nothing.
+# After an error of the word, puts each changed version file back from its copy.
+# Then it prints the error `$1` and stops. A file with no difference gets no
+# write.
+put_back() {
+  for file in $changed; do
+    copy="$(new_text "$file").before"
+    # An error here must not stop the work on the other files.
+    cmp -s "$copy" "./$file" || mv -f "$copy" "./$file" || true
+  done
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+# The word `same-number`. All new texts and copies of the files come first. So
+# each error changes nothing in the work copy and in the index.
 same_number() {
   g rev-parse --verify --quiet MERGE_HEAD > /dev/null || return 0
   version_files
@@ -184,10 +229,15 @@ same_number() {
     [ "$status" -ne 0 ] || merged="$merged $file"
   done
   for file in $changed; do
-    mv -f "$(new_text "$file")" "./$file"
+    cp -p "./$file" "$(new_text "$file").before"
+  done
+  for file in $changed; do
+    mv -f "$(new_text "$file")" "./$file" ||
+      put_back "set-version: cannot write $file"
   done
   # shellcheck disable=SC2086
-  [ -z "$merged" ] || g --literal-pathspecs add -- $merged
+  [ -z "$merged" ] || g --literal-pathspecs add -- $merged ||
+    put_back "set-version: git cannot add the version files"
 }
 if [ "$mode" = same ]; then
   same_number
@@ -231,9 +281,6 @@ master_file() {
         cannot_read "$1 of origin/master"
       ;;
   esac
-}
-has_nul() {
-  [ $(($(tr -d '\000' < "$1" | wc -c))) -ne $(($(wc -c < "$1"))) ]
 }
 # Makes the staged copy of the file `$1`, with its mode. The caller writes the
 # new text into `$stage`. The work copy changes only after all checks.
@@ -354,11 +401,6 @@ fix_marks='
 trim_end='
   function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
 '
-# Prints 1 if the file `$1` ends with a line end or is empty, else 0.
-has_last_end() {
-  if [ -z "$(tail -c 1 "$1")" ]; then echo 1; else echo 0; fi
-}
-
 # The numbers of the decisions. An entry of the run is one whose heading
 # `origin/master` does not have.
 : > "$tmp/map"
