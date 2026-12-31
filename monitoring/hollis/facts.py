@@ -562,7 +562,7 @@ def held(place, wait=2):
             said = p.stdout.split('\n') if p.returncode == 0 else []
         except (OSError, subprocess.TimeoutExpired):
             said = []
-        out, name, waits, auto = {}, None, {}, '' if auto_start(place) else None
+        out, name, auto = {}, None, '' if auto_start(place) else None
         for l in said:
             if l.startswith('Automatic start: '):
                 auto = l[17:]
@@ -571,15 +571,13 @@ def held(place, wait=2):
                 out.update({name: ''} if name else {})
             elif name and l.startswith('  Held: '):
                 out[name] = l[8:]
-            elif name and l.startswith('  Waits: '):
-                waits[name] = l[9:]
-        was = HELD[place] = (key, time.time(), {n: c for n, c in out.items() if c} if out.keys() >= set(needs) else None, waits, auto)
+        was = HELD[place] = (key, time.time(), {n: c for n, c in out.items() if c} if out.keys() >= set(needs) else None, auto)
     return None if was[2] is None else {**was[2], **goals}
 
 
 def starts(place, tasks):
     """What the person reads of the automatic start, from the last answer of the factory to `held`. None if there is no such line."""
-    auto = (HELD.get(place) or (None,) * 5)[4]
+    auto = (HELD.get(place) or (None,) * 4)[3]
     if auto is None:
         return None
     if not auto:
@@ -603,9 +601,6 @@ def why_held(cause, tasks):
     if m:
         there = dict(Running='is at work now', Waiting='waits for your answer', Stopped='stopped').get(m[2], f'is {m[2]}' if m[2] else 'is in the queue too')
         return f'Waits for “{tasks.get(m[1] or m[3], "an earlier task")}”, which {there}'
-    m = re.match(r'(run-\S+) has ', cause)
-    if m:
-        return f'Waits for “{tasks.get(m[1], "a task at work")}”, which changes the same file'
     if 'does not have the merge commit' in cause:
         return 'Waits for “git pull”: this computer does not have the earlier change yet'
     if cause.startswith('no task has the name'):
@@ -636,9 +631,8 @@ def factory(places, runs, plain):
         first = {} if p['hidden'] else {os.path.basename(f): (plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])}
         first = {f: plain.get(x, 'name') or short(words.clean(x)) for f, x in first.items() if x}
         stay, tasks = held(p['runs'][:-5]) if first else {}, {**first, **{r[6].split('/')[1]: r[4] for r in out[p['name']]['runs']}}
-        same = (HELD.get(p['runs'][:-5]) or ({},) * 4)[3]
         out[p['name']].update(queue=list(first.values()), queued=list(first), starts=starts(p['runs'][:-5], tasks) if first else None,
-                              held=['It can wait for an earlier task' if stay is None else (c := stay.get(f) or same.get(f)) and why_held(c, tasks) for f in first])
+                              held=['It can wait for an earlier task' if stay is None else (c := stay.get(f)) and why_held(c, tasks) for f in first])
     age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
@@ -730,7 +724,7 @@ def brief(d):
         out.append(f"PROJECT {p['name']}: {len(p['runs'])} tasks in all, " + ', '.join(f'{n} {s}' for s, n in by.items()) + f", {sum(r[2] for r in p['runs']):.0f} dollars. Most expensive: {top[4]}, {top[2]:.0f} dollars. Newest task {datetime.fromtimestamp(p['runs'][-1][0] / 1000):%d %B %H:%M}."
                    + (f" A question waited {p['wait'] / 60:.0f} minutes on average ({p['waits']} questions)." if p['wait'] else ''))
         out += [f'QUEUE of {p["name"]}: {p["starts"]}'] if p.get('starts') else []
-        stay = [f'QUEUE of {p["name"]}: "{n}" {"does not start by itself" if h.endswith("the same file") else "cannot start"} now. {h}.' for n, h in zip(p.get('queue', []), p.get('held', [])) if h]
+        stay = [f'QUEUE of {p["name"]}: "{n}" cannot start now. {h}.' for n, h in zip(p.get('queue', []), p.get('held', [])) if h]
         out += stay[:10] + ([f'QUEUE of {p["name"]}: {len(stay) - 10} more tasks wait too.'] if stay[10:] else [])
     out.append(f"The monitoring (Grafana) is {'on' if d['factory']['monitoring'] else 'off'}.")
     out += [f'I cannot read the records of one task in {n} now. It can have a new format.' for n in d.get('unread', [])]
