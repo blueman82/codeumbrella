@@ -2776,21 +2776,6 @@ Set by: the person, 29 December 2026, and again in a dialog on 30 December 2026
 
 Rule: `AGENTS.md`, part "What only the person does".
 
-## D184. Five folders have their own rules file
-
-Set by: the person, 30 December 2026
-
-- The cause: the root `AGENTS.md` had 22527 bytes, and its limit is 22528. Each new rule made a different rule shorter.
-- Selected: one `AGENTS.md` in `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/`. A `CLAUDE.md` points to it.
-- Refused: one page for each folder in `docs/rules/`. The step `copy` gives a worker the rules of a folder only from that folder.
-- The rules that each worker or a chat must know stay in the root file.
-- `init` does not copy the new files. `cargo package` puts them only into an archive of this project, and `publish = false` keeps it here.
-- The plugin has the full project as its source, so the new files are also in that source. The plugin brings only the chat command.
-- The tests accept only the two file names `AGENTS.md` and `CLAUDE.md` in `src/` and `tests/`.
-- Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
-
-Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".
-
 ## D184. The dashboard counts the repairs, and a question that waits gives a message
 
 Set by: the person, 27 December 2026
@@ -2862,3 +2847,18 @@ The three solutions:
 - We remove the limit of these pages. Then nothing stops a page that becomes larger and larger.
 
 Rule: `docs/rules/sheet.md`.
+
+## D187. Five folders have their own rules file
+
+Set by: the person, 30 December 2026
+
+- The cause: the root `AGENTS.md` had 22527 bytes, and its limit is 22528. Each new rule made a different rule shorter.
+- Selected: one `AGENTS.md` in `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/`. A `CLAUDE.md` points to it.
+- Refused: one page for each folder in `docs/rules/`. The step `copy` gives a worker the rules of a folder only from that folder.
+- The rules that each worker or a chat must know stay in the root file.
+- `init` does not copy the new files. `cargo package` puts them only into an archive of this project, and `publish = false` keeps it here.
+- The plugin has the full project as its source, so the new files are also in that source. The plugin brings only the chat command.
+- The tests accept only the two file names `AGENTS.md` and `CLAUDE.md` in `src/` and `tests/`.
+- Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
+
+Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".

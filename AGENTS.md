@@ -30,7 +30,7 @@ The supervisor knows three things about software work. They are the exit code of
 - `docs/rules/versions.md`: the same three, for `CHANGELOG.md` and versions.
 - The reviewer, the safety checker and the `security` checker read `docs/rules/safety.md` for each change.
 - `docs/decisions.md`: only to find why a rule exists. Do not copy its text into a rule.
-- `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/` each have an `AGENTS.md`. Read it before you change a file in that folder. A rule for only one of these folders goes into its file, with 60 lines at the maximum. `tests/project_rules/folder_rules.rs` counts them. (D184)
+- `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/` each have an `AGENTS.md`. Read it before you change a file in that folder. A rule for only one of these folders goes into its file, with 60 lines at the maximum. `tests/project_rules/folder_rules.rs` counts them. (D187)
 
 ## Commands
 
