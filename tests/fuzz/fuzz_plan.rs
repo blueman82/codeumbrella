@@ -27,7 +27,7 @@ fn is_file(path: &str) {
 
 const TARGETS: [&str; 3] = ["fuzz_sheet", "fuzz_claude_reply", "fuzz_codex_trace"];
 
-/// The lines of code, counted as `AGENTS.md` says.
+/// The lines of code, counted as `src/AGENTS.md` says.
 fn code_lines(path: &str) -> usize {
     let text = read(path);
     let code = |l: &&str| {

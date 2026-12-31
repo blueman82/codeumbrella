@@ -39,6 +39,24 @@ fn cu(dir: &Path, args: &[&str]) -> bool {
         .success()
 }
 
+/// The name of each file in `dir` and in its folders.
+fn file_names(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(next) = todo.pop() {
+        for entry in fs::read_dir(&next).expect("read a folder") {
+            let path = entry.expect("read an entry").path();
+            if path.is_dir() {
+                todo.push(path);
+            } else {
+                let name = path.file_name().expect("a name");
+                found.push(name.to_string_lossy().into_owned());
+            }
+        }
+    }
+    found
+}
+
 #[test]
 fn the_nine_new_role_files_exist_and_init_writes_them() {
     let dir = folder();
@@ -57,6 +75,24 @@ fn the_nine_new_role_files_exist_and_init_writes_them() {
     fs::remove_file(&gone).unwrap();
     assert!(cu(&dir, &["init", "--update"]));
     assert_eq!(fs::read_to_string(&gone).unwrap(), page("simplifier"));
+}
+
+/// The folder `roles` of this project has its own rules files. They are
+/// for the workers of this project only.
+#[test]
+fn init_puts_no_rules_file_of_this_project_into_a_project() {
+    let dir = folder();
+    fs::create_dir_all(&dir).unwrap();
+    for args in [&["init"][..], &["init", "--update"][..]] {
+        assert!(cu(&dir, args), "{args:?}");
+        let names = file_names(&dir);
+        let page = "reviewer.md".to_owned();
+        assert!(names.contains(&page), "{args:?}: {names:?}");
+        for name in ["AGENTS.md", "CLAUDE.md"] {
+            let copied = names.iter().any(|n| n == name);
+            assert!(!copied, "{args:?} wrote {name}: {names:?}");
+        }
+    }
 }
 
 #[test]
@@ -134,6 +170,7 @@ fn the_fan_of_the_check_has_four_parts() {
     }
 }
 
+/// The seven source files, and the two rules files of the folder.
 #[test]
 fn the_source_files_are_the_same_seven_of_today() {
     let mut names: Vec<String> = fs::read_dir(root().join("src"))
@@ -142,6 +179,8 @@ fn the_source_files_are_the_same_seven_of_today() {
         .collect();
     names.sort();
     let expected = [
+        "AGENTS.md",
+        "CLAUDE.md",
         "claude.rs",
         "codex.rs",
         "engine.rs",
