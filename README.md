@@ -195,7 +195,7 @@ The factory can start the next task itself. Add this line to the top of `.codeum
 auto_start: {max_runs: 2}
 ```
 
-Then six commands start the next task at their end, while fewer than 2 runs are at work. They are `run`, `goal`, `answer`, `resume`, `stop` and `requeue`. A run that waits for you also counts. A task waits while a run at work has the same path in `Files:`. `codeumbrella queue` and `codeumbrella status` show why nothing starts.
+Then six commands start the next task at their end, while fewer than 2 runs are at work. They are `run`, `goal`, `answer`, `resume`, `stop` and `requeue`. A run that waits for you also counts. A path in `Files:` holds no task. If a task must wait for an earlier queue task, give it a line `Needs:`. `codeumbrella queue` shows each held task, and `codeumbrella status` shows `Starts:`.
 
 - To stop the starts, make the file `.codeumbrella/auto-start.off`. The active runs go on. Remove the file to turn the starts on. To turn them off for good, remove the line.
 - After a run stops with a fault, nothing starts. Use `codeumbrella resume`, `requeue` or `stop` for that run. `codeumbrella clean` also ends the hold.
