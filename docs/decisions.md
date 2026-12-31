@@ -2878,3 +2878,62 @@ Set by: the person, 30 December 2026
 - A run that stopped before this change also holds the starts. The factory cannot know if a person looked at it.
 
 Rule: `docs/rules/safety.md`, part "The automatic start", and `docs/rules/sheet.md`.
+
+## D188. Three repairs of the version script
+
+Set by: notes of checkers and a helper, December 2026
+
+- `check_security` saw that the script changed each `"version":` line of a `plugin.json`. A run could then miss its nested version, with no proof.
+- `check_security` also saw that the error printed setting names with `echo`. A backslash in a name changed the text in the terminal.
+- A helper saw that the word `same-number` changed the version files and then stopped with the status 128. The cause was an error of `git add`.
+
+The three solutions for the number in a `plugin.json`:
+
+- The script reads the brackets and the texts in quotation marks. It changes only the key `version` of the outer object. We use this one, because it is correct for each sequence and layout.
+- The script changes only the first `"version":` line. We rejected it, because a nested version can come before the number.
+- The script changes only a line with two spaces before the key. We rejected it, because a different layout breaks it.
+
+The three solutions for an error after the first changed file:
+
+- The script keeps a copy of each file in its temp folder and puts the files back. We use this one.
+- The script changes the index first and moves the files after that. We rejected it, because it must then also repair the index.
+- The script looks for `.git/index.lock` first. We rejected it, because the file can come after the look, and `git add` has more errors.
+
+Known limits: a kill between the first move and `git add` can keep changed files. The next start of the word reads the index, so its result is correct. An error while a file goes back shows the error of that command, with the exit status 1.
+
+Rule: docs/rules/versions.md, part How the script finds the new lines: "After an error of the word, no version file and no index entry has a change."
+
+## D189. A new decision number brings no second PR question
+
+Date: 31 December 2026
+
+The cause:
+
+- `scripts/set-version` gives the decision of the run the next number, and changes its marks. `join_master` then refused these files, and the run went to `take_master`.
+- From 28 to 30 December 2026, `join_master` was bad 19 times. The middle time to the question was 33 minutes. For 3 of the last 8, the number was the only cause.
+
+The four solutions for the proof:
+
+- `join_master` makes the expected text of each changed file from the merge commit, and compares it. We use this one.
+- `sed` puts the earlier number back, and `sort` compares the lines. We refuse it, because two marks can trade their numbers.
+- A new word of the script prints its changes. We refuse it, because then the step trusts the script.
+- The step accepts each change of `docs/decisions.md`. We refuse it, because it removes the wall.
+
+The two solutions for the PR text:
+
+- `join_master` changes the paper `pr`. We refuse it, because the person saw that text, and a number there can name the decision of master.
+- The PR text and its title keep the earlier number. We use this one. The output of `join_master` tells the new number.
+
+The limits:
+
+- A line of the run about the decision of master also gets the new number.
+- The script changes no file below `tests/`, so a mark there keeps the earlier number. The paper `lessons` and the follow-up tasks keep it too.
+- In `docs/decisions.md`, the proof skips empty lines, the end and the position of a run decision.
+- A decision with a heading of the merge base is not of the run. A new number for it is bad.
+
+These sentences no longer apply:
+
+- D167: "So a number that comes two times makes the step bad, and the run goes to `take_master`." Also: "The person gets the PR question again."
+- D140: "A command shows that only master and the version files make the new commit different."
+
+Rule: `docs/rules/merge.md` and `docs/rules/versions.md`, the lines with the mark D189.

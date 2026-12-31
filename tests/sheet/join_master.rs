@@ -1067,3 +1067,90 @@ fn join_master_refuses_the_loss_of_a_version_heading_or_a_part_heading() {
         ));
     }
 }
+
+// ---------------------------------------------------------------------
+// The proof of a new decision number
+// ---------------------------------------------------------------------
+
+/// A world with the run branch `codeumbrella/run-7` and the script of this
+/// project. `start` makes the first files. Then `run` changes the run branch,
+/// and `master` changes master.
+fn decisions_world(start: &str, run: &[(&str, &str)], master: &str) -> World {
+    let world = World::new();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let script = world.project.join(".codeumbrella/set-version");
+    fs::copy(root.join("scripts/set-version"), script).unwrap();
+    let first = world.change("master", |copy| {
+        fs::copy(root.join(".gitattributes"), copy.join(".gitattributes")).unwrap();
+        let toml = "name = \"codeumbrella\"\nversion = \"1.0.0\"\n";
+        fs::write(copy.join("Cargo.toml"), toml).unwrap();
+        fs::write(copy.join("Cargo.lock"), toml).unwrap();
+        for folder in [".claude-plugin", ".codex-plugin", "docs"] {
+            fs::create_dir(copy.join(folder)).unwrap();
+        }
+        for name in [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"] {
+            fs::write(copy.join(name), "{\n  \"version\": \"1.0.0\"\n}\n").unwrap();
+        }
+        let log = "# Changelog\n\n## [Unreleased]\n";
+        fs::write(copy.join("CHANGELOG.md"), log).unwrap();
+        fs::write(copy.join("docs/decisions.md"), start).unwrap();
+    });
+    let origin = world.base.join("origin.git");
+    conductor_git(&origin, &["branch", "codeumbrella/run-7", &first]);
+    for (name, text) in run {
+        world.commit("codeumbrella/run-7", name, text);
+    }
+    world.commit("master", "docs/decisions.md", master);
+    let head = world.tip("codeumbrella/run-7");
+    world.notebook("run-7", &json!({"task": "A usual task."}));
+    let folder = world.run("run-7");
+    fs::write(folder.join("pushed"), format!("{head}\n")).unwrap();
+    fs::write(folder.join("approved-tests"), "").unwrap();
+    world
+}
+
+/// The heading `Old` is not on master now, but the merge base has it. So it is
+/// not a decision of the run, and its number cannot change.
+#[test]
+fn join_master_refuses_a_new_number_for_a_heading_of_the_merge_base() {
+    let start = "# Decisions\n\n## D1. Old\n- Text.\n";
+    let run = "# Decisions\n\n## D1. Old\n- Changed text.\n";
+    let master = "# Decisions\n\n## D1. Renamed\n- Text.\n";
+    let world = decisions_world(start, &[("docs/decisions.md", run)], master);
+    let head = world.tip("codeumbrella/run-7");
+    let error = world.step("join_master", "run-7").unwrap_err();
+    let want = "set-version changed files that are not version files: ";
+    assert!(error.contains(want), "{error}");
+    assert!(error.contains("docs/decisions.md"), "{error}");
+    assert_eq!(world.tip("codeumbrella/run-7"), head, "the branch moved");
+}
+
+/// A page with no last line end gets none. A script that adds one is bad.
+#[test]
+fn join_master_keeps_the_end_of_a_page() {
+    let start = "# Decisions\n";
+    let own = "# Decisions\n\n## D1. The run\n";
+    let other = "# Decisions\n\n## D1. Master\n";
+    let run = [("docs/decisions.md", own), ("page.txt", "See D1.")];
+    let world = decisions_world(start, &run, other);
+    let head = world.tip("codeumbrella/run-7");
+    let script = world.project.join(".codeumbrella/set-version");
+    let usual = fs::read_to_string(&script).unwrap();
+    let real = world.base.join("usual-script");
+    fs::write(&real, &usual).unwrap();
+    let more = format!(
+        "set -e\nsh '{}' \"$@\"\ncd \"$1\"\n[ -f page.txt ] || exit 0\n\
+         echo >> page.txt\ngit commit --quiet --no-verify -am More\n",
+        real.display()
+    );
+    fs::write(&script, more).unwrap();
+    let error = world.step("join_master", "run-7").unwrap_err();
+    assert!(error.contains("version files: page.txt"), "{error}");
+    assert_eq!(world.tip("codeumbrella/run-7"), head, "the branch moved");
+
+    fs::write(&script, usual).unwrap();
+    world.step("join_master", "run-7").unwrap();
+    let origin = world.base.join("origin.git");
+    let size = ["cat-file", "-s", "codeumbrella/run-7:page.txt"];
+    assert_eq!(conductor_git(&origin, &size), "7");
+}

@@ -3050,8 +3050,8 @@ steps:
   # After a good push, the third command writes the full SHA of that commit
   # into `pushed` in the run folder. A SHA is the name that git gives to a
   # commit. No worker can write that file. Your yes at `approval` is for
-  # this commit. `merge` merges it, or it with only master and the version
-  # files added by `join_master`.
+  # this commit. `merge` merges it, or it with what `join_master` added. That is
+  # only master, the version files and the new number of a decision.
   #
   # The steps `push`, `find_pr`, `open_pr`, `show_github_checks`,
   # `same_master`, `join_master`, `wait_for_joined_checks`, `merge` and
@@ -3899,9 +3899,9 @@ steps:
   # each missing check. Then come the commit that the checkers saw and the PR
   # link.
   #
-  # Your yes is for that commit, or for that commit with only master and
-  # the version files added. It is also for the missing checks that the note
-  # shows. A missing check on the joined commit gives the question again. So
+  # Your yes is for that commit. It is also for that commit with only master,
+  # the version files and a new decision number added. And it is for the
+  # missing checks that the note shows. A missing check on the joined commit gives the question again. So
   # does a commit of a different person on the branch.
   #
   # A no with your text sends the work to the planner. The planner corrects
@@ -4022,7 +4022,24 @@ steps:
   # So no commit that is only in `work` gets into it. Then the step runs
   # `.codeumbrella/set-version` on it. A second new copy, with only the default
   # branch, shows the version files. After the merge commit, only those files
-  # can change. A change with no commit is bad too.
+  # can change with no proof. A change with no commit is bad too.
+  #
+  # The script can give a decision of the run a new number. A decision of the
+  # run has a heading that the default branch and the merge base do not have.
+  # Its new number is the next free number. The step makes the expected text
+  # of each other changed file itself. It takes the merge commit, and puts the
+  # new numbers only into the lines that the default branch does not have.
+  #
+  # A changed file must have its expected text, byte for byte, and its mode.
+  # In `docs/decisions.md`, the step does not compare empty lines or the
+  # position of a decision of the run. `CHANGELOG.md` keeps its own proof,
+  # with the new numbers in the lines of the run. Then the output ends with
+  # `New decision numbers: D2 -> D4.`
+  #
+  # The proof has limits. A line of the run about the decision of the default
+  # branch also gets the new number. The script changes no file below
+  # `tests/`, so a mark there keeps the earlier number. The PR text, the paper
+  # `lessons` and the follow-up tasks keep it too.
   #
   # The step checks the approved tests as `push` does, and the limits as
   # `size_check` does. Then it pushes the new commit with a plain push and
@@ -4164,10 +4181,78 @@ steps:
           g -C "$j" -c core.quotePath=false diff --name-only --no-renames --no-ext-diff --no-textconv "$merged" "$new" > "$c/changed-files" || exit 1
           bad=$(grep -Fvx -f "$c/version-files" "$c/changed-files")
           [ $? -le 1 ] || exit 1
-          # The script can also repair only `CHANGELOG.md`. Then its lines must
+          # Each other file that the script changed needs a proof. Its text must
+          # be the text of the merge commit, with only new decision numbers.
+          # blob <commit> <path> <out>: with no such file, <out> is empty.
+          blob() {
+            found=$(g -C "$j" --no-replace-objects --literal-pathspecs ls-tree "$1" -- "$2") || exit 1
+            : > "$3" || exit 1
+            [ -z "$found" ] || g -C "$j" --no-replace-objects cat-file blob "$1:$2" > "$3" || exit 1
+          }
+          # The `awk` functions of the marks. `fix` is the one of `set-version`.
+          marks='
+            function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+            # A heading of a decision of the run is not in `master` or `base`.
+            function of_run(s) { return !(trim(s) in master) && !(trim(s) in base) }
+            function fix(line,   out, before, after, mark, was) {
+              while (match(line, /D[0-9]+/)) {
+                before = RSTART > 1 ? substr(line, RSTART - 1, 1) : substr(out, length(out), 1)
+                after = substr(line, RSTART + RLENGTH, 1)
+                mark = substr(line, RSTART, RLENGTH)
+                was = substr(mark, 2)
+                if ((was in new) && before !~ /[A-Za-z0-9_]/ && after !~ /[A-Za-z0-9_]/)
+                  mark = "D" new[was]
+                out = out substr(line, 1, RSTART - 1) mark
+                line = substr(line, RSTART + RLENGTH)
+              }
+              return out line
+            }
+          '
+          # marked <default file> <file> <out>: the new numbers go into each
+          # line that the default branch does not have. The end of the file stays.
+          marked() {
+            end=1
+            [ -z "$(tail -c 1 "$2")" ] || end=0
+            awk -v end="$end" "$marks"'
+              FILENAME == ARGV[1] { new[$1] = $2; next }
+              FILENAME == ARGV[2] { known[$0] = 1; next }
+              { printf "%s%s", gap, ($0 in known) ? $0 : fix($0); gap = "\n" }
+              END { if (end) printf "%s", gap }
+            ' "$c/proof-map" "$1" "$2" > "$3" || exit 1
+          }
+          # history <1 for new numbers, else 0> <file> <out>: first the lines
+          # that are not in a decision of the run, in their sequence. Then each
+          # decision of the run, sorted. Empty lines do not count.
+          history() {
+            awk -v apply="$1" "$marks"'
+              FILENAME == ARGV[1] { new[$1] = $2; next }
+              FILENAME == ARGV[2] { known[$0] = 1; if (/^## D[0-9]+\./) master[trim($0)] = 1; next }
+              FILENAME == ARGV[3] { if (/^## D[0-9]+\./) base[trim($0)] = 1; next }
+              /^## D[0-9]+\./ {
+                ours = of_run($0)
+                if (ours) n++
+              }
+              /^[ \t\r]*$/ { next }
+              {
+                line = $0
+                # A heading of the merge base never gets a new number.
+                if (apply && (ours || !($0 in known)) && !(trim($0) in base)) line = fix($0)
+                if (ours) body[n] = body[n] line "\n"
+                else print line
+              }
+              END {
+                for (i = 2; i <= n; i++) {
+                  one = body[i]
+                  for (k = i; k > 1 && body[k - 1] > one; k--) body[k] = body[k - 1]
+                  body[k] = one
+                }
+                for (i = 1; i <= n; i++) printf "%s", body[i]
+              }
+            ' "$c/proof-map" "$c/proof-tip" "$c/proof-base" "$2" > "$3" || exit 1
+          }
+          # The script can also repair `CHANGELOG.md`. Then its lines must
           # prove that it has no new text and loses no entry.
-          if printf '%s\n' "$bad" | grep -qxF CHANGELOG.md; then
-            root=$(g -C "$j" merge-base "$old" "$tip") || exit 1
+          log_proof() {
             # log <folder> <commit> <name>
             log() { g -C "$1" --no-replace-objects cat-file blob "$2:CHANGELOG.md" > "$c/log-$3" || no "set-version changed files that are not version files: CHANGELOG.md"; }
             log "$j" "$root" base
@@ -4176,7 +4261,12 @@ steps:
             log "$j" "$merged" merged
             log "$v" HEAD default
             log "$j" "$new" new
-            if awk '
+            # The lines of the run get the new numbers before the compare.
+            for name in base one merged; do
+              marked "$c/log-two" "$c/log-$name" "$c/proof-want"
+              mv "$c/proof-want" "$c/log-$name" || exit 1
+            done
+            awk '
               function version(s) {
                 if (s !~ /^## \[?[0-9]+\.[0-9]+\.[0-9]+/) return ""
                 match(s, /[0-9]+\.[0-9]+\.[0-9]+/)
@@ -4206,8 +4296,68 @@ steps:
                   if (!merged || new < (one > two ? one : two)) exit 1
                 }
               }
-            ' f=base "$c/log-base" f=one "$c/log-one" f=two "$c/log-two" f=merged "$c/log-merged" f=default "$c/log-default" f=new "$c/log-new"; then
-              bad=$(printf '%s\n' "$bad" | grep -vxF CHANGELOG.md)
+            ' f=base "$c/log-base" f=one "$c/log-one" f=two "$c/log-two" f=merged "$c/log-merged" f=default "$c/log-default" f=new "$c/log-new"
+          }
+          # proven: the change of the script in `$path` has its proof.
+          proven() {
+            case $path in '"'*) return 1 ;; esac
+            was=$(g -C "$j" --no-replace-objects --literal-pathspecs ls-tree "$merged" -- "$path") || exit 1
+            now=$(g -C "$j" --no-replace-objects --literal-pathspecs ls-tree "$new" -- "$path") || exit 1
+            [ "${was%% *}" = "${now%% *}" ] || return 1
+            case ${was%% *} in 100644 | 100755) ;; *) return 1 ;; esac
+            blob "$merged" "$path" "$c/proof-was"
+            blob "$new" "$path" "$c/proof-new"
+            blob "$tip" "$path" "$c/proof-tip"
+            # `awk` does not read the text after a NUL byte.
+            for name in was new tip; do
+              tr -d '\000' < "$c/proof-$name" | cmp -s - "$c/proof-$name" || return 1
+            done
+            case $path in
+              CHANGELOG.md) log_proof ;;
+              docs/decisions.md)
+                history 1 "$c/proof-was" "$c/proof-want"
+                history 0 "$c/proof-new" "$c/proof-got"
+                cmp -s "$c/proof-want" "$c/proof-got"
+                ;;
+              *)
+                marked "$c/proof-tip" "$c/proof-was" "$c/proof-want"
+                cmp -s "$c/proof-want" "$c/proof-new"
+                ;;
+            esac
+          }
+          said=
+          if [ -n "$bad" ]; then
+            root=$(g -C "$j" merge-base "$old" "$tip") || exit 1
+            blob "$tip" docs/decisions.md "$c/proof-tip"
+            blob "$root" docs/decisions.md "$c/proof-base"
+            blob "$merged" docs/decisions.md "$c/proof-was"
+            # The new number of each decision of the run, as `set-version`
+            # gives it: one line `<number> <new number>`.
+            awk "$marks"'
+              BEGIN { limit = 9999 }
+              FILENAME == ARGV[1] { if (/^## D[0-9]+\./) { master[trim($0)] = 1; taken[substr($2, 2) + 0] = 1 }; next }
+              FILENAME == ARGV[2] { if (/^## D[0-9]+\./) base[trim($0)] = 1; next }
+              /^## D[0-9]+\./ {
+                v = substr($2, 2) + 0
+                if (v > high) high = v
+                if (of_run($0)) own[v] = 1
+              }
+              END {
+                # A count up to a very large number has no end.
+                if (high > limit) exit 1
+                last = high
+                for (v = 1; v <= last; v++) if ((v in own) && (v in taken)) print v, ++high
+              }
+            ' "$c/proof-tip" "$c/proof-base" "$c/proof-was" > "$c/proof-map" || no "cannot calculate the new decision numbers"
+            printf '%s\n' "$bad" > "$c/proof-files" || exit 1
+            : > "$c/proof-left" || exit 1
+            while IFS= read -r path; do
+              proven || printf '%s\n' "$path" >> "$c/proof-left" || exit 1
+            done < "$c/proof-files"
+            bad=$(cat "$c/proof-left") || exit 1
+            if [ -s "$c/proof-map" ] && grep -qxF docs/decisions.md "$c/proof-files"; then
+              said=$(awk '{ printf "%s D%s -> D%s", (NR > 1 ? "," : ""), $1, $2 }' "$c/proof-map") || exit 1
+              said=" New decision numbers:$said."
             fi
           fi
           [ -z "$bad" ] || no "set-version changed files that are not version files: $bad"
@@ -4232,7 +4382,7 @@ steps:
           g -C "$c" update-ref "$h" "$new" || exit 1
           g -C "$c" push --quiet --no-follow-tags origin "$h:$h" || exit 1
           printf '%s\n' "$new" > "$r/pushed" || exit 1
-          echo "Commit before: $old. Commit of the default branch: $tip. New commit: $new. The merged code is in ../clean/joined."
+          echo "Commit before: $old. Commit of the default branch: $tip. New commit: $new. The merged code is in ../clean/joined.$said"
         - sh
         - *approved_shell
         - *limits_shell
@@ -4287,8 +4437,8 @@ steps:
     next: merge
 
   # No AI. This step merges only the commit in the file `pushed`. Your yes is
-  # for that commit, or `join_master` added only master and the version files
-  # to it. The step gives the SHA to GitHub with
+  # for that commit. Or `join_master` added only master, the version files and
+  # a new decision number to it. The step gives the SHA to GitHub with
   # `--match-head-commit`, so GitHub refuses a different commit.
   #
   # With no file `pushed`, the run stops and nothing merges. A run from an
