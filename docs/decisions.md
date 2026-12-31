@@ -998,7 +998,7 @@ Set by: the person, 16 December 2026
 - A stop is not an answer. The run goes on only with `resume`, after a yes of the person.
 - `stop` also checks its run id with `run_folder`, as the other commands do. The person decided this.
 
-Rule: docs/rules/safety.md, the line `stop works only on a run with status Running or Waiting`
+Rule: docs/rules/safety.md, the line `stop works on a run with status Running or Waiting`
 
 ## D108. A change only in the paper tests is good for `work_was_done`
 
@@ -2921,3 +2921,19 @@ These sentences no longer apply:
 - D140: "A command shows that only master and the version files make the new commit different."
 
 Rule: `docs/rules/merge.md` and `docs/rules/versions.md`, the lines with the mark D189.
+
+## D190. The factory starts the next queue task itself
+
+Set by: the person, 30 December 2026
+
+- The end of a command starts the next queue task or the next goal of a list. The line `auto_start` turns this on.
+- The cause: from 28 to 30 December, 9 of 22 gaps were longer than 40 minutes. A gap goes from a merge to the next start. The middle gap was 12 minutes.
+- The person said that the factory must do these starts itself. The person also said yes to the list of goals.
+- The person decided to build this directly after the task about the lock of the run folder. It does not wait for the first goal.
+- Solution A: the ended command starts the hidden command `auto-start`. One lock holds the count and the move of the task. The factory uses it.
+- Solution B: the ended command selects a task and starts `run --next`. Two ends at the same time could start too many runs. It was rejected.
+- No service is always at work.
+- The automatic start uses `check_needs` for `Needs:`, not the code of the conductor. That code looks at a trial branch, which a queue task does not have.
+- A run that stopped before this change also holds the starts. The factory cannot know if a person looked at it.
+
+Rule: `docs/rules/safety.md`, part "The automatic start", and `docs/rules/sheet.md`.

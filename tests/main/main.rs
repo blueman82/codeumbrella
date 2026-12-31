@@ -2,6 +2,7 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+mod auto_start;
 mod cause_control;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]

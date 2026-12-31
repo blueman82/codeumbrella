@@ -2,6 +2,7 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+mod auto_start;
 mod busy;
 mod checks_line;
 #[allow(dead_code)]

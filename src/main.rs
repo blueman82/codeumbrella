@@ -14,7 +14,8 @@ use codeumbrella::{claude::Claude, codex::Codex};
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{collections::BTreeMap, collections::BTreeSet, fs::DirEntry, os::unix::fs::MetadataExt};
 use std::{env, fs, path::Path, path::PathBuf, process::Child, process::Command, process::Stdio};
@@ -22,6 +23,12 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 /// The folder in a project that holds the sheet, the rules pages and the runs.
 const HOME: &str = ".codeumbrella";
+
+/// The files of the automatic start, in the folder of the factory.
+const START_LOCK: &str = "auto-start.lock";
+const START_LOG: &str = "auto-start.log";
+const START_ERROR: &str = "auto-start.error";
+const START_OFF: &str = "auto-start.off";
 
 /// The bytes of 1 GB.
 const GB: u64 = 1_000_000_000;
@@ -177,7 +184,13 @@ enum Cmd {
         next: bool,
     },
     /// Start a run that divides a large goal into small tasks for the queue.
-    Goal { goal: String },
+    Goal {
+        #[arg(required_unless_present = "next", conflicts_with = "next")]
+        goal: Option<String>,
+        /// Start the first goal of `.codeumbrella/goals/`.
+        #[arg(long)]
+        next: bool,
+    },
     /// Show the tasks that wait in the queue, and why a task is held.
     Queue,
     /// Remove the copies of each Done or Stopped run, or of one such run.
@@ -205,7 +218,8 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = By::Person)]
         by: By,
     },
-    /// End an active run. Only after the person says to stop it.
+    /// End an active run, or the hold of a run that stopped with a fault. Only
+    /// after the person says to stop it.
     Stop { run: String },
     /// Put the task of a stopped queue run back into the queue, under its old name.
     Requeue {
@@ -217,6 +231,9 @@ enum Cmd {
     /// One task run of a goal. Only the command of a goal starts it.
     #[command(hide = true)]
     GoalTask { goal: String, file: String },
+    /// Starts the next goal or queue task. Only the end of a command starts it.
+    #[command(hide = true)]
+    AutoStart,
     /// The hook of the builder. Only the tool of a worker starts it.
     #[command(hide = true)]
     Hook,
@@ -301,21 +318,18 @@ fn main() -> Result<()> {
             | Cmd::Answer { .. }
             | Cmd::Resume { .. }
             | Cmd::GoalTask { .. }
+            | Cmd::AutoStart
     );
     let mut out = Out { keep, error: None };
     let target = match &cli.command {
         Cmd::Hook => return hook().map_or(Ok(()), |text| out.line(&text)),
-        Cmd::Queue => return queue(&runs, &mut out),
-        Cmd::Stop { run } => {
-            let dir = run_folder(&runs, run)?;
-            let stopped = stop(&dir, run, &mut out);
-            refresh_page(&cli, &dir);
-            return stopped;
-        }
+        Cmd::Queue => return queue(&cli, &runs, &mut out),
+        Cmd::Stop { run } => return stop_by_hand(&cli, &runs, run, &options, &mut out),
         Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),
         Cmd::Requeue { run, not_merged } => {
             requeue(&runs, run, *not_merged, &mut out)?;
             refresh_page(&cli, &runs.join(run));
+            start_after(&cli, &options);
             return Ok(());
         }
         Cmd::Init { update } => {
@@ -325,31 +339,25 @@ fn main() -> Result<()> {
         }
         Cmd::Status { run, wait } => return status(&cli, &runs, run.as_deref(), *wait, &mut out),
         Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(runs.join(run)),
-        Cmd::Run { .. } | Cmd::Goal { .. } => None,
+        Cmd::Run { .. } | Cmd::Goal { .. } | Cmd::AutoStart => None,
         Cmd::GoalTask { goal, file } => goal_task_target(&runs, goal, file)?,
     };
     // An answer and a resume take the lock before they read the notebook.
     let lock = target.as_deref().map(|dir| lock_run(&cli, dir, &mut out));
     let lock = lock.transpose()?;
     let mut graph = Graph::load(&cli.sheet, &cli.roles)?;
-    if let Cmd::Goal { goal } = &cli.command {
+    if let Cmd::Goal {
+        goal: Some(goal), ..
+    } = &cli.command
+    {
         set_goal_start(&mut graph, goal, &cli.sheet)?;
     }
     if let Cmd::GoalTask { goal, .. } = &cli.command {
         check_conductor(&run_folder(&runs, goal)?, &graph)?;
     }
-    let (mut run, lock) = match (&cli.command, target.zip(lock)) {
-        (Cmd::Run { task, .. }, _) => {
-            start_run(&cli, &runs, task.as_deref(), None, &graph, &mut out)?
-        }
-        (Cmd::Goal { goal }, _) => start_run(&cli, &runs, Some(goal), None, &graph, &mut out)?,
-        (Cmd::GoalTask { goal, file }, None) => {
-            start_run(&cli, &runs, None, Some((goal, file)), &graph, &mut out)?
-        }
-        (_, held) => {
-            let (dir, lock) = held.context("no run")?;
-            (Run::open(dir)?, lock)
-        }
+    let held = target.zip(lock);
+    let Some((mut run, lock)) = open_run(&cli, &runs, &mut graph, &options, held, &mut out)? else {
+        return Ok(());
     };
     let beat = Heartbeat::start(&run.dir, BEAT);
     match &cli.command {
@@ -365,25 +373,91 @@ fn main() -> Result<()> {
         _ => {}
     }
     let task_run = matches!(cli.command, Cmd::GoalTask { .. });
-    if task_run || matches!(cli.command, Cmd::Run { .. } | Cmd::Goal { .. }) {
+    let new = matches!(
+        cli.command,
+        Cmd::Run { .. } | Cmd::Goal { .. } | Cmd::AutoStart
+    );
+    if task_run || new {
         let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
         out.line(&format!("{:<10}{id}", "Run:"))?;
     }
     run.position = position();
     let time_limit = Duration::from_secs(cli.step_minutes.saturating_mul(60));
-    if !task_run || goes_on(&mut run, &graph)? {
-        let worker = Mixed {
-            time_limit,
-            options,
-        };
-        run.go(&graph, &cli.roles, &worker)?;
-    }
-    // A step error comes first. Then the kept print error comes.
-    show(&run, 0, None, &mut out)?;
+    let worker = Mixed {
+        time_limit,
+        options: options.clone(),
+    };
+    let done = (|| {
+        if !task_run || goes_on(&mut run, &graph)? {
+            run.go(&graph, &cli.roles, &worker)?;
+        }
+        // A step error comes first. Then the kept print error comes.
+        show(&run, 0, None, &[], &mut out)
+    })();
     // The run is free before the page, so the page shows no ended task at work.
     drop((beat, lock));
-    write_page(&run.dir, Some(&graph));
+    if done.is_ok() {
+        write_page(&run.dir, Some(&graph));
+    }
+    // The command of a goal continues after each of its task runs.
+    if !task_run && graph.auto_start.is_some() {
+        start_later(&options);
+    }
+    done?;
     out.error.map_or(Ok(()), Err)
+}
+
+/// Gives the run of the command, with its lock. Gives `None` if an automatic
+/// start starts nothing.
+fn open_run(
+    cli: &Cli,
+    runs: &Path,
+    graph: &mut Graph,
+    options: &[String],
+    held: Option<(PathBuf, Lock)>,
+    out: &mut Out,
+) -> Result<Option<(Run, Lock)>> {
+    let started = match (&cli.command, held) {
+        (Cmd::Run { task, .. }, _) => {
+            let source = task.as_deref().map_or(Source::Next, Source::Task);
+            start_run(cli, runs, source, graph, out)?
+        }
+        (
+            Cmd::Goal {
+                goal: Some(goal), ..
+            },
+            _,
+        ) => start_run(cli, runs, Source::Goal(goal), graph, out)?,
+        (Cmd::Goal { .. }, _) => next_goal_by_hand(cli, runs, graph, out)?,
+        (Cmd::GoalTask { goal, file }, None) => {
+            start_run(cli, runs, Source::GoalTask(goal, file), graph, out)?
+        }
+        (Cmd::AutoStart, _) => return auto_start(cli, runs, graph, options, out),
+        (_, held) => {
+            let (dir, lock) = held.context("no run")?;
+            (Run::open(dir)?, lock)
+        }
+    };
+    Ok(Some(started))
+}
+
+/// Does `stop`. The end of a hold also tries a start.
+fn stop_by_hand(cli: &Cli, runs: &Path, id: &str, options: &[String], out: &mut Out) -> Result<()> {
+    let dir = run_folder(runs, id)?;
+    let auto = auto_max(cli).is_some();
+    let stopped = stop(&dir, id, auto, out);
+    refresh_page(cli, &dir);
+    stopped?;
+    start_after(cli, options);
+    Ok(())
+}
+
+/// Starts `auto-start` after a command that did not load the sheet, if the
+/// sheet has the line.
+fn start_after(cli: &Cli, options: &[String]) {
+    if auto_max(cli).is_some() {
+        start_later(options);
+    }
 }
 
 /// Writes the page for a command that did not load the sheet.
@@ -407,7 +481,11 @@ fn status(cli: &Cli, runs: &Path, id: Option<&str>, wait: bool, out: &mut Out) -
     };
     // Only the status of the goal itself names the page.
     let page = refresh_page(cli, &run.dir).filter(|p| p.parent() == Some(run.dir.as_path()));
-    show(&run, others, page.as_deref(), out)
+    let more = match auto_max(cli) {
+        Some(max) => start_lines(runs, max)?,
+        None => Vec::new(),
+    };
+    show(&run, others, page.as_deref(), &more, out)
 }
 
 /// Tells if the task run of a goal has work. A new run and a run that a kill
@@ -438,21 +516,43 @@ fn set_goal_start(graph: &mut Graph, goal: &str, sheet: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Where the task of a new run comes from.
+enum Source<'a> {
+    /// The words of the person for a task.
+    Task(&'a str),
+    /// The words of the person for a goal.
+    Goal(&'a str),
+    /// A file of the list of goals, with its text.
+    GoalFile(&'a Path, &'a str),
+    /// The first task of the queue that is not held.
+    Next,
+    /// This file of the queue.
+    Queued(PathBuf),
+    /// The task file `.1` of the goal run `.0`.
+    GoalTask(&'a str, &'a str),
+}
+
 /// Makes the folder and the notebook of a new run, and gives the run with its
-/// lock. The task is `task`, or the first task of the queue that is not held.
+/// lock.
 fn start_run(
     cli: &Cli,
     runs: &Path,
-    task: Option<&str>,
-    of_goal: Option<(&str, &str)>,
+    source: Source,
     graph: &Graph,
     out: &mut Out,
 ) -> Result<(Run, Lock)> {
     // Before the run folder and the queue: a refused run changes nothing.
     check_space(cli.min_free_gb)?;
-    let (task, queued) = match (task, of_goal) {
-        (Some(task), _) => (task.to_owned(), None),
-        (None, Some((goal, name))) => {
+    let is_goal = matches!(source, Source::Goal(_) | Source::GoalFile(..));
+    let (mut goal_file, mut of_goal) = (None, None);
+    let (task, queued) = match source {
+        Source::Task(task) | Source::Goal(task) => (task.to_owned(), None),
+        Source::GoalFile(file, text) => {
+            goal_file = Some(file);
+            (text.to_owned(), None)
+        }
+        Source::GoalTask(goal, name) => {
+            of_goal = Some(goal);
             let file = queue_file(name);
             let text = task_text(&file)?;
             let conductor = Run::open(run_folder(runs, goal)?)?.state;
@@ -462,7 +562,8 @@ fn start_run(
             );
             (text, Some(file))
         }
-        (None, None) => next_task(runs, out)?,
+        Source::Next => next_task(runs, out)?,
+        Source::Queued(file) => (task_text(&file)?, Some(file)),
     };
     let dir = new_run_dir(runs)?;
     let name = queued.as_ref().and_then(|f| f.file_name());
@@ -478,19 +579,24 @@ fn start_run(
         } else {
             log::event(&dir, "started", started);
         }
-        let goal = of_goal.map(|(goal, _)| goal.to_owned());
-        let run = Run::start_in_goal(dir.clone(), &task, graph, goal)?;
+        let run = if is_goal {
+            Run::start_goal(dir.clone(), &task, graph)?
+        } else {
+            let goal = of_goal.map(str::to_owned);
+            Run::start_in_goal(dir.clone(), &task, graph, goal)?
+        };
         // The move decides which command gets the task. It comes last, so a kill
         // leaves the task in the queue or in a run with all its files.
-        if let Some(file) = &queued {
+        let moved = queued.as_deref().map(|f| (f, "task.txt"));
+        if let Some((file, to)) = moved.or(goal_file.map(|f| (f, "goal.txt"))) {
             // The branch or the earlier run can change after the first check.
             // The command of a goal looks at the lines `Needs:` of its tasks.
-            if of_goal.is_none() {
+            if queued.is_some() && of_goal.is_none() {
                 check_needs(runs, &task)
                     .map(drop)
                     .map_err(|e| anyhow!("the task is held: {}", hide(&format!("{e:#}"))))?;
             }
-            fs::rename(file, dir.join("task.txt"))
+            fs::rename(file, dir.join(to))
                 .map_err(|e| anyhow!("cannot move {}: {e}", hide(&file.display().to_string())))?;
         }
         Ok((run, lock))
@@ -498,7 +604,7 @@ fn start_run(
     let made = start();
     if made.is_ok() {
         add_project();
-    } else if queued.is_some() {
+    } else if queued.is_some() || goal_file.is_some() {
         // The task is still in the queue, or a different command has it.
         if let Err(e) = fs::remove_dir_all(&dir) {
             let line = format!("cannot remove the run folder {}: {e}", dir.display());
@@ -1157,11 +1263,12 @@ fn is_runner((pid, start): (u32, &str)) -> Result<bool> {
     Ok(live.split_whitespace().eq(start.split_whitespace()))
 }
 
-/// Ends an active run. For a goal, it then ends each of its task runs.
-fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
+/// Ends an active run. For a goal, it then ends each of its task runs. With
+/// `auto`, it also ends the hold of a run that stopped with a fault.
+fn stop(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
     let goal = Run::open(dir.to_path_buf())?.state;
     if goal.goal_tasks.is_empty() {
-        return stop_run(dir, id, out);
+        return stop_run(dir, id, auto, out);
     }
     let runs = dir.parent().context("the run has no runs folder")?;
     let tasks = || -> Result<Vec<PathBuf>> {
@@ -1172,26 +1279,30 @@ fn stop(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         Ok(sorted(runs)?.into_iter().filter(active).collect())
     };
     // A goal that ended can still have a task run that did not end.
-    if !ended(goal.status) || stop_pending(dir)? || tasks()?.is_empty() {
+    let fault = auto && open_fault(runs, dir);
+    if !ended(goal.status) || stop_pending(dir)? || tasks()?.is_empty() || fault {
         // The command of the goal ends first, so it starts no new task run.
-        stop_run(dir, id, out)?;
+        stop_run(dir, id, auto, out)?;
     }
     for task in tasks()? {
-        stop_run(&task, &run_id(&task), out)?;
+        stop_run(&task, &run_id(&task), auto, out)?;
     }
     Ok(())
 }
 
 /// Ends the command of an active run and its workers, writes Stopped and gives
 /// `lock` the name `lock.dead`.
-fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
+fn stop_run(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
     let hint = format!("Wait until it ends, then run codeumbrella stop {id} again.");
     let busy = || format!("another command works on the run {id}. {hint}");
     let command = CommandLock::take(dir)?.with_context(busy)?;
     let _folder = command.folder().with_context(busy)?;
     let status = Run::open(dir.to_path_buf())?.state.status;
+    let runs = dir.parent().context("the run has no runs folder")?;
+    // Such a run has no command, so `stop` only ends its hold.
+    let fault = auto && !stop_pending(dir)? && open_fault(runs, dir);
     ensure!(
-        !ended(status) || stop_pending(dir)?,
+        !ended(status) || fault || stop_pending(dir)?,
         "the run has the status {status:?}, not Running, so there is nothing to stop"
     );
     // A command that holds the lock is live. With no `ps` that finds it, this
@@ -1206,8 +1317,21 @@ fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
     }
     let waiting = status == Status::Waiting;
     // A Waiting run has no command and no worker. Its lock keeps an answer out.
-    let held = waiting.then(|| Lock::take_with_number(dir)).transpose();
+    let held = (waiting || fault)
+        .then(|| Lock::take_with_number(dir))
+        .transpose();
     let held = held.map_err(|e| lock_error(e, busy()))?;
+    if fault {
+        // A `resume` can come before the lock, so look again.
+        ensure!(
+            open_fault(runs, dir),
+            "the run {id} has no fault now, so stop changed nothing"
+        );
+        let run = Run::open(dir.to_path_buf())?;
+        let at = run.state.at.clone().unwrap_or_default();
+        log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
+        return show(&run, 0, None, &[], out);
+    }
     let lock = dir.join("lock");
     if !waiting
         && let Some(command) = holder(&fs::read_to_string(&lock).unwrap_or_default())
@@ -1232,7 +1356,7 @@ fn stop_run(dir: &Path, id: &str, out: &mut Out) -> Result<()> {
         remove_alive(dir);
         Lock::set_aside(dir)?;
     }
-    show(&run, 0, None, out)
+    show(&run, 0, None, &[], out)
 }
 
 /// Returns `text` with no terminal codes and one space for each other
@@ -1272,7 +1396,13 @@ fn hide(text: &str) -> String {
 
 /// Prints the status text of a run. `others` is the count of the other
 /// questions that wait. Gives back the print error of `out`.
-fn show(run: &Run, others: usize, page: Option<&Path>, out: &mut Out) -> Result<()> {
+fn show(
+    run: &Run,
+    others: usize,
+    page: Option<&Path>,
+    more: &[(&str, String)],
+    out: &mut Out,
+) -> Result<()> {
     // The screen gets a short note. The full text is in the log.
     // The start of a question note stays whole, so the PR link stays in the text.
     let head = run.head();
@@ -1346,6 +1476,9 @@ fn show(run: &Run, others: usize, page: Option<&Path>, out: &mut Out) -> Result<
     } else if state.status == Status::Stopped {
         out.line(&format!("To continue: codeumbrella resume {id}"))?;
         out.line("Resume only after the person says yes. An AI must not give this approval.")?;
+    }
+    for (name, value) in more {
+        line(out, name, value)?;
     }
     if let Some(page) = page {
         line(out, "Plan:", &page.display().to_string())?;
@@ -1435,16 +1568,34 @@ fn task_paths(text: &str) -> Vec<String> {
     line.split(',').map(path).collect()
 }
 
-/// Tells if two tasks have a path in common.
-fn same_files(one: &str, two: &str) -> bool {
+/// The first path of the task `one` that the task `two` also has. `*` stands
+/// for each path.
+fn same_files(one: &str, two: &str) -> Option<String> {
     let inside = |a: &str, b: &str| {
         a.is_empty() || a == b || b.strip_prefix(a).is_some_and(|r| r.starts_with('/'))
     };
     let two = task_paths(two);
     let paths = task_paths(one);
-    paths
-        .iter()
-        .any(|a| two.iter().any(|b| inside(a, b) || inside(b, a)))
+    let shared = paths
+        .into_iter()
+        .find(|a| two.iter().any(|b| inside(a, b) || inside(b, a)));
+    shared.map(|path| {
+        if path.is_empty() {
+            "*".to_owned()
+        } else {
+            path
+        }
+    })
+}
+
+/// The first run of `others` that has a path of the task `text`: its name and
+/// that path. Each one of `others` is a name and a task text.
+fn same_path<'a>(
+    text: &str,
+    others: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Option<(&'a str, String)> {
+    let mut others = others.into_iter();
+    others.find_map(|(id, theirs)| same_files(text, theirs).map(|path| (id, path)))
 }
 
 /// Tells if the trial branch in the clean copy of the goal has `commit`.
@@ -1743,7 +1894,7 @@ impl Conductor {
                     None => continue,
                 },
             };
-            if same_files(text, &theirs) {
+            if same_path(text, [(other.as_str(), theirs.as_str())]).is_some() {
                 return Ok(true);
             }
         }
@@ -2014,7 +2165,15 @@ fn held_by_goal(runs: &Path, file: &Path) -> Result<Option<String>> {
 /// with a `Purpose:` line gets that line below. A held task gets a line `Held:`
 /// with the cause. Then it prints a line for each run that has a task and did
 /// no step.
-fn queue(runs: &Path, out: &mut Out) -> Result<()> {
+fn queue(cli: &Cli, runs: &Path, out: &mut Out) -> Result<()> {
+    let max = auto_max(cli);
+    let work = match max {
+        Some(_) => {
+            repair_all(runs, out)?;
+            at_work(runs)?
+        }
+        None => Vec::new(),
+    };
     let files = queued()?;
     if files.is_empty() {
         out.line("The queue is empty.")?;
@@ -2034,7 +2193,13 @@ fn queue(runs: &Path, out: &mut Out) -> Result<()> {
         }
         match check_needs(runs, &text) {
             Ok(done) => done.iter().try_for_each(|d| out.line(&format!("  {d}")))?,
-            Err(e) => out.line(&format!("  Held: {}", hide(&format!("{e:#}"))))?,
+            Err(e) => {
+                out.line(&format!("  Held: {}", hide(&format!("{e:#}"))))?;
+                continue;
+            }
+        }
+        if let Some((id, path)) = same_path(&text, tasks(&work)) {
+            out.line(&format!("  Waits: {} has {}", hide(id), hide(&path)))?;
         }
     }
     for dir in sorted(runs)?.iter().filter(|dir| not_started(dir)) {
@@ -2043,7 +2208,19 @@ fn queue(runs: &Path, out: &mut Out) -> Result<()> {
             "Not started: {id}. The queue does not have its task. Run `codeumbrella status {id}`."
         ))?;
     }
-    Ok(())
+    let Some(max) = max else {
+        return Ok(());
+    };
+    for (id, _) in work.iter().filter(|(_, w)| matches!(w, Work::Unreadable)) {
+        let id = hide(id);
+        out.line(&format!(
+            "Not readable: {id}. It keeps one position. Move its folder out of .codeumbrella/runs/."
+        ))?;
+    }
+    out.line(&format!(
+        "Automatic start: {}",
+        start_state(runs, max, work.len())
+    ))
 }
 
 /// Tells if a run has a task, did no step, and had no change in the last
@@ -2057,6 +2234,368 @@ fn not_started(dir: &Path) -> bool {
         !fresh(dir)
     };
     has("task.txt") && !has("log.jsonl") && quiet
+}
+
+/// The maximum of the line `auto_start`. A sheet that is not good has none, so
+/// the commands that need no sheet work as before.
+fn auto_max(cli: &Cli) -> Option<u32> {
+    let graph = Graph::load(&cli.sheet, &cli.roles).ok()?;
+    graph.auto_start.map(|line| line.max_runs)
+}
+
+/// Starts `auto-start` with no wait for it. An error prints one line.
+fn start_later(options: &[String]) {
+    let log = Path::new(HOME).join(START_LOG);
+    if let Err(e) = spawn_auto_start(&log, options) {
+        let shown = log.display();
+        log::warn(&format!(
+            "cannot start the automatic start with {shown}: {e:#}"
+        ));
+    }
+}
+
+fn spawn_auto_start(log: &Path, options: &[String]) -> Result<()> {
+    let mut file = fs::OpenOptions::new();
+    let file = file.append(true).create(true).open(log)?;
+    // An automatic start always uses the default limit of free space.
+    let kept = options.chunks(2).filter(|o| o[0] != "--min-free-gb");
+    // The shell ends at once, so the new command is not below this one. A
+    // `stop` of this run then does not end it.
+    let ended = Command::new("/bin/sh")
+        .args(["-c", r#""$@" &"#, "sh"])
+        .arg(env::current_exe()?)
+        .args(kept.flatten())
+        .arg("auto-start")
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(file.try_clone()?)
+        .stderr(file)
+        .status()?;
+    ensure!(ended.success(), "the shell gave {ended}");
+    Ok(())
+}
+
+/// Waits for the lock of the automatic starts. It keeps the count of the runs
+/// and the move of a task file together.
+fn start_lock() -> Result<fs::File> {
+    let path = Path::new(HOME).join(START_LOCK);
+    let at = || format!("cannot lock the file {}", path.display());
+    // As `command.lock`, so no worker can open the file to read.
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(false).mode(0o200);
+    let file = options.open(&path).with_context(at)?;
+    file.lock().with_context(at)?;
+    Ok(file)
+}
+
+/// Repairs each run with a dead command. An error does not end the command.
+fn repair_all(runs: &Path, out: &mut Out) -> Result<()> {
+    for dir in sorted(runs)? {
+        if dir.join("state.json").exists()
+            && let Err(e) = repair(&dir, out)
+        {
+            let shown = hide(&dir.display().to_string());
+            let error = hide(&format!("{e:#}"));
+            log::warn(&format!("cannot repair the run {shown}: {error}"));
+        }
+    }
+    Ok(())
+}
+
+/// Why a run keeps one position.
+enum Work {
+    /// It is Running or Waiting, with this task.
+    Task(String),
+    /// No command can read its notebook.
+    Unreadable,
+    /// It has no notebook at this moment.
+    Starting,
+}
+
+/// The runs at work, each with its id.
+fn at_work(runs: &Path) -> Result<Vec<(String, Work)>> {
+    let mut found = Vec::new();
+    for dir in sorted(runs)?.into_iter().filter(|d| d.is_dir()) {
+        let work = if fs::symlink_metadata(dir.join("state.json")).is_ok() {
+            match Run::open(dir.clone()) {
+                Ok(run) if ended(run.state.status) => continue,
+                Ok(run) => Work::Task(run.state.task),
+                Err(_) => Work::Unreadable,
+            }
+        } else if fresh(&dir) {
+            Work::Starting
+        } else {
+            continue;
+        };
+        found.push((run_id(&dir), work));
+    }
+    Ok(found)
+}
+
+/// The id and the task of each run at work that has a task.
+fn tasks(work: &[(String, Work)]) -> impl Iterator<Item = (&str, &str)> {
+    work.iter().filter_map(|(id, work)| match work {
+        Work::Task(task) => Some((id.as_str(), task.as_str())),
+        Work::Unreadable | Work::Starting => None,
+    })
+}
+
+/// Tells if the run in `dir` stopped with a fault, and no `resume` or
+/// `requeue` came after it.
+fn has_fault(dir: &Path) -> bool {
+    let stopped = Run::open(dir.to_path_buf()).is_ok_and(|r| r.state.status == Status::Stopped);
+    if !stopped {
+        return false;
+    }
+    // With no events to read, the run holds the starts.
+    let lines = match events(dir) {
+        Ok(lines) => lines,
+        Err(e) => {
+            log::warn(&hide(&format!("{e:#}")));
+            return true;
+        }
+    };
+    let last = lines.iter().rfind(|l| l["event"] == "stopped");
+    last.is_some_and(|l| l["why"] == "problem" || l["why"] == "kill")
+        && !since_stop(&lines, "resumed")
+        && !since_stop(&lines, "requeued")
+}
+
+/// Tells if the run in `dir` has a fault that holds the automatic starts. The
+/// fault of a task run counts only while its goal is not at its end.
+fn open_fault(runs: &Path, dir: &Path) -> bool {
+    if !has_fault(dir) {
+        return false;
+    }
+    let goal = Run::open(dir.to_path_buf()).ok().and_then(|r| r.state.goal);
+    goal.is_none_or(|goal| {
+        let goal = runs.join(goal);
+        Run::open(goal.clone()).map_or(true, |g| !ended(g.state.status)) || has_fault(&goal)
+    })
+}
+
+/// The ids of the runs with an open fault.
+fn faults(runs: &Path) -> Result<Vec<String>> {
+    let dirs = sorted(runs)?.into_iter();
+    Ok(dirs
+        .filter(|d| open_fault(runs, d))
+        .map(|d| run_id(&d))
+        .collect())
+}
+
+/// The text about the automatic start for `queue` and `status`. `count` is the
+/// count of the runs at work.
+fn start_state(runs: &Path, max: u32, count: usize) -> String {
+    let off = runs.with_file_name(START_OFF);
+    let faults = faults(runs).unwrap_or_else(|e| {
+        log::warn(&hide(&format!("{e:#}")));
+        Vec::new()
+    });
+    let mut text = if fs::symlink_metadata(&off).is_ok() {
+        format!("off, {}", off.display())
+    } else if let [first, others @ ..] = faults.as_slice() {
+        let others = u64::try_from(others.len()).unwrap_or(u64::MAX);
+        let others = log::count(others, "other run");
+        format!(
+            "held, {first} has a fault, and {others}. Run `codeumbrella resume {first}`, `codeumbrella requeue {first}` or `codeumbrella stop {first}`."
+        )
+    } else {
+        format!("on, {count} of {max} runs at work")
+    };
+    let file = runs.with_file_name(START_ERROR);
+    match fs::read_to_string(&file) {
+        Ok(errors) => {
+            let errors: Vec<&str> = errors.lines().collect();
+            text = format!("{text}. Error: {}", errors.join(". Error: "));
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => text = format!("{text}. Error: cannot read {}: {e}", file.display()),
+    }
+    hide(&text)
+}
+
+/// The lines of `status` about the automatic start.
+fn start_lines(runs: &Path, max: u32) -> Result<Vec<(&'static str, String)>> {
+    let work = at_work(runs)?;
+    let mut lines = vec![("Starts:", start_state(runs, max, work.len()))];
+    for file in queued()? {
+        // `queue` shows why a task file is not readable or is held.
+        let Ok(text) = task_text(&file) else {
+            continue;
+        };
+        if held_by_goal(runs, &file)?.is_some() || check_needs(runs, &text).is_err() {
+            continue;
+        }
+        if let Some((id, path)) = same_path(&text, tasks(&work)) {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            let value = format!("{name}  {id}  {path}");
+            lines.push(("Queue:", hide(&value)));
+        }
+    }
+    Ok(lines)
+}
+
+/// The first task of the queue that can start by itself.
+fn free_task(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
+    for file in queued()? {
+        if held_by_goal(runs, &file)?.is_some() {
+            continue;
+        }
+        let text = task_text(&file)?;
+        if check_needs(runs, &text).is_ok() && same_path(&text, tasks(work)).is_none() {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
+}
+
+/// The first file of the list of goals.
+fn first_goal() -> Result<Option<PathBuf>> {
+    let files = sorted(&Path::new(HOME).join("goals"))?;
+    let hidden = |f: &PathBuf| {
+        f.file_name()
+            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."))
+    };
+    Ok(files.into_iter().find(|f| !hidden(f)))
+}
+
+/// The goal file that can start by itself. The newest goal run must be
+/// complete, and no run can be a goal that this command cannot see.
+fn free_goal(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
+    if work.iter().any(|(_, w)| !matches!(w, Work::Task(_))) {
+        return Ok(None);
+    }
+    // The newest second of a goal run, and if a goal of it is not complete.
+    let mut newest: Option<(u64, bool)> = None;
+    for dir in sorted(runs)? {
+        let Ok(run) = Run::open(dir.clone()) else {
+            continue;
+        };
+        if !run.state.is_goal {
+            continue;
+        }
+        let id = run_id(&dir);
+        let second = id.split('-').nth(1).and_then(|s| s.parse().ok());
+        let second: u64 = second.with_context(|| format!("{id} is not a run id"))?;
+        let complete = run.state.status == Status::Done && run.state.conducting;
+        newest = newest.max(Some((second, !complete)));
+    }
+    match newest {
+        Some((_, false)) => first_goal(),
+        _ => Ok(None),
+    }
+}
+
+/// Starts the goal of the file `file`, and makes `graph` start at the step of a
+/// goal.
+fn start_goal_file(
+    cli: &Cli,
+    runs: &Path,
+    file: &Path,
+    graph: &mut Graph,
+    out: &mut Out,
+) -> Result<(Run, Lock)> {
+    let text = task_text(file)?;
+    let mut of_goal = graph.clone();
+    set_goal_start(&mut of_goal, &text, &cli.sheet)?;
+    let started = start_run(cli, runs, Source::GoalFile(file, &text), &of_goal, out)?;
+    *graph = of_goal;
+    Ok(started)
+}
+
+/// Does `goal --next`.
+fn next_goal_by_hand(
+    cli: &Cli,
+    runs: &Path,
+    graph: &mut Graph,
+    out: &mut Out,
+) -> Result<(Run, Lock)> {
+    const EMPTY: &str = "the list of goals is empty";
+    // Before the lock: with an empty list, the command makes no file.
+    first_goal()?.context(EMPTY)?;
+    let lock = start_lock()?;
+    let file = first_goal()?.context(EMPTY)?;
+    let started = start_goal_file(cli, runs, &file, graph, out)?;
+    lock.unlock()?;
+    Ok(started)
+}
+
+/// Keeps the error of an automatic start for `queue`.
+fn keep_error(file: Option<&Path>, error: &anyhow::Error) {
+    let name = file.and_then(Path::file_name).unwrap_or_default();
+    let line = hide(&format!("{}: {error:#}", name.to_string_lossy()));
+    log::warn(&line);
+    let path = Path::new(HOME).join(START_ERROR);
+    let mut options = fs::OpenOptions::new();
+    let written = options.append(true).create(true).open(&path);
+    if let Err(e) = written.and_then(|mut f| f.write_all(format!("{line}\n").as_bytes())) {
+        log::warn(&format!("cannot write {}: {e}", path.display()));
+    }
+}
+
+/// Starts the next goal or queue task, if the sheet and the runs permit it.
+/// Then it starts one more `auto-start` for a position that stays free.
+fn auto_start(
+    cli: &Cli,
+    runs: &Path,
+    graph: &mut Graph,
+    options: &[String],
+    out: &mut Out,
+) -> Result<Option<(Run, Lock)>> {
+    let Some(max) = graph.auto_start.as_ref().map(|line| line.max_runs) else {
+        return Ok(None);
+    };
+    let max = usize::try_from(max)?;
+    let lock = start_lock()?;
+    if fs::symlink_metadata(runs.with_file_name(START_OFF)).is_ok() {
+        return Ok(None);
+    }
+    repair_all(runs, out)?;
+    // A command writes the status of a stop before its event.
+    let stopping = sorted(runs)?.iter().any(|dir| {
+        Lock::is_held(dir)
+            && Run::open(dir.clone()).is_ok_and(|r| r.state.status == Status::Stopped)
+    });
+    if stopping || !faults(runs)?.is_empty() {
+        return Ok(None);
+    }
+    let work = at_work(runs)?;
+    if work.len() >= max {
+        return Ok(None);
+    }
+    let error = Path::new(HOME).join(START_ERROR);
+    let goal = free_goal(runs, &work)?;
+    let mut started = None;
+    if let Some(file) = &goal {
+        remove(&error)?;
+        match start_goal_file(cli, runs, file, graph, out) {
+            Ok(run) => started = Some(run),
+            Err(e) => keep_error(Some(file), &e),
+        }
+    }
+    if started.is_none() {
+        let next = free_task(runs, &work);
+        // The goal try removed the file already, and its error stays.
+        if goal.is_none() && !matches!(next, Ok(None)) {
+            remove(&error)?;
+        }
+        match next {
+            Ok(Some(file)) => {
+                let source = Source::Queued(file.clone());
+                match start_run(cli, runs, source, graph, out) {
+                    Ok(run) => started = Some(run),
+                    Err(e) => keep_error(Some(&file), &e),
+                }
+            }
+            Ok(None) => {}
+            Err(e) => keep_error(None, &e),
+        }
+    }
+    lock.unlock()?;
+    if started.is_some() && work.len() + 1 < max {
+        start_later(options);
+    }
+    Ok(started)
 }
 
 /// Gives the first task of the queue that is not held, and its file. It changes

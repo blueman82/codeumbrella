@@ -190,6 +190,15 @@
 #   - Remove each part that starts with a compare of {checks} and `local`. In
 #     `merge`, the command `wait_for_checks` after `else` stays.
 
+# The sheet can also have one line `auto_start` at the top level:
+#
+#   auto_start: {max_runs: 2}
+#
+# With it, the end of a command starts the next queue task, or the next goal of
+# `.codeumbrella/goals/`, if fewer than `max_runs` runs are at work. The file
+# `.codeumbrella/auto-start.off` stops these starts. The default sheet has no
+# such line. Install the new `codeumbrella` command before you add it.
+
 # The sheet can also have one block `conductor` at the top level:
 #
 #   conductor: {max_runs: 2, after: queue_tasks, next: open_trial, again: copy_trial}
