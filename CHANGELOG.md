@@ -12,6 +12,26 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A new commit on the default branch stops the wait of the step `merge` before it starts.
 - The list of the merged PRs starts with the PR that changed last. So it has the last merge.
 
+### Added
+
+- With the line `auto_start` in the sheet, the factory starts the next queue task itself. Install the new command before you add the line.
+- The command `goal --next` starts the first goal of `.codeumbrella/goals/`. With `auto_start`, the next goal starts after a complete goal.
+- With `auto_start`, `queue` and `status` tell about the starts and each task that waits.
+
+## [0.15.3] - 2026-12-31
+
+### Fixed
+
+- A new number for a decision of the run after the yes brings no second PR question. Run `codeumbrella init --update`.
+
+## [0.15.2] - 2026-12-31
+
+### Fixed
+
+- The version script changes only the version of the project in a `plugin.json`. Copy `scripts/set-version` again.
+- The error of the version script shows each setting name with no change. Copy `scripts/set-version` again.
+- After an error, the word `same-number` of the version script changes no file. Copy `scripts/set-version` again.
+
 ## [0.15.0] - 2026-12-31
 
 ### Changed
@@ -1646,7 +1666,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.15.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/90a2b450588196d3fe5346135b5a85c14ac011c0...master
+
+[0.15.3]: https://github.com/blueman82/codeumbrella/commit/90a2b450588196d3fe5346135b5a85c14ac011c0
+
+[0.15.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.15.2
 
 [0.15.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.15.0
 

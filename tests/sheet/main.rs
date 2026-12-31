@@ -44,6 +44,7 @@ mod merge_queue;
 mod merge_record;
 mod merge_walls;
 mod new_roles;
+mod number_join;
 mod open_merge;
 mod outdated_test;
 mod person_only;

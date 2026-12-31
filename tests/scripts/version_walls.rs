@@ -1,6 +1,7 @@
-//! Tests of three walls of `scripts/set-version`: a setting for signatures, a
-//! file name with a backslash, and a `.git` folder. Real git, no worker and no
-//! network.
+//! Tests of the walls of `scripts/set-version`: a setting for signatures, a
+//! file name or a setting name with a backslash, and a `.git` folder. The last
+//! part tests that a `plugin.json` keeps each other version. Real git, no
+//! worker and no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -54,6 +55,60 @@ set-version: changed docs/b\cc.md
 set-version: changed docs/c\\d.md
 set-version: changed docs/e\0101.md
 set-version: not changed, below tests/: tests/f\nb.rs";
+
+/// Setting names of a worker. `echo` of `sh` on macOS changes each one.
+const SETTINGS: [&str; 5] = [
+    r"filter.a\tb.clean",
+    r"filter.c\\d.clean",
+    r"filter.e\0101.clean",
+    r"filter.f\nb.clean",
+    r"filter.b\cc.clean",
+];
+
+/// The two files with the version number in a JSON text.
+const PLUGINS: [&str; 2] = [".claude-plugin/plugin.json", ".codex-plugin/plugin.json"];
+
+/// Texts of a `plugin.json`. `NUMBER` is the version number of the project.
+/// Each other text must stay, also a different version with the same number.
+const LAYOUTS: [&str; 6] = [
+    r#"{
+  "version": "NUMBER",
+  "engine": {
+    "version": "0.7.3"
+  }
+}
+"#,
+    r#"{
+  "servers": [
+    {
+      "version": "0.7.3"
+    }
+  ],
+  "version": "NUMBER"
+}
+"#,
+    // The nested version has the two spaces of a usual first level.
+    r#"{
+"engine": {
+  "version": "0.7.3"
+},
+"version": "NUMBER"
+}
+"#,
+    r#"{"engine":{"version":"0.7.3"},"version":"NUMBER","id":"0.7.3"}
+"#,
+    // Brackets and quotation marks in a value are only text.
+    r#"{
+  "description": "a { \" [ \"version\": \"0.7.3\"",
+  "mark": "\\",
+  "note": "version",
+  "version": "NUMBER",
+  "last": "0.7.3 }"
+}
+"#,
+    // The last line has no line end.
+    "{\r\n  \"version\": \"NUMBER\"\r\n}",
+];
 
 /// The decisions of the run, with its own entry at `number`.
 fn decisions(number: u32) -> String {
@@ -283,7 +338,7 @@ fn a_setting_of_a_worker_for_signatures_stops_the_script() {
 }
 
 // ---------------------------------------------------------------------
-// A file name with a backslash
+// A file name or a setting name with a backslash
 // ---------------------------------------------------------------------
 
 /// The second start changes nothing, so it names no file.
@@ -327,6 +382,22 @@ fn an_error_has_each_backslash_of_a_file_name() {
     project.stops(r"set-version: a bad file name: .git/a\tb");
 }
 
+/// The error has only these names, one on each line.
+#[test]
+fn an_error_has_each_backslash_of_a_setting_name() {
+    let project = Project::new(&[]);
+    for name in SETTINGS {
+        project.git(&["config", name, "cat"]);
+    }
+    let before = project.look();
+    let out = project.script();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let error = String::from_utf8_lossy(&out.stderr);
+    let start = "set-version: the config of the work copy has:";
+    assert_eq!(error, format!("{start} {}\n", SETTINGS.join("\n")));
+    assert_eq!(project.look(), before, "the work copy changed");
+}
+
 // ---------------------------------------------------------------------
 // A `.git` folder
 // ---------------------------------------------------------------------
@@ -368,5 +439,29 @@ fn a_name_that_only_looks_like_a_git_folder_gets_the_new_number() {
     assert!(out.status.success(), "{out:?}");
     for name in names {
         assert_eq!(project.read(name), "Rule D3.\n", "{name}");
+    }
+}
+
+// ---------------------------------------------------------------------
+// The version number in a `plugin.json`
+// ---------------------------------------------------------------------
+
+/// The second start sets the same number again.
+#[test]
+fn only_the_version_of_the_project_changes_in_a_plugin_file() {
+    for text in LAYOUTS {
+        let project = Project::new(&[]);
+        for name in PLUGINS {
+            project.put(name, &text.replace("NUMBER", "0.7.3"));
+        }
+        project.commit();
+        let want = text.replace("NUMBER", "0.7.4");
+        for start in ["first", "second"] {
+            let out = project.script();
+            assert!(out.status.success(), "{out:?}");
+            for name in PLUGINS {
+                assert_eq!(project.read(name), want, "{start}: {name}");
+            }
+        }
     }
 }

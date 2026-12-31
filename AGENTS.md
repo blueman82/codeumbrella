@@ -8,7 +8,7 @@ Codeumbrella is a software factory. A person gives it a task. In a usual run, it
 
 The factory is written in Rust. The projects that go through it can be in each language. Knowledge of one language is only in the language pages (`roles/languages/`). The supervisor, the default sheet and the rules pages of the roles have none. Only the seven page file names in the file list of `init` are permitted.
 
-The heart is an instruction sheet (`.codeumbrella/graph.yaml` in each project) and a small supervisor that reads the sheet and does what it says. The supervisor starts workers, keeps a notebook, and stops for the person. Claude came first and Codex after, and the sheet sets the provider of each step.
+The heart is an instruction sheet (`.codeumbrella/graph.yaml` in each project) and a small supervisor that reads the sheet and does what it says. The supervisor starts workers, keeps a notebook, and stops for the person. The sheet sets the provider of each step.
 
 The supervisor knows three things about software work. They are the exit code of a marked test command, an edit after it, and an error that comes again. All knowledge of the steps is in the sheet and in the rules pages.
 
@@ -45,16 +45,16 @@ cargo +nightly fuzz run <target> --sanitizer none # fuzz one target, with nightl
 codeumbrella init # put the default sheet and rules pages into a project
 codeumbrella init --update # merge the new defaults with the changes of the project, with `.codeumbrella/defaults`
 codeumbrella run "<task>" # start a run for a task
-codeumbrella goal "<goal>" # divide a goal into queue tasks: line `goal:` of the sheet, role `task_planner`
+codeumbrella goal "<goal>"|--next # divide a goal into queue tasks: role `task_planner`. `--next`: the first of `goals/`
 codeumbrella run --next # start the first task of the queue that is not held, or give an error. Other runs can be active
 codeumbrella clean [run-id] # remove `work`, `clean` and the marked temp folders of each Done or Stopped run (not those of a stopped goal), or of one
 codeumbrella --min-free-gb <number> run "<task>" # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
-codeumbrella queue # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets a line `Held:` with the cause
-codeumbrella status [run-id] # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first.
+codeumbrella queue # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets `Held:`. `auto-start.off` stops automatic starts
+codeumbrella status [run-id] # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. `auto_start` adds `Starts:`, `Queue:`
 codeumbrella status --wait <run-id> # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"] # answer the question of that step, then continue
-codeumbrella stop <run-id> # end an active run: its command and its workers, or a run that waits at a question. Only after the person says stop
-codeumbrella resume <run-id> [--by person|chat] # try a stopped step again, with its count of tries at 0. Only after the person says yes, or for a `known cause`. A goal can start at the step of `again`
+codeumbrella stop <run-id> # end an active run: its command and its workers, or a run that waits at a question, or the hold of a fault
+codeumbrella resume <run-id> [--by person|chat] # try a stopped step again, with its count of tries at 0. A goal can start at the step of `again`
 codeumbrella requeue <run-id> [--not-merged] # put the task of a stopped queue run back, with its first file name. An error after a merge of its PR
 ```
 

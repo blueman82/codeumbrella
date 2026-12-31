@@ -536,6 +536,9 @@ pub struct State {
     /// run. An older notebook has none.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untested: bool,
+    /// `true`: the run divides a goal into tasks. An older notebook has none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_goal: bool,
     /// The id of the goal run. Only a task run of a goal has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
@@ -1480,18 +1483,39 @@ impl Run {
         graph: &Graph,
         goal: Option<String>,
     ) -> Result<Self> {
+        let state = State {
+            goal,
+            ..State::default()
+        };
+        Self::begin(dir, task, graph, state)
+    }
+
+    /// Starts a new run as `start` does, for a goal. The first write of the
+    /// notebook tells that it is a goal run.
+    ///
+    /// # Errors
+    /// Gives an error if it cannot write the folder or the notebook.
+    pub fn start_goal(dir: PathBuf, task: &str, graph: &Graph) -> Result<Self> {
+        let state = State {
+            is_goal: true,
+            ..State::default()
+        };
+        Self::begin(dir, task, graph, state)
+    }
+
+    /// Makes the folders and the first notebook of a new run.
+    fn begin(dir: PathBuf, task: &str, graph: &Graph, state: State) -> Result<Self> {
         fs::create_dir_all(dir.join("papers"))?;
         fs::create_dir_all(dir.join("work"))?;
         let mut run = Self {
             dir,
-            state: State::default(),
+            state,
             numbers: None,
             position: None,
             held: None,
             waited: Duration::ZERO,
         };
         task.clone_into(&mut run.state.task);
-        run.state.goal = goal;
         run.state.at = Some(graph.start.clone());
         run.save()?;
         Ok(run)
