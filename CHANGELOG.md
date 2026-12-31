@@ -6,15 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-### Changed
-
-- Hollis shows that the factory chat answers the two questions of its goals.
 ### Added
 
 - The Grafana screen shows the repairs after a merge.
 - A question that waits for 1 hour gives a message on your computer. Start the metrics exporter again.
 
-## [0.12.2] - 2026-12-30
+### Changed
+
+- Hollis shows that the factory chat answers the two questions of its goals.
 
 ### Fixed
 
@@ -22,6 +21,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - Hollis also shows a stopped task when many tasks are active.
 - A new task in Hollis has a stream that you can see.
 - A click on the tip of a stream of Hollis opens its task.
+
+## [0.12.2] - 2026-12-30
+
+### Fixed
+
 - A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.
 
 ## [0.12.1] - 2026-12-30
