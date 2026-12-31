@@ -51,7 +51,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The builder gets two corrections. The third error, or the last try of `take_master`, stops the run. (D178)
 - The person decides if one side has no text for the entry, for example after a removal. The person corrects `CHANGELOG.md`, commits it and uses `codeumbrella resume`. (D178)
 - After a merge by hand, the person starts `scripts/set-version` and looks at `CHANGELOG.md` before the push. (D174)
-- A number that comes two times makes `join_master` bad. The run goes to `take_master`, and you get the PR question again. (D167)
+- `join_master` accepts a new decision number after a proof, so you get no second PR question. (D189)
+- A decision of the run has a heading that master and the merge base do not have. Its number must be the next free number. (D189)
+- A line of the run about the decision of master also gets the new number. The proof accepts this. (D167, D189)
+- A mark below `tests/` keeps the earlier number. The PR text, the paper `lessons` and the follow-up tasks keep it too. (D189)
+- The output of `join_master` ends with the new numbers, for example `New decision numbers: D2 -> D4.` (D189)
 - `join_master` accepts the moved lines of master. (D167)
 - With no line of master to move, `join_master` also accepts a `CHANGELOG.md` that the script repaired. Its lines must prove that the script added no text and removed no entry. (D178)
 
