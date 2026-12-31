@@ -25,6 +25,7 @@ mod kept_values;
 mod late_mark;
 mod load_wait;
 mod lock_drop_error;
+mod narrow_attack;
 mod paper_pipe;
 mod providers;
 mod refusal_text;
