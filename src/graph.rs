@@ -937,11 +937,11 @@ fn flow_end(text: &str) -> Option<usize> {
     }
     let open = text.len().saturating_sub(value.len());
     let mut depth = 0_u32;
-    let (mut quotes, mut comment, mut before) = (Quotes::default(), false, ' ');
+    let (mut scan, mut comment, mut before) = (Quotes::default(), false, ' ');
     for (i, c) in value.char_indices() {
         if comment {
             comment = c != '\n';
-        } else if !quotes.holds(c, before) {
+        } else if !scan.holds(c, before) {
             match c {
                 '#' if before.is_whitespace() => comment = true,
                 '{' | '[' => depth = depth.checked_add(1)?,
@@ -1043,7 +1043,7 @@ fn map_of(text: &str, at: At) -> Option<Map> {
 /// Splits a one-line map that opens at the byte `open` of `text`.
 fn split_flow(text: &str, open: usize) -> Option<Map> {
     let mut depth = 0_u32;
-    let (mut quotes, mut before) = (Quotes::default(), ' ');
+    let (mut scan, mut before) = (Quotes::default(), ' ');
     let mut start = open.saturating_add(1);
     let mut parts = Vec::new();
     for (i, c) in text
@@ -1051,7 +1051,7 @@ fn split_flow(text: &str, open: usize) -> Option<Map> {
         .char_indices()
         .map(|(i, c)| (i.saturating_add(open), c))
     {
-        let quoted = quotes.holds(c, before);
+        let quoted = scan.holds(c, before);
         before = c;
         if quoted {
             continue;
@@ -1121,9 +1121,9 @@ fn marks(text: &str, sign: char) -> Vec<(usize, String)> {
         if block.is_some_and(|column| line.trim().is_empty() || indent(line) > column) {
             continue;
         }
-        let (mut quotes, mut before, mut last) = (Quotes::default(), ' ', "");
+        let (mut scan, mut before, mut last) = (Quotes::default(), ' ', "");
         for (i, c) in line.char_indices() {
-            let quoted = quotes.holds(c, before);
+            let quoted = scan.holds(c, before);
             if !quoted && c == '#' && before.is_whitespace() {
                 break;
             } else if !quoted && c == sign && " [{,".contains(before) {
