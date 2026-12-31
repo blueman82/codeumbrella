@@ -12,10 +12,10 @@ const BRANCH: &str = "codeumbrella/run-3";
 const PAGE: &str = "docs/decisions.md";
 const FILES: &str = "Cargo.toml Cargo.lock .claude-plugin/plugin.json .codex-plugin/plugin.json";
 
-/// The step accepts the moved line of the changelog, but not a new number. So
-/// the run goes to `take_master`, and all checkers look at the number.
+/// The step accepts the moved line of the changelog and the new number of the
+/// decision. So the run does not go to `take_master`.
 #[test]
-fn join_master_refuses_only_the_new_number_of_a_decision() {
+fn join_master_accepts_the_new_number_of_a_decision() {
     let world = World::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let script = world.project.join(".codeumbrella/set-version");
@@ -32,7 +32,8 @@ fn join_master_refuses_only_the_new_number_of_a_decision() {
             fs::copy(root.join(name), path).unwrap();
         }
     });
-    git(&world.base.join("origin.git"), &["branch", BRANCH, &start]);
+    let origin = world.base.join("origin.git");
+    git(&origin, &["branch", BRANCH, &start]);
     world.notebook("run-3", &json!({"task": "A usual task."}));
     let text = |name: &str| format!("# Decisions\n\n## D2. {name}\n\nBy {name}.\n");
     let head = world.commit(BRANCH, PAGE, &text("The run"));
@@ -40,8 +41,8 @@ fn join_master_refuses_only_the_new_number_of_a_decision() {
     fs::write(run.join("pushed"), format!("{head}\n")).unwrap();
     fs::write(run.join("approved-tests"), "").unwrap();
     world.commit("master", PAGE, &text("Master"));
-    let error = world.step("join_master", "run-3").unwrap_err();
-    let want = format!("that are not version files: {PAGE}\n");
-    assert!(error.contains(&want), "{error}");
-    assert_eq!(world.tip(BRANCH), head, "the branch moved");
+    world.step("join_master", "run-3").unwrap();
+    let have = git(&origin, &["show", &format!("{BRANCH}:{PAGE}")]);
+    let want = text("Master") + "\n## D3. The run\n\nBy The run.";
+    assert_eq!(have, want);
 }
