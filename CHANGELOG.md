@@ -17,7 +17,23 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
+- The tests question shows the lines `About the task:` of the first attack. They tell if the work is there today, or if a smaller change is sufficient. Run `codeumbrella init --update` to get them.
+- The page of the attacker has questions for more experts, such as reliability, `security` and logs. Run `codeumbrella init --update` to get them.
+
+## [0.22.1] - 2026-12-31
+
+### Fixed
+
+- The factory refuses a follow-up task that weakens a hold or an automatic yes with no answer of the person. Run `codeumbrella init --update`.
+
+## [0.22.0] - 2026-12-31
+
+### Added
+
 - Hollis has three new cards: clean one task, start a goal, and turn the automatic start on or off. Each one needs your press.
+- Hollis can be an app on the Home Screen of an iPhone. The button with the phone tells how.
+- That app can get a message when a question waits or a task stops. The signal goes through Apple, with no text.
+- A phone shows the full ball of Hollis, with its glow. A slow phone gets the light ball.
 
 ### Changed
 
@@ -1770,6 +1786,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
 [Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.22.0...master
+
+[0.22.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.22.0
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.22.1...master
+
+[0.22.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.22.1
 
 [0.22.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.22.0
 

@@ -827,8 +827,13 @@ steps:
   #
   # A file with violations gives a bad result, and `correct_words` gets the
   # text. A checker that cannot run gives a line `not checked:`, not a bad
-  # result. A good result starts with the result of the last attack. Thus you
-  # see that result at the tests question.
+  # result. A good result has the result of the last attack. Thus you see that
+  # result at the tests question.
+  #
+  # The first attack, `attack_plan`, can write lines that start with
+  # `About the task: `. The step puts them before the result, also after a
+  # second attack. They come after a proof, after a first line `Not complete:`
+  # and after the line `Bad last attack:`.
   #
   # The step `look_for_outdated_test` can accept a proof of the builder. Then
   # the good result starts with that output, before the result of the attack.
@@ -858,18 +863,29 @@ steps:
           # comes the result of the last step. This check and its correction do
           # not count as that step.
           before=$(jq -rs '
-            (reduce .[] as $l ("";
+            def about: startswith("About the task: ");
+            def part: startswith("Not complete:");
+            def bad: "Bad last attack: ";
+            (map(select(.step == "attack_plan")) | last | .summary // "" | split("\n")
+              | map(select(about))) as $about
+            | (reduce .[] as $l ("";
               if $l.step == "look_at_tests" then ""
               elif $l.step == "look_for_outdated_test" and $l.ok
                 and ($l.summary | startswith("Merged commit: ")) then $l.summary
               else . end)) as $facts
             | map(select(.step != "ste_check_plan" and .step != "correct_words")) | last
-            | (.summary // "") as $said
+            | (.summary // "") as $raw
+            | (if .step != "attack_plan" then $raw else $raw | split("\n")
+               | map(select(about | not)) | join("\n") end) as $said
             | (if .step != "attack_plan_4" or .ok then $said
-               elif $said | startswith("Not complete:") then
-                 $said | split("\n") | .[0] + "\nBad last attack: " + (.[1:] | join("\n"))
-               else "Bad last attack: " + $said end) as $result
-            | [$facts, $result] | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) ||
+               elif $said | part then
+                 $said | split("\n") | .[0] + "\n" + bad + (.[1:] | join("\n"))
+               else bad + $said end) as $result
+            | ($result | split("\n")) as $lines
+            | (if ($lines[0] // "") | part then 1 else 0 end) as $n
+            | (if ($lines[$n] // "") | startswith(bad) then $n + 1 else $n end) as $n
+            | [$facts, ($lines[:$n] + $about + $lines[$n:] | join("\n"))]
+            | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) ||
             before='not checked: the result of the attack (cannot read log.jsonl)'
           if [ $# -eq 0 ]; then printf '%s\n' "$before"; exit 0; fi
           nl=$(printf '\nx'); nl=${nl%x}
@@ -3194,6 +3210,9 @@ steps:
   # note of a checker that the run did not repair. The learner reads the last
   # line of each checker in the log. One is a point of a yes at
   # `look_at_tests` that the yes names as a follow-up task.
+  #
+  # A note or a point of a yes can weaken a hold or an automatic yes. With no
+  # permission of the person, it gets no task.
   #
   # The third is the part `## For a follow-up task` of the spec. The planner
   # writes that part when it divides the task after a repair that asked for a

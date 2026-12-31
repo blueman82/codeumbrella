@@ -3,7 +3,7 @@
 import argparse, base64, ctypes, hashlib, hmac, http.server, json, os, pwd, queue, re, secrets, select, shlex, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime
 
-import act, facts, phone, words
+import act, facts, phone, push, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = facts.SHARE + '/codeumbrella/hollis'
@@ -441,6 +441,10 @@ class Facts:
             return dict(self.last)
 
 
+# With this, a phone shows Hollis as an app on its Home Screen. The page and the icon hold no data of the factory, so they need no key.
+APP = dict(id='/', name='Hollis', short_name='Hollis', start_url='/', display='standalone', background_color='#02070c', theme_color='#02070c', icons=[dict(src='icon.png', sizes='512x512', type='image/png')])
+
+
 def handler(o):
     here = {f'127.0.0.1:{o.port}', f'localhost:{o.port}'}
 
@@ -469,6 +473,14 @@ def handler(o):
             if path == '/':
                 door = '' if self.local() else f'<meta name="door" content="{o.phone.door()}">'
                 return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/hollis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}">{door}<meta name="wake" content="{wake_words(o)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+            if path == '/icon.png':
+                return self.reply(200, 'image/png', open(HERE + '/icon.png', 'rb').read())
+            if path == '/sw.js':
+                return self.reply(200, 'text/javascript', open(HERE + '/sw.js', 'rb').read())
+            if path == '/news' and not self.local() and o.push.on() and not o.phone.held.get('paused'):  # the message of the phone has no key. This is one word, with no name of a task.
+                return self.reply(200, 'text/plain', o.push.words().encode())
+            if path == '/manifest.json':
+                return self.reply(200, 'application/manifest+json', json.dumps(APP).encode())
             if not self.known():
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             if path == '/data.json':
@@ -547,7 +559,7 @@ def handler(o):
             if self.headers.get('Origin') not in ({'https://' + self.headers['Host']} if away else {'http://' + h for h in here}) or not away and not self.local() or not 0 < size <= most or kind != ('audio/wav' if sound else 'image/heic' if self.path == '/heic' else 'application/json'):
                 self.send_error(403)
                 return self.drain(size)
-            if self.path in (('/knock', '/wake', '/phone') if away else ('/face',)):
+            if self.path in (('/knock', '/wake', '/phone') if away else ('/face', '/signal')):
                 return self.send_error(403)  # these open a page on this computer, or let a phone in
             digest = self.headers.get('X-Hollis-Body') if large else None
             # The sign of a large request comes before its body. So a worker cannot fill the memory, and a slow phone is not too late.
@@ -561,7 +573,7 @@ def handler(o):
             if not large and self.path not in ('/pair', '/knock', '/wake') and not self.known(body):
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             try:
-                {'/ask': self.ask, '/show': self.ask, '/heic': self.heic, '/listen': self.listen, '/away': self.away, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone, '/face': self.face}[self.path](body)
+                {'/ask': self.ask, '/show': self.ask, '/heic': self.heic, '/listen': self.listen, '/away': self.away, '/say': self.say, '/hear': self.hear, '/wake': self.wake, '/warm': self.warm, '/pair': self.pair, '/knock': self.knock, '/act': self.act, '/drop': self.drop, '/propose': self.button, '/permit': self.permit, '/phone': self.phone, '/face': self.face, '/signal': self.signal}[self.path](body)
             except KeyError:
                 self.send_error(404)
             except (BrokenPipeError, ConnectionResetError):
@@ -593,7 +605,10 @@ def handler(o):
             """Gives the key for the code of `--open`. The code works one time."""
             if not self.local():
                 with o.phone.lock:  # one try at a time, so that the count of the tries is correct
-                    key = o.phone.enter(json.loads(body), o.boot)
+                    q = json.loads(body)
+                    key = o.phone.enter(q, o.boot)
+                    if key and q.get('client') and not o.push.turn(q.get('push') or ''):  # a phone that comes in with Face ID can be a different one, so it brings its own address
+                        o.push.turn('')
                 return self.reply(200, 'application/json', json.dumps(dict(key=key)).encode()) if key else self.send_error(403)
             code, path = '', HOME + '/open.code'
             if os.path.exists(path) and time.time() - os.path.getmtime(path) < 120:
@@ -642,6 +657,18 @@ def handler(o):
             with o.phone.lock:
                 good = self.key == o.phone.key and o.phone.set_face(json.loads(body))
             self.reply(200, 'application/json', json.dumps(dict(good=good)).encode())
+
+        def signal(self, body):
+            """The messages for the phone. Only the phone itself turns them on, with the address that Apple gave to it."""
+            q, out = json.loads(body), {}
+            with o.phone.lock:
+                if self.local() or self.key != o.phone.key:
+                    return self.send_error(403)
+                if 'address' in q and not o.push.turn(q['address']):
+                    out['say'] = 'This phone gave an address that is not from Apple, so I sent nothing.'
+            if q.get('test') and not o.push.send('test'):
+                out['say'] = 'Apple did not accept the test.' if o.push.on() else 'Apple does not know this phone now. Turn the messages on again.'
+            self.reply(200, 'application/json', json.dumps(dict(out, on=o.push.on(), key=o.push.public())).encode())
 
         def drop(self, body):
             o.acts.card = None
@@ -888,6 +915,8 @@ def main():
     o.said = []  # the last questions of the person
     o.acts = act.Acts(HOME, o.hide_text, o.model)
     threading.Thread(target=o.acts.work, daemon=True).start()
+    o.push = push.Push(HOME, o.phone, o.acts, o.hide_text)
+    threading.Thread(target=o.push.work, daemon=True).start()
     o.facts = Facts(o.plain, o.hide_text)
     threading.Thread(target=o.facts, daemon=True).start()  # the first page then opens quickly
 

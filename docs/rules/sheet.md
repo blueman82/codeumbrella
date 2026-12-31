@@ -145,7 +145,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3` and the line `history`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
-- A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
+- A good result has the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
+- The lines `About the task: ` of the last `attack_plan` come before that result, after a proof, `Not complete:` and `Bad last attack:`. They are data. (D204)
 - After a bad `attack_plan_4`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D197)
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
 - The command step `required_checks` has no AI. It is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125)

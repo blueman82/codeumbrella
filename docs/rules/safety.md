@@ -21,6 +21,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - No worker starts a run, answers, pushes or merges.
 - The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)
 - Hollis accepts a phone only through Tailscale, from the account of the person, and with the key of that phone. The Tailscale path ends when Hollis ends. No secret of the phone is on the disk. `tests/monitoring/hollis.rs` tests this. (D145)
+- A signal of Hollis to the phone goes only to `web.push.apple.com`. It has no text, no name of a task and no name of the person. The pause and the button `Remove this phone` stop it. The file `phone.json` has the address of the phone at Apple, and that address lets nobody in. `tests/monitoring/push.rs` tests this. (D203)
 - macOS holds Hollis's address while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
 - The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. `tests/monitoring/hollis.rs` tests this. (D143)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
@@ -304,6 +305,7 @@ These lines are for `checks: local`. (D148)
 - A follow-up task comes only from three sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. The third is a point of a yes. The yes is at `look_at_tests` and names the point as a follow-up task. (D199)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
+- A follow-up task cannot make a hold or an automatic yes weaker, unless an answer of the person names it. The learner writes no file for such a checker note or point of a yes. The safety checker refuses one, and writes a line `For the person:` for each left-out thing. (D202)
 - The steps `follow_up` and `correct_follow_ups` come after the push.
 - Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`. It refuses a paper with a symbolic link, a second hard link or a folder in it. Each refusal comes before the first copy.
 - `codeumbrella requeue` copies the `task.txt` of a Stopped run into the queue. It refuses a link, a second hard link, a name in the queue and a run with `merged`. With `pushed` and a PR link, the person must give `--not-merged`. `resume` then refuses the run. (D92, D126)

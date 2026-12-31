@@ -78,7 +78,7 @@ The path has six parts. Each part has its own diagram below.
 - There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A run of a goal can have 3 more attacks before the question. Its rule gives no yes after a third correction.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The seven steps go in one line, with no path back. Thus the two workers cannot go in a circle.
-- The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI.
+- The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI. It also shows the lines `About the task:` of the first attack before the result.
 - A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries for the same violation.
 - The optional step `required_checks` can come after `ste_check_plan` and before the tests question. It runs each required test with a good input and a bad input. An incorrect test goes back to `plan`. It has no AI and is off by default, so the pictures do not show it.
 - You can remove the seven attack steps for a faster run.
@@ -163,7 +163,7 @@ The path has six parts. Each part has its own diagram below.
 - With the line `checks: local` in the sheet, the step runs the checks of `.codeumbrella/local-checks` on this computer. It does not read the GitHub checks. It sends each result to GitHub as a commit status. The part of the PR text is then `## Local checks`.
 - The picture does not show the step `show_github_checks`.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
-- The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair. It also writes one for each point that a yes names as a follow-up task. A `T` line of `check_use` is no such note. After a new plan, the spec can have a part `## For a follow-up task`. The learner writes all its lines into one task.
+- The step `follow_up` comes after the checks and the push. The learner writes a task for each note of a checker that the run did not repair. It also writes one for each point that a yes names as a follow-up task. A `T` line of `check_use` is no such note. A note or a point can weaken a hold or an automatic yes. With no permission of the person, it gets no task. After a new plan, the spec can have a part `## For a follow-up task`. The learner writes all its lines into one task.
 - The safety checker reads these tasks in the step `check_follow_ups`. A bad result goes to `correct_follow_ups`, which has 3 tries.
 - After the merge, the step `queue_follow_ups` copies them into `.codeumbrella/queue/`.
 
