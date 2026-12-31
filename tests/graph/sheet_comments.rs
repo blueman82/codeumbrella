@@ -157,3 +157,28 @@ fn a_quote_sign_in_a_word_does_not_stop_the_split_of_a_one_line_map() {
         assert_eq!(done.text, step("mine", 2), "{word}");
     }
 }
+
+/// A `#` in a quoted text starts no comment.
+#[test]
+fn a_hash_in_a_quoted_text_of_a_removed_step_is_no_comment() {
+    let step =
+        |word: &str| format!("  gone:\n    type: command\n    run: [[echo, \"fix #{word}\"]]\n");
+    let done = merge(
+        &(BASE.to_owned() + &step("1")),
+        &(BASE.to_owned() + &step("2")),
+        BASE,
+    );
+    let report = done.report.join("\n");
+    assert!(report.contains("Removed step: gone."), "{report}");
+    assert!(!report.contains("in a comment"), "{report}");
+}
+
+/// `''` in a quoted key is one quote, so the key does not end there.
+#[test]
+fn a_doubled_quote_in_a_quoted_key_keeps_the_key_whole() {
+    let step = |model: &str, tries: u8| {
+        format!("{BASE}  'it''s':\n    type: command\n    model: {model}\n    max_tries: {tries}\n")
+    };
+    let done = merge(&step("a", 1), &step("mine", 1), &step("new", 2));
+    assert_eq!(done.text, step("mine", 2), "{:?}", done.report);
+}

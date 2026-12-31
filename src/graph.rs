@@ -812,14 +812,16 @@ fn indent(line: &str) -> usize {
 /// The key token at the start of `text`, and the rest after its `:`.
 fn key_of(text: &str) -> Option<(&str, &str)> {
     let end = match text.chars().next()? {
-        quote @ ('"' | '\'') => {
-            let mut escaped = false;
-            let close = text.char_indices().skip(1).find(|&(_, c)| {
-                let found = c == quote && !escaped;
-                escaped = quote == '"' && c == '\\' && !escaped;
-                found
-            })?;
-            close.0.saturating_add(1)
+        '"' | '\'' => {
+            // The token ends at the first character after the quoted text.
+            let (mut scan, mut before) = (Quotes::default(), ' ');
+            text.char_indices()
+                .find(|&(_, c)| {
+                    let quoted = scan.holds(c, before);
+                    before = c;
+                    !quoted
+                })?
+                .0
         }
         _ => {
             text.match_indices(':')
@@ -1177,14 +1179,17 @@ fn added_lines(base: &str, mine: &str, new: &str) -> String {
         .collect()
 }
 
-/// Where the comment of a line starts: at a `#` at the start of the line or
-/// after a space or a tab.
+/// Where the comment of a line starts: at a `#` out of quoted text, at the
+/// start of the line or after a space or a tab.
 fn comment_start(line: &str) -> Option<usize> {
-    let starts = |i: &usize| {
-        let head = line.get(..*i).unwrap_or_default();
-        head.chars().next_back().is_none_or(char::is_whitespace)
-    };
-    line.match_indices('#').map(|(i, _)| i).find(starts)
+    let (mut scan, mut before) = (Quotes::default(), ' ');
+    line.char_indices()
+        .find(|&(_, c)| {
+            let starts = !scan.holds(c, before) && c == '#' && before.is_whitespace();
+            before = c;
+            starts
+        })
+        .map(|(at, _)| at)
 }
 
 /// The comments of a text: each one from its `#` to the end of its line.
