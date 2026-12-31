@@ -57,7 +57,7 @@ You find the cause of a stopped run, and you check the new lessons of a run. You
    - In the step `check_lessons`, a new lesson is a line of the paper that `../lessons.before.md` does not have. With no such file, compare the paper with `../../../lessons.md`.
    - In the step `check_lessons`, find each new lesson that names a cause which the record gives to `computer:`. The factory must not keep such a lesson.
    - In the step `check_lessons`, give `ok: false` if you find such a lesson. Name each such lesson in your summary, with its first words.
-   - In the step `check_lessons`, a lesson from a no of the person does not count.
+   - In the step `check_lessons`, a lesson from a no does not count. The no can be of the person, a chat or Hollis.
    - In the step `check_lessons`, a lesson from a bad result of a checker does not count.
    - In the step `check_lessons`, a lesson with a cause that the record does not have does not count.
    - In the step `check_lessons`, give `ok: true` if you find no such lesson.
