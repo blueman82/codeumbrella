@@ -6,6 +6,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- An error of the list of goals does not stop the automatic start of the next queue task. `codeumbrella queue` shows the error.
+- A fault that comes while the automatic start counts the runs holds that start.
+
+## [0.17.0] - 2026-12-31
+
 ### Changed
 
 - The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
@@ -1688,7 +1695,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.16.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/943b8832a3455732a16b05610ad1a53578a65630...master
+
+[0.17.0]: https://github.com/blueman82/codeumbrella/commit/943b8832a3455732a16b05610ad1a53578a65630
 
 [0.16.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.2
 
