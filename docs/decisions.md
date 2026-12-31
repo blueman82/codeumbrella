@@ -3051,7 +3051,7 @@ The cause: two checks found two gaps in the automatic start before its merge.
 The solutions:
 
 - `auto-start` looks for faults before the count of the runs, and one more time after it. We use this one.
-- One read of the run folders for the two was rejected. The events of a run are in a second file, so a `resume` can change the run between the two files. It also changes what `queue` and `status` use.
+- One read of the run folders for the two was rejected. The events of a run are in a second file. A `resume` can thus change the run between the two files. It also changes what `queue` and `status` use.
 - Only one look after the count was rejected. A `resume` between the count and that look gives a run that nobody counted.
 - `auto-start` removes `auto-start.error` one time, directly before it looks at the list of goals. We use this one.
 - A third remove of that file was rejected. An error of the list then stays after its correction while the queue is empty.
