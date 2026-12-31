@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
+- In Hollis, you can say "first" or "last" for a new task, and the card shows its position.
+- A chat adds a queue task with `python3 -B monitoring/hollis/queue_names.py add`.
+
+## [0.17.1] - 2026-12-31
+
 ### Fixed
 
 - An error of the list of goals does not stop the automatic start of the next queue task. `codeumbrella queue` shows the error.
@@ -15,9 +23,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
-- The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
-- In Hollis, you can say "first" or "last" for a new task, and the card shows its position.
-- A chat adds a queue task with `python3 -B monitoring/hollis/queue_names.py add`.
 - With `checks: local`, the local checks wait for the test position, as the full tests do. Install the new command before you add the line `one_at_a_time` to a command step. An earlier command refuses that sheet. Run `codeumbrella init --update`.
 - The builder and the simplifier no longer run all tests when a change can break all targets. The step `run_tests` does the full test. Run `codeumbrella init --update`.
 
@@ -1695,7 +1700,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/943b8832a3455732a16b05610ad1a53578a65630...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.17.1...master
+
+[0.17.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.17.1
 
 [0.17.0]: https://github.com/blueman82/codeumbrella/commit/943b8832a3455732a16b05610ad1a53578a65630
 
