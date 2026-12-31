@@ -271,10 +271,11 @@ steps:
   # `set_version` stops such a run. The command runs no part of the task.
   #
   # The step then writes the folder `approved-rules` of the run folder. It has
-  # each `AGENTS.md` and `CLAUDE.md` of the commit where the run starts. The
-  # workers read their rules there, and no worker can write it. A `CLAUDE.md`
-  # with only `@AGENTS.md` is not there. An error empties the folder `work`
-  # and stops the run.
+  # the `AGENTS.md` and `CLAUDE.md` files of the commit where the run starts.
+  # The workers read their rules there, and no worker can write it. A
+  # `CLAUDE.md` with only `@AGENTS.md`, or with the text of the `AGENTS.md` of
+  # its folder, is not there. An error empties the folder `work` and stops the
+  # run.
   copy:
     type: command
     run:
@@ -328,9 +329,11 @@ steps:
           }
         - &approved_rules |
           # `approved_rules <repository> <commit>` writes the folder
-          # `approved-rules` of the run folder. It has each `AGENTS.md` and
-          # `CLAUDE.md` of the commit. The list is first in `approved-rules.new`.
-          # So after an error, the folder of before stays.
+          # `approved-rules` of the run folder. It has the `AGENTS.md` and
+          # `CLAUDE.md` files of the commit. A `CLAUDE.md` with only
+          # `@AGENTS.md`, or with the text of the `AGENTS.md` of its folder, is
+          # not there. The list is first in `approved-rules.new`. So after an
+          # error, the folder of before stays.
           approved_rules() (
             g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
             r=.codeumbrella/runs/{run}
@@ -2482,7 +2485,8 @@ steps:
   # The change shows such a sentence as incorrect, or a report names it. A
   # sentence that the change only does not show stays. It is an open item of
   # the checklist only if the log also does not show it.
-  # After a violation of STE, the writer can correct the title.
+  # After a violation of STE, the writer can correct the title. It also
+  # corrects a title with refused words.
   write_pr:
     role: writer
     provider: claude
@@ -2492,7 +2496,16 @@ steps:
     writes: [pr]
     next: size_check
 
-  # No AI. The first command looks in the full `body.md` of the paper `pr` for
+  # No AI. The first command reads `title.txt` of the paper `pr`, also with no
+  # `body.md`. It refuses words that stop the checks on GitHub, such as
+  # `[skip ci]`. It also refuses a closing word before an issue, such as
+  # `fixes #5`. White space counts as one space, also at a line end. It does
+  # not read a title that is a link or not there.
+  #
+  # The check reads only the paper. The person can change the title on GitHub,
+  # and the PR text can still close an issue.
+  #
+  # Then the command looks in the full `body.md` of the paper `pr` for
   # the headings `## For the person` and `## PR text checklist`. These parts
   # are not for GitHub. Such a heading gives a bad result, and the writer
   # corrects the text after `repair`. A text in a code block is no heading.
@@ -2508,7 +2521,7 @@ steps:
   # HTML tag, the command refuses each `<!--`, also in code. After a link with
   # more than a plain address, it does so up to the end of the paragraph.
   #
-  # `find_pr` and `open_pr` run the same command before they send the text.
+  # `find_pr` and `open_pr` run the same command before they send the paper.
   # This check is against an error of a worker. It finds no heading in a list
   # item, in a block with `>` or in HTML.
   #
@@ -2551,6 +2564,34 @@ steps:
         - sh
         - -c
         - |
+          t=.codeumbrella/runs/{run}/papers/pr/title.txt
+          if [ -f "$t" ] && [ ! -L "$t" ]; then
+            # This is the text that `gh` gets: the shell removes each NUL byte.
+            title=$(cat "$t") && words=$(printf '%s\n' "$title" | LC_ALL=C awk '
+              { text = text $0 " " }
+              END {
+                # One space at the start gives each word a sign before it.
+                text = " " text
+                gsub(/[ \t\n\r\f\v]+/, " ", text)
+                low = tolower(text)
+                word = "(close[sd]?|fix(es|ed)?|resolve[sd]?)"
+                repo = "[a-z0-9_.-]+/[a-z0-9_.-]+"
+                link = "https?://(www[.])?github[.]com/[^ ]*"
+                issue = "((" repo ")?#[0-9]+|gh-[0-9]+|" link ")"
+                if (match(low, /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/))
+                  found = substr(text, RSTART, RLENGTH)
+                else if (match(low, "[^a-z0-9]" word "((( *: *)| +)" issue "|#[0-9]+)"))
+                  found = substr(text, RSTART + 1, RLENGTH - 1)
+                # A note of `status` has space for this count of signs.
+                shown = 50
+                print substr(found, 1, shown)
+              }') || { echo "cannot look for refused words in $t" >&2; exit 1; }
+            if [ -n "$words" ]; then
+              case $words in "["*) harm="stop the GitHub checks" ;; *) harm="close an issue" ;; esac
+              printf '%s\n' "refused, title.txt has \"$words\". At the merge, this can $harm. Change these words. After a stop, write write_pr as the value of at in state.json, and then use resume." >&2
+              exit 1
+            fi
+          fi
           f=.codeumbrella/runs/{run}/papers/pr/body.md
           [ -f "$f" ] && [ ! -L "$f" ] || exit 0
           found=$(LC_ALL=C awk '
@@ -3023,7 +3064,8 @@ steps:
   # only that test.
   #
   # A report can have problems only in the paper `pr`, in `body.md`. An example
-  # is a heading or an open HTML comment that `size_check` refuses. Then the
+  # is a heading or an open HTML comment that `size_check` refuses. Refused
+  # words in `title.txt` are a second example. Then the
   # builder changes no file and gives a good result. The run goes to `write_pr`, where the writer
   # corrects the text. It uses no try of `plan`.
   #
@@ -3288,10 +3330,11 @@ steps:
   # stops at `open_pr`.
   #
   # The next command is the first command of `size_check`. It refuses a
-  # `body.md` with a heading that is not for GitHub, or with an HTML comment
-  # out of code. The note names the problem.
-  # Then write `write_pr` as the value of `at` in `state.json`, and use
-  # `resume`. Do not correct `body.md` by hand: a changed paper stops the run.
+  # `title.txt` with refused words. It also refuses a `body.md` with a heading
+  # that is not for GitHub, or with an HTML comment out of code. The note names
+  # the problem. Then write `write_pr` as the value of `at` in `state.json`, and
+  # use `resume`. Do not correct the paper by hand: a changed paper stops the
+  # run.
   #
   # The last command of `find_pr` and `open_pr` prints the commit of the file
   # `pushed` before the PR link. `show_github_checks` prints the two again, so
@@ -5959,6 +6002,10 @@ steps:
   # the notebook proves. It also has three lists with a limit of size, and a
   # line tells each cut. The body and the title have no link to a chat with an
   # AI. The manual steps are below each heading `For the person` of level 2 or 3.
+  #
+  # The title is the first line of the goal. The step changes its signs that
+  # GitHub reads as a command. Brackets of words that stop the checks become
+  # `(` and `)`. A space comes into `#5`, `GH-5` and the `://` of a GitHub link.
   open_goal_pr:
     type: command
     run:
@@ -5994,7 +6041,16 @@ steps:
           p=$r/papers/pr
           rm -rf "$p" && mkdir -p "$p" || exit 1
           # The link goes away before the cut, so no part of it stays.
-          title=$(jq -er "$no_chat_jq"'.task | split("\n")[0] | no_chat | .[:200]' "$r/state.json") || exit 1
+          # The person writes this title, and no worker corrects it. So the step
+          # changes each sign that GitHub reads as a command. The new spaces
+          # count for the cut.
+          title=$(jq -er "$no_chat_jq"'
+            def safe:
+              gsub("\\[(?<w>skip\\s+ci|ci\\s+skip|no\\s+ci|skip\\s+actions|actions\\s+skip)\\]"; "(\(.w))"; "i")
+              | gsub("#(?<d>[0-9])"; "# \(.d)")
+              | gsub("(?<g>gh-)(?<d>[0-9])"; "\(.g) \(.d)"; "i")
+              | gsub("(?<s>https?):(?<l>//(www\\.)?github\\.com/)"; "\(.s): \(.l)"; "i");
+            .task | split("\n")[0] | no_chat | safe | .[:200]' "$r/state.json") || exit 1
           printf '%s\n' "$title" > "$p/title.txt" || exit 1
           goal_lists "$sha"
           jq -r '.task' "$r/state.json" > "$tmp/task" || exit 1

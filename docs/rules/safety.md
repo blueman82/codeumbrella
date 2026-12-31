@@ -320,7 +320,7 @@ These lines are for `checks: local`. (D148)
 ## The PR text
 
 - A `repair` with problems only in the paper `pr` changes no file and uses no try of `plan`. A problem of a checker in `title.txt` goes to `plan`.
-- The writer corrects a sentence of parts 1 to 5 that the change shows as incorrect. It also corrects a sentence that a report names. It keeps the purpose, each point of the no, and a sentence that the change only does not show. It changes the title only for a violation of STE. (D61)
+- The writer corrects a sentence of parts 1 to 5 that the change shows as incorrect. It also corrects a sentence that a report names. It keeps the purpose, each point of the no, and a sentence that the change only does not show. It changes the title only for a violation of STE or for refused words. (D61, D208)
 - The writer has the walls of the reviewer and one write entry for the paper `pr`. It writes no file of the work copy and commits nothing.
 - The writer has a deny rule for the work copy, not for the full project folder.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show gives a bad result.
