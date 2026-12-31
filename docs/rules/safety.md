@@ -8,7 +8,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
-- A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master, the version files and the new number of a decision added. (D112, D140, D188)
+- A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master, the version files and the new number of a decision added. (D112, D140, D189)
 - Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests Hollis's walls. (D143)
 - With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143) It answers none in a goal.
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
