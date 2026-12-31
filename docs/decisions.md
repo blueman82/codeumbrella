@@ -3532,10 +3532,10 @@ The solutions for the name of the default branch in `take_master`:
 
 The known limits:
 
-- A page that a rules file names still comes from the work copy.
+- A page that a rules file names comes from the work copy, as before.
 - In a goal, `copy` uses no network. A new rule of the person gets to the planner and the builder only after `take_master`.
 - After `take_master`, the rules can be newer than the code of the goal.
-- A rules file that an earlier task added for a new folder is no rule until the yes of the person.
+- An earlier task can add a rules file for a new folder. It is no rule until the yes of the person.
 
 These sentences no longer apply:
 
