@@ -2459,7 +2459,7 @@ fn free_goal(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
     if work.iter().any(|(_, w)| !matches!(w, Work::Task(_))) {
         return Ok(None);
     }
-    // The newest second of a goal run, and if each goal of it is complete.
+    // The newest second of a goal run, and if a goal of it is not complete.
     let mut newest: Option<(u64, bool)> = None;
     for dir in sorted(runs)? {
         let Ok(run) = Run::open(dir.clone()) else {
@@ -2472,14 +2472,10 @@ fn free_goal(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
         let second = id.split('-').nth(1).and_then(|s| s.parse().ok());
         let second: u64 = second.with_context(|| format!("{id} is not a run id"))?;
         let complete = run.state.status == Status::Done && run.state.conducting;
-        newest = match newest {
-            Some((at, all)) if at == second => Some((at, all && complete)),
-            Some((at, all)) if at > second => Some((at, all)),
-            _ => Some((second, complete)),
-        };
+        newest = newest.max(Some((second, !complete)));
     }
     match newest {
-        Some((_, true)) => first_goal(),
+        Some((_, false)) => first_goal(),
         _ => Ok(None),
     }
 }

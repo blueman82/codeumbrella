@@ -341,10 +341,12 @@ impl Graph {
         Ok(())
     }
 
-    /// Checks the line `auto_start`.
-    fn check_auto_start(&self) -> Result<()> {
+    /// Checks the lines `auto_start` and `ste`.
+    fn check_top_lines(&self) -> Result<()> {
         let none = self.auto_start.as_ref().is_some_and(|a| a.max_runs == 0);
         ensure!(!none, "auto_start: max_runs must be 1 or more");
+        let ste_words = !self.ste.iter().any(String::is_empty);
+        ensure!(ste_words, "the ste line has an empty word");
         Ok(())
     }
 
@@ -463,9 +465,8 @@ impl Graph {
         self.check_inspector(roles)?;
         self.check_override()?;
         self.check_busy()?;
-        self.check_conductor().and(self.check_auto_start())?;
-        let ste_words = !self.ste.iter().any(String::is_empty);
-        ensure!(ste_words, "the ste line has an empty word");
+        self.check_conductor()?;
+        self.check_top_lines()?;
         for (name, step) in &self.steps {
             for target in [&step.next, &step.on_bad].into_iter().flatten() {
                 self.step(target).with_context(|| format!("step {name}"))?;
