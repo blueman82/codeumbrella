@@ -12,6 +12,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The command `goal --next` starts the first goal of `.codeumbrella/goals/`. With `auto_start`, the next goal starts after a complete goal.
 - With `auto_start`, `queue` and `status` tell about the starts and each task that waits.
 
+### Changed
+
+- With `checks: local`, the local checks wait for the test position, as the full tests do. Install the new command before you add the line `one_at_a_time` to a command step. An earlier command refuses that sheet. Run `codeumbrella init --update`.
+- The builder and the simplifier no longer run all tests when a change can break all targets. The step `run_tests` does the full test. Run `codeumbrella init --update`.
+
 ## [0.15.3] - 2026-12-31
 
 ### Fixed

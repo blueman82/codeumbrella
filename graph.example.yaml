@@ -43,10 +43,11 @@
 #              code gives a bad result. The task must have a line
 #              `Test command:`. In a fan, such a step gets one second
 #              check, if each bad step of the fan has this cause.
-#   one_at_a_time  Only for a worker step. `true` or `false` (the default).
-#              With `true`, only one such step works at a time, for all your
-#              projects. The step waits before `skip_if`. The wait does not
-#              count in the time of the worker. See the block `busy` below.
+#   one_at_a_time  Only for a worker step and a command step. `true` or `false`
+#              (the default). With `true`, only one such step works at a time,
+#              for all your projects. A worker step waits before `skip_if`. A
+#              command step waits only with `checks: local`. The wait does not
+#              count in the time of the step. See the block `busy` below.
 #   reads      The papers that the step reads. A paper is a folder of files
 #              that one step writes for other steps.
 #   writes     The papers that the step writes. No other worker can change them.
@@ -129,7 +130,8 @@
 #
 #   no_wait           Optional. A list of steps that do not read the load. The
 #                     steps of the merge are here, because a run that waits
-#                     with the merge lock stops other runs.
+#                     with the merge lock stops other runs. `no_wait` does not
+#                     change the wait for the position of `one_at_a_time`.
 #
 # The load is approximately the count of the commands that want a processor
 # core. `sysctl -n hw.ncpu` gives the count of the cores. The values
@@ -142,7 +144,8 @@
 # the inspector do not wait. The wait does not count in the time of the step.
 #
 # There are two waits: for the load, and for the position of `one_at_a_time`.
-# A run does not hold the position while it waits for the load. The file
+# A run does not hold the position while it waits for the load. A command step
+# uses the position only with `checks: local`. The file
 # `waits_for_position` in the run folder is there during a wait. It has one
 # line for each step that waits, with the cause `load` or `position`.
 #
@@ -3312,6 +3315,10 @@ steps:
   #     bad check of GitHub Actions does. A fault of the setup stops the run
   #     here, with the exit status 5. An example is a stopped Docker.
   #
+  # The line `one_at_a_time` counts only with `checks: local`. Then the step
+  # waits for the test position, because each local check can run tests. With
+  # `checks: github`, the step runs no test and can wait an hour for GitHub.
+  #
   # The output has three lines: the checks, the commit and the PR link. The
   # last two come from the step before. Each start reads `body.md` one time,
   # right after its checks, and makes the text new from it. So a second start
@@ -3343,6 +3350,7 @@ steps:
   # gets no space. The cut at 100 characters comes last.
   show_github_checks:
     type: command
+    one_at_a_time: true
     run: &github_checks_run
       - *check_pr
       - *check_headings
@@ -4418,8 +4426,13 @@ steps:
   # With `checks: local`, the step runs the local checks on that commit. A bad
   # check has the exit code 1 and goes to `take_master`. A fault of the setup
   # has the exit code 5 and stops the run here.
+  #
+  # With `checks: local`, the step has the test position while the checks run.
+  # It frees the position before `merge` gets the merge lock. So no step that
+  # waits for the merge lock has the position.
   wait_for_joined_checks:
     type: command
+    one_at_a_time: true
     run:
       - *check_pr
       - *check_headings
@@ -5869,9 +5882,10 @@ steps:
 
   # No AI. The checks of the PR of the goal, with the same commands as
   # `show_github_checks`. A bad check stops the goal. The error then tells the
-  # next step.
+  # next step. With `checks: local`, this step waits for the test position too.
   check_goal_pr:
     type: command
+    one_at_a_time: true
     run: *github_checks_run
     next: show_goal
 

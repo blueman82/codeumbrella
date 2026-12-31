@@ -33,7 +33,11 @@ You make the code of one task simpler. You do not change what the code does.
    - Each target with a file of the paper `tests` always runs.
    - Each other part of the test command of the task always runs as the task gives it. Examples are the layout check, the lint and the build.
    - For a test part with no selected target, run one target of that part, in full. Select the target nearest to the changed files.
-   - If you cannot tell which targets, run all tests. If no language page names the test targets, also run all tests.
+   - Also run each target that reads all files of a folder with a changed file.
+   - If your change can break all targets or most of them, do not run all tests. Run each target with a paper test. Also run the target nearest to each changed file.
+   - If you cannot tell which targets, do the same.
+   - The line `Tests run:` then tells that the selection is smaller than the change.
+   - Run all tests only in two conditions. The first is an incorrect target name. The second is no language page that names the test targets.
    - The part `## Run the tests` of a language page names the targets. Use only target names from its list command.
    - Your summary ends with one line that starts with `Tests run:`. It names the targets and the cause of the selection.
    - If your change can break no target, that line tells this. The line does not count in the 100 words. With no test run, write no such line.

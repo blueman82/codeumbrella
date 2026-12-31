@@ -91,7 +91,8 @@ pub struct Step {
     /// `on_bad`. Only for a worker step with `on_bad`.
     pub error_is_bad: bool,
     /// `true`: only one such step works at a time, in all projects of the
-    /// person. Only for a worker step.
+    /// person. Only for a worker step and a command step. A command step
+    /// uses it only with `checks: local`.
     pub one_at_a_time: bool,
 }
 
@@ -510,8 +511,8 @@ impl Graph {
                 "step {name}: only a worker step with on_bad has error_is_bad"
             );
             ensure!(
-                !step.one_at_a_time || step.kind == Kind::Worker,
-                "step {name}: only a worker step has one_at_a_time"
+                !step.one_at_a_time || matches!(step.kind, Kind::Worker | Kind::Command),
+                "step {name}: only a worker step and a command step have one_at_a_time"
             );
             if (step.kind == Kind::Command) == step.run.is_empty() {
                 bail!("step {name}: a command step, and only a command step, has run lines");
