@@ -8,17 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
-- The checker notes of one run become one queue task with points. Run `codeumbrella init --update`.
 - `init --update` merges the sheet key by key. Your settings stay, and a report tells each change that it replaced or removed.
 - `init --update` checks the new sheet before its first write. A bad sheet changes no file.
 - Breaking: `init --update` refuses for a `Running` run, an unreadable notebook or a new run folder with no notebook. It also refuses for a run that waits at a step that the new sheet does not have.
 - `init --update` changes no file if the new default changed a `{...}` map of yours that has more than one line. Write that map on one line.
 
-### Fixed
-
-- The factory does not give the task of a run again as a follow-up task. Run `codeumbrella init --update`.
-
-## [0.23.0] - 2026-12-31
+## [0.24.0] - 2026-12-31
 
 ### Changed
 
@@ -1800,7 +1795,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.23.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.24.0...master
+
+[0.24.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.24.0
 
 [0.23.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.23.0
 

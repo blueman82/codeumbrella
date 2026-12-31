@@ -3391,39 +3391,6 @@ This decision ends these sentences:
 
 Rule: `docs/rules/sheet.md`, the line with the mark D204, and `roles/attacker.md`, rule 15.
 
-## D205. An update merges the sheet key by key
-
-Date: 31 December 2026. The person expected this behaviour on 29 December 2026.
-
-The cause: one clash made `init --update` put the full new default into `graph.yaml`. The person then moved each setting back by hand.
-
-The two designs:
-
-- `git merge-file` merges texts, and the code divides the sheet into its keys. We use this one. It keeps the comments, the anchors and the layout.
-- The code merges only the read values and writes a new sheet. It was rejected, because it removes all comments, anchors and the layout.
-
-The merge finds each key by its full path. `git merge-file --diff3` gets the text of one key at a time. So two keys on lines that touch are no clash, and a moved step is there one time.
-
-A `{...}` map on more than one line stops the update, if the new default changed that map. The merge cannot read the keys of such a map, so a clash replaced the settings of the person with no line in the report. The two designs that we do not use:
-
-- The new default replaces the map. It was rejected, because settings go away.
-- The merge reads each key of such a map. This is a follow-up task, so it is not in this change.
-
-The first line of the report counts the removed items and the replaced changes. A removed item is a step, a key or a name. The words `all kept` come only with no such item and no such change. A line that says `all kept` before a replaced change was rejected.
-
-All of `steps` can be one `{...}` map on more than one line. The merge then found no step, so it emptied `no_start` and `no_wait`. That makes a wall weaker. So the names of the steps come from the read values of the merged sheet. A merged sheet with no read values changes no file. A stop for each long map of the steps was rejected, because it also stops for a map that the default did not change.
-
-A run that waits does not stop the update, if the new sheet has its step. A refusal for each run that waits was rejected. One question that waits for weeks then stops each update.
-
-These rule sentences no longer apply:
-
-- "A merged sheet that it cannot read is `Kept as .before`." (D137)
-- "The update follows no link." (D14)
-- "If `codeumbrella init --update` comes while a run waits, the entries D120 and D122 tell the path of that run."
-- "`Kept as .before` means that the file has the new default, and the file of before is `<name>.before`." This applies only to the other files, and to a project with no copy.
-
-Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D205.
-
 ## D205. The checker notes of one run become one task with points
 
 Date: 31 December 2026.
@@ -3470,3 +3437,36 @@ This change ends or changes these sentences:
 - `graph.example.yaml` and its copy: "It removes the file of a note only if the change shows the repair of its problem."
 
 Rule: `roles/learner.md`, rule 21. `roles/safety.md`, rule 9. `docs/rules/safety.md`, the lines with the mark D205.
+
+## D206. An update merges the sheet key by key
+
+Date: 31 December 2026. The person expected this behaviour on 29 December 2026.
+
+The cause: one clash made `init --update` put the full new default into `graph.yaml`. The person then moved each setting back by hand.
+
+The two designs:
+
+- `git merge-file` merges texts, and the code divides the sheet into its keys. We use this one. It keeps the comments, the anchors and the layout.
+- The code merges only the read values and writes a new sheet. It was rejected, because it removes all comments, anchors and the layout.
+
+The merge finds each key by its full path. `git merge-file --diff3` gets the text of one key at a time. So two keys on lines that touch are no clash, and a moved step is there one time.
+
+A `{...}` map on more than one line stops the update, if the new default changed that map. The merge cannot read the keys of such a map, so a clash replaced the settings of the person with no line in the report. The two designs that we do not use:
+
+- The new default replaces the map. It was rejected, because settings go away.
+- The merge reads each key of such a map. This is a follow-up task, so it is not in this change.
+
+The first line of the report counts the removed items and the replaced changes. A removed item is a step, a key or a name. The words `all kept` come only with no such item and no such change. A line that says `all kept` before a replaced change was rejected.
+
+All of `steps` can be one `{...}` map on more than one line. The merge then found no step, so it emptied `no_start` and `no_wait`. That makes a wall weaker. So the names of the steps come from the read values of the merged sheet. A merged sheet with no read values changes no file. A stop for each long map of the steps was rejected, because it also stops for a map that the default did not change.
+
+A run that waits does not stop the update, if the new sheet has its step. A refusal for each run that waits was rejected. One question that waits for weeks then stops each update.
+
+These rule sentences no longer apply:
+
+- "A merged sheet that it cannot read is `Kept as .before`." (D137)
+- "The update follows no link." (D14)
+- "If `codeumbrella init --update` comes while a run waits, the entries D120 and D122 tell the path of that run."
+- "`Kept as .before` means that the file has the new default, and the file of before is `<name>.before`." This applies only to the other files, and to a project with no copy.
+
+Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D206.
