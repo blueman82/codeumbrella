@@ -8,6 +8,7 @@
 use crate::common;
 
 use serde_json::{Value, json};
+use std::os::unix::fs::symlink;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -69,6 +70,10 @@ steps:
 /// `again.<part>` tells. With `no-push.<part>`, it writes only its record.
 /// With the file `fault`, the test of the goal needs the file `repair.txt`.
 /// With the file `half`, one try of the examples gives no line for `E2`.
+///
+/// Two runs can work at the same time. A local clone also copies the temporary
+/// folder of a push at work, and that folder can go away. So each clone has
+/// the option `--no-local`.
 const SHOP: &str = r#"#!/bin/sh
 set -eu
 export FROM_SHOP=1
@@ -95,7 +100,7 @@ trial)
   [ ! -f "$CU_DATA/no-trial" ] || { echo "no trial branch" >&2; exit 1; }
   one=
   [ ! -f "$CU_DATA/one-branch" ] || one="--single-branch"
-  [ -d "$c" ] || git clone -q $one "$origin" "$c"
+  [ -d "$c" ] || git clone -q --no-local $one "$origin" "$c"
   b=codeumbrella/$run
   git -C "$c" rev-parse -q --verify "refs/remotes/origin/$b" > /dev/null ||
     git -C "$c" push -q origin "HEAD:refs/heads/$b"
@@ -151,7 +156,7 @@ build)
 push)
   git -C "$d/work" push -q origin "HEAD:refs/heads/codeumbrella/$run"
   rm -rf "$c"
-  git clone -q "$origin" "$c"
+  git clone -q --no-local "$origin" "$c"
   sha=$(git -C "$d/work" rev-parse HEAD)
   echo "$sha" > "$d/pushed"
   if [ -f "$CU_DATA/checks" ]; then
@@ -855,6 +860,19 @@ fn a_clone_of_one_branch_gets_each_merge() {
     is_at(&goal, "Waiting", "approve_goal");
     let found = read(&run_for(&dir, "c").join("found"));
     assert!(found.contains("part-a.txt"), "{found}");
+}
+
+/// The folder has the name of the temporary folder of a push at work. Its link
+/// has no target, so each copy of this folder gives an error. The goal and the
+/// task each make one clone.
+#[test]
+fn a_clone_does_not_copy_the_temporary_folder_of_a_push() {
+    let dir = project(BLOCK);
+    let objects = dir.join("bin/origin.git/objects");
+    let folder = objects.join("tmp_objdir-incoming-test");
+    fs::create_dir(&folder).unwrap();
+    symlink("no-file", folder.join("link")).unwrap();
+    gets_the_approval(&dir);
 }
 
 /// A record of a merge is not sufficient. The trial branch must have it.

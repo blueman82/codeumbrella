@@ -19,7 +19,7 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::{env, fs, thread};
 
 const RUNS: &str = ".codeumbrella/runs";
@@ -268,10 +268,26 @@ fn comes(path: &Path) {
     common::wait_for(common::SILENCE, &what, || 0, || path.exists());
 }
 
-/// Waits until no command works on the run.
-fn is_free(run: &Path) {
-    let ready = || !run.join("lock").exists();
-    common::wait_for(common::SILENCE, "no lock", || 0, ready);
+/// The number of the command that has the lock of `run`.
+fn lock_number(run: &Path) -> String {
+    let text = fs::read_to_string(run.join("lock")).expect("a lock");
+    text.lines().next().expect("a number").to_owned()
+}
+
+/// Tells if the command with this number is live. A sandbox can refuse `kill`.
+/// That error is no proof of an end, so the command then counts as live.
+fn is_live(number: &str) -> bool {
+    let mut kill = Command::new("kill");
+    kill.args(["-0", number]).env("LC_ALL", "C");
+    let out = common::output(&mut kill);
+    out.status.success() || !all(&out).contains("No such process")
+}
+
+/// Waits until the run has no lock and its command `number` ended. The command
+/// removes the file `lock` first, and then it writes the page of the goal.
+fn is_free(run: &Path, number: &str) {
+    let ready = || !run.join("lock").exists() && !is_live(number);
+    common::wait_for(common::SILENCE, "the end of the command", || 0, ready);
 }
 
 /// Ends the command or the group with this number. It can be dead.
@@ -283,8 +299,7 @@ fn kill(number: &str) {
 
 /// Kills only the command that has the lock of `run`. Its worker stays.
 fn kill_command(run: &Path) {
-    let text = fs::read_to_string(run.join("lock")).expect("a lock");
-    kill(text.lines().next().expect("a number"));
+    kill(&lock_number(run));
 }
 
 /// A command that works while the test looks. The end of the guard ends the
@@ -512,9 +527,11 @@ fn no_second_command_works_on_a_task_run_that_ps_does_not_find() {
     own.ends_or_works(&dir);
     assert_eq!(calls(&dir), 1, "two commands work on the task run");
     assert!(!own.ends(), "the second command had a good end");
-    // The first command does its work, and then the goal goes on.
+    // The first command does its work, and then the goal goes on. The file
+    // `lock` can go away immediately, so the test reads its number first.
+    let number = lock_number(&task);
     drop_file(&dir, "hold");
-    is_free(&task);
+    is_free(&task, &number);
     assert_eq!(state(&task)["status"], "Done");
     good(&dir, &resume(&goal));
     is_at(&goal, "Waiting", "approve_goal");
@@ -531,10 +548,41 @@ fn no_second_command_works_on_a_task_run_when_ps_gives_an_error() {
     again.ends_or_works(&dir);
     assert_eq!(calls(&dir), 1, "two workers do the same task");
     again.ends();
+    let number = lock_number(&task);
     drop_file(&dir, "hold");
-    is_free(&task);
+    is_free(&task, &number);
     assert_eq!(state(&task)["status"], "Done");
     assert_eq!(calls(&dir), 1);
+}
+
+/// A thread holds the lock of the page, so the command cannot end after it
+/// removed its file `lock`. The thread sets `released` before it releases the
+/// page. So a wait for the end of the command always sees `released`.
+#[test]
+fn is_free_waits_for_the_command_that_still_writes_the_page() {
+    let dir = project(NO_PS);
+    let (live, goal, task) = at_work(&dir);
+    live.dies();
+    let page = fs::File::create(goal.join("plan.lock")).unwrap();
+    page.lock().unwrap();
+    let number = lock_number(&task);
+    drop_file(&dir, "hold");
+    let released = AtomicBool::new(false);
+    let waited = thread::scope(|scope| {
+        scope.spawn(|| {
+            let ready = || !task.join("lock").exists();
+            common::wait_for(common::SILENCE, "no lock", || 0, ready);
+            // A wait for only the file `lock` gets to its end in this time.
+            for _ in 0..5 {
+                good(&dir, &["queue"]);
+            }
+            released.store(true, Ordering::SeqCst);
+            page.unlock().unwrap();
+        });
+        is_free(&task, &number);
+        released.load(Ordering::SeqCst)
+    });
+    assert!(waited, "the wait ended before the end of the command");
 }
 
 /// The live run `run` keeps its file `lock` and its notebook after each

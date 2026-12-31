@@ -6,6 +6,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-31
+
 ### Changed
 
 - Breaking: a permission in an answer needs a start. Use `The person gave this yes.` for a yes. Use `The person gave this no.` for a no. A task for a weaker hold or automatic yes needs your exact words and their date. Run `codeumbrella init --update` for the pages and `monitoring/hollis/switch on` for Hollis.
