@@ -886,6 +886,37 @@ fn split_block(body: &str, at: At) -> (Vec<Part>, String) {
     (parts, pending)
 }
 
+/// The quoted texts of a YAML line, the same for each scan of a sheet.
+#[derive(Default)]
+struct Quotes {
+    open: Option<char>,
+    escaped: bool,
+    closed_single: bool,
+}
+
+impl Quotes {
+    /// Reads `c`, which comes after `before`. Tells if `c` is a quote sign or
+    /// a part of a quoted text.
+    fn holds(&mut self, c: char, before: char) -> bool {
+        // `''` in a single-quoted text is one quote of that text.
+        let doubled = std::mem::take(&mut self.closed_single) && c == '\'';
+        if let Some(q) = self.open {
+            if c == q && !self.escaped {
+                self.open = None;
+                self.closed_single = q == '\'';
+            }
+            self.escaped = q == '"' && c == '\\' && !self.escaped;
+            return true;
+        }
+        // A quote in a word is text, as in `don't`.
+        let starts = doubled || before.is_whitespace() || "[{,:".contains(before);
+        if starts && matches!(c, '"' | '\'') {
+            self.open = Some(c);
+        }
+        self.open.is_some()
+    }
+}
+
 /// The byte after the `}` of the `{...}` map that is the value of the key in
 /// the first line of `text`. The map can start on a later line.
 fn flow_end(text: &str) -> Option<usize> {
@@ -906,19 +937,13 @@ fn flow_end(text: &str) -> Option<usize> {
     }
     let open = text.len().saturating_sub(value.len());
     let mut depth = 0_u32;
-    let (mut quote, mut escaped, mut comment, mut before) = (None, false, false, ' ');
+    let (mut quotes, mut comment, mut before) = (Quotes::default(), false, ' ');
     for (i, c) in value.char_indices() {
         if comment {
             comment = c != '\n';
-        } else if let Some(q) = quote {
-            if c == q && !escaped {
-                quote = None;
-            }
-            escaped = q == '"' && c == '\\' && !escaped;
-        } else {
+        } else if !quotes.holds(c, before) {
             match c {
                 '#' if before.is_whitespace() => comment = true,
-                '"' | '\'' if before.is_whitespace() || "[{,:".contains(before) => quote = Some(c),
                 '{' | '[' => depth = depth.checked_add(1)?,
                 '}' | ']' => depth = depth.checked_sub(1)?,
                 _ => {}
@@ -1018,7 +1043,7 @@ fn map_of(text: &str, at: At) -> Option<Map> {
 /// Splits a one-line map that opens at the byte `open` of `text`.
 fn split_flow(text: &str, open: usize) -> Option<Map> {
     let mut depth = 0_u32;
-    let (mut quote, mut escaped) = (None, false);
+    let (mut quotes, mut before) = (Quotes::default(), ' ');
     let mut start = open.saturating_add(1);
     let mut parts = Vec::new();
     for (i, c) in text
@@ -1026,15 +1051,12 @@ fn split_flow(text: &str, open: usize) -> Option<Map> {
         .char_indices()
         .map(|(i, c)| (i.saturating_add(open), c))
     {
-        if let Some(q) = quote {
-            if c == q && !escaped {
-                quote = None;
-            }
-            escaped = q == '"' && c == '\\' && !escaped;
+        let quoted = quotes.holds(c, before);
+        before = c;
+        if quoted {
             continue;
         }
         match c {
-            '"' | '\'' => quote = Some(c),
             '{' | '[' => depth = depth.checked_add(1)?,
             '}' | ']' => depth = depth.checked_sub(1)?,
             '\n' => return None,
@@ -1099,17 +1121,12 @@ fn marks(text: &str, sign: char) -> Vec<(usize, String)> {
         if block.is_some_and(|column| line.trim().is_empty() || indent(line) > column) {
             continue;
         }
-        let (mut quote, mut before, mut last) = (None, ' ', "");
+        let (mut quotes, mut before, mut last) = (Quotes::default(), ' ', "");
         for (i, c) in line.char_indices() {
-            if let Some(q) = quote {
-                if c == q {
-                    quote = None;
-                }
-            } else if c == '#' && before.is_whitespace() {
+            let quoted = quotes.holds(c, before);
+            if !quoted && c == '#' && before.is_whitespace() {
                 break;
-            } else if matches!(c, '"' | '\'') && " [{,".contains(before) {
-                quote = Some(c);
-            } else if c == sign && " [{,".contains(before) {
+            } else if !quoted && c == sign && " [{,".contains(before) {
                 let rest = line.get(i.saturating_add(1)..).unwrap_or_default();
                 let end = rest.find(|c: char| c.is_whitespace() || ",[]{}".contains(c));
                 let name = rest.get(..end.unwrap_or(rest.len())).unwrap_or_default();

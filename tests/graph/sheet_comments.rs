@@ -1,4 +1,4 @@
-//! The comments of the person in `merge_sheet`.
+//! The comments and the quotes of the person in `merge_sheet`.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -138,4 +138,22 @@ fn a_map_that_continues_at_the_column_of_its_key_stops_the_merge() {
         "{:?}",
         done.cause
     );
+}
+
+/// An apostrophe in a word opens no quoted text, and `''` closes none.
+#[test]
+fn a_quote_sign_in_a_word_does_not_stop_the_split_of_a_one_line_map() {
+    for word in ["don't", "'it''s, {x'"] {
+        let step = |model: &str, tries: u8| {
+            let map = format!(
+                "{{type: command, model: {model}, max_tries: {tries}, run: [[echo, {word}]]}}"
+            );
+            BASE.replace(
+                "\n    type: command\n    run: [[git, push]]",
+                &format!(" {map}"),
+            )
+        };
+        let done = merge(&step("a", 1), &step("mine", 1), &step("new", 2));
+        assert_eq!(done.text, step("mine", 2), "{word}");
+    }
 }
