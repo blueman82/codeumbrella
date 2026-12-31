@@ -53,8 +53,9 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
     - The marked command can have the end ` > "$TMPDIR/<name>" 2>&1`, also with no quotation marks. The supervisor removes one such end before the compare. (D133)
     - The name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. Each different end stays a part of the command. (D133)
     - If the text before the end stops at `;`, `|`, `&` or a line end, its signs count. The redirect is then a second command. (D133)
-  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
+  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. A stop at a time limit that is no result does not count. (D110, D198)
   - `No test run:`: no marked command with the exit code 0. (D110)
+  - `No test run:` also comes after a stop that is no result, with a part that has no good run. The line names the part, the cause and the time limit. It does not put the fault only on the command of the checker. (D198)
 - A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit`, `check_tests` and `test_goal` only. (D110, D115)
 - A fan part gets one second check if its worker said good and its exit codes make the result bad. (D118)
   - Each bad part of the fan must have this cause. If the worker of a bad part said bad, no part gets a second check.
@@ -74,6 +75,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
   - With no lock file, the supervisor prints one line, and the step works.
 - With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The good runs before and after it count together, and they must run the full part of the test command. A bad run of a target that exists stays bad. (D154, D158)
+- With `full_tests` and `.codeumbrella/test-cover`, a marked command of Claude that stops at a time limit is no result. It is not a good run, and it is not a bad test. (D198)
+  - A stop has the exit code 143, and the second line of its result starts with `Command timed out after `. The exit code 143 of Codex stays bad. (D198)
+  - Each part of the stopped command must run a part of the test command. A part `cd <folder>` does not count. A different stopped command stays bad. (D198)
+  - A run in parts is good only with two conditions. Each part has a good run with the exit code 0, and the parts together are the full test command. The script tells this. (D198)
+  - With no script or no `full_tests`, a stop gives `Exit code 143:`. (D198)
 - A worker has two time limits. `--step-minutes` is the limit with no new output, and its default is 30. The limit in total is 3 times that. (D152)
   - New output is a longer `trace` file. The stop text ends with `with no new output` or with `in total`.
   - At a limit, the supervisor first ends the commands of the worker, and then the worker. With no `ps`, it ends only the worker and prints one line.
@@ -222,8 +228,10 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The person can set `ste_check` to go to `supervisor_check` before a run. The supervisor runs the check file described in the README. A good result goes to `check`. Exit status 1 goes to `repair`. Other errors stop the run for the owner. (D109)
 - `check` goes to `run_tests`, and `run_tests` goes to `no_locked_files`. `run_tests` keeps no test result. Only `same_master` and `wait_for_joined_checks` go to `merge`. (D168)
 - The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
-  - The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`. That part goes into one file. (D147)
+  - The sources are the checker notes with no repair, the part `## For a follow-up task` of `spec.md` and the points of a yes. That part goes into one file. (D199)
+  - A point of a yes at `look_at_tests` gets a task only if the yes names it as a follow-up task. (D199)
   - The learner first reads each file of an earlier cycle. It removes a file only if the change shows the repair of its problem. The kept files count for the maximum of 3 files. (D124)
+- The learner writes a lesson for each no at `look_at_tests` or `approval`, or tells the cause in its summary. (D199)
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
 - `check_follow_ups` goes to `find_pr`.
 - The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.

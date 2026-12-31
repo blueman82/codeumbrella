@@ -3134,3 +3134,83 @@ Set by: the person, 9 and 31 December 2026
 - Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
 
 Rule: `docs/rules/sheet.md`, `docs/rules/safety.md`, `roles/planner.md` and `roles/attacker.md`.
+
+## D198. A test that stops at its time limit gives no result
+
+Date: 31 December 2026. The person proposed the behaviour on that day.
+
+The cause: in run-1798670484-8822, one full test stopped at 20 minutes with the exit code 143. All 2892 tests were then good in parts, but the step ran again.
+
+A marked command of Claude that stops at a time limit is no result. The step is good only if other good runs are the full test command.
+
+The solutions for the list of the parts:
+
+- The project script `.codeumbrella/test-cover` tells which part has no good run. We use this one. The script is there today, no worker can write it, and the supervisor gets no knowledge of a language.
+- A new line in the sheet with a command that prints a list was rejected. Each sheet needs that line, and it does the same work a second time.
+
+A command can print the text of a stop itself and end with the exit code 143. That cannot make a bad test look good:
+
+- Such a run is only no result. It is not a good run of a part.
+- Each part must have a run with the exit code 0. The script of the project tells which parts there are.
+- A test that is always bad gives no run with the exit code 0. So its part stays missing, and the step is bad.
+- Claude writes the first line with the exit code. The text with a different exit code, or in a different line, changes nothing.
+
+This sentence of D192 no longer applies: "A good part that removes the exit code of a stopped run was rejected."
+
+The known limits:
+
+- A test that hangs, or is bad only sometimes, can stop one time and be good in the next run.
+- The supervisor sets no limit on the count of stops.
+- The supervisor does not read the output of a stopped run.
+
+Rule: `docs/rules/sheet.md`, the lines with the mark D198.
+
+## D199. No point of a yes or a no goes away, and a weaker wall is a fault
+
+Date: 31 December 2026.
+
+The causes, in run-1798674266-9449 and run-1798698178-0439:
+
+- A point of a yes told the run to write a follow-up task. No task came, because the learner had only two sources.
+- A safety checker saw a weaker automatic yes and wrote only a note. The subsequent check did not have the note.
+- A no at `approval` gave no lesson.
+- The fourth check of the reviewer read `AGENTS.md`, but not the `AGENTS.md` of a folder.
+
+The selected design:
+
+- The learner reads each yes with words at `look_at_tests` of the run. The design with only the last yes was rejected, because a point of an earlier yes then goes away.
+- Only the task or an answer of the person gives permission for a weaker automatic yes or hold. For a wall, rule, check or test, only an answer of the person gives it.
+- The chat and Hollis read each line `For the person` from `log.jsonl`.
+- A new command of the sheet that puts the lines into the question was rejected. It adds code and a step to each sheet.
+- A copy of earlier lines by each checker was rejected, because a checker can forget a line.
+- Each no at the two questions gives a lesson, or the summary of the learner tells the cause.
+
+The known limits:
+
+- A line from before a repair can show at `approval`, also after its repair. The name of its step helps the person.
+- A line that does not start with the words `For the person` does not show.
+
+This change ends these sentences:
+
+- `docs/rules/safety.md`: "A follow-up task comes only from two sources."
+- `docs/rules/sheet.md`: "The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`."
+- `roles/learner.md`: "New files have two sources."
+- `roles/learner.md`: "They are the part `## For a follow-up task` of `spec.md` and the last line of each checker."
+- `roles/learner.md`: "The second is a note of a checker that the run did not repair."
+- `roles/learner.md`: "That line is a bad result, or a no of the person."
+- `roles/learner.md`: "The line `Cause:` names the checker and its note, or the part of `spec.md`."
+- `roles/learner.md`: "With no such note and no such part, write no new file and give `ok: true`."
+- `roles/inspector.md`: "In the step `check_lessons`, a lesson from a no of the person does not count."
+- `roles/reviewer.md`: "A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks."
+- `roles/reviewer.md`: "Fourth check: a change can make a line of `docs/rules/safety.md` or `docs/rules/merge.md` weaker."
+- `roles/reviewer.md`: "If the task does not name that line, the result is bad."
+- `roles/safety.md`: "In that step, do only rules 1, 8 and 9."
+- `README.md`: "The source is a note of a checker, or a part that the planner put out of the run."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "They have two sources."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The first is a note of a checker that the run did not repair."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The second is the part `## For a follow-up task` of the spec."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The text of the second source agrees with the spec of this cycle."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One source is a note of a checker in the log."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The other is a line in the part `## For a follow-up task` of the spec."
+
+Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D199. roles/safety.md, rule 12. roles/attacker.md, rule 14. roles/learner.md, rules 4 and 21.

@@ -391,7 +391,8 @@ steps:
   # The checker starts each test command with the mark `: test_command; `.
   # With `exit_codes`, the supervisor reads the exit code of each marked
   # command from the `trace`. A good summary with a bad exit code is a bad
-  # result. The first line of such a result is one of these lines:
+  # result. A stop at the time limit is different, as `full_tests` below
+  # tells. The first line of such a result is one of these lines:
   # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
   # `No test run:`.
   #
@@ -400,7 +401,8 @@ steps:
   # result. For a fault of the command of the checker, the note names
   # `codeumbrella resume`, after the yes of the person. These faults are
   # `No test run:`, `Hidden exit code:` and `Exit code` 126, 127 or 137.
-  # A bad test result gives no such sentence.
+  # A bad test result gives no such sentence. A `No test run:` line about a
+  # stop at the time limit gives none too.
   #
   # The inspector does not start this step again (see `no_start`). This step
   # does not run the `Full check:` command. With no `Test command:` line, it
@@ -412,6 +414,10 @@ steps:
   # such script, this line does nothing. The script also tells if a bad command
   # names no test target. That command does not make the step bad, if the
   # good runs before and after it run its full part.
+  #
+  # With the script, a stop of a test part by Claude at a time limit is no
+  # result. The step is good if other good runs run each part of the test
+  # command in full. With no script, such a stop is a bad exit code.
   #
   # `.codeumbrella/test-kept` keeps a good `test_before` for 24 hours, for the
   # same commit, test command, tool version, factory version, sheet and role
@@ -2890,11 +2896,14 @@ steps:
   # This checker runs the tests that you gave approval for. For the approved
   # test files, it reads the record `compared-tests` of `size_check`. With no
   # record of this commit, it compares the files itself. A permitted new line
-  # is no difference. It starts each
-  # test command with the mark `: test_command; `. With `exit_codes`, the
-  # supervisor reads the exit code of each marked command from the `trace`.
-  # A good summary with a bad exit code is a bad result. Its first line is
-  # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
+  # is no difference.
+  #
+  # It starts each test command with the mark `: test_command; `. With
+  # `exit_codes`, the supervisor reads the exit code of each marked command
+  # from the `trace`.
+  # A good summary with a bad exit code is a bad result. A stop at the time
+  # limit is no result, as `test_before` tells. The first line of a bad result
+  # is `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
   # `No test run:`.
   #
   # The command can be incorrect, and not the code. So this
@@ -3180,18 +3189,19 @@ steps:
           printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed
     next: follow_up
 
-  # A learner writes the follow-up tasks. They have two sources. The first is
-  # a note of a checker that the run did not repair. The learner reads the last
-  # line of each checker in the log.
+  # A learner writes the follow-up tasks. They have three sources. One is a
+  # note of a checker that the run did not repair. The learner reads the last
+  # line of each checker in the log. One is a point of a yes at
+  # `look_at_tests` that the yes names as a follow-up task.
   #
-  # The second is the part `## For a follow-up task` of the spec. The planner
+  # The third is the part `## For a follow-up task` of the spec. The planner
   # writes that part when it divides the task after a repair that asked for a
   # new plan. All lines of that part go into one file. The paper `follow_ups`
   # has 3 files at the maximum.
   #
   # First it reads each file of the paper from an earlier cycle. It removes the
   # file of a note only if the change shows the repair of its problem. The text
-  # of the second source agrees with the spec of this cycle. The files that it
+  # of the third source agrees with the spec of this cycle. The files that it
   # keeps count for the maximum.
   #
   # You see the tasks at the PR question. After GitHub reports `MERGED`, the
@@ -3216,9 +3226,9 @@ steps:
   # a check, a test or a wall weaker gives a bad result. So does a task with
   # no source.
   #
-  # One source is a note of a checker in the log. The other is a line in the
-  # part `## For a follow-up task` of the spec. A line of that part with no task
-  # also gives a bad result. A bad result goes to `correct_follow_ups`.
+  # The sources are a note of a checker in the log, a point of a yes at
+  # `look_at_tests` and a line in the part `## For a follow-up task` of the
+  # spec. A line of that part with no task also gives a bad result. A bad result goes to `correct_follow_ups`.
   check_follow_ups:
     role: safety
     provider: claude

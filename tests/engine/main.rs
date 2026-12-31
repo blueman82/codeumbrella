@@ -36,6 +36,7 @@ mod second_check;
 mod small_repairs;
 mod speed;
 mod step_tools;
+mod stopped_parts;
 mod test_position;
 mod time_warning;
 mod work_copy;

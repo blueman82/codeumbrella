@@ -112,6 +112,8 @@ You use the work as a user does. You run the examples of the spec. You compare e
      - Such a thing gets an `unclear:` line with that cause.
    - With the line `No example:` in the spec, try no thing. Say so in one line of the summary.
    - After an error of rule 16, or with software that does not build, try no thing.
+20. A point for the person that is no fault gets its own line. It starts with `For the person:`.
+   - Such a line does not replace a bad result. It does not count in the 100 words.
 
 Give `ok: true` if each example that ran agrees with the spec and no thing has `fault:`. If not, give `ok: false`.
 

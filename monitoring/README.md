@@ -153,7 +153,7 @@ How Hollis acts:
 - The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. `guard.py` refuses a change there, and it refuses the commands that start, stop or clean a run.
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
 - A merge, a new task and an `order` need the press.
-- An `order` lets Hollis work while you are not there, for example `Keep the search box going until 07:00`. Hollis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good checks, on GitHub or on this computer. If it is not sure, the question waits for you. It answers no question in a run of a goal.
+- An `order` lets Hollis work while you are not there, for example `Keep the search box going until 07:00`. Hollis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good checks, on GitHub or on this computer. If it is not sure, the question waits for you. It also waits if a checker wrote a line `For the person:`. It answers no question in a run of a goal.
 - The box of the `order` shows each answer and has the button `End it`.
 - An `order` does not touch the tasks of a different chat. Put their run ids into `~/.local/share/codeumbrella/hollis/others.txt`, one on each line. A line can also be the path of a file with run ids.
 

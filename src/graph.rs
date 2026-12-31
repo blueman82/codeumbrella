@@ -83,6 +83,7 @@ pub struct Step {
     pub exit_codes: bool,
     /// `true`: a good result also needs a good run of each whole part of the
     /// test command, as `.codeumbrella/test-cover` tells. Needs `exit_codes`.
+    /// With that script, a stop of such a part at a time limit is no result.
     pub full_tests: bool,
     /// Only for a fan step. If only these papers changed after its last bad
     /// result, the good results of the parts that do not read them stay.
