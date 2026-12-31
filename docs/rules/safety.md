@@ -223,7 +223,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## Builds and merges
 
-- The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The builder in `repair` then copies the paper file again. A permitted added line is no difference.
+- In each try, `check_tests` reads the record `compared-tests` of `size_check`. With no record or a different commit, it compares the test files of the paper `tests` itself. A changed test file, or one that is not there, gives `ok: false`. The builder in `repair` puts the approved lines back and keeps each permitted new line. A permitted added line is no difference, for `push`, the record and `check_tests`. (D188)
 - `copy_tests` copies the paper tests before the build that follows `look_at_tests`. (D35)
 - The paper test wins, also when master changed or removed it. Permitted added lines stay. (D36)
 - `push` refuses a changed approved test. Only some added lines are permitted. (D134)

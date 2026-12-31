@@ -17,6 +17,8 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - The words for the results are `good`, `bad`, `skipped` and `no result`. A `cancel` of GitHub is `bad`.
   - The step ends when each check has a result and the list did not change for 120 seconds. A check that starts after that is not in the text.
   - A missing check is not on the PR. But the newest merged PR or an earlier commit of the run has it. The question names it, and a yes is also for it. The step then waits 5 minutes, not 120 seconds. (D134)
+  - The list of the merged PRs starts with the PR that changed last, and it has 5 PRs. The newest merge time in it counts. GitHub has no sort by the merge time. (D188)
+  - A PR that opened first and merged last is in the list. The limit: fewer than five other merged PRs changed after its merge.
   - The step writes the checks and the missing checks of the commit into `github-checks`. (D134)
   - It also ends after 5 minutes with no check or with errors of `gh`. The time limit of the full step is 60 minutes.
   - If GitHub reports no check, the step also reads the field `mergeable` of the PR. For `CONFLICTING`, it ends immediately. The note and the PR text name the merge `conflict`. (D129)
@@ -57,6 +59,7 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - From its start to the end of `wait_for_merge`, the run has the lock `.codeumbrella/merge.lock`. It waits 2 hours for a working run. Such a run has the status `Running`. Its file `alive` has an age of 120 seconds at the maximum. (D173) At the lock of a run that does not work, it stops. (D134)
   - A refused merge gives the lock back if the PR is open and not in the queue. With no known end, the lock stays. (D134)
   - Before a merge, `tested` must have the commit in `pushed`. The branch must have the newest default branch, and no GitHub check can be bad. A bad check stops the run. A check with no result does so after 10 minutes. (D134)
+  - `merge` looks at the default branch before and after the wait for the GitHub checks. With a new commit there, it gives the exit code 3. With `checks: local`, it has no wait and looks one time. (D188)
 - The command step `wait_for_merge` comes after `merge` and before `save_lessons`. It reads the PR each 30 seconds and changes nothing on GitHub. (D112)
   - `MERGED` with the commit in `pushed` and the default branch is good. `MERGED` with a different commit or target stops the run. `CLOSED`, or an open PR with a different commit, also stops it.
   - With an error of `gh`, unknown output or `MERGED` with no merge commit, the step waits and reads again. It does the same for `OPEN`, but not after a removal from the queue.

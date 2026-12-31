@@ -188,7 +188,8 @@
 #     `mode=`, `${3-}` then becomes `${2-}`, because the word `joined` moves to that position.
 #   - In `merge`, remove the line `eval "$4"` and the function `look_at_record`.
 #   - Remove each part that starts with a compare of {checks} and `local`. In
-#     `merge`, the command `wait_for_checks` after `else` stays.
+#     `merge`, the commands `look_at_base` and `wait_for_checks` after `else`
+#     stay.
 
 # The sheet can also have one block `conductor` at the top level:
 #
@@ -1382,8 +1383,9 @@ steps:
   #
   # At its end, the step writes the list `approved-tests` in the run folder.
   # Each line has the mode, the object and the path of one approved test. An
-  # object is the text of a file as git keeps it. `push` compares this list
-  # with the commit that it sends. The start of the step removes the list, so
+  # object is the text of a file as git keeps it. `size_check` compares this
+  # list with the commit of the run branch, and `push` with the commit that it
+  # sends. The start of the step removes the list, so
   # after a bad result there is none.
   #
   # The object in the list is the one that git makes from the paper file. The
@@ -1475,8 +1477,8 @@ steps:
           cp "$now/list" "$text/list"
           mv "$now/list" "$r/approved-tests"
         - sh
-        # The steps `copy_tests`, `push` and `join_master` get this text. It
-        # tells which new line an approved test can have. It uses `r`, the
+        # The steps `copy_tests`, `size_check`, `push` and `join_master` get
+        # this text. It tells which new line an approved test can have. It uses `r`, the
         # run folder, and `g`, the call of git for one copy. The names and the
         # lines are data. Each function works in its own shell, so it changes
         # no word of the step.
@@ -2455,6 +2457,17 @@ steps:
   # line of the step in `log.jsonl` has them. A link or a submodule is not
   # checked. A project with no `AGENTS.md` can have a good result.
   #
+  # The second command compares each approved test with the commit of the run
+  # branch, as `push` does. It writes the file `compared-tests` into the run
+  # folder, and `check_tests` reads it. No worker can write it. Line 1 is
+  # `commit <full SHA>`. Line 2 is `good`, also with a permitted new line, or
+  # `changed approved tests: <names>`. A changed test does not make the step
+  # bad, because the checker reports it with its other faults. With no list
+  # `approved-tests`, or after an error of the compare, there is no record.
+  # The step stops only if it cannot remove or write the record. The record
+  # does not show a change of the work copy with no commit. `push` does not
+  # read it and compares again.
+  #
   # The last command finds the commit of the run branch one time, and it reads
   # only that commit. A good result writes the full SHA into `tested` in the
   # run folder. This is the one record of the tested commit for all checks. The
@@ -2575,6 +2588,26 @@ steps:
             echo "refused, body.md has the heading \"$found\". This text does not go to GitHub. After a stop, write write_pr as the value of at in state.json, and then use resume." >&2
             exit 1
           }
+      - - sh
+        - -c
+        - |
+          export LC_ALL=C GIT_ALLOW_PROTOCOL=none
+          r=.codeumbrella/runs/{run}
+          record=$r/compared-tests
+          g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null --no-replace-objects --literal-pathspecs -C "$r/work" "$@"; }
+          no() { echo "size_check: cannot $1 $record." >&2; exit 1; }
+          rm -f "$record" || no remove
+          [ -f "$r/approved-tests" ] || exit 0
+          eval "$1"
+          if sha=$(g rev-parse --quiet --verify "refs/heads/codeumbrella/{run}^{commit}") && bad=$(changed_tests "$sha"); then
+            line=good
+            [ -z "$bad" ] || line="changed approved tests: $bad"
+            printf 'commit %s\n%s\n' "$sha" "$line" > "$record" || no write
+          else
+            echo "compared-tests: no result, so the checker compares the tests."
+          fi
+        - sh
+        - *approved_shell
       - - sh
         - -c
         - |
@@ -2804,7 +2837,10 @@ steps:
     on_bad: repair
     next: no_locked_files
 
-  # This checker runs the tests that you gave approval for. It starts each
+  # This checker runs the tests that you gave approval for. For the approved
+  # test files, it reads the record `compared-tests` of `size_check`. With no
+  # record of this commit, it compares the files itself. A permitted new line
+  # is no difference. It starts each
   # test command with the mark `: test_command; `. With `exit_codes`, the
   # supervisor reads the exit code of each marked command from the `trace`.
   # A good summary with a bad exit code is a bad result. Its first line is
@@ -3632,12 +3668,14 @@ steps:
           # Gives the checks that the project has, as a JSON list. Such a check
           # is on one of the last five merged PRs. It is also on each PR that
           # merged after that one. So it is always on the newest of them, and each
-          # check of the newest one counts. The list of `gh` is not in the
-          # sequence of the merges. With no clean copy, the branch is empty, and
-          # `gh` then gives the PRs of each branch.
+          # check of the newest one counts. GitHub has no sort by the merge time,
+          # so the list starts with the last change, and a merge is a change.
+          # Five other merged PRs that change after the last merge push it out of
+          # the list. With no clean copy, the branch is empty, and `gh` then
+          # gives the PRs of each branch.
           project_checks() {
             default=$(git symbolic-ref refs/remotes/origin/HEAD 2> /dev/null)
-            merged=$(gh pr list --state merged --base "${default#refs/remotes/origin/}" --limit 5 --json mergedAt,statusCheckRollup) || return 1
+            merged=$(gh pr list --state merged --base "${default#refs/remotes/origin/}" --search "sort:updated-desc" --limit 5 --json mergedAt,statusCheckRollup) || return 1
             printf '%s\n' "$merged" | jq -ce '
               (max_by(.mergedAt).statusCheckRollup // [])
               | map({name: (.name // .context // "" | tostring), workflow: (.workflowName // "" | tostring)})
@@ -4307,6 +4345,8 @@ steps:
   # Before it starts a merge, the step examines these things in this sequence:
   #   - The commit in `tested` is the commit in `pushed`.
   #   - The title of the PR, as told below.
+  #   - The newest default branch, from a new fetch, only for checks on GitHub.
+  #     With a new commit there, the step does not wait for the checks.
   #   - The GitHub checks of the commit in `pushed`. A bad check stops the run
   #     immediately. No repair starts here, because a new commit must have a
   #     new PR question.
@@ -4319,8 +4359,9 @@ steps:
   #   - With `checks: local`, the file `local-checks` and not the GitHub checks.
   #     It must have a good result for the commit in `pushed` and each check of
   #     the list. The person can change the line `checks` while the run waits.
-  #   - The newest default branch, from a new fetch. The commit in `pushed`
-  #     must have it.
+  #   - The newest default branch, from a new fetch, after the wait. The commit
+  #     in `pushed` must have it. After a new commit there, the run goes to
+  #     `same_master`.
   #
   # With `checks: local`, the step sends the results to GitHub again, directly
   # before the merge. It stops at a merge queue, because the queue makes a
@@ -4519,17 +4560,23 @@ steps:
           free=yes
           [ "$(cat "$r/tested" 2> /dev/null)" = "$sha" ] || no_or_back "the file $r/tested does not have the pushed commit $sha, so the checks did not test it." "Write write_pr as the value of at in $r/state.json, then use resume."
           case $title in *[![:space:]]*) ;; *) no "the PR has an empty title. Nothing merged. Write a title for the PR on GitHub. Then use resume." ;; esac
-          if [ "{checks}" = local ]; then look_at_record; else wait_for_checks; fi
           # Without `GIT_DIR`, as the other steps read the clean copy.
           clean_git() { (unset GIT_DIR; git -C "$r/clean" "$@"); }
-          clean_git fetch --quiet --recurse-submodules=no origin "+refs/heads/$default:refs/remotes/origin/$default" || no "cannot read the default branch from GitHub. Nothing merged. Then use resume."
-          new=0
-          clean_git merge-base --is-ancestor "refs/remotes/origin/$default" "$sha" || new=$?
-          case $new in
-            0) ;;
-            1) echo "the default branch $default has a new commit that the pushed commit $sha does not have" >&2; exit 3 ;;
-            *) no "cannot compare the pushed commit with the default branch. Nothing merged." ;;
-          esac
+          # Ends with exit code 3 if the default branch has a new commit.
+          look_at_base() {
+            clean_git fetch --quiet --recurse-submodules=no origin "+refs/heads/$default:refs/remotes/origin/$default" || no "cannot read the default branch from GitHub. Nothing merged. Then use resume."
+            new=0
+            clean_git merge-base --is-ancestor "refs/remotes/origin/$default" "$sha" || new=$?
+            case $new in
+              0) ;;
+              1) echo "the default branch $default has a new commit that the pushed commit $sha does not have" >&2; exit 3 ;;
+              *) no "cannot compare the pushed commit with the default branch. Nothing merged." ;;
+            esac
+          }
+          # A new base comes before the wait, so a slow or bad check of the old
+          # base does not stop the run. It can also change during the wait.
+          if [ "{checks}" = local ]; then look_at_record; else look_at_base; wait_for_checks; fi
+          look_at_base
           if [ "{checks}" = local ]; then
             send
             [ -z "$unsent" ] || no "GitHub did not get each result of the local checks. Nothing merged. Use resume for a new try. The error: $unsent"
