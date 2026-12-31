@@ -3512,3 +3512,34 @@ This change ends or changes these sentences:
 - `roles/planner.md`: "Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D207. `roles/safety.md`, rules 9, 11 and 12. `roles/learner.md`, rule 21.
+
+## D208. In a goal, the workers read only approved rules files
+
+Set by: the chat, 31 December 2026, with the authority of the person
+
+The cause: in a task run of a goal, `approved-rules` came from the trial branch. That branch can hold work of an earlier task with no approval of the person.
+
+A commit with the approval of the person is a commit of the default branch. The solutions for that commit:
+
+- Selected: `copy` uses the commit that the goal got at its start. `take_master` uses the newest commit on `origin`.
+- Rejected: the two steps use the commit where the trial branch started. Then a new rule of the person gets to no task of the goal.
+- Rejected: `copy` also gets the newest commit from `origin`. Then `copy` uses the network, and in a usual run it does not.
+
+The solutions for the name of the default branch in `take_master`:
+
+- Selected: the step asks `origin`, with `ls-remote --symref`. No worker can change the answer.
+- Rejected: the step reads the folder `clean` of the goal run. After a change of the default branch, the person must then type commands.
+
+The known limits:
+
+- A page that a rules file names still comes from the work copy.
+- In a goal, `copy` uses no network. A new rule of the person gets to the planner and the builder only after `take_master`.
+- After `take_master`, the rules can be newer than the code of the goal.
+- A rules file that an earlier task added for a new folder is no rule until the yes of the person.
+
+These sentences no longer apply:
+
+- D175: "In a goal, the trial branch can change the rules files with no yes of the person."
+- `docs/rules/sheet.md`: "A task of a goal uses the trial branch."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D208.

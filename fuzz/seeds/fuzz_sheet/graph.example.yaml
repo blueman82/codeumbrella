@@ -275,6 +275,10 @@ steps:
   # workers read their rules there, and no worker can write it. A `CLAUDE.md`
   # with only `@AGENTS.md` is not there. An error empties the folder `work`
   # and stops the run.
+  #
+  # A task run of a goal starts at the trial branch, which the person did not
+  # see. So its folder comes from the default branch, at the commit that the
+  # goal got at its start.
   copy:
     type: command
     run:
@@ -305,7 +309,7 @@ steps:
             g -C "$w" fetch --quiet --no-tags "$PWD/$from" "+$trial:$trial" "+$default:$default" &&
             g -C "$w" symbolic-ref refs/remotes/origin/HEAD "$trial" &&
             g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha" && own_name "$w" &&
-            copy_rules "$w" "$sha"
+            copy_rules "$w" "$default"
         - sh
         - &limit_needs_test |
           r=.codeumbrella/runs/{run}
@@ -2008,6 +2012,9 @@ steps:
   #
   # Before the first merge, the step writes the folder `approved-rules` again,
   # from the commit in `default-commit.txt`. An error there stops the run.
+  # In a task run of a goal, that file has the commit of the trial branch. The
+  # folder then comes from the newest commit of the default branch of
+  # `origin`. With no such commit, the step stops the run before the merge.
   take_master:
     type: command
     max_tries: &take_master_tries 3
@@ -2112,9 +2119,21 @@ steps:
           $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
           tip=$($g -C "$c" rev-parse --verify "$default^{commit}") || exit 2
           printf "%s\\n" "$tip" > .codeumbrella/runs/{run}/default-commit.txt || exit 2
-          # The rules files of that commit, before the first merge.
+          # The rules files, before the first merge. They come from that
+          # commit. In a task run of a goal, the target is the trial branch.
+          # The person did not see it, so they come from the default branch of
+          # `origin`.
+          rules=$tip
+          case $default in
+            refs/remotes/origin/codeumbrella/*)
+              asked=$($g -C "$c" ls-remote --symref origin HEAD) &&
+                name=$(printf "%s\\n" "$asked" | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p') &&
+                [ -n "$name" ] &&
+                rules=$($g -C "$c" rev-parse --verify --quiet "refs/remotes/origin/$name^{commit}") ||
+                { echo "cannot find the default branch of origin. Set one on origin and fetch all its branches in this project. Then run: codeumbrella resume {run}" >&2; exit 2; } ;;
+          esac
           eval "$2"
-          approved_rules "$c" "$tip" || exit 2
+          approved_rules "$c" "$rules" || exit 2
           # merge <ref> [<option>]
           merge() {
             $g -c merge.conflictStyle=diff3 -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return
