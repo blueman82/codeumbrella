@@ -488,7 +488,10 @@ fn status(cli: &Cli, runs: &Path, id: Option<&str>, wait: bool, out: &mut Out) -
     // Only the status of the goal itself names the page.
     let page = refresh_page(cli, &run.dir).filter(|p| p.parent() == Some(run.dir.as_path()));
     let more = match max {
-        Some(max) => start_lines(runs, max)?,
+        Some(max) => {
+            let count = at_work(runs)?.len();
+            vec![("Starts:", start_state(runs, max, count))]
+        }
         None => Vec::new(),
     };
     show(&run, others, page.as_deref(), &more, out)
@@ -1603,34 +1606,17 @@ fn task_paths(text: &str) -> Vec<String> {
     line.split(',').map(path).collect()
 }
 
-/// The first path of the task `one` that the task `two` also has. `*` stands
-/// for each path.
-fn same_files(one: &str, two: &str) -> Option<String> {
+/// Tells if the tasks `one` and `two` have a path in common. An empty path, as
+/// from `*`, stands for each path.
+fn same_files(one: &str, two: &str) -> bool {
     let inside = |a: &str, b: &str| {
         a.is_empty() || a == b || b.strip_prefix(a).is_some_and(|r| r.starts_with('/'))
     };
     let two = task_paths(two);
     let paths = task_paths(one);
-    let shared = paths
-        .into_iter()
-        .find(|a| two.iter().any(|b| inside(a, b) || inside(b, a)));
-    shared.map(|path| {
-        if path.is_empty() {
-            "*".to_owned()
-        } else {
-            path
-        }
-    })
-}
-
-/// The first run of `others` that has a path of the task `text`: its name and
-/// that path. Each one of `others` is a name and a task text.
-fn same_path<'a>(
-    text: &str,
-    others: impl IntoIterator<Item = (&'a str, &'a str)>,
-) -> Option<(&'a str, String)> {
-    let mut others = others.into_iter();
-    others.find_map(|(id, theirs)| same_files(text, theirs).map(|path| (id, path)))
+    paths
+        .iter()
+        .any(|a| two.iter().any(|b| inside(a, b) || inside(b, a)))
 }
 
 /// Tells if the trial branch in the clean copy of the goal has `commit`.
@@ -1929,7 +1915,7 @@ impl Conductor {
                     None => continue,
                 },
             };
-            if same_path(text, [(other.as_str(), theirs.as_str())]).is_some() {
+            if same_files(text, &theirs) {
                 return Ok(true);
             }
         }
@@ -2229,13 +2215,7 @@ fn queue(cli: &Cli, runs: &Path, out: &mut Out) -> Result<()> {
         }
         match check_needs(runs, &text) {
             Ok(done) => done.iter().try_for_each(|d| out.line(&format!("  {d}")))?,
-            Err(e) => {
-                out.line(&format!("  Held: {}", hide(&format!("{e:#}"))))?;
-                continue;
-            }
-        }
-        if let Some((id, path)) = same_path(&text, tasks(&work)) {
-            out.line(&format!("  Waits: {} has {}", hide(id), hide(&path)))?;
+            Err(e) => out.line(&format!("  Held: {}", hide(&format!("{e:#}"))))?,
         }
     }
     for dir in sorted(runs)?.iter().filter(|dir| not_started(dir)) {
@@ -2341,8 +2321,8 @@ fn repair_all(runs: &Path, auto: bool, out: &mut Out) -> Result<()> {
 
 /// Why a run keeps one position.
 enum Work {
-    /// It is Running or Waiting, with this task.
-    Task(String),
+    /// It is Running or Waiting.
+    Task,
     /// No command can read its notebook.
     Unreadable,
     /// It has no notebook at this moment.
@@ -2356,7 +2336,7 @@ fn at_work(runs: &Path) -> Result<Vec<(String, Work)>> {
         let work = if fs::symlink_metadata(dir.join("state.json")).is_ok() {
             match Run::open(dir.clone()) {
                 Ok(run) if ended(run.state.status) => continue,
-                Ok(run) => Work::Task(run.state.task),
+                Ok(_) => Work::Task,
                 Err(_) => Work::Unreadable,
             }
         } else if fresh(&dir) {
@@ -2367,14 +2347,6 @@ fn at_work(runs: &Path) -> Result<Vec<(String, Work)>> {
         found.push((run_id(&dir), work));
     }
     Ok(found)
-}
-
-/// The id and the task of each run at work that has a task.
-fn tasks(work: &[(String, Work)]) -> impl Iterator<Item = (&str, &str)> {
-    work.iter().filter_map(|(id, work)| match work {
-        Work::Task(task) => Some((id.as_str(), task.as_str())),
-        Work::Unreadable | Work::Starting => None,
-    })
 }
 
 /// Tells if the run in `dir` stopped with a fault, and no `resume`, `requeue`
@@ -2452,35 +2424,14 @@ fn start_state(runs: &Path, max: u32, count: usize) -> String {
     hide(&text)
 }
 
-/// The lines of `status` about the automatic start.
-fn start_lines(runs: &Path, max: u32) -> Result<Vec<(&'static str, String)>> {
-    let work = at_work(runs)?;
-    let mut lines = vec![("Starts:", start_state(runs, max, work.len()))];
-    for file in queued()? {
-        // `queue` shows why a task file is not readable or is held.
-        let Ok(text) = task_text(&file) else {
-            continue;
-        };
-        if held_by_goal(runs, &file)?.is_some() || check_needs(runs, &text).is_err() {
-            continue;
-        }
-        if let Some((id, path)) = same_path(&text, tasks(&work)) {
-            let name = file.file_name().unwrap_or_default().to_string_lossy();
-            let value = format!("{name}  {id}  {path}");
-            lines.push(("Queue:", hide(&value)));
-        }
-    }
-    Ok(lines)
-}
-
 /// The first task of the queue that can start by itself.
-fn free_task(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
+fn free_task(runs: &Path) -> Result<Option<PathBuf>> {
     for file in queued()? {
         if held_by_goal(runs, &file)?.is_some() {
             continue;
         }
         let text = task_text(&file)?;
-        if check_needs(runs, &text).is_ok() && same_path(&text, tasks(work)).is_none() {
+        if check_needs(runs, &text).is_ok() {
             return Ok(Some(file));
         }
     }
@@ -2500,7 +2451,7 @@ fn first_goal() -> Result<Option<PathBuf>> {
 /// The goal file that can start by itself. The newest goal run must be
 /// complete, and no run can be a goal that this command cannot see.
 fn free_goal(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
-    if work.iter().any(|(_, w)| !matches!(w, Work::Task(_))) {
+    if work.iter().any(|(_, w)| !matches!(w, Work::Task)) {
         return Ok(None);
     }
     // The newest second of a goal run, and if a goal of it is not complete.
@@ -2622,7 +2573,7 @@ fn auto_start(
         }
     }
     if started.is_none() {
-        match free_task(runs, &work) {
+        match free_task(runs) {
             Ok(Some(file)) => {
                 let source = Source::Queued(file.clone());
                 match start_run(cli, runs, source, graph, out) {

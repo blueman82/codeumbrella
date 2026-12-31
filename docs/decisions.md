@@ -3298,3 +3298,46 @@ This change ends or changes these sentences:
 - `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One is a point of a yes at `look_at_tests` that the yes names as a follow-up task."
 
 Rule: `docs/rules/safety.md`, the line with the mark D201. `roles/safety.md`, rules 9 and 12. `roles/learner.md`, rule 21.
+
+## D201. The automatic start does not hold a task for a shared path
+
+Date: 31 December 2026.
+
+A shared path is a path in `Files:` of a queue task that a run at work also has.
+
+The cause: the first task of the queue starts first, and three runs work at the same time. But almost each task at the front of the queue waited for a shared file. The factory then started a task with a small effect.
+
+The data of that day:
+
+- Of the first 10 queue tasks, 45 pairs are possible. Only 1 pair has no shared path.
+- If the check ignored `graph.example.yaml`, `CHANGELOG.md` and `docs/decisions.md`, only 3 to 5 pairs had no shared path.
+- From 30 December, master came 70 times into the branch of a run. In 4 of these merges, git could not merge a file that is not a version file.
+- In these 4 runs, the time from the join to the next merge question was 36 to 87 minutes. The cost was 4 to 14 dollars.
+- 67 pairs of runs with a shared path were at work at the same time. So the data is not only from runs with different files.
+- The factory tests the merged code before each merge into master. So the hold protects time, not the quality of the code.
+
+The solutions:
+
+- Solution A removes the hold for a shared path. We use this one.
+- Solution B ignores a list of files, such as `CHANGELOG.md`. The project refuses it, because only 3 to 5 of 45 pairs then have no shared path.
+
+The other holds stay as they are. The conductor keeps its own check of the paths.
+
+The limit:
+
+- The chat of issues 149 and 161 counts the repairs after 30 factory task PRs merged into master. The count starts when a computer has the new command.
+- A run counts one time if an ok `fix_merge` line in its log follows a bad `take_master` line. That bad line must name a file that is not a version file.
+- The version files are `CHANGELOG.md`, `Cargo.toml`, each `Cargo.lock` and each `plugin.json`. The count does not count them.
+- By this rule, the rate of today is 4 of 37 runs since 30 December 2026.
+- If more than 1 of 10 of these 30 merges had one, the hold comes back. That is 4 or more of 30.
+
+This decision ends these sentences:
+
+- `docs/rules/sheet.md`: "No run at work can have its path."
+- `docs/rules/sheet.md`: the word `path` in the line about `run --next`.
+- `README.md`: "A task waits while a run at work has the same path in `Files:`."
+- `skills/codeumbrella/SKILL.md`: the words "and no line `Waits:`" in the line about `git pull`.
+- `AGENTS.md`: the word `Queue:` in the comment of `codeumbrella status`.
+- `monitoring/README.md`: "It also tells which task waits because a run changes the same file."
+
+Rule: `docs/rules/sheet.md`, the lines with the mark D201.

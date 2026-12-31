@@ -176,6 +176,15 @@ fn good(dir: &Path, args: &[&str]) -> String {
     text
 }
 
+/// Does [`good`], and gives only the stdout of the command.
+fn stdout_of(dir: &Path, args: &[&str]) -> String {
+    let live = begin(dir, args);
+    let out = live.out.clone();
+    let (good, text) = live.settles();
+    assert!(good, "{args:?}: {text}");
+    read(&out)
+}
+
 /// Starts the command, which must give an error. Gives its output.
 fn refused(dir: &Path, args: &[&str]) -> String {
     let (good, text) = begin(dir, args).settles();
@@ -726,50 +735,68 @@ fn with_the_file_off_only_the_active_runs_go_on() {
 // The tasks that wait
 // ---------------------------------------------------------------------
 
-/// The rule for a path is the one of the conductor. A folder contains its
-/// files, and capital letters make no difference.
+/// The first task has the folder of the second one. The third task has a path
+/// of each run at work. Each task starts when its position is free.
 #[test]
-fn a_task_waits_for_a_run_with_the_same_path() {
-    let dir = project(&(on(3) + STEPS));
+fn a_run_with_the_same_path_holds_no_task() {
+    let dir = project(&(on(2) + STEPS));
     put(&dir, FIRST, "Files: src/");
     put(&dir, SECOND, "Files: docs/y.md, `SRC/x.rs`");
-    put(&dir, THIRD, "Files: c.rs");
+    put(&dir, THIRD, "Files: src/x.rs");
     let first = start(&dir);
-    waits(&dir, THIRD);
-    assert_eq!(queued(&dir), [SECOND]);
-    let queue = good(&dir, &["queue"]);
-    let line = queue.lines().find(|l| l.starts_with("  Waits: "));
-    has(line.unwrap_or(&queue), &["  Waits: ", id(&first), "src"]);
-    let status = good(&dir, &["status", id(&first)]);
-    let line = status.lines().find(|l| l.starts_with("Queue:    "));
-    let wanted = ["Queue:    ", SECOND, id(&first), "src"];
-    has(line.unwrap_or(&status), &wanted);
-    has(&status, &["\nStarts:   on, 2 of 3 runs at work"]);
+    let second = waits(&dir, SECOND);
+    assert_eq!(queued(&dir), [THIRD]);
+    let queue = stdout_of(&dir, &["queue"]);
+    let task = format!("{THIRD}  Files: src/x.rs");
+    let count = "Automatic start: on, 2 of 2 runs at work";
+    assert_eq!(queue, format!("{task}\n{count}\n"));
+    let status = stdout_of(&dir, &["status", id(&first)]);
+    has(&status, &["\nStarts:   on, 2 of 2 runs at work\n"]);
+    for word in ["Queue:", "Waits:", THIRD] {
+        assert!(!status.contains(word), "{word}: {status}");
+    }
     let last = status.lines().last().unwrap_or_default();
     assert!(last.starts_with("More:"), "{status}");
     yes(&dir, &first);
-    waits(&dir, SECOND);
+    waits(&dir, THIRD);
+    has_status(&second, "Waiting");
+    assert_eq!(queued(&dir), Vec::<String>::new());
 }
 
 /// The two paths and the name of the second task have a terminal code. That
-/// name also has a character for the direction.
+/// name also has a character for the direction. No position is free.
 #[test]
-fn the_lines_of_a_task_that_waits_have_no_terminal_code() {
-    let dir = project(&(on(2) + STEPS));
+fn a_task_with_a_shared_path_gets_no_line_and_no_terminal_code() {
+    let dir = project(&(on(1) + STEPS));
     put(&dir, FIRST, "Files: s\u{1b}[31mrc/");
     let name = "02-a\u{1b}[2Jb\u{202e}c.txt";
     put(&dir, name, "Files: s\u{1b}[31mrc/x.rs");
     let first = start(&dir);
     assert_eq!(queued(&dir), [name]);
-    let queue = good(&dir, &["queue"]);
-    let status = good(&dir, &["status", id(&first)]);
-    for (text, head) in [(queue, "  Waits: "), (status, "Queue:    ")] {
-        let line = text.lines().find(|l| l.starts_with(head));
-        has(line.unwrap_or(&text), &[head, id(&first), "src"]);
-        has(&text, &["02-ab c.txt"]);
-        let odd = text.contains(['\u{1b}', '\u{202e}']);
-        assert!(!odd, "{text:?}");
-    }
+    let queue = stdout_of(&dir, &["queue"]);
+    let task = "02-ab c.txt  Files: src/x.rs";
+    let count = "Automatic start: on, 1 of 1 runs at work";
+    assert_eq!(queue, format!("{task}\n{count}\n"));
+    let status = stdout_of(&dir, &["status", id(&first)]);
+    has(&status, &["\nStarts:   on, 1 of 1 runs at work\n"]);
+    assert!(!status.contains("Queue:"), "{status}");
+    let odd = status.contains(['\u{1b}', '\u{202e}']);
+    assert!(!odd, "{status:?}");
+}
+
+/// A plain file is at the path of the queue folder, so no command can read the
+/// queue. `status` does not need it.
+#[test]
+fn status_works_with_a_queue_that_no_command_can_read() {
+    let dir = three(1);
+    let first = start(&dir);
+    let queue = dir.join(QUEUE);
+    fs::remove_dir_all(&queue).unwrap();
+    fs::write(&queue, "").unwrap();
+    let status = stdout_of(&dir, &["status", id(&first)]);
+    has(&status, &["\nStarts:   on, 1 of 1 runs at work\n"]);
+    let cause = format!("cannot read {QUEUE}: ");
+    has(&refused(&dir, &["queue"]), &[&cause]);
 }
 
 /// The run of the first task has no record of a merge.
