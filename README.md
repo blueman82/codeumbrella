@@ -470,7 +470,7 @@ If the update replaces or removes a change of yours, your previous sheet stays a
 
 The update first runs the full check on the new sheet. After a bad result, it changes no file and prints `Not changed:` and the cause. Give these lines to your chat. After the repair, run the update again.
 
-A run with the status `Running` stops the update. So do a new run folder with no notebook and a notebook that is not readable. A run that waits at a step that the new sheet does not have also stops it. Each other run that waits goes on with the new sheet. `codeumbrella status <run-id>` repairs a run with a dead command.
+A run with the status `Running` stops the update. So do a new run folder with no notebook and a notebook that is not readable. A run that waits at a step that the new sheet does not have also stops it. Each other run that waits goes on with the new sheet. A new check before its step does not run for that run. `codeumbrella status <run-id>` repairs a run with a dead command.
 
 ## Your two answers
 

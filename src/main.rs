@@ -2877,7 +2877,10 @@ fn look_at_runs(graph: &Graph) -> Result<(Vec<String>, Vec<String>)> {
             (Status::Waiting, Some(step)) => causes.push(format!(
                 "{id} waits at the step {step}, and the new sheet does not have this step. Answer this run or stop it."
             )),
-            (Status::Waiting, None) => lines.push(format!("{id} goes on with the new sheet.")),
+            (Status::Waiting, None) => lines.extend([
+                format!("{id} goes on with the new sheet."),
+                "A new check before its step does not run for it.".to_owned(),
+            ]),
             (Status::Stopped, Some(step)) => lines.push(format!(
                 "{id} stopped at the step {step}, and the new sheet does not have this step. So `codeumbrella resume {id}` gives an error."
             )),
