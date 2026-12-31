@@ -2,7 +2,7 @@
 export const Q1 = .34, Q2 = .84;
 // The usual sequence of the steps, before, between and after the two questions. A goal has its own steps.
 const PARTS = [
-  ['copy copy_goal', 'test_before', 'recall', 'plan propose_tasks', 'attack_plan', 'correct_plan sequence_tasks', 'attack_plan_2', 'correct_plan_2', 'attack_plan_3', 'correct_plan_3', 'ste_check_plan correct_words required_checks'],
+  ['copy copy_goal', 'test_before', 'recall', 'plan propose_tasks', 'attack_plan', 'correct_plan sequence_tasks', 'attack_plan_2', 'correct_plan_2', 'attack_plan_3', 'correct_plan_3', 'attack_plan_4', 'ste_check_plan correct_words required_checks'],
   ['mark copy_tests queue_tasks open_trial', 'build do_tasks', 'look_for_no check_no simplify', 'do_work work_was_done take_master fix_merge', 'learn look_for_stops check_lessons correct_lessons', 'set_version check_limit write_pr', 'size_check ste_check supervisor_check', 'look_for_outdated_test copy_trial', 'check run_tests check_tests check_safety check_review check_security check_use test_goal try_goal', 'repair', 'look_for_lesson correct_lesson no_locked_files push', 'follow_up check_follow_ups correct_follow_ups', 'find_pr open_pr open_goal_pr show_github_checks check_goal_pr show_goal'],
   ['same_master join_master check_joined wait_for_joined_checks', 'merge merge_goal', 'wait_for_merge wait_for_goal', 'save_lessons tidy_lessons queue_follow_ups', 'clean_up clean_goal'],
 ];

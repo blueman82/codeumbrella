@@ -6,6 +6,19 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
+- The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
+- The queue panel of Hollis shows the automatic start, what holds it, and which tasks wait for the same file.
+
+### Security
+
+- In Hollis, press the button for a new queue task if the sheet has `auto_start`. The factory can start that task itself.
+- The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. It cannot run `clean` or `goal`.
+
+## [0.18.1] - 2026-12-31
+
 ### Fixed
 
 - A test that Claude stops at its time limit gives no result, not a bad one. This needs `.codeumbrella/test-cover`. Install the new command and run `codeumbrella init --update`.

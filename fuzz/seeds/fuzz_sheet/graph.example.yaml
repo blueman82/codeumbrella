@@ -726,11 +726,17 @@ steps:
   # An attacker looks for the weak points of the spec and the tests. It
   # writes only in a scratch folder in the temp folder of the computer.
   # A bad result goes to the planner, who corrects the plan.
-  # Then the attacker looks again. There are 3 attacks at the maximum
-  # for each plan. After the last correction, you see the tests.
+  # Then the attacker looks again.
+  #
+  # There are 4 attacks at the maximum for each plan. The last one,
+  # `attack_plan_4`, comes after the last correction. It looks only at what
+  # that correction changed, and at the problems of the attack before it.
+  # A bad result of it starts no correction, so you see it at the tests
+  # question. An error or its time limit gives such a result too.
+  #
   # The steps go in one line, with no path back. Thus the two workers
   # cannot go in a circle.
-  # Remove these six steps for a faster run, and set `next` of `plan` to
+  # Remove these seven steps for a faster run, and set `next` of `plan` to
   # `ste_check_plan`.
   #
   # One check of the attacker uses the code from before the build. It looks for
@@ -748,7 +754,8 @@ steps:
   # The attacker builds the tests and runs only the new, changed and bad ones.
   # `check_tests` runs the full test command one time after the build.
   # A run of a goal can start the last attack step again, 3 more times at the
-  # maximum. A bad attack or a new change of the plan does that.
+  # maximum. It does this only if the plan changed after that attack. A bad
+  # result of the last attack alone changes no plan.
   attack_plan:
     role: attacker
     provider: claude
@@ -801,6 +808,16 @@ steps:
     effort: medium
     writes: [spec, tests, pr]
     max_tries: 3
+    next: attack_plan_4
+
+  attack_plan_4:
+    role: attacker
+    provider: claude
+    model: sonnet
+    effort: medium
+    reads: [spec, tests, pr]
+    error_is_bad: true
+    on_bad: ste_check_plan
     next: ste_check_plan
 
   # No AI. This step runs the command of the `ste` line on `spec.md` of the
@@ -815,6 +832,15 @@ steps:
   # The step `look_for_outdated_test` can accept a proof of the builder. Then
   # the good result starts with that output, before the result of the attack.
   # After your answer at the tests question, that output does not show again.
+  #
+  # After a bad result of `attack_plan_4`, the text of that attack starts with
+  # `Bad last attack: `. A first line `Not complete:` stays the first line, and
+  # these words come after it. If the step cannot read `log.jsonl`, its result
+  # starts with a line `not checked:`.
+  #
+  # The step has `max_tries: 100`, because an `on_bad` line cannot go to a step
+  # without `max_tries`. The limits of `plan` and `correct_words` stop a circle
+  # much earlier.
   #
   # The step runs with no sandbox. Before the first check, it refuses a link,
   # a file with a second hard link and a name with a line end in the papers.
@@ -837,7 +863,13 @@ steps:
                 and ($l.summary | startswith("Merged commit: ")) then $l.summary
               else . end)) as $facts
             | map(select(.step != "ste_check_plan" and .step != "correct_words")) | last
-            | [$facts, .summary // ""] | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) || before=
+            | (.summary // "") as $said
+            | (if .step != "attack_plan_4" or .ok then $said
+               elif $said | startswith("Not complete:") then
+                 $said | split("\n") | .[0] + "\nBad last attack: " + (.[1:] | join("\n"))
+               else "Bad last attack: " + $said end) as $result
+            | [$facts, $result] | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) ||
+            before='not checked: the result of the attack (cannot read log.jsonl)'
           if [ $# -eq 0 ]; then printf '%s\n' "$before"; exit 0; fi
           nl=$(printf '\nx'); nl=${nl%x}
           names=
@@ -880,6 +912,7 @@ steps:
           printf '%s%s\n' "$before" "$checked"
         - sh
         - "{ste}"
+    max_tries: 100
     next: look_at_tests
     on_bad: correct_words
 
@@ -1201,6 +1234,7 @@ steps:
   look_at_tests:
     type: person
     reset_tries:
+      - ste_check_plan
       - plan
       - correct_plan
       - correct_plan_2
@@ -3970,6 +4004,7 @@ steps:
   approval:
     type: person
     reset_tries:
+      - ste_check_plan
       - plan
       - correct_plan
       - correct_plan_2

@@ -143,10 +143,14 @@ Files that you give to Hollis:
 
 The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run.
 
+The queue panel tells if the factory starts the next task itself (the line `auto_start` of the sheet), and what holds these starts. It also tells which task waits because a run changes the same file. Hollis reads this from `codeumbrella queue`.
+
 A new task in the queue gets a name that starts with the time in UTC. It goes last. Say "first" for a task that must go first, or "last". The card shows its position. A chat or you can also add a task with `python3 -B monitoring/hollis/queue_names.py add <project> "<short name>" < task.txt`. The option `--first` puts it first.
 
 How Hollis acts:
 
+- With the line `auto_start` in the sheet, your voice is not sufficient for a new task in the queue. Its card has a button, because the factory can start the task itself.
+- The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. `guard.py` refuses a change there, and it refuses the commands that start, stop or clean a run.
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
 - A merge, a new task and an `order` need the press.
 - An `order` lets Hollis work while you are not there, for example `Keep the search box going until 07:00`. Hollis then answers the two questions of the tasks that you name. It says no with its corrections if a test is weak. It merges only with good checks, on GitHub or on this computer. If it is not sure, the question waits for you. It answers no question in a run of a goal.

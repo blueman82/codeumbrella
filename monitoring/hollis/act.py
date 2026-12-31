@@ -292,6 +292,8 @@ class Acts:
                     if any(map(os.path.islink, [os.path.dirname(files[0]), *files])) or not task.strip():
                         raise Refused('The queue has a link or a task that I cannot read, so I start nothing from it. Look at its files first.')
                     first = words.clean(task.split('\n')[0])[:140]
+                    if facts.auto_start(c['project'] + '/.codeumbrella/'):
+                        c['wait'] = ['the factory also starts tasks itself, and this start can go above its maximum']
                     c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], seen], more=[['The task', task]])
                 else:
                     task = self.task_text(p, str(q.get('text') or ''))
@@ -302,7 +304,10 @@ class Acts:
                             raise Refused('A new task can go first or last in the queue.')
                         c.update(first=place == 'first', words=task.split('\n')[0])
                         title = f'Put this task {place} into the queue in {p["name"]}, as {self.position(c)}?'
-                    c.update(title=title, text=task, press=read or do == 'start', args=['run', '--', task] if do == 'start' else None, task_text=task)
+                    alone = do == 'queue' and facts.auto_start(c['project'] + '/.codeumbrella/')
+                    if alone:  # the queue is then a start, so it needs the press of a start
+                        c['wait'] = ['the factory starts the tasks of this queue itself, with no more question']
+                    c.update(title=title, text=task, press=read or do == 'start' or alone, args=['run', '--', task] if do == 'start' else None, task_text=task)
             elif do == 'edit':
                 c.update(self.edit(q), press=True, asked=q)
             elif do == 'order':
@@ -487,6 +492,8 @@ class Acts:
                 self.end('You ended the order.')
                 return 'The order has ended.'
             if c['do'] == 'queue':
+                if not c['press'] and facts.auto_start(c['project'] + '/.codeumbrella/'):
+                    raise Refused('The factory now starts the tasks of this queue itself. Ask me again.')
                 try:
                     added = queue_names.add(c['project'], c['words'], c['task_text'], c['first'])
                 except (OSError, ValueError) as err:
