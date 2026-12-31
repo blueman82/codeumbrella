@@ -1795,6 +1795,11 @@ impl Run {
         if attack["ok"] != true || summary.starts_with("Not complete:") {
             return Err(one_line(summary));
         }
+        // A step with the same step in both lines starts no correction.
+        let step = attack["step"].as_str().and_then(|n| graph.steps.get(n));
+        if step.is_some_and(|s| s.on_bad.is_some() && s.next == s.on_bad) {
+            return Err("the last attack comes from a step that starts no correction".to_owned());
+        }
         Ok(())
     }
 
