@@ -998,7 +998,7 @@ Set by: the person, 16 December 2026
 - A stop is not an answer. The run goes on only with `resume`, after a yes of the person.
 - `stop` also checks its run id with `run_folder`, as the other commands do. The person decided this.
 
-Rule: docs/rules/safety.md, the line `stop works only on a run with status Running or Waiting`
+Rule: docs/rules/safety.md, the line `stop works on a run with status Running or Waiting`
 
 ## D108. A change only in the paper tests is good for `work_was_done`
 
