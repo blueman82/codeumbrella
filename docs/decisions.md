@@ -3160,6 +3160,20 @@ The known limits:
 - A line from before a repair can show at `approval`, also after its repair. The name of its step helps the person.
 - A line that does not start with the words `For the person` does not show.
 
-This changes these sentences. `docs/rules/safety.md`: "A follow-up task comes only from two sources." `roles/learner.md`: "New files have two sources." and "That line is a bad result, or a no of the person." `roles/reviewer.md`: "If the task does not name that line, the result is bad."
+This change ends these sentences:
+
+- `docs/rules/safety.md`: "A follow-up task comes only from two sources."
+- `docs/rules/sheet.md`: "The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`."
+- `roles/learner.md`: "New files have two sources."
+- `roles/learner.md`: "They are the part `## For a follow-up task` of `spec.md` and the last line of each checker."
+- `roles/learner.md`: "The second is a note of a checker that the run did not repair."
+- `roles/learner.md`: "That line is a bad result, or a no of the person."
+- `roles/learner.md`: "The line `Cause:` names the checker and its note, or the part of `spec.md`."
+- `roles/learner.md`: "With no such note and no such part, write no new file and give `ok: true`."
+- `roles/inspector.md`: "In the step `check_lessons`, a lesson from a no of the person does not count."
+- `roles/reviewer.md`: "A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks."
+- `roles/reviewer.md`: "If the task does not name that line, the result is bad."
+- `roles/safety.md`: "In that step, do only rules 1, 8 and 9."
+- `README.md`: "The source is a note of a checker, or a part that the planner put out of the run."
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D198. roles/safety.md, rule 12. roles/attacker.md, rule 14. roles/learner.md, rules 4 and 21.
