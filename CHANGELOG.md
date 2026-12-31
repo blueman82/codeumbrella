@@ -13,6 +13,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A ring of the ball shows each run. The height is the cost, and a stopped run is dim and broken.
 - The panels of the ball show the sound, the costs, the steps and how far each task is.
 
+### Fixed
+
+- A new number for a decision of the run after the yes brings no second PR question. Run `codeumbrella init --update`.
+
 ## [0.14.0] - 2026-12-31
 
 ### Added

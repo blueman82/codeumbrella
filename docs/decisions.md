@@ -2847,3 +2847,38 @@ The three solutions:
 - We remove the limit of these pages. Then nothing stops a page that becomes larger and larger.
 
 Rule: `docs/rules/sheet.md`.
+
+## D187. A new decision number brings no second PR question
+
+Date: 31 December 2026
+
+The cause:
+
+- `scripts/set-version` gives the decision of the run the next number, and changes its marks. `join_master` then refused these files, and the run went to `take_master`.
+- From 28 to 30 December 2026, `join_master` was bad 19 times. The middle time to the question was 33 minutes. For 3 of the last 8, the number was the only cause.
+
+The four solutions for the proof:
+
+- `join_master` makes the expected text of each changed file from the merge commit, and compares it. We use this one.
+- `sed` puts the earlier number back, and `sort` compares the lines. We refuse it, because two marks can trade their numbers.
+- A new word of the script prints its changes. We refuse it, because then the step trusts the script.
+- The step accepts each change of `docs/decisions.md`. We refuse it, because it removes the wall.
+
+The two solutions for the PR text:
+
+- `join_master` changes the paper `pr`. We refuse it, because the person saw that text, and a number there can name the decision of master.
+- The PR text and its title keep the earlier number. We use this one. The output of `join_master` tells the new number.
+
+The limits:
+
+- A line of the run about the decision of master also gets the new number.
+- The script changes no file below `tests/`, so a mark there keeps the earlier number. The paper `lessons` and the follow-up tasks keep it too.
+- In `docs/decisions.md`, the proof skips empty lines, the end and the position of a run decision.
+- A decision with a heading of the merge base is not of the run. A new number for it is bad.
+
+These sentences no longer apply:
+
+- D167: "So a number that comes two times makes the step bad, and the run goes to `take_master`." Also: "The person gets the PR question again."
+- D140: "A command shows that only master and the version files make the new commit different."
+
+Rule: `docs/rules/merge.md` and `docs/rules/versions.md`, the lines with the mark D187.
