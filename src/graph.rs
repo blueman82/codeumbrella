@@ -1661,10 +1661,12 @@ impl Merge {
     fn settle(&mut self, sheet: &mut Map, new: &Value) -> Vec<String> {
         let mut away: Vec<(Back, Part)> = Vec::new();
         let mut back = std::mem::take(&mut self.back);
-        while let Some(i) = back
-            .iter()
-            .position(|b| find(sheet, b).is_some_and(|p| missing_need(sheet, b, p, new).is_some()))
-        {
+        while let Some(i) = {
+            let names = step_names(sheet, &back).unwrap_or_default();
+            back.iter().position(|b| {
+                find(sheet, b).is_some_and(|p| missing_need(sheet, &names, b, p, new).is_some())
+            })
+        } {
             let gone = back.remove(i);
             let parts = if gone.step {
                 let steps = sheet.parts.iter_mut().find(|p| p.name == STEPS);
@@ -1692,8 +1694,9 @@ impl Merge {
                     .push((At::Top.place(&gone.name), pair.0, pair.1));
             }
         }
+        let names = step_names(sheet, &back).unwrap_or_default();
         for (gone, part) in &away {
-            let need = missing_need(sheet, gone, part, new).unwrap_or_default();
+            let need = missing_need(sheet, &names, gone, part, new).unwrap_or_default();
             let at = if gone.step { At::Steps } else { At::Top };
             let what = at.place(&gone.name);
             lines.push(format!(
@@ -1740,7 +1743,13 @@ fn words(value: Option<&Value>) -> Vec<String> {
 }
 
 /// The first step or anchor in the text of `part` that the sheet does not have.
-fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<String> {
+fn missing_need(
+    sheet: &Map,
+    steps: &[String],
+    key: &Back,
+    part: &Part,
+    new: &Value,
+) -> Option<String> {
     let value = if key.step {
         new.get(STEPS).and_then(|s| s.get(key.name.as_str()))
     } else {
@@ -1767,7 +1776,7 @@ fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<Str
     let tail = part.text.get(after..).unwrap_or_default();
     let mut found: Vec<(usize, String)> = names
         .iter()
-        .filter(|n| !has_step(sheet, n))
+        .filter(|n| !steps.contains(n))
         .map(|n| {
             (
                 after.saturating_add(tail.find(n.as_str()).unwrap_or(0)),
@@ -1784,14 +1793,33 @@ fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<Str
     found.into_iter().min().map(|(_, what)| what)
 }
 
-fn has_step(sheet: &Map, name: &str) -> bool {
-    steps_of(sheet).is_some_and(|s| s.get(name).is_some())
+/// The names of the steps of the sheet. If the merge cannot read `steps` key by
+/// key, they come from the read values of the sheet, without the top lines in
+/// `back`, which can still need an anchor.
+fn step_names(sheet: &Map, back: &[Back]) -> Result<Vec<String>, yaml_serde::Error> {
+    if let Some(steps) = steps_of(sheet) {
+        return Ok(steps.parts.iter().map(|p| p.name.clone()).collect());
+    }
+    let mut rest = sheet.clone();
+    rest.parts
+        .retain(|p| !back.iter().any(|b| !b.step && b.name == p.name));
+    let value: Value = yaml_serde::from_str(&rest.render())?;
+    Ok(keys(value.get(STEPS))
+        .into_iter()
+        .map(str::to_owned)
+        .collect())
 }
 
 /// Gives `no_start` and `no_wait` the names of the new default, and then the
 /// names that the person added. Gives the lines about them, and `true` if a
 /// name of the person changed.
-fn merge_names(sheet: &mut Map, base: &Value, mine: &Value, new: &Value) -> (Vec<String>, bool) {
+fn merge_names(
+    sheet: &mut Map,
+    present: &[String],
+    base: &Value,
+    mine: &Value,
+    new: &Value,
+) -> (Vec<String>, bool) {
     let mut lines = Vec::new();
     let mut changed = false;
     for (block, key) in NAME_LISTS {
@@ -1806,10 +1834,10 @@ fn merge_names(sheet: &mut Map, base: &Value, mine: &Value, new: &Value) -> (Vec
                 own.iter()
                     .filter(|n| !old.contains(n) && !defaults.contains(n)),
             )
-            .filter(|n| has_step(sheet, n))
+            .filter(|n| present.contains(n))
             .cloned()
             .collect();
-        for name in own.iter().filter(|n| !has_step(sheet, n)) {
+        for name in own.iter().filter(|n| !present.contains(n)) {
             lines.push(format!(
                 "Removed name: {name}, in {key}. The sheet has no such step."
             ));
@@ -1978,19 +2006,26 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
         keep_before: false,
         cause: None,
     };
-    // A sheet that is no map has no keys. The check then tells the fault.
-    let Some(own) = read(mine).filter(|v| v.as_mapping().is_some()) else {
-        return Ok(as_is(mine));
+    let stopped = |cause: String| SheetMerge {
+        cause: Some(cause),
+        ..as_is(mine)
+    };
+    let unreadable =
+        |error: yaml_serde::Error| stopped(format!("the merged sheet is not readable: {error}"));
+    // A sheet that is no map has no keys. The check then tells the fault. The
+    // check also reads some sheets that have no read values, such as one with a
+    // step two times. The merge cannot keep the walls in such a sheet.
+    let own = match yaml_serde::from_str::<Value>(mine) {
+        Ok(own) if own.as_mapping().is_some() => own,
+        Err(error) if Graph::parse(mine).is_ok() => return Ok(unreadable(error)),
+        _ => return Ok(as_is(mine)),
     };
     let old: Value = yaml_serde::from_str(base).context("the default of before is not YAML")?;
     let fresh: Value = yaml_serde::from_str(new).context("the new default is not YAML")?;
     let (b, m, n) = (sheet_map(base), sheet_map(mine), sheet_map(new));
     let causes = long_maps(&b, &m, &n);
     if !causes.is_empty() {
-        return Ok(SheetMerge {
-            cause: Some(causes.join("\n")),
-            ..as_is(mine)
-        });
+        return Ok(stopped(causes.join("\n")));
     }
     let mut merge = Merge {
         temp: temp.to_owned(),
@@ -2002,8 +2037,12 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
         merge.map(At::Top, Some(&b), &m, &n)?
     };
     let stays = merge.settle(&mut sheet, &fresh);
+    let present = match step_names(&sheet, &merge.back) {
+        Ok(present) => present,
+        Err(error) => return Ok(unreadable(error)),
+    };
     let before_names = sheet.render();
-    let (names, names_changed) = merge_names(&mut sheet, &old, &own, &fresh);
+    let (names, names_changed) = merge_names(&mut sheet, &present, &old, &own, &fresh);
     let mut text = sheet.render();
     if text == before_names && base == new {
         mine.clone_into(&mut text);
@@ -2049,14 +2088,30 @@ fn report(
     lost: Vec<String>,
     differ: &[String],
 ) -> Vec<String> {
-    let removed = merge
-        .removed_blocks
-        .len()
-        .saturating_add(merge.removed_settings.len());
-    let mut head = match removed {
-        0 => "Your settings: all kept.".to_owned(),
-        1 => "Your settings: 1 is removed.".to_owned(),
-        n => format!("Your settings: {n} are removed."),
+    // Each removed step, key and name has a line that starts with `Removed`.
+    let lists = [
+        &merge.removed_blocks,
+        &merge.removed_settings,
+        &merge.removed_lines,
+        &names,
+    ];
+    let removed = lists
+        .into_iter()
+        .flatten()
+        .filter(|l| l.starts_with("Removed"))
+        .count();
+    let counts: Vec<String> = [(removed, "removed"), (merge.replaced.len(), "replaced")]
+        .into_iter()
+        .filter_map(|(count, what)| match count {
+            0 => None,
+            1 => Some(format!("1 is {what}")),
+            n => Some(format!("{n} are {what}")),
+        })
+        .collect();
+    let mut head = if counts.is_empty() {
+        "Your settings: all kept.".to_owned()
+    } else {
+        format!("Your settings: {}.", counts.join(", "))
     };
     let count = merge.clashes.len();
     let changed = match merge.clashes.as_slice() {

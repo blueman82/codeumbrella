@@ -182,3 +182,47 @@ fn a_doubled_quote_in_a_quoted_key_keeps_the_key_whole() {
     let done = merge(&step("a", 1), &step("mine", 1), &step("new", 2));
     assert_eq!(done.text, step("mine", 2), "{:?}", done.report);
 }
+
+/// The check reads a sheet with a step two times, but the merge cannot read
+/// its values. So it cannot tell which names stay in `no_start`.
+#[test]
+fn a_step_two_times_after_the_merge_or_before_it_gives_a_cause() {
+    // The check reads this block, so it needs each of its keys.
+    let block = "{role: inspector, provider: claude, model: m, effort: low, max_starts: 3, max_dollars: 200, no_start: [push]}";
+    let base = BASE.replace("{max_dollars: 200, no_start: [push]}", block) + JOIN;
+    let other = "  other:\n    type: command\n    run: [[echo, a]]\n";
+    let mine = base.replace("steps:\n", "steps: &all\t# my steps\n") + other;
+    let new = base.replace(JOIN, &format!("{other}{JOIN}"));
+    for own in [mine.clone(), mine + other] {
+        let done = merge(&base, &own, &new);
+        let cause = done.cause.expect("a cause");
+        assert!(
+            cause.starts_with("the merged sheet is not readable: "),
+            "{cause}"
+        );
+        assert_eq!(done.text, own);
+        assert!(done.report.is_empty(), "{:?}", done.report);
+        assert!(!done.keep_before);
+    }
+}
+
+#[test]
+fn a_removed_name_of_no_wait_counts_as_removed() {
+    let base = format!("busy: {{no_wait: [push]}}\n{BASE}");
+    let mine = base.replace("no_wait: [push]", "no_wait: [push, gone]");
+    let done = merge(&base, &mine, &base);
+    assert_eq!(done.report[0], "Your settings: 1 is removed.");
+}
+
+#[test]
+fn each_count_of_the_first_line_has_its_own_verb() {
+    let step = |name: &str, word: &str| {
+        format!("  {name}:\n    type: command\n    run: [[echo, {word}]]\n")
+    };
+    let sheet = |one: &str, two: &str| format!("{BASE}{}{}", step("one", one), step("two", two));
+    let base = sheet("a", "a") + &step("gone", "a");
+    let mine = sheet("mine", "mine") + &step("gone", "a");
+    let done = merge(&base, &mine, &sheet("new", "new"));
+    let head = "Your settings: 1 is removed, 2 are replaced.";
+    assert_eq!(done.report[0], head, "{:?}", done.report);
+}

@@ -3321,6 +3321,10 @@ A `{...}` map on more than one line stops the update, if the new default changed
 - The new default replaces the map. It was rejected, because settings go away.
 - The merge reads each key of such a map. This is a follow-up task, so it is not in this change.
 
+The first line of the report counts the removed items and the replaced changes. A removed item is a step, a key or a name. The words `all kept` come only with no such item and no such change. A line that says `all kept` before a replaced change was rejected.
+
+All of `steps` can be one `{...}` map on more than one line. The merge then found no step, so it emptied `no_start` and `no_wait`. That makes a wall weaker. So the names of the steps come from the read values of the merged sheet. A merged sheet with no read values changes no file. A stop for each long map of the steps was rejected, because it also stops for a map that the default did not change.
+
 A run that waits does not stop the update, if the new sheet has its step. A refusal for each run that waits was rejected. One question that waits for weeks then stops each update.
 
 These rule sentences no longer apply:
