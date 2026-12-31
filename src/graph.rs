@@ -1417,6 +1417,7 @@ impl Merge {
                 });
             }
         }
+        let old = base.map_or("", |b| &b.text);
         let names = matches!(
             at,
             At::Block(block) if NAME_LISTS.contains(&(block, new.name.as_str()))
@@ -1424,10 +1425,8 @@ impl Merge {
         // The names get their own merge after this one. The comments that
         // the person added stay.
         let text = if names {
-            let old = base.map_or("", |b| &b.text);
             new.text.clone() + &comment_lines(&added_lines(old, &mine.text, &new.text))
         } else {
-            let old = base.map_or("", |b| &b.text);
             match self.git(old, &mine.text, &new.text)? {
                 Some(text) if text == new.text => {
                     return Ok(Part {
@@ -1990,8 +1989,9 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
         new.clone_into(&mut text);
     }
     merge.lost_comments(base, mine, &text);
-    let lost = read(&text).map_or_else(Vec::new, |result| {
-        let (reached, had_mine, had_new) = (reach(&result), reach(&own), reach(&fresh));
+    let result = read(&text);
+    let lost = result.as_ref().map_or_else(Vec::new, |result| {
+        let (reached, had_mine, had_new) = (reach(result), reach(&own), reach(&fresh));
         keys(result.get(STEPS))
             .into_iter()
             .filter(|n| !reached.contains(*n) && (had_mine.contains(*n) || had_new.contains(*n)))
@@ -2002,7 +2002,7 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
             })
             .collect()
     });
-    let differ = read(&text).map_or_else(Vec::new, |result| own_parts(&result, &fresh));
+    let differ = result.map_or_else(Vec::new, |result| own_parts(&result, &fresh));
     let keep_before = base != mine
         && (names_changed
             || !merge.replaced.is_empty()
@@ -2037,7 +2037,6 @@ fn report(
         n => format!("Your settings: {n} are removed."),
     };
     let count = merge.clashes.len();
-    let one = count == 1;
     let changed = match merge.clashes.as_slice() {
         [] => String::new(),
         [(place, ..)] => format!(" The default changed for 1 of them, in {place}. Yours stays:"),
@@ -2046,7 +2045,7 @@ fn report(
     head.push_str(&changed);
     let mut lines = vec![head];
     for (place, yours, new) in &merge.clashes {
-        if !one {
+        if count > 1 {
             lines.push(format!("In {place}:"));
         }
         lines.push(format!("  Yours:        {yours}"));

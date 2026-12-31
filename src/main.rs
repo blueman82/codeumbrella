@@ -30,10 +30,10 @@ const START_LOG: &str = "auto-start.log";
 const START_ERROR: &str = "auto-start.error";
 /// The name of the sheet in the folder of the factory.
 const SHEET: &str = "graph.yaml";
-
 /// The copy of the default sheet of before.
 const SHEET_COPY: &str = "defaults/graph.yaml";
-
+/// The sheet of the default.
+const NEW_SHEET: &str = include_str!("../graph.example.yaml");
 const START_OFF: &str = "auto-start.off";
 
 /// The bytes of 1 GB.
@@ -66,7 +66,7 @@ const KEPT: &str = "Kept as .before";
 /// The default files that `init` writes into the folder of the factory.
 macro_rules! defaults {
     ($($role:literal),*) => {
-        &[(".gitignore", "*\n"), (SHEET, include_str!("../graph.example.yaml")),
+        &[(".gitignore", "*\n"), (SHEET, NEW_SHEET),
           // For a project that has no ignore file. The path goes up to the project folder.
           ("../.gitignore", include_str!("../default.gitignore")),
           $(shipped!("roles/", $role, ".md"), shipped!("roles/", $role, ".claude.json"),
@@ -2789,21 +2789,12 @@ fn not_changed(out: &mut Out, causes: &[String], after: &[&str]) -> Result<Sheet
     bail!("the update changed no file")
 }
 
-/// The sheet of the default.
-fn default_sheet() -> &'static str {
-    DEFAULTS
-        .iter()
-        .find(|(name, _)| *name == SHEET)
-        .map_or("", |(_, text)| text)
-}
-
 /// The new sheet, with its check. A project with no copy of the sheet gets the
 /// new default. The inner error tells the person why the update cannot use a
 /// sheet.
 fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
     let path = Path::new(HOME).join(SHEET);
     let copy = Path::new(HOME).join(SHEET_COPY);
-    let new = default_sheet();
     let text_of = |path: &Path| -> std::result::Result<Option<String>, String> {
         let found = bytes(path).map_err(|e| format!("{e:#}"))?;
         found
@@ -2823,7 +2814,7 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
     }
     let mut sheet = SheetUpdate {
         old: None,
-        text: new.to_owned(),
+        text: NEW_SHEET.to_owned(),
         word: Some("Updated"),
         keep_before: false,
         report: Vec::new(),
@@ -2835,13 +2826,13 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
             Err(bad) => return Ok(Err(bad)),
         };
         if let Some(mine) = mine {
-            let merged = merge_sheet(&merge_temp(), &base, &mine, new)
+            let merged = merge_sheet(&merge_temp(), &base, &mine, NEW_SHEET)
                 .with_context(|| format!("cannot merge {}", path.display()))?;
             if let Some(cause) = merged.cause {
                 return Ok(Err(cause));
             }
             // A new default also gives a merge that keeps each line of the person.
-            sheet.word = if base == new && merged.text == mine {
+            sheet.word = if base == NEW_SHEET && merged.text == mine {
                 None
             } else if base == mine {
                 Some("Updated")
@@ -2854,7 +2845,7 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
             sheet.old = Some(mine.into_bytes());
         }
     } else if let Some(old) = bytes(&path)? {
-        let same = old == new.as_bytes();
+        let same = old == NEW_SHEET.as_bytes();
         sheet.word = (!same).then_some(KEPT);
         sheet.keep_before = !same;
         sheet.old = Some(old);
@@ -2955,7 +2946,7 @@ impl SheetUpdate {
         }
         replace_file(
             &Path::new(HOME).join(SHEET_COPY),
-            default_sheet().as_bytes(),
+            NEW_SHEET.as_bytes(),
             None,
         )
     }
