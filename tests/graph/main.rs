@@ -14,3 +14,4 @@ mod exit_codes;
 mod goal_line;
 mod one_at_a_time;
 mod providers;
+mod sheet_comments;

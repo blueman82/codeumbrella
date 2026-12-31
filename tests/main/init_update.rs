@@ -264,6 +264,7 @@ fn update_keeps_a_binary_role_page_as_before_with_all_its_bytes() {
     assert_eq!(kept, ours);
     let said = line_for(&out(&o), "roles/builder.md");
     assert!(said.starts_with("Kept as .before "), "{said}");
+    copies_are_the_defaults(&dir);
 }
 
 #[test]

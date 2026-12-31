@@ -1021,6 +1021,54 @@ fn marks(text: &str, sign: char) -> Vec<(usize, String)> {
     found
 }
 
+/// The lines that `mine` added to `base` and `new` does not have. A line of
+/// `mine` in the place of a line of `base` is a change, not an added line.
+fn added_lines(base: &str, mine: &str, new: &str) -> String {
+    let full = |l: &&str| !l.trim().is_empty();
+    let base: Vec<&str> = base.lines().filter(full).collect();
+    let mut left = base.as_slice();
+    let mut fresh = Vec::new();
+    let mut own = Vec::new();
+    // `None` is the end of the two texts.
+    for line in mine.lines().filter(full).map(Some).chain([None]) {
+        let gone = match line {
+            Some(line) => left.iter().position(|b| *b == line),
+            None => Some(left.len()),
+        };
+        match gone {
+            Some(gone) => {
+                own.extend(fresh.drain(..).skip(gone));
+                left = left.get(gone.saturating_add(1)..).unwrap_or_default();
+            }
+            None => fresh.extend(line),
+        }
+    }
+    own.into_iter()
+        .filter(|l| !new.lines().any(|n| n.trim_end() == l.trim_end()))
+        .flat_map(|l| [l, "\n"])
+        .collect()
+}
+
+/// The comments of a text: each one from its `#` to the end of its line.
+fn comments(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter_map(|line| {
+        let word = line.trim();
+        if word.starts_with('#') {
+            return Some(word);
+        }
+        word.find(" #")
+            .and_then(|at| word.get(at..))
+            .map(str::trim_start)
+    })
+}
+
+/// The lines of `text` that are only a comment.
+fn comment_lines(text: &str) -> String {
+    text.split_inclusive('\n')
+        .filter(|l| l.trim_start().starts_with('#'))
+        .collect()
+}
+
 /// The lines of `text` that `other` does not have, as one text for the report.
 fn shown(text: &str, other: &str) -> String {
     let mut others: Vec<&str> = other.lines().map(str::trim).collect();
@@ -1094,11 +1142,19 @@ fn relayout(map: &Map, to: &Map) -> Option<Map> {
             part.lead.clear();
         }
     }
+    // A comment after a one-line map stays in the block map.
+    let tail = if map.flow && !to.flow {
+        let pad = " ".repeat(column);
+        let indented = comments(&map.tail).flat_map(|c| [&pad, c, "\n"]);
+        indented.collect()
+    } else {
+        to.tail.clone()
+    };
     Some(Map {
         flow: to.flow,
         head: to.head.clone(),
         parts,
-        tail: to.tail.clone(),
+        tail,
     })
 }
 
@@ -1165,17 +1221,26 @@ impl Merge {
             return Ok(text);
         }
         // Lines that only the person added stay.
-        let has = |text: &str, line: &str| text.lines().any(|l| l == line);
-        if base.lines().all(|l| has(mine, l)) {
-            let own = mine
-                .split_inclusive('\n')
-                .filter(|l| !has(base, l.trim_end_matches('\n')) && !has(new, l.trim_end()));
-            return Ok(new.to_owned() + &own.collect::<String>());
+        let text = new.to_owned() + &added_lines(base, mine, new);
+        if !base.lines().all(|l| mine.lines().any(|m| m == l)) {
+            let place = "a comment".to_owned();
+            self.replaced
+                .push((place, shown(mine, &text), shown(new, mine)));
         }
-        let place = "a comment".to_owned();
-        self.replaced
-            .push((place, shown(mine, new), shown(new, mine)));
-        Ok(new.to_owned())
+        Ok(text)
+    }
+
+    /// Notes each comment of the person that the result does not have and
+    /// that no line of the report shows.
+    fn lost_comments(&mut self, base: &str, mine: &str, text: &str) {
+        for comment in comments(mine) {
+            let kept = base.contains(comment) || text.contains(comment);
+            if !kept && !self.replaced.iter().any(|r| r.1.contains(comment)) {
+                let place = "a comment".to_owned();
+                self.replaced
+                    .push((place, cut(comment), "(no line)".to_owned()));
+            }
+        }
     }
 
     /// Merges a key that the person and the new default have.
@@ -1221,9 +1286,11 @@ impl Merge {
             at,
             At::Block(block) if NAME_LISTS.contains(&(block, new.name.as_str()))
         );
-        // The names get their own merge after this one.
+        // The names get their own merge after this one. The comments that
+        // the person added stay.
         let text = if names {
-            new.text.clone()
+            let old = base.map_or("", |b| &b.text);
+            new.text.clone() + &comment_lines(&added_lines(old, &mine.text, &new.text))
         } else {
             let old = base.map_or("", |b| &b.text);
             match self.git(old, &mine.text, &new.text)? {
@@ -1654,7 +1721,8 @@ fn set_names(map: &mut Map, key: &str, names: &[String]) {
     let brackets = part.text.find('[').zip(part.text.find(']'));
     match brackets.filter(|(a, b)| a < b) {
         Some((open, close)) => part.text.replace_range(open..=close, &list),
-        None => part.text = line,
+        // The comments of a block list stay after the new line.
+        None => part.text = line + &comment_lines(&part.text),
     }
 }
 
@@ -1776,6 +1844,7 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
     } else if text == before_names && base == mine {
         new.clone_into(&mut text);
     }
+    merge.lost_comments(base, mine, &text);
     let lost = read(&text).map_or_else(Vec::new, |result| {
         let (reached, had_mine, had_new) = (reach(&result), reach(&own), reach(&fresh));
         keys(result.get(STEPS))
