@@ -114,6 +114,8 @@ To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go 
 
 The first screen: each stream of light is one task. It stops at the ball for your two questions, and goes into the history after the merge. The buttons of a question are below the ball. Click on a stream or on its name to open the task.
 
+The ball shows the factory. The ring with the marks has one mark for each run, and the newest one is in front. The height of a mark is the cost. A mark that is dim and broken is a stopped run, and a space is a new day. The panels show the sound of Hollis, the costs, the steps of a task at work, and how far each task is.
+
 The other views have the same light. In a task, the steps are one stream around the ball. In a goal, streams connect the tasks. In the memory, each light is one task. White is work at this moment, orange waits for you, pink is a problem, and green is merged.
 
 The files: click the button with the folder, or say "Show the files". You see the folders and files of each project, and you can only look.
@@ -181,6 +183,26 @@ A run waits while the computer is too busy, or while a different run tests. The 
 - The table `Time that each run waited for the computer` has one row for each run and cause. `pause_seconds` is the time of the waits. `at_maximum` counts the waits that ended at the maximum.
 
 The metric `codeumbrella_runs_paused` counts the Running runs of each project that wait. The table `pauses` of `metrics.db` has one row for each wait. The table `waits` has only the questions for you.
+
+## Repairs after a merge
+
+A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. The row `Quality` of the dashboard shows the repairs:
+
+- The panel `Repairs after a merge` shows the number of repairs.
+- The table `Repairs of each merged run` has one row for each merged run with a repair.
+
+The number of repairs is a minimum. These tasks do not count:
+
+- A task that a person writes by hand, because it has no link to a merged run.
+- A follow-up task that a person or a chat puts into a different task.
+- A follow-up task that waits in the queue. It counts after its start.
+- The task with the other parts of a new plan (`1-other-parts.txt`). The plan contains this work.
+
+A task with two or more runs is one repair.
+
+## Messages about a question
+
+The metrics exporter sends a message on this computer when a question waits for your answer for 1 hour. The message names the project, the run and the step. Each question gives one message. The option `--no-notify` of the exporter stops it. A subsequent start without this option sends the message.
 
 ## Hidden task text
 

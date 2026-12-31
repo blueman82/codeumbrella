@@ -19,8 +19,8 @@ const AGENTS_LINES: usize = 230;
 /// The byte limit of `AGENTS.md`: 22 KB.
 const AGENTS_BYTES: usize = 22 * 1024;
 
-/// The byte limit of each file of `docs/rules/`: 40 KB.
-const RULES_BYTES: usize = 40 * 1024;
+/// The byte limit of each file of `docs/rules/`: 60 KB.
+const RULES_BYTES: usize = 60 * 1024;
 
 /// The end of the line of a file above its limit.
 const ABOVE: &str = " Above the limit.";
@@ -303,9 +303,9 @@ fn a_large_file_in_a_folder_of_docs_rules_gives_a_bad_result() {
 fn a_large_file_out_of_docs_rules_is_not_counted() {
     let dir = folder();
     put(&dir, "AGENTS.md", &sized(10, 100));
-    put(&dir, "docs/decisions.md", &sized(10, 50_000));
-    put(&dir, "docs/rules.md", &sized(10, 50_000));
-    put(&dir, "README.md", &sized(500, 50_000));
+    put(&dir, "docs/decisions.md", &sized(10, RULES_BYTES + 1));
+    put(&dir, "docs/rules.md", &sized(10, RULES_BYTES + 1));
+    put(&dir, "README.md", &sized(500, RULES_BYTES + 1));
     let done = check(&dir, "", "");
     assert_eq!(done.good(), agents_line(10, 100));
 }
@@ -376,7 +376,7 @@ fn with_no_agents_md_a_large_rules_file_gives_a_bad_result() {
 /// large file of `docs/rules/`.
 const LARGE_BASE: &str = r#"seq 1 400 > "$r/work/AGENTS.md"
 mkdir -p "$r/work/docs/rules"
-head -c 50000 /dev/zero | tr '\0' a > "$r/work/docs/rules/old.md""#;
+head -c 70000 /dev/zero | tr '\0' a > "$r/work/docs/rules/old.md""#;
 
 #[test]
 fn a_large_file_that_the_run_did_not_change_gives_a_good_result() {
@@ -450,11 +450,11 @@ fn a_renamed_rules_file_that_is_too_large_gives_a_bad_result() {
     let dir = folder();
     put(&dir, "AGENTS.md", &sized(10, 100));
     let base = r#"mkdir -p "$r/work/docs/rules"
-head -c 30000 /dev/zero | tr '\0' a > "$r/work/docs/rules/old.md""#;
+head -c 45000 /dev/zero | tr '\0' a > "$r/work/docs/rules/old.md""#;
     let extra = r#"g mv docs/rules/old.md docs/rules/new.md
-head -c 11000 /dev/zero | tr '\0' a >> "$r/work/docs/rules/new.md""#;
+head -c 17000 /dev/zero | tr '\0' a >> "$r/work/docs/rules/new.md""#;
     let done = check_all(&dir, base, extra, "");
-    let rules = rules_line("docs/rules/new.md", 1, 41_000);
+    let rules = rules_line("docs/rules/new.md", 1, 62_000);
     has(done.error(), &format!("{rules}{ABOVE}"));
 }
 

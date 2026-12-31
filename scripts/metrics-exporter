@@ -56,6 +56,8 @@ TEXT_CHARS = 1000
 MIN_FREE_GB = 10.0
 GB = 1_000_000_000
 HUNG_SECONDS = (30 + 10) * 60
+# A question that waits this long gives a message.
+QUESTION_SECONDS = 60 * 60
 WALLS = ("max_starts", "max_dollars")
 PERSON_ANSWER = "The person said "
 ENDINGS = ("resumed", "requeued", "closed")
@@ -1194,6 +1196,9 @@ class Pass:
                  project=label)
         self.add("codeumbrella_runs_paused",
                  sum(paused(run, now) for run in runs), project=label)
+        for run in runs:
+            if run.status() == "Waiting":
+                self.question(label, run, now)
         idle = 0.0
         for run in runs:
             if run.status() == "Running" and not self.slept:
@@ -1209,6 +1214,22 @@ class Pass:
                         (f"wall:{label}:{run.id}:{n}",
                          f"{label} {run.id}: the inspector reached "
                          f"{line['wall']}"))
+
+    def question(self, label: str, run: Run, now: float) -> None:
+        """Add the notice of a question that waits for `QUESTION_SECONDS`.
+
+        The time of the question is that of the newest `asked` event with no
+        answer, or `since` of the notebook. With no good time, it adds none.
+        """
+        times = [at for _, asked, answered, estimated in asked_answered(run)
+                 if answered is None and not estimated
+                 and (at := parse_time(asked)) is not None]
+        at = max(times, default=parse_time(text_of(run.state, "since")))
+        if at is not None and now - at >= QUESTION_SECONDS:
+            self.notices.append(
+                (f"question:{label}:{run.id}:{format_time(at)}",
+                 f"{label} {run.id}: the question "
+                 f"{text_of(run.state, 'at')} waits for your answer"))
 
     def running(self, label: str, run: Run, runs: list[Run],
                 now: float) -> float:
