@@ -3172,8 +3172,15 @@ This change ends these sentences:
 - `roles/learner.md`: "With no such note and no such part, write no new file and give `ok: true`."
 - `roles/inspector.md`: "In the step `check_lessons`, a lesson from a no of the person does not count."
 - `roles/reviewer.md`: "A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks."
+- `roles/reviewer.md`: "Fourth check: a change can make a line of `docs/rules/safety.md` or `docs/rules/merge.md` weaker."
 - `roles/reviewer.md`: "If the task does not name that line, the result is bad."
 - `roles/safety.md`: "In that step, do only rules 1, 8 and 9."
 - `README.md`: "The source is a note of a checker, or a part that the planner put out of the run."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "They have two sources."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The first is a note of a checker that the run did not repair."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The second is the part `## For a follow-up task` of the spec."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The text of the second source agrees with the spec of this cycle."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One source is a note of a checker in the log."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The other is a line in the part `## For a follow-up task` of the spec."
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D198. roles/safety.md, rule 12. roles/attacker.md, rule 14. roles/learner.md, rules 4 and 21.
