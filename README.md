@@ -459,11 +459,23 @@ To install it, run `git pull` and then `./install.sh` in the codeumbrella folder
 
 Then run `codeumbrella init --update` in your project. It keeps a copy of each default in `.codeumbrella/defaults`. The update merges your changes with the changes of the new default. It removes a default line that the new version does not have. A project from a version before has no copies, so its first update keeps each changed file as `.before`.
 
-The update prints one line for each file that it changed. `Updated` means that you did not change the file. `Merged` means that the file has your changes and the new default. `Kept as .before` comes when you and the new default changed the same lines. It also comes after a failed merge, for a file that is not UTF-8, and for a file with no copy.
+The update prints one line for each file that it changed. `Updated` means that you did not change the file. `Merged` means that the file has your changes and the new default. A role page or a settings file that the update cannot merge gets `Kept as .before`. The file then has the new default, and your file has `.before` at the end. The update does not touch your runs or the `.gitignore` of your project.
 
-After `Kept as .before`, the file has the new default, and your file has `.before` at the end, for example `graph.yaml.before`. It does not touch your runs or the `.gitignore` of your project.
+The sheet `graph.yaml` merges key by key, so one clash does not replace the full file. A clash means that you and the new default changed the same key. For a setting, your value wins.
 
-The update also prints three lines that start with `Sheet change:`. Then it names each step of your sheet that has a missing line or a line `tool:`. It also tells where your values are: in the sheet or in its `.before` file.
+The settings for the workers are `provider`, `model`, `effort` and `again_model`. The limits are `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. The other settings are `enabled` of `global_override`, `checks`, `macos_checks_let_worker_code_read_tokens` and `ste`.
+
+For each other key, the new default wins. A key that the new default removed goes away. A step that only you added stays. `no_start` and `no_wait` get the names of the new default and the names that you added.
+
+A `{...}` map on more than one line is different. If the new default changed such a map, the update changes no file. It names the map and its line. Write the key and its map on one line, and run the update again.
+
+After the lines `Sheet change:`, the update prints a report. It tells your settings and each change of yours that it replaced or removed. Its first line counts these items. A step can have no path to it after the merge. The report names such a step if a path went to it in your sheet or in the new default. The last list names the steps and lines that differ from the default in a key that is not a setting.
+
+If the update replaces or removes a change of yours, your previous sheet stays as `graph.yaml.before`. To go back, copy single values from `.before`, not the full file. After a write error, run the update again before you install a newer version.
+
+The update first runs the full check on the new sheet. After a bad result, it changes no file and prints `Not changed:` and the cause. Give these lines to your chat. After the repair, run the update again.
+
+A run with the status `Running` stops the update. So do a new run folder with no notebook and a notebook that is not readable. A run that waits at a step that the new sheet does not have also stops it. Each other run that waits goes on with the new sheet. A new check before its step does not run for that run. `codeumbrella status <run-id>` repairs a run with a dead command.
 
 ## Your two answers
 

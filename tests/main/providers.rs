@@ -49,12 +49,6 @@ steps:
 /// The good lines of the worker step.
 const GOOD: &str = "provider: claude\n    model: opus\n    effort: high";
 
-/// The answer of the update for values that stay in the sheet.
-const IN_SHEET: &str = "The values of your project are in the sheet.";
-
-/// The answer of the update for values that went into the `.before` file.
-const IN_BEFORE: &str = "The values of your project are in the `.before` file of the sheet.";
-
 /// The real command, with the simulated tools first on the `PATH`.
 fn cu(dir: &Path, args: &[&str]) -> Output {
     let bin = dir.join("bin");
@@ -97,10 +91,6 @@ fn project() -> common::TempDir {
 
 fn sheet_path(dir: &Path) -> PathBuf {
     dir.join(".codeumbrella/graph.yaml")
-}
-
-fn before_path(dir: &Path) -> PathBuf {
-    dir.join(".codeumbrella/graph.yaml.before")
 }
 
 /// Writes `SHEET` with these lines of the worker step.
@@ -317,29 +307,6 @@ fn status_and_stop_read_a_run_from_before_with_no_sheet() {
     says(&o, "Status:   Stopped");
 }
 
-/// The default sheet of a version before: no line of the three.
-fn earlier_default(new: &str) -> String {
-    let gone = ["provider:", "model:", "effort:"];
-    let stays = |l: &&str| !gone.iter().any(|g| l.trim_start().starts_with(g));
-    new.split_inclusive('\n').filter(stays).collect()
-}
-
-/// Runs the update in a project with the default sheet `base` of before and
-/// its own sheet `mine`. Gives the output.
-fn update(base: &str, mine: &str, dir: &Path) -> Output {
-    let copy = dir.join(".codeumbrella/defaults/graph.yaml");
-    fs::write(copy, base).unwrap();
-    fs::write(sheet_path(dir), mine).unwrap();
-    let o = cu(dir, &UPDATE);
-    assert!(o.status.success(), "{}", all(&o));
-    o
-}
-
-/// The default sheet of this version.
-fn default_sheet(dir: &Path) -> String {
-    fs::read_to_string(sheet_path(dir)).unwrap()
-}
-
 #[test]
 fn the_update_prints_the_changes_of_the_sheet() {
     let dir = project();
@@ -360,95 +327,4 @@ fn the_update_prints_the_changes_of_the_sheet() {
     has_none(&o, "step ");
     has_none(&o, "the inspector line:");
     has_none(&o, "The values of your project");
-}
-
-#[test]
-fn the_update_names_each_step_with_a_missing_line_or_a_tool_line() {
-    let dir = project();
-    let new = default_sheet(&dir);
-    let mine = r"start: a
-inspector: {role: inspector, tool: codex, max_starts: 3, max_dollars: 2}
-steps:
-  a: {role: planner, tool: codex, model: opus, effort: low, next: b}
-  b: {role: builder, model: opus, next: c}
-  c: {role: builder, provider: codex, model: m, effort: low}
-";
-    // The default did not change, so the sheet stays as it is.
-    let o = update(&new, mine, &dir);
-    assert_eq!(default_sheet(&dir), mine);
-    has(&o, "step a: write `provider:`, not `tool:`");
-    has(&o, "step b: add `provider:`, `effort:`");
-    has(&o, "the inspector line: write `provider:`, not `tool:`");
-    has(&o, "the inspector line: add `model:`, `effort:`");
-    has_none(&o, "step c:");
-    has(&o, IN_SHEET);
-}
-
-#[test]
-fn the_update_names_a_step_of_the_project_after_a_merge() {
-    let dir = project();
-    let new = default_sheet(&dir);
-    let base = earlier_default(&new);
-    assert_ne!(base, new, "the default sheet has no such lines");
-    let step = "  extra:\n    role: builder\n    tool: codex\n";
-    let o = update(&base, &format!("{base}{step}"), &dir);
-    says(&o, "Merged .codeumbrella/graph.yaml");
-    assert_eq!(default_sheet(&dir), format!("{new}{step}"));
-    has(&o, "step extra: write `provider:`, not `tool:`");
-    has(&o, "step extra: add `model:`, `effort:`");
-    has(&o, IN_SHEET);
-}
-
-#[test]
-fn the_update_keeps_the_values_of_the_project_in_the_sheet() {
-    let dir = project();
-    let new = default_sheet(&dir);
-    let line = "    model: sonnet\n";
-    assert!(new.contains(line), "no line {line:?}");
-    let own = new.replacen(line, "    model: haiku\n", 1);
-    // The sheet with no change of the default, and then with a merge.
-    for base in [new.clone(), format!("# a dead line\n{new}")] {
-        let mine = base.replacen(line, "    model: haiku\n", 1);
-        let o = update(&base, &mine, &dir);
-        assert_eq!(default_sheet(&dir), own);
-        assert!(!before_path(&dir).exists(), "{}", all(&o));
-        has(&o, IN_SHEET);
-        has_none(&o, "step ");
-    }
-}
-
-/// The two positions are near the new lines and away from them. In the
-/// second one, git merges the texts, and the step then has `model:` two times.
-#[test]
-fn the_update_keeps_own_model_lines_in_the_before_file() {
-    for at in [
-        "\n  plan:\n",
-        "\n    max_tries: &plan_tries 3\n    next: attack_plan\n",
-    ] {
-        let dir = project();
-        let new = default_sheet(&dir);
-        let base = earlier_default(&new);
-        assert_eq!(base.matches(at).count(), 1, "{at:?}");
-        let (first, rest) = at[1..].split_once('\n').unwrap();
-        let own = format!("\n{first}\n    model: haiku\n{rest}");
-        let mine = base.replace(at, &own);
-        let o = update(&base, &mine, &dir);
-        says(&o, "Kept as .before .codeumbrella/graph.yaml");
-        assert_eq!(default_sheet(&dir), new, "{at:?}");
-        let kept = fs::read_to_string(before_path(&dir)).unwrap();
-        assert_eq!(kept, mine, "{at:?}");
-        has(&o, IN_BEFORE);
-        has_none(&o, "step ");
-    }
-}
-
-#[test]
-fn the_update_says_that_it_cannot_read_a_bad_sheet() {
-    let dir = project();
-    let new = default_sheet(&dir);
-    let mine = "start: a\nsteps:\n  a: {role: builder, provider: gemini}\n";
-    let o = update(&new, mine, &dir);
-    assert_eq!(default_sheet(&dir), mine);
-    says(&o, "cannot read the sheet");
-    says(&o, "gemini");
 }
