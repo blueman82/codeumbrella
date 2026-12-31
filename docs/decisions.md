@@ -2863,26 +2863,6 @@ Set by: the person, 30 December 2026
 
 Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".
 
-## D188. A permitted new line in an approved test stops no run
-
-Set by: the person, 30 December 2026
-
-- The cause: `push` accepts a new line of master in an approved test. But `check_tests` compared the full files and refused it.
-- This occurred 14 times in 9 runs since 26 December. Each time, a new plan and a second tests question came.
-- Selected: `size_check` compares with the shell text of `push` and writes the record `compared-tests`. `check_tests` reads it.
-- Refused: a new step before `run_tests`. It changes the sequence of the steps.
-- Refused: only a new rule for the checker. A worker can read the rule and make the same error again.
-- Refused: a bad result of `size_check` for a changed test. The checker then cannot report all faults at one time.
-- Selected: `merge` looks at the default branch before and after the wait for the GitHub checks.
-- Refused: only a look before the wait, because the branch can change during the wait.
-- Selected: the list of the merged PRs starts with the last change.
-- Refused: a longer list, because its sequence stays the time when each PR opened.
-- The limit: the record does not show a change with no commit. The checker looks for such a change with its own command.
-- The limit: five other merged PRs that change after the last merge push it out of the list.
-- The limit: the search of GitHub can show a merge some seconds late. The step then uses the merge before it.
-
-Rule: `docs/rules/safety.md`, `docs/rules/sheet.md` and `docs/rules/merge.md`.
-
 ## D188. Three repairs of the version script
 
 Set by: notes of checkers and a helper, December 2026
@@ -2957,3 +2937,23 @@ Set by: the person, 30 December 2026
 - A run that stopped before this change also holds the starts. The factory cannot know if a person looked at it.
 
 Rule: `docs/rules/safety.md`, part "The automatic start", and `docs/rules/sheet.md`.
+
+## D191. A permitted new line in an approved test stops no run
+
+Set by: the person, 30 December 2026
+
+- The cause: `push` accepts a new line of master in an approved test. But `check_tests` compared the full files and refused it.
+- This occurred 14 times in 9 runs since 26 December. Each time, a new plan and a second tests question came.
+- Selected: `size_check` compares with the shell text of `push` and writes the record `compared-tests`. `check_tests` reads it.
+- Refused: a new step before `run_tests`. It changes the sequence of the steps.
+- Refused: only a new rule for the checker. A worker can read the rule and make the same error again.
+- Refused: a bad result of `size_check` for a changed test. The checker then cannot report all faults at one time.
+- Selected: `merge` looks at the default branch before and after the wait for the GitHub checks.
+- Refused: only a look before the wait, because the branch can change during the wait.
+- Selected: the list of the merged PRs starts with the last change.
+- Refused: a longer list, because its sequence stays the time when each PR opened.
+- The limit: the record does not show a change with no commit. The checker looks for such a change with its own command.
+- The limit: five other merged PRs that change after the last merge push it out of the list.
+- The limit: the search of GitHub can show a merge some seconds late. The step then uses the merge before it.
+
+Rule: `docs/rules/safety.md`, `docs/rules/sheet.md` and `docs/rules/merge.md`.
