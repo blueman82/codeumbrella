@@ -3,6 +3,7 @@ launchd starts it with `codeumbrella.hollis-checks.plist`. It starts no run and 
 import fcntl, json, os, re, subprocess, sys, time
 
 import check_records
+import queue_names
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MOST = 5  # tasks for one night. The other faults come the next night.
@@ -44,17 +45,13 @@ Test command: `cargo fmt --check && cargo clippy --all-targets -- -D warnings &&
 
 def save(project, found, known):
     """Writes a task for each fault that has none, and keeps its name. So the same fault does not come two times."""
-    queue = os.path.join(project, '.codeumbrella', 'queue')
     try:
         old = json.load(open(known))
     except FileNotFoundError:
         old = {}
     new = [x for x in found if x[0] not in old][:MOST]
     for fault, tool in new:
-        os.makedirs(queue, exist_ok=True)
-        name = f"~hollis-{time.strftime('%Y%m%d')}-{len(old) + 1}.txt"  # it comes after the tasks of the person
-        with open(os.path.join(queue, name), 'x') as f:
-            f.write(task(fault[:300], tool))
+        name = queue_names.add(project, f'hollis-{fault}', task(fault[:300], tool))  # it comes after each task that waits
         old[fault] = name
         with open(known + '.new', 'w') as f:
             json.dump(old, f, indent=1)

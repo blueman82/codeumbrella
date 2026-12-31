@@ -3,7 +3,7 @@ The AI only proposes. This code makes the card from the files, and starts the co
 import difflib, hashlib, json, os, re, secrets, subprocess, threading, time, unicodedata
 from datetime import datetime, timedelta
 
-import facts, words
+import facts, queue_names, words
 
 KEEP = 10 * 60  # seconds that a card stays good
 NETWORK = re.compile(r"claude reported an error:.*(Can't reach the API server|ENOTFOUND)", re.S)
@@ -295,7 +295,14 @@ class Acts:
                     c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], seen], more=[['The task', task]])
                 else:
                     task = self.task_text(p, str(q.get('text') or ''))
-                    c.update(title=f'{"Start this task" if do == "start" else "Put this task into the queue"} in {p["name"]}?', text=task, press=read or do == 'start', args=['run', '--', task] if do == 'start' else None, task_text=task)
+                    title = f'Start this task in {p["name"]}?'
+                    if do == 'queue':
+                        place = q.get('place', 'last')
+                        if place not in ('first', 'last'):
+                            raise Refused('A new task can go first or last in the queue.')
+                        c.update(first=place == 'first', words=task.split('\n')[0])
+                        title = f'Put this task {place} into the queue in {p["name"]}, as {self.position(c)}?'
+                    c.update(title=title, text=task, press=read or do == 'start', args=['run', '--', task] if do == 'start' else None, task_text=task)
             elif do == 'edit':
                 c.update(self.edit(q), press=True, asked=q)
             elif do == 'order':
@@ -319,6 +326,16 @@ class Acts:
                 raise Refused('I cannot do that. I can start, answer, stop or continue a task, and keep tasks going while you are away.')
             self.card = c
             return self.shown(c)
+
+    def position(self, c, added=None):
+        """The position of the new task of a card: of the name that it got, or of the name that it gets now."""
+        try:
+            queue = queue_names.queue_of(c['project'])
+            name = added or queue_names.new_name(queue_names.entries(queue), c['words'], c['first'])
+        except (OSError, ValueError) as err:
+            raise Refused('I cannot put a task there in this queue. Look at its files first.') from err
+        names = {os.path.basename(f) for f in self.queue(c['project']) if f.endswith('.txt') and not os.path.islink(f)}
+        return 'task ' + queue_names.position(sorted(names | {name}, key=os.fsencode), name)
 
     @staticmethod
     def shown(c):
@@ -470,12 +487,11 @@ class Acts:
                 self.end('You ended the order.')
                 return 'The order has ended.'
             if c['do'] == 'queue':
-                folder = c['project'] + '/.codeumbrella/queue'
-                os.makedirs(folder, exist_ok=True)
-                slug = re.sub(r'[^a-z0-9]+', '-', c['task_text'].split('\n')[0].lower())[:40].strip('-')
-                with open(f'{folder}/90-{datetime.now():%m%d%H%M%S}-{slug}.txt', 'x') as f:
-                    f.write(c['task_text'] + '\n')
-                return 'It waits in the queue.'
+                try:
+                    added = queue_names.add(c['project'], c['words'], c['task_text'], c['first'])
+                except (OSError, ValueError) as err:
+                    raise Refused('I could not put the task into the queue. Look at the queue.') from err
+                return f'It waits in the queue, as {self.position(c, added)}.'
             if c['do'] == 'edit':
                 again = self.edit(c['asked'])  # each refusal again: the task or its goal can be different now
                 if (again['path'], again['was']) != (c['path'], c['was']):
