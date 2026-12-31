@@ -282,6 +282,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A file in `goals/` with a name that starts with a dot is no goal. (D190)
 - An error of the list of goals does not hold the queue. (D194)
   - `queue` shows that error, and its text starts with `goals: `. (D194)
+- An empty task file does not start, also with `run --next`. `queue` shows the cause. (D196)
+- An error of the queue at an automatic start has a text that starts with `queue: `. (D196)
 - `run --next` obeys no maximum, path, fault or `auto-start.off`. The limit of free space is always 10 GB for `auto-start`. (D190)
 
 ### The conductor (D159)
