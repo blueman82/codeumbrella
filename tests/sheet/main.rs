@@ -2,6 +2,7 @@
 
 #![deny(clippy::let_underscore_must_use)]
 
+mod about_task;
 mod after_join;
 mod after_merge;
 mod approval_goes_to_planner;
@@ -11,6 +12,7 @@ mod attack_reads_pr;
 mod attacker;
 mod bad_github_check;
 mod bad_repair;
+mod changelog_check;
 mod changelog_join;
 mod check_no;
 mod clean_up;

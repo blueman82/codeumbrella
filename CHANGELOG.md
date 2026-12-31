@@ -16,6 +16,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.22.1] - 2026-12-31
 
+### Added
+
+- The tests question shows the lines `About the task:` of the first attack. They tell if the work is there today, or if a smaller change is sufficient. Run `codeumbrella init --update` to get them.
+- The page of the attacker has questions for more experts, such as reliability, `security` and logs. Run `codeumbrella init --update` to get them.
+
+## [0.22.1] - 2026-12-31
+
 ### Fixed
 
 - The factory refuses a follow-up task that weakens a hold or an automatic yes with no answer of the person. Run `codeumbrella init --update`.
