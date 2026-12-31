@@ -50,7 +50,7 @@ codeumbrella run --next # start the first task of the queue that is not held, or
 codeumbrella clean [run-id] # remove `work`, `clean` and the marked temp folders of each Done or Stopped run (not those of a stopped goal), or of one
 codeumbrella --min-free-gb <number> run "<task>" # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
 codeumbrella queue # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets `Held:`. `auto-start.off` stops automatic starts
-codeumbrella status [run-id] # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. `auto_start` adds `Starts:`, `Queue:`
+codeumbrella status [run-id] # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. `auto_start` adds `Starts:`
 codeumbrella status --wait <run-id> # wait until the run is not `Running`, then show it
 codeumbrella answer <run-id> <step> yes|no ["text"] # answer the question of that step, then continue
 codeumbrella stop <run-id> # end an active run: its command and its workers, or a run that waits at a question, or the hold of a fault

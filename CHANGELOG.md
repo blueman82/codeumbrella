@@ -10,6 +10,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
 
+### Changed
+
+- The automatic start no longer holds a task for a path in `Files:` that a run at work has. `codeumbrella queue` and `status` show no line for it. If a task must wait for an earlier queue task, give it a line `Needs:`.
+
 ## [0.20.1] - 2026-12-31
 
 ### Fixed
