@@ -3336,6 +3336,7 @@ This change ends or changes these sentences:
 - `roles/safety.md`: "For a hold or an automatic yes, the task or an answer of the person can give permission."
 - `roles/learner.md`: "It gives no worker a new permission."
 - `roles/learner.md`: "Each such point gets its own file."
+- `ARCHITECTURE.md`: "The learner writes a task for each note of a checker that the run did not repair."
 - `ARCHITECTURE.md`: "It also writes one for each point that a yes names as a follow-up task."
 - `skills/codeumbrella/SKILL.md`: "The step `follow_up` writes it as a task."
 - `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One is a point of a yes at `look_at_tests` that the yes names as a follow-up task."
