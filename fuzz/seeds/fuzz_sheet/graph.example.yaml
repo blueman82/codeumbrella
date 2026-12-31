@@ -2029,7 +2029,7 @@ steps:
           goal=$(jq -r ".goal // empty" ".codeumbrella/runs/{run}/state.json" 2> /dev/null) || goal=
           # none: the one line for a task of a goal with no commit of the
           # default branch.
-          none() { echo "cannot find the default branch of origin. Set one on origin and fetch all its branches in this project. Then run: codeumbrella resume {run}" >&2; exit 2; }
+          none() { echo "cannot find the default branch of origin. Set one on origin. In this project, set remote.origin.fetch to +refs/heads/*:refs/remotes/origin/*. Then run: codeumbrella resume {run}" >&2; exit 2; }
           $g init --quiet "$c" || exit 2
           $g -C "$c" config include.path ../../../../../.git/config || exit 2
           $g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || { [ -z "$goal" ] || none; exit 2; }
