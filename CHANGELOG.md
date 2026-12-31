@@ -11,7 +11,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
-## [0.17.0] - 2026-12-31
+## [0.17.1] - 2026-12-31
 
 ### Fixed
 
@@ -1699,10 +1699,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.17.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.17.1...master
 
-[0.17.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.17.0
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/943b8832a3455732a16b05610ad1a53578a65630...master
+[0.17.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.17.1
 
 [0.17.0]: https://github.com/blueman82/codeumbrella/commit/943b8832a3455732a16b05610ad1a53578a65630
 
