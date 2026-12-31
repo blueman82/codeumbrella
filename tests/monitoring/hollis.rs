@@ -742,6 +742,12 @@ acts.press(card(dict(do='answer', task=key, yes=False, text='Not good; $(touch x
 assert calls()[0][1] == ['answer', 'run-2', 'look_at_tests', 'no', 'Not good; $(touch x) --sheet y']
 acts.press(card(dict(do='start', project='shop', text='--sheet evil is a task'))['id'])
 assert calls()[0][1] == ['run', '--', '--sheet evil is a task']
+# A card with words and no press tells that it gives no permission. A card with a press does not.
+key, d = run(7)
+outside = 'A permission does not count from this card. Give it in a chat.'
+assert outside in card(dict(do='answer', task=key, yes=True, text='The mark is good.'))['text']
+assert outside not in card(dict(do='answer', task=key, yes=True))['text']
+assert outside not in card(dict(do='answer', task=key, yes=True, text='The mark is good.'), read=True)['text']
 # A change after the card: a new question of the same step, a new paper, or an old card.
 def later():
     s = dict(json.load(open(d + '/state.json')), since='2025-12-01T12:00:00Z')

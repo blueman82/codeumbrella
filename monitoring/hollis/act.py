@@ -25,6 +25,10 @@ class Slow(Refused):
 COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a task that hold a command, as `is_command` in the sheet
 # The marks and letters that show nothing. All other hidden characters have a category of Unicode that starts with C or Z.
 HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U0001d159\U000e0000-\U000e0fff]')
+# The words that show that the person gives an answer. A rules page gives a permission only to a text with one of them.
+GIVEN = {True: 'The person gave this yes.', False: 'The person gave this no.'}
+# The starts that the AI wrote at the start of an answer. Only Hollis can add one, and only for a press.
+WRITTEN = re.compile(f'^(?:(?:{"|".join(map(re.escape, GIVEN.values()))}) ?)+')
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 OFF = 'auto-start.off'  # while this file is there, no task starts by itself
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
@@ -37,6 +41,12 @@ ITEM = re.compile(MARK)
 def unseen(text):
     """If the text has a mark that nobody sees. It can hide or turn the words that the person reads on the card."""
     return any(unicodedata.category(x)[0] in 'CZ' and x not in '\n\t ' or HIDDEN.match(x) for x in text)
+
+
+def answer_words(text):
+    """The words of an answer: with no hidden mark, and with no start that the AI wrote."""
+    seen = ''.join(x for x in ' '.join(text.split()) if not unseen(x))
+    return WRITTEN.sub('', ' '.join(seen.split()))[:1500]
 
 
 def text_of(path):
@@ -297,16 +307,21 @@ class Acts:
                         raise Refused('This question is about a list of tasks. Please answer it in a chat.')
                     if step == 'approve_goal':
                         raise Refused('This question merges a full goal. Please answer it in a chat.')
-                    yes, text = bool(q.get('yes')), ' '.join(str(q.get('text') or '').split())[:1500]
+                    yes, text = bool(q.get('yes')), answer_words(str(q.get('text') or ''))
                     if not yes and not text:
                         raise Refused('Tell me what is wrong, and I send it with the no.')
                     c['more'], wait = self.question(r)
                     c['press'] = read or yes and step != 'look_at_tests'
                     c['title'] = f'{"Yes" if yes else "No"} to the {"tests" if step == "look_at_tests" else "change" if step == "approval" else "question"} of “{name(r["id"])}”?'
                     c['text'] = ('The work goes on.' if step == 'look_at_tests' else ('' if wait else r.get('checks', '') + ' ') + 'The change then goes live. I cannot undo it.') if yes else f'It goes back to the plan with: “{text}”'
+                    if yes and text:
+                        c['text'] += f' With your words: “{text}”'
+                    if text and not c['press']:
+                        c['text'] += ' A permission does not count from this card. Give it in a chat.'
                     c['wait'] = wait if yes else []
                     c['link'] = r.get('link')
-                    c['args'] = ['answer', r['rid'], step, 'yes' if yes else 'no', *([text] if text else [])]
+                    given = f'{GIVEN[yes]} {text}' if c['press'] else text
+                    c['args'] = ['answer', r['rid'], step, 'yes' if yes else 'no', *([given] if text else [])]
                 elif do == 'stop':
                     if status not in ('Running', 'Waiting'):
                         raise Refused(f'{name(r["id"])} does not run now.')
