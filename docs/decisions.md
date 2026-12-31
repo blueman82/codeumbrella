@@ -2848,7 +2848,22 @@ The three solutions:
 
 Rule: `docs/rules/sheet.md`.
 
-## D187. Three repairs of the version script
+## D187. Five folders have their own rules file
+
+Set by: the person, 30 December 2026
+
+- The cause: the root `AGENTS.md` had 22527 bytes, and its limit is 22528. Each new rule made a different rule shorter.
+- Selected: one `AGENTS.md` in `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/`. A `CLAUDE.md` points to it.
+- Refused: one page for each folder in `docs/rules/`. The step `copy` gives a worker the rules of a folder only from that folder.
+- The rules that each worker or a chat must know stay in the root file.
+- `init` does not copy the new files. `cargo package` puts them only into an archive of this project, and `publish = false` keeps it here.
+- The plugin has the full project as its source, so the new files are also in that source. The plugin brings only the chat command.
+- The tests accept only the two file names `AGENTS.md` and `CLAUDE.md` in `src/` and `tests/`.
+- Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
+
+Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".
+
+## D188. Three repairs of the version script
 
 Set by: notes of checkers and a helper, December 2026
 
@@ -2871,18 +2886,3 @@ The three solutions for an error after the first changed file:
 Known limits: a kill between the first move and `git add` can keep changed files. The next start of the word reads the index, so its result is correct. An error while a file goes back shows the error of that command, with the exit status 1.
 
 Rule: docs/rules/versions.md, part How the script finds the new lines: "After an error of the word, no version file and no index entry has a change."
-
-## D187. Five folders have their own rules file
-
-Set by: the person, 30 December 2026
-
-- The cause: the root `AGENTS.md` had 22527 bytes, and its limit is 22528. Each new rule made a different rule shorter.
-- Selected: one `AGENTS.md` in `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/`. A `CLAUDE.md` points to it.
-- Refused: one page for each folder in `docs/rules/`. The step `copy` gives a worker the rules of a folder only from that folder.
-- The rules that each worker or a chat must know stay in the root file.
-- `init` does not copy the new files. `cargo package` puts them only into an archive of this project, and `publish = false` keeps it here.
-- The plugin has the full project as its source, so the new files are also in that source. The plugin brings only the chat command.
-- The tests accept only the two file names `AGENTS.md` and `CLAUDE.md` in `src/` and `tests/`.
-- Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
-
-Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".

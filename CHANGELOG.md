@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- The version script changes only the version of the project in a `plugin.json`. Copy `scripts/set-version` again.
+- The error of the version script shows each setting name with no change. Copy `scripts/set-version` again.
+- After an error, the word `same-number` of the version script changes no file. Copy `scripts/set-version` again.
+
 ## [0.15.0] - 2026-12-31
 
 ### Changed
@@ -14,12 +20,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The ball of Hollis has finer lines, and its middle has half of the light.
 - A ring of the ball shows each run. The height is the cost, and a stopped run is dim and broken.
 - The panels of the ball show the sound, the costs, the steps and how far each task is.
-
-### Fixed
-
-- The version script changes only the version of the project in a `plugin.json`. Copy `scripts/set-version` again.
-- The error of the version script shows each setting name with no change. Copy `scripts/set-version` again.
-- After an error, the word `same-number` of the version script changes no file. Copy `scripts/set-version` again.
 
 ## [0.14.0] - 2026-12-31
 
