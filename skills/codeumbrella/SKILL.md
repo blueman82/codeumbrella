@@ -17,7 +17,7 @@ You are the window between the person and that command. You do not do the task. 
 4. The sheet sets the provider of each worker, also in a Codex chat. Add no option for it.
 5. The command starts workers and uses the network. If your sandbox stops the command, get the permission of the person to run it with no sandbox.
 
-6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person. With the line `auto_start`, `stop` also ends the hold of a run that stopped with a fault.
+6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person. Tell with each offer of `clean` that it also ends the hold of a run with a fault. Run it only after a yes. With the line `auto_start`, `stop` also ends the hold of a run that stopped with a fault.
 
 ## Before the first command
 
@@ -279,11 +279,13 @@ The command `codeumbrella clean` removes the copies `work` and `clean` of ended 
 
 - After status `Done`, run `codeumbrella clean <run id>`.
 - After status `Stopped`, run it only when the person says that the run ends.
+- `clean` also ends the hold of a run with a fault, so use it only as these rules tell.
+- Tell the person each line `Closed:` of `clean`.
 - Tell the person the freed space in one line, from the line `Freed:`.
-- A cleaned run cannot continue with `resume`.
+- `resume` does not refuse a cleaned run. But a step that uses the removed copies stops the run again.
 - Run `codeumbrella clean` with no run id only when the person tells you to.
 - If `run` gives the error for free space, tell the person that error. The limit is 10 GB, and `--min-free-gb <number>` sets a different one.
-- Then offer to run `codeumbrella clean`.
+- Then offer to run `codeumbrella clean`. Tell the person that it also ends the hold of a run with a fault. Run it only after a yes.
 - Run `clean` with no sandbox if your sandbox stops it.
 
 ## The log and the `trace` files

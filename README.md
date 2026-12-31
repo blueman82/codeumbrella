@@ -44,7 +44,7 @@ Two runs can work at the same time. Before the PR question, the step `take_maste
 
 A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and you see the tests again. If the fault stays, the run stops with `Parked:`. Then the chat tells you.
 
-With no line `auto_start`, the chat then starts the next task of the queue. With that line, no new task starts until you use `resume`, `requeue` or `stop` for the run. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
+With no line `auto_start`, the chat then starts the next task of the queue. With that line, no new task starts until you use `resume`, `requeue`, `stop` or `clean` for the run. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
 
 A `conflict` means that git cannot merge two changes to one file. The merge then stays open, and the builder step `fix_merge` repairs it. For a `conflict` in `.github`, `.claude` or `.codeumbrella`, the run stops for you.
 
@@ -194,7 +194,7 @@ auto_start: {max_runs: 2}
 Then six commands start the next task at their end, while fewer than 2 runs are at work. They are `run`, `goal`, `answer`, `resume`, `stop` and `requeue`. A run that waits for you also counts. A task waits while a run at work has the same path in `Files:`. `codeumbrella queue` and `codeumbrella status` show why nothing starts.
 
 - To stop the starts, make the file `.codeumbrella/auto-start.off`. The active runs go on. Remove the file to turn the starts on. To turn them off for good, remove the line.
-- After a run stops with a fault, nothing starts. Use `codeumbrella resume`, `requeue` or `stop` for that run.
+- After a run stops with a fault, nothing starts. Use `codeumbrella resume`, `requeue` or `stop` for that run. `codeumbrella clean` also ends the hold.
 - After a restart of the computer, type `codeumbrella queue`. It repairs the dead runs.
 - The factory does not run `git pull`. A task with a line `Needs:` waits until your project folder has the merge.
 
@@ -207,7 +207,8 @@ After a goal that stopped, or your no at `approve_goal`, no goal starts until yo
 `codeumbrella run` and `run --next` give an error and start no run with less than 10 GB free.
 The option `--min-free-gb <number>` sets a different limit, and 0 turns the check off.
 The command `codeumbrella clean` removes the copies of each run with status `Done` or `Stopped`. It keeps those of a stopped goal and its open task runs.
-A cleaned run cannot continue with `resume`.
+With the line `auto_start`, it also ends the hold of each run with a fault that it cleans. It prints a line `Closed:` for each such run.
+`resume` does not refuse a cleaned run. But a step that uses the removed copies stops the run again.
 
 ## Before a run
 

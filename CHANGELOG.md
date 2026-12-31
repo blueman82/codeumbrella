@@ -10,6 +10,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - An error of the list of goals does not stop the automatic start of the next queue task. `codeumbrella queue` shows the error.
 - A fault that comes while the automatic start counts the runs holds that start.
+- After `codeumbrella clean`, a run with a fault no longer holds the automatic start. `clean` prints a line `Closed:` for each such run.
+- No task starts automatically while `queue` or `status` repairs a dead run.
+- An error of a queue read at an automatic start starts with `queue: `.
+- An empty task file does not start, also with `run --next`. `codeumbrella queue` shows the cause.
 
 ## [0.17.0] - 2026-12-31
 

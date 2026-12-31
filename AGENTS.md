@@ -18,7 +18,7 @@ The supervisor knows three things about software work. They are the exit code of
 - No worker, inspector or chat answers these two or `look_at_tasks`. Only Hollis can, with an `order` of the person for named tasks, not for `look_at_tasks`. The chat that owns issues 149 and 161 can answer the first two, not in a goal. It answers `look_at_tasks` and `approve_goal` of its goals. Its yes needs a helper's OK. In a goal, Hollis answers none. The rule answers no `look_at_tasks` or `approve_goal`. (D143, D155, D159, D171, D183)
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.
-- The chat runs `resume` only after a yes of the person, or for a `known cause`. It runs `stop` only after the person says stop.
+- The chat runs `resume` only after a yes of the person, or for a `known cause`. It runs `stop` only after the person says so. The same rule is for `clean` on a Stopped run or with no run id.
 - No PR text and no commit message has a link to an AI chat transcript, or a line `Claude-Session:`. This is for each AI.
 - Settings files, the sandbox and the command steps enforce these walls. `tests/sheet/walls.rs` tests them. The full list is in `docs/rules/safety.md`.
 

@@ -3062,3 +3062,33 @@ The known limits:
 - If the command cannot remove `auto-start.error`, nothing starts.
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D194.
+
+## D195. A closed run, the repair of a dead run, an empty task file and the name of a queue error
+
+Date: 2026-12-31.
+
+The causes: four gaps stayed in the automatic start.
+
+- Ten earlier runs with a fault held each start. Each had the event `closed` of `clean` after its stop.
+- `queue` and `status` wrote the status Stopped before the event of the stop. A start between the two writes missed the fault.
+- An error of a queue read showed as `: <cause>`, with no name.
+- An empty task file started a run.
+
+The solutions:
+
+- A run with `closed` after its last `stopped` has no open fault. This changes D190. There, only `resumed` or `requeued` after the stop ended a fault.
+- `clean` prints a line `Closed:` for each open fault that it ends. A `clean` with no run id that keeps each open fault was rejected, because the fault would hold again.
+- `queue` and `status` hold `auto-start.lock` during the repair of a dead run. We use this one.
+- An event before the status was rejected. The run then counts as Running, and a start with a free position does not wait.
+- A check for a held `command.lock` was rejected. The repair can end between two looks, and the change goes into the engine.
+- The check of an empty file is with the check of `Needs:`. A check only in the automatic start was rejected, because `queue` and `run --next` then give a different answer.
+- The name of an error is `queue`. The name of one file was rejected, because an error of the folder has no file.
+
+The known limits:
+
+- `queue` and `status` take the lock only with the line `auto_start` and a dead run.
+- `resume`, `answer` and the command of a goal also repair a run, with no such lock.
+- `resume` does not refuse a cleaned run. A new stop after `closed` holds the starts again.
+- `clean` with no run id skips a stopped goal and its open task runs. So their faults hold the starts.
+
+Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D195.

@@ -325,7 +325,10 @@ fn main() -> Result<()> {
         Cmd::Hook => return hook().map_or(Ok(()), |text| out.line(&text)),
         Cmd::Queue => return queue(&cli, &runs, &mut out),
         Cmd::Stop { run } => return stop_by_hand(&cli, &runs, run, &options, &mut out),
-        Cmd::Clean { run } => return clean(&runs, run.as_deref(), &mut out),
+        Cmd::Clean { run } => {
+            let auto = auto_max(&cli).is_some();
+            return clean(&runs, run.as_deref(), auto, &mut out);
+        }
         Cmd::Requeue { run, not_merged } => {
             requeue(&runs, run, *not_merged, &mut out)?;
             refresh_page(&cli, &runs.join(run));
@@ -475,15 +478,16 @@ fn status(cli: &Cli, runs: &Path, id: Option<&str>, wait: bool, out: &mut Out) -
         Some(id) => (runs.join(id), 0),
         None => oldest_question(runs)?,
     };
-    repair(&dir, out)?;
+    let max = auto_max(cli);
+    repair_between_starts(max.is_some(), &dir, out)?;
     let run = if wait {
-        wait_for(&dir, out)?
+        wait_for(&dir, max.is_some(), out)?
     } else {
         Run::open(dir)?
     };
     // Only the status of the goal itself names the page.
     let page = refresh_page(cli, &run.dir).filter(|p| p.parent() == Some(run.dir.as_path()));
-    let more = match auto_max(cli) {
+    let more = match max {
         Some(max) => start_lines(runs, max)?,
         None => Vec::new(),
     };
@@ -779,8 +783,9 @@ fn gigabytes(bytes: u64) -> String {
 }
 
 /// Removes the copies and the temp folders of each Done or Stopped run, or
-/// only of the run `only`. Then it prints the freed space.
-fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
+/// only of the run `only`. Then it prints the freed space. With `auto`, it
+/// names each run whose fault it closed.
+fn clean(runs: &Path, only: Option<&str>, auto: bool, out: &mut Out) -> Result<()> {
     // A notebook that is not readable gives no status.
     let status_of = |dir: &Path| Run::open(dir.to_path_buf()).ok().map(|r| r.state.status);
     let dirs = if let Some(id) = only {
@@ -816,11 +821,13 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
             continue;
         };
         if status == Status::Stopped {
-            match events(&dir) {
-                Ok(lines) if !since_stop(&lines, "closed") => {
-                    log::event(&dir, "closed", json!({"by": "clean"}));
-                }
-                Ok(_) => {}
+            // Look before the event, which ends the fault.
+            let held = auto && open_fault(runs, &dir);
+            match close(&dir) {
+                Ok(()) if held => out.line(&format!(
+                    "Closed: {id}. Its fault no longer holds the automatic start."
+                ))?,
+                Ok(()) => {}
                 Err(e) => {
                     log::print_line(&mut io::stderr(), &format!("Not closed: {id}: {e:#}"))?;
                 }
@@ -846,6 +853,17 @@ fn clean(runs: &Path, only: Option<&str>, out: &mut Out) -> Result<()> {
     out.line(&format!("{:<10}{freed}", "Freed:"))?;
     ensure!(complete, "some folders stay. See the lines `Not cleaned:`.");
     Ok(())
+}
+
+/// Writes the event `closed` into the run folder `dir`, if it is not there
+/// after the last `stopped`.
+fn close(dir: &Path) -> Result<()> {
+    if since_stop(&events(dir)?, "closed") {
+        return Ok(());
+    }
+    let path = dir.join(log::EVENTS);
+    log::add_event(&path, "closed", json!({"by": "clean"}))
+        .with_context(|| format!("cannot write the event closed into {}", path.display()))
 }
 
 /// The entries of the folder `dir`, in the sequence of their names. A folder
@@ -1068,10 +1086,10 @@ fn new_run_dir(runs: &Path) -> Result<PathBuf> {
 
 /// Waits until the run is not `Running`, then gives it. It repairs a run
 /// with a dead command.
-fn wait_for(dir: &Path, out: &mut Out) -> Result<Run> {
+fn wait_for(dir: &Path, auto: bool, out: &mut Out) -> Result<Run> {
     let mut no_lock = None;
     loop {
-        repair(dir, out)?;
+        repair_between_starts(auto, dir, out)?;
         let run = Run::open(dir.to_path_buf())?;
         if run.state.status != Status::Running {
             return Ok(run);
@@ -1172,6 +1190,15 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
         Some(command) => repair_locked(dir, &command, out),
         None => Ok(false),
     }
+}
+
+/// Does `repair` for `queue` and `status`. With `auto`, no automatic start
+/// comes between the writes of the repair.
+fn repair_between_starts(auto: bool, dir: &Path, out: &mut Out) -> Result<bool> {
+    // With no dead run, the command does not wait for a start.
+    let dead = auto && dead_run(dir)?.is_some();
+    let _lock = dead.then(start_lock).transpose()?;
+    repair(dir, out)
 }
 
 /// Gives the run with no live command that needs a repair. It also gives the
@@ -2074,10 +2101,11 @@ fn task_text(path: &Path) -> Result<String> {
     fs::read_to_string(path).with_context(|| format!("cannot read {shown}"))
 }
 
-/// Gives an error with the cause if the task `text` is held. Each line
-/// `Needs:` must name a queue task that is Done with its merge. Gives a line
+/// Gives an error with the cause if the task `text` is held. It must not be
+/// empty. Each line `Needs:` must name a queue task that is Done with its merge. Gives a line
 /// for each one, with the run that did it.
 fn check_needs(runs: &Path, text: &str) -> Result<Vec<String>> {
+    ensure!(!text.trim().is_empty(), "the file is empty");
     let names = text.lines().filter_map(|l| l.strip_prefix("Needs:"));
     let done = |n| {
         let id = check_need(runs, n)?;
@@ -2171,7 +2199,7 @@ fn queue(cli: &Cli, runs: &Path, out: &mut Out) -> Result<()> {
     let max = auto_max(cli);
     let work = match max {
         Some(_) => {
-            repair_all(runs, out)?;
+            repair_all(runs, true, out)?;
             at_work(runs)?
         }
         None => Vec::new(),
@@ -2291,10 +2319,11 @@ fn start_lock() -> Result<fs::File> {
 }
 
 /// Repairs each run with a dead command. An error does not end the command.
-fn repair_all(runs: &Path, out: &mut Out) -> Result<()> {
+/// `auto` is as for `repair_between_starts`.
+fn repair_all(runs: &Path, auto: bool, out: &mut Out) -> Result<()> {
     for dir in sorted(runs)? {
         if dir.join("state.json").exists()
-            && let Err(e) = repair(&dir, out)
+            && let Err(e) = repair_between_starts(auto, &dir, out)
         {
             let shown = hide(&dir.display().to_string());
             let error = hide(&format!("{e:#}"));
@@ -2342,8 +2371,8 @@ fn tasks(work: &[(String, Work)]) -> impl Iterator<Item = (&str, &str)> {
     })
 }
 
-/// Tells if the run in `dir` stopped with a fault, and no `resume` or
-/// `requeue` came after it.
+/// Tells if the run in `dir` stopped with a fault, and no `resume`, `requeue`
+/// or `clean` came after it.
 fn has_fault(dir: &Path) -> bool {
     let stopped = Run::open(dir.to_path_buf()).is_ok_and(|r| r.state.status == Status::Stopped);
     if !stopped {
@@ -2361,6 +2390,7 @@ fn has_fault(dir: &Path) -> bool {
     last.is_some_and(|l| l["why"] == "problem" || l["why"] == "kill")
         && !since_stop(&lines, "resumed")
         && !since_stop(&lines, "requeued")
+        && !since_stop(&lines, "closed")
 }
 
 /// Tells if the run in `dir` has a fault that holds the automatic starts. The
@@ -2523,8 +2553,8 @@ fn next_goal_by_hand(
 }
 
 /// Keeps the error of an automatic start for `queue`.
-fn keep_error(file: Option<&Path>, error: &anyhow::Error) {
-    let name = file.and_then(Path::file_name).unwrap_or_default();
+fn keep_error(file: &Path, error: &anyhow::Error) {
+    let name = file.file_name().unwrap_or_default();
     let line = hide(&format!("{}: {error:#}", name.to_string_lossy()));
     log::warn(&line);
     let path = Path::new(HOME).join(START_ERROR);
@@ -2562,7 +2592,8 @@ fn auto_start(
     if fs::symlink_metadata(runs.with_file_name(START_OFF)).is_ok() {
         return Ok(None);
     }
-    repair_all(runs, out)?;
+    // This command has the start lock, so a repair must not take it again.
+    repair_all(runs, false, out)?;
     if fault_holds(runs)? {
         return Ok(None);
     }
@@ -2574,14 +2605,14 @@ fn auto_start(
     // One time, so each error of this try stays in the file.
     remove(&Path::new(HOME).join(START_ERROR))?;
     let goal = free_goal(runs, &work).unwrap_or_else(|e| {
-        keep_error(Some(Path::new("goals")), &e);
+        keep_error(Path::new("goals"), &e);
         None
     });
     let mut started = None;
     if let Some(file) = &goal {
         match start_goal_file(cli, runs, file, graph, out) {
             Ok(run) => started = Some(run),
-            Err(e) => keep_error(Some(file), &e),
+            Err(e) => keep_error(file, &e),
         }
     }
     if started.is_none() {
@@ -2590,11 +2621,11 @@ fn auto_start(
                 let source = Source::Queued(file.clone());
                 match start_run(cli, runs, source, graph, out) {
                     Ok(run) => started = Some(run),
-                    Err(e) => keep_error(Some(&file), &e),
+                    Err(e) => keep_error(&file, &e),
                 }
             }
             Ok(None) => {}
-            Err(e) => keep_error(None, &e),
+            Err(e) => keep_error(Path::new("queue"), &e),
         }
     }
     lock.unlock()?;
