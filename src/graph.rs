@@ -464,7 +464,8 @@ impl Graph {
     /// for a name in `no_start` that is not a step, and for a bad `model` or
     /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
-        self.check_pages(&|role| roles.join(format!("{role}.md")).is_file(), INIT)
+        let has = |role: &str| roles.join(format!("{role}.md")).is_file();
+        self.check_pages(&has, &format!(" {INIT}"))
     }
 
     /// The check of [`Graph::check`] for `init --update`. The pages of the
@@ -480,19 +481,14 @@ impl Graph {
     /// `has` tells if a role has its rules page. `hint` ends the cause of a
     /// missing page.
     fn check_pages(&self, has: &dyn Fn(&str) -> bool, hint: &str) -> Result<()> {
-        let hint = if hint.is_empty() {
-            String::new()
-        } else {
-            format!(" {hint}")
-        };
         self.check_first_steps()?;
-        self.check_inspector(has, &hint)?;
+        self.check_inspector(has, hint)?;
         self.check_override()?;
         self.check_busy()?;
         self.check_conductor()?;
         self.check_top_lines()?;
         for (name, step) in &self.steps {
-            self.check_step(name, step, has, &hint)?;
+            self.check_step(name, step, has, hint)?;
         }
         let problems = self.line_problems();
         ensure!(problems.is_empty(), "{CHANGES}\n{}", problems.join("\n"));
@@ -596,7 +592,6 @@ impl Graph {
             }
             at = self.step(here)?.next.as_ref();
         }
-
         Ok(())
     }
 
@@ -1233,8 +1228,7 @@ impl Merge {
         let head = self.git(base.map_or(&new.head, |b| &b.head), &mine.head, &new.head)?;
         let head = head.unwrap_or_else(|| {
             let place = match at {
-                At::Step(name) => format!("the step {name}"),
-                At::Block(name) => format!("the line {name}"),
+                At::Step(_) | At::Block(_) => at.place(""),
                 At::Top | At::Steps => "a comment".to_owned(),
             };
             let pair = (shown(&mine.head, &new.head), shown(&new.head, &mine.head));
@@ -1408,14 +1402,11 @@ impl Merge {
             .position(|b| find(sheet, b).is_some_and(|p| missing_need(sheet, b, p, new).is_some()))
         {
             let gone = back.remove(i);
-            let map = if gone.step {
-                sheet.parts.iter_mut().find(|p| p.name == "steps")
+            let parts = if gone.step {
+                let steps = sheet.parts.iter_mut().find(|p| p.name == "steps");
+                steps.and_then(|s| s.map.as_mut()).map(|m| &mut m.parts)
             } else {
-                None
-            };
-            let parts = match map {
-                Some(steps) => steps.map.as_mut().map(|m| &mut m.parts),
-                None => Some(&mut sheet.parts),
+                Some(&mut sheet.parts)
             };
             if let Some(parts) = parts
                 && let Some(at) = parts.iter().position(|p| p.name == gone.name)
@@ -1451,10 +1442,12 @@ impl Merge {
 }
 
 fn find<'a>(sheet: &'a Map, key: &Back) -> Option<&'a Part> {
-    if !key.step {
-        return sheet.get(&key.name);
-    }
-    sheet.get("steps")?.map.as_ref()?.get(&key.name)
+    let map = if key.step { steps_of(sheet)? } else { sheet };
+    map.get(&key.name)
+}
+
+fn steps_of(sheet: &Map) -> Option<&Map> {
+    sheet.get("steps")?.map.as_ref()
 }
 
 fn rerender(sheet: &mut Map) {
@@ -1506,12 +1499,11 @@ fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<Str
     } else {
         Vec::new()
     };
-    let steps = sheet.get("steps").and_then(|s| s.map.as_ref());
     let after = part.text.find(':').unwrap_or(0);
     let tail = part.text.get(after..).unwrap_or_default();
     let mut found: Vec<(usize, String)> = names
         .iter()
-        .filter(|n| steps.is_none_or(|s| s.get(n).is_none()))
+        .filter(|n| !has_step(sheet, n))
         .map(|n| {
             (
                 after + tail.find(n.as_str()).unwrap_or(0),
@@ -1529,8 +1521,7 @@ fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<Str
 }
 
 fn has_step(sheet: &Map, name: &str) -> bool {
-    let steps = sheet.get("steps").and_then(|s| s.map.as_ref());
-    steps.is_some_and(|s| s.get(name).is_some())
+    steps_of(sheet).is_some_and(|s| s.get(name).is_some())
 }
 
 /// Gives `no_start` and `no_wait` the names of the new default, and then the

@@ -2687,10 +2687,8 @@ fn init(update: bool, out: &mut Out) -> Result<()> {
         }
     }
     let sheet = update.then(|| plan_update(out)).transpose()?;
-    let wanted = |(n, _): &&(&str, &str)| {
-        let sheet = update && *n == "graph.yaml";
-        !(sheet || update && n.starts_with(".."))
-    };
+    // The update writes the sheet later, and keeps the `.gitignore`.
+    let wanted = |(n, _): &&(&str, &str)| !(update && (*n == "graph.yaml" || n.starts_with("..")));
     for (name, text) in DEFAULTS.iter().filter(wanted) {
         let path = Path::new(HOME).join(name);
         let old = bytes(&path)?;
@@ -2741,9 +2739,6 @@ struct SheetUpdate {
     runs: Vec<String>,
 }
 
-/// Why the update cannot use a sheet. The words are for the person.
-struct BadSheet(String);
-
 /// The lines of the person have a space for each control character.
 fn plain_lines(text: &str) -> String {
     text.replace(|c: char| c.is_control() && c != '\n', " ")
@@ -2755,7 +2750,7 @@ fn plan_update(out: &mut Out) -> Result<SheetUpdate> {
     let not_changed = format!("Not changed: {HOME}/graph.yaml");
     let mut sheet = match new_sheet()? {
         Ok(sheet) => sheet,
-        Err(BadSheet(cause)) => {
+        Err(cause) => {
             out.line(&not_changed)?;
             out.line(&plain_lines(&format!("Cause: {cause}")))?;
             out.line("No factory file changed. Give these lines to your chat. After the repair, run `codeumbrella init --update` again.")?;
@@ -2780,21 +2775,27 @@ fn plan_update(out: &mut Out) -> Result<SheetUpdate> {
     Ok(sheet)
 }
 
-/// The new sheet, with its check. A project with no copy of the sheet gets the
-/// new default.
-fn new_sheet() -> Result<std::result::Result<SheetUpdate, BadSheet>> {
-    let path = Path::new(HOME).join("graph.yaml");
-    let copy = Path::new(HOME).join("defaults/graph.yaml");
-    let new = DEFAULTS
+/// The sheet of the default.
+fn default_sheet() -> &'static str {
+    DEFAULTS
         .iter()
         .find(|(name, _)| *name == "graph.yaml")
-        .map_or("", |(_, text)| text);
-    let text_of = |path: &Path| -> std::result::Result<Option<String>, BadSheet> {
-        let found = bytes(path).map_err(|e| BadSheet(format!("{e:#}")))?;
+        .map_or("", |(_, text)| text)
+}
+
+/// The new sheet, with its check. A project with no copy of the sheet gets the
+/// new default. The inner error tells the person why the update cannot use a
+/// sheet.
+fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
+    let path = Path::new(HOME).join("graph.yaml");
+    let copy = Path::new(HOME).join("defaults/graph.yaml");
+    let new = default_sheet();
+    let text_of = |path: &Path| -> std::result::Result<Option<String>, String> {
+        let found = bytes(path).map_err(|e| format!("{e:#}"))?;
         found
             .map(String::from_utf8)
             .transpose()
-            .map_err(|_| BadSheet(format!("the file {} is not UTF-8", path.display())))
+            .map_err(|_| format!("the file {} is not UTF-8", path.display()))
     };
     let base = match text_of(&copy) {
         Ok(base) => base,
@@ -2843,7 +2844,7 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, BadSheet>> {
         .and_then(|g| g.check_update(&Path::new(HOME).join("roles"), &added));
     Ok(match checked {
         Ok(()) => Ok(sheet),
-        Err(e) => Err(BadSheet(format!("{e:#}"))),
+        Err(e) => Err(format!("{e:#}")),
     })
 }
 
@@ -2899,10 +2900,6 @@ impl SheetUpdate {
     /// and prints the lines of the sheet.
     fn write(self, out: &mut Out) -> Result<()> {
         let path = Path::new(HOME).join("graph.yaml");
-        let new = DEFAULTS
-            .iter()
-            .find(|(name, _)| *name == "graph.yaml")
-            .map_or("", |(_, text)| text);
         if let Some(old) = self.old.as_ref().filter(|_| self.keep_before) {
             replace_file(&path.with_extension("yaml.before"), old, None)?;
         }
@@ -2915,7 +2912,7 @@ impl SheetUpdate {
         }
         replace_file(
             &Path::new(HOME).join("defaults/graph.yaml"),
-            new.as_bytes(),
+            default_sheet().as_bytes(),
             None,
         )?;
         if let Some(word) = self.word {
