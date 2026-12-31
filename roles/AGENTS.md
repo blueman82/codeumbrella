@@ -16,4 +16,4 @@ This file adds to the root `AGENTS.md`.
 
 ## `init`
 
-`init` copies only the files that the list in `src/main.rs` names.
+From `roles/`, `init` copies only the files that the list in `src/main.rs` names.
