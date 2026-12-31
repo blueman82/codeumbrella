@@ -27,7 +27,9 @@ const NOTHING = [[/Copied/, 'it is copied already'], [/Talk to Hollis/, 'the sam
 function world(home) {
   const put = (file, text, mode) => { const f = path.join(home, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text, { mode }); };
   const now = Date.now(), iso = m => new Date(now - m * 6e4).toISOString().slice(0, 19) + 'Z', id = (m, n) => `run-${Math.floor(now / 1000 - m * 60)}-${String(n).padStart(4, '0')}`;
-  for (const tool of ['codeumbrella', 'open', 'muninn']) put('bin/' + tool, '#!/bin/sh\n[ "${0##*/}" != open ] || cp "$1" "$HOME/opened"\n', 0o755);
+  // It answers only `queue`, for the project with an automatic start. There, the first two tasks wait for the file of a run.
+  put('bin/codeumbrella', '#!/bin/sh\n[ "$1" = queue ] && grep -q auto_start .codeumbrella/graph.yaml || exit 0\nn=0; for f in .codeumbrella/queue/*.txt; do echo "${f##*/}  Files: src/main.py"; n=$((n+1)); [ $n -gt 2 ] || echo "  Waits: $(ls .codeumbrella/runs | tail -1) has src/main.py"; done\necho "Automatic start: on, 2 of 2 runs at work"\n', 0o755);
+  for (const tool of ['open', 'muninn']) put('bin/' + tool, '#!/bin/sh\n[ "${0##*/}" != open ] || cp "$1" "$HOME/opened"\n', 0o755);
   for (const tool of ['claude', 'gh', 'tailscale']) put('bin/' + tool, '#!/bin/sh\nexit 1\n', 0o755);
   // A simulated voice: 14 seconds of silence for each sentence.
   put('share/codeumbrella/hollis/voice/bin/python', `#!/usr/bin/python3
@@ -38,7 +40,7 @@ for line in sys.stdin: print(json.dumps(dict(sound=base64.b64encode(b.getvalue()
 `, 0o755);
   const names = ['shop', 'a-project-with-a-long-name', 'garden'], base = p => `${p}/.codeumbrella/`; let n = 0;
   put('config/codeumbrella/projects', names.map(p => path.join(home, p)).join('\n') + '\n');
-  for (const p of names) { put(base(p) + 'graph.yaml', ''); put(p + '/src/main.py', 'print("' + 'a long line of code '.repeat(12) + '")\n'); put(p + '/README.md', `# ${p}\n\nAn invented project.\n`); put(p + '/data.jsonl', '{"a": 1, "b": [1, 2]}\n'.repeat(40)); }
+  for (const p of names) { put(base(p) + 'graph.yaml', p === names[1] ? 'auto_start: {max_runs: 2}\n' : ''); put(p + '/src/main.py', 'print("' + 'a long line of code '.repeat(12) + '")\n'); put(p + '/README.md', `# ${p}\n\nAn invented project.\n`); put(p + '/data.jsonl', '{"a": 1, "b": [1, 2]}\n'.repeat(40)); }
   const bad = 'The test `the_shop_sends_one_receipt` is bad: the shop sent two.', steps = [['plan', 6], ['attack_plan', 5], ['look_at_tests', 20], ['build', 18], ['check_tests', 9], ['check_review', 8], ['approval', 12], ['merge', 1], ['wait_for_merge', 2]];
   const run = (p, m, task, status, at, count, more = {}) => {
     const rid = more.id || id(m, ++n), d = `${base(p)}runs/${rid}/`, log = [], events = [{ event: 'started', time: iso(m), ...more.start }]; let t = m;
@@ -216,7 +218,7 @@ async function walk(b, size, until) {
 
 // How to get to each view.
 const step = "{ const i = J.runs().findIndex(r => /prices/.test(r.name)); J.go(i, J.runs()[i].items.length - 1); }";
-const VIEWS = [['first', ''], ['list', "document.querySelector('#menu button').click()"], ['hold', "[...document.querySelectorAll('#sum button')].find(e => /computer/.test(e.innerText)).click()"], ['task', 'J.go(J.runs().findIndex(r => /prices/.test(r.name)))'], ['step', step], ['memory', 'J.memory()'], ['numbers', 'J.numbers()'], ['goal', 'J.goal(J.runs().find(r => r.goal).goal)'], ['files', "document.querySelector('#folder').click()"], ['no', "[...document.querySelectorAll('#gate button')].find(e => e.innerText.startsWith('No')).click()"], ['yes', "document.querySelector('#gate .yes').click()"]];
+const VIEWS = [['first', ''], ['list', "document.querySelector('#menu button').click()"], ['hold', "[...document.querySelectorAll('#sum button')].find(e => /computer/.test(e.innerText)).click()"], ['queue', "[...document.querySelectorAll('#queued, #sum button')].filter(e => e.offsetParent !== null || e.offsetWidth).find(e => /queue/.test(e.innerText)).click()"], ['task', 'J.go(J.runs().findIndex(r => /prices/.test(r.name)))'], ['step', step], ['memory', 'J.memory()'], ['numbers', 'J.numbers()'], ['goal', 'J.goal(J.runs().find(r => r.goal).goal)'], ['files', "document.querySelector('#folder').click()"], ['no', "[...document.querySelectorAll('#gate button')].find(e => e.innerText.startsWith('No')).click()"], ['yes', "document.querySelector('#gate .yes').click()"]];
 
 // One picture of each view, for a person or an AI that looks at them.
 async function look(b, size) {
