@@ -3001,6 +3001,6 @@ Date: 31 December 2026
   4. Give the middle value for lines with no other test, and for lines with one or more.
   5. Compare the two groups of runs. Compare no value with a time of `cargo test` alone.
 - The change is good if almost no line has a second full test at the same time. The middle value must then be near the value with no other test.
-- This changes these sentences. D153: the local check takes no lock. D150: "Refused: a lock for one test command at a time" stays for worker commands only. D166: the local check takes no lock. D166: 6 test threads. D169: with no part that a change can select, the worker runs all tests.
+- This changes these sentences. D153: the local check takes no lock. D150: "Refused: a lock for one test command at a time" stays for worker commands only. D166: the local check takes no lock. D166: 6 test threads. The rules pages of D169: with targets that it cannot tell, the worker runs all tests.
 
 Rule: docs/rules/sheet.md, the part about `one_at_a_time`. roles/builder.md, rule 13. roles/simplifier.md, rule 6. roles/languages/rust.md, part Run the tests. AGENTS.md, the row `.cargo/`.
