@@ -399,8 +399,11 @@ async function main() {
   })(), 4);
   const scenePass = pass(scene, cam, { samples: low() ? 0 : 4 });
   const pipe = new THREE.RenderPipeline(renderer);
-  const lit = phone ? scenePass : scenePass.add(bloom(scenePass, .55, .45, .72));
-  pipe.outputNode = Fn(() => { const q = screenUV.sub(.5); return vec4(lit.rgb.mul(float(1).sub(dot(q, q).mul(.6))), 1); })();
+  const lens = lit => Fn(() => { const q = screenUV.sub(.5); return vec4(lit.rgb.mul(float(1).sub(dot(q, q).mul(.6))), 1); })();
+  pipe.outputNode = lens(scenePass.add(bloom(scenePass, .55, .45, .72)));
+  // A phone starts with the full ball. If half of its last 90 pictures came late, it gets the light ball: no glow and fewer parts.
+  let light = false, steady = 0;
+  const slow = gap => { steady = gap < 250 ? steady + 1 : 0; if (steady < 120) return; const gaps = frames.slice(1).map((t, k) => t - frames[k]).sort((a, b) => a - b); if (gaps[gaps.length >> 1] > 45) { light = true; pipe.outputNode = lens(scenePass); pipe.needsUpdate = true; } };
   scene.backgroundNode = Fn(() => { const q = screenUV.sub(.5).mul(vec2(1.75, 1)); return vec4(vec3(.0006, .0016, .0032).add(NOW[DEEP].mul(exp(dot(q, q).mul(-7)).mul(.012))), 1); })();
 
   let shown = [0, 0], last = performance.now(), flow = 0, amber = false, l = 0, m = 0, h = 0, wait = 0, prob = 0, own = true;
@@ -411,12 +414,13 @@ async function main() {
     if (document.hidden || now - last < 1000 / rate - 4) return;
     const real = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now;
     const move = still.matches ? 0 : 1, dt = real * move;
+    if (phone && !light && rate === 30) slow(now - frames.at(-1)); else steady = 0;
     frames.push(now); if (frames.length > 90) frames.shift();
     const [w, hi] = measure(), pr = ratio();
     if (w !== shown[0] || hi !== shown[1] || renderer.getPixelRatio() !== pr) { shown = [w, hi]; renderer.setPixelRatio(pr); renderer.setSize(w, hi, false); cam.aspect = w / hi; cam.updateProjectionMatrix(); }
     calls.visible = wait > .02;
-    dust.count = phone ? 8000 : low() ? 16000 : DUST;
-    for (const d of data) if (!d.own) d.s.geometry.instanceCount = phone ? d.s.geometry.userData.full >> 1 : d.s.geometry.userData.full;
+    dust.count = light ? 8000 : low() ? 16000 : DUST;
+    for (const d of data) if (!d.own) d.s.geometry.instanceCount = light ? d.s.geometry.userData.full >> 1 : d.s.geometry.userData.full;
     if (amber !== S.amber) { tones.work.forEach((_, k) => { if (uFront.value > 2) WAS[k].value.copy(NOW[k].value); NOW[k].value.set(tones[S.amber ? 'waits' : 'work'][k]); }); amber = S.amber; uFront.value = 0; }
     uFront.value = Math.min(8, uFront.value + real * (uFront.value < 1.6 ? 1.8 : 12));
     const said = move ? S.voice : [0, 0, 0], follow = (v, to) => v + (to - v) * (1 - Math.exp(-real * (to > v ? 14 : 5))), ease = 1 - Math.exp(-real * 3);

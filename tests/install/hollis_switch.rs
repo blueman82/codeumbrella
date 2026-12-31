@@ -150,6 +150,8 @@ impl Place {
             "monitoring/codeumbrella.monitoring.plist",
             "monitoring/hollis/switch",
             "monitoring/hollis/check_clicks.mjs",
+            "monitoring/hollis/icon.png",
+            "monitoring/hollis/sw.js",
             "monitoring/hollis/film.sh",
             "monitoring/hollis/frames.pack.gz",
         ] {

@@ -72,7 +72,7 @@ turn_on() {
   # A copy: the project folder can move, change its branch or go away.
   drop "$app.new"
   mkdir "$app.new"
-  cp "$here"/*.py "$here/check_clicks.mjs" "$here/hollis.html" "$here/setup" "$here/../grafana/dashboards/codeumbrella.json" "$app.new/"
+  cp "$here"/*.py "$here/check_clicks.mjs" "$here/hollis.html" "$here/icon.png" "$here/sw.js" "$here/setup" "$here/../grafana/dashboards/codeumbrella.json" "$app.new/"
   if same && diff -r "$app" "$app.new" > /dev/null 2>&1; then
     drop "$app.new"
     echo 'Hollis is on. It has the newest version.'
