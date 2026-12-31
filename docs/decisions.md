@@ -3094,3 +3094,20 @@ The known limits:
 - `clean` with no run id skips a stopped goal and its open task runs. So their faults hold the starts.
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D195.
+
+## D195. The name of a new queue task starts with the time
+
+Date: 31 December 2026.
+
+- Cause: each part of the factory made queue names with a different rule. A new task of Hollis went to position 3 of 35. A follow-up name grew with each run, to 203 characters.
+- A new name is the time in UTC, then a short name. A usual UUID was refused, because it is random and gives no sequence.
+- Solution 1: a new command of the supervisor in Rust. With it, a run stops after its merge if the computer has an earlier command.
+- Solution 2: the rule is in two files, the shell text of the step and a Python file. One table of tests examines the two. We use solution 2.
+- The names of goal tasks do not change. The conductor, `Needs:`, `requeue` and Hollis read the run id in them.
+- Limit: a goal task sorts after a name with only the time, and before a name with `~`. A goal with no conductor can thus go before a task that waits with `~`.
+- A fault of the night check goes after each task that waits. A subsequent task goes after the fault. The person can say "first" for it.
+- The dashboard counts repairs with the run id in the name. We put it before `.txt`. A new record makes more code, and D184 rejected a new table. A run id in the short name also counts tasks by hand.
+- Limit: a follow-up task that goes back to the queue and gets a new name counts as a second repair.
+- New names for the tasks that wait have two solutions: a command, or a short procedure in the chat page. A command needs a lock, a repair after a stop and many tests. This work occurs one time, so we use the procedure.
+
+Rule: docs/rules/sheet.md, the part about `queue_follow_ups`.

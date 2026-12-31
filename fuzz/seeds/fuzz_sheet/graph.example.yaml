@@ -5175,21 +5175,25 @@ steps:
   #
   # After GitHub reports `MERGED`, this step copies each file of the
   # paper `follow_ups` into `.codeumbrella/queue/`. It makes that folder if it
-  # is not there. Each new name has the run id and ends in `.txt`. It sorts
-  # after each task that waits, so `run --next` starts the new tasks last. The
-  # step sorts by bytes, with `LC_ALL=C`, as `run --next` does.
+  # is not there. Each new name sorts after each task that waits, so
+  # `run --next` starts the new tasks last. The step sorts by bytes, with
+  # `LC_ALL=C`, as `run --next` does.
   #
-  # A new name is the last name of the queue without `.txt`, then `~`, the run
-  # id, `-` and the paper file name. The part before the paper file name has
-  # 200 bytes at the maximum.
-  #
-  # Above that limit, the step uses a short name. It keeps only the bytes at
-  # the start of the last name that are `~` or above. Then come `~`, the run
-  # id, `-` and the paper file name. Thus a long chain of follow-ups does not
-  # stop a run. If the short name is also too long, the step refuses.
+  # A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`.
+  # The time is UTC. The short name comes from the paper file name, without its
+  # first number. It has only `a-z`, `0-9` and `-`, and 40 characters at the
+  # maximum. The name starts with the characters of the last name that are `~`
+  # or above. The last name can have a time that is not before this moment.
+  # Then the new time is 1 millisecond after it. A name that still does not
+  # sort last gets one more `~` before the time. So the length of a name does
+  # not increase with each run. The step refuses a name above 200 bytes. The
+  # file `monitoring/hollis/queue_names.py` has the same rule. `jq` gives the
+  # time.
   #
   # With no paper or an empty paper, the step changes nothing. It changes no
-  # file of the queue, and it replaces no file.
+  # file of the queue. `mv -n` leaves a file that it finds. On macOS it looks
+  # before it moves, so this is not one exclusive step. No other part of the
+  # factory makes a name with this run id before `.txt`.
   #
   # The step first copies all tasks into the folder `follow-ups.part` of the
   # run folder. One move then gives it the name `follow-ups`. From there, one
@@ -5213,6 +5217,8 @@ steps:
           export LC_ALL=C
           p=.codeumbrella/runs/{run}/papers/follow_ups
           q=.codeumbrella/queue
+          short_max=40
+          name_max=200
           no() { echo "refused, $1" >&2; exit 1; }
           [ ! -L "$p" ] || no "a symbolic link: $p"
           [ -e "$p" ] || exit 0
@@ -5239,20 +5245,49 @@ steps:
             odd=$(find "$q" -mindepth 1 -maxdepth 1 -name "*$nl*")
             [ -z "$odd" ] || no "a line end in a name of the queue"
           fi
-          # The last name of the queue, by bytes. Each new name starts with it,
-          # without `.txt`, and then `~`. So it sorts after each task that waits.
-          last=
-          [ ! -d "$q" ] || last=$(find "$q" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | sort | tail -n 1)
-          max=200
-          head=${last%.txt}~{run}-
-          if [ "${#head}" -gt "$max" ]; then
-            # The short name: the bytes at the start of the last name that are
-            # `~` or above, then `~`. It also sorts after each task that waits.
-            top=$(printf '%s' "$last" | tr '\000-\175' '\n' | head -n 1)
-            head=$top~{run}-
-            [ "${#head}" -le "$max" ] || no "the short name for the queue is too long"
-          fi
+          # The time of the new name: the time of this moment, or 1 millisecond
+          # after the time at the start of `$n`, if that one is not before it.
+          clock='
+            # The length of <date>-<time>-<milliseconds>.
+            def stamp_length: 19;
+            def stamp: (. / 1000 | floor) as $sec | ($sec | gmtime | strftime("%Y%m%d-%H%M%S"))
+              + "-" + (. - $sec * 1000 + 1000 | tostring | .[1:]);
+            (now * 1000 | floor) as $now
+            | [$n | capture("^(?<t>(?<y>[0-9]{4})(?<mo>[0-9]{2})(?<d>[0-9]{2})-(?<h>[0-9]{2})(?<mi>[0-9]{2})(?<s>[0-9]{2}))-(?<ms>[0-9]{3})")
+              | ([.y, .mo, .d, .h, .mi, .s] | map(tonumber)) as [$y, $mo, $d, $h, $mi, $s]
+              | ([$y, $mo - 1, $d, $h, $mi, $s, 0, 0] | mktime) as $sec
+              | select(($sec | gmtime | strftime("%Y%m%d-%H%M%S")) == .t)
+              | $sec * 1000 + (.ms | tonumber) + 1
+              | select(. > $now and (stamp | length) == stamp_length)]
+            | .[0] // $now | stamp'
+          # Sets `new`, the name for the paper file `$2` after the last name `$1`.
+          name_after() {
+            s=${2%.txt}
+            case ${s%%-*} in "" | *[!0-9]*) ;; *) case $s in *-*) s=${s#*-} ;; esac ;; esac
+            s=$(printf '%s' "$s" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-')
+            s=$(printf '%s' "${s#-}" | cut -c1-"$short_max")
+            s=${s%-}
+            [ -n "$s" ] || s=task
+            # The bytes at the start of the last name that are `~` or above.
+            top=$(printf '%s' "$1" | tr '\000-\175' '\n' | head -n 1)
+            t=$(jq -rn --arg n "${1#"$top"}" "$clock") || exit 1
+            new=$top$t-$s.{run}.txt
+            [ "$(printf '%s\n%s\n' "$1" "$new" | sort | tail -n 1)" = "$new" ] || new=$top~$t-$s.{run}.txt
+            [ "${#new}" -le "$name_max" ] || no "a new name for the queue is too long"
+          }
+          last_name() {
+            last=
+            [ ! -d "$q" ] || last=$(find "$q" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | sort | tail -n 1)
+          }
           d=.codeumbrella/runs/{run}/follow-ups
+          # Each name must be good before the first copy.
+          from=$p
+          [ ! -d "$d" ] || from=$d
+          last_name
+          for f in $(find "$from" -mindepth 1 -maxdepth 1 | sort); do
+            name_after "$last" "${f##*/}"
+            last=$new
+          done
           if [ ! -d "$d" ]; then
             mkdir -p "$d.part"
             for f in $names; do
@@ -5262,9 +5297,15 @@ steps:
           fi
           mkdir -p "$q"
           for f in $(find "$d" -mindepth 1 -maxdepth 1 | sort); do
-            new=$q/$head${f##*/}
-            [ ! -e "$new" ] && [ ! -L "$new" ] || no "the queue has this file: $new"
-            mv "$f" "$new"
+            # `mv -n` leaves a file that it finds, and the task then gets the
+            # next name.
+            # One move takes the task out of `$d`, so a second start does not
+            # add it again, also after a run took it.
+            while [ -e "$f" ]; do
+              last_name
+              name_after "$last" "${f##*/}"
+              mv -n "$f" "$q/$new" || [ -e "$q/$new" ] || no "no new file in the queue: $new"
+            done
           done
     next: clean_up
 

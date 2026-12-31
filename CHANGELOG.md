@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
+- In Hollis, you can say "first" or "last" for a new task, and the card shows its position.
+- A chat adds a queue task with `python3 -B monitoring/hollis/queue_names.py add`.
+
+## [0.17.1] - 2026-12-31
+
 ### Fixed
 
 - After `codeumbrella clean`, a run with a fault no longer holds the automatic start. `clean` prints a line `Closed:` for each such run.

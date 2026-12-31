@@ -891,7 +891,7 @@ known = home + '/known'
 one = [('a dead click', 'robot'), ('a second fault', 'robot')]
 assert check_night.save(shop, one, known) == one and check_night.save(shop, one, known) == []
 assert check_night.save(shop, [(f'fault {n}', 'robot') for n in range(9)], known) == [(f'fault {n}', 'robot') for n in range(5)]
-made = [x for x in os.listdir(shop + '/.codeumbrella/queue') if x.startswith('~hollis-')]
+made = [x for x in os.listdir(shop + '/.codeumbrella/queue') if '-hollis-' in x]
 assert len(made) == 7 and any('a dead click' in open(shop + '/.codeumbrella/queue/' + x).read() for x in made)
 for x in made:
     os.remove(shop + '/.codeumbrella/queue/' + x)
