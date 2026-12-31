@@ -2,8 +2,8 @@
 
 use crate::claude::{INIT, SCHEMA, prompt};
 use crate::engine::{
-    AFTER_TOOL, AT_END, Act, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, Shell, Stop, Worker,
-    hook_env, is_builder, is_shell, try_files, wait,
+    AFTER_TOOL, AT_END, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, Shell, Stop,
+    Worker, hook_env, is_builder, is_shell, try_files, wait,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -84,7 +84,7 @@ impl Codex {
             )
         };
         let events: &[&str] = if is_builder(job.rules) {
-            &[AFTER_TOOL, AT_END]
+            &[BEFORE_TOOL, AFTER_TOOL, AT_END]
         } else {
             &[]
         };

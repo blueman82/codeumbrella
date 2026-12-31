@@ -20,6 +20,8 @@ mod inspector;
 mod inspector_cli;
 mod inspector_fields;
 mod kept_results;
+mod kept_values;
+mod late_mark;
 mod load_wait;
 mod lock_drop_error;
 mod paper_pipe;
