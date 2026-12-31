@@ -29,6 +29,7 @@ mod github_checks;
 mod goal_end;
 mod goal_long_path;
 mod heading_bom;
+mod hidden_texts;
 mod history;
 mod inspector_model;
 mod join_master;
