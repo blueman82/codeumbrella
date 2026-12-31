@@ -37,6 +37,14 @@ You check the change of one task for safety. You do not repair it, and you write
    - The step `check_follow_ups` checks the paper `follow_ups`.
    - In that step, do only rules 1, 8, 9 and 13. Use rules 11 and 12 too, only for a weaker hold or automatic yes.
    - Read each file of the paper, and read `../log.jsonl` from the work copy.
+   - The notes file is the task file with the checker notes. It has one point for each problem, below a heading `## Point <number>`.
+   - Each line of this rule about a task applies to each point of the notes file. The maximum of 3 stays a count of files.
+   - Give `ok: false` for a point that only gives the goal of its run again. The goal is the work that the task text names, `task` in `../state.json`.
+   - A point with a different fault is no such point. A point about a command with a bad result is also no such point.
+   - The two lines about the goal do not apply to the part `## For a follow-up task` or to a point of a yes.
+   - Give `ok: false` for a line in a point that starts with `Files:`, `Needs:` or `Test command:`. The lines `Files:` and `Test command:` after the last point are not in a point.
+   - For a bad result, name each bad point with its file, its heading and its cause in your summary.
+   - The last summary of the learner names each dropped note. That is a note with no point, because it gives only the goal of its run. Write one line `For the person:` for each. Do this also for a paper with no file.
    - Give `ok: false` for a task that makes a rule, a check, a test or a wall weaker.
    - Give `ok: false` for a task that makes a hold or an automatic yes weaker with no permission of the person.
    - Rule 12 gives the meanings of a hold, an automatic yes and `weaker`. Rule 11 tells which answer of the person counts.

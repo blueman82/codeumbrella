@@ -6,8 +6,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The checker notes of one run become one queue task with points. Run `codeumbrella init --update`.
+
 ### Fixed
 
+- The factory does not give the task of a run again as a follow-up task. Run `codeumbrella init --update`.
 - The factory refuses a follow-up task that weakens a hold or an automatic yes with no answer of the person. Run `codeumbrella init --update`.
 
 ## [0.22.0] - 2026-12-31

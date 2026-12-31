@@ -3342,3 +3342,47 @@ This change ends or changes these sentences:
 - `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One is a point of a yes at `look_at_tests` that the yes names as a follow-up task."
 
 Rule: `docs/rules/safety.md`, the line with the mark D202. `roles/safety.md`, rules 9 and 12. `roles/learner.md`, rule 21.
+
+## D203. The checker notes of one run become one task with points
+
+Date: 31 December 2026.
+
+The cause: a new expert counted the follow-up files of the runs on 31 December 2026.
+
+- 93 runs wrote 162 follow-up files. One file for each run gives 93 files at the maximum.
+- 18 runs with one follow-up cost 12.4 dollars for each follow-up. 7 runs with a group cost 6.1 dollars for each.
+- The run of the sheet tests got the checker note "no speed gain shown". Then the learner gave the same task again.
+
+The solutions:
+
+- Solution 1 changes only rules pages and documents. The learner writes one notes file, and `check_follow_ups` examines each point. We use this one, because the check reads the same text that the queue gets.
+- Solution 2 puts the files together in the step `queue_follow_ups`. We rejected it. It changes a step, and no check reads the new file.
+- Solution 3 gives a run one file for all sources. We rejected it. The part of the spec and the points of a yes keep their rules.
+
+Groups of tasks from different runs are not part of this work.
+
+A note with no fault gets no point. The words "not a fault" of a checker do not select such a note. A note that names a thing to repair, or is not clear, gets a point.
+
+The known limits:
+
+- No check finds a dropped note that the learner does not name.
+- No check finds a note that the learner incorrectly calls a note with no fault.
+- The rule of a goal does not read the lines `For the person:`.
+- A dropped note stops the yes of an `order` of Hollis.
+
+This change ends or changes these sentences:
+
+- `roles/learner.md`: "Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`."
+- `docs/rules/sheet.md`: "It removes a file only if the change shows the repair of its problem."
+- `docs/rules/safety.md`: "The learner writes no file for such a checker note or point of a yes."
+- `ARCHITECTURE.md`: "The learner writes a task for each note of a checker that the run did not repair."
+- `ARCHITECTURE.md`: "It also writes one for each point that a yes names as a follow-up task."
+- `ARCHITECTURE.md`: "With no permission of the person, it gets no task."
+- `README.md`: "It shows the first sentence and the line `Purpose:` of each task."
+- `skills/codeumbrella/SKILL.md`: "Show the person its first sentence and its line `Purpose:`."
+- `skills/codeumbrella/SKILL.md`: "The step `follow_up` writes it as a task."
+- `skills/codeumbrella/SKILL.md`: "It writes none for a weaker hold or automatic yes with no permission of the person."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "With no permission of the person, it gets no task."
+- `graph.example.yaml` and its copy: "It removes the file of a note only if the change shows the repair of its problem."
+
+Rule: `roles/learner.md`, rule 21. `roles/safety.md`, rule 9. `docs/rules/safety.md`, the lines with the mark D203.
