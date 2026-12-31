@@ -84,3 +84,22 @@ fn a_bracket_in_a_comment_of_a_name_list_does_not_get_the_names() {
     assert!(done.text.contains("no_start: [push]\n"), "{}", done.text);
     assert!(!done.text.contains("- gone"), "{}", done.text);
 }
+
+#[test]
+fn a_comment_after_a_tab_keeps_the_block_map_good() {
+    let block = "inspector:\n  max_dollars: 100\t# Mine.\n  no_start: [push]\n";
+    let line = "inspector: {max_dollars: 200, no_start: [push]}\n";
+    let new = BASE.replace("max_dollars: 200", "max_dollars: 300");
+    let done = merge(BASE, &BASE.replace(line, block), &new);
+    assert!(done.text.contains("\t# Mine.\n"), "{}", done.text);
+}
+
+#[test]
+fn a_comment_after_a_tab_stays_when_the_one_line_map_gets_a_block() {
+    let block = "inspector:\n  max_dollars: 300\n  no_start: [push]\n";
+    let line = "inspector: {max_dollars: 200, no_start: [push]}\n";
+    let mine = BASE.replace("[push]}", "[push]}\t# Mine.");
+    let new = BASE.replace(line, block);
+    let done = merge(BASE, &mine, &new);
+    assert!(done.text.contains("  # Mine.\n"), "{}", done.text);
+}

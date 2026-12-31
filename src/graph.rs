@@ -1049,31 +1049,29 @@ fn added_lines(base: &str, mine: &str, new: &str) -> String {
         .collect()
 }
 
+/// Where the comment of a line starts: at a `#` at the start of the line or
+/// after a space or a tab.
+fn comment_start(line: &str) -> Option<usize> {
+    let starts = |i: &usize| {
+        let head = line.get(..*i).unwrap_or_default();
+        head.chars().next_back().is_none_or(char::is_whitespace)
+    };
+    line.match_indices('#').map(|(i, _)| i).find(starts)
+}
+
 /// The comments of a text: each one from its `#` to the end of its line.
 fn comments(text: &str) -> impl Iterator<Item = &str> {
-    text.lines().filter_map(|line| {
-        let word = line.trim();
-        if word.starts_with('#') {
-            return Some(word);
-        }
-        word.find(" #")
-            .and_then(|at| word.get(at..))
-            .map(str::trim_start)
-    })
+    text.lines()
+        .filter_map(|line| comment_start(line).and_then(|at| line.get(at..)))
+        .map(str::trim_end)
 }
 
 /// The text with a space for each byte of a comment, so that offsets stay.
 fn without_comments(text: &str) -> String {
     let code = |line: &str| {
-        let starts = |i| {
-            let head = line.get(..i).unwrap_or_default();
-            head.chars().next_back().is_none_or(char::is_whitespace)
-        };
-        let mut signs = line.match_indices('#');
-        let (head, comment) = match signs.find(|(i, _)| starts(*i)) {
-            Some((at, _)) => line.split_at_checked(at).unwrap_or((line, "")),
-            None => (line, ""),
-        };
+        let (head, comment) = comment_start(line)
+            .and_then(|at| line.split_at_checked(at))
+            .unwrap_or((line, ""));
         head.to_owned() + &" ".repeat(comment.len())
     };
     text.split_inclusive('\n').map(code).collect()
@@ -1147,8 +1145,7 @@ fn with_anchor(mine: &str, new: &str) -> String {
 /// `None`: a value has more than one line, or the map has a comment, so it
 /// cannot be in one line.
 fn relayout(map: &Map, to: &Map) -> Option<Map> {
-    let comment = |l: &str| l.trim_start().starts_with('#') || l.contains(" #");
-    if to.flow && map.render().lines().any(comment) {
+    if to.flow && comments(&map.render()).next().is_some() {
         return None;
     }
     let column = to
