@@ -488,7 +488,10 @@ fn status(cli: &Cli, runs: &Path, id: Option<&str>, wait: bool, out: &mut Out) -
     // Only the status of the goal itself names the page.
     let page = refresh_page(cli, &run.dir).filter(|p| p.parent() == Some(run.dir.as_path()));
     let more = match max {
-        Some(max) => vec![start_line(runs, max)?],
+        Some(max) => {
+            let count = at_work(runs)?.len();
+            vec![("Starts:", start_state(runs, max, count))]
+        }
         None => Vec::new(),
     };
     show(&run, others, page.as_deref(), &more, out)
@@ -2419,12 +2422,6 @@ fn start_state(runs: &Path, max: u32, count: usize) -> String {
         Err(e) => text = format!("{text}. Error: cannot read {}: {e}", file.display()),
     }
     hide(&text)
-}
-
-/// The line of `status` about the automatic start.
-fn start_line(runs: &Path, max: u32) -> Result<(&'static str, String)> {
-    let count = at_work(runs)?.len();
-    Ok(("Starts:", start_state(runs, max, count)))
 }
 
 /// The first task of the queue that can start by itself.
