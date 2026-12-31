@@ -2405,9 +2405,14 @@ fn start_state(runs: &Path, max: u32, count: usize) -> String {
     } else {
         format!("on, {count} of {max} runs at work")
     };
-    if let Ok(error) = fs::read_to_string(runs.with_file_name(START_ERROR)) {
-        let error: Vec<&str> = error.lines().collect();
-        let _ = write!(text, ". Error: {}", error.join("; "));
+    let file = runs.with_file_name(START_ERROR);
+    match fs::read_to_string(&file) {
+        Ok(errors) => {
+            let errors: Vec<&str> = errors.lines().collect();
+            text = format!("{text}. Error: {}", errors.join(". Error: "));
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => text = format!("{text}. Error: cannot read {}: {e}", file.display()),
     }
     hide(&text)
 }

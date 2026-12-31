@@ -42,7 +42,7 @@ After the simplifier, the step `work_was_done` looks for a new commit after the 
 
 Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. While you look at the PR, master can change. After your yes, a merge with no `conflict` gets a reader and the GitHub checks, and no second question. A `conflict` of only the version number counts as none, because the version script repairs it. After a `conflict`, a problem or a change of the run branch on GitHub, you get the question again.
 
-A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and you see the tests again. If the fault stays, the run stops with `Parked:`. Then the chat tells you, and it starts the next task of the queue. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
+A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and you see the tests again. If the fault stays, the run stops with `Parked:`. Then the chat tells you, and the next task of the queue starts. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
 
 A `conflict` means that git cannot merge two changes to one file. The merge then stays open, and the builder step `fix_merge` repairs it. For a `conflict` in `.github`, `.claude` or `.codeumbrella`, the run stops for you.
 
@@ -90,7 +90,7 @@ Each goal has one page, `.codeumbrella/runs/<goal run id>/plan.md`. The supervis
 
 The run stops at the question `look_at_tasks`, which is its own question. It shows the number of tasks, the command lines and each task in sequence. The full text of each task is in `.codeumbrella/runs/<run-id>/papers/tasks/`. You can change these files before your answer.
 
-Answer with `codeumbrella answer <run-id> look_at_tasks yes`, or `no "why"`. A yes puts the tasks into the queue. With no block `conductor` in the sheet, it starts none. A no gives your text to the worker, which writes a new list. Then start the first task with `codeumbrella run --next`.
+Answer with `codeumbrella answer <run-id> look_at_tasks yes`, or `no "why"`. A yes puts the tasks into the queue. With no block `conductor` in the sheet, the goal starts none of them. A no gives your text to the worker, which writes a new list. Then start the first task with `codeumbrella run --next`.
 
 A queue name starts with the run id of the goal, so the name tells the goal of a task. Earlier files of the queue can start before the tasks of a goal. A follow-up task can have a file name that starts with `~`, and a goal task starts before it.
 
@@ -160,7 +160,7 @@ A folder from an earlier version can have only `task.txt`. `status` then tells y
 In a chat, these rules apply:
 
 - Before the first run of a project, the chat looks for copies of other files. It looks in `.github`, `.claude` and `.codeumbrella`. It offers a symbolic link only for some `.md` files in `.claude`. A symbolic link is a file that points to a different file. After your yes, it pushes a branch with the links and opens a PR. You merge that PR.
-- After the run of a task is `Done`, the chat starts the next task. It starts 3 tasks by itself at the maximum. Then it shows you each task that waits.
+- After the run of a task is `Done`, the chat starts the next task. With the line `auto_start`, the factory does that, as [Automatic start](#automatic-start) tells. With no such line, the chat starts 3 tasks by itself at the maximum. Then it shows you each task that waits.
 - A run can stop at a plan step with no paper to correct, after new commits. The chat then starts that task again, one time only. It writes the cause as a task for a queue, or gives it to you.
 - For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. If the note names two or more checkers, each of them must have that cause. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
 - The chat first waits until the server answers, or until the GitHub checks end. A bad check goes to you. A second stop of the same step with the same cause comes to you. The chat tells you each such `resume` in one line, at the next question.
@@ -189,14 +189,14 @@ The factory can start the next task itself. Add this line to the top of `.codeum
 auto_start: {max_runs: 2}
 ```
 
-Then the end of each command starts the next task, while fewer than 2 runs are at work. A run that waits for you also counts. A task waits while a run at work has the same path in `Files:`. `codeumbrella queue` and `codeumbrella status` show why nothing starts.
+Then six commands start the next task at their end, while fewer than 2 runs are at work. They are `run`, `goal`, `answer`, `resume`, `stop` and `requeue`. A run that waits for you also counts. A task waits while a run at work has the same path in `Files:`. `codeumbrella queue` and `codeumbrella status` show why nothing starts.
 
 - To stop the starts, make the file `.codeumbrella/auto-start.off`. The active runs go on. Remove the file to turn the starts on. To turn them off for good, remove the line.
 - After a run stops with a fault, nothing starts. Use `codeumbrella resume`, `requeue` or `stop` for that run.
 - After a restart of the computer, type `codeumbrella queue`. It repairs the dead runs.
 - The factory does not run `git pull`. A task with a line `Needs:` waits until your project folder has the merge.
 
-You can also give a list of goals. Put one text file for each goal into `.codeumbrella/goals/`. The file name sets the sequence. Start the first one with `codeumbrella goal --next`. After a complete goal, the next goal starts by itself, and it waits for your yes to its tasks. 
+You can also give a list of goals. Put one text file for each goal into `.codeumbrella/goals/`. The file name sets the sequence. Start the first one with `codeumbrella goal --next`. After a complete goal, the next goal starts by itself, and it waits for your yes to its tasks.
 
 After a goal that stopped, or your no, no goal starts until you type `codeumbrella goal --next`. A goal is complete only with the block `conductor`.
 

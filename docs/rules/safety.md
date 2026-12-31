@@ -9,19 +9,18 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master and the version files added. (D112, D140)
-- Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. (D143)
+- Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests Hollis's walls. (D143)
 - With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143) It answers none in a goal.
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
-- The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. (D143)
+- The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
 - With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.
 - A run that is not in a goal keeps its two questions, also with the block.
 - A changed task, example or approved test after the yes to the list stops that run.
 - No worker starts a run, answers, pushes or merges.
-- The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. (D143)
-- Hollis accepts a phone only through Tailscale, from the account of the person, and with the key of that phone. The Tailscale path ends when Hollis ends. No secret of the phone is on the disk. (D145)
+- The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)
+- Hollis accepts a phone only through Tailscale, from the account of the person, and with the key of that phone. The Tailscale path ends when Hollis ends. No secret of the phone is on the disk. `tests/monitoring/hollis.rs` tests this. (D145)
 - macOS holds Hollis's address while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
-- The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. (D143)
-- `tests/monitoring/hollis.rs` tests these walls of Hollis. (D187)
+- The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. `tests/monitoring/hollis.rs` tests this. (D143)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. A different step is an error.
 - Before a new run, the chat tells the person about each run that is not complete.
@@ -52,10 +51,13 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The builder and the learner can read the store of `muninn`. (D105)
 - `no_locked_files` stops the run if the work changes `.github`, `.claude` or `.codeumbrella`. A worker cannot write there, but git can commit such a file.
 - That step reads a capital letter and a small letter as the same letter. (D3)
+- `push` writes the SHA of its commit into `pushed` in the run folder. Workers cannot write there. `merge` gives GitHub that SHA. With no file `pushed` or a different base branch, nothing merges. (D112)
+- The push sends no tags.
 - The first step `copy` clones the project into `work` in the run folder. Each worker starts in that copy.
 - A run does not change the project folder or its branch.
 - A worker can write to `.git` of its copy. So that step and the push use a clean copy in the run folder that no worker can write.
 - The clean copy gets GitHub code from GitHub. It gets only the `branch` of the run from `../work`. The push sends the commit that the step compared.
+- The push names the run `branch` two times, in full. (D4)
 - The clean copy reads the `origin` settings from `.git/config` of the project. So the factory does not work in a linked git worktree. The chat page stops there first.
 - Steps with `gh` read the clean copy, not the project's `.git` folder. `GIT_DIR` in the sheet does this.
 
@@ -236,6 +238,11 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The checker compares each test file of the paper `tests` with the project in each try. A file that is different or not there gives `ok: false`. The builder in `repair` then copies the paper file again. A permitted added line is no difference.
 - `copy_tests` copies the paper tests before the build that follows `look_at_tests`. (D35)
 - The paper test wins, also when master changed or removed it. Permitted added lines stay. (D36)
+- `push` refuses a changed approved test. Only some added lines are permitted. (D134)
+- `push` and `merge` refuse a commit that the checks did not test. (D134)
+- Only one run of a project merges at a time, with `.codeumbrella/merge.lock`. (D134)
+- `merge` stops at a bad GitHub check, or at a missing one that the PR question did not show. (D134)
+- With `checks: local`, `merge` stops at a local check with no good result for the pushed commit. It also stops at a merge queue. (D148)
 - `copy_tests` runs with no sandbox in the work copy. Each git call has `-c core.fsmonitor=false`, `-c core.hooksPath=/dev/null` and `-c commit.gpgSign=false`, and the commit has `--no-verify`. It refuses a config name that `take_master` refuses. (D37)
 - `copy_tests` refuses a link in the paper or on a target path, and a file with a second hard link. It refuses a path with `.git`, `.github`, `.claude` or `.codeumbrella`. Each refusal comes before the first copy. (D37)
 - `mark` keeps the commit of the tests yes. `work_was_done` needs a commit after it, `new-work.bundle` or a changed file against the base in `first-yes.txt`. A worker cannot write these files. (D40, D108)
@@ -306,6 +313,7 @@ These lines are for `checks: local`. (D148)
 - A worker gives `Not run: full check` for the `Full check:` command. The test command stays a wall. (D63)
 - The attacker names a paper test that reads `git status`. It is bad after the merge. (D64)
 - The chat runs the full check with no sandbox only after the person says yes. (D65)
+- Before `approval`, the step `show_github_checks` reads the GitHub checks. A bad check of `GitHub Actions` goes to `repair`. (D147) The chat tells the result and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)
 
 ## Plain words and STE
 

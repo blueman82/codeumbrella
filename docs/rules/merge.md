@@ -1,6 +1,6 @@
 # The merge steps
 
-The rules of the steps from `push` to `wait_for_merge`, and of `take_master`. `docs/rules/sheet.md` has the other rules of the sheet.
+The rules of the steps from `push` to `wait_for_merge`. `docs/rules/sheet.md` has the other rules of the sheet.
 
 A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
@@ -72,13 +72,6 @@ In a task run of a goal, the words `default branch` and `master` on this page me
   - The note tells the person to look at the PR on GitHub. For a merged PR, the person writes `wait_for_merge` as `at` in `state.json`, and then uses `resume`.
   - `wait_for_merge` needs the copy `clean` of the run. After `codeumbrella clean`, no step can make the record. (D116)
   - For a PR that did not merge, the person starts a new run. With no file `pushed`, no step can make the record, and the note says so.
-- `take_master` comes between `work_was_done` and `learn`. It merges the newest master into the branch. It has `max_tries: 3` and the line `history`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. Not one of only the number. (D182) A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
-- `take_master` then merges the run branch on GitHub with `--no-ff`. A merge error names its ref. (D112)
-- `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a stopped merge, an open merge at the start or two texts of one changelog entry. (D113, D178)
-  - With an open merge at the start, the step starts no merge and changes no file.
-  - The exit status 2 stops the run at the first try. It is for each other error and a `conflict` in `.github`, `.claude` or `.codeumbrella`. The step removes that merge. A third or last-try two-texts error also gets it.
-  - The config check comes before the check for an open merge.
-- Before its first merge, `take_master` writes the commit of the default branch into `default-commit.txt` in the run folder. A write error gives the exit status 2. With an open merge at the start, the file stays. (D114)
 
 ## Walls of the merge steps
 
@@ -120,12 +113,3 @@ In a task run of a goal, the words `default branch` and `master` on this page me
 - `find_pr` and `open_pr` run with no sandbox. They refuse a linked folder `pr`, and a symbolic or hard link for its two files.
 - `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. They also refuse an HTML comment out of code. `checklist.md` does not go to GitHub. (D120, D127)
 - `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. A check name starts nothing in a commit message. (D122, D124)
-- `push` writes the SHA of its commit into `pushed` in the run folder. Workers cannot write there. `merge` gives GitHub that SHA. With no file `pushed` or a different base branch, nothing merges. (D112)
-- The push sends no tags.
-- The push names the run `branch` two times, in full. (D4)
-- `push` refuses a changed approved test. Only some added lines are permitted. (D134)
-- `push` and `merge` refuse a commit that the checks did not test. (D134)
-- Only one run of a project merges at a time, with `.codeumbrella/merge.lock`. (D134)
-- `merge` stops at a bad GitHub check, or at a missing one that the PR question did not show. (D134)
-- With `checks: local`, `merge` stops at a local check with no good result for the pushed commit. It also stops at a merge queue. (D148)
-- Before `approval`, the step `show_github_checks` reads the GitHub checks. A bad check of `GitHub Actions` goes to `repair`. (D147) The chat tells the result and asks no question about the full check. It names the bad test of a bad check. Only a project with no GitHub check of the PR gets the offer of the full check. (D66, D122)

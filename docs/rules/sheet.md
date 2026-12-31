@@ -188,6 +188,13 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D108)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
 - After a no, `work_was_done` is good with no new commit if the run folder has `new-work.bundle`.
+- `take_master` comes between `work_was_done` and `learn`. It merges the newest master into the branch. It has `max_tries: 3` and the line `history`. A merge with a `conflict` stays open and goes to the builder step `fix_merge`, then back to `take_master`. Not one of only the number. (D182) A bad `fix_merge` goes to `look_for_outdated_test`. After the third try of `fix_merge` the run stops.
+- `take_master` then merges the run branch on GitHub with `--no-ff`. A merge error names its ref. (D112)
+- `take_master` has `on_bad_exit: 1`. The exit status 1 goes to `fix_merge`. It is for a stopped merge, an open merge at the start or two texts of one changelog entry. (D113, D178)
+  - With an open merge at the start, the step starts no merge and changes no file.
+  - The exit status 2 stops the run at the first try. It is for each other error and a `conflict` in `.github`, `.claude` or `.codeumbrella`. The step removes that merge. A third or last-try two-texts error also gets it.
+  - The config check comes before the check for an open merge.
+- Before its first merge, `take_master` writes the commit of the default branch into `default-commit.txt` in the run folder. A write error gives the exit status 2. With an open merge at the start, the file stays. (D114)
 - The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114)
   - It reads the summary of the last builder step in `log.jsonl`. A proof is a line `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`.
   - It accepts the proof only if each such line has its four parts. The work copy must have no open merge. The run branch must have the commit in `default-commit.txt`. Each named file must be a plain file in the paper `tests`.
