@@ -203,13 +203,18 @@ try:
     assert call('Wake up, Hollis.', X_Hollis_Sign='')[0] == 409 and call('Wake up, Hollis.')[0] == 200
     # The phone. Before the button on this computer, its name in a request gets nothing.
     away = dict(Host=f'mac.net.example:{port}', Origin=f'https://mac.net.example:{port}', Content_Type='application/json', Tailscale_User_Login='me@example')
-    assert ask('GET', '/', **away)[0] == 403 and ask('POST', '/phone', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 401, 'the door is open'
+    assert ask('GET', '/', **away)[0] == ask('GET', '/icon.png', **away)[0] == 403 and ask('POST', '/phone', '{}', **{**good, 'X_Hollis_Sign': ''})[0] == 401, 'the door is open'
     out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['link'] == 'https://login.tailscale.com/f/serve?node=a' and 'code' not in out and ask('GET', '/', **away)[0] == 403, out
     open(home + '/https', 'w').close()
     out = json.loads(ask('POST', '/phone', '{"new": true}', **good)[1])
     assert out['address'] == away['Origin'] and re.fullmatch(r'[2-9A-Z]{8}', out['code']) and f'serve --yes --https={port} http://127.0.0.1:{port}' in open(home + '/tailscale').read(), out
     assert ask('GET', '/', **away)[0] == 200 and out['code'] not in ask('GET', '/', **away)[1]
+    # A phone reads these two with no key when the person puts Hollis on its Home Screen.
+    app = json.loads(ask('GET', '/manifest.json', **away)[1])
+    assert app['display'] == 'standalone' and app['start_url'] == '/' and app['icons'][0]['src'] == 'icon.png', app
+    c = http.client.HTTPConnection('127.0.0.1', port); c.request('GET', '/icon.png', headers={'Host': away['Host'], 'Tailscale-User-Login': 'me@example'}); r = c.getresponse()
+    assert r.getheader('Content-Type') == 'image/png' and r.read()[:4] == b'\x89PNG'
     for bad in (dict(Tailscale_User_Login='other@example'), dict(Tailscale_User_Login=''), dict(Tailscale_Funnel_Request='?1'), dict(Host='bad.example'), dict(Host=f'127.0.0.1:{port}')):
         assert ask('GET', '/', **{**away, **bad})[0] == 403 and ask('POST', '/pair', json.dumps(dict(code=out['code'])), **{**away, **bad})[0] == 403, bad
     assert ask('POST', '/pair', json.dumps(dict(code=out['code'])), **{**away, 'Origin': 'https://bad.example'})[0] == 403

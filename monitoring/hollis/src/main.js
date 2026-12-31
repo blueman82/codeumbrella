@@ -459,9 +459,11 @@ addEventListener('click', e => { if (tour?.n >= 0 && !tour.away && !e.target.clo
 function endTour() { if (!tour) return; const offer = tour.n < 0; seen(offer ? 'no' : 'yes'); tour = null; $('#tour').dataset.key = ''; stop(); tourBox(); spotlight(); $('#say').replaceChildren(); if (offer) greet(); else go(); }
 function offerTour() { tour = { n: -1, offer: 'I can show you round. It takes about two minutes, and you can leave at any time.' }; tourBox(); return say(`Hello, ${D.you}. I am Hollis. Are you new here? I can show you round.`); }
 $('#help').onclick = startTour; $('#folder').onclick = () => openFiles();
-// The door for the phone. Only the page on the computer has this button.
-$('#phone').hidden = away; $('#phone').onclick = async () => {
+// The door for the phone, on the computer. On the phone, the same button tells how Hollis gets on its Home Screen.
+const homeApp = navigator.standalone || matchMedia('(display-mode: standalone)').matches; $('#phone').hidden = away && homeApp; if (away) $('#phone').setAttribute('aria-label', $('#phone').title = 'Hollis on your Home Screen');
+$('#phone').onclick = async () => {
   const d = $('#door'), box = el('div', 'lock'), shut = button('Close', () => d.close(), 'link'), show = (title, text, ...x) => box.replaceChildren(el('b', '', title), el('span', '', text), ...x, shut), wait = () => show('One moment', 'I look for Tailscale.');
+  if (away) { d.replaceChildren(box); d.showModal(); return show('Hollis on your Home Screen', 'In Safari, tap “…”, “Share”, “More” and then “Add to Home Screen”. Open Hollis with his new icon.', el('small', '', door.face ? 'The first time, tap “Open with Face ID”. You need no new code. After that, use the icon and not Safari: only one of the two is in at a time.' : 'He then wants a code from your computer. After that, use the icon and not Safari: only one of the two is in at a time.')); }
   const send = q => post('phone', q).then(p => p.ok ? p.json() : 0).catch(() => 0), to = (text, q, kind = 'link') => button(text, async () => { wait(); draw(await send(q), q); }, kind);
   const draw = (r, q = {}) => {
     const code = kind => to(kind ? 'Get a new code' : 'Add a new phone', { new: true }, kind || 'link'), remove = button('Remove this phone', () => show('Remove this phone?', 'Then it cannot open Hollis from away. Only a new code from this computer lets a phone in again.', button('Keep the phone', () => draw(r), 'go'), to('Remove', { off: true })), 'link');

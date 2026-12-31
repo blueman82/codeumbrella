@@ -441,6 +441,10 @@ class Facts:
             return dict(self.last)
 
 
+# With this, a phone shows Hollis as an app on its Home Screen. The page and the icon hold no data of the factory, so they need no key.
+APP = dict(id='/', name='Hollis', short_name='Hollis', start_url='/', display='standalone', background_color='#02070c', theme_color='#02070c', icons=[dict(src='icon.png', sizes='512x512', type='image/png')])
+
+
 def handler(o):
     here = {f'127.0.0.1:{o.port}', f'localhost:{o.port}'}
 
@@ -469,6 +473,10 @@ def handler(o):
             if path == '/':
                 door = '' if self.local() else f'<meta name="door" content="{o.phone.door()}">'
                 return self.reply(200, 'text/html; charset=utf-8', open(HERE + '/hollis.html', 'rb').read().replace(b'<title>', f'<meta name="boot" content="{o.boot}">{door}<meta name="wake" content="{wake_words(o)}"><title>'.encode(), 1), Permissions_Policy='microphone=(self)', Content_Security_Policy="frame-ancestors 'none'")
+            if path == '/icon.png':
+                return self.reply(200, 'image/png', open(HERE + '/icon.png', 'rb').read())
+            if path == '/manifest.json':
+                return self.reply(200, 'application/manifest+json', json.dumps(APP).encode())
             if not self.known():
                 return self.reply(401, 'text/plain', X_Hollis_Boot=o.boot)
             if path == '/data.json':
