@@ -12,6 +12,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The command `goal --next` starts the first goal of `.codeumbrella/goals/`. With `auto_start`, the next goal starts after a complete goal.
 - With `auto_start`, `queue` and `status` tell about the starts and each task that waits.
 
+## [0.15.0] - 2026-12-31
+
 ### Changed
 
 - The size limit of each file of `docs/rules/` is 61440 bytes, not 40960 bytes. Run `codeumbrella init --update`.
@@ -1644,7 +1646,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.14.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.15.0...master
+
+[0.15.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.15.0
 
 [0.14.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.14.0
 

@@ -21,7 +21,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Hollis accepts a phone only through Tailscale, from the account of the person, and with the key of that phone. The Tailscale path ends when Hollis ends. No secret of the phone is on the disk. (D145)
 - macOS holds Hollis's address while he is on, also during an update. `tests/install/hollis_switch.rs` tests the update. (D145)
 - The wake words only open the page of Hollis. They give no key, no answer and no command. After them, the AI has no tool and each card needs the button, until a hand touches the page. (D143)
-- `tests/monitoring/hollis.rs` tests these walls of Hollis. (D184)
+- `tests/monitoring/hollis.rs` tests these walls of Hollis. (D187)
 - The commands of `skip_if` compare the papers with the copy that `mark` keeps in the run folder. No worker can write that copy. On each error, and when a fact is not clear, the question comes.
 - An answer names its step. A different step is an error.
 - Before a new run, the chat tells the person about each run that is not complete.
@@ -64,7 +64,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Only one command works on a run at a time. The file `lock` in the run folder has its number and start time. (D128)
 - A command holds a kernel lock on `lock`. Until it is dead, no command repairs or starts the run. `stop` needs `ps` to find it. (D163, D177)
 - With no start time, as from `stop` at a question or an earlier version, `lock` gets no start time check. (D128, D130)
-- `stop` works on a run with status Running or Waiting. With `auto_start`, also on a Stopped run with an open fault. (D184) On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run needs `resume`, with the person's yes. (D107)
+- `stop` works on a run with status Running or Waiting. With `auto_start`, also on a Stopped run with an open fault. (D187) On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run needs `resume`, with the person's yes. (D107)
   - `stop` of a goal, also of a Stopped goal, ends its open task runs too.
 - After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`. (D128)
@@ -86,15 +86,15 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## The automatic start
 
-- Only the line `auto_start` of the sheet turns it on. No worker can write the sheet, `auto-start.off` or `goals/`. (D184)
-- While `.codeumbrella/auto-start.off` is there, no run starts by itself. The active runs go on. (D184)
-- `auto-start` holds a kernel lock on `auto-start.lock` (mode `0200`) from its checks until the task is in its run. `goal --next` too. (D184)
-- A fault is a stop with `why` `problem` or `kill`, with no `resumed` or `requeued` after it. While one is open, nothing starts. (D184)
-- The fault of a goal task counts only until the end of its goal. A Stopped run with a held `lock` also holds the starts. (D184)
-- `stop` for such a fault ends no command. It writes `stopped` with `person_stop`. (D184)
-- Running and Waiting runs count. So do an unreadable notebook, and for 60 seconds a folder with none. (D184)
-- A goal of the list starts only if each newest goal run is complete. A run that is possibly a goal holds it. (D184)
-- The start of a goal or task gives no right to answer a question. (D184)
+- Only the line `auto_start` of the sheet turns it on. No worker can write the sheet, `auto-start.off` or `goals/`. (D187)
+- While `.codeumbrella/auto-start.off` is there, no run starts by itself. The active runs go on. (D187)
+- `auto-start` holds a kernel lock on `auto-start.lock` (mode `0200`) from its checks until the task is in its run. `goal --next` too. (D187)
+- A fault is a stop with `why` `problem` or `kill`, with no `resumed` or `requeued` after it. While one is open, nothing starts. (D187)
+- The fault of a goal task counts only until the end of its goal. A Stopped run with a held `lock` also holds the starts. (D187)
+- `stop` for such a fault ends no command. It writes `stopped` with `person_stop`. (D187)
+- Running and Waiting runs count. So do an unreadable notebook, and for 60 seconds a folder with none. (D187)
+- A goal of the list starts only if each newest goal run is complete. A run that is possibly a goal holds it. (D187)
+- The start of a goal or task gives no right to answer a question. (D187)
 
 ## Workers, settings and the sandbox
 

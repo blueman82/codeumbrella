@@ -253,15 +253,15 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - A run folder that is a link stops the page. So does a `state.json`, `events.jsonl`, `lock` or `merged` there that is not a plain file. (D172)
 - A task is `complete` as in `status`. See the merge commits below.
 
-### The line `auto_start` (D184)
+### The line `auto_start` (D187)
 
-- The line is `auto_start: {max_runs: 2}`, with 1 or more. The default sheet has none, so nothing starts by itself. (D184)
-- With it, the hidden `auto-start` starts at the end of each of six commands. (D184)
-  - They are `run`, `goal`, `answer`, `resume`, `stop` and `requeue`. (D184)
-- It starts the next goal of `.codeumbrella/goals/`, else the first queue task that can go on. (D184)
-  - A task can go on if no goal has it and its `Needs:` are done. No run at work can have its path. (D184)
-  - The next goal needs a newest goal that is `Done` after its task runs. `goal --next` starts one by hand. (D184)
-- `run --next` obeys no maximum, path, fault or `auto-start.off`. The limit of free space is always 10 GB for `auto-start`. (D184)
+- The line is `auto_start: {max_runs: 2}`, with 1 or more. The default sheet has none, so nothing starts by itself. (D187)
+- With it, the hidden `auto-start` starts at the end of each of six commands. (D187)
+  - They are `run`, `goal`, `answer`, `resume`, `stop` and `requeue`. (D187)
+- It starts the next goal of `.codeumbrella/goals/`, else the first queue task that can go on. (D187)
+  - A task can go on if no goal has it and its `Needs:` are done. No run at work can have its path. (D187)
+  - The next goal needs a newest goal that is `Done` after its task runs. `goal --next` starts one by hand. (D187)
+- `run --next` obeys no maximum, path, fault or `auto-start.off`. The limit of free space is always 10 GB for `auto-start`. (D187)
 
 ### The conductor (D159)
 
