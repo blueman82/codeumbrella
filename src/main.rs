@@ -2535,6 +2535,16 @@ fn keep_error(file: Option<&Path>, error: &anyhow::Error) {
     }
 }
 
+/// Tells if a fault holds each automatic start.
+fn fault_holds(runs: &Path) -> Result<bool> {
+    // A command writes the status of a stop before its event.
+    let stopping = sorted(runs)?.iter().any(|dir| {
+        Lock::is_held(dir)
+            && Run::open(dir.clone()).is_ok_and(|r| r.state.status == Status::Stopped)
+    });
+    Ok(stopping || !faults(runs)?.is_empty())
+}
+
 /// Starts the next goal or queue task, if the sheet and the runs permit it.
 /// Then it starts one more `auto-start` for a position that stays free.
 fn auto_start(
@@ -2553,35 +2563,29 @@ fn auto_start(
         return Ok(None);
     }
     repair_all(runs, out)?;
-    // A command writes the status of a stop before its event.
-    let stopping = sorted(runs)?.iter().any(|dir| {
-        Lock::is_held(dir)
-            && Run::open(dir.clone()).is_ok_and(|r| r.state.status == Status::Stopped)
-    });
-    if stopping || !faults(runs)?.is_empty() {
+    if fault_holds(runs)? {
         return Ok(None);
     }
     let work = at_work(runs)?;
-    if work.len() >= max {
+    // A fault can come before the count, which then does not have that run.
+    if work.len() >= max || fault_holds(runs)? {
         return Ok(None);
     }
-    let error = Path::new(HOME).join(START_ERROR);
-    let goal = free_goal(runs, &work)?;
+    // One time, so each error of this try stays in the file.
+    remove(&Path::new(HOME).join(START_ERROR))?;
+    let goal = free_goal(runs, &work).unwrap_or_else(|e| {
+        keep_error(Some(Path::new("goals")), &e);
+        None
+    });
     let mut started = None;
     if let Some(file) = &goal {
-        remove(&error)?;
         match start_goal_file(cli, runs, file, graph, out) {
             Ok(run) => started = Some(run),
             Err(e) => keep_error(Some(file), &e),
         }
     }
     if started.is_none() {
-        let next = free_task(runs, &work);
-        // The goal try removed the file already, and its error stays.
-        if goal.is_none() && !matches!(next, Ok(None)) {
-            remove(&error)?;
-        }
-        match next {
+        match free_task(runs, &work) {
             Ok(Some(file)) => {
                 let source = Source::Queued(file.clone());
                 match start_run(cli, runs, source, graph, out) {

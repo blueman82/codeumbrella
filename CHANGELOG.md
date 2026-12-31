@@ -8,6 +8,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- An error of the list of goals does not stop the automatic start of the next queue task. `codeumbrella queue` shows the error.
+- A fault that comes while the automatic start counts the runs holds that start.
 - The builder hook refuses a test command with text before the mark, before the tests start. Run `codeumbrella init --update`. With Codex, trust the new hook.
 - A repair corrects each location of a fault, and the reviewer names each one. Run `codeumbrella init --update`.
 - A kept result of `test_before` needs the same factory version, sheet and role settings. Copy `scripts/test-kept` again.
