@@ -2455,7 +2455,10 @@ fn free_task(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
 /// The first file of the list of goals.
 fn first_goal() -> Result<Option<PathBuf>> {
     let files = sorted(&Path::new(HOME).join("goals"))?;
-    let hidden = |f: &PathBuf| f.file_name().is_some_and(|n| n.as_encoded_bytes()[0] == b'.');
+    let hidden = |f: &PathBuf| {
+        f.file_name()
+            .is_some_and(|n| n.as_encoded_bytes().starts_with(b"."))
+    };
     Ok(files.into_iter().find(|f| !hidden(f)))
 }
 
