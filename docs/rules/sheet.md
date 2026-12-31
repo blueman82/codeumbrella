@@ -135,12 +135,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D148) `docs/rules/merge.md` has the rules of `local`.
 - The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
-- The worker step `attack_plan_4` comes after `correct_plan_3`, with the role `attacker`, `model: sonnet` and `error_is_bad`. A good and a bad result go to `ste_check_plan`, so no fourth correction comes. (D194)
+- The worker step `attack_plan_4` comes after `correct_plan_3`, with the role `attacker`, `model: sonnet` and `error_is_bad`. A good and a bad result go to `ste_check_plan`, so no fourth correction comes. (D195)
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3` and the line `history`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
 - A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
-- After a bad `attack_plan_4`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D194)
+- After a bad `attack_plan_4`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D195)
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
 - The command step `required_checks` has no AI. It is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125)
   - The list is the folder `.codeumbrella/required-checks`, with one folder for each check. A check has the four plain files `test`, `good`, `bad` and `error`. The runner is `.codeumbrella/required-check-runner`.
@@ -300,6 +300,6 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - It gives a yes only if the attacker or the checkers, the papers, the target branch and the checks agree.
   - A question that comes again gets a new yes only if the work changed. It gets 3 yeses at the maximum.
   - Without one condition, it gives no answer, and the run waits for the person. `status` shows the cause.
-- In a task run of a goal, a bad attack starts the last attack step again. So does a plan that changed after the attack. It has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. After a bad `attack_plan_4`, no correction step follows, so the question usually goes to the person. But `correct_words` can change the plan after it. Then `attack_plan_4` starts again, and after a good result the rule can say yes. (D194)
+- In a task run of a goal, a bad attack starts the last attack step again. So does a plan that changed after the attack. It has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. Some attack steps have the same step in `next` and `on_bad`. They start no correction, so the rule gives no yes after them. Thus a goal gives no yes by itself after a third correction. If `correct_words` then changes the plan, `attack_plan_4` starts again before the question. (D195)
 - The line of an answer of the rule has `The yes of the goal <id> gave this answer.` Its event has `by: goal`.
 

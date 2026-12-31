@@ -8,7 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
-- A fourth attack examines the last correction of a plan, and the tests question shows its result. Run `codeumbrella init --update`.
+- A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
 ## [0.17.0] - 2026-12-31

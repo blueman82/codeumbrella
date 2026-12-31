@@ -3039,7 +3039,7 @@ Date: 31 December 2026
 
 Rule: docs/rules/sheet.md, the part about `one_at_a_time`. roles/builder.md, rule 13. roles/simplifier.md, rule 6. roles/languages/rust.md, part Run the tests. AGENTS.md, the row `.cargo/`.
 
-## D194. The spec names each error condition, and an attacker examines the last correction
+## D195. The spec names each error condition, and an attacker examines the last correction
 
 Set by: the person, 9 and 31 December 2026
 
@@ -3054,7 +3054,9 @@ Set by: the person, 9 and 31 December 2026
 - Of all 217 runs with a plan, 29 came to `correct_plan_3`. Of the last 30, 2 did. So 75 to 150 runs can be necessary for 10 results of the new step.
 - Selected, design A: a worker step with `next` and `on_bad` to `ste_check_plan`. The log keeps a bad result, and the run goes on.
 - Refused, design B: a change of the supervisor, so that such an `on_bad` line needs no `max_tries`. It changes the supervisor for one step.
-- Refused, design C: the attacker always gives a good result in this step. The log then has no count of the bad results, and a goal could say yes to a bad plan.
+- Refused, design C: the attacker always gives a good result in this step. The log then has no count of the bad results.
+- In a goal, the rule gives no yes after some attack steps. Their `next` and `on_bad` name the same step. So after a third correction, the question goes to the person.
+- The cause: the full `attack_plan_3` with `opus` came before that yes, and `attack_plan_4` is narrow.
 - To measure the effect, count the share of no answers with an error point. Also count the no answers after the last correction. Do this again after 30 new tests questions.
 - Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
 
