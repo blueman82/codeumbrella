@@ -4299,7 +4299,7 @@ steps:
             blob "$tip" "$path" "$c/proof-tip"
             # `awk` does not read the text after a NUL byte.
             for name in was new tip; do
-              [ $(tr -d '\000' < "$c/proof-$name" | wc -c) -eq $(wc -c < "$c/proof-$name") ] || return 1
+              tr -d '\000' < "$c/proof-$name" | cmp -s - "$c/proof-$name" || return 1
             done
             case $path in
               CHANGELOG.md) log_proof ;;
