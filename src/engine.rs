@@ -1460,6 +1460,11 @@ pub struct Run {
     /// The file of the lock of the steps with `one_at_a_time`. With none, no
     /// step waits.
     pub position: Option<PathBuf>,
+    /// The path of the sheet of this command. The commands of the sheet get
+    /// it. Empty: the sheet is from no file.
+    pub sheet: PathBuf,
+    /// The role folder of this command, as `sheet`.
+    pub roles: PathBuf,
     /// The position of the step of this moment.
     held: Option<FolderLock>,
     /// The waits of the step of this moment. They are not in its time.
@@ -1515,6 +1520,8 @@ impl Run {
             state,
             numbers: None,
             position: None,
+            sheet: PathBuf::new(),
+            roles: PathBuf::new(),
             held: None,
             waited: Duration::ZERO,
         };
@@ -1545,6 +1552,8 @@ impl Run {
             state,
             numbers: None,
             position: None,
+            sheet: PathBuf::new(),
+            roles: PathBuf::new(),
             held: None,
             waited: Duration::ZERO,
         })
@@ -2763,8 +2772,8 @@ impl Run {
             let out = Command::new(first)
                 .args(others)
                 .env("CODEUMBRELLA_VERSION", env!("CARGO_PKG_VERSION"))
-                .env("CODEUMBRELLA_SHEET", &graph.sheet)
-                .env("CODEUMBRELLA_ROLES", &graph.roles)
+                .env("CODEUMBRELLA_SHEET", &self.sheet)
+                .env("CODEUMBRELLA_ROLES", &self.roles)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())

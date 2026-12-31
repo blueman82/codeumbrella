@@ -3,7 +3,7 @@
 use crate::claude::INIT;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, de::IgnoredAny};
-use std::{collections::BTreeMap, fs, path::Path, path::PathBuf};
+use std::{collections::BTreeMap, fs, path::Path};
 
 /// The first line of an error about lines that the sheet must get or change.
 const CHANGES: &str = "the sheet needs these changes:";
@@ -230,12 +230,6 @@ pub struct Graph {
     pub auto_start: Option<AutoStart>,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
-    /// The path of the file of `load`. Empty: the sheet is from no file.
-    #[serde(skip)]
-    pub sheet: PathBuf,
-    /// The role folder of `load`. Empty: as for `sheet`.
-    #[serde(skip)]
-    pub roles: PathBuf,
 }
 
 impl Graph {
@@ -251,8 +245,6 @@ impl Graph {
         let mut graph = Self::parse(&text)
             .with_context(|| format!("the sheet {} has an error", path.display()))?;
         graph.check(roles)?;
-        path.clone_into(&mut graph.sheet);
-        roles.clone_into(&mut graph.roles);
         graph.apply_override();
         graph.link_goal();
         Ok(graph)

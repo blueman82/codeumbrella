@@ -382,6 +382,8 @@ fn main() -> Result<()> {
         out.line(&format!("{:<10}{id}", "Run:"))?;
     }
     run.position = position();
+    run.sheet.clone_from(&cli.sheet);
+    run.roles.clone_from(&cli.roles);
     let time_limit = Duration::from_secs(cli.step_minutes.saturating_mul(60));
     let worker = Mixed {
         time_limit,
