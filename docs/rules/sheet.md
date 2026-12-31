@@ -273,6 +273,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A task can go on if no goal has it and its `Needs:` are done. No run at work can have its path. (D190)
   - The next goal needs a newest goal that is `Done` after its task runs. `goal --next` starts one by hand. (D190)
   - A file in `goals/` with a name that starts with a dot is no goal. (D190)
+- An error of the list of goals does not hold the queue. (D194)
+  - `queue` shows that error, and its text starts with `goals: `. (D194)
 - `run --next` obeys no maximum, path, fault or `auto-start.off`. The limit of free space is always 10 GB for `auto-start`. (D190)
 
 ### The conductor (D159)
