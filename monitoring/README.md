@@ -114,6 +114,8 @@ To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go 
 
 The first screen: each stream of light is one task. It stops at the ball for your two questions, and goes into the history after the merge. The buttons of a question are below the ball. Click on a stream or on its name to open the task.
 
+The ball shows the factory. The ring with the marks has one mark for each run, and the newest one is in front. The height of a mark is the cost. A mark that is dim and broken is a stopped run, and a space is a new day. The panels show the sound of Hollis, the costs, the steps of a task at work, and how far each task is.
+
 The other views have the same light. In a task, the steps are one stream around the ball. In a goal, streams connect the tasks. In the memory, each light is one task. White is work at this moment, orange waits for you, pink is a problem, and green is merged.
 
 The files: click the button with the folder, or say "Show the files". You see the folders and files of each project, and you can only look.
