@@ -2938,7 +2938,31 @@ Set by: the person, 30 December 2026
 
 Rule: `docs/rules/safety.md`, part "The automatic start", and `docs/rules/sheet.md`.
 
-## D191. All full tests of the factory use one position
+## D191. A permitted new line in an approved test stops no run
+
+Set by: the person, 30 December 2026
+
+- The cause: `push` accepts a new line of master in an approved test. But `check_tests` compared the full files and refused it.
+- This occurred 14 times in 9 runs since 26 December. Each time, a new plan and a second tests question came.
+- Selected: `size_check` compares with the shell text of `push` and writes the record `compared-tests`. `check_tests` reads it.
+- Refused: a new step before `run_tests`. It changes the sequence of the steps.
+- Refused: only a new rule for the checker. A worker can read the rule and make the same error again.
+- Refused: a bad result of `size_check` for a changed test. The checker then cannot report all faults at one time.
+- Selected: `merge` looks at the default branch before and after the wait for the GitHub checks.
+- Refused: only a look before the wait, because the branch can change during the wait.
+- Selected: the list of the merged PRs starts with the last change.
+- Refused: a longer list, because its sequence stays the time when each PR opened.
+- The limit: the record does not show a change with no commit. The checker looks for such a change with its own command.
+- A git attribute can hide such a change from `git diff`. So the checker also compares the raw bytes of each approved test.
+- The limit: a filter or a line end setting of the project can change a checked out file. The checker then refuses it.
+- A worker can give a commit incorrect parents with two files of the work copy. So `size_check` does not read these files.
+- A worker can rewrite a git object. So the checker also runs `git fsck`.
+- The limit: five other merged PRs that change after the last merge push it out of the list.
+- The limit: the search of GitHub can show a merge some seconds late. The step then uses the merge before it.
+
+Rule: `docs/rules/safety.md`, `docs/rules/sheet.md` and `docs/rules/merge.md`.
+
+## D192. All full tests of the factory use one position
 
 Date: 31 December 2026
 
@@ -2980,28 +3004,3 @@ Date: 31 December 2026
 - This changes these sentences. D153: the local check takes no lock. D150: "Refused: a lock for one test command at a time" stays for worker commands only. D166: the local check takes no lock. D166: 6 test threads. D169: with no part that a change can select, the worker runs all tests.
 
 Rule: docs/rules/sheet.md, the part about `one_at_a_time`. roles/builder.md, rule 13. roles/simplifier.md, rule 6. roles/languages/rust.md, part Run the tests. AGENTS.md, the row `.cargo/`.
-
-
-## D191. A permitted new line in an approved test stops no run
-
-Set by: the person, 30 December 2026
-
-- The cause: `push` accepts a new line of master in an approved test. But `check_tests` compared the full files and refused it.
-- This occurred 14 times in 9 runs since 26 December. Each time, a new plan and a second tests question came.
-- Selected: `size_check` compares with the shell text of `push` and writes the record `compared-tests`. `check_tests` reads it.
-- Refused: a new step before `run_tests`. It changes the sequence of the steps.
-- Refused: only a new rule for the checker. A worker can read the rule and make the same error again.
-- Refused: a bad result of `size_check` for a changed test. The checker then cannot report all faults at one time.
-- Selected: `merge` looks at the default branch before and after the wait for the GitHub checks.
-- Refused: only a look before the wait, because the branch can change during the wait.
-- Selected: the list of the merged PRs starts with the last change.
-- Refused: a longer list, because its sequence stays the time when each PR opened.
-- The limit: the record does not show a change with no commit. The checker looks for such a change with its own command.
-- A git attribute can hide such a change from `git diff`. So the checker also compares the raw bytes of each approved test.
-- The limit: a filter or a line end setting of the project can change a checked out file. The checker then refuses it.
-- A worker can give a commit incorrect parents with two files of the work copy. So `size_check` does not read these files.
-- A worker can rewrite a git object. So the checker also runs `git fsck`.
-- The limit: five other merged PRs that change after the last merge push it out of the list.
-- The limit: the search of GitHub can show a merge some seconds late. The step then uses the merge before it.
-
-Rule: `docs/rules/safety.md`, `docs/rules/sheet.md` and `docs/rules/merge.md`.
