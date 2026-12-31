@@ -3051,11 +3051,11 @@ Set by: the person, 9 and 31 December 2026
 - After the third correction, 11 of 23 plans got a no. One more attack could find a point in 7 of the 11, from 5 runs. This is a judgement of the helper.
 - The limits of this data: only complex plans get three corrections, and one helper read the answers.
 - Without the error points, only 2 of the 43 no answers possibly go away. So the first change makes a no shorter, and does not remove many no answers.
-- Of all 217 runs with a plan, 29 came to `correct_plan_3`. Of the last 30, 2 did. So 10 results of the new step can need 75 to 150 runs.
-- Selected, design A: a worker step whose `next` and `on_bad` go to `ste_check_plan`. The log keeps a bad result, and the run goes on.
+- Of all 217 runs with a plan, 29 came to `correct_plan_3`. Of the last 30, 2 did. So 75 to 150 runs can be necessary for 10 results of the new step.
+- Selected, design A: a worker step with `next` and `on_bad` to `ste_check_plan`. The log keeps a bad result, and the run goes on.
 - Refused, design B: a change of the supervisor, so that such an `on_bad` line needs no `max_tries`. It changes the supervisor for one step.
 - Refused, design C: the attacker always gives a good result in this step. The log then has no count of the bad results, and a goal could say yes to a bad plan.
-- To measure the effect, count the share of no answers with an error point, and the no answers after the last correction. Do this again after 30 new tests questions.
+- To measure the effect, count the share of no answers with an error point. Also count the no answers after the last correction. Do this again after 30 new tests questions.
 - Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
 
 Rule: `docs/rules/sheet.md`, `docs/rules/safety.md`, `roles/planner.md` and `roles/attacker.md`.
