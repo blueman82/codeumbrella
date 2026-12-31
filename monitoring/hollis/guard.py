@@ -2,12 +2,20 @@
 import json, os, re, sys
 
 
+STARTS = r'\.codeumbrella/+(queue|goals|graph|auto-start)'
+
+
 def judge(turn, tool, given):
     """Gives the reason of a no, or an empty text. Then the permissions and the hooks of the person come next."""
     if not turn['person']:
         return 'The person did not ask for this. Answer with the facts that you have.'
-    if re.search(r'codeumbrella\s+([^\s;&|]+\s+)*?(answer|run|goal|stop|resume|requeue|clean|auto-start)\b', re.sub(r'[\\\'"]', '', str(given.get('command', '')))):
+    text = re.sub(r'[\\\'"]', '', str(given.get('command', '')))
+    if re.search(r'codeumbrella\s+([^\s;&|]+\s+)*?(answer|run|goal|stop|resume|requeue|clean|auto-start)\b', text):
         return 'Use DO for the factory. The person agrees on the card.'
+    # A file in the queue can start by itself. So a change there is a start, and also a change of what holds the starts.
+    path = os.path.realpath(str(given.get('file_path') or given.get('notebook_path') or ''))
+    if tool == 'Bash' and re.search(r'queue_names|' + STARTS, text) or tool in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit') and re.search(STARTS, path, re.I):
+        return 'Use DO for the queue. The person agrees on the card. To read a file there, use the tool Read.'
     only = turn.get('only')
     exact = lambda t, g: [t, {k: v for k, v in g.items() if t != 'Bash' or k != 'description'}]  # the AI writes a new description each time
     if only and exact(tool, given) != exact(*only):

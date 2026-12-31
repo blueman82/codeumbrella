@@ -500,6 +500,10 @@ try:
     assert guard.judge(turn, 'Bash', dict(command='ls -a')) and guard.judge(turn, 'Read', ls)
     assert guard.judge(dict(person=True), 'Bash', dict(command='cd x && codeumbrella answer run-1 approval yes'))
     assert all(guard.judge(dict(person=True), 'Bash', dict(command=f'codeumbrella {x}')) for x in ('clean', 'clean run-1', 'goal "x"', 'auto-start'))
+    write = lambda f, tool='Write': guard.judge(dict(person=True), tool, dict(file_path=f))
+    assert all(guard.judge(dict(person=True), 'Bash', dict(command=c)) for c in ('python3 -B x/queue_names.py add . "a" < t', 'cp t /x/.codeumbrella/queue/1.txt', 'rm "/x/.codeumbrella"/auto-start.off'))
+    assert all(write(f, t) for t in ('Write', 'Edit') for f in ('/x/.codeumbrella/queue/1.txt', '/x/.codeumbrella/runs/../queue/1.txt', '/x/.codeumbrella/graph.yaml', '/x/.codeumbrella/auto-start.off'))
+    assert not write('/x/.codeumbrella/queue/1.txt', 'Read') and not write('/x/src/queue.rs') and not write('/x/.codeumbrella/lessons.md')
     assert not guard.judge(dict(person=True), 'Bash', dict(command='codeumbrella status; cd /x/codeumbrella && cargo run'))
     assert guard.judge(dict(person=True), 'Bash', dict(command='"codeumbrella" re\\sume run-1'))
     assert guard.judge(dict(person=True, only=['Other', dict(description='a')]), 'Other', dict(description='b'))
@@ -761,7 +765,8 @@ assert 'does not tell me' in refused(card, dict(do='next', project='shop'))
 os.rename(home + '/bin/away', home + '/bin/codeumbrella')
 # The automatic start. A task for the queue is then a start, so it needs the press.
 sheet = shop + '/.codeumbrella/graph.yaml'
-assert places()['starts'] is None and not card(dict(do='queue', project='shop', text='A new small task'))['press']
+c = card(dict(do='queue', project='shop', text='A new small task'))
+assert places()['starts'] is None and c['press'] and not c.get('wait'), 'the queue always needs the press'
 open(sheet, 'w').write(open(root + '/graph.example.yaml').read() + '\nauto_start: {max_runs: 2}\n')
 os.makedirs(shop + '/.codeumbrella/roles', exist_ok=True)
 c = card(dict(do='queue', project='shop', text='A new small task'))
