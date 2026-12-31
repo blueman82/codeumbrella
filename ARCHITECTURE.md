@@ -74,7 +74,7 @@ The path has six parts. Each part has its own diagram below.
 - A bad build goes through `look_for_outdated_test` to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. You see the tests again only if the `skip_if` line of `look_at_tests` is bad.
 - A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`.
 - The second and the third try of `repair` for the same fault use a stronger model. Then the run makes one new plan, and you see the tests again. If the same fault comes back three times more, the run stops with `Parked:`.
-- A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction.
+- A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, a subsequent correction of the words starts that attack again.
 - There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A run of a goal can have 3 more attacks before the question.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The seven steps go in one line, with no path back. Thus the two workers cannot go in a circle.

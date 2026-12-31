@@ -300,6 +300,6 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - It gives a yes only if the attacker or the checkers, the papers, the target branch and the checks agree.
   - A question that comes again gets a new yes only if the work changed. It gets 3 yeses at the maximum.
   - Without one condition, it gives no answer, and the run waits for the person. `status` shows the cause.
-- In a task run of a goal, a bad attack starts the last attack step again. So does a plan that changed after the attack. It has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. After a bad `attack_plan_4`, no step changes the plan, so the question goes to the person.
+- In a task run of a goal, a bad attack starts the last attack step again. So does a plan that changed after the attack. It has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. After a bad `attack_plan_4`, no correction step follows, so the question usually goes to the person. But `correct_words` can change the plan after it. Then `attack_plan_4` starts again, and after a good result the rule can say yes. (D194)
 - The line of an answer of the rule has `The yes of the goal <id> gave this answer.` Its event has `by: goal`.
 
