@@ -26,6 +26,7 @@ mod exit_codes;
 mod find_each_point;
 mod follow_ups;
 mod github_checks;
+mod goal_default_branch;
 mod goal_end;
 mod goal_long_path;
 mod heading_bom;
