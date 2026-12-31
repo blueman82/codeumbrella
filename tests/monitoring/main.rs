@@ -3,6 +3,7 @@
 #![deny(clippy::let_underscore_must_use)]
 
 mod auto_start;
+mod checker_notes;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
