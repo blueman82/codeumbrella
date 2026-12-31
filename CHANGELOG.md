@@ -14,7 +14,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - Each example of a spec runs in its own clone. Run `codeumbrella init --update`.
 - A worker that runs all tests of a Rust project uses the parts from the start. Run `codeumbrella init --update`.
 
-## [0.16.0] - 2026-12-31
+## [0.16.1] - 2026-12-31
 
 ### Fixed
 
@@ -1678,10 +1678,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.16.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.16.1...master
 
-[0.16.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.0
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/1b40e05a4982889e429a6c2c6c66f6a3a89c8aa0...master
+[0.16.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.1
 
 [0.16.0]: https://github.com/blueman82/codeumbrella/commit/1b40e05a4982889e429a6c2c6c66f6a3a89c8aa0
 
