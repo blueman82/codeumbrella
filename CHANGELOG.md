@@ -11,6 +11,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
+### Fixed
+
+- A point of a yes that names a follow-up task gets a task, or the learner names it. Run `codeumbrella init --update`.
+- A change that makes an automatic yes, a hold or a wall weaker with no permission is a fault. Run `codeumbrella init --update`.
+- The chat shows each line `For the person` of each check at the PR question. An `order` of Hollis then waits for you. Run `monitoring/hollis/switch on`.
+- Each no at the tests or PR question gives a lesson, or the learner tells the cause. Run `codeumbrella init --update`.
+
 ## [0.18.1] - 2026-12-31
 
 ### Fixed

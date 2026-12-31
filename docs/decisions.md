@@ -3134,3 +3134,32 @@ Set by: the person, 9 and 31 December 2026
 - Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
 
 Rule: `docs/rules/sheet.md`, `docs/rules/safety.md`, `roles/planner.md` and `roles/attacker.md`.
+
+## D198. No point of a yes or a no goes away, and a weaker wall is a fault
+
+Date: 31 December 2026.
+
+The causes, in run-1798674266-9449 and run-1798698178-0439:
+
+- A point of a yes told the run to write a follow-up task. No task came, because the learner had only two sources.
+- A safety checker saw a weaker automatic yes and wrote only a note. The subsequent check did not have the note.
+- A no at `approval` gave no lesson.
+- The fourth check of the reviewer read `AGENTS.md`, but not the `AGENTS.md` of a folder.
+
+The selected design:
+
+- The learner reads each yes with words at `look_at_tests` of the run. The design with only the last yes was rejected, because a point of an earlier yes then goes away.
+- Only the task or an answer of the person gives permission for a weaker automatic yes or hold. For a wall, rule, check or test, only an answer of the person gives it.
+- The chat and Hollis read each line `For the person` from `log.jsonl`.
+- A new command of the sheet that puts the lines into the question was rejected. It adds code and a step to each sheet.
+- A copy of earlier lines by each checker was rejected, because a checker can forget a line.
+- Each no at the two questions gives a lesson, or the summary of the learner tells the cause.
+
+The known limits:
+
+- A line from before a repair can show at `approval`, also after its repair. The name of its step helps the person.
+- A line that does not start with the words `For the person` does not show.
+
+This changes these sentences. `docs/rules/safety.md`: "A follow-up task comes only from two sources." `roles/learner.md`: "New files have two sources." and "That line is a bad result, or a no of the person." `roles/reviewer.md`: "If the task does not name that line, the result is bad."
+
+Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D198. roles/safety.md, rule 12. roles/attacker.md, rule 14. roles/learner.md, rules 4 and 21.

@@ -23,6 +23,9 @@ COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a ta
 HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U0001d159\U000e0000-\U000e0fff]')
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
+# A line of a checker for the person, and a line of a list. Spaces, a list mark or a bold mark can come first.
+NOTE = re.compile(r'[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\*\*|__)?For the person\b[^:]*:')
+ITEM = re.compile(r'[ \t]*(?:[-*+]|\d+[.)])[ \t]')
 
 
 def text_of(path):
@@ -50,6 +53,23 @@ def queue_bytes(path):
         return text if len(text) < LONG else None
     except OSError:
         return None
+
+
+def notes(log):
+    """Each different line `For the person` of a checker step, with the list directly below it and the name of the step."""
+    found = {}
+    for x in log:
+        if not x['step'].startswith('check_'):
+            continue
+        lines = (x.get('summary') or '').splitlines()
+        for at, line in enumerate(lines):
+            if not NOTE.match(line):
+                continue
+            below = at + 1
+            while below < len(lines) and ITEM.match(lines[below]) and not NOTE.match(lines[below]):
+                below += 1
+            found[x['step'] + ': ' + '\n'.join(lines[at:below]).strip()] = None
+    return '\n\n'.join(found)
 
 
 def part(text, title):
@@ -187,6 +207,11 @@ class Acts:
             wait.append('a text of this task is too long for me to read in full')
         note = state.get('note') or ''
         if step == 'approval':
+            # A subsequent check does not repeat a line of an earlier one, so each line of the run counts.
+            checked = notes(log)
+            if checked:
+                more.append(['Lines of the checkers for you', checked])
+                wait.append('a check has a line for you to read')
             # The record of the pushed commit, not the text of the note: a worker can put words into that text.
             told, sent = last('show_github_checks'), text_of(d + 'pushed').strip()
             saved = next((x for x in reversed(facts.lines(d + 'github-checks')) if sent and x.get('commit') == sent), {})
