@@ -3188,3 +3188,98 @@ These rule sentences no longer apply:
 - "`Kept as .before` means that the file has the new default, and the file of before is `<name>.before`." This applies only to the other files, and to a project with no copy.
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D199.
+
+## D199. No point of a yes or a no goes away, and a weaker wall is a fault
+
+Date: 31 December 2026.
+
+The causes, in run-1798674266-9449 and run-1798698178-0439:
+
+- A point of a yes told the run to write a follow-up task. No task came, because the learner had only two sources.
+- A safety checker saw a weaker automatic yes and wrote only a note. The subsequent check did not have the note.
+- A no at `approval` gave no lesson.
+- The fourth check of the reviewer read `AGENTS.md`, but not the `AGENTS.md` of a folder.
+
+The selected design:
+
+- The learner reads each yes with words at `look_at_tests` of the run. The design with only the last yes was rejected, because a point of an earlier yes then goes away.
+- Only the task or an answer of the person gives permission for a weaker automatic yes or hold. For a wall, rule, check or test, only an answer of the person gives it.
+- The chat and Hollis read each line `For the person` from `log.jsonl`.
+- A new command of the sheet that puts the lines into the question was rejected. It adds code and a step to each sheet.
+- A copy of earlier lines by each checker was rejected, because a checker can forget a line.
+- Each no at the two questions gives a lesson, or the summary of the learner tells the cause.
+
+The known limits:
+
+- A line from before a repair can show at `approval`, also after its repair. The name of its step helps the person.
+- A line that does not start with the words `For the person` does not show.
+
+This change ends these sentences:
+
+- `docs/rules/safety.md`: "A follow-up task comes only from two sources."
+- `docs/rules/sheet.md`: "The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`."
+- `roles/learner.md`: "New files have two sources."
+- `roles/learner.md`: "They are the part `## For a follow-up task` of `spec.md` and the last line of each checker."
+- `roles/learner.md`: "The second is a note of a checker that the run did not repair."
+- `roles/learner.md`: "That line is a bad result, or a no of the person."
+- `roles/learner.md`: "The line `Cause:` names the checker and its note, or the part of `spec.md`."
+- `roles/learner.md`: "With no such note and no such part, write no new file and give `ok: true`."
+- `roles/inspector.md`: "In the step `check_lessons`, a lesson from a no of the person does not count."
+- `roles/reviewer.md`: "A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks."
+- `roles/reviewer.md`: "Fourth check: a change can make a line of `docs/rules/safety.md` or `docs/rules/merge.md` weaker."
+- `roles/reviewer.md`: "If the task does not name that line, the result is bad."
+- `roles/safety.md`: "In that step, do only rules 1, 8 and 9."
+- `README.md`: "The source is a note of a checker, or a part that the planner put out of the run."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "They have two sources."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The first is a note of a checker that the run did not repair."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The second is the part `## For a follow-up task` of the spec."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The text of the second source agrees with the spec of this cycle."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One source is a note of a checker in the log."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The other is a line in the part `## For a follow-up task` of the spec."
+
+Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D199. roles/safety.md, rule 12. roles/attacker.md, rule 14. roles/learner.md, rules 4 and 21.
+
+## D200. The monitoring records the computer, the tasks and the test runs
+
+Date: 31 December 2026.
+
+The cause: the record gave the time of each step, but no cause for a slow step.
+
+The source of the numbers:
+
+- The exporter reads the tools of the computer and the `trace` files. We use this one. It is one change in one script, and the test runs of earlier runs also count.
+- Events of the supervisor about test runs and processor use were rejected. New event types and more supervisor code are necessary for them. Runs from before the change give no numbers.
+
+The position of the numbers:
+
+- New tables in `metrics.db`. We use this one. A row can have a run id, and it stays when Docker removes its containers.
+- New Prometheus metrics were rejected. Their labels can have no run id (D87), and `docker compose down` removes their data.
+
+The start of a test run:
+
+- The end of the Bash command before it, if that is after the time of the command. We use this one.
+- The time of the command was rejected. Claude can send many commands in one turn, and they run one after the other.
+
+The time of the two charts:
+
+- 24 hours, with the option `timeFrom` of each chart. We use this one. A slow step is then easy to see.
+- 30 days was rejected, because one step is too small to see. The table `Compare days` shows the earlier days.
+
+The speed of the table `Each step and the computer`:
+
+- For each step, the query reads only the samples in the time of that step. We use this one. No function changes the column `time`, so SQLite uses its key.
+- A query that reads all samples for each step was rejected. With 30 days of samples, it used 18 seconds.
+
+What the numbers mean:
+
+- A test run is one Bash command that starts with the mark `: test_command; `, as for the supervisor.
+- The memory in use is the number of the app `Activity Monitor`. File caches do not count.
+- The processor use is in cores. The commands of a task are below the command in its file `lock`.
+- The exporter writes one sample each minute, because each pass copies the full database.
+- The samples stay for 30 days. The test runs stay with no limit, because their number is small.
+- The table of the test runs has no text of a command, because a command can have private text.
+- `Compare days` counts only test runs of 60 seconds or more. A shorter one is usually a check of the layout.
+
+The known limits are in `monitoring/README.md`.
+
+Rule: `docs/rules/safety.md`, the line with the mark D200.

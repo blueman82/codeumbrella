@@ -18,6 +18,8 @@ A `security` checker reads it for weak points that a person can use to do damage
 
 The learner turns each problem of a run into a lesson. A lesson that a test can show becomes a lesson test on the branch. Each other lesson becomes a short entry. A checker can find a problem in a lesson test. Then the learner corrects that test. The learner also corrects a new entry after a bad result of a checker.
 
+Each no of the person or of a chat gives a lesson, or the learner tells the cause.
+
 After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run. The steps that keep lessons and follow-up tasks work only with the record of the merge.
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
@@ -168,13 +170,14 @@ In a chat, these rules apply:
 - For a known cause only, the chat starts `resume` with no question. A worker could not connect to its server, with `Can't reach the API server` or `ENOTFOUND`. If the note names two or more checkers, each of them must have that cause. Or the step `merge` got `the base branch policy prohibits the merge`. The merge cause counts only if a GitHub check had no result.
 - The chat first waits until the server answers, or until the GitHub checks end. A bad check goes to you. A second stop of the same step with the same cause comes to you. The chat tells you each such `resume` in one line, at the next question.
 - At the PR question, the chat shows you a problem in the merged code.
-- At the PR question, the chat shows each follow-up task of the run. The source is a note of a checker, or a part that the planner put out of the run. It shows the first sentence and the line `Purpose:` of each task. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
+- At the PR question, the chat shows each follow-up task of the run. Its source is a note of a checker or a point of a yes. It can also be a part that the planner put out. It shows the first sentence and the line `Purpose:` of each task. After the merge, the step `queue_follow_ups` puts these tasks into the queue.
 - At a stopped run, the chat shows you the line `Cause:` of the inspector with the note. It also gives you the path of the record, from the line `Record:`.
 - A line `Cause:` that starts with `New task:` means that the task text must change. The chat then offers no `resume`.
 - At the PR question, the chat shows you each open item of the checklist and each manual step. With none of them, it tells you that in one line.
 - At the PR question, the chat shows each example of the spec with its result. The result is `agrees`, `differs` or `Not run:` with the cause.
 - Each `Not run:` example needs a result, or your decision to accept it with no result, before the yes. The record names who decided, and why.
 - At the PR question, the chat tells you each lesson that the factory did not keep.
+- At the PR question, the chat shows you each line `For the person` of each check of the run.
 - At the PR question, the chat gives you the commit that each check used. With no proof, it says that the commit is not known.
 - The chat writes a line `Limit check:` only when your task names a number as a limit.
 - At the tests question, the chat shows you the line `Base commit:` of the attacker.

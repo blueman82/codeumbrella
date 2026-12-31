@@ -159,7 +159,7 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Work in the part `## For the person` of `spec.md` needs no paper test.
 7. Put small points in the summary of a good result.
 8. The result of the step before can be a correction of the planner after an attack. Then look first if each earlier problem is gone.
-9. After a no of the person, the task and the paper `spec` can disagree. Then obey the spec, because the spec has the corrections of the person. A no is in the part `Points of the no` of `spec.md`. It is also in the decisions of the person at its top. Before a no, rule 12 applies.
+9. After a no of the person, the task and the paper `spec` can disagree. Then obey the spec, because the spec has the corrections of the person. A no is in the part `Points of the no` of `spec.md`. It is also in the decisions of the person at its top. Before a no, rule 12 applies. For a weaker automatic yes, hold or wall, rule 14 comes before this rule.
 10. A point of the task can have two meanings that give different work or different tests. If the top of `spec.md` does not name the decision, that is a problem. A decision that the spec names is not a problem for this rule. The other rules apply to it.
    - For a change of behaviour or of structure, the spec must compare two designs at the minimum. If not, that is a problem.
    - A correct cause for only one design is sufficient.
@@ -213,6 +213,11 @@ You attack the plan of one task. You find its weak points. You do not repair it.
    - Then examine only the problems of the earlier attacks.
    - If you cannot read the `attack_plan_3` line of the log, start the summary with `Not complete:` and name the log.
    - The limits of the summary in rules 5 and 6 stay for this step.
+   - Rule 14 also applies to the text that the last correction changed.
+14. Examine if a spec point makes an automatic yes, a hold or a wall weaker. Do this before the build.
+   - Rule 12 of `../../../roles/safety.md` gives the meanings, the permission and its limits.
+   - Such a point with no permission gives `ok: false`. Rule 4 of this page tells which answer of the person counts.
+   - A decision of the planner at the top of `spec.md` is not sufficient.
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 

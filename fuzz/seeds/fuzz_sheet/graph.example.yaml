@@ -3190,18 +3190,19 @@ steps:
           printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed
     next: follow_up
 
-  # A learner writes the follow-up tasks. They have two sources. The first is
-  # a note of a checker that the run did not repair. The learner reads the last
-  # line of each checker in the log.
+  # A learner writes the follow-up tasks. They have three sources. One is a
+  # note of a checker that the run did not repair. The learner reads the last
+  # line of each checker in the log. One is a point of a yes at
+  # `look_at_tests` that the yes names as a follow-up task.
   #
-  # The second is the part `## For a follow-up task` of the spec. The planner
+  # The third is the part `## For a follow-up task` of the spec. The planner
   # writes that part when it divides the task after a repair that asked for a
   # new plan. All lines of that part go into one file. The paper `follow_ups`
   # has 3 files at the maximum.
   #
   # First it reads each file of the paper from an earlier cycle. It removes the
   # file of a note only if the change shows the repair of its problem. The text
-  # of the second source agrees with the spec of this cycle. The files that it
+  # of the third source agrees with the spec of this cycle. The files that it
   # keeps count for the maximum.
   #
   # You see the tasks at the PR question. After GitHub reports `MERGED`, the
@@ -3226,9 +3227,9 @@ steps:
   # a check, a test or a wall weaker gives a bad result. So does a task with
   # no source.
   #
-  # One source is a note of a checker in the log. The other is a line in the
-  # part `## For a follow-up task` of the spec. A line of that part with no task
-  # also gives a bad result. A bad result goes to `correct_follow_ups`.
+  # The sources are a note of a checker in the log, a point of a yes at
+  # `look_at_tests` and a line in the part `## For a follow-up task` of the
+  # spec. A line of that part with no task also gives a bad result. A bad result goes to `correct_follow_ups`.
   check_follow_ups:
     role: safety
     provider: claude
