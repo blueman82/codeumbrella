@@ -14,6 +14,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - Hollis shows that the factory chat answers the two questions of its goals.
+- The numbers of Hollis show the repairs after a merge.
 
 ### Fixed
 

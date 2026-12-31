@@ -44,6 +44,8 @@ const C = {
   'No of the person at look_at_tests': [3, 'You said no to the tests', 0, 'How often your answer to “Are the tests right?” was no.'],
   'No of the person at approval': [3, 'You said no to a merge', 0, 'How often your answer to “Merge this change?” was no.'],
   'Runs that saved lessons': [3, 'Runs that saved lessons'], 'Runs that tidied lessons': [3, 'Runs that tidied lessons'],
+  'Repairs after a merge': [2, 'Repairs after a merge', 0, 'A repair is a follow-up task that the factory made after a merge. It counts when its run starts, so the number is a minimum.'],
+  'Repairs of each merged run': [2, 'Repairs of each merged task', x => `${x.t} got the most repairs after its merge: ${x.v}.`, 'A repair is a follow-up task that the factory made after a merge. It counts when its run starts, so the number is a minimum.'],
   'Claude and Codex side by side': [4, 'Good results for each tool', x => x.n > 1 ? `${x.t} does best: ${x.v} of its steps are good.` : `${x.t} did all of the work, and ${x.v} of its steps were good.`, 'Each step of a worker counts. The bright part of the light is the good ones.'],
   'Cost for each model': [4, 'Each AI model', most('costs the most'), 'Only the workers count here. Codex gives no dollars.'],
   'Claude dollars': [4, 'Spent on Claude', 0, 'Only the workers count here.'], 'Codex tokens': [4, 'Tokens of Codex', 0, 'Codex gives no dollars, so only its tokens count.'],
