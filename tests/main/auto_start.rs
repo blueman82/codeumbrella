@@ -833,14 +833,17 @@ fn a_fault_holds_the_starts_until_one_of_three_commands() {
     }
 }
 
-/// `clean` removes only copies. It tells nothing about the fault.
+/// `clean` closes the run with the fault. It starts no task itself. The end of
+/// the next command does that.
 #[test]
-fn the_command_clean_does_not_end_the_hold() {
-    let (dir, _first) = with_fault();
-    good(&dir, &["clean"]);
-    good(&dir, &OTHER);
-    yes(&dir, &waits(&dir, "other"));
+fn the_command_clean_ends_the_hold() {
+    let (dir, first) = with_fault();
+    let text = good(&dir, &["clean"]);
+    has(&text, &[&format!("Closed: {}.", id(&first))]);
     assert_eq!(queued(&dir), [THIRD]);
+    good(&dir, &OTHER);
+    waits(&dir, THIRD);
+    assert_eq!(queued(&dir), Vec::<String>::new());
 }
 
 #[test]

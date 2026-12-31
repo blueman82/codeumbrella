@@ -4,6 +4,7 @@
 
 mod auto_start;
 mod auto_start_faults;
+mod auto_start_holds;
 mod cause_control;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]

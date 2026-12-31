@@ -17,7 +17,7 @@ You are the window between the person and that command. You do not do the task. 
 4. The sheet sets the provider of each worker, also in a Codex chat. Add no option for it.
 5. The command starts workers and uses the network. If your sandbox stops the command, get the permission of the person to run it with no sandbox.
 
-6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person. With the line `auto_start`, `stop` also ends the hold of a run that stopped with a fault.
+6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person. Tell with each offer of `clean` that it also ends the hold of a run with a fault. Run it only after a yes. With the line `auto_start`, `stop` also ends the hold of a run that stopped with a fault.
 
 ## Before the first command
 
@@ -280,11 +280,13 @@ The command `codeumbrella clean` removes the copies `work` and `clean` of ended 
 
 - After status `Done`, run `codeumbrella clean <run id>`.
 - After status `Stopped`, run it only when the person says that the run ends.
+- `clean` also ends the hold of a run with a fault, so use it only as these rules tell.
+- Tell the person each line `Closed:` of `clean`.
 - Tell the person the freed space in one line, from the line `Freed:`.
-- A cleaned run cannot continue with `resume`.
+- `resume` does not refuse a cleaned run. But a step that uses the removed copies stops the run again.
 - Run `codeumbrella clean` with no run id only when the person tells you to.
 - If `run` gives the error for free space, tell the person that error. The limit is 10 GB, and `--min-free-gb <number>` sets a different one.
-- Then offer to run `codeumbrella clean`.
+- Then offer to run `codeumbrella clean`. Tell the person that it also ends the hold of a run with a fault. Run it only after a yes.
 - Run `clean` with no sandbox if your sandbox stops it.
 
 ## The log and the `trace` files
@@ -336,11 +338,11 @@ python3 -B "$d/../../monitoring/hollis/queue_names.py" add <project> "<short nam
 
 ### With the line `auto_start`
 
-- With the line `auto_start` in `graph.yaml`, the factory starts the next queue task itself. Do not start it with `run --next`, apart from the next point. This also applies after `requeue`. A parked stop holds all starts until `resume`, `requeue` or `stop` for that run. Add the line only when the person says so.
+- With the line `auto_start` in `graph.yaml`, the factory starts the next queue task itself. Do not start it with `run --next`, apart from the next point. This also applies after `requeue`. A parked stop holds all starts until `resume`, `requeue`, `stop` or `clean` for that run. Add the line only when the person says so.
 - After a `git pull` that frees a held task, run `codeumbrella run --next`. Do this only if `codeumbrella queue` shows a free position and no line `Waits:`.
 - Look for questions of runs that you did not start. Use `codeumbrella status`.
 - After a restart of the computer, run `codeumbrella queue`. It repairs the dead runs.
-- A line `Automatic start: held` names a run with a fault. Tell the person. Use `resume`, `requeue` or `stop` for it only as the rules above tell.
+- A line `Automatic start: held` names a run with a fault. Tell the person. Use `resume`, `requeue`, `stop` or `clean` for it only as the rules above tell.
 - The file `.codeumbrella/auto-start.off` stops the starts. Make it only when the person says so.
 
 ## Work that is not in the run
