@@ -3,7 +3,7 @@
 use crate::claude::INIT;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, de::IgnoredAny};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, fs, io::Write as _, path::Path};
 use yaml_serde::Value;
 
 /// The first line of an error about lines that the sheet must get or change.
@@ -1062,6 +1062,33 @@ fn comments(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// The text with a space for each byte of a comment, so that offsets stay.
+fn without_comments(text: &str) -> String {
+    let code = |line: &str| {
+        let starts = |i| {
+            let head = line.get(..i).unwrap_or_default();
+            head.chars().next_back().is_none_or(char::is_whitespace)
+        };
+        let mut signs = line.match_indices('#');
+        let (head, comment) = match signs.find(|(i, _)| starts(*i)) {
+            Some((at, _)) => line.split_at_checked(at).unwrap_or((line, "")),
+            None => (line, ""),
+        };
+        head.to_owned() + &" ".repeat(comment.len())
+    };
+    text.split_inclusive('\n').map(code).collect()
+}
+
+/// Writes a file that the call makes. A worker can write in the temp folder,
+/// so a link at this path goes away first, and the write follows no link.
+fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    fs::File::create_new(path)?.write_all(text.as_bytes())
+}
+
 /// The lines of `text` that are only a comment.
 fn comment_lines(text: &str) -> String {
     text.split_inclusive('\n')
@@ -1193,7 +1220,7 @@ impl Merge {
             } else {
                 "\n"
             };
-            fs::write(path, format!("{text}{end}"))
+            write_new(path, &format!("{text}{end}"))
                 .with_context(|| format!("cannot write {}", path.display()))?;
         }
         let output = std::process::Command::new("git")
@@ -1231,7 +1258,7 @@ impl Merge {
     }
 
     /// Notes each comment of the person that the result does not have and
-    /// that no line of the report shows.
+    /// that no replaced change of the report shows.
     fn lost_comments(&mut self, base: &str, mine: &str, text: &str) {
         for comment in comments(mine) {
             let kept = base.contains(comment) || text.contains(comment);
@@ -1718,7 +1745,9 @@ fn set_names(map: &mut Map, key: &str, names: &[String]) {
     if value.is_ok_and(|v| words(v.get(key)) == names) {
         return;
     }
-    let brackets = part.text.find('[').zip(part.text.find(']'));
+    // A comment can have brackets, so they do not count.
+    let code = without_comments(&part.text);
+    let brackets = code.find('[').zip(code.find(']'));
     match brackets.filter(|(a, b)| a < b) {
         Some((open, close)) => part.text.replace_range(open..=close, &list),
         // The comments of a block list stay after the new line.

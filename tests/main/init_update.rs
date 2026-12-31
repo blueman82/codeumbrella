@@ -292,6 +292,48 @@ fn update_names_git_and_the_file_when_git_cannot_start() {
 }
 
 #[test]
+fn update_does_not_follow_a_link_in_the_folder_of_the_merge() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = after_init();
+    // Two keys differ from the copy, so the update starts git two times or more.
+    let new = read(&home(&dir, "graph.yaml"));
+    let old = new
+        .replacen("max_dollars: 200", "max_dollars: 100", 1)
+        .replacen("\n    max_tries: 2\n", "\n    max_tries: 9\n", 1);
+    put_copy(&dir, "graph.yaml", &old);
+    fs::write(home(&dir, "graph.yaml"), &old).unwrap();
+    let victim = dir.join("victim");
+    fs::write(&victim, "the file of the person\n").unwrap();
+    // This `git` puts a link where the merge wrote the text of the person.
+    let path = env::var_os("PATH").unwrap();
+    let real = env::split_paths(&path)
+        .map(|p| p.join("git"))
+        .find(|p| p.is_file())
+        .unwrap();
+    let tools = dir.join("tools");
+    fs::create_dir_all(&tools).unwrap();
+    let script = format!(
+        "#!/bin/sh\n'{}' \"$@\"\ncode=$?\n[ \"$3\" = --diff3 ] && rm -f \"$4\" && ln -s '{}' \"$4\"\nexit $code\n",
+        real.display(),
+        victim.display()
+    );
+    fs::write(tools.join("git"), script).unwrap();
+    fs::set_permissions(tools.join("git"), fs::Permissions::from_mode(0o755)).unwrap();
+    let all = env::join_paths([tools].into_iter().chain(env::split_paths(&path))).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_codeumbrella"))
+        .args(["init", "--update"])
+        .current_dir(&dir)
+        .env("PATH", all)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("HOME", dir.join("home"))
+        .output()
+        .expect("start codeumbrella");
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(read(&victim), "the file of the person\n");
+    assert_eq!(read(&home(&dir, "graph.yaml")), new);
+}
+
+#[test]
 fn update_with_no_copies_keeps_a_file_that_is_not_utf8() {
     let dir = after_init();
     let new = read(&home(&dir, "graph.yaml"));
