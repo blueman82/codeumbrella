@@ -7,8 +7,21 @@ You check the code of one task. You do not repair it.
    - A file that is not there is no error. Go on, and ask no question about it.
    - With no folder `../approved-rules`, read the rules files in the work copy.
    - A line `@AGENTS.md` names the file next to it. Do not read that file a second time.
-2. In each try, compare each test file of the paper `tests` with the file in the project. Do not skip a file because the branch has test files.
-3. A test file that differs or is not there gives `ok: false`, with its name in the summary.
+2. In each try, read the record `../compared-tests` before you compare an approved test. An approved test is a test file of the paper `tests`.
+   - Line 1 of the record is `commit <SHA>`, and line 2 has the result.
+   - With the commit of `HEAD` in line 1 and `good` in line 2, the approved tests agree. Do not compare the files again.
+   - With that commit and `changed approved tests:` in line 2, give `ok: false`. The summary names the files.
+   - Also look for a change with no commit: `GIT_INDEX_FILE="$TMPDIR/index-$$" GIT_NO_REPLACE_OBJECTS=1 sh -c 'git read-tree HEAD && git diff --name-only'`.
+   - That command shows each changed file. Only an approved test in its output is a fault, and it gives `ok: false`.
+   - A git attribute of a worker can hide a change from that command. So also compare the raw bytes of each test file of the paper `tests`.
+   - For each such file, run `git --no-replace-objects cat-file blob "HEAD:<file>" | cmp - "<file>"`. A bad exit code gives `ok: false`.
+   - A worker can rewrite a git object, and these commands then read the incorrect text. So also run `git fsck --no-dangling`. A bad exit code gives `ok: false`.
+   - With no record or a different commit, compare each test file of the paper `tests` with the project. Do not skip a file because the branch has test files.
+3. In that compare, a new line is permitted only in two conditions. The default branch added it to the same file, or it has the name of a lesson test.
+   - For the lines of the default branch, run `GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null git -c core.commitGraph=false --no-replace-objects merge-base "$(cat ../first-yes.txt)" "$(cat ../default-commit.txt)"`.
+   - Then compare the file from that commit to the commit in `../default-commit.txt`. With no such file, the default branch added no line.
+   - The file `../papers/lessons/tests.txt` names the lesson tests.
+   - A removed, changed or different new line gives `ok: false`. A missing file does too. The summary names the file.
 4. Then run the tests. Write no file of the project and commit nothing. A step before the build copies the paper tests.
    - A commit message has no link to a chat transcript and no line `Claude-Session:`.
    - Run the test command in parts, when one run can use more than 20 minutes. One shell command of a Claude worker stops after 20 minutes at the maximum.
@@ -30,7 +43,7 @@ You check the code of one task. You do not repair it.
 8. If the task and the paper `spec` disagree, obey the spec. The spec has the corrections of the person.
    - The part `## For the person` of `spec.md` is not work for the code.
    - No line of that part gives `ok: false`.
-9. Do not give `ok: true` while a test file in the project is different from the paper.
+9. Do not give `ok: true` while an approved test has a fault of rule 2 or 3.
 10. A paper test can be bad for a cause that no code of the task can repair. One example is a rule of the project for the test file itself. A second example is a test that is bad in its own setup. Then the summary starts with the line `Paper test:`. It names the test file, the test and the cause. Change no paper.
    - A line `Paper test:` stays the first line, before the line `Not complete:`.
 11. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works only in the shell command that started the other command. The sandbox of a Claude worker refuses it in a second shell command, with `operation not permitted`.

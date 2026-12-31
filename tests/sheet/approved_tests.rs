@@ -637,3 +637,42 @@ fn a_merge_needs_the_record_of_the_pushed_commit() {
         flow.wrote_nothing();
     }
 }
+
+/// A worker can give a commit of the work copy false parents. The merge base
+/// then has none of the lines of master, so each of those lines counts as new.
+#[test]
+fn a_false_merge_base_of_a_worker_does_not_change_the_record() {
+    for file in ["info/grafts", "shallow"] {
+        let w = World::with(&[(MAIN, BASE)]);
+        let work = w.work();
+        // Each commit has its own message, so no two are the same commit.
+        let made = |name: &str, tree: &str, parents: &[&str]| {
+            let mut words = vec!["commit-tree", "-m", name, tree];
+            for parent in parents {
+                words.extend(["-p", parent]);
+            }
+            git(&work, &words)
+        };
+        // Master has `BASE` in `base`. Its parent `old` has no file.
+        let empty = git(&work, &["mktree"]);
+        let full = git(&work, &["rev-parse", "origin/master^{tree}"]);
+        let old = made("old", &empty, &[]);
+        let base = made("base", &full, &[&old]);
+        let yes = made("yes", &full, &[&base]);
+        let other = made("other", &full, &[&base]);
+        let first = made("first", &full, &[&yes, &old]);
+        let tip = made("tip", &full, &[&other, &old]);
+        fs::write(w.run().join("first-yes.txt"), &first).unwrap();
+        fs::write(w.run().join("default-commit.txt"), &tip).unwrap();
+        // A line of master a second time, which `push` refuses.
+        put(&work, MAIN, &format!("{BASE}mod a;\n"));
+        commit(&work, "a second line");
+        // In the two files, a line with one commit takes its parents away.
+        let text = format!("{yes}\n{other}\n");
+        fs::write(work.join(".git").join(file), text).unwrap();
+        w.good("size_check");
+        let record = fs::read_to_string(w.run().join("compared-tests"));
+        let last = record.unwrap().lines().last().unwrap().to_owned();
+        assert_eq!(last, format!("changed approved tests: {MAIN}"), "{file}");
+    }
+}
