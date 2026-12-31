@@ -6,6 +6,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-31
+
 ### Changed
 
 - `init --update` merges the sheet key by key. Your settings stay, and a report tells each change that it replaced or removed.
@@ -1795,7 +1797,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.24.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.25.0...master
+
+[0.25.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.25.0
 
 [0.24.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.24.0
 
