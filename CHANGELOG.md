@@ -8,12 +8,17 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- An error of the list of goals does not stop the automatic start of the next queue task. `codeumbrella queue` shows the error.
-- A fault that comes while the automatic start counts the runs holds that start.
 - After `codeumbrella clean`, a run with a fault no longer holds the automatic start. `clean` prints a line `Closed:` for each such run.
 - No task starts automatically while `queue` or `status` repairs a dead run.
 - An error of a queue read at an automatic start starts with `queue: `.
 - An empty task file does not start, also with `run --next`. `codeumbrella queue` shows the cause.
+
+## [0.17.1] - 2026-12-31
+
+### Fixed
+
+- An error of the list of goals does not stop the automatic start of the next queue task. `codeumbrella queue` shows the error.
+- A fault that comes while the automatic start counts the runs holds that start.
 
 ## [0.17.0] - 2026-12-31
 
@@ -1696,7 +1701,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/943b8832a3455732a16b05610ad1a53578a65630...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.17.1...master
+
+[0.17.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.17.1
 
 [0.17.0]: https://github.com/blueman82/codeumbrella/commit/943b8832a3455732a16b05610ad1a53578a65630
 
