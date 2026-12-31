@@ -51,9 +51,6 @@ const SHELL_CODES: [i64; 3] = [126, 127, 137];
 /// The mark at the start of each test command of the checker.
 const MARK: &str = ": test_command; ";
 
-/// The refusal of a command with text before `MARK`.
-const LATE_MARK: &str = "This test command has text before the mark `: test_command; `, so its result does not count. Write it as `: test_command; <command>`. Put no `cd` and no other command before the mark. A value such as `A=b` comes after the mark.";
-
 /// Texts of a marked command that can hide the exit code of the tests.
 const SIGNS: [&str; 10] = ["|", ";", "$?", "$(", "<(", ">(", "`", "$'", "\n", "\r"];
 
@@ -91,6 +88,20 @@ const HOOK_END: &str = "CODEUMBRELLA_END";
 
 /// The environment value with the seconds of the last part of the total time.
 const HOOK_LAST: &str = "CODEUMBRELLA_LAST";
+
+/// The environment value with the version of this command, for each command of
+/// the sheet.
+const VERSION_VALUE: &str = "CODEUMBRELLA_VERSION";
+
+/// The environment value with the path of the sheet, for each command of it.
+const SHEET_VALUE: &str = "CODEUMBRELLA_SHEET";
+
+/// The environment value with the path of the role folder, for each command of
+/// the sheet.
+const ROLES_VALUE: &str = "CODEUMBRELLA_ROLES";
+
+/// The name of the shell tool of a worker, in a hook input and in a `trace`.
+pub(crate) const SHELL_TOOL: &str = "Bash";
 
 /// The hook event before a tool call.
 pub(crate) const BEFORE_TOOL: &str = "PreToolUse";
@@ -2771,9 +2782,9 @@ impl Run {
             let (first, others) = words.split_first().context("a command has no words")?;
             let out = Command::new(first)
                 .args(others)
-                .env("CODEUMBRELLA_VERSION", env!("CARGO_PKG_VERSION"))
-                .env("CODEUMBRELLA_SHEET", &self.sheet)
-                .env("CODEUMBRELLA_ROLES", &self.roles)
+                .env(VERSION_VALUE, env!("CARGO_PKG_VERSION"))
+                .env(SHEET_VALUE, &self.sheet)
+                .env(ROLES_VALUE, &self.roles)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -3530,11 +3541,13 @@ fn hook_answer() -> Option<String> {
         BEFORE_TOOL => {
             let command = input["tool_input"]["command"].as_str();
             // Only a task with a test command has the file of the `Guard`.
-            let late = input["tool_name"] == "Bash"
+            let late = input["tool_name"] == SHELL_TOOL
                 && command.is_some_and(late_mark)
                 && trace.with_extension(GUARD_FILE).exists();
             let reason = if late {
-                LATE_MARK.to_owned()
+                format!(
+                    "This test command has text before the mark `{MARK}`, so its result does not count. Write it as `{MARK}<command>`. Put no `cd` and no other command before the mark. A value such as `A=b` comes after the mark."
+                )
             } else {
                 let good = input["tool_input"]["ok"] == true;
                 good.then(|| refusal(&trace)).flatten()?

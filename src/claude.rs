@@ -3,7 +3,7 @@
 use crate::codex::{ONE_PATH, bad_socket, check_socket};
 use crate::engine::{
     AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Hidden, Job, Numbers,
-    Outcome, Shell, Stop, Worker, hook_env, is_builder, try_files, wait,
+    Outcome, SHELL_TOOL, Shell, Stop, Worker, hook_env, is_builder, try_files, wait,
 };
 use crate::log;
 use anyhow::{Context, Error, Result, bail, ensure};
@@ -234,7 +234,8 @@ fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Resu
     if builder {
         let entry = json!({"type": "command", "command": HOOK, "timeout": HOOK_SECONDS});
         let all = json!({"hooks": [entry]});
-        let before = json!([{"matcher": "Bash|StructuredOutput", "hooks": [entry]}]);
+        let before =
+            json!([{"matcher": format!("{SHELL_TOOL}|StructuredOutput"), "hooks": [entry]}]);
         hooks.insert(AFTER_BAD_TOOL.into(), json!([all]));
         hooks.insert(BEFORE_TOOL.into(), before);
         after.push(all);
@@ -349,7 +350,7 @@ pub(crate) fn acts(text: &str) -> Vec<Act> {
             let bad = found.is_some_and(|(_, r)| r["is_error"] == true);
             return (!bad).then_some(Act::Edit);
         }
-        if name != "Bash" {
+        if name != SHELL_TOOL {
             return None;
         }
         let (exit, hidden) = found.map_or((None, None), |(line, r)| ended(call, line, r));
