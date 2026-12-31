@@ -8,10 +8,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- The checker notes of one run become one queue task with points. Run `codeumbrella init --update`.
 - `init --update` merges the sheet key by key. Your settings stay, and a report tells each change that it replaced or removed.
 - `init --update` checks the new sheet before its first write. A bad sheet changes no file.
 - Breaking: `init --update` refuses for a `Running` run, an unreadable notebook or a new run folder with no notebook. It also refuses for a run that waits at a step that the new sheet does not have.
 - `init --update` changes no file if the new default changed a `{...}` map of yours that has more than one line. Write that map on one line.
+
+### Fixed
+
+- The factory does not give the task of a run again as a follow-up task. Run `codeumbrella init --update`.
 
 ## [0.23.0] - 2026-12-31
 

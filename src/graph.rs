@@ -827,7 +827,7 @@ fn key_of(text: &str) -> Option<(&str, &str)> {
             text.match_indices(':')
                 .find(|(i, _)| {
                     text.get(i.saturating_add(1)..)
-                        .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\n', '\r']))
+                        .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\t', '\n', '\r']))
                 })?
                 .0
         }
