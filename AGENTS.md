@@ -24,13 +24,14 @@ The supervisor knows three things about software work. They are the exit code of
 
 ## Read these pages for your work
 
+- `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/` each have an `AGENTS.md`. Read it before you change a file in that folder.
+- A rule for only one of these folders goes into its file, with 60 lines at the maximum. `tests/project_rules/folder_rules.rs` counts them. (D187)
 - `docs/rules/sheet.md`: the planner, the builder and the reviewer read it. It is for a change of the sheet, a step, `src/graph.rs` or `src/engine.rs`.
 - `docs/rules/merge.md`: the same three, for the steps `push` to `wait_for_merge`.
 - `docs/rules/safety.md`: the planner, the builder and the reviewer read it. It is for a change of a wall or a rules page. Also for a settings file, the chat page, `init`, the queue, the push, the lock or the PR text.
 - `docs/rules/versions.md`: the same three, for `CHANGELOG.md` and versions.
 - The reviewer, the safety checker and the `security` checker read `docs/rules/safety.md` for each change.
 - `docs/decisions.md`: only to find why a rule exists. Do not copy its text into a rule.
-- `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/` each have an `AGENTS.md`. Read it before you change a file in that folder. A rule for only one of these folders goes into its file, with 60 lines at the maximum. `tests/project_rules/folder_rules.rs` counts them. (D187)
 
 ## Commands
 
