@@ -664,6 +664,58 @@ fn a_goal_with_no_default_branch_stops_before_the_merge() {
     assert_eq!(rules(&world.run(TASK)), pairs(&APPROVED));
 }
 
+/// The branches that a clone of only `master` fetches.
+const ONE_BRANCH: &str = "+refs/heads/master:refs/remotes/origin/master";
+
+/// A run id with the usual length. [`TASK`] is shorter.
+const FULL_ID: &str = "run-1700000000-0000";
+
+/// Sets the branches that the project fetches from `origin`.
+fn set_fetch(world: &World, branches: &str) {
+    let args = ["config", "remote.origin.fetch", branches];
+    git(&world.project, &args);
+}
+
+/// The project is a clone of one branch, and `origin` gets a new default
+/// branch. The branch of before can stay or go away. The first start gives
+/// the error. The test does what the error tells, and the second start is
+/// good.
+#[test]
+fn the_next_step_of_the_error_works_in_a_clone_of_one_branch() {
+    for stays in [true, false] {
+        let world = after_a_task("master", &APPROVED);
+        let work = copy_task(&world);
+        let before = head(&work);
+        set_fetch(&world, ONE_BRANCH);
+        let origin = world.base.join("origin.git");
+        git(&origin, &["branch", "main", "master"]);
+        git(&origin, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        if !stays {
+            git(&origin, &["branch", "-D", "master"]);
+        }
+        let new = [("AGENTS.md", "root 2\n")];
+        world.change("main", |copy| swap(copy, &APPROVED, &new));
+        let out = take_master(&world);
+        assert_eq!(out.status.code(), Some(2), "{stays}: {out:?}");
+        assert_eq!(head(&work), before, "{stays}: a merge");
+        assert_eq!(rules(&world.run(TASK)), pairs(&APPROVED), "{stays}");
+        let error = String::from_utf8_lossy(&out.stderr);
+        let line = error.lines().find(|l| l.contains("default branch"));
+        let line = line.unwrap_or_else(|| panic!("no such line: {error}"));
+        let full = line.replace(TASK, FULL_ID);
+        assert!(full.chars().count() <= LINE, "{full}");
+        // The error gives the value of the setting and then the command.
+        let value = line.split_once("set remote.origin.fetch to ");
+        let value = value.and_then(|(_, end)| end.split_once(". "));
+        let (value, next) = value.unwrap_or_else(|| panic!("no value: {line}"));
+        let resume = format!("codeumbrella resume {TASK}");
+        assert!(next.contains(&resume), "{next}");
+        set_fetch(&world, value);
+        world.step("take_master", TASK).unwrap();
+        assert_eq!(rules(&world.run(TASK)), pairs(&new), "{stays}");
+    }
+}
+
 // ---------------------------------------------------------------------
 // An error
 // ---------------------------------------------------------------------
