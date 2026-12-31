@@ -361,7 +361,8 @@ The same fault then stayed after all its tries, or the cost is at its limit. The
   - the line `Cause:` of the status, if it is there
   - the path of the proof, `history-<step>.jsonl` in the run folder
   - the name of the next task
-- Then start the next task with `run --next`, as after status `Done`. The count of 3 tasks applies.
+- With no line `auto_start` in the sheet, start the next task with `run --next`, as after status `Done`. The count of 3 tasks applies.
+- With the line `auto_start`, do not start a task. The stopped run holds all starts.
 - With no task in the queue, say so in that message and start nothing.
 - Do not put the stopped task back into the queue by your own decision. Run `resume` only after a yes of the person.
 
