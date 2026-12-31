@@ -269,6 +269,15 @@ try:
     assert out['on'] and [enters(code='x', public=wrong) for _ in range(9)] == [403] * 9 and enters(sign=signs(mine, f'phone\n{boot}')) == phone_key
     assert enters(code=out['code'], public=wrong) not in (403, phone_key) and enters(sign=signs(mine, f'phone\n{boot}')) == 403, 'two phones are in'
     phone_key = enters(sign=signs(other, f'phone\n{boot}'))
+    # The messages. Only the phone itself turns them on, and only for an address at Apple. A message then gets one word with no key.
+    apple = json.dumps(dict(address='https://web.push.apple.com/' + 'Q' * 60))
+    assert ask('POST', '/signal', apple, **good)[0] == 403 and ask('POST', '/signal', apple, **{**away, 'X_Hollis_Sign': ''})[0] == 401 and ask('GET', '/news', **away)[0] in (401, 404)
+    key = phone_key
+    out = [json.loads(ask('POST', '/signal', x, **away)[1]) for x in ('{}', '{"address": "https://bad.example/' + 'Q' * 60 + '"}', apple)]
+    assert [x['on'] for x in out] == [False, False, True] and 'say' in out[1] and len(out[0]['key']) == 87, out
+    assert ask('GET', '/news', **{**away, 'X_Hollis_Sign': ''}) == (200, 'news') and ask('GET', '/sw.js', **away)[0] == 200, 'a message has no word'
+    assert json.loads(ask('POST', '/signal', '{"address": ""}', **away)[1])['on'] is False and ask('GET', '/news', **away)[0] == 404
+    key = computer
     # The off button also stops an answer that the phone started, with its AI.
     key, long = phone_key, threading.Thread(target=lambda: ends(lambda: ask('POST', '/ask', '{"text": "Take a long time"}', **away)))
     long.start()

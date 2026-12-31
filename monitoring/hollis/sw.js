@@ -1,0 +1,11 @@
+// The part of Hollis that the phone keeps for the time when his page is closed. It shows his messages, and it keeps no data of the factory.
+const TEXT = { question: 'A question waits for you.', stopped: 'A task stopped.', answered: 'A question came, and it has its answer.', test: 'This is a test. The messages work.', news: 'Open Hollis to see the news.' };
+addEventListener('install', () => skipWaiting());
+addEventListener('activate', e => e.waitUntil(clients.claim()));
+// The signal has no text. The kind comes from the computer, through Tailscale. The phone must show a message each time, so with no answer in 3 seconds it shows the usual one.
+addEventListener('push', e => e.waitUntil(fetch('news', { cache: 'no-store', signal: AbortSignal.timeout(3000) }).then(r => r.ok ? r.text() : '').catch(() => '').then(kind => registration.showNotification('Hollis', { body: Object.hasOwn(TEXT, kind) ? TEXT[kind] : TEXT.news, tag: 'hollis', icon: 'icon.png' }))));
+// A tap opens the first screen, where the question is. It gives no answer.
+addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(clients.matchAll({ type: 'window' }).then(async all => { if (!all.length) return clients.openWindow('/'); all[0].postMessage('home'); return all[0].focus(); })); });
+// An app on the Home Screen has no button to load a page again. So a page that does not come gets this one.
+const OFF = '<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hollis</title><style>body{margin:0;height:100vh;display:grid;place-content:center;gap:18px;padding:0 28px;text-align:center;background:#02070c;color:#dcebf2;font:500 17px/1.45 "Avenir Next",system-ui}b{font-size:30px;font-weight:500;color:#ffe3b5}button{justify-self:center;font:600 20px/1 "Avenir Next",system-ui;color:#1a0f02;background:#ffb54a;border:0;border-radius:3px;padding:16px 34px}</style><b>I do not reach Hollis</b><span>Turn on Tailscale on this phone. Your computer must also be on.</span><button onclick="location.reload()">Try again</button></html>';
+addEventListener('fetch', e => { if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).catch(() => new Response(OFF, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))); });
