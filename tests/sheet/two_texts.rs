@@ -11,6 +11,7 @@ use crate::merge_head::{Flow, commit, git, good, pair};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const LOG: &str = "CHANGELOG.md";
@@ -216,6 +217,88 @@ fn two_texts_after_the_yes_bring_the_question_again() {
     assert_eq!(path[..1], good(&["take_master"]));
     assert_eq!(flow.count("check_tests"), checks + 1);
     assert_eq!(flow.merge_calls(), 0);
+}
+
+// ---------------------------------------------------------------------
+// The branches and the config of the work copy
+// ---------------------------------------------------------------------
+
+/// The first record comes from the merges, which are at `HEAD`. Each next one
+/// comes from the run branch. The error tells the next step.
+#[test]
+fn the_first_line_of_the_record_is_the_commit_of_head() {
+    let mut flow = two_texts();
+    let work = work(&flow);
+    git(&work, &["checkout", "--quiet", "-b", "side"]);
+    assert!(!flow.alone("take_master"), "a good result");
+    let head = git(&work, &["rev-parse", "HEAD"]);
+    let own = git(&work, &["rev-parse", "codeumbrella/run-1"]);
+    assert_ne!(head, own);
+    let read = || fs::read_to_string(flow.run.dir.join(RECORD)).unwrap();
+    assert_eq!(read(), format!("{head}\n"));
+    assert!(!flow.alone("take_master"), "a good result on a side branch");
+    let error = flow.error();
+    let next = "git checkout codeumbrella/run-1";
+    assert!(error.contains(next), "{error}");
+    let lines = fs::read_to_string(flow.run.dir.join(RECORD)).unwrap();
+    assert_eq!(lines, format!("{head}\n{own}\n"));
+}
+
+/// The fetch writes the two names. A symbolic ref there must move no branch.
+#[test]
+fn a_symbolic_ref_at_a_name_of_the_fetch_moves_no_branch() {
+    let names = [
+        "refs/remotes/origin/master",
+        "refs/remotes/origin/codeumbrella/run-1",
+    ];
+    for name in names {
+        let mut flow = corrected();
+        let work = work(&flow);
+        let first = git(&work, &["rev-list", "--max-parents=0", "HEAD"]);
+        git(&work, &["branch", "keep", &first]);
+        git(&work, &["symbolic-ref", name, "refs/heads/keep"]);
+        flow.new_master("later.txt", "later\n");
+        assert!(flow.alone("take_master"), "{name}: {}", flow.run.state.note);
+        assert_eq!(git(&work, &["rev-parse", "keep"]), first, "{name}");
+    }
+}
+
+/// The step before the plan starts the script with no sandbox too.
+#[test]
+fn a_refused_config_starts_no_script_before_the_plan() {
+    let mut flow = two_texts();
+    assert!(!flow.alone("take_master"), "a good result");
+    flow.set_version("# two-texts\n: > \"${0%/*}/script-ran\"\n");
+    let proof = "Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2";
+    let line = json!({"step": "fix_merge", "ok": false, "summary": proof});
+    let log = flow.run.dir.join("log.jsonl");
+    let before = fs::read_to_string(&log).unwrap();
+    fs::write(log, format!("{before}{line}\n")).unwrap();
+    let sheet = common::default_sheet();
+    let step = sheet.step("look_for_outdated_test").unwrap();
+    let words: Vec<String> = step.run[0]
+        .iter()
+        .map(|word| word.replace("{run}", "run-1"))
+        .collect();
+    let start = || {
+        let mut command = Command::new(&words[0]);
+        command.args(&words[1..]);
+        command.current_dir(flow.home().parent().unwrap());
+        common::output(&mut command)
+    };
+    let ran = flow.home().join("script-ran");
+
+    git(&work(&flow), &["config", "filter.x.clean", "cat"]);
+    let out = start();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains("filter.x.clean"), "{error}");
+    assert!(!ran.exists(), "the script of the project ran");
+
+    git(&work(&flow), &["config", "--unset", "filter.x.clean"]);
+    let out = start();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(ran.exists(), "the script did not start");
 }
 
 // ---------------------------------------------------------------------

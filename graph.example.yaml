@@ -71,6 +71,7 @@
 #              list of commands, as `run`. They run before each start of the
 #              step. The first line of the last output is the number of the
 #              try. The other lines are a text for the worker.
+#
 #              A number above `max_tries` stops the run, with that text. The
 #              number 0 gives a bad result with that text, and no worker
 #              starts. After an error, the count goes up by 1. The default sheet
@@ -1987,6 +1988,15 @@ steps:
   # status 1, and the builder gets the merge again. The config check comes
   # first, because a `filter.` entry can start a command.
   #
+  # Next the step fetches the default branch and the run branch from the clean
+  # copy. Then it checks a correction of two texts. So a ref of the worker
+  # does not hide an entry. A symbolic ref at one of the two names goes away
+  # before the fetch.
+  #
+  # In that check, `HEAD` must be on the run branch, else the correction is
+  # bad. After the third error, only a new commit of the run branch ends the
+  # check.
+  #
   # Before the first merge, the step writes the commit of the default branch
   # into `default-commit.txt` in the run folder. The step
   # `look_for_outdated_test` reads it. A write error gives the exit status 2.
@@ -2031,6 +2041,7 @@ steps:
           }
           r=.codeumbrella/runs/{run}
           t=$r/two-texts
+          own=refs/heads/codeumbrella/{run}
           max=$1
           # The error of this number for two texts stops the run.
           limit=3
@@ -2044,9 +2055,12 @@ steps:
             n=$(wc -l < "$t") || exit 2
             n=$((n))
           }
-          # record: adds the commit of `HEAD` to the record.
+          # record: adds a commit to the record. The first line is the commit of
+          # `HEAD`, and each next line is the commit of the run branch.
           record() {
-            now=$($g -C "$w" rev-parse --verify HEAD) || exit 2
+            ref=HEAD
+            [ ! -s "$t" ] || ref=$own
+            now=$($g -C "$w" rev-parse --verify "$ref") || exit 2
             printf "%s\\n" "$now" >> "$t" || exit 2
             count
           }
@@ -2072,6 +2086,16 @@ steps:
             echo "the merge of $sha is open, with no commit. Files with a conflict: ${files:-none}" >&2
             exit 1
           fi
+          default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 2
+          branch=refs/remotes/origin/codeumbrella/{run}
+          $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null || branch=
+          # The fetch writes through a symbolic ref, which can move a branch.
+          for ref in "$default" $branch; do
+            if $g -C "$w" symbolic-ref --quiet "$ref" > /dev/null; then
+              $g -C "$w" symbolic-ref --delete "$ref" || exit 2
+            fi
+          done
+          $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
           # The check of a correction of the builder. The record counts only
           # directly after `fix_merge` or `take_master`.
           if [ -e "$t" ]; then
@@ -2084,32 +2108,35 @@ steps:
                 if has two-texts; then
                   count
                   first=$(head -n 1 "$t") || exit 2
+                  # The push sends the run branch, so a correction counts only
+                  # there. The exit status 1 is a `HEAD` with no branch.
+                  s=0
+                  at=$($g -C "$w" symbolic-ref --quiet HEAD) || s=$?
+                  [ "$s" -le 1 ] || exit 2
+                  s=0
                   check=1
-                  if [ "$n" -ge "$limit" ]; then
+                  if [ "$at" != "$own" ]; then
+                    said="HEAD of the work copy is not on $own. Run: git checkout codeumbrella/{run}"
+                    s=3
+                    check=
+                  elif [ "$n" -ge "$limit" ]; then
                     # After the stop, a new commit of the person ends the check.
-                    now=$($g -C "$w" rev-parse --verify HEAD) || exit 2
-                    at=$(tail -n 1 "$t") || exit 2
-                    [ "$now" = "$at" ] || check=
+                    now=$($g -C "$w" rev-parse --verify "$own") || exit 2
+                    seen=$(tail -n 1 "$t") || exit 2
+                    [ "$now" = "$seen" ] || check=
                   fi
-                  if [ -n "$check" ]; then
-                    s=0
-                    said=$(sh "$script" "$w" two-texts "$first" 2>&1) || s=$?
-                    case $s in
-                      0) ;;
-                      3)
-                        if [ "$n" -ge "$limit" ]; then printf "%s\\n" "$said" >&2; exit 2; fi
-                        two_texts "$said" ;;
-                      *) printf "%s\\n" "$said" >&2; exit 2 ;;
-                    esac
-                  fi
+                  [ -z "$check" ] || said=$(sh "$script" "$w" two-texts "$first" 2>&1) || s=$?
+                  case $s in
+                    0) ;;
+                    3)
+                      if [ "$n" -ge "$limit" ]; then printf "%s\\n" "$said" >&2; exit 2; fi
+                      two_texts "$said" ;;
+                    *) printf "%s\\n" "$said" >&2; exit 2 ;;
+                  esac
                 fi ;;
             esac
             rm -f "$t" || exit 2
           fi
-          default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 2
-          branch=refs/remotes/origin/codeumbrella/{run}
-          $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null || branch=
-          $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
           tip=$($g -C "$c" rev-parse --verify "$default^{commit}") || exit 2
           printf "%s\\n" "$tip" > .codeumbrella/runs/{run}/default-commit.txt || exit 2
           # The rules files of that commit, before the first merge.
@@ -2180,15 +2207,17 @@ steps:
   # builder keeps one entry with the facts of the two texts and commits.
   # `take_master` then checks that no other entry changed.
   #
-  # After the commit, the builder runs the test command. Then the run goes to
-  # `take_master` again.
+  # After the commit, the builder runs selected test targets, not the test
+  # command. Rules 13 and 15 of `roles/builder.md` tell which ones. Then the
+  # run goes to `take_master` again.
   #
   # The line `history` gives the builder the text of your yes at `approval`.
   # A new plan or a good `take_master` ends it.
   #
   # A bad result goes to `look_for_outdated_test`. With an accepted proof, the
-  # run goes to `plan`. A line `Limit check:` stops the run there. Each other
-  # bad result goes to `fix_merge` again. After the third try the run stops.
+  # run goes to `plan`, but only with a good correction of two texts. A line
+  # `Limit check:` stops the run there. Each other bad result goes to
+  # `fix_merge` again. After the third try the run stops.
   fix_merge:
     role: builder
     provider: claude
@@ -2217,6 +2246,17 @@ steps:
   # With an accepted proof, the run goes to `plan`. The output starts with the
   # line `Merged commit:`. The planner and you see that commit, the test and
   # its error. The commit of the merge stays in the run branch.
+  #
+  # Before that, the step checks a correction of two texts. It does so only if
+  # three things are correct. The last builder step is `fix_merge`, the run
+  # folder has the record `two-texts`, and the version script has that word.
+  # `HEAD` of the work copy must be on the run branch. The config of the work
+  # copy gets the look of `take_master`. Then the step writes the merged commit
+  # into the ref of the default branch.
+  #
+  # A bad correction, also a different `HEAD`, goes to `fix_merge` with the
+  # summary and the cause. A good one removes the record, and the run goes on.
+  # Each other error of this check stops the run with the exit status 2.
   #
   # With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with
   # the cause. A bad `build` or `repair` goes to `plan`, because no merge is
@@ -2324,6 +2364,31 @@ steps:
             | select($resumed | not) | bad | .summary | marked
             | select(key as $k | $old | any(. == $k))' --arg c "$c") || exit 2
           [ -z "$again" ] || stop "The same test is bad again after its correction.${nl}Merged commit: $c$nl$again"
+          # The check of a correction of two texts, as in `take_master`.
+          t=$r/two-texts
+          script=.codeumbrella/set-version
+          if [ "$name" = fix_merge ] && [ -e "$t" ] && [ -f "$script" ] && grep -q two-texts "$script"; then
+            first=$(head -n 1 "$t") || stop "Cannot read the record two-texts."
+            [ -n "$first" ] || stop "The record two-texts is empty."
+            s=0
+            at=$(g symbolic-ref --quiet HEAD) || s=$?
+            [ "$s" -le 1 ] || stop "git cannot read HEAD of the work copy."
+            [ "$at" = "$h" ] || refuse "HEAD of the work copy is not on $h. Run: git checkout codeumbrella/{run}"
+            # The script runs with no sandbox, so no other config name is good.
+            n=$(g config --local --includes --list --name-only) || stop "refused, git cannot read the config of the work copy"
+            n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
+            [ -z "$n" ] || stop "refused, the config of the work copy has: $n"
+            # A worker can move the ref of master, so it gets the merged commit.
+            d=$(g -C ../clean symbolic-ref refs/remotes/origin/HEAD) || stop "The copy clean does not name the default branch."
+            g update-ref --no-deref "$d" "$c" || stop "git cannot write $d."
+            s=0
+            said=$(sh "$script" "$w" two-texts "$first" 2>&1) || s=$?
+            case $s in
+              0) rm -f "$t" || stop "Cannot remove the record two-texts." ;;
+              3) refuse "$said" ;;
+              *) stop "$said" ;;
+            esac
+          fi
           ask '"Merged commit: \($c)",
             (bad | .summary | marked, (split("\n")[] | select(startswith("Outdated test:") | not)))' --arg c "$c"
     max_tries: 20

@@ -3512,3 +3512,32 @@ This change ends or changes these sentences:
 - `roles/planner.md`: "Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D207. `roles/safety.md`, rules 9, 11 and 12. `roles/learner.md`, rule 21.
+
+## D208. A worker cannot hide a bad correction of the changelog
+
+Date: 31 December 2026.
+
+The cause: the check in `take_master` ran before the fetch and read `origin/master` of the work copy. A worker could move that ref. Git also read a tag or a branch with that name first. A trial gave a good result for each of these bad corrections. With an accepted proof, the run could also go to `plan` with no check.
+
+The selected solutions:
+
+- The check before `plan` is in `look_for_outdated_test`. It is smaller than a new step, and it changes no path of the sheet.
+- That step writes the commit of `default-commit.txt` into the ref of the default branch with `git update-ref`. Thus it keeps `GIT_ALLOW_PROTOCOL=none`.
+- The two steps refuse a `HEAD` that is not on the run branch, because `push` sends that branch.
+- After the third error, the step compares the commit of the run branch with the record. A `git checkout` alone does not end the check.
+
+The rejected solutions:
+
+- A new step between `fix_merge` and `look_for_outdated_test`.
+- A fetch from the copy `clean` in that step, with a different `GIT_ALLOW_PROTOCOL`.
+- The script gets the run branch as one more word.
+- The error tells the person to make a new commit. It is only a text and stops no error.
+
+The known limit: the check trusts the git objects of the work copy, as before.
+
+This change ends these sentences of `docs/rules/merge.md`, with the mark D178:
+
+- "It then checks the correction before it fetches."
+- "A new commit of the person ends the check."
+
+Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D208.
