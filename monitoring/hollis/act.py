@@ -608,6 +608,8 @@ class Acts:
                 raise Refused('The factory refused it: ' + words.clean((out.strip().split('\n') or [''])[-1].replace('Error: ', ''))[:240])
             if kind == 'clean' and 'Not cleaned:' in out:
                 raise Refused('Some of its files stay. A command can work on that task at this moment. Try again in a minute.')
+            if kind == 'clean' and code == 0 and any(os.path.lexists(f'{project}/.codeumbrella/runs/{args[-1]}/{x}') for x in ('work', 'clean')):
+                raise Refused('Its files are still there. The factory cannot read that task, so look at it in a chat.')
             if kind == 'answer' and self.answers(task) > before or kind in ('run', 'goal', 'auto-start') and re.search(r'^Run:\s', out, re.M) or kind == 'resume' and task and self.find(task)['state']['status'] != 'Stopped' or code == 0:
                 return
             time.sleep(.2)

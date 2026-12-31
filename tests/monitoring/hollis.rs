@@ -859,6 +859,9 @@ json.dump(dict(json.load(open(g + '/state.json')), status='Done'), open(g + '/st
 assert clean(key)['press'] and clean(goal)['press']
 tool('codeumbrella', "print('Not cleaned: run-44: a command works on this run')")
 assert 'files stay' in refused(acts.press, clean(key)['id'])
+tool('codeumbrella', "print('Freed:    0 MB')")
+os.mkdir(d + '/work')
+assert 'still there' in refused(acts.press, clean(key)['id']), 'a clean that removed nothing'
 for n in range(41, 46):
     os.rename(f'{shop}/.codeumbrella/runs/run-{n}', f'{home}/gone-{n}')
 open(home + '/bin/codeumbrella', 'w').write(real)
