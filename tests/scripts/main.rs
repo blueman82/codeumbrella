@@ -9,6 +9,7 @@ mod changelog_merge;
 mod common;
 mod exporter;
 mod exporter_boot;
+mod exporter_computer;
 mod exporter_copy;
 mod exporter_pauses;
 mod exporter_repairs;
