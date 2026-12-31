@@ -4183,6 +4183,8 @@ steps:
           # The `awk` functions of the marks. `fix` is the one of `set-version`.
           marks='
             function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+            # A heading of a decision of the run is not in `master` or `base`.
+            function of_run(s) { return !(trim(s) in master) && !(trim(s) in base) }
             function fix(line,   out, before, after, mark, was) {
               while (match(line, /D[0-9]+/)) {
                 before = RSTART > 1 ? substr(line, RSTART - 1, 1) : substr(out, length(out), 1)
@@ -4218,7 +4220,7 @@ steps:
               FILENAME == ARGV[2] { known[$0] = 1; if (/^## D[0-9]+\./) master[trim($0)] = 1; next }
               FILENAME == ARGV[3] { if (/^## D[0-9]+\./) base[trim($0)] = 1; next }
               /^## D[0-9]+\./ {
-                ours = !(trim($0) in master) && !(trim($0) in base)
+                ours = of_run($0)
                 if (ours) n++
               }
               /^[ \t\r]*$/ { next }
@@ -4323,16 +4325,17 @@ steps:
             # The new number of each decision of the run, as `set-version`
             # gives it: one line `<number> <new number>`.
             awk "$marks"'
+              BEGIN { limit = 9999 }
               FILENAME == ARGV[1] { if (/^## D[0-9]+\./) { master[trim($0)] = 1; taken[substr($2, 2) + 0] = 1 }; next }
               FILENAME == ARGV[2] { if (/^## D[0-9]+\./) base[trim($0)] = 1; next }
               /^## D[0-9]+\./ {
                 v = substr($2, 2) + 0
                 if (v > high) high = v
-                if (!(trim($0) in master) && !(trim($0) in base)) own[v] = 1
+                if (of_run($0)) own[v] = 1
               }
               END {
                 # A count up to a very large number has no end.
-                if (high > 9999) exit 1
+                if (high > limit) exit 1
                 last = high
                 for (v = 1; v <= last; v++) if ((v in own) && (v in taken)) print v, ++high
               }
