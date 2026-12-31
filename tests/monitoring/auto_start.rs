@@ -9,6 +9,7 @@
 use crate::common;
 
 use std::env;
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::Command;
 
@@ -50,7 +51,6 @@ for n, options in enumerate([[], sheet]):
 ";
 
 #[test]
-#[allow(clippy::print_stderr)]
 fn hollis_knows_the_command_auto_start() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let home = common::temp_folder("hollis-auto-start");
@@ -62,7 +62,9 @@ fn hollis_knows_the_command_auto_start() {
             assert!(out.status.success(), "{error}");
         }
         Err(e) if env::var_os("CI").is_none() => {
-            eprintln!("skipped: no python3: {e}");
+            let line = format!("skipped: no python3: {e}");
+            // The test tool hides the output of a good test, but not this.
+            writeln!(io::stderr(), "{line}").expect("write the line");
         }
         Err(e) => panic!("no python3: {e}"),
     }

@@ -8,7 +8,8 @@
 use crate::common;
 
 use serde_json::{Value, json};
-use std::io::Read;
+use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -40,6 +41,15 @@ const STEPS: &str = r#"start: look
 steps:
   look: {type: person, next: work}
   work: {type: command, run: [[sh, -c, "test ! -f bad"]]}
+"#;
+
+/// A sheet with a long first step. The step waits for the file `go` in the
+/// project. It also ends with no project folder or after a maximum time.
+const SLOW_STEPS: &str = r#"start: slow
+steps:
+  slow: {type: command, run: [[sh, -c, "for i in $(seq 12000); do test -f go && exit; test -d .codeumbrella || exit 1; sleep 0.1; done; exit 1"]], next: look}
+  look: {type: person, next: work}
+  work: {type: command, run: [["true"]]}
 "#;
 
 /// The same path for a task, and the path of a goal with no task.
@@ -123,6 +133,11 @@ impl Started {
 /// Starts the built command in `dir`, with the simulated tools first. It has
 /// its own group.
 fn begin(dir: &Path, args: &[&str]) -> Started {
+    begin_with(dir, args, Stdio::null())
+}
+
+/// Does [`begin`] with this stdin for the command.
+fn begin_with(dir: &Path, args: &[&str], stdin: Stdio) -> Started {
     let bin = dir.join("bin");
     let count = COUNT.fetch_add(1, Ordering::SeqCst);
     let out = bin.join(format!("out.{count}"));
@@ -137,7 +152,7 @@ fn begin(dir: &Path, args: &[&str]) -> Started {
     command.env("HOME", dir.join("home"));
     command.env("GIT_CONFIG_GLOBAL", "/dev/null");
     command.env("GIT_CONFIG_SYSTEM", "/dev/null");
-    command.stdin(Stdio::null()).stdout(Stdio::piped());
+    command.stdin(stdin).stdout(Stdio::piped());
     let mut child = command.spawn().expect("start codeumbrella");
     let mut pipe = child.stdout.take().expect("the pipe");
     let (send, end) = mpsc::channel();
@@ -238,6 +253,13 @@ fn queued(dir: &Path) -> Vec<String> {
 fn state(run: &Path) -> Value {
     let text = read(&run.join("state.json"));
     serde_json::from_str(&text).expect("a notebook")
+}
+
+/// The events of a run, in sequence.
+fn events(run: &Path) -> Vec<Value> {
+    let text = read(&run.join("events.jsonl"));
+    let event = |line: &str| serde_json::from_str(line).expect("an event");
+    text.lines().map(event).collect()
 }
 
 /// The run has the status `status`.
@@ -402,6 +424,15 @@ fn a_start_with_an_empty_queue_is_the_last_one() {
     assert!(dir.join(LOCK).exists(), "no automatic start");
 }
 
+/// With this mode, no worker can open the file to read and then lock it.
+#[test]
+fn no_command_can_read_the_lock_file() {
+    let dir = project(&(on(1) + STEPS));
+    good(&dir, &OTHER);
+    let mode = fs::metadata(dir.join(LOCK)).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o200, "{mode:o}");
+}
+
 /// The log is a folder, so the command cannot open it for the start.
 #[test]
 fn an_error_of_a_start_does_not_change_the_exit_code() {
@@ -490,6 +521,89 @@ fn a_run_that_no_command_can_read_counts() {
     good(&dir, &OTHER);
     yes(&dir, &waits(&dir, "other"));
     waits(&dir, SECOND);
+}
+
+/// The repair cannot read the notebook. A script that reads the output of
+/// `queue` gets only its usual lines.
+#[test]
+fn an_error_of_a_repair_in_queue_goes_only_to_stderr() {
+    let dir = project(&(on(1) + STEPS));
+    let bad = dir.join(RUNS).join("run-1-0001");
+    fs::create_dir_all(&bad).unwrap();
+    fs::write(bad.join("state.json"), "no notebook").unwrap();
+    let live = begin(&dir, &["queue"]);
+    let (out, err) = (live.out.clone(), live.err.clone());
+    let (good, text) = live.settles();
+    assert!(good, "{text}");
+    let own = "Not readable: run-1-0001. It keeps one position.";
+    let next = "Move its folder out of .codeumbrella/runs/.";
+    let named = format!("{own} {next}");
+    let count = "Automatic start: on, 1 of 1 runs at work";
+    let out = read(&out);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines, ["The queue is empty.", &named, count]);
+    has(&read(&err), &["run-1-0001"]);
+}
+
+// ---------------------------------------------------------------------
+// A long first step
+// ---------------------------------------------------------------------
+
+/// Ends the run of the first task with no file `go` in the project. So each
+/// run that then starts by itself stays in its first step.
+fn end_before_slow(dir: &Path, stdin: Stdio) -> Started {
+    let go = dir.join("go");
+    let off = dir.join(OFF);
+    fs::write(&go, "").unwrap();
+    fs::write(&off, "").unwrap();
+    let first = start(dir);
+    fs::remove_file(&go).unwrap();
+    fs::remove_file(&off).unwrap();
+    let answer = words(&first, "look", "yes");
+    let mut live = begin_with(dir, &answer, stdin);
+    assert!(live.ends(), "{}", live.text());
+    has_status(&first, "Done");
+    live
+}
+
+/// Lets each long step end. Then each task of `names` waits for the person.
+fn end_slow(dir: &Path, live: Started, names: &[&str]) {
+    fs::write(dir.join("go"), "").unwrap();
+    live.settles();
+    for name in names {
+        waits(dir, name);
+    }
+}
+
+/// The second task is in its first step, and one more position is free. The
+/// third task starts before the end of that step.
+#[test]
+fn a_long_first_step_keeps_no_other_position_empty() {
+    let dir = project(&(on(3) + SLOW_STEPS));
+    put_three(&dir);
+    let live = end_before_slow(&dir, Stdio::null());
+    let empty = || queued(&dir).is_empty();
+    common::wait_for(common::SILENCE, "the third task", || 0, empty);
+    for name in [SECOND, THIRD] {
+        has_status(&run_for(&dir, name), "Running");
+    }
+    end_slow(&dir, live, &[SECOND, THIRD]);
+}
+
+/// The stdin of the ended command is a pipe of the test. A write into it gives
+/// an error when no command has the other end.
+#[test]
+fn a_start_does_not_keep_the_stdin_of_the_ended_command() {
+    let dir = project(&(on(1) + SLOW_STEPS));
+    put_three(&dir);
+    let mut live = end_before_slow(&dir, Stdio::piped());
+    let mut pipe = live.child.stdin.take().expect("the stdin");
+    let started = || queued(&dir) == [THIRD];
+    common::wait_for(common::SILENCE, "the second task", || 0, started);
+    let closed = || pipe.write_all(b"x").is_err();
+    common::wait_for(common::SILENCE, "a closed pipe", || 0, closed);
+    has_status(&run_for(&dir, SECOND), "Running");
+    end_slow(&dir, live, &[SECOND]);
 }
 
 // ---------------------------------------------------------------------
@@ -780,18 +894,104 @@ fn a_stop_by_the_person_frees_the_position() {
     }
 }
 
+/// Writes `number` into the file `lock` of a run and holds its kernel lock.
+fn hold_run(run: &Path, number: u32) -> fs::File {
+    let path = run.join("lock");
+    fs::write(&path, number.to_string()).unwrap();
+    let file = fs::File::open(&path).unwrap();
+    file.lock().unwrap();
+    file
+}
+
+/// The simulated `ps` tells that each live command is a `codeumbrella`
+/// command. So the child looks like the command of a `resume`.
+#[test]
+fn stop_for_a_fault_ends_no_command() {
+    let (dir, first) = with_fault();
+    let mut sleep = Command::new("sleep");
+    let mut other = sleep.arg("60").process_group(0).spawn().unwrap();
+    let lock = hold_run(&first, other.id());
+    let (good, text) = begin(&dir, &["stop", id(&first)]).settles();
+    let live = other.try_wait().unwrap().is_none();
+    other.kill().unwrap();
+    other.wait().unwrap();
+    drop(lock);
+    assert!(live, "stop ended the command: {text}");
+    assert!(!good, "{text}");
+    has(&text, &["another command works on the run"]);
+    assert_eq!(queued(&dir), [THIRD]);
+}
+
+/// The notebooks make the run with the fault a goal, and the waiting run one
+/// of its task runs.
+#[test]
+fn stop_for_a_goal_with_a_fault_also_works_with_an_active_task_run() {
+    let (dir, goal) = with_fault();
+    good(&dir, &OTHER);
+    let task = waits(&dir, "other");
+    let mut own = state(&goal);
+    own["goal_tasks"] = json!({"09-other.txt": 1});
+    fs::write(goal.join("state.json"), own.to_string()).unwrap();
+    let mut own = state(&task);
+    own["goal"] = json!(id(&goal));
+    fs::write(task.join("state.json"), own.to_string()).unwrap();
+    good(&dir, &["stop", id(&goal)]);
+    let events = events(&goal);
+    let last = events.last().expect("an event");
+    assert_eq!(last["event"], "stopped", "{last}");
+    assert_eq!(last["why"], "person_stop", "{last}");
+    has_status(&task, "Stopped");
+    waits(&dir, THIRD);
+}
+
+/// A command writes the status of a stop before the event of that stop. Until
+/// it frees the lock of the run, the cause is not known.
+#[test]
+fn a_stopped_run_with_a_held_lock_holds_the_starts() {
+    let dir = three(1);
+    let first = start(&dir);
+    fs::write(dir.join(OFF), "").unwrap();
+    good(&dir, &words(&first, "look", "no"));
+    has_status(&first, "Stopped");
+    let lock = hold_run(&first, std::process::id());
+    fs::remove_file(dir.join(OFF)).unwrap();
+    good(&dir, &OTHER);
+    yes(&dir, &waits(&dir, "other"));
+    assert_eq!(queued(&dir), [SECOND, THIRD]);
+    fs::remove_file(first.join("lock")).unwrap();
+    drop(lock);
+    good(&dir, &["--min-free-gb", "0", "run", "Do more"]);
+    yes(&dir, &waits(&dir, "more"));
+    waits(&dir, SECOND);
+}
+
 /// The notebook says Running, but the command of the run is dead.
+fn kill_run(run: &Path) {
+    let path = run.join("state.json");
+    let text = read(&path).replace("\"Waiting\"", "\"Running\"");
+    fs::write(&path, text).unwrap();
+    has_status(run, "Running");
+    let mut gone = Command::new("true").spawn().unwrap();
+    gone.wait().unwrap();
+    fs::write(run.join("lock"), gone.id().to_string()).unwrap();
+}
+
+/// No other command works on the project, so only `queue` repairs the run.
+#[test]
+fn the_command_queue_repairs_a_run_with_a_dead_command() {
+    let dir = three(1);
+    let first = start(&dir);
+    kill_run(&first);
+    let text = good(&dir, &["queue"]);
+    has(&text, &["Automatic start: held", id(&first)]);
+    has_status(&first, "Stopped");
+}
+
 #[test]
 fn a_run_with_a_dead_command_holds_the_starts() {
     let dir = three(1);
     let first = start(&dir);
-    let path = first.join("state.json");
-    let text = read(&path).replace("\"Waiting\"", "\"Running\"");
-    fs::write(&path, text).unwrap();
-    has_status(&first, "Running");
-    let mut gone = Command::new("true").spawn().unwrap();
-    gone.wait().unwrap();
-    fs::write(first.join("lock"), gone.id().to_string()).unwrap();
+    kill_run(&first);
     good(&dir, &OTHER);
     has_status(&first, "Stopped");
     yes(&dir, &waits(&dir, "other"));
@@ -991,6 +1191,51 @@ fn an_error_of_the_next_goal_does_not_hold_the_queue() {
     assert_eq!(names(&dir, GOALS), [GOAL_B]);
     let text = good(&dir, &["queue"]);
     has(&text, &[GOAL_B, "the goal is empty"]);
+}
+
+/// The queue has no task with the name in `Needs:`. A queue task with such a
+/// line does not start, but a goal does.
+#[test]
+fn a_goal_of_the_list_is_no_queue_task() {
+    let dir = goals(CONDUCTOR);
+    let text = format!("Do {GOAL_A}\nNeeds: 99-none.txt\n");
+    fs::write(dir.join(GOALS).join(GOAL_A), text).unwrap();
+    good(&dir, &GOAL_NEXT);
+    let events = events(&is_at_list(&dir, GOAL_A));
+    let started = events.iter().find(|e| e["event"] == "started");
+    let file = started.and_then(|e| e.get("queue_file"));
+    assert_eq!(file, Some(&Value::Null), "{events:?}");
+}
+
+/// No command can change the folder of the list, so the move gives an error.
+#[test]
+fn an_error_of_the_move_of_a_goal_keeps_no_run() {
+    let dir = goals(CONDUCTOR);
+    let list = dir.join(GOALS);
+    let before = fs::metadata(&list).unwrap().permissions();
+    let closed = fs::Permissions::from_mode(0o555);
+    fs::set_permissions(&list, closed).unwrap();
+    let (good, text) = begin(&dir, &GOAL_NEXT).settles();
+    fs::set_permissions(&list, before).unwrap();
+    assert!(!good, "{text}");
+    has(&text, &["cannot move", GOAL_A]);
+    assert_eq!(names(&dir, GOALS), [GOAL_A, GOAL_B]);
+    assert_eq!(names(&dir, RUNS), Vec::<String>::new());
+}
+
+/// The test holds the lock of the automatic starts, so no goal moves.
+#[test]
+fn goal_next_waits_for_the_lock() {
+    let dir = goals(CONDUCTOR);
+    let lock = hold(&dir);
+    let live = begin(&dir, &GOAL_NEXT);
+    // With no wait for the lock, the goal starts in this time.
+    thread::sleep(Duration::from_secs(1));
+    assert_eq!(names(&dir, GOALS), [GOAL_A, GOAL_B]);
+    drop(lock);
+    let (good, text) = live.settles();
+    assert!(good, "{text}");
+    is_at_list(&dir, GOAL_A);
 }
 
 /// The second try has no folder for the list.
