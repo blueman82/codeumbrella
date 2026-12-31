@@ -13,6 +13,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.17.0] - 2026-12-31
 
+### Fixed
+
+- An error of the list of goals does not stop the automatic start of the next queue task. `codeumbrella queue` shows the error.
+- A fault that comes while the automatic start counts the runs holds that start.
+
+## [0.17.0] - 2026-12-31
+
 ### Changed
 
 - With `checks: local`, the local checks wait for the test position, as the full tests do. Install the new command before you add the line `one_at_a_time` to a command step. An earlier command refuses that sheet. Run `codeumbrella init --update`.
@@ -1695,6 +1702,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 [Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.17.0...master
 
 [0.17.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.17.0
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/943b8832a3455732a16b05610ad1a53578a65630...master
+
+[0.17.0]: https://github.com/blueman82/codeumbrella/commit/943b8832a3455732a16b05610ad1a53578a65630
 
 [0.16.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.2
 

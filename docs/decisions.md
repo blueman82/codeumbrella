@@ -3061,3 +3061,27 @@ Set by: the person, 9 and 31 December 2026
 - Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
 
 Rule: `docs/rules/sheet.md`, `docs/rules/safety.md`, `roles/planner.md` and `roles/attacker.md`.
+
+## D194. An error of the list of goals and a new fault at an automatic start
+
+Date: 2026-12-31.
+
+The cause: two checks found two gaps in the automatic start before its merge.
+
+- An error of the list of goals ended the automatic start before it looked at the queue. The error went only to the log.
+- A fault between the look for faults and the count of the runs let one more task start.
+
+The solutions:
+
+- `auto-start` looks for faults before the count of the runs, and one more time after it. We use this one.
+- One read of the run folders for the two was rejected. The events of a run are in a second file. A `resume` can thus change the run between the two files. It also changes what `queue` and `status` use.
+- Only one look after the count was rejected. A `resume` between the count and that look gives a run that nobody counted.
+- `auto-start` removes `auto-start.error` one time, directly before it looks at the list of goals. We use this one.
+- A third remove of that file was rejected. An error of the list then stays after its correction while the queue is empty.
+
+The known limits:
+
+- A fault after the second look does not hold that one start. The count had that run, so no more runs than the maximum are at work.
+- If the command cannot remove `auto-start.error`, nothing starts.
+
+Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D194.
