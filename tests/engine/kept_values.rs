@@ -21,7 +21,7 @@ steps:
     type: command
     run:
       - [git, clone, --quiet, --no-hardlinks, ., '.codeumbrella/runs/{run}/work']
-      - [sh, .codeumbrella/show, run]
+      - [sh, .codeumbrella/show, step]
     next: test_before
   test_before:
     role: planner
@@ -149,7 +149,7 @@ fn each_sheet_command_gets_the_version_and_the_paths() {
     let cases = [(&none[..], own.as_path()), (&other[..], dir.path())];
     for (options, from) in cases {
         run(&dir, options);
-        for line in ["run", "skip_if", "history"] {
+        for line in ["step", "skip_if", "history"] {
             let file = dir.join(format!("seen-{line}"));
             let seen = fs::read_to_string(file).expect(line);
             let lines: Vec<&str> = seen.lines().collect();
