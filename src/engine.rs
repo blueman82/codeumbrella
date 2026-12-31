@@ -304,17 +304,20 @@ pub struct Shell {
     pub command: String,
     /// The exit code. `None`: the `trace` has no exit code for it.
     pub exit: Option<i64>,
-    /// The failure that the provider found behind a pipe, if any.
+    /// What the provider found that the exit code does not tell, if anything.
     pub hidden: Option<Hidden>,
 }
 
-/// A failure behind a pipe that the provider found in a shell command.
+/// What the provider found in a shell command: a failure behind a pipe, or a
+/// stop at a time limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hidden {
     /// Tests failed.
     Tests,
     /// A different command failed.
     Other,
+    /// The provider stopped the command at a time limit.
+    Stopped,
 }
 
 /// One act of a worker that the check of the builder uses, from its `trace`.
@@ -3066,6 +3069,12 @@ fn exit_check(
     let find = |test: &dyn Fn(&str, &Shell) -> bool| marked.iter().find(|(t, s)| test(t, s));
     let hides =
         |t: &str, s: &Shell| s.hidden == Some(Hidden::Other) || (has_sign(t) && !own(given, t));
+    // With the script of the project, a stopped part is no result. The good
+    // runs must then run the whole test command.
+    let no_result = |t: &str, s: &Shell| {
+        cover.is_some() && s.hidden == Some(Hidden::Stopped) && runs_only_parts(given, t)
+    };
+    let stopped = find(&no_result).is_some();
     let line = if let Some((t, _)) = find(&|_, s| s.hidden == Some(Hidden::Tests)) {
         let t = shown(t, COMMAND_CHARS);
         format!(
@@ -3081,7 +3090,8 @@ fn exit_check(
             !SHELL_CODES.contains(&code)
                 && cover.is_some_and(|c| started_no_test(c, dir, given, t, &marked))
         };
-        s.exit.is_some_and(|e| e != 0 && !excused(e))
+        s.exit
+            .is_some_and(|e| e != 0 && !no_result(t, s) && !excused(e))
     }) {
         let (t, n) = (shown(t, COMMAND_CHARS), s.exit.unwrap_or_default());
         if SHELL_CODES.contains(&n) {
@@ -3093,10 +3103,13 @@ fn exit_check(
                 "Exit code {n}: the marked test command ended with exit code {n}, so the step is bad. {ERRORS} The command: `{t}`"
             )
         }
-    } else if find(&|_, s| s.exit == Some(0)).is_none() {
+    } else if !stopped && find(&|_, s| s.exit == Some(0)).is_none() {
         format!("No test run: the checker ran no command with the mark `{MARK}`. {FAULT}")
     } else if let Some((part, miss)) = cover.and_then(|c| not_covered(c, dir, given, &marked)) {
         match miss {
+            Miss::No(cause) if stopped => format!(
+                "No test run: Claude stopped a marked command at its time limit, and the checker has no good run of the whole part `{part}`. {cause} Next: run that part again to its end. A test can hang."
+            ),
             Miss::No(cause) => format!(
                 "No test run: the checker has no good run of the whole part `{part}`. A run of some test targets does not count. {cause} {FAULT}"
             ),
@@ -3107,6 +3120,17 @@ fn exit_check(
     };
     let summary = format!("{line}\n{}", outcome.summary);
     Outcome { ok: false, summary }
+}
+
+/// Tells if each part of the marked command `text` runs a part of the test
+/// command. A part `cd <folder>` does not count.
+fn runs_only_parts(given: &str, text: &str) -> bool {
+    let clean = given.replace('`', "");
+    let whole = needed(&clean);
+    let ran = needed(without_log(text.trim()).unwrap_or(text));
+    let test_part =
+        |(_, has): &(&str, Vec<&str>)| whole.iter().any(|(_, need)| runs_part(has, need));
+    !ran.is_empty() && ran.iter().all(test_part)
 }
 
 /// Tells if each part of the bad command `text` names no test target. The good

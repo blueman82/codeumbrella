@@ -355,14 +355,15 @@ pub(crate) fn acts(text: &str) -> Vec<Act> {
         }
         let (exit, hidden) = found.map_or((None, None), |(line, r)| ended(call, line, r));
         let command = call["input"]["command"].as_str().unwrap_or_default();
-        let shell = Shell {
-            command: command.to_owned(),
-            exit,
-            hidden,
-        };
         let stop = match (exit, found) {
             (Some(STOPPED), Some((_, r))) => stopped(call, r),
             _ => Stop::No,
+        };
+        let timed_out = (!matches!(stop, Stop::No)).then_some(Hidden::Stopped);
+        let shell = Shell {
+            command: command.to_owned(),
+            exit,
+            hidden: hidden.or(timed_out),
         };
         let id = id.as_str().map(str::to_owned);
         Some(Act::Run { shell, id, stop })

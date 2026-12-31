@@ -391,7 +391,8 @@ steps:
   # The checker starts each test command with the mark `: test_command; `.
   # With `exit_codes`, the supervisor reads the exit code of each marked
   # command from the `trace`. A good summary with a bad exit code is a bad
-  # result. The first line of such a result is one of these lines:
+  # result. A stop at the time limit is different, as `full_tests` below
+  # tells. The first line of such a result is one of these lines:
   # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
   # `No test run:`.
   #
@@ -400,7 +401,8 @@ steps:
   # result. For a fault of the command of the checker, the note names
   # `codeumbrella resume`, after the yes of the person. These faults are
   # `No test run:`, `Hidden exit code:` and `Exit code` 126, 127 or 137.
-  # A bad test result gives no such sentence.
+  # A bad test result gives no such sentence. A `No test run:` line about a
+  # stop at the time limit gives none too.
   #
   # The inspector does not start this step again (see `no_start`). This step
   # does not run the `Full check:` command. With no `Test command:` line, it
@@ -412,6 +414,10 @@ steps:
   # such script, this line does nothing. The script also tells if a bad command
   # names no test target. That command does not make the step bad, if the
   # good runs before and after it run its full part.
+  #
+  # With the script, a stop of a test part by Claude at a time limit is no
+  # result. The step is good if other good runs run each part of the test
+  # command in full. With no script, such a stop is a bad exit code.
   #
   # `.codeumbrella/test-kept` keeps a good `test_before` for 24 hours, for the
   # same commit, test command, tool version, factory version, sheet and role
@@ -2856,11 +2862,14 @@ steps:
   # This checker runs the tests that you gave approval for. For the approved
   # test files, it reads the record `compared-tests` of `size_check`. With no
   # record of this commit, it compares the files itself. A permitted new line
-  # is no difference. It starts each
-  # test command with the mark `: test_command; `. With `exit_codes`, the
-  # supervisor reads the exit code of each marked command from the `trace`.
-  # A good summary with a bad exit code is a bad result. Its first line is
-  # `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
+  # is no difference.
+  #
+  # It starts each test command with the mark `: test_command; `. With
+  # `exit_codes`, the supervisor reads the exit code of each marked command
+  # from the `trace`.
+  # A good summary with a bad exit code is a bad result. A stop at the time
+  # limit is no result, as `test_before` tells. The first line of a bad result
+  # is `Exit code <number>:`, `Failed tests:`, `Hidden exit code:` or
   # `No test run:`.
   #
   # The command can be incorrect, and not the code. So this

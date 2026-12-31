@@ -12,6 +12,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - In Hollis, you can say "first" or "last" for a new task, and the card shows its position.
 - A chat adds a queue task with `python3 -B monitoring/hollis/queue_names.py add`.
 
+### Fixed
+
+- A test that Claude stops at its time limit gives no result, not a bad one. This needs `.codeumbrella/test-cover`. Install the new command and run `codeumbrella init --update`.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed
