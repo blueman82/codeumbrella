@@ -4,6 +4,7 @@ use crate::claude::INIT;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, de::IgnoredAny};
 use std::{collections::BTreeMap, fs, path::Path};
+use yaml_serde::Value;
 
 /// The first line of an error about lines that the sheet must get or change.
 const CHANGES: &str = "the sheet needs these changes:";
@@ -406,14 +407,14 @@ impl Graph {
     }
 
     /// Checks the line `inspector`.
-    fn check_inspector(&self, roles: &Path) -> Result<()> {
+    fn check_inspector(&self, has: &dyn Fn(&str) -> bool, hint: &str) -> Result<()> {
         let Some(line) = &self.inspector else {
             return Ok(());
         };
         let role = &line.role;
         ensure!(
-            !is_path(role) && roles.join(format!("{role}.md")).is_file(),
-            "the inspector line: there is no rules page for the role {role}. {INIT}"
+            !is_path(role) && has(role),
+            "the inspector line: there is no rules page for the role {role}.{hint}"
         );
         for name in &line.no_start {
             self.step(name).context("the inspector line: no_start")?;
@@ -463,105 +464,139 @@ impl Graph {
     /// for a name in `no_start` that is not a step, and for a bad `model` or
     /// `effort`.
     pub fn check(&self, roles: &Path) -> Result<()> {
+        self.check_pages(&|role| roles.join(format!("{role}.md")).is_file(), INIT)
+    }
+
+    /// The check of [`Graph::check`] for `init --update`. The pages of the
+    /// roles in `added` count as there. No cause tells to run the update.
+    ///
+    /// # Errors
+    /// Gives an error as [`Graph::check`] does.
+    pub fn check_update(&self, roles: &Path, added: &[&str]) -> Result<()> {
+        let has = |role: &str| added.contains(&role) || roles.join(format!("{role}.md")).is_file();
+        self.check_pages(&has, "")
+    }
+
+    /// `has` tells if a role has its rules page. `hint` ends the cause of a
+    /// missing page.
+    fn check_pages(&self, has: &dyn Fn(&str) -> bool, hint: &str) -> Result<()> {
+        let hint = if hint.is_empty() {
+            String::new()
+        } else {
+            format!(" {hint}")
+        };
         self.check_first_steps()?;
-        self.check_inspector(roles)?;
+        self.check_inspector(has, &hint)?;
         self.check_override()?;
         self.check_busy()?;
         self.check_conductor()?;
         self.check_top_lines()?;
         for (name, step) in &self.steps {
-            for target in [&step.next, &step.on_bad].into_iter().flatten() {
-                self.step(target).with_context(|| format!("step {name}"))?;
-            }
-            if let Some(bad) = &step.on_bad
-                && self.step(bad)?.max_tries.is_none()
-            {
-                bail!("step {name}: on_bad goes to {bad}, which has no max_tries");
-            }
-            let routes_exit = step.kind == Kind::Command && step.on_bad.is_some();
-            ensure!(
-                step.on_bad_exit.is_none_or(|code| routes_exit && code != 0),
-                "step {name}: on_bad_exit needs a nonzero status and a command with on_bad"
-            );
-            match (step.kind, &step.role) {
-                (Kind::Worker, Some(role)) if !roles.join(format!("{role}.md")).is_file() => {
-                    bail!("step {name}: there is no rules page for the role {role}. {INIT}")
-                }
-                (Kind::Worker, None) => bail!("step {name}: a worker step must have a role"),
-                (Kind::Person | Kind::Command | Kind::Fan | Kind::Runs, Some(_)) => {
-                    bail!("step {name}: only a worker step has a role")
-                }
-                _ => {}
-            }
-            let own = [&step.model, &step.effort];
-            let set = step.provider.is_some()
-                || step.tool.is_some()
-                || step.exit_codes
-                || own.iter().any(|o| o.is_some());
-            ensure!(
-                good_words(own.into_iter().flatten()) && !(set && step.kind != Kind::Worker),
-                "step {name}: a bad provider, model, effort or exit_codes line"
-            );
-            ensure!(
-                (step.exit_codes || !step.full_tests)
-                    && (step.kind == Kind::Fan || step.keep_if_only.is_empty()),
-                "step {name}: full_tests needs exit_codes, and only a fan step has keep_if_only"
-            );
-            ensure!(
-                !step.error_is_bad || (step.kind == Kind::Worker && step.on_bad.is_some()),
-                "step {name}: only a worker step with on_bad has error_is_bad"
-            );
-            ensure!(
-                !step.one_at_a_time || matches!(step.kind, Kind::Worker | Kind::Command),
-                "step {name}: only a worker step and a command step have one_at_a_time"
-            );
-            if (step.kind == Kind::Command) == step.run.is_empty() {
-                bail!("step {name}: a command step, and only a command step, has run lines");
-            }
-            ensure!(
-                (step.kind == Kind::Fan) != step.fan.is_empty(),
-                "step {name}: a fan step, and only a fan step, has a fan line"
-            );
-            ensure!(
-                (matches!(step.kind, Kind::Person | Kind::Worker) || step.skip_if.is_empty())
-                    && !step.skip_if.iter().any(Vec::is_empty),
-                "step {name}: only a person or worker step has skip_if, and each command must have words"
-            );
-            ensure!(
-                step.good_history(),
-                "step {name}: history and again_model need max_tries. Each command of history must have words, and a person step has no history. Only a worker step has again_model, with one good model name for each provider"
-            );
-            let can_reset = step.kind == Kind::Person || step.reset_tries.is_empty();
-            ensure!(can_reset, "step {name}: only a person step has reset_tries");
-            for reset in &step.reset_tries {
-                let target = self
-                    .step(reset)
-                    .with_context(|| format!("step {name}: reset_tries"))?;
-                ensure!(
-                    target.max_tries.is_some(),
-                    "step {name}: reset_tries names {reset}, which has no max_tries"
-                );
-            }
-            self.check_fan(name, step)?;
-            if step.max_tries == Some(0) || step.run.iter().any(Vec::is_empty) {
-                bail!("step {name}: max_tries must be 1 or more, and a command must have words");
-            }
-            // A paper or a role is one folder or file name, not a path.
-            let mut names = step.reads.iter().chain(&step.writes).chain(&step.role);
-            if let Some(bad) = names.find(|n| is_path(n)) {
-                bail!("step {name}: the name {bad} must not have a `/` or start with a `.`");
-            }
-            let (mut at, mut hops) = (Some(name), 0);
-            while let Some(here) = at {
-                hops += 1;
-                if hops > self.steps.len() {
-                    bail!("step {name}: the next lines go in a circle");
-                }
-                at = self.step(here)?.next.as_ref();
-            }
+            self.check_step(name, step, has, &hint)?;
         }
         let problems = self.line_problems();
         ensure!(problems.is_empty(), "{CHANGES}\n{}", problems.join("\n"));
+        Ok(())
+    }
+
+    /// Checks one step of the sheet.
+    fn check_step(
+        &self,
+        name: &str,
+        step: &Step,
+        has: &dyn Fn(&str) -> bool,
+        hint: &str,
+    ) -> Result<()> {
+        for target in [&step.next, &step.on_bad].into_iter().flatten() {
+            self.step(target).with_context(|| format!("step {name}"))?;
+        }
+        if let Some(bad) = &step.on_bad
+            && self.step(bad)?.max_tries.is_none()
+        {
+            bail!("step {name}: on_bad goes to {bad}, which has no max_tries");
+        }
+        let routes_exit = step.kind == Kind::Command && step.on_bad.is_some();
+        ensure!(
+            step.on_bad_exit.is_none_or(|code| routes_exit && code != 0),
+            "step {name}: on_bad_exit needs a nonzero status and a command with on_bad"
+        );
+        match (step.kind, &step.role) {
+            (Kind::Worker, Some(role)) if !has(role) => {
+                bail!("step {name}: there is no rules page for the role {role}.{hint}")
+            }
+            (Kind::Worker, None) => bail!("step {name}: a worker step must have a role"),
+            (Kind::Person | Kind::Command | Kind::Fan | Kind::Runs, Some(_)) => {
+                bail!("step {name}: only a worker step has a role")
+            }
+            _ => {}
+        }
+        let own = [&step.model, &step.effort];
+        let set = step.provider.is_some()
+            || step.tool.is_some()
+            || step.exit_codes
+            || own.iter().any(|o| o.is_some());
+        ensure!(
+            good_words(own.into_iter().flatten()) && !(set && step.kind != Kind::Worker),
+            "step {name}: a bad provider, model, effort or exit_codes line"
+        );
+        ensure!(
+            (step.exit_codes || !step.full_tests)
+                && (step.kind == Kind::Fan || step.keep_if_only.is_empty()),
+            "step {name}: full_tests needs exit_codes, and only a fan step has keep_if_only"
+        );
+        ensure!(
+            !step.error_is_bad || (step.kind == Kind::Worker && step.on_bad.is_some()),
+            "step {name}: only a worker step with on_bad has error_is_bad"
+        );
+        ensure!(
+            !step.one_at_a_time || matches!(step.kind, Kind::Worker | Kind::Command),
+            "step {name}: only a worker step and a command step have one_at_a_time"
+        );
+        if (step.kind == Kind::Command) == step.run.is_empty() {
+            bail!("step {name}: a command step, and only a command step, has run lines");
+        }
+        ensure!(
+            (step.kind == Kind::Fan) != step.fan.is_empty(),
+            "step {name}: a fan step, and only a fan step, has a fan line"
+        );
+        ensure!(
+            (matches!(step.kind, Kind::Person | Kind::Worker) || step.skip_if.is_empty())
+                && !step.skip_if.iter().any(Vec::is_empty),
+            "step {name}: only a person or worker step has skip_if, and each command must have words"
+        );
+        ensure!(
+            step.good_history(),
+            "step {name}: history and again_model need max_tries. Each command of history must have words, and a person step has no history. Only a worker step has again_model, with one good model name for each provider"
+        );
+        let can_reset = step.kind == Kind::Person || step.reset_tries.is_empty();
+        ensure!(can_reset, "step {name}: only a person step has reset_tries");
+        for reset in &step.reset_tries {
+            let target = self
+                .step(reset)
+                .with_context(|| format!("step {name}: reset_tries"))?;
+            ensure!(
+                target.max_tries.is_some(),
+                "step {name}: reset_tries names {reset}, which has no max_tries"
+            );
+        }
+        self.check_fan(name, step)?;
+        if step.max_tries == Some(0) || step.run.iter().any(Vec::is_empty) {
+            bail!("step {name}: max_tries must be 1 or more, and a command must have words");
+        }
+        // A paper or a role is one folder or file name, not a path.
+        let mut names = step.reads.iter().chain(&step.writes).chain(&step.role);
+        if let Some(bad) = names.find(|n| is_path(n)) {
+            bail!("step {name}: the name {bad} must not have a `/` or start with a `.`");
+        }
+        let (mut at, mut hops) = (step.next.as_ref(), 0);
+        while let Some(here) = at {
+            hops += 1;
+            if hops >= self.steps.len() {
+                bail!("step {name}: the next lines go in a circle");
+            }
+            at = self.step(here)?.next.as_ref();
+        }
+
         Ok(())
     }
 
@@ -629,4 +664,1175 @@ fn good_words<'a>(mut values: impl Iterator<Item = &'a String>) -> bool {
 /// Tells if a name of a paper or a role is a path, not one folder or file name.
 fn is_path(name: &str) -> bool {
     name.contains(['/', '\\']) || name.starts_with('.')
+}
+
+/// The result of [`merge_sheet`].
+#[derive(Debug)]
+pub struct SheetMerge {
+    /// The new text of the sheet.
+    pub text: String,
+    /// The lines that tell the person about the merge.
+    pub report: Vec<String>,
+    /// `true`: the merge replaced or removed something of the person, so the
+    /// old sheet must stay as a file.
+    pub keep_before: bool,
+}
+
+/// The blocks that the person can remove, and then they stay away.
+const BLOCKS: [&str; 3] = ["inspector", "busy", "global_override"];
+
+/// The top lines that are maps with their own keys.
+const MAPS: [&str; 5] = [
+    "inspector",
+    "busy",
+    "global_override",
+    "conductor",
+    "auto_start",
+];
+
+/// The top lines that are settings.
+const TOP_SETTINGS: [&str; 3] = ["checks", "macos_checks_let_worker_code_read_tokens", "ste"];
+
+/// The settings in a step or a block. In a clash, the person wins.
+const SETTINGS: [&str; 9] = [
+    "provider",
+    "model",
+    "effort",
+    "again_model",
+    "max_tries",
+    "max_starts",
+    "max_dollars",
+    "max_load",
+    "max_wait_minutes",
+];
+
+/// The maximum number of characters of a text in the report.
+const SHOWN: usize = 300;
+
+/// Where a map is in the sheet.
+#[derive(Clone, Copy, PartialEq)]
+enum At<'a> {
+    Top,
+    Steps,
+    Step(&'a str),
+    Block(&'a str),
+}
+
+impl<'a> At<'a> {
+    /// The place of the map of the key `name`. `None`: its value is one piece.
+    fn child(self, name: &'a str) -> Option<At<'a>> {
+        match self {
+            At::Top if name == "steps" => Some(At::Steps),
+            At::Top if MAPS.contains(&name) => Some(At::Block(name)),
+            At::Steps => Some(At::Step(name)),
+            _ => None,
+        }
+    }
+
+    fn is_setting(self, key: &str) -> bool {
+        match self {
+            At::Top => TOP_SETTINGS.contains(&key),
+            At::Steps => false,
+            At::Block("global_override") if key == "enabled" => true,
+            At::Step(_) | At::Block(_) => SETTINGS.contains(&key),
+        }
+    }
+
+    /// The words of the report for the key `name` in this map.
+    fn place(self, name: &str) -> String {
+        match self {
+            At::Top => format!("the line {name}"),
+            At::Steps => format!("the step {name}"),
+            At::Step(step) => format!("the step {step}"),
+            At::Block(block) => format!("the line {block}"),
+        }
+    }
+}
+
+/// One key of a map, with its text.
+#[derive(Clone)]
+struct Part {
+    name: String,
+    /// The comments and empty lines before the key. In a one-line map, the
+    /// spaces before it.
+    lead: String,
+    /// The lines of the key and its value. In a one-line map, `key: value`.
+    text: String,
+    map: Option<Map>,
+}
+
+/// A map of the sheet. A one-line map has `flow`.
+#[derive(Clone)]
+struct Map {
+    flow: bool,
+    head: String,
+    parts: Vec<Part>,
+    tail: String,
+}
+
+impl Map {
+    fn render(&self) -> String {
+        let mut text = self.head.clone();
+        for (i, part) in self.parts.iter().enumerate() {
+            if self.flow && i > 0 {
+                text.push(',');
+            }
+            if self.flow && i > 0 && part.lead.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&part.lead);
+            text.push_str(&part.text);
+        }
+        text + &self.tail
+    }
+
+    fn get(&self, name: &str) -> Option<&Part> {
+        self.parts.iter().find(|p| p.name == name)
+    }
+}
+
+fn indent(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// The key token at the start of `text`, and the rest after its `:`.
+fn key_of(text: &str) -> Option<(&str, &str)> {
+    let end = match text.chars().next()? {
+        quote @ ('"' | '\'') => {
+            let mut escaped = false;
+            let close = text.char_indices().skip(1).find(|&(_, c)| {
+                let found = c == quote && !escaped;
+                escaped = quote == '"' && c == '\\' && !escaped;
+                found
+            })?;
+            close.0 + 1
+        }
+        _ => {
+            text.match_indices(':')
+                .find(|(i, _)| {
+                    text.get(i + 1..)
+                        .is_some_and(|r| r.is_empty() || r.starts_with([' ', '\n', '\r']))
+                })?
+                .0
+        }
+    };
+    let (token, rest) = text.split_at_checked(end)?;
+    Some((token, rest.strip_prefix(':')?))
+}
+
+fn name_of(token: &str) -> String {
+    yaml_serde::from_str(token).unwrap_or_else(|_| token.to_owned())
+}
+
+/// Splits the lines of a block map into its keys, and the lines after them.
+fn split_block(body: &str, at: At) -> (Vec<Part>, String) {
+    let content = |l: &&str| !l.trim().is_empty() && !l.trim_start().starts_with('#');
+    let column = body.lines().find(content).map_or(0, indent);
+    let mut parts: Vec<Part> = Vec::new();
+    let mut pending = String::new();
+    for line in body.split_inclusive('\n') {
+        let word = line.trim();
+        let here = indent(line);
+        if word.is_empty() || (word.starts_with('#') && here <= column) {
+            pending.push_str(line);
+            continue;
+        }
+        let starts = here == column && !word.starts_with(['-', ']', '}', '#']);
+        match parts.last_mut() {
+            Some(last) if !starts => {
+                last.text.push_str(&pending);
+                last.text.push_str(line);
+                pending.clear();
+            }
+            _ => {
+                let token = key_of(line.trim_start()).map_or(word, |(t, _)| t);
+                parts.push(Part {
+                    name: name_of(token),
+                    lead: std::mem::take(&mut pending),
+                    text: line.to_owned(),
+                    map: None,
+                });
+            }
+        }
+    }
+    for part in &mut parts {
+        part.map = at
+            .child(&part.name)
+            .and_then(|child| map_of(&part.text, child));
+    }
+    (parts, pending)
+}
+
+/// The map in the value of the key with the lines `text`.
+fn map_of(text: &str, at: At) -> Option<Map> {
+    let first = text.split_inclusive('\n').next()?;
+    let body = text.get(first.len()..)?;
+    let (_, rest) = key_of(first.trim_start())?;
+    let mut value = rest.trim();
+    if value.starts_with('&') {
+        value = value.split_once(' ').map_or("", |(_, v)| v.trim_start());
+    }
+    let comments = |b: &str| {
+        b.lines()
+            .all(|l| l.trim().is_empty() || l.trim_start().starts_with('#'))
+    };
+    if (value.is_empty() || value.starts_with('#')) && !comments(body) {
+        let (parts, tail) = split_block(body, at);
+        let head = first.to_owned();
+        return Some(Map {
+            flow: false,
+            head,
+            parts,
+            tail,
+        });
+    }
+    if !value.starts_with('{') || !comments(body) {
+        return None;
+    }
+    split_flow(text, first.len() - rest.len() + rest.find('{')?)
+}
+
+/// Splits a one-line map that opens at the byte `open` of `text`.
+fn split_flow(text: &str, open: usize) -> Option<Map> {
+    let mut depth = 0_u32;
+    let (mut quote, mut escaped) = (None, false);
+    let mut start = open + 1;
+    let mut parts = Vec::new();
+    for (i, c) in text.get(open..)?.char_indices().map(|(i, c)| (i + open, c)) {
+        if let Some(q) = quote {
+            if c == q && !escaped {
+                quote = None;
+            }
+            escaped = q == '"' && c == '\\' && !escaped;
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = depth.checked_sub(1)?,
+            '\n' => return None,
+            _ => {}
+        }
+        let closed = depth == 0;
+        if closed || (c == ',' && depth == 1) {
+            let raw = text.get(start..i)?;
+            let word = raw.trim();
+            if !word.is_empty() {
+                let lead = raw.len() - raw.trim_start().len();
+                parts.push(Part {
+                    name: name_of(key_of(word).map_or(word, |(t, _)| t)),
+                    lead: raw.get(..lead)?.to_owned(),
+                    text: word.to_owned(),
+                    map: None,
+                });
+            }
+            if closed {
+                let space = raw.len() - raw.trim_end().len();
+                let end = if word.is_empty() { start } else { i - space };
+                return Some(Map {
+                    flow: true,
+                    head: text.get(..=open)?.to_owned(),
+                    parts,
+                    tail: text.get(end..)?.to_owned(),
+                });
+            }
+            start = i + 1;
+        }
+    }
+    None
+}
+
+fn sheet_map(text: &str) -> Map {
+    let mut text = text.to_owned();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    let (parts, tail) = split_block(&text, At::Top);
+    Map {
+        flow: false,
+        head: String::new(),
+        parts,
+        tail,
+    }
+}
+
+/// The anchors (`&`) or aliases (`*`) of a text, with their positions. The
+/// lines of a block text, quoted words and comments have none.
+fn marks(text: &str, sign: char) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    let mut block: Option<usize> = None;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let start = offset;
+        offset += line.len();
+        if block.is_some_and(|column| line.trim().is_empty() || indent(line) > column) {
+            continue;
+        }
+        let (mut quote, mut before, mut last) = (None, ' ', "");
+        for (i, c) in line.char_indices() {
+            if let Some(q) = quote {
+                if c == q {
+                    quote = None;
+                }
+            } else if c == '#' && before.is_whitespace() {
+                break;
+            } else if matches!(c, '"' | '\'') && " [{,".contains(before) {
+                quote = Some(c);
+            } else if c == sign && " [{,".contains(before) {
+                let rest = line.get(i + 1..).unwrap_or_default();
+                let end = rest.find(|c: char| c.is_whitespace() || ",[]{}".contains(c));
+                let name = rest.get(..end.unwrap_or(rest.len())).unwrap_or_default();
+                if !name.is_empty() {
+                    found.push((start + i, name.to_owned()));
+                }
+            }
+            if !c.is_whitespace() {
+                last = line.get(i..i + c.len_utf8()).unwrap_or_default();
+            }
+            before = c;
+        }
+        // `|`, `>` and their signs at the end open a block text.
+        let word = line.split_whitespace().next_back().unwrap_or_default();
+        let opens = word.starts_with(['|', '>']) && !last.is_empty();
+        block = opens.then(|| indent(line));
+    }
+    found
+}
+
+/// The lines of `text` that `other` does not have, as one text for the report.
+fn shown(text: &str, other: &str) -> String {
+    let mut others: Vec<&str> = other.lines().map(str::trim).collect();
+    let mut own = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        match others.iter().position(|o| *o == line) {
+            Some(at) => drop(others.remove(at)),
+            None => own.push(line),
+        }
+    }
+    if own.is_empty() {
+        return "(no line)".to_owned();
+    }
+    cut(&own.join(" "))
+}
+
+fn cut(text: &str) -> String {
+    match text.char_indices().nth(SHOWN) {
+        Some((end, _)) => format!("{} ...", text.get(..end).unwrap_or_default()),
+        None => text.to_owned(),
+    }
+}
+
+/// The lines of a key as one line.
+fn one_line(text: &str) -> String {
+    let lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    cut(&lines.collect::<Vec<_>>().join(" "))
+}
+
+/// The text `mine` with the anchor that `new` has before its value.
+fn with_anchor(mine: &str, new: &str) -> String {
+    let parts = || {
+        let (token, rest) = key_of(new.trim_start())?;
+        let anchor = rest.split_whitespace().next()?;
+        let anchor = anchor.starts_with('&').then_some(anchor)?;
+        let (own_token, own) = key_of(mine.trim_start())?;
+        let value = own.trim_start_matches(' ');
+        let value = match value.strip_prefix('&') {
+            Some(v) => v.split_once(' ').map_or("", |(_, v)| v),
+            None => value,
+        };
+        let head = mine.get(..indent(mine))?;
+        (token == own_token).then(|| format!("{head}{token}: {anchor} {value}"))
+    };
+    parts().unwrap_or_else(|| mine.to_owned())
+}
+
+/// A map with the other layout, so that its keys merge with those of `flow`.
+/// `None`: a value has more than one line, so it cannot be in one line.
+fn relayout(map: &Map, to: &Map) -> Option<Map> {
+    let column = to.parts.first().map_or(4, |p| indent(&p.text));
+    let mut parts = map.parts.clone();
+    for part in &mut parts {
+        let word = part.text.trim();
+        if to.flow {
+            if word.contains('\n') {
+                return None;
+            }
+            part.text = word.to_owned();
+            " ".clone_into(&mut part.lead);
+        } else {
+            part.text = format!("{:column$}{word}\n", "");
+            part.lead.clear();
+        }
+    }
+    Some(Map {
+        flow: to.flow,
+        head: to.head.clone(),
+        parts,
+        tail: to.tail.clone(),
+    })
+}
+
+/// A step or a top line that the person removed and the default changed.
+struct Back {
+    step: bool,
+    name: String,
+}
+
+/// The merge of one sheet, and the lines of its report.
+#[derive(Default)]
+struct Merge {
+    temp: std::path::PathBuf,
+    /// Place, text of the person and new default, for each clash of a setting.
+    clashes: Vec<(String, String, String)>,
+    /// Place, text of the person and new text, for each replaced change.
+    replaced: Vec<(String, String, String)>,
+    new_settings: Vec<String>,
+    /// The lines of the removed blocks, which come before the other ones.
+    removed_blocks: Vec<String>,
+    removed_settings: Vec<String>,
+    removed_lines: Vec<String>,
+    back: Vec<Back>,
+}
+
+impl Merge {
+    /// Merges one piece of text with git. `None`: a clash.
+    fn git(&self, base: &str, mine: &str, new: &str) -> Result<Option<String>> {
+        if mine == new {
+            return Ok(Some(mine.to_owned()));
+        }
+        let paths = ["mine", "base", "new"].map(|n| self.temp.join(n));
+        for (path, text) in paths.iter().zip([mine, base, new]) {
+            let end = if text.is_empty() || text.ends_with('\n') {
+                ""
+            } else {
+                "\n"
+            };
+            fs::write(path, format!("{text}{end}"))
+                .with_context(|| format!("cannot write {}", path.display()))?;
+        }
+        let output = std::process::Command::new("git")
+            .args(["merge-file", "-p", "--diff3"])
+            .args(&paths)
+            .output()
+            .context("cannot start git merge-file")?;
+        match output.status.code() {
+            Some(0) => {
+                let mut text = String::from_utf8(output.stdout)?;
+                if !new.ends_with('\n') && text.ends_with('\n') {
+                    text.pop();
+                }
+                Ok(Some(text))
+            }
+            Some(1..=127) => Ok(None),
+            _ => bail!("git merge-file gave an error: {}", output.status),
+        }
+    }
+
+    /// The comments before a key.
+    fn lead(&mut self, base: &str, mine: &str, new: &str) -> Result<String> {
+        if let Some(text) = self.git(base, mine, new)? {
+            return Ok(text);
+        }
+        // Lines that only the person added stay.
+        let has = |text: &str, line: &str| text.lines().any(|l| l == line);
+        if base.lines().all(|l| has(mine, l)) {
+            let own = mine
+                .split_inclusive('\n')
+                .filter(|l| !has(base, l.trim_end_matches('\n')) && !has(new, l.trim_end()));
+            return Ok(new.to_owned() + &own.collect::<String>());
+        }
+        let place = "a comment".to_owned();
+        self.replaced
+            .push((place, shown(mine, new), shown(new, mine)));
+        Ok(new.to_owned())
+    }
+
+    /// Merges a key that the person and the new default have.
+    fn part(&mut self, at: At, base: Option<&Part>, mine: &Part, new: &Part) -> Result<Part> {
+        let base_lead = base.map_or("", |b| &b.lead);
+        let lead = if mine.lead == new.lead {
+            mine.lead.clone()
+        } else {
+            self.lead(base_lead, &mine.lead, &new.lead)?
+        };
+        if base.is_some_and(|b| b.text == new.text) {
+            return Ok(Part {
+                lead,
+                ..mine.clone()
+            });
+        }
+        if let (Some(m), Some(n), Some(child)) = (&mine.map, &new.map, at.child(&new.name)) {
+            let base_map = base.and_then(|b| b.map.as_ref());
+            let same = |map: &Map| {
+                if map.flow == n.flow {
+                    Some(map.clone())
+                } else {
+                    relayout(map, n)
+                }
+            };
+            if let Some(m) = same(m) {
+                let base_map = base_map.and_then(same);
+                let map = self.map(child, base_map.as_ref(), &m, n)?;
+                return Ok(Part {
+                    name: new.name.clone(),
+                    lead,
+                    text: map.render(),
+                    map: Some(map),
+                });
+            }
+        }
+        let names = matches!(
+            (at, new.name.as_str()),
+            (At::Block("inspector"), "no_start") | (At::Block("busy"), "no_wait")
+        );
+        // The names get their own merge after this one.
+        let text = if names {
+            new.text.clone()
+        } else {
+            let old = base.map_or("", |b| &b.text);
+            match self.git(old, &mine.text, &new.text)? {
+                Some(text) if text == new.text => {
+                    return Ok(Part {
+                        lead,
+                        ..new.clone()
+                    });
+                }
+                Some(text) if text == mine.text => {
+                    return Ok(Part {
+                        lead,
+                        ..mine.clone()
+                    });
+                }
+                Some(text) => text,
+                None => {
+                    let place = at.place(&new.name);
+                    let pair = (shown(&mine.text, &new.text), shown(&new.text, &mine.text));
+                    if at.is_setting(&new.name) {
+                        self.clashes.push((place, pair.0, pair.1));
+                        with_anchor(&mine.text, &new.text)
+                    } else {
+                        self.replaced.push((place, pair.0, pair.1));
+                        return Ok(Part {
+                            lead,
+                            ..new.clone()
+                        });
+                    }
+                }
+            }
+        };
+        Ok(Part {
+            name: new.name.clone(),
+            lead,
+            map: at.child(&new.name).and_then(|c| map_of(&text, c)),
+            text,
+        })
+    }
+
+    /// Merges two maps with the map of the default of before.
+    fn map(&mut self, at: At, base: Option<&Map>, mine: &Map, new: &Map) -> Result<Map> {
+        let head = self.git(base.map_or(&new.head, |b| &b.head), &mine.head, &new.head)?;
+        let head = head.unwrap_or_else(|| {
+            let place = match at {
+                At::Step(name) => format!("the step {name}"),
+                At::Block(name) => format!("the line {name}"),
+                At::Top | At::Steps => "a comment".to_owned(),
+            };
+            let pair = (shown(&mine.head, &new.head), shown(&new.head, &mine.head));
+            self.replaced.push((place, pair.0, pair.1));
+            new.head.clone()
+        });
+        let tail = if mine.tail == new.tail {
+            mine.tail.clone()
+        } else if at == At::Top || !mine.flow {
+            let old = base.map_or("", |b| &b.tail);
+            self.lead(old, &mine.tail, &new.tail)?
+        } else if base.is_some_and(|b| b.tail == new.tail) {
+            mine.tail.clone()
+        } else {
+            new.tail.clone()
+        };
+        let mut parts = Vec::new();
+        for n in &new.parts {
+            let b = base.and_then(|b| b.get(&n.name));
+            match mine.get(&n.name) {
+                Some(m) => parts.push(self.part(at, b, m, n)?),
+                None => match b {
+                    None => {
+                        self.added(at, n);
+                        parts.push(n.clone());
+                    }
+                    Some(b) if b.text != n.text && self.comes_back(at, n) => parts.push(n.clone()),
+                    Some(_) => {}
+                },
+            }
+        }
+        // The keys that only the person has.
+        let mut comments = String::new();
+        for (i, m) in mine.parts.iter().enumerate() {
+            if new.get(&m.name).is_some() {
+                continue;
+            }
+            if let Some(b) = base.and_then(|b| b.get(&m.name)) {
+                self.removed(at, b, m);
+                let own = m.lead.split_inclusive('\n');
+                let own = own.filter(|l| l.trim().starts_with('#') && !b.lead.contains(l.trim()));
+                comments.extend(own);
+                continue;
+            }
+            let before = mine.parts.get(..i).unwrap_or_default();
+            let anchor = before
+                .iter()
+                .rev()
+                .find_map(|p| parts.iter().position(|r| r.name == p.name));
+            let mut to = anchor.map_or(0, |a| a + 1);
+            // The new keys of the default at this position come first.
+            while anchor.is_some()
+                && parts.get(to).is_some_and(|p| {
+                    mine.get(&p.name).is_none() && base.is_none_or(|b| b.get(&p.name).is_none())
+                })
+            {
+                to += 1;
+            }
+            parts.insert(to, m.clone());
+        }
+        let mut map = Map {
+            flow: new.flow,
+            head,
+            parts,
+            tail,
+        };
+        if !comments.is_empty() {
+            map.tail.insert_str(0, &comments);
+        }
+        Ok(map)
+    }
+
+    /// Notes a setting that the new default adds.
+    fn added(&mut self, at: At, part: &Part) {
+        let name = &part.name;
+        let line = match at {
+            At::Top if BLOCKS.contains(&name.as_str()) || at.is_setting(name) => {
+                format!("New setting: {name}, with the default value.")
+            }
+            At::Block(block) if at.is_setting(name) => {
+                format!("New setting: {name}, in the line {block}, with the default value.")
+            }
+            _ => return,
+        };
+        self.new_settings.push(line);
+    }
+
+    /// Tells if a key that the person removed comes back after the default
+    /// changed it.
+    fn comes_back(&mut self, at: At, new: &Part) -> bool {
+        let name = &new.name;
+        if at.is_setting(name) || (at == At::Top && BLOCKS.contains(&name.as_str())) {
+            return false;
+        }
+        match at {
+            At::Top | At::Steps => self.back.push(Back {
+                step: at == At::Steps,
+                name: name.clone(),
+            }),
+            At::Step(_) | At::Block(_) => {
+                let pair = ("(no line)".to_owned(), shown(&new.text, ""));
+                self.replaced.push((at.place(name), pair.0, pair.1));
+            }
+        }
+        true
+    }
+
+    /// Notes a key of the person that the new default does not have.
+    fn removed(&mut self, at: At, base: &Part, mine: &Part) {
+        let name = &mine.name;
+        let changed = base.text != mine.text;
+        let value = one_line(&mine.text);
+        let place = match at {
+            At::Top => String::new(),
+            _ => format!(", in {}", at.place("")),
+        };
+        match at {
+            At::Steps => {
+                self.removed_lines.push(format!("Removed step: {name}."));
+                let (Some(m), Some(b)) = (&mine.map, &base.map) else {
+                    return;
+                };
+                for part in &m.parts {
+                    let old = b.get(&part.name);
+                    if old.is_none_or(|o| o.text != part.text) {
+                        let empty = Part {
+                            text: String::new(),
+                            ..part.clone()
+                        };
+                        self.removed(At::Step(name), old.unwrap_or(&empty), part);
+                    }
+                }
+            }
+            At::Top if BLOCKS.contains(&name.as_str()) => {
+                let parts = mine.map.as_ref().map_or(&[][..], |m| &m.parts);
+                let off = parts
+                    .iter()
+                    .find(|p| name == "global_override" && p.text.trim() == "enabled: false");
+                let words = match off {
+                    Some(p) => p.text.trim().to_owned(),
+                    None => parts
+                        .iter()
+                        .map(|p| one_line(&p.text))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                };
+                let line = format!("Removed setting: {name}. Your value: {words}.");
+                self.removed_blocks.push(line);
+            }
+            _ if at.is_setting(name) => {
+                if changed || !matches!(at, At::Step(_)) {
+                    let line = format!("Removed setting: {name}{place}. Your value: {value}.");
+                    self.removed_settings.push(line);
+                }
+            }
+            _ if changed => {
+                let line = format!("Removed line: {name}{place}. Your value: {value}.");
+                self.removed_lines.push(line);
+            }
+            _ => {}
+        }
+    }
+
+    /// Takes out each step and top line that came back, but needs a step or an
+    /// anchor that the sheet does not have. Gives the lines about them.
+    fn settle(&mut self, sheet: &mut Map, new: &Value) -> Vec<String> {
+        let mut away: Vec<(Back, Part)> = Vec::new();
+        let mut back = std::mem::take(&mut self.back);
+        while let Some(i) = back
+            .iter()
+            .position(|b| find(sheet, b).is_some_and(|p| missing_need(sheet, b, p, new).is_some()))
+        {
+            let gone = back.remove(i);
+            let map = if gone.step {
+                sheet.parts.iter_mut().find(|p| p.name == "steps")
+            } else {
+                None
+            };
+            let parts = match map {
+                Some(steps) => steps.map.as_mut().map(|m| &mut m.parts),
+                None => Some(&mut sheet.parts),
+            };
+            if let Some(parts) = parts
+                && let Some(at) = parts.iter().position(|p| p.name == gone.name)
+            {
+                away.push((gone, parts.remove(at)));
+            }
+            rerender(sheet);
+        }
+        let mut lines = Vec::new();
+        for gone in &back {
+            if gone.step {
+                let name = &gone.name;
+                lines.push(format!(
+                    "Back again: the step {name}. The default changed it."
+                ));
+            } else if let Some(part) = find(sheet, gone) {
+                let pair = ("(no line)".to_owned(), shown(&part.text, ""));
+                self.replaced
+                    .push((At::Top.place(&gone.name), pair.0, pair.1));
+            }
+        }
+        for (gone, part) in &away {
+            let need = missing_need(sheet, gone, part, new).unwrap_or_default();
+            let at = if gone.step { At::Steps } else { At::Top };
+            let what = at.place(&gone.name);
+            lines.push(format!(
+                "Stays away: {what}. It needs {need}, which the sheet does not have."
+            ));
+        }
+        self.back = back;
+        lines
+    }
+}
+
+fn find<'a>(sheet: &'a Map, key: &Back) -> Option<&'a Part> {
+    if !key.step {
+        return sheet.get(&key.name);
+    }
+    sheet.get("steps")?.map.as_ref()?.get(&key.name)
+}
+
+fn rerender(sheet: &mut Map) {
+    for part in &mut sheet.parts {
+        if let Some(map) = &mut part.map {
+            for child in &mut map.parts {
+                if let Some(inner) = &child.map {
+                    child.text = inner.render();
+                }
+            }
+            part.text = map.render();
+        }
+    }
+}
+
+/// The words of a value: one word, or a list of words.
+fn words(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::String(word)) => vec![word.clone()],
+        Some(Value::Sequence(list)) => list
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The first step or anchor in the text of `part` that the sheet does not have.
+fn missing_need(sheet: &Map, key: &Back, part: &Part, new: &Value) -> Option<String> {
+    let value = if key.step {
+        new.get("steps").and_then(|s| s.get(key.name.as_str()))
+    } else {
+        new.get(key.name.as_str())
+    };
+    let names: Vec<String> = if key.step {
+        let lines = ["next", "on_bad", "fan", "reset_tries"];
+        lines
+            .iter()
+            .flat_map(|l| words(value.and_then(|v| v.get(*l))))
+            .collect()
+    } else if key.name == "goal" {
+        words(value)
+    } else if key.name == "conductor" {
+        let lines = ["after", "next", "again"];
+        lines
+            .iter()
+            .flat_map(|l| words(value.and_then(|v| v.get(*l))))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let steps = sheet.get("steps").and_then(|s| s.map.as_ref());
+    let after = part.text.find(':').unwrap_or(0);
+    let tail = part.text.get(after..).unwrap_or_default();
+    let mut found: Vec<(usize, String)> = names
+        .iter()
+        .filter(|n| steps.is_none_or(|s| s.get(n).is_none()))
+        .map(|n| {
+            (
+                after + tail.find(n.as_str()).unwrap_or(0),
+                format!("the step {n}"),
+            )
+        })
+        .collect();
+    let anchors = marks(&sheet.render(), '&');
+    for (at, alias) in marks(&part.text, '*') {
+        if !anchors.iter().any(|(_, a)| *a == alias) {
+            found.push((at, format!("the anchor &{alias}")));
+        }
+    }
+    found.into_iter().min().map(|(_, what)| what)
+}
+
+fn has_step(sheet: &Map, name: &str) -> bool {
+    let steps = sheet.get("steps").and_then(|s| s.map.as_ref());
+    steps.is_some_and(|s| s.get(name).is_some())
+}
+
+/// Gives `no_start` and `no_wait` the names of the new default, and then the
+/// names that the person added. Gives the lines about them, and `true` if a
+/// name of the person changed.
+fn merge_names(sheet: &mut Map, base: &Value, mine: &Value, new: &Value) -> (Vec<String>, bool) {
+    let mut lines = Vec::new();
+    let mut changed = false;
+    for (block, key) in [("inspector", "no_start"), ("busy", "no_wait")] {
+        let list = |v: &Value| words(v.get(block).and_then(|b| b.get(key)));
+        let (old, own, defaults) = (list(base), list(mine), list(new));
+        if new.get(block).and_then(|b| b.get(key)).is_none() {
+            continue;
+        }
+        let steps: Vec<String> = defaults
+            .iter()
+            .chain(
+                own.iter()
+                    .filter(|n| !old.contains(n) && !defaults.contains(n)),
+            )
+            .filter(|n| has_step(sheet, n))
+            .cloned()
+            .collect();
+        for name in own.iter().filter(|n| !has_step(sheet, n)) {
+            lines.push(format!(
+                "Removed name: {name}, in {key}. The sheet has no such step."
+            ));
+            changed = true;
+        }
+        let Some(part) = sheet.parts.iter_mut().find(|p| p.name == block) else {
+            continue;
+        };
+        let Some(map) = &mut part.map else {
+            continue;
+        };
+        if mine.get(block).is_some() {
+            for name in steps.iter().filter(|n| !own.contains(n)) {
+                let word = if old.contains(name) {
+                    changed = true;
+                    "Back again"
+                } else {
+                    "New"
+                };
+                lines.push(if block == "busy" {
+                    format!("{word}: the step {name} does not wait for the load.")
+                } else {
+                    format!("{word}: the inspector does not start the step {name}.")
+                });
+            }
+        }
+        set_names(map, key, &steps);
+        part.text = map.render();
+    }
+    (lines, changed)
+}
+
+/// Writes the list `names` as the value of `key` in a block.
+fn set_names(map: &mut Map, key: &str, names: &[String]) {
+    let list = format!("[{}]", names.join(", "));
+    let column = map.parts.first().map_or(2, |p| indent(&p.text));
+    let line = if map.flow {
+        format!("{key}: {list}")
+    } else {
+        format!("{:column$}{key}: {list}\n", "")
+    };
+    let Some(part) = map.parts.iter_mut().find(|p| p.name == key) else {
+        if !names.is_empty() {
+            map.parts.push(Part {
+                name: key.to_owned(),
+                lead: if map.flow {
+                    " ".to_owned()
+                } else {
+                    String::new()
+                },
+                text: line,
+                map: None,
+            });
+        }
+        return;
+    };
+    let value: Value = yaml_serde::from_str(part.text.trim()).unwrap_or(Value::Null);
+    if words(value.get(key)) == names {
+        return;
+    }
+    let brackets = part.text.find('[').zip(part.text.find(']'));
+    match brackets.filter(|(a, b)| a < b) {
+        Some((open, close)) => part.text.replace_range(open..=close, &list),
+        None => part.text = line,
+    }
+}
+
+/// The names of the steps to which a path goes.
+fn reach(sheet: &Value) -> std::collections::BTreeSet<String> {
+    let conductor = sheet.get("conductor");
+    let roots = [
+        sheet.get("start"),
+        sheet.get("goal"),
+        conductor.and_then(|c| c.get("next")),
+        conductor.and_then(|c| c.get("again")),
+    ];
+    let mut todo: Vec<String> = roots.into_iter().flat_map(words).collect();
+    let mut found = std::collections::BTreeSet::new();
+    while let Some(name) = todo.pop() {
+        let step = sheet.get("steps").and_then(|s| s.get(name.as_str()));
+        if let Some(step) = step
+            && found.insert(name)
+        {
+            for line in ["next", "on_bad", "fan"] {
+                todo.extend(words(step.get(line)));
+            }
+        }
+    }
+    found
+}
+
+/// The names of the keys of a map value.
+fn keys(value: Option<&Value>) -> Vec<&str> {
+    let map = value.and_then(Value::as_mapping);
+    map.map_or_else(Vec::new, |m| m.keys().filter_map(Value::as_str).collect())
+}
+
+/// Tells if two values differ in a key that is not a setting.
+fn differs(at: At, one: Option<&Value>, two: Option<&Value>) -> bool {
+    let (Some(a), Some(b)) = (one, two) else {
+        return one.is_some() || two.is_some();
+    };
+    if a.as_mapping().is_none() || b.as_mapping().is_none() {
+        return a != b;
+    }
+    let mut all = keys(one);
+    all.extend(keys(two));
+    all.iter()
+        .any(|k| !at.is_setting(k) && a.get(*k) != b.get(*k))
+}
+
+/// The list of the steps and top lines that differ from the new default.
+fn own_parts(sheet: &Value, new: &Value) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let (steps, defaults) = (sheet.get("steps"), new.get("steps"));
+    let mut names = keys(steps);
+    names.extend(keys(defaults));
+    for name in names {
+        let one = steps.and_then(|s| s.get(name));
+        let two = defaults.and_then(|s| s.get(name));
+        if differs(At::Step(name), one, two) && !found.iter().any(|f| f == name) {
+            found.push(name.to_owned());
+        }
+    }
+    let mut lines = keys(Some(sheet));
+    lines.extend(keys(Some(new)));
+    for name in lines {
+        let skip = name == "steps" || TOP_SETTINGS.contains(&name);
+        let line = format!("the line {name}");
+        if !skip
+            && differs(At::Block(name), sheet.get(name), new.get(name))
+            && !found.contains(&line)
+        {
+            found.push(line);
+        }
+    }
+    found
+}
+
+/// Merges the sheet `mine` of a project with the new default `new`. `base` is
+/// the default of before. It makes the folder `temp` for git and removes it.
+/// It does not run the check of the sheet.
+///
+/// # Errors
+/// Gives an error if the folder `temp` is there or cannot be made, or if git
+/// does not start or gives an error.
+pub fn merge_sheet(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge> {
+    fs::create_dir(temp).with_context(|| format!("cannot make {}", temp.display()))?;
+    let done = merge_in(temp, base, mine, new);
+    fs::remove_dir_all(temp).with_context(|| format!("cannot remove {}", temp.display()))?;
+    done
+}
+
+fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge> {
+    let read = |text: &str| yaml_serde::from_str::<Value>(text).ok();
+    let as_is = |text: &str| SheetMerge {
+        text: text.to_owned(),
+        report: Vec::new(),
+        keep_before: false,
+    };
+    // A sheet that is no map has no keys. The check then tells the fault.
+    let Some(own) = read(mine).filter(|v| v.as_mapping().is_some()) else {
+        return Ok(as_is(mine));
+    };
+    let (old, fresh) = (
+        read(base).unwrap_or(Value::Null),
+        read(new).unwrap_or(Value::Null),
+    );
+    let mut merge = Merge {
+        temp: temp.to_owned(),
+        ..Merge::default()
+    };
+    let mut sheet = if base == new {
+        sheet_map(mine)
+    } else {
+        let (b, m, n) = (sheet_map(base), sheet_map(mine), sheet_map(new));
+        merge.map(At::Top, Some(&b), &m, &n)?
+    };
+    let stays = merge.settle(&mut sheet, &fresh);
+    let before_names = sheet.render();
+    let (names, names_changed) = merge_names(&mut sheet, &old, &own, &fresh);
+    let mut text = sheet.render();
+    if text == before_names && base == new {
+        mine.clone_into(&mut text);
+    } else if text == before_names && base == mine {
+        new.clone_into(&mut text);
+    }
+    let lost = read(&text).map_or_else(Vec::new, |result| {
+        let (reached, had_mine, had_new) = (reach(&result), reach(&own), reach(&fresh));
+        keys(result.get("steps"))
+            .into_iter()
+            .filter(|n| !reached.contains(*n) && (had_mine.contains(*n) || had_new.contains(*n)))
+            .map(|n| {
+                format!(
+                    "No path goes to the step {n}, so it does not run. Write its name into a line `next` of a different step."
+                )
+            })
+            .collect()
+    });
+    let differ = read(&text).map_or_else(Vec::new, |result| own_parts(&result, &fresh));
+    let keep_before = base != mine
+        && (names_changed
+            || !merge.replaced.is_empty()
+            || !merge.removed_blocks.is_empty()
+            || !merge.removed_settings.is_empty()
+            || !merge.removed_lines.is_empty()
+            || !merge.back.is_empty());
+    let report = report(merge, names, stays, lost, &differ);
+    Ok(SheetMerge {
+        text,
+        report,
+        keep_before,
+    })
+}
+
+/// The lines of the report, in their sequence.
+fn report(
+    merge: Merge,
+    names: Vec<String>,
+    stays: Vec<String>,
+    lost: Vec<String>,
+    differ: &[String],
+) -> Vec<String> {
+    let mut head = match merge.removed_blocks.len() + merge.removed_settings.len() {
+        0 => "Your settings: all kept.".to_owned(),
+        1 => "Your settings: 1 is removed.".to_owned(),
+        n => format!("Your settings: {n} are removed."),
+    };
+    let count = merge.clashes.len();
+    let one = count == 1;
+    let changed = match merge.clashes.as_slice() {
+        [] => String::new(),
+        [(place, ..)] => format!(" The default changed for 1 of them, in {place}. Yours stays:"),
+        _ => format!(" The default changed for {count} of them. Yours stays:"),
+    };
+    head.push_str(&changed);
+    let mut lines = vec![head];
+    for (place, yours, new) in &merge.clashes {
+        if !one {
+            lines.push(format!("In {place}:"));
+        }
+        lines.push(format!("  Yours:        {yours}"));
+        lines.push(format!("  New default:  {new}"));
+    }
+    lines.extend(merge.new_settings);
+    lines.extend(merge.removed_blocks);
+    lines.extend(merge.removed_settings);
+    lines.extend(merge.removed_lines);
+    lines.extend(names);
+    lines.extend(stays);
+    let count = merge.replaced.len();
+    if let [(place, ..)] = merge.replaced.as_slice() {
+        lines.push(format!("1 change of yours is replaced, in {place}:"));
+    } else if count > 1 {
+        lines.push(format!("{count} changes of yours are replaced:"));
+    }
+    for (place, yours, now) in &merge.replaced {
+        if count > 1 {
+            lines.push(format!("In {place}:"));
+        }
+        lines.push(format!("  Yours:   {yours}"));
+        lines.push(format!("  Now:     {now}"));
+    }
+    if count > 0 {
+        let what = if count == 1 { "line is" } else { "lines are" };
+        lines.push(format!(
+            "The factory's {what} in use now. To see your old sheet: .codeumbrella/graph.yaml.before"
+        ));
+        if lost.is_empty() {
+            lines.push("You do not have to do anything.".to_owned());
+        }
+    }
+    lines.extend(lost);
+    if !differ.is_empty() {
+        let names = differ.join(", ");
+        lines.push(format!(
+            "These steps and lines differ from the default: {names}"
+        ));
+    }
+    lines
 }

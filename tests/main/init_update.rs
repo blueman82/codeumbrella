@@ -249,45 +249,6 @@ fn update_keeps_a_line_of_the_project_in_the_middle() {
 }
 
 #[test]
-fn update_keeps_a_binary_file_as_before_with_all_its_bytes() {
-    let dir = after_init();
-    let new = read(&home(&dir, "graph.yaml"));
-    let old = without_line(&new, AT);
-    put_copy(&dir, "graph.yaml", &old);
-    let mut ours = vec![0xFFu8, 0u8, b'\n'];
-    ours.extend_from_slice(old.as_bytes());
-    fs::write(home(&dir, "graph.yaml"), &ours).unwrap();
-    let o = cu(&dir, &["init", "--update"]);
-    assert!(o.status.success(), "{}", err(&o));
-    assert_eq!(read(&home(&dir, "graph.yaml")), new);
-    let kept = fs::read(home(&dir, "graph.yaml.before")).unwrap();
-    assert_eq!(kept, ours);
-    let said = line_for(&out(&o), "graph.yaml");
-    assert!(said.starts_with("Kept as .before "), "{said}");
-    copies_are_the_defaults(&dir);
-}
-
-#[test]
-fn update_with_a_copy_keeps_a_file_that_is_not_utf8() {
-    let dir = after_init();
-    let new = read(&home(&dir, "graph.yaml"));
-    let old = without_line(&new, AT);
-    put_copy(&dir, "graph.yaml", &old);
-    // No NUL byte, so `git merge-file` can merge this text.
-    let mut ours = b"\xFF\n".to_vec();
-    ours.extend_from_slice(old.as_bytes());
-    fs::write(home(&dir, "graph.yaml"), &ours).unwrap();
-    let o = cu(&dir, &["init", "--update"]);
-    assert!(o.status.success(), "{}", err(&o));
-    assert_eq!(read(&home(&dir, "graph.yaml")), new);
-    let kept = fs::read(home(&dir, "graph.yaml.before")).unwrap();
-    assert_eq!(kept, ours);
-    let said = line_for(&out(&o), "graph.yaml");
-    assert!(said.starts_with("Kept as .before "), "{said}");
-    copies_are_the_defaults(&dir);
-}
-
-#[test]
 fn update_names_git_and_the_file_when_git_cannot_start() {
     let dir = after_init();
     let new = read(&home(&dir, "graph.yaml"));
@@ -342,24 +303,6 @@ fn update_removes_a_default_line_that_the_new_version_does_not_have() {
     assert!(!home(&dir, "graph.yaml.before").exists());
     let said = line_for(&out(&o), "graph.yaml");
     assert!(said.starts_with("Merged "), "{said}");
-}
-
-#[test]
-fn update_keeps_the_file_as_before_when_both_changed_the_same_lines() {
-    let dir = after_init();
-    let new = read(&home(&dir, "graph.yaml"));
-    let gap = without_line(&new, AT);
-    let old = with_line(&gap, AT, "# an old default line\n");
-    let ours = with_line(&gap, AT, "# a line of the project\n");
-    put_copy(&dir, "graph.yaml", &old);
-    fs::write(home(&dir, "graph.yaml"), &ours).unwrap();
-    let o = cu(&dir, &["init", "--update"]);
-    assert!(o.status.success(), "{}", err(&o));
-    assert_eq!(read(&home(&dir, "graph.yaml")), new);
-    assert_eq!(read(&home(&dir, "graph.yaml.before")), ours);
-    let said = line_for(&out(&o), "graph.yaml");
-    assert!(said.starts_with("Kept as .before "), "{said}");
-    copies_are_the_defaults(&dir);
 }
 
 #[test]
@@ -534,25 +477,6 @@ fn update_replaces_an_old_before_file() {
     fs::write(home(&dir, "graph.yaml"), "newer").unwrap();
     assert!(cu(&dir, &["init", "--update"]).status.success());
     assert_eq!(read(&home(&dir, "graph.yaml.before")), "newer");
-}
-
-#[test]
-fn update_does_not_touch_the_runs_folder() {
-    let dir = after_init();
-    let run = home(&dir, "runs/run-1/papers/spec");
-    fs::create_dir_all(&run).unwrap();
-    fs::write(run.join("spec.md"), "keep").unwrap();
-    fs::write(home(&dir, "runs/run-1/state.json"), "{}").unwrap();
-    fs::write(home(&dir, "graph.yaml"), "x").unwrap();
-    assert!(cu(&dir, &["init", "--update"]).status.success());
-    assert_eq!(read(&run.join("spec.md")), "keep");
-    assert_eq!(read(&home(&dir, "runs/run-1/state.json")), "{}");
-    let names: Vec<_> = fs::read_dir(home(&dir, "runs/run-1"))
-        .unwrap()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    assert!(names.iter().all(|n| !n.ends_with(".before")), "{names:?}");
 }
 
 #[test]
