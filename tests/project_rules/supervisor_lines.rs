@@ -11,6 +11,9 @@ const SUPERVISOR: [&str; 5] = ["graph", "engine", "main", "log", "lib"];
 /// The tool parts.
 const TOOLS: [&str; 2] = ["claude", "codex"];
 
+/// The rules files of the folder `src`. They hold no code.
+const RULES_FILES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
@@ -28,6 +31,17 @@ fn code_lines(path: &str) -> usize {
         .count()
 }
 
+/// The names of `src/` that no limit counts and that are no rules file.
+fn not_counted(names: &[String]) -> Vec<String> {
+    let mut found = names.to_vec();
+    found.retain(|name| {
+        let stem = name.trim_end_matches(".rs");
+        let code = TOOLS.contains(&stem) || SUPERVISOR.contains(&stem);
+        !code && !RULES_FILES.contains(&name.as_str())
+    });
+    found
+}
+
 /// The limit of lines of code of the supervisor. The person set it.
 const LIMIT: usize = 10000;
 
@@ -42,13 +56,22 @@ fn the_supervisor_is_in_the_limit() {
     }
     assert!(sum <= LIMIT, "{sum} lines, the limit is {LIMIT}");
     // Code in a new file must not get out of the count.
+    let mut names = Vec::new();
     for entry in fs::read_dir(root().join("src")).expect("src") {
         let name = entry.expect("src").file_name();
-        let name = name.to_string_lossy();
-        let stem = name.trim_end_matches(".rs");
-        let tool = TOOLS.contains(&stem);
-        assert!(tool || SUPERVISOR.contains(&stem), "{name} is not counted");
+        names.push(name.to_string_lossy().into_owned());
     }
+    assert_eq!(not_counted(&names), Vec::<String>::new(), "not counted");
+}
+
+#[test]
+fn a_new_file_of_src_that_is_no_rules_file_is_not_counted() {
+    let good = ["AGENTS.md", "CLAUDE.md", "log.rs", "codex.rs"];
+    let good = good.map(str::to_owned);
+    assert_eq!(not_counted(&good), Vec::<String>::new());
+    let bad = ["notes.md", "AGENTS.rs", "queue.rs"];
+    let bad = bad.map(str::to_owned);
+    assert_eq!(not_counted(&bad), bad);
 }
 
 #[test]

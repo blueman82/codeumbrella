@@ -768,6 +768,15 @@ fn paths_with_no_dot(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The area folders of the folder `tests` in `dir`. A plain file there is a
+/// rules file, and no test reads the text of a document. The test
+/// `test_layout.rs` refuses each other plain file.
+fn area_folders(dir: &Path) -> Vec<PathBuf> {
+    let mut found = paths_with_no_dot(dir);
+    found.retain(|path| path.is_dir());
+    found
+}
+
 /// The check of the test below, for the project folder `top`. It skips
 /// each name in `tests` and in its area folders with a dot first.
 fn no_file_names_the_version(top: &Path) {
@@ -780,7 +789,7 @@ fn no_file_names_the_version(top: &Path) {
     let quoted = line.trim_start_matches("version = ");
     let dir = top.join("tests");
     let mut files = Vec::new();
-    for area in paths_with_no_dot(&dir) {
+    for area in area_folders(&dir) {
         // A crash input can be binary, so its folder does not count.
         if area.ends_with("fuzz_crashes") {
             continue;
@@ -808,13 +817,14 @@ fn no_test_file_names_the_version_of_today() {
 }
 
 /// A Claude worker can make an empty folder `tests/.claude/.cc-writes`.
-/// The copy has `Cargo.toml`, each test file and that folder.
+/// The copy has `Cargo.toml`, each test file and that folder. It also has a
+/// rules file in `tests`.
 #[test]
 fn the_version_check_skips_a_tool_folder_with_a_dot_in_a_copy() {
     let copy = common::temp_folder("version-dot");
     let cargo_toml = root().join("Cargo.toml");
     std::fs::copy(&cargo_toml, copy.join("Cargo.toml")).expect("copy Cargo.toml");
-    for area in paths_with_no_dot(&root().join("tests")) {
+    for area in area_folders(&root().join("tests")) {
         let name = area.file_name().expect("a name");
         let made = copy.join("tests").join(name);
         std::fs::create_dir_all(&made).expect("make a folder");
@@ -829,5 +839,7 @@ fn the_version_check_skips_a_tool_folder_with_a_dot_in_a_copy() {
     let tool = copy.join("tests/.claude/.cc-writes");
     std::fs::create_dir_all(&tool).expect("make a folder");
     assert!(tool.is_dir(), "{}", tool.display());
+    let rules = copy.join("tests/AGENTS.md");
+    std::fs::write(&rules, "a rule\n").expect("write a rules file");
     no_file_names_the_version(copy.path());
 }

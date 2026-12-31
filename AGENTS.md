@@ -30,6 +30,7 @@ The supervisor knows three things about software work. They are the exit code of
 - `docs/rules/versions.md`: the same three, for `CHANGELOG.md` and versions.
 - The reviewer, the safety checker and the `security` checker read `docs/rules/safety.md` for each change.
 - `docs/decisions.md`: only to find why a rule exists. Do not copy its text into a rule.
+- `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/` each have an `AGENTS.md`. Read it before you change a file in that folder. A rule for only one of these folders goes into its file, with 60 lines at the maximum. `tests/project_rules/folder_rules.rs` counts them. (D187)
 
 ## Commands
 
@@ -95,13 +96,13 @@ A chat runs all four `cargo` commands before it says that work is complete. A ch
 
 | Path | Contents |
 |---|---|
-| `src/` | The supervisor (`graph.rs`, `engine.rs`, `main.rs`, `log.rs`, `lib.rs`) and the provider parts. `claude.rs` starts one `claude -p` worker. `codex.rs` starts one `codex exec` worker. `log.rs` has `print_line`, the one function for each printed line. |
-| `roles/` | For each role: the rules page `<role>.md`, the Claude settings `<role>.claude.json` and the Codex settings `<role>.codex.txt`. In settings, `{project}` is the project folder, `{run}` is the run id and `{home}` is the home folder of the person. |
-| `roles/languages/` | The standards page of each language, and `general.md`. Each page has 300 lines at the maximum and the parts `## Write the code like this` and `## A break`. Only `rust.md` also has the part `## Run the tests`. The builder, the reviewer and the simplifier read the pages, and `init` copies them. The checker and the attacker read only the part `## Run the tests`. |
+| `src/` | The supervisor (`graph.rs`, `engine.rs`, `main.rs`, `log.rs`, `lib.rs`) and the provider parts. |
+| `roles/` | The rules page and the settings files of each role. |
+| `roles/languages/` | The standards page of each language, and `general.md`. |
 | `graph.example.yaml` | The default sheet, with a comment for each option. `init` copies it into a project. |
 | `default.set-version`, `default.gitignore` | The defaults that `init` writes when a project has no such file. |
-| `scripts/` | `scripts/set-version` sets the next version in the version files, also in `fuzz/Cargo.lock`, and fixes decision numbers and changelog lines. The person copies it to `.codeumbrella/set-version`. `scripts/fuzz-repair` starts a run for each open issue `fuzz-crash`, one at a time for each issue. `scripts/fuzz-repair.plist` starts it each hour. `scripts/metrics-exporter` reads the run folders of all projects into SQLite and serves `/metrics`. `scripts/paper-hook` checks a paper while a Claude worker writes it, and builder `.md` files. |
-| `tests/` | The tests, as the rule `Test layout` tells. `tests/common/mod.rs` holds `temp_folder`, the one source of a temp folder, which `tests/project_rules/temp_cleanup.rs` tests. A test that needs `ps` gets `simulated_ps` on `PATH`. |
+| `scripts/` | The scripts for the version, the fuzz repair, the metrics and the check of a paper. |
+| `tests/` | The tests. |
 | `monitoring/` | Prometheus, Grafana and its dashboards, and `hollis/`, a page that tells and drives the runs. See its `README.md`. |
 | `fuzz/` | The fuzzer, with its own workspace and `fuzz/deny.toml`. Its targets are `fuzz_sheet`, `fuzz_claude_reply` and `fuzz_codex_trace`. `fuzz/seeds/` holds good inputs. `tests/fuzz_crashes/` keeps each crash input, and `tests/fuzz/fuzz_crashes.rs` runs them again in `cargo test` on stable Rust. |
 | `skills/codeumbrella/SKILL.md` | The chat command `/codeumbrella`. Claude and Codex use the same file. |
@@ -127,8 +128,7 @@ A chat runs all four `cargo` commands before it says that work is complete. A ch
 | Errors | Functions give back a `Result`. No `unwrap`, `expect` or `panic` in code that is not a test. Each error message tells what went bad and where. |
 | Names and structure | The Rust API Guidelines: https://rust-lang.github.io/api-guidelines/checklist.html |
 | Descriptions | A `///` description on each public item. |
-| Tests | Each rule between steps has a test. Tests use a simulated worker, not Claude or Codex. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, the comments of `graph.example.yaml`, `.md` pages of `roles/` and `SKILL.md`. A test that starts the command with its own `TMPDIR` sets `XDG_CONFIG_HOME` and `HOME` to folders of the test, as `tests/main/registry.rs` tests. |
-| Test layout | The folders of `tests/` follow the code, with one folder for each file of `src/`, with its name. Other areas are `sheet`, `roles`, `skills`, `scripts`, `monitoring`, `install`, `fuzz`, `temp_folders`, and `project_rules` for these rules. A test goes into the area of its code, and a test of a default sheet step into `sheet`. Each folder is one test target, made for its first test, with one line `mod <file>;` in `main.rs` for each file. `tests/project_rules/test_layout.rs` enforces this layout (D104). A test waits with `wait_for`, and gets the default sheet and its tools from `tests/common/mod.rs` (D150). |
+| Tests | Each rule between steps has a test. Tests are for code only. No test reads the text of a document. The documents are `AGENTS.md`, `docs/`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, the comments of `graph.example.yaml`, `.md` pages of `roles/` and `SKILL.md`. |
 | Async | No async package. Use the standard library to start workers. |
 | Build | `Cargo.lock` is in git. Builds use `--locked`. |
 
@@ -153,13 +153,6 @@ A new package gets into this list only when all of these are correct:
 2. Its makers changed it in the last 12 months.
 3. This table gets one line that tells, in plain words, what the package does.
 4. The message to the person tells why the code cannot do the work without it.
-
-## Limits for lines of code
-
-- The supervisor (`src/graph.rs`, `src/engine.rs`, `src/main.rs`, `src/log.rs`, `src/lib.rs`): 10000 lines of code.
-- Each provider part: 400 lines of code.
-- Empty lines, comment lines and tests do not count.
-- Count with: `grep -v -E '^\s*(//|$)' <file> | wc -l`
 
 ## Output for a chat
 
@@ -193,7 +186,7 @@ The factory keeps each number that a provider gives. The documents tell each lim
 ## Rules for growth
 
 1. Add a part only after a run shows that it is necessary. A part is a new type of step, a new line for the sheet, or a new package.
-2. Obey the limits for lines of code.
+2. Obey the limits for lines of code in `src/AGENTS.md`.
 3. Each time you add a part, look for a part to remove.
 4. If a rule is too complex for the sheet, the worker makes that decision, not the supervisor.
 5. Copy no part from a different project until a run shows that it is necessary.

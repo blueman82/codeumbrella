@@ -14,6 +14,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.15.0] - 2026-12-31
 
+## [0.15.0] - 2026-12-31
+
 ### Changed
 
 - The size limit of each file of `docs/rules/` is 61440 bytes, not 40960 bytes. Run `codeumbrella init --update`.
