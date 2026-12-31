@@ -217,6 +217,7 @@ same_number() {
       fi
     done
     cp -p "./$file" "$new"
+    cp -p "./$file" "$new.before"
     # The exit status is the count of the conflicts, and above 127 an error.
     status=0
     g merge-file -p --diff3 -L HEAD -L base -L MERGE_HEAD "$tmp/stage-2" \
@@ -227,9 +228,6 @@ same_number() {
     fi
     changed="$changed $file"
     [ "$status" -ne 0 ] || merged="$merged $file"
-  done
-  for file in $changed; do
-    cp -p "./$file" "$(new_text "$file").before"
   done
   for file in $changed; do
     mv -f "$(new_text "$file")" "./$file" ||
