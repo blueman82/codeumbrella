@@ -57,6 +57,9 @@ const OTHER_STEP: &str = "  other:\n    type: command\n    run: [[echo, a]]\n";
 /// The line for settings that all stay.
 const KEPT: &str = "Your settings: all kept.";
 
+/// The first line of the report after one replaced change.
+const ONE_REPLACED: &str = "Your settings: 1 is replaced.";
+
 /// The start of the list of the steps and lines that differ.
 const OWN: &str = "These steps and lines differ from the default:";
 
@@ -301,7 +304,7 @@ fn a_command_line_that_the_two_sides_changed_gets_the_new_default() {
     let done = merge(BASE, &mine, &new);
     assert_eq!(done.text, new);
     let report = [
-        KEPT,
+        ONE_REPLACED,
         "1 change of yours is replaced, in the step show:",
         "  Yours:   limit=3600 first=60 quiet=30",
         "  Now:     limit=3600 first=300 quiet=120",
@@ -322,7 +325,7 @@ fn two_replaced_changes_each_name_their_step() {
     assert_eq!(done.text, new);
     let in_use = LINE_IN_USE.replace("line is", "lines are");
     let report = [
-        KEPT,
+        "Your settings: 2 are replaced.",
         "2 changes of yours are replaced:",
         "In the step plan:",
         "  Yours:   role: thinker # mine",
@@ -334,6 +337,28 @@ fn two_replaced_changes_each_name_their_step() {
         NOTHING,
     ];
     assert_eq!(done.report, report);
+}
+
+/// The first line counts the removed items and the replaced changes.
+#[test]
+fn the_first_line_counts_what_the_update_removed_and_replaced() {
+    let base = format!("{OVERRIDE}{BASE}");
+    let mine = swap(&base, TIMES_BEFORE, TIMES_OWN);
+    let new = swap(BASE, TIMES_BEFORE, TIMES);
+    let done = merge(&base, &mine, &new);
+    let head = "Your settings: 1 is removed, 1 is replaced.";
+    assert_eq!(done.report[0], head);
+    // One more removed step, one more replaced line and one clash of a setting.
+    let base = format!("{base}{OTHER_STEP}");
+    let mine = format!("{mine}{OTHER_STEP}");
+    let mine = swap(&mine, "role: planner", "role: thinker");
+    let mine = swap(&mine, "    model: opus\n", "    model: haiku\n");
+    let new = swap(&new, "role: planner", "role: writer");
+    let new = swap(&new, "    model: opus\n", "    model: sonnet\n");
+    let done = merge(&base, &mine, &new);
+    let head = "Your settings: 2 are removed, 2 are replaced.";
+    let want = changed("1 of them, in the step plan").replace(KEPT, head);
+    assert_eq!(done.report[0], want);
 }
 
 /// The person changed two lines of one command. The default changed one of
@@ -408,7 +433,7 @@ fn a_comment_that_the_two_sides_changed_gets_the_new_default() {
     let done = merge(BASE, &mine, &new);
     assert_eq!(done.text, new);
     let report = [
-        KEPT,
+        ONE_REPLACED,
         "1 change of yours is replaced, in a comment:",
         "  Yours:   # My words.",
         "  Now:     # New words.",
@@ -429,7 +454,7 @@ fn a_clash_of_a_top_line_names_that_line() {
     // new default has a path to neither of the two.
     let lost = no_path("show");
     let report = [
-        KEPT,
+        ONE_REPLACED,
         "1 change of yours is replaced, in the line start:",
         "  Yours:   start: show",
         "  Now:     start: push",
@@ -455,7 +480,7 @@ fn a_step_that_lost_its_path_gets_one_line() {
     let lost = no_path("my_scan");
     let differ = format!("{OWN} my_scan, own");
     let report = [
-        KEPT,
+        ONE_REPLACED,
         "1 change of yours is replaced, in the step plan:",
         "  Yours:   next: my_scan",
         "  Now:     next: other",
@@ -550,7 +575,8 @@ fn a_removed_key_of_a_step_that_stays_gets_one_line() {
     assert_eq!(done.text, BASE);
     let line = "Removed line: exit_codes, in the step plan.";
     let line = format!("{line} Your value: exit_codes: false.");
-    assert_eq!(done.report, [KEPT, line.as_str()]);
+    let head = "Your settings: 1 is removed.";
+    assert_eq!(done.report, [head, line.as_str()]);
     assert!(done.keep_before);
 }
 
@@ -606,7 +632,7 @@ fn a_removed_step_goes_away_and_a_step_of_the_person_stays() {
     assert_eq!(done.text, format!("{BASE}{OWN_STEP}"));
     let list = format!("{OWN} own");
     let report = [
-        KEPT,
+        "Your settings: 2 are removed.",
         "Removed step: other.",
         "Removed line: run, in the step other. Your value: run: [[echo, mine]].",
         list.as_str(),
@@ -680,6 +706,8 @@ fn a_name_with_no_step_goes_out_of_no_start() {
     assert_eq!(done.text, BASE);
     let line = "Removed name: other, in no_start. The sheet has no such step.";
     says(&done, line);
+    // The step `other` and its name went out.
+    says(&done, "Your settings: 2 are removed.");
     assert!(done.keep_before);
     // The name `push` does not come back to a sheet with no such step.
     let step = "  push:\n    type: command\n    run: [[git, push]]\n";
@@ -1008,6 +1036,88 @@ fn other_values_on_more_than_one_line_do_not_stop_the_merge() {
     assert_eq!(done.text, mine);
 }
 
+/// The steps of the small sheet as one map on more than one line.
+const ONE_MAP: &str = r#"steps: {
+  plan: {role: planner, provider: claude, model: opus, effort: medium, next: show},
+  show: {type: command, run: [[sh, -c, "limit=3600 first=300 quiet=30\necho end\n"]],
+    next: push},
+  push: {type: command, run: [[git, push]]}}
+"#;
+
+/// The merge cannot read these steps key by key. The default did not change
+/// them, so the update goes on. No wall can go away then.
+#[test]
+fn one_long_map_of_all_steps_keeps_the_names_of_its_steps() {
+    let (top, _) = BASE.split_once("steps:\n").expect("the steps");
+    let base = format!("{BUSY}{BASE}");
+    for head in ["steps: {", "steps: &all {"] {
+        let steps = swap(ONE_MAP, "steps: {", head);
+        let own = format!("{BUSY}{top}{steps}");
+        assert_eq!(value(&own), value(&base));
+        let done = merge(&base, &own, &base);
+        assert_eq!(done.text, own);
+        assert_eq!(done.report, [KEPT]);
+        assert!(!done.keep_before);
+        // The person removed the names of the default.
+        let mine = swap(&own, "no_start: [push]", "no_start: []");
+        let mine = swap(&mine, "no_wait: [push]", "no_wait: []");
+        let done = merge(&base, &mine, &base);
+        assert_eq!(done.text, own);
+        let back = [
+            KEPT,
+            "Back again: the inspector does not start the step push.",
+            "Back again: the step push does not wait for the load.",
+        ];
+        assert_eq!(done.report, back);
+        // The new default and the person each added a name.
+        let new = swap(&base, "no_start: [push]", "no_start: [push, plan]");
+        let mine = swap(&own, "no_start: [push]", "no_start: [push, show]");
+        let want = swap(&own, "no_start: [push]", "no_start: [push, plan, show]");
+        assert_eq!(merge(&base, &mine, &new).text, want);
+        // The long map does not have the step `push`.
+        let push = ",\n  push: {type: command, run: [[git, push]]}}\n";
+        let mine = swap(&own, push, "}\n");
+        let done = merge(&base, &mine, &base);
+        let want = swap(&mine, "no_start: [push]", "no_start: []");
+        let want = swap(&want, "no_wait: [push]", "no_wait: []");
+        assert_eq!(done.text, want);
+        let line = "Removed name: push, in no_start. The sheet has no such step.";
+        says(&done, line);
+        // A top line that comes back finds its step in the long map.
+        let old = format!("goal: push\n{base}");
+        let new = format!("goal: show\n{base}");
+        let done = merge(&old, &own, &new);
+        assert_eq!(done.text, format!("goal: show\n{own}"));
+    }
+}
+
+/// The merge cannot read these steps key by key, but git merges them with no
+/// clash. The names of the steps come from the merged sheet.
+#[test]
+fn a_tab_after_the_anchor_of_the_steps_keeps_the_names_of_the_merged_steps() {
+    let own = |sheet: &str| swap(sheet, "steps:\n", "steps: &all\t# my steps\n");
+    let short = format!("{BUSY}{BASE}");
+    let long = format!("{short}{OTHER_STEP}");
+    // The new default has a new step and its names.
+    let new = swap(&long, "no_start: [push]", "no_start: [push, other]");
+    let new = swap(&new, "no_wait: [push]", "no_wait: [push, other]");
+    let done = merge(&short, &own(&short), &new);
+    assert_eq!(done.text, own(&new));
+    let report = [
+        KEPT,
+        "New: the inspector does not start the step other.",
+        "New: the step other does not wait for the load.",
+    ];
+    assert_eq!(done.report, report);
+    assert!(!done.keep_before);
+    // The new default removed a step, and the person had added its name.
+    let mine = swap(&own(&long), "no_start: [push]", "no_start: [push, other]");
+    let done = merge(&long, &mine, &short);
+    assert_eq!(done.text, own(&short));
+    let line = "Removed name: other, in no_start. The sheet has no such step.";
+    says(&done, line);
+}
+
 #[test]
 fn a_second_update_changes_nothing() {
     let mine = swap(BASE, "max_dollars: 200", "max_dollars: 900");
@@ -1199,7 +1309,7 @@ fn one_clash_gives_the_full_output_and_the_three_files() {
         let shown: Vec<&str> = text.lines().filter(other).collect();
         let want = [
             "Merged .codeumbrella/graph.yaml",
-            KEPT,
+            ONE_REPLACED,
             "1 change of yours is replaced, in the step show_github_checks:",
             "  Yours:   limit=3600 first=60 quiet=30",
             "  Now:     limit=3600 first=300 quiet=120",
@@ -1743,7 +1853,7 @@ fn the_report_comes_before_a_failed_write_of_the_copy() {
     // The update is not complete, so its last line does not come.
     let want = [
         "Merged .codeumbrella/graph.yaml",
-        KEPT,
+        ONE_REPLACED,
         "1 change of yours is replaced, in the step show_github_checks:",
         "  Yours:   limit=3600 first=60 quiet=30",
         "  Now:     limit=3600 first=300 quiet=120",
