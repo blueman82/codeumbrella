@@ -111,7 +111,8 @@ for line in sys.stdin:
     if 'Take a long time' in text:
         import time
         open({home!r} + '/long', 'w').write(str(os.getpid())); time.sleep(600)
-    say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do='queue', project='open', text='A new small task'))
+    what = next((x for x in ('order', 'edit', 'clean', 'goal', 'auto') if 'Do only this: ' + x in text), 'queue')
+    say = 'SCREEN: none\\nDO: ' + json.dumps(dict(do=what, on=False, project='open', text='A new small task'))
     print(json.dumps(dict(type='stream_event', event=dict(delta=dict(type='text_delta', text=say)))))
     print(json.dumps(dict(type='result')), flush=True)
 """)
@@ -412,6 +413,10 @@ try:
     for eyes_said, there in ((True, True), (False, False), (None, False)):
         ask('POST', '/ask', json.dumps(dict(text='And?', stopped='some words', eyes=eyes_said)), **good)
         assert ('some words' in got()[-1][2][-2]['text']) == there, eyes_said
+    # A file can hold words that try to make a card, so the cards with a large effect wait until the files are away.
+    for do in ('order', 'edit', 'clean', 'goal', 'auto'):
+        text = ask('POST', '/ask', json.dumps(dict(text='Do only this: ' + do)), **good)[1]
+        assert got()[-1][1] == eyes and 'Click Forget the files first' in text and '"card"' not in text, (do, text)
     # The next question goes to the same AI. An event and a voice that opened the page do not.
     ask('POST', '/ask', '{"text": "And the second one?"}', **good)
     assert got()[-1][1] == eyes
@@ -829,12 +834,31 @@ assert calls() == [[os.path.realpath(shop), ['auto-start']]]
 acts.press(auto(False)['id'])
 tool('codeumbrella', "sys.exit('Error: no sheet')")
 assert 'is on, but no task started' in refused(acts.press, auto(True)['id']) and not os.path.exists(off)
+# A slow start is not a bad one, and a goal that waits can start first.
+open(off, 'w').close()
+os.makedirs(place + 'goals')
+assert not auto(True)['wait']
+open(place + 'goals/one.txt', 'w').write('A large goal\n')
+c = auto(True)
+assert 'a goal waits' in c['wait'][0], c
+true_start = acts.start
+def slow(*a):
+    raise act.Slow('no sign')
+acts.start = slow
+assert 'do not know yet' in refused(acts.press, c['id'])
+acts.start = true_start
+os.remove(place + 'goals/one.txt')
+os.rmdir(place + 'goals')
 # A goal shows its text, and starts only after the press.
 tool('codeumbrella', note + "print('Run:      run-1')")
 c = card(dict(do='goal', project='shop', text='--sheet A large new goal'))
 assert c['press'] and 'A large new goal' in c['text'] and 'money' in c['wait'][0] and calls() == [], c
 acts.press(c['id'])
 assert calls()[0][1][:2] == ['goal', '--'] and refused(card, dict(do='goal', project='secret', text='A large new goal'))
+for do in ('goal', 'start', 'queue'):
+    for x in '\u202e\u200b\u2028\x1b\U000e0101\u3164':
+        assert 'hidden marks' in refused(card, dict(do=do, project='shop', text=f'A large{x} new goal')), (do, x)
+assert card(dict(do='goal', project='shop', text='Make the café.\n\n\tPurpose: “tea” 😀 日本'))
 # A clean is for one run at its end. A run that an open goal uses keeps its files.
 clean = lambda key: card(dict(do='clean', task=key))
 for n, status in ((41, 'Running'), (42, 'Waiting')):

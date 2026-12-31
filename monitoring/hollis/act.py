@@ -18,6 +18,10 @@ class Refused(Exception):
     """The reason, in words for the person."""
 
 
+class Slow(Refused):
+    """The command works, but it gave no sign in time."""
+
+
 COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a task that hold a command, as `is_command` in the sheet
 # The marks and letters that show nothing. All other hidden characters have a category of Unicode that starts with C or Z.
 HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U0001d159\U000e0000-\U000e0fff]')
@@ -28,6 +32,11 @@ LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
 NOTE = re.compile(rf'(?:{MARK})?[ \t]*(?:\*\*|__)?For the person\b[^:]*:')
 ITEM = re.compile(MARK)
+
+
+def unseen(text):
+    """If the text has a mark that nobody sees. It can hide or turn the words that the person reads on the card."""
+    return any(unicodedata.category(x)[0] in 'CZ' and x not in '\n\t ' or HIDDEN.match(x) for x in text)
 
 
 def text_of(path):
@@ -348,6 +357,9 @@ class Acts:
                         raise Refused(f'The automatic start of {p["name"]} is {"on" if on else "off"} already.')
                     c.update(press=True, on=on, args=None, title=f'Turn the automatic start {"on" if on else "off"} in {p["name"]}?',
                              text='The next task of the queue starts at once if a place is free, and more tasks follow. A stopped task can hold them.' if on else 'No task of the queue starts by itself then. The tasks at work go on.')
+                    goals = place + 'goals'
+                    if on and os.path.isdir(goals) and any(not f.startswith('.') for f in os.listdir(goals)):
+                        c['wait'] = ['a goal waits, and it can start first. It can use a lot of money']
                 elif do == 'goal':
                     task = self.task_text(p, str(q.get('text') or ''))
                     c.update(press=True, title=f'Start this goal in {p["name"]}?', text=task, args=['goal', '--', task], wait=['a goal becomes several tasks, so it can use a lot of money'])
@@ -419,8 +431,7 @@ class Acts:
             raise Refused('I cannot read that task exactly, so I do not change it.')
         end = '\r\n' if '\r\n' in old else '\n'
         find, put = (str(q.get(k) or '').replace('\r\n', '\n') for k in ('find', 'put'))
-        # A mark that nobody sees can hide or turn the words that the person reads on the card.
-        if any(unicodedata.category(x)[0] in 'CZ' and x not in '\n\t ' or HIDDEN.match(x) for x in put) or len(put) > 6000:
+        if unseen(put) or len(put) > 6000:
             raise Refused('The new words have hidden marks or are too long, so I do not use them.')
         find, put = find.replace('\n', end), put.replace('\n', end)
         if find:
@@ -524,6 +535,8 @@ class Acts:
                 line = next((l for _, _, s in runs for l in s['task'].split('\n') if l.startswith(field)), None)
                 if line and (field == 'Test command:' or 'Test command:' in line or runs and field in runs[0][2]['task']):
                     text += ('\n\n' if field == 'Test command:' else '\n') + line
+        if unseen(text):
+            raise Refused('The words have hidden marks, so I do not use them. Tell me again, please.')
         return text
 
     @staticmethod
@@ -586,6 +599,8 @@ class Acts:
             return 'The automatic start is off.'
         try:
             self.start(['auto-start'], project)
+        except Slow as err:
+            raise Refused('The automatic start is on. I do not know yet if a task started.') from err
         except Refused as err:
             raise Refused(f'The automatic start is on, but no task started. {err}') from err
         return 'The automatic start is on.'
@@ -615,7 +630,7 @@ class Acts:
             time.sleep(.2)
         if kind == 'clean':
             raise Refused('It still removes the files. A large folder can use some minutes.')
-        raise Refused('The factory command started, but it gave no sign yet. Look at the task in a minute.')
+        raise Slow('The factory command started, but it gave no sign yet. Look at the task in a minute.')
 
     def answers(self, task):
         return sum(e['event'] == 'answered' for e in facts.read_lines(self.find(task)['dir'] + 'events.jsonl')) if task and os.path.exists(self.find(task)['dir'] + 'events.jsonl') else 0
