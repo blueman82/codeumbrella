@@ -2500,7 +2500,8 @@ steps:
   # `body.md`. It refuses words that stop the checks on GitHub, such as
   # `[skip ci]`. It also refuses a closing word before an issue, such as
   # `fixes #5`. White space counts as one space, also at a line end. It does
-  # not read a title that is a link or not there.
+  # not read a title that is a link or not there. The list `skip_words` has
+  # the words in brackets, and `open_goal_pr` reads it too.
   #
   # The check reads only the paper. The person can change the title on GitHub,
   # and the PR text can still close an issue.
@@ -2567,7 +2568,7 @@ steps:
           t=.codeumbrella/runs/{run}/papers/pr/title.txt
           if [ -f "$t" ] && [ ! -L "$t" ]; then
             # This is the text that GitHub gets: the shell removes each NUL byte.
-            title=$(cat "$t") && words=$(printf '%s\n' "$title" | LC_ALL=C awk '
+            title=$(cat "$t") && words=$(printf '%s\n' "$title" | LC_ALL=C awk -v skips="$1" '
               { text = text $0 " " }
               END {
                 # One space at the start gives each word a sign before it.
@@ -2578,7 +2579,7 @@ steps:
                 repo = "[a-z0-9_.-]+/[a-z0-9_.-]+"
                 link = "https?://(www[.])?github[.]com/[^ ]*"
                 issue = "((" repo ")?#[0-9]+|gh-[0-9]+|" link ")"
-                if (match(low, /\[(skip ci|ci skip|no ci|skip actions|actions skip)\]/))
+                if (match(low, "\\[(" skips ")\\]"))
                   found = substr(text, RSTART, RLENGTH)
                 else if (match(low, "[^a-z0-9]" word "((( *: *)| +)" issue "|#[0-9]+)"))
                   found = substr(text, RSTART + 1, RLENGTH - 1)
@@ -2699,6 +2700,8 @@ steps:
             echo "refused, body.md has the heading \"$found\". This text does not go to GitHub. After a stop, write write_pr as the value of at in state.json, and then use resume." >&2
             exit 1
           }
+        - sh
+        - &skip_words skip ci|ci skip|no ci|skip actions|actions skip
       - - sh
         - -c
         - |
@@ -3063,11 +3066,12 @@ steps:
   # This is for a paper test that no code can repair. The planner corrects
   # only that test.
   #
-  # A report can have problems only in the paper `pr`, in `body.md`. An example
-  # is a heading or an open HTML comment that `size_check` refuses. Refused
-  # words in `title.txt` are a second example. Then the
-  # builder changes no file and gives a good result. The run goes to `write_pr`, where the writer
-  # corrects the text. It uses no try of `plan`.
+  # A report can have problems only in the paper `pr`, in `body.md` or
+  # `title.txt`. An example is a heading or an open HTML comment in `body.md`
+  # that `size_check` refuses. Refused words in `title.txt` are a second
+  # example. Then the builder changes no file and gives a good result. The run
+  # goes to `write_pr`, where the writer corrects the text. It uses no try of
+  # `plan`.
   #
   # For a report with only `No check:` or `Not complete:` parts, the builder
   # changes no file. The checkers then look again, with no try of `plan`.
@@ -6044,9 +6048,9 @@ steps:
           # The person writes this title, and no worker corrects it. So the step
           # changes each sign that GitHub reads as a command. The new spaces
           # count for the cut.
-          title=$(jq -er "$no_chat_jq"'
+          title=$(jq -er --arg skips "$2" "$no_chat_jq"'
             def safe:
-              gsub("\\[(?<w>skip\\s+ci|ci\\s+skip|no\\s+ci|skip\\s+actions|actions\\s+skip)\\]"; "(\(.w))"; "i")
+              gsub("\\[(?<w>" + ($skips | gsub(" "; "\\s+")) + ")\\]"; "(\(.w))"; "i")
               | gsub("#(?<d>[0-9])"; "# \(.d)")
               | gsub("(?<g>gh-)(?<d>[0-9])"; "\(.g) \(.d)"; "i")
               | gsub("(?<s>https?):(?<l>//(www\\.)?github\\.com/)"; "\(.s): \(.l)"; "i");
@@ -6093,6 +6097,7 @@ steps:
           } > "$p/body.md" || exit 1
         - sh
         - *goal_shell
+        - *skip_words
       - *open_the_pr
     next: check_goal_pr
 
