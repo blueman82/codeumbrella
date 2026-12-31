@@ -5,6 +5,7 @@
 mod answer_giver;
 mod background_run;
 mod builder_hook;
+mod command_position;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;

@@ -2225,7 +2225,7 @@ impl Run {
         if step.kind == Kind::Fan {
             return Ok(());
         }
-        (self.held, self.waited) = self.admit(name, step, graph.busy_for(name));
+        (self.held, self.waited) = self.admit(name, step, graph);
         if !self.waited.is_zero() {
             self.state.since = Some(log::now()?);
             self.save()?;
@@ -2238,12 +2238,11 @@ impl Run {
     /// `one_at_a_time`. After a wait for the position it reads the load again.
     /// A run does not hold the position while it waits for the load. It gives
     /// the position and the time of all waits.
-    fn admit(
-        &self,
-        name: &str,
-        step: &Step,
-        busy: Option<&Busy>,
-    ) -> (Option<FolderLock>, Duration) {
+    fn admit(&self, name: &str, step: &Step, graph: &Graph) -> (Option<FolderLock>, Duration) {
+        let busy = graph.busy_for(name);
+        // With the checks of GitHub, a command step runs no test.
+        let wants =
+            step.one_at_a_time && (step.kind != Kind::Command || graph.checks == Checks::Local);
         let high = |spent| busy.and_then(|b| Some((b, high_load(name, b, spent)?)));
         // The maximum counts all waits for the load of this start.
         let (mut spent, mut position) = (Duration::ZERO, Duration::ZERO);
@@ -2252,7 +2251,7 @@ impl Run {
             if let Some((busy, load)) = wait {
                 spent += self.wait_load(name, busy, load, spent);
             }
-            let (held, waited) = self.take_position(name, step);
+            let (held, waited) = self.take_position(name, wants);
             position += waited;
             wait = if waited.is_zero() { None } else { high(spent) };
             if wait.is_none() {
@@ -2347,13 +2346,13 @@ impl Run {
         log::event(&self.dir, "took_position", fields);
     }
 
-    /// For a step with `one_at_a_time`, waits for the position and takes it.
+    /// For a step that `wants` the position, waits for it and takes it.
     /// The position is a lock of the system, so it is free after a kill. With
     /// an error it prints one line, and the step works with no position. It
     /// also gives the time of the wait, which is zero with no wait.
     // ponytail: no sequence of the runs that wait. Add one if a run waits long.
-    fn take_position(&self, name: &str, step: &Step) -> (Option<FolderLock>, Duration) {
-        let Some(path) = self.position.as_deref().filter(|_| step.one_at_a_time) else {
+    fn take_position(&self, name: &str, wants: bool) -> (Option<FolderLock>, Duration) {
+        let Some(path) = self.position.as_deref().filter(|_| wants) else {
             return (None, Duration::ZERO);
         };
         let (mut begin, mut pause) = (None::<Instant>, FIRST_PAUSE);
@@ -2680,7 +2679,7 @@ impl Run {
                     let before = kept.get(name).or(before);
                     // Free at the end of this part. A fan part has no `skip_if`,
                     // and `test-kept` reads no result of a fan part.
-                    let (_position, waited) = self.admit(name, s, graph.busy_for(name));
+                    let (_position, waited) = self.admit(name, s, graph);
                     let checked = if waited.is_zero() {
                         Ok(())
                     } else {
@@ -3671,7 +3670,7 @@ fn refusal(trace: &Path) -> Option<String> {
     // With no count, a refusal could come again and again.
     log::append(&file, "refused\n").ok()?;
     Some(format!(
-        "{line}\nThe supervisor does not accept this good result. Run the test targets that your change can break, each one in full, and each other part of the test command. If your change can break no target of a test part, run one target of that part. If you cannot tell which test targets, or if no language page names them, run all tests. After an incorrect target name, also run all tests. Run each one as one command, with the mark `{MARK}` at its start. Then give your result again. If a part gets no good run, give `ok: false` and name the part."
+        "{line}\nThe supervisor does not accept this good result. Run the test targets that your change can break, each one in full, and each other part of the test command. If your change can break no target of a test part, run one target of that part. If it can break all targets, or if you cannot tell which ones, run the targets nearest to your changed files. A later step runs all tests. Run all tests only if no language page names the targets, or after an incorrect target name. Run each one as one command, with the mark `{MARK}` at its start. Then give your result again. If a part gets no good run, give `ok: false` and name the part."
     ))
 }
 

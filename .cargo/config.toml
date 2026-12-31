@@ -3,7 +3,7 @@
 [target.'cfg(unix)']
 runner = ["sh", "-c", 'd=$(git --exec-path 2>/dev/null) && PATH="$d:$PATH"; exec "$@"', "sh"]
 
-# A full test with one thread for each core makes the computer slow. Thus
-# `cargo test` uses 6 test threads. A value from the shell wins.
+# `cargo test` uses 12 test threads. The test position of the factory keeps a
+# second full test away. A value from the shell wins.
 [env]
-RUST_TEST_THREADS = "6"
+RUST_TEST_THREADS = "12"
