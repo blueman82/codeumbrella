@@ -92,7 +92,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - While `.codeumbrella/auto-start.off` is there, no run starts by itself. The active runs go on. (D190)
 - `auto-start` holds a kernel lock on `auto-start.lock` (mode `0200`) from its checks until the task is in its run. `goal --next` too. (D190)
 - A fault is a stop with `why` `problem` or `kill`, with no `resumed` or `requeued` after it. While one is open, nothing starts. (D190)
-- `auto-start` looks for a fault before and after the count of the runs. A fault after the second look does not hold that one start. (D193)
+- `auto-start` looks for a fault before and after the count of the runs. A fault after the second look does not hold that one start. (D194)
 - The fault of a goal task counts only until the end of its goal. A Stopped run with a held `lock` also holds the starts. (D190)
 - `stop` for such a fault ends no command. It writes `stopped` with `person_stop`. (D190)
 - Running and Waiting runs count. So do an unreadable notebook, and for 60 seconds a folder with none. (D190)
