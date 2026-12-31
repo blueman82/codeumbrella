@@ -934,7 +934,7 @@ Set by: the person, 11 December 2026
 - The Clippy check `let_underscore_must_use` is on in each test file. `let _ =` before a guard removes the folder immediately.
 - The line is at the top of each test file. The `[lints]` table of `Cargo.toml` also checks `src/`.
 
-Rule: AGENTS.md, the row `tests/` of the part "Structure"
+Rule: `tests/AGENTS.md`, the part "Helpers and workers"
 
 ## D104. The folders of `tests/` follow the code
 
@@ -948,7 +948,7 @@ Set by: the person, 11 December 2026
 - The move kept each test. The count of good tests was the same before and after the move.
 - Two runs that each add a test to one area can each change its `main.rs`. The lines `mod` are in the sequence of the alphabet, so most such changes are on different lines.
 
-Rule: AGENTS.md, the row `Test layout` of `## Rust rules`.
+Rule: `tests/AGENTS.md`, the part `Test layout`.
 
 ## D105. Workers read muninn
 
@@ -1068,7 +1068,7 @@ Set by: the person, 25 December 2026
 - The supervisor had 2090 lines, and the limit was 2100. Thus the work of issue 155 had room for 10 lines only.
 - The limit of each tool part stays at 280 lines.
 
-Rule: `AGENTS.md`, the part `Limits for lines of code`, and `tests/project_rules/supervisor_lines.rs`
+Rule: `src/AGENTS.md`, the part `Limits for lines of code`, and `tests/project_rules/supervisor_lines.rs`
 
 ## D112. A yes at the PR question is for one checked commit
 
@@ -1482,7 +1482,7 @@ Set by: the person, 26 December 2026, from open follow-up tasks
 - `README.md` did not tell that the runner of `required_checks` gets the environment of the supervisor. The container of the example gets no value of it.
 - The rule about the folders of a test with its own `TMPDIR` was in `docs/rules/sheet.md`. A worker who does not change the sheet does not read that page. So the rule moved into the row `Tests` of `AGENTS.md`. Three double texts went out of `AGENTS.md` to make space.
 
-Rule: docs/rules/sheet.md, the lines with the mark D129, and `AGENTS.md`, the row `Tests`
+Rule: docs/rules/sheet.md, the lines with the mark D129, and `tests/AGENTS.md`, the part `Helpers and workers`
 
 ## D130. `lock` always has its text, and a clock change on Linux hides no live command
 
@@ -2144,7 +2144,7 @@ The timer of the sheet counts only the test commands. The timer of the setups al
 
 The measured numbers are from before the last repair. That repair merged two of the five setups: `copy_repairs.rs` uses the setup of `copy_tests.rs`. So `tests/sheet/` has four shared setups at this time.
 
-Rule: AGENTS.md, part Rust rules: "A test waits with `wait_for`, and gets the default sheet and its tools from `tests/common/mod.rs`."
+Rule: `tests/AGENTS.md`, part `Test layout`: "A test waits with `wait_for`, and gets the default sheet and its tools from `tests/common/mod.rs`."
 
 ## D151. The roles limit the time for test runs and measures
 
@@ -2882,3 +2882,18 @@ These sentences no longer apply:
 - D140: "A command shows that only master and the version files make the new commit different."
 
 Rule: `docs/rules/merge.md` and `docs/rules/versions.md`, the lines with the mark D187.
+
+## D187. Five folders have their own rules file
+
+Set by: the person, 30 December 2026
+
+- The cause: the root `AGENTS.md` had 22527 bytes, and its limit is 22528. Each new rule made a different rule shorter.
+- Selected: one `AGENTS.md` in `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/`. A `CLAUDE.md` points to it.
+- Refused: one page for each folder in `docs/rules/`. The step `copy` gives a worker the rules of a folder only from that folder.
+- The rules that each worker or a chat must know stay in the root file.
+- `init` does not copy the new files. `cargo package` puts them only into an archive of this project, and `publish = false` keeps it here.
+- The plugin has the full project as its source, so the new files are also in that source. The plugin brings only the chat command.
+- The tests accept only the two file names `AGENTS.md` and `CLAUDE.md` in `src/` and `tests/`.
+- Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
+
+Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".

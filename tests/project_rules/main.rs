@@ -6,6 +6,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 mod document_tests;
+mod folder_rules;
 mod free_space_option;
 mod loop_limits;
 mod no_muninn_store;
