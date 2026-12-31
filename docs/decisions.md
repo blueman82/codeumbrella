@@ -3077,6 +3077,8 @@ The causes: four gaps stayed in the automatic start.
 The solutions:
 
 - A run with `closed` after its last `stopped` has no open fault. This changes D190. There, only `resumed` or `requeued` after the stop ended a fault.
+- `clean` ends a hold. So the chat runs it on a Stopped run only as it runs `stop`.
+- This also applies to `clean` with no run id. `AGENTS.md` has this rule.
 - `clean` prints a line `Closed:` for each open fault that it ends. A `clean` with no run id that keeps each open fault was rejected, because the fault would hold again.
 - `queue` and `status` hold `auto-start.lock` during the repair of a dead run. We use this one.
 - An event before the status was rejected. The run then counts as Running, and a start with a free position does not wait.

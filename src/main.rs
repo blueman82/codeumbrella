@@ -1195,9 +1195,15 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
 /// Does `repair` for `queue` and `status`. With `auto`, no automatic start
 /// comes between the writes of the repair.
 fn repair_between_starts(auto: bool, dir: &Path, out: &mut Out) -> Result<bool> {
-    // With no dead run, the command does not wait for a start.
-    let dead = auto && dead_run(dir)?.is_some();
-    let _lock = dead.then(start_lock).transpose()?;
+    if !auto {
+        return repair(dir, out);
+    }
+    // With no dead run, the command does not wait for a start. A run that
+    // dies after this check gets its repair from a later command.
+    if dead_run(dir)?.is_none() {
+        return Ok(false);
+    }
+    let _lock = start_lock()?;
     repair(dir, out)
 }
 

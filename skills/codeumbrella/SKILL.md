@@ -307,11 +307,11 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 
 ### With the line `auto_start`
 
-- With the line `auto_start` in `graph.yaml`, the factory starts the next queue task itself. Do not start it with `run --next`, apart from the next point. This also applies after `requeue`. A parked stop holds all starts until `resume`, `requeue` or `stop` for that run. Add the line only when the person says so.
+- With the line `auto_start` in `graph.yaml`, the factory starts the next queue task itself. Do not start it with `run --next`, apart from the next point. This also applies after `requeue`. A parked stop holds all starts until `resume`, `requeue`, `stop` or `clean` for that run. Add the line only when the person says so.
 - After a `git pull` that frees a held task, run `codeumbrella run --next`. Do this only if `codeumbrella queue` shows a free position and no line `Waits:`.
 - Look for questions of runs that you did not start. Use `codeumbrella status`.
 - After a restart of the computer, run `codeumbrella queue`. It repairs the dead runs.
-- A line `Automatic start: held` names a run with a fault. Tell the person. Use `resume`, `requeue` or `stop` for it only as the rules above tell.
+- A line `Automatic start: held` names a run with a fault. Tell the person. Use `resume`, `requeue`, `stop` or `clean` for it only as the rules above tell.
 - The file `.codeumbrella/auto-start.off` stops the starts. Make it only when the person says so.
 
 ## Work that is not in the run
