@@ -2265,3 +2265,23 @@ fn the_cost_query_of_each_role_lists_test_before_as_checker() {
         fs::read_to_string(root().join("monitoring/grafana/dashboards/codeumbrella.json")).unwrap();
     assert!(text.contains("WHEN 'test_before' THEN 'checker'"));
 }
+
+#[test]
+fn own_cores_counts_a_sample_with_no_row_of_the_task_as_0() {
+    if skip() {
+        return;
+    }
+    let fix = database(&[]);
+    // The task of the step has a row in one of the two samples of the step.
+    add_rows(
+        &fix.db,
+        "DELETE FROM computer_samples; DELETE FROM task_cpu; DELETE FROM steps;
+         INSERT INTO steps (project, run_id, line, time, step, seconds)
+           VALUES ('p', 'r', 1, '2025-12-01T10:05:00Z', 'build', 300);
+         INSERT INTO computer_samples (time)
+           VALUES ('2025-12-01T10:01:00Z'), ('2025-12-01T10:02:00Z');
+         INSERT INTO task_cpu VALUES ('2025-12-01T10:01:00Z', 'p', 'r', 3.0);",
+    );
+    let answers = panel_answers(&fix, "Each step and the computer");
+    assert!(near(&column(&answers, "own_cores")[0], 1.5), "{answers:?}");
+}

@@ -3164,3 +3164,48 @@ The known limits:
 - The supervisor does not read the output of a stopped run.
 
 Rule: `docs/rules/sheet.md`, the lines with the mark D198.
+
+## D199. The monitoring records the computer, the tasks and the test runs
+
+Date: 31 December 2026.
+
+The cause: the record gave the time of each step, but no cause for a slow step.
+
+The source of the numbers:
+
+- The exporter reads the tools of the computer and the `trace` files. We use this one. It is one change in one script, and the test runs of earlier runs also count.
+- Events of the supervisor about test runs and processor use were rejected. New event types and more supervisor code are necessary for them. Runs from before the change give no numbers.
+
+The position of the numbers:
+
+- New tables in `metrics.db`. We use this one. A row can have a run id, and it stays when Docker removes its containers.
+- New Prometheus metrics were rejected. Their labels can have no run id (D87), and `docker compose down` removes their data.
+
+The start of a test run:
+
+- The end of the Bash command before it, if that is after the time of the command. We use this one.
+- The time of the command was rejected. Claude can send many commands in one turn, and they run one after the other.
+
+The time of the two charts:
+
+- 24 hours, with the option `timeFrom` of each chart. We use this one. A slow step is then easy to see.
+- 30 days was rejected, because one step is too small to see. The table `Compare days` shows the earlier days.
+
+The speed of the table `Each step and the computer`:
+
+- For each step, the query reads only the samples in the time of that step. We use this one. No function changes the column `time`, so SQLite uses its key.
+- A query that reads all samples for each step was rejected. With 30 days of samples, it used 18 seconds.
+
+What the numbers mean:
+
+- A test run is one Bash command that starts with the mark `: test_command; `, as for the supervisor.
+- The memory in use is the number of the app `Activity Monitor`. File caches do not count.
+- The processor use is in cores. The commands of a task are below the command in its file `lock`.
+- The exporter writes one sample each minute, because each pass copies the full database.
+- The samples stay for 30 days. The test runs stay with no limit, because their number is small.
+- The table of the test runs has no text of a command, because a command can have private text.
+- `Compare days` counts only test runs of 60 seconds or more. A shorter one is usually a check of the layout.
+
+The known limits are in `monitoring/README.md`.
+
+Rule: `docs/rules/safety.md`, the line with the mark D199.

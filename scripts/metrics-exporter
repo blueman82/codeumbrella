@@ -2,7 +2,10 @@
 """Read the run folders of all projects into SQLite, and serve `/metrics`.
 
 The exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and
-`events.jsonl` of each run. It writes the work file `<db>.work`, and after
+`events.jsonl` of each run. It also reads each `trace` file, for the time of
+each test run, and the file `lock` of each live run, for its processor use.
+The tools `ps`, `vm_stat` and `sysctl` give the numbers of the computer. The
+exporter writes the work file `<db>.work`, and after
 each pass it puts a copy at the database path with one rename. It gives the
 metrics in the Prometheus text format. It writes no file in a project folder.
 
@@ -35,12 +38,15 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import TypeVar
 
 # The waits of a run have one home, with Hollis. No cache file goes there.
 sys.dont_write_bytecode = True
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "monitoring/hollis"))
 from run_waits import dead_since, kill_stop, pauses  # noqa: E402
+
+T = TypeVar("T")
 
 PORT = 9477
 HOST = "127.0.0.1"
@@ -71,6 +77,11 @@ NOTICE_SCRIPT = [
 ]
 NOTICE_TIMEOUT = 10
 SYSCTL_TIMEOUT = 5
+TOOL_TIMEOUT = 5
+SAMPLE_SECONDS = 60
+SAMPLE_KEEP_SECONDS = 30 * 86400
+# The start of a test run, as the supervisor knows it.
+TEST_MARK = ": test_command; "
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects(path TEXT PRIMARY KEY, name TEXT,
@@ -107,6 +118,16 @@ CREATE TABLE IF NOT EXISTS clock_steps(time TEXT PRIMARY KEY, seconds REAL);
 CREATE TABLE IF NOT EXISTS sleep_samples(time TEXT PRIMARY KEY,
   slept_seconds REAL);
 CREATE TABLE IF NOT EXISTS notices(key TEXT PRIMARY KEY, time TEXT);
+CREATE TABLE IF NOT EXISTS computer_samples(time TEXT PRIMARY KEY,
+  memory_used INTEGER, memory_total INTEGER, swap_used INTEGER,
+  cpu_cores REAL);
+CREATE TABLE IF NOT EXISTS task_cpu(time TEXT, project TEXT, run_id TEXT,
+  cores REAL, PRIMARY KEY (time, project, run_id));
+CREATE TABLE IF NOT EXISTS test_runs(project TEXT, run_id TEXT, trace TEXT,
+  n INTEGER, step TEXT, started TEXT, ended TEXT, seconds REAL, ok INTEGER,
+  others INTEGER, PRIMARY KEY (project, run_id, trace, n));
+CREATE TABLE IF NOT EXISTS trace_files(path TEXT PRIMARY KEY, size INTEGER,
+  changed INTEGER);
 """
 
 # The tables with rows of one run. A pass writes them again.
@@ -119,6 +140,11 @@ TIME_RE = re.compile(
 RUN_ID_RE = re.compile(r"run-(\d+)-")
 EXIT_RE = re.compile(r"exit (\d+) (\S+)")
 BOOT_RE = re.compile(r"sec = (\d+)")
+TRACE_RE = re.compile(r"(.+)\.[0-9]+\.trace\.jsonl")
+PID_RE = re.compile(r"[0-9]{1,10}")
+PAGE_SIZE_RE = re.compile(r"page size of (\d+) bytes")
+PAGES_RE = re.compile(r"^([^:\n]+):\s+(\d+)\.$", re.MULTILINE)
+SWAP_RE = re.compile(r"used = (\d+(?:\.\d+)?)M")
 
 HELP = {
     "codeumbrella_runs": "Runs of each project by status.",
@@ -1134,6 +1160,306 @@ def save_run(con: sqlite3.Connection, key: str, run: Run, runs: list[Run],
 
 
 # ---------------------------------------------------------------------------
+# The numbers of the computer
+
+
+def read_tool(command: list[str], parse: Callable[[str], T]) -> T | None:
+    """Start a tool of the computer, and give the numbers of its text.
+
+    Returns:
+        None for each problem of the tool, after one line on stderr.
+    """
+    try:
+        # With a different locale, a number can have a comma.
+        out = subprocess.run(command, check=True, capture_output=True,
+                             text=True, encoding="utf-8",
+                             timeout=TOOL_TIMEOUT,
+                             env={**os.environ, "LC_ALL": "C"})
+        return parse(out.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as err:
+        print(f"metrics-exporter: cannot use {os.path.basename(command[0])}: "
+              f"{err}", file=sys.stderr)
+        return None
+
+
+def parse_ps(text: str) -> dict[int, tuple[int, float]]:
+    """Give `(parent, %cpu)` of each command of the `ps` text.
+
+    Raises:
+        ValueError: The text has no command, or a bad line.
+    """
+    found = {}
+    for line in text.splitlines():
+        pid, parent, cpu = line.split()
+        found[int(pid)] = (int(parent), float(cpu))
+    if not found:
+        raise ValueError("no command in the text")
+    return found
+
+
+def parse_vm_stat(text: str) -> int:
+    """Give the bytes of memory in use, as `Activity Monitor` counts them.
+
+    Raises:
+        ValueError: The text does not have the page size or a count.
+    """
+    size = PAGE_SIZE_RE.search(text)
+    pages = {name: int(count) for name, count in PAGES_RE.findall(text)}
+    try:
+        used = (pages["Anonymous pages"] - pages["Pages purgeable"]
+                + pages["Pages wired down"]
+                + pages["Pages occupied by compressor"])
+    except KeyError as err:
+        raise ValueError(f"no count of {err}") from None
+    if size is None:
+        raise ValueError("no page size")
+    return int(size.group(1)) * used
+
+
+def parse_sysctl(text: str) -> tuple[int, int]:
+    """Give the bytes of the memory and of the swap in use.
+
+    Raises:
+        ValueError: The text does not have the two numbers.
+    """
+    total, _, rest = text.partition("\n")
+    swap = SWAP_RE.search(rest)
+    if swap is None:
+        raise ValueError("no swap in the text")
+    return int(total), int(float(swap.group(1)) * 2 ** 20)
+
+
+def run_commands(projects: list[tuple[str, list[Run]]],
+                 now: float) -> dict[int, tuple[str, str]]:
+    """Give `(project, run id)` of each live run, by its command number."""
+    found = {}
+    for key, runs in projects:
+        for run in runs:
+            if (run.status() != "Running"
+                    or dead_since(run.folder, now) is not None):
+                continue
+            try:
+                text = read_plain(os.path.join(run.folder, "lock")) or ""
+            except OSError as err:
+                unreadable(err)
+                continue
+            first = text.split("\n", 1)[0]
+            if PID_RE.fullmatch(first):
+                found[int(first)] = (key, run.id)
+    return found
+
+
+def task_cores(commands: dict[int, tuple[int, float]],
+               runs: dict[int, tuple[str, str]]) -> dict[tuple[str, str], float]:
+    """Give the cores of each run with a command in `commands`.
+
+    A command counts for the nearest command of a run at or above it.
+    """
+    cpu = {run: 0.0 for pid, run in runs.items() if pid in commands}
+    for start, (_, percent) in commands.items():
+        pid = start
+        seen = set()
+        # A command can be its own parent.
+        while pid in commands and pid not in seen:
+            if pid in runs:
+                cpu[runs[pid]] += percent
+                break
+            seen.add(pid)
+            pid = commands[pid][0]
+    return {run: percent / 100 for run, percent in cpu.items()}
+
+
+def write_sample(con: sqlite3.Connection,
+                 projects: list[tuple[str, list[Run]]], now: float) -> None:
+    """Write one sample of the computer and of each task, if one is due.
+
+    A sample is due `SAMPLE_SECONDS` after the newest one, or with a newest
+    one in the future. It also removes the old samples.
+    """
+    at = format_time(now)
+    newest = con.execute("SELECT max(time) FROM computer_samples").fetchone()
+    before = parse_time(newest[0])
+    if before is not None and 0 <= parse_time(at) - before < SAMPLE_SECONDS:
+        return
+    used = read_tool(["vm_stat"], parse_vm_stat)
+    # The `PATH` of the launchd file has no `/usr/sbin`.
+    sysctl = shutil.which("sysctl") or "/usr/sbin/sysctl"
+    total, swap = read_tool([sysctl, "-n", "hw.memsize", "vm.swapusage"],
+                            parse_sysctl) or (None, None)
+    commands = read_tool(["ps", "-A", "-o", "pid=,ppid=,%cpu="], parse_ps)
+    cores = tasks = None
+    if commands is not None:
+        cores = sum(percent for _, percent in commands.values()) / 100
+        tasks = task_cores(commands, run_commands(projects, now))
+    old = format_time(now - SAMPLE_KEEP_SECONDS)
+    with con:
+        insert(con, "computer_samples", [{
+            "time": at, "memory_used": used, "memory_total": total,
+            "swap_used": swap, "cpu_cores": cores}])
+        insert(con, "task_cpu", [
+            {"time": at, "project": key, "run_id": run_id, "cores": value}
+            for (key, run_id), value in (tasks or {}).items()])
+        for table in ("computer_samples", "task_cpu"):
+            con.execute(f"DELETE FROM {table} WHERE time < ?", (old,))
+
+
+# ---------------------------------------------------------------------------
+# Test runs
+
+
+def unreadable(err: OSError) -> None:
+    """Print the line of a file that the exporter cannot read."""
+    print(f"metrics-exporter: cannot read {err.filename}: "
+          f"{type(err).__name__}", file=sys.stderr)
+
+
+def in_background(call: dict, line: dict, result: dict) -> bool:
+    """Tell if a Bash command ran in the background.
+
+    The rules are those of `ended` in `src/claude.rs`.
+    """
+    tool = line.get("tool_use_result")
+    content = result.get("content")
+    if isinstance(content, list) and content:
+        content = content[0].get("text")
+    return (call.get("run_in_background") is True
+            or isinstance(tool, dict)
+            and tool.get("backgroundTaskId") is not None
+            or result.get("is_error") is not True
+            and "was moved to the background" in str(content))
+
+
+def marked_tests(text: str) -> list[tuple[str, str, float, int]]:
+    """Give the test runs of a `trace` text, in the sequence of the results.
+
+    A test run starts at its command, or at the result of the Bash command
+    before it, if that is later.
+
+    Returns:
+        `(started, ended, seconds, ok)` of each test run with a sure time.
+    """
+    calls = {}
+    before = None
+    found = []
+    for line in text.split("\n"):
+        try:
+            value = json.loads(line)
+            at = value.get("timestamp")
+            for item in value["message"]["content"]:
+                if (value["type"] == "assistant" and item["type"] == "tool_use"
+                        and item["name"] == "Bash"):
+                    calls[item["id"]] = (item["input"], at)
+                    continue
+                if not (value["type"] == "user"
+                        and item["type"] == "tool_result"
+                        and item["tool_use_id"] in calls):
+                    continue
+                call, asked = calls.pop(item["tool_use_id"])
+                start, end = parse_time(asked), parse_time(at)
+                first = (start, asked)
+                if start is not None and before and before[0] > start:
+                    first = before
+                if end is not None:
+                    before = (end, at)
+                if (start is not None and end is not None and first[0] <= end
+                        and call["command"].startswith(TEST_MARK)
+                        and not in_background(call, value, item)):
+                    found.append((first[1], at, end - first[0],
+                                  int(item.get("is_error") is not True)))
+        except Exception:  # noqa: BLE001 - skip each line with an error.
+            continue
+    return found
+
+
+def overlap(a: tuple[float, float], b: tuple[float, float]) -> bool:
+    """Tell if two `(start, end)` spans were at work at the same time."""
+    return a[0] < b[1] and b[0] < a[1]
+
+
+def read_trace(con: sqlite3.Connection, key: str, run: Run, name: str,
+               step: str, new: set[int],
+               changed: list[tuple[float, float]]) -> None:
+    """Write the test runs of one `trace` file, if the file changed.
+
+    Args:
+        con: An open connection, in a transaction.
+        key: The project of the run.
+        run: The run of the file.
+        name: The name of the `trace` file.
+        step: The step of the file.
+        new: Gets the `rowid` of each new or changed row.
+        changed: Gets the span of each row that came, changed or went.
+    """
+    path = os.path.join(run.folder, name)
+    try:
+        info = os.lstat(path)
+        state = (info.st_size, info.st_mtime_ns)
+        if con.execute("SELECT size, changed FROM trace_files WHERE path = ?",
+                       (path,)).fetchone() == state:
+            return
+        text = read_plain(path)
+    except OSError as err:
+        unreadable(err)
+        return
+    if text is None:
+        return
+    where = "project = ? AND run_id = ? AND trace = ?"
+    file = (key, run.id, name)
+    old = {row[0]: row[1:] for row in con.execute(
+        "SELECT n, step, started, ended, seconds, ok FROM test_runs "
+        f"WHERE {where}", file)}
+    for n, test in enumerate(marked_tests(text), start=1):
+        row = (step, *test)
+        before = old.pop(n, None)
+        if row == before:
+            continue
+        cursor = con.execute(
+            "INSERT OR REPLACE INTO test_runs VALUES "
+            "(?, ?, ?, ?, ?, ?, ?, ?, ?, 0)", (*file, n, *row))
+        new.add(cursor.lastrowid)
+        changed += [(parse_time(r[1]), parse_time(r[2]))
+                    for r in (before, row) if r]
+    for n, row in old.items():
+        con.execute(f"DELETE FROM test_runs WHERE {where} AND n = ?",
+                    (*file, n))
+        changed.append((parse_time(row[1]), parse_time(row[2])))
+    con.execute("INSERT OR REPLACE INTO trace_files VALUES (?, ?, ?)",
+                (path, *state))
+
+
+def count_others(con: sqlite3.Connection, new: set[int],
+                 changed: list[tuple[float, float]]) -> None:
+    """Set `others` of the new rows and of the rows at a changed span."""
+    if not (new or changed):
+        return
+    spans = {rowid: (parse_time(start), parse_time(end))
+             for rowid, start, end in con.execute(
+                 "SELECT rowid, started, ended FROM test_runs")}
+    for rowid, span in spans.items():
+        if rowid in new or any(overlap(span, c) for c in changed):
+            others = sum(overlap(span, other)
+                         for key, other in spans.items() if key != rowid)
+            con.execute("UPDATE test_runs SET others = ? WHERE rowid = ?",
+                        (others, rowid))
+
+
+def record_tests(con: sqlite3.Connection,
+                 projects: list[tuple[str, list[Run]]]) -> None:
+    """Write the test runs of each changed `trace` file, in one transaction."""
+    new: set[int] = set()
+    changed: list[tuple[float, float]] = []
+    with con:
+        for key, runs in projects:
+            for run in runs:
+                for name in plain_files(run.folder):
+                    match = TRACE_RE.fullmatch(name)
+                    if match:
+                        read_trace(con, key, run, name, match.group(1), new,
+                                   changed)
+        count_others(con, new, changed)
+
+
+# ---------------------------------------------------------------------------
 # Metrics and notices
 
 
@@ -1344,6 +1670,7 @@ def rest_of_pass(con: sqlite3.Connection, args: argparse.Namespace,
               "or hung notice", file=sys.stderr)
     found = Pass(len(keys), slept)
     now = time.time()
+    projects = []
     for key in keys:
         hidden = os.path.basename(key.rstrip("/")) in args.hide_text
         present = os.path.isdir(key)
@@ -1351,9 +1678,13 @@ def rest_of_pass(con: sqlite3.Connection, args: argparse.Namespace,
         if not present:
             found.missing += 1
             continue
-        runs, stops = save_runs(con, key, read_runs(key, counter), hidden,
-                                clock, counter)
+        read = read_runs(key, counter)
+        projects.append((key, read))
+        runs, stops = save_runs(con, key, read, hidden, clock, counter)
         found.project(key, names[key], runs, stops, now)
+    # The sample comes first, so a problem of a `trace` file does not stop it.
+    write_sample(con, projects, time.time())
+    record_tests(con, projects)
     free = shutil.disk_usage(os.path.dirname(os.path.abspath(args.db))).free
     if free < args.min_free_gb * GB:
         found.notices.append((f"disk:{format_time(now)[:10]}",

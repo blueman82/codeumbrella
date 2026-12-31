@@ -362,6 +362,6 @@ These lines are for `checks: local`. (D148)
 ## Events and metrics
 
 - Only the supervisor writes `events.jsonl` and `alive` of each run folder. The line format of `log.jsonl` does not change. `inspector.jsonl` only gets new fields. (D90)
-- The metrics exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and `events.jsonl` of each run of each listed project. It writes no file in a project folder, and it does not change a run. (D87)
+- The metrics exporter reads these files of each run of each listed project. They are `state.json`, `log.jsonl`, `inspector.jsonl`, `events.jsonl`, `lock` and the `trace` files. It writes no file in a project folder, and it does not change a run. (D87, D199)
 - The full task text goes only to the SQLite database. Prometheus gets no task text and no run id. (D87)
 - `run`, `run --next`, `init` and `init --update` add the full path of the project to the list of projects. An error gives one line on stderr, and the command goes on. (D93)

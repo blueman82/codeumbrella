@@ -9,7 +9,7 @@ A run from before version 0.1.24 has no total.
 - `docker-compose.yml` starts Prometheus and Grafana. Each published address is `127.0.0.1`.
 - `prometheus.yml` tells Prometheus to read the metrics exporter each 15 seconds.
 - `grafana/provisioning/` gives Grafana its two datasources and its dashboard folder.
-- `grafana/dashboards/codeumbrella.json` is the dashboard. It has seven rows.
+- `grafana/dashboards/codeumbrella.json` is the dashboard. It has eight rows.
 - `codeumbrella.metrics-exporter.plist` starts `scripts/metrics-exporter` and keeps it on.
 - `codeumbrella.monitoring.plist` starts the stack and keeps it on.
 - `hollis/` is Hollis, a page that shows the tasks of all projects and answers your questions. `codeumbrella.hollis.plist` keeps it on.
@@ -190,6 +190,33 @@ A run waits while the computer is too busy, or while a different run tests. The 
 
 The metric `codeumbrella_runs_paused` counts the Running runs of each project that wait. The table `pauses` of `metrics.db` has one row for each wait. The table `waits` has only the questions for you.
 
+## The row `Computer`
+
+This row shows what the computer did during each step. The exporter writes one sample each minute.
+
+- `Memory of the computer` shows the memory in use, the total memory and the swap in use. The memory in use is the number of the app `Activity Monitor`.
+- `Processor use of each task` shows one line for each task at work. The value 2.0 is two full processor cores.
+- `Each step and the computer` shows the newest steps next to the numbers of the computer. `own_cores` is the task of the step, and `other_cores` is all other tasks. `busiest_task` used the most. `tests_at_work` counts the test runs of all projects during the step.
+- `Time of each test run` shows each marked test command of a worker. `other_tests` counts the test runs at work at the same time.
+- `Compare days` shows one line for each day in UTC. It counts only test runs of 60 seconds or more.
+
+To find the cause of a slow step:
+
+1. Find the step in `Each step and the computer`.
+2. Compare `computer_cores` with the number of cores of the computer. Then compare `own_cores` with `other_cores`.
+3. Compare `memory_used` with the total memory, and look at the swap in the memory chart.
+4. Look at `tests_at_work` and at `busiest_task`.
+5. Compare the step with the same step on a different day.
+
+These numbers give strong evidence of a cause, but not proof. They have these limits:
+
+- `%cpu` of macOS is an average of up to one minute.
+- A command that starts and ends between two samples does not count.
+- Codex gives no times of its test runs.
+- The local checks and the tests that a chat starts give no row. So the count of the other tests is too low.
+- After a sleep of the computer, the time of a step can be incorrect here.
+- The two charts show only the last 24 hours.
+
 ## Repairs after a merge
 
 A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. The name of such a task has the id of the merged run between `.` and `.txt`. The row `Quality` of the dashboard shows the repairs:
@@ -234,6 +261,8 @@ If Prometheus cannot read the exporter on your computer, run Prometheus on the h
 ## The data of the stack
 
 Each volume is read-only. So Prometheus and Grafana keep their data in their containers. A restart keeps that data. `docker compose down` removes the data of Prometheus and Grafana. Prometheus keeps its data for 30 days.
+
+The samples of the computer and of each task also stay for 30 days in `metrics.db`. The test runs stay there with no time limit.
 
 The exporter writes its data into the work file `metrics.db.work`, next to `metrics.db`. Grafana does not read the work file. After each pass, the exporter makes a complete copy of the work file. It gives the current `metrics.db` the second name `metrics.db.prev`. Then it puts the copy in the position of `metrics.db` with one rename. The lock file `metrics.db.lock` keeps two exporters apart for each `pass` and its copy.
 

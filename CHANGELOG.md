@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - The queue panel of Hollis shows the automatic start, what holds it, and which tasks wait for the same file.
+- The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
 
 ### Security
 
