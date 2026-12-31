@@ -16,6 +16,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.16.0] - 2026-12-31
 
+### Fixed
+
+- A line that `main` added to an approved test file stops no run at `check_tests`. Run `codeumbrella init --update`.
+- A new commit on the default branch stops the wait of the step `merge` before it starts.
+- The list of the merged PRs starts with the PR that changed last. But five other merged PRs that change subsequently can push out the last merge.
+
+## [0.16.0] - 2026-12-31
+
 ### Added
 
 - With the line `auto_start` in the sheet, the factory starts the next queue task itself. Install the new command before you add the line.
@@ -1673,6 +1681,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 [Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.16.0...master
 
 [0.16.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.0
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/1b40e05a4982889e429a6c2c6c66f6a3a89c8aa0...master
+
+[0.16.0]: https://github.com/blueman82/codeumbrella/commit/1b40e05a4982889e429a6c2c6c66f6a3a89c8aa0
 
 [0.15.3]: https://github.com/blueman82/codeumbrella/commit/90a2b450588196d3fe5346135b5a85c14ac011c0
 

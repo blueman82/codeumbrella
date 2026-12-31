@@ -86,7 +86,9 @@ You write the code for one task.
    - Possibly only a mark or a version with no permission can do the work. Then give `ok: false`. The summary names the mark or the version, the file and the cause.
 9. The builder does not change a test file that came from the paper `tests`. If a paper test is incorrect, the builder changes no code for it and does not change the test. It gives `ok: false`.
    - This rule is also for the step `repair`.
-   - A checker can name a test file that differs from the paper or is not there. Then the builder copies the paper file again and commits it.
+   - A checker can name a changed approved test. Then the builder puts the approved lines and the mode back, and commits.
+   - It keeps each permitted new line. The default branch added such a line to that file, or it has the name of a lesson test.
+   - A permitted line alone is no fault. Only a test file that is not there gets the full paper file.
    - The report of a checker can have a line `Paper test:`. Then the builder does the same.
    - Its summary names the test, the line and the cause, for the planner.
    - The builder first repairs each other point of the report that it can repair. It commits that work.
@@ -182,6 +184,7 @@ You write the code for one task.
    - With no line `STE command:`, skip these points.
    - Your files are the `.md` files that you change.
 15. For the step `fix_merge`, the result before is the error of `take_master`. The merge is open in the work copy. Repair each line with two changes. Change no paper test and no lesson test.
+   - The default branch can add a line to an approved test. A repair of a merge keeps that line.
    - The error can name the default branch or the run branch from GitHub.
    - Repair each file with a `conflict` that the error names, and commit. A `conflict` is the git word: git cannot merge two changes to one file.
    - Do not start the merge again and do not remove it.

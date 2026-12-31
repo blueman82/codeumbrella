@@ -125,6 +125,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - `copy_tests` keeps the commits of the run branch. With a merge that did not complete in the work copy, it gives a bad result.
 - `copy_tests` writes the mode, the object and the path of each approved test into `approved-tests` in the run folder. (D134)
 - `copy_tests` keeps an added line of an approved test if it has the name of a lesson test. It also keeps a line that the default branch added to that file. (D134)
+- `size_check` writes `compared-tests` into the run folder. Line 1 is `commit <full SHA>` with the commit of the run branch. Line 2 is `good` or `changed approved tests: <names>`. With no list or after an error of the compare, there is no record. The step stops only if it cannot remove or write it. (D191)
 - A worker step that runs a second time gets one line for each paper that changed since its last run. The notebook keeps the data in `seen`.
 - The worker step `write_pr` comes after `set_version` or `check_limit`, and after `repair`. It comes before `size_check`. The writer completes the PR text in the paper `pr`. It also writes `checklist.md` there, and no step sends that file to GitHub. (D120)
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
