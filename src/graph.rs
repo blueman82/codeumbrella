@@ -1068,7 +1068,7 @@ fn with_anchor(mine: &str, new: &str) -> String {
     parts().unwrap_or_else(|| mine.to_owned())
 }
 
-/// A map with the other layout, so that its keys merge with those of `flow`.
+/// A map with the other layout, so that its keys merge with those of `to`.
 /// `None`: a value has more than one line, or the map has a comment, so it
 /// cannot be in one line.
 fn relayout(map: &Map, to: &Map) -> Option<Map> {
