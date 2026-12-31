@@ -2995,3 +2995,46 @@ The known limits:
 - Two builds of the factory with the same version number have the same key.
 
 Rule: `docs/rules/safety.md`, the lines with the mark D192.
+
+## D193. All full tests of the factory use one position
+
+Date: 31 December 2026
+
+- The cause: on 30 December, from 23:26 to 23:45, three full tests ran at the same time. Two stopped at the limit of 20 minutes. The third was a local check, and it used 29 minutes. Its usual time is 8 to 10.
+- The person said that the lock comes first, and that the checks before the merge use it too.
+- A command step can have `one_at_a_time: true`. The default sheet has it on `show_github_checks`, `wait_for_joined_checks` and `check_goal_pr`.
+- Solution 1 puts the line on a command step, and the supervisor gets the lock. Solution 2 gets the lock in the shell text of the checks. New code for the events and for `status` is then necessary. We use 1.
+- The step also holds the position during some short calls of `gh` and git. Each local check counts as a full test, because the list does not tell which check has the tests.
+- With `checks: github`, a command step runs no test and can wait an hour. So it uses the position only with `checks: local`.
+- The step `check_goal_pr` runs the same commands as `show_github_checks`, so it gets the line too.
+- No step that waits for the merge lock has the position. So two runs cannot wait for each other with no end.
+- D166 refused a lock for the local check, because the run can hold `merge.lock` during the wait. Other runs then wait for that lock.
+- In the usual path, a run has only one of the two locks at a time. `wait_for_joined_checks` frees the position before `merge` gets `merge.lock`. A refused `merge` frees `merge.lock` before the run goes back.
+- `merge.lock` can stay after a stop of `merge` or `wait_for_merge`. A person can then start an earlier step by hand. Only then does a run have `merge.lock` while it waits for the position.
+- The new position is safe then too. No step that waits for `merge.lock` has the position, so the holder of the position ends its test. Also, a wait for `merge.lock` stops after 2 hours. So no two runs wait for each other with no end.
+- A full test in a worker command cannot use the position safely. We refused three solutions.
+  - Solution A: the worker command gets the lock. The sandbox cannot write the lock file (D166), and the wait counts in the 20 minutes (D150).
+  - Solution B: a hook waits, and the supervisor holds the lock. Codex can skip a hook that the person did not trust. No role can start a live session to prove that the 20 minutes start after the hook. A builder also tests as many commands, and the hook sees only selected targets. A builder can write `cd` before the mark. A stopped command can give no end event.
+  - Solution C: the builder step holds the position for its full time. A step holds the position only while the full tests run.
+- So the builder does not run all tests if its change can break all targets or most of them. It runs each target with a paper test, and the targets nearest to its changed files. It also runs each target that reads all files of a folder with a changed file. The step `run_tests` does the full test with the position.
+- The same applies to the simplifier. The builder runs all tests only after an incorrect target name, or with no language page that names the targets. These two full tests have no position.
+- The builder rule had two solutions. One changes the rules pages and one text of the supervisor. The other adds a hook that refuses a full test. After an incorrect target name, the builder then cannot end. We use the first.
+- The test threads go from 6 to 12, because the position keeps the load of many full tests away. They stay only if the measurement after 10 runs shows no worse time than with 6.
+- The value 12 applies from the merge. The person adds the three lines to the sheet of this project, directly after the merge.
+- Measured on 31 December 2026, on a quiet computer with 12 processors, at commit d71ab85 with 2894 tests:
+
+| Test threads | First test | Second test | Mean |
+|---|---|---|---|
+| 12 | 289 s | 286 s | 4.8 minutes |
+| 6 | 349 s | 347 s | 5.8 minutes |
+
+- The measurement after the work:
+  1. Select 10 merged runs from before the change and 10 merged runs with the new sheet.
+  2. In `log.jsonl`, read `worker_seconds` of each good line of `test_before`. It has no wait.
+  3. For each line, count the other full tests at the same time, from the `log.jsonl` and `trace` files.
+  4. Give the middle value for lines with no other test, and for lines with one or more.
+  5. Compare the two groups of runs. Compare no value with a time of `cargo test` alone.
+- The change is good if almost no line has a second full test at the same time. The middle value must then be near the value with no other test.
+- This changes these sentences. D153: the local check takes no lock. D150: "Refused: a lock for one test command at a time" stays for worker commands only. D166: the local check takes no lock. D166: 6 test threads. The rules pages of D169: with targets that it cannot tell, the worker runs all tests.
+
+Rule: docs/rules/sheet.md, the part about `one_at_a_time`. roles/builder.md, rule 13. roles/simplifier.md, rule 6. roles/languages/rust.md, part Run the tests. AGENTS.md, the row `.cargo/`.
