@@ -5,6 +5,7 @@
 mod answer_giver;
 mod background_run;
 mod builder_hook;
+mod command_position;
 #[allow(dead_code)]
 #[path = "../common/mod.rs"]
 mod common;
@@ -20,6 +21,8 @@ mod inspector;
 mod inspector_cli;
 mod inspector_fields;
 mod kept_results;
+mod kept_values;
+mod late_mark;
 mod load_wait;
 mod lock_drop_error;
 mod paper_pipe;

@@ -102,6 +102,10 @@ You read the change of one task for errors. You do not repair it, and you write 
    - A bad result has one line for each fault: `Fault: <file> | <short name of the fault>`.
    - Each such line starts at the start of a line and has no line number of the file.
    - An example is `Fault: src/log.rs | the comment tells an incorrect limit`.
+   - For each fault, search for the same fault in the full change of the run branch.
+   - Name each location in the text of the summary, with its file and its line. These locations do not count in the 100 words.
+   - Give one `Fault:` line for each fault in each file.
+   - The limits of rule 13 for word points stay in a subsequent check.
    - Read `../history-repair.jsonl` from the work copy, if it is there. Its lists `faults` have the faults of earlier checks.
    - For a fault that is there, write `Fault: ` and its text with no change. Thus the run knows a fault that comes back.
    - These lines do not count in the 100 words.

@@ -205,7 +205,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The role `user` runs the software as a user. Its step is `check_use` in the fan of `check`. (D47) So has `try_goal`.
 - For Claude, the settings of `user` are those of the attacker.
 - For Codex, the file of `user` is the attacker file with one more entry: `network={enabled=true, mode="limited", allow_local_binding=true}`.
-- The user checker makes a scratch folder with `mktemp`. It clones the run branch there and builds it.
+- The user checker makes a scratch folder with `mktemp`. It clones the run branch there and builds it. Each example then runs in its own new clone, with that one build. (D192)
 - It runs each example of the part `Examples for a user` of `spec.md`. It sets `HOME` to a folder in the scratch folder for each command of the software. In `try_goal`, the examples are in the goal text.
 - It changes no file of the project, of the work copy or of the papers. At the end, it removes only its scratch folder.
 - It ends each command that it starts with `kill`, in the shell command that started it. A second shell command cannot. The sandbox blocks `ps`, `pgrep` and `pkill`. (D96)
@@ -232,6 +232,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A changed Codex `trace` format gives the incorrect bad result `No test run:`. (D110)
 - A good result of the builder needs a good marked run of each test part after its last edit. A run of some test targets counts, and `check_tests` runs all tests. (D141, D169)
 - The builder hook is a fixed text with a time limit. Its fault stops nothing. Codex can skip it. (D141)
+- The builder hook refuses a shell command with text before the mark `: test_command; `, before the command starts. A mark that is only data gets no refusal. (D192)
+- The key of `scripts/test-kept` has the commit, test command, Rust version, factory version, sheet and role settings. With no value or file, it keeps no result. (D192)
 
 ## Builds and merges
 

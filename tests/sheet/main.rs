@@ -37,6 +37,7 @@ mod lesson_entry_owner;
 mod lesson_test_owner;
 mod lessons_keep;
 mod local_checks;
+mod local_position;
 mod local_sandbox;
 mod merge_checks;
 mod merge_head;

@@ -2,7 +2,12 @@
 # Lets a run go past `test_before` after a good one. Copy it to
 # `.codeumbrella/test-kept`. `test-kept <run-id>`, from the project folder:
 # exit 0 if a run had a good `test_before` in the last 24 hours, for the same
-# commit, test command and Rust version. No worker can write the run folders.
+# commit, test command, Rust version, factory version, sheet and role settings.
+# The role settings are the files `*.claude.json` and `*.codex.txt` of the role
+# folder, with their names. The supervisor gives `CODEUMBRELLA_VERSION`,
+# `CODEUMBRELLA_SHEET` and `CODEUMBRELLA_ROLES`. With one of them not there or
+# empty, or a file that is not readable, no result is kept. No worker can write
+# the run folders.
 #
 # A worker can write the work copy. So this script reads it only before a worker
 # of the run started, and it runs no tool there. `rustc` runs in the project
@@ -19,7 +24,19 @@ task=$(jq -er .task "$run/state.json")
 command=$(printf '%s\n' "$task" | grep -m1 '^Test command:')
 commit=$(git -C "$run/work" rev-parse --verify HEAD)
 rust=$(rustc --version)
-key=$(printf '%s\n%s\n%s' "$commit" "$rust" "$command")
+version=${CODEUMBRELLA_VERSION:?}
+sheet=$(cksum < "${CODEUMBRELLA_SHEET:?}")
+roles=${CODEUMBRELLA_ROLES:?}
+# A folder with no list gives no settings file, and that is not an empty list.
+ls "$roles" > /dev/null
+settings=$(
+  for file in "$roles"/*.claude.json "$roles"/*.codex.txt; do
+    [ -e "$file" ] || [ -L "$file" ] || continue
+    printf '%s ' "${file##*/}"
+    cksum < "$file" || exit 1
+  done
+)
+key=$(printf '%s\n' "$commit" "$rust" "$command" "$version" "$sheet" "$settings")
 printf '%s' "$key" > "$run/test-kept.key"
 good=
 for file in .codeumbrella/runs/*/test-kept.key; do

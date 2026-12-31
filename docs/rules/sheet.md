@@ -64,10 +64,13 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The second check starts only if each part of the fan has a result. The results can come from different starts. (D121)
   - A second check with no result keeps the first result of its part. The next start does only that second check. (D121)
   - A second check that ended does not start again after a stop, also if its result is bad. (D121)
-- Only a worker step can have `one_at_a_time: true`. Then only one such step works at a time, for all projects of the person. The default sheet has it on `test_before`, `check_tests` and `test_goal`. (D153)
+- Only a worker step and a command step can have `one_at_a_time: true`. Then only one such step works at a time, for all projects of the person. (D193)
+  - The default sheet has it on `test_before`, `check_tests` and `test_goal`. It also has it on `show_github_checks`, `wait_for_joined_checks` and `check_goal_pr`. (D153, D193)
+  - A command step uses the position only with `checks: local`. With `checks: github`, it does not wait and runs no test. (D193)
   - The position is a lock of the system on the file `test.lock` next to the list of projects. So it is free after a kill.
-  - The supervisor takes it before `skip_if`, and keeps it until the log and the notebook have the result. In a fan, it frees it at the end of that part.
-  - The wait does not count in a limit of the worker. The event file gets `waits` and `took_position`, and `status` tells the wait.
+  - The supervisor takes it before `skip_if`, and frees it after the log and the notebook have the result. In a fan, it frees it at the end of that part. A run at a question has no position. (D193)
+  - The wait does not count in a limit of the worker or in the time of the step. The event file gets `waits` and `took_position`, and `status` tells the wait. (D193)
+  - A step that waits for the merge lock has no position. `wait_for_joined_checks` frees the position before `merge` gets the merge lock. So two runs cannot wait for each other with no end. (D193)
   - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
   - With no lock file, the supervisor prints one line, and the step works.
 - With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The good runs before and after it count together, and they must run the full part of the test command. A bad run of a target that exists stays bad. (D154, D158)

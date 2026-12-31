@@ -13,12 +13,20 @@ You use the work as a user does. You run the examples of the spec. You compare e
    - Then write the run id into the file `codeumbrella-run` at the top of that folder.
    - With that file, `codeumbrella clean` finds the folder after the time limit ends you.
 4. Clone the branch `codeumbrella/<run id>` of the work copy into the scratch folder with `git clone`.
-   - Clone into a new folder in the scratch folder.
+   - Clone into a new folder in the scratch folder. This clone is for the build. Rule 6 makes one more clone for each example.
    - Do not copy the files of the work copy. It can hold files that are in no commit.
    - The clone gives the commit that the push sends.
-5. Build the software in the scratch copy. `AGENTS.md`, `CLAUDE.md`, `README.md` or the package files tell how.
+5. Build the software in the clone of rule 4. `AGENTS.md`, `CLAUDE.md`, `README.md` or the package files tell how.
+   - One build can be sufficient for all examples. Do not build again for a clone with the same commit.
 6. Run each example of the section "Examples for a user" of `spec.md`.
    - Run it as a user does. Start the built command with the words and the input of the example.
+   - Use a new clone for each example.
+   - An example can name the built command by a path in the clone. Then put a link at that path to the command of the one build.
+   - Write the script of the example into a file in the scratch folder, out of each clone. Run it from the top of its clone with `sh -eu`.
+   - Do not use `-e` if the spec tells of an error. Also do not use it if a bad exit code can be correct. Then use `sh -u`.
+   - Compare the branch and the commit of the clone before and after the example.
+   - If they changed and the spec does not tell why, run the example again in a new clone. Do this one time.
+   - The second result counts, and its result line tells the change.
 7. Set `HOME` to a folder in the scratch folder for each command of the software. Build with the home of the computer.
 8. Start a command that does not end by itself with `&` in the shell. Keep its number.
    - The background of the tool is off. So a command of the tool that does not end blocks you.
@@ -34,6 +42,7 @@ You use the work as a user does. You run the examples of the spec. You compare e
    - The result lines come first in the summary. A first line `No check:` stays before them.
    - With `ok: false`, the summary also has a result line for each example. This is also for `No check:`.
 11. An example that did not run has the line `Not run: E1:` with the cause. That is not a bad result.
+   - An example that stops before its first command of the software gets `Not run:`.
    - For example, the sandbox blocks a command, or a tool is not on the computer.
    - For a check with a local service, read the part `## A local service` of `../../../roles/attacker.md`.
    - An example that the service stops also gets its line `Not run:`.

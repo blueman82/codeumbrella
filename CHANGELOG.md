@@ -11,6 +11,23 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A fourth attack examines the last correction of a plan, and the tests question shows its result. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
+### Changed
+
+- With `checks: local`, the local checks wait for the test position, as the full tests do. Install the new command before you add the line `one_at_a_time` to a command step. An earlier command refuses that sheet. Run `codeumbrella init --update`.
+- The builder and the simplifier no longer run all tests when a change can break all targets. The step `run_tests` does the full test. Run `codeumbrella init --update`.
+
+## [0.16.2] - 2026-12-31
+
+### Fixed
+
+- The builder hook refuses a test command with text before the mark, before the tests start. Run `codeumbrella init --update`. With Codex, trust the new hook.
+- A repair corrects each location of a fault, and the reviewer names each one. Run `codeumbrella init --update`.
+- A kept result of `test_before` needs the same factory version, sheet and role settings. Copy `scripts/test-kept` again.
+- Each example of a spec runs in its own clone. Run `codeumbrella init --update`.
+- A worker that runs all tests of a Rust project uses the parts from the start. Run `codeumbrella init --update`.
+
+## [0.16.1] - 2026-12-31
+
 ### Fixed
 
 - A line that `main` added to an approved test file stops no run at `check_tests`. Run `codeumbrella init --update`.
@@ -1673,7 +1690,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/1b40e05a4982889e429a6c2c6c66f6a3a89c8aa0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.16.2...master
+
+[0.16.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.2
+
+[0.16.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.16.1
 
 [0.16.0]: https://github.com/blueman82/codeumbrella/commit/1b40e05a4982889e429a6c2c6c66f6a3a89c8aa0
 

@@ -108,6 +108,8 @@ You plan one task. You do not write the code of the task.
    - What the user sees is the output, the exit code or a file.
    - An example starts from a clean copy of the branch, after the build.
    - It uses only commands that the project has after the work.
+   - An example that makes a folder uses `mktemp -d "$TMPDIR/e1.XXXXXX"`. The name has the number of the example.
+   - An example that shows an error tells this, and it gives the exit code.
    - If the task changes no command that a user can run, write the line `No example:` and the cause.
    - Keep the examples in each correction, as the list of decisions.
 12. The sandbox of a worker blocks `ps` (`operation not permitted: ps`), `pgrep` and `pkill` (`Cannot get process list`). `kill -0` works only in the shell command that started the other command. The sandbox of a Claude worker refuses it in a second shell command, with `operation not permitted`. A test or an example that uses `ps`, `pgrep` or `pkill` fails in a run.
