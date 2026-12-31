@@ -9,6 +9,8 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - Hollis has three new cards: clean one task, start a goal, and turn the automatic start on or off. Each one needs your press.
+- The tests question shows the lines `About the task:` of the first attack. They tell if the work is there today, or if a smaller change is sufficient. Run `codeumbrella init --update` to get them.
+- The page of the attacker has questions for more experts, such as reliability, `security` and logs. Run `codeumbrella init --update` to get them.
 
 ### Changed
 
