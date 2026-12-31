@@ -12,6 +12,8 @@ use codeumbrella::graph::{Graph, Kind, Step};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fs};
 
 /// A git hook that leaves a mark when it starts.
@@ -271,6 +273,44 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
+/// The count of the setups that made [`SETUP`].
+static FULL_SETUPS: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of a new [`World`]. Each test gets a copy of it.
+static SETUP: LazyLock<common::Kept> = LazyLock::new(|| {
+    FULL_SETUPS.fetch_add(1, Ordering::SeqCst);
+    common::Kept::read(&World::make().base)
+});
+
+/// The count of the setups that made [`TESTED`].
+static FULL_TESTED: AtomicU32 = AtomicU32::new(0);
+
+/// The folder of a tested goal. Each test gets a copy of it.
+static TESTED: LazyLock<common::Kept> = LazyLock::new(|| {
+    FULL_TESTED.fetch_add(1, Ordering::SeqCst);
+    let world = World::new();
+    for name in ["open_trial", "copy_trial", "open_goal_pr"] {
+        world.step(name, GOAL).unwrap();
+    }
+    common::Kept::read(&world.base)
+});
+
+/// Runs `git status` in each work tree of the folder `top`. The files of a
+/// copy have new times, so git reads them again.
+fn read_again(top: &Path) {
+    let mut todo = vec![top.to_path_buf()];
+    while let Some(next) = todo.pop() {
+        for entry in fs::read_dir(&next).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() == ".git" {
+                git(&next, &["status", "--porcelain"]);
+            } else if entry.file_type().unwrap().is_dir() {
+                todo.push(entry.path());
+            }
+        }
+    }
+}
+
 /// A project with an `origin`, and the run folders of a goal and of a task.
 pub(crate) struct World {
     pub(crate) base: common::TempDir,
@@ -283,25 +323,49 @@ pub(crate) struct World {
 }
 
 impl World {
-    /// The names of the folders are short. So the first 300 characters of a
-    /// question have space for more than its path.
+    /// Gives a copy of the shared setup.
     pub(crate) fn new() -> Self {
-        let base = common::temp_folder("g");
+        Self::copy_of(&SETUP)
+    }
+
+    /// How many times this `process` made the setup of [`World::new`].
+    pub(crate) fn full_setups() -> u32 {
+        FULL_SETUPS.load(Ordering::SeqCst)
+    }
+
+    /// Writes a copy of `kept` to a new folder.
+    pub(crate) fn copy_of(kept: &common::Kept) -> Self {
+        let world = Self::at(common::temp_folder("g"));
+        kept.write(&world.base);
+        read_again(&world.base);
+        world
+    }
+
+    /// The [`World`] in the folder `base`. The names of the folders are short.
+    /// So the first 300 characters of a question have space for more than its
+    /// path.
+    fn at(base: common::TempDir) -> Self {
         let project = base.join("p");
-        fs::create_dir_all(base.join("bin")).unwrap();
-        common::put_tool(&base.join("bin"), "gh", GH);
-        let branch = "--initial-branch=master";
-        git(&base, &["init", "--quiet", "--bare", branch, "origin.git"]);
-        git(&base, &["init", "--quiet", branch, "p"]);
-        let origin = base.join("origin.git").display().to_string();
-        git(&project, &["remote", "add", "origin", &origin]);
-        let world = Self {
+        Self {
             base,
             project,
             graph: common::default_sheet(),
             checks: "github",
             has_name: true,
-        };
+        }
+    }
+
+    /// Makes the folders, the `origin` and the project.
+    fn make() -> Self {
+        let world = Self::at(common::temp_folder("g"));
+        let (base, project) = (&world.base, &world.project);
+        fs::create_dir_all(base.join("bin")).unwrap();
+        common::put_tool(&base.join("bin"), "gh", GH);
+        let branch = "--initial-branch=master";
+        git(base, &["init", "--quiet", "--bare", branch, "origin.git"]);
+        git(base, &["init", "--quiet", branch, "p"]);
+        let origin = base.join("origin.git").display().to_string();
+        git(project, &["remote", "add", "origin", &origin]);
         world.commit("master", "first.txt", "first\n");
         git(&world.project, &["pull", "--quiet", "origin", "master"]);
         world.notebook(GOAL, &json!({"task": "Make it.\nE1. It works."}));
@@ -310,12 +374,13 @@ impl World {
 
     /// A goal with a tested commit on its trial branch and an open PR. The
     /// last question comes only for such a goal.
-    fn tested() -> Self {
-        let world = Self::new();
-        for name in ["open_trial", "copy_trial", "open_goal_pr"] {
-            world.step(name, GOAL).unwrap();
-        }
-        world
+    pub(crate) fn tested() -> Self {
+        Self::copy_of(&TESTED)
+    }
+
+    /// How many times this `process` made the setup of [`World::tested`].
+    pub(crate) fn full_tested() -> u32 {
+        FULL_TESTED.load(Ordering::SeqCst)
     }
 
     pub(crate) fn run(&self, id: &str) -> PathBuf {
