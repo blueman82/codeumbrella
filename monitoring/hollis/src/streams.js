@@ -12,7 +12,7 @@ vec3 path(float s){ vec3 p; if(s<${Q1}){ float t=1.-s/${Q1}; p=vec3(uA.x*t, uA.y
  else { float t=(s-${Q2})/${(1 - Q2).toFixed(4)}; p=vec3(uC.x*(1.-pow(max(1.-t,0.),1.6)),uC.y*pow(t,1.9),uC.z*sin(t*3.1416)); }
  return uTall>.5&&s<${Q2}?vec3(p.y,-p.x,p.z):p; }
 vec3 thread(float s, vec2 o){ vec3 p=path(s); float w=mix(.012,.13,smoothstep(.3,3.2,length(p))); float a=o.x+s*9.+uT*.12+sin(s*13.+o.x*2.+uT*.3)*.5; return p+vec3(cos(a),sin(a),cos(a*1.7))*w*o.y; }`;
-const HEART = `float core=mix(.22,1.,smoothstep(.1,1.5,length(p)));float gone=smoothstep(${Q2 - .002},${Q2 + .004},s)*(1.-smoothstep(${Q2 + .004},${Q2 + .02},uHead));core*=1.-gone;core*=mix(1.,step(.45,fract(s*34.)),uGap);`;
+const HEART = `float core=mix(.015,1.,smoothstep(.25,2.1,length(p)));float gone=smoothstep(${Q2 - .002},${Q2 + .004},s)*(1.-smoothstep(${Q2 + .004},${Q2 + .02},uHead));core*=1.-gone;core*=mix(1.,step(.45,fract(s*34.)),uGap);`;
 const LINES = { v: `${PATH} attribute vec3 a; varying float vB; void main(){ float s=a.x; vec3 p=thread(s,a.yz); ${HEART} float on=1.-smoothstep(uHead-.01,uHead+.002,s), near=exp(-max(uHead-s,0.)*(12.+uDam*8.))*on;
   float run=pow(fract(s*4.-uT*.22*(1.-uDam)+a.y*.7),6.); vB=(on*(.11+run*.24)+near*(.24+uDam*.5)+uBase)*core*uDim*uFade*smoothstep(0.,.05,s); gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
   f: 'uniform vec3 uCol; varying float vB; void main(){ gl_FragColor=vec4(uCol*vB,1.); }' };

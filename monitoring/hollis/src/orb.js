@@ -1,6 +1,6 @@
 // Hollis orb: a burning heart inside nested layers of data. Same interface as brain.js.
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, float, vec2, vec3, vec4, uv, attribute, instancedBufferAttribute, instanceIndex, hash, atan, sin, cos, abs, pow, mix, smoothstep, step, normalize, cross, dot, max, exp, fract, fwidth, length, dFdx, dFdy, positionWorld, positionLocal, cameraPosition, screenUV, pass, select, vertexStage, mx_noise_float } from 'three/tsl';
+import { Fn, uniform, float, vec2, vec3, vec4, uv, attribute, instancedBufferAttribute, instanceIndex, hash, atan, sin, cos, abs, pow, mix, smoothstep, step, normalize, cross, dot, max, min, uniformArray, exp, fract, fwidth, length, dFdx, dFdy, positionWorld, positionLocal, cameraPosition, screenUV, pass, select, vertexStage, mx_noise_float } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import GLB from './orb.glb';
@@ -16,8 +16,9 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const unit = v => Math.min(1, Math.max(0, +v || 0));
 const TAU = Math.PI * 2;
 
+const MOST = 220; // so many runs have a mark
 export function start(canvas, { tone = 'gold' } = {}) {
-  const S = { amber: false, fault: false, voice: [0, 0, 0], camera: null, size: null, dead: false, since: performance.now(), tasks: null };
+  const S = { amber: false, fault: false, voice: [0, 0, 0], camera: null, size: null, dead: false, since: performance.now(), tasks: null, runs: [] };
   const frames = [], tones = TONES[tone] || TONES.gold;
   let renderer = null;
   const stir = () => { S.since = performance.now(); };
@@ -26,7 +27,8 @@ export function start(canvas, { tone = 'gold' } = {}) {
     voice(v) { S.voice = Array.isArray(v) ? [unit(v[0]), unit(v[1]), unit(v[2])] : [unit(v), unit(v), unit(v)]; if (Math.max(...S.voice) > .02) stir(); },
     mood(name) { if (!MOODS[name]) return; S.amber = name === 'waits'; S.fault = name === 'problem'; stir(); },
     rest(waits = 0, problems = 0) { if (S.amber !== waits > 0 || S.fault !== problems > 0) stir(); S.amber = waits > 0; S.fault = problems > 0; },
-    tasks(list) { const at = x => x?.filter(t => t.state === 'work').length; if (at(list || []) !== at(S.tasks)) stir(); S.tasks = list || []; },   // one stream of light for each task at work
+    tasks(list) { if (list.length !== S.tasks?.length) stir(); S.tasks = list; },   // for each task at work: how far it is, 0 to 1
+    record(list) { S.runs = list.slice(-MOST); },     // each run, the oldest one first: [start, status, dollars]
     camera(m) { S.camera = m; },                     // { matrixWorld, projectionMatrix (three.js, WebGL), scale, position }
     size(w, h) { S.size = [w, h]; },
     stop() { S.dead = true; renderer?.setAnimationLoop(null); renderer?.dispose(); renderer = null; },
@@ -49,7 +51,7 @@ async function main() {
   if (S.dead) return;
   if (!renderer.backend.isWebGPUBackend) return fail();
   const low = () => battery && !battery.charging;
-  const ratio = () => Math.min(devicePixelRatio, phone ? 1 : low() ? 1.25 : 1.5);
+  const ratio = () => Math.min(devicePixelRatio, phone ? 2 : low() ? 1.5 : 2);
   const measure = () => S.size || [canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight];
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 
@@ -61,20 +63,28 @@ async function main() {
   for (const hex of tones.work) { NOW.push(uniform(new THREE.Color(hex))); WAS.push(uniform(new THREE.Color(hex))); }
   const col = (k, r = length(inOrb)) => mix(NOW[k], WAS[k], smoothstep(uFront.sub(.3), uFront, r));
   const MAIN = 0, HOT = 1, DEEP = 2, COOL = 3, uFault = uniform(new THREE.Color(FAULT));
-  const uT = uniform(0), uLow = uniform(0), uMid = uniform(0), uHigh = uniform(0), uWait = uniform(0), uProb = uniform(0), uBeat = uniform(0), uSec = uniform(0), uStreams = uniform(10), uLive = uniform(1);
+  const uT = uniform(0), uLow = uniform(0), uMid = uniform(0), uHigh = uniform(0), uWait = uniform(0), uProb = uniform(0), uBeat = uniform(0), uSec = uniform(0), uStreams = uniform(10), uLive = uniform(1), uPix = uniform(.003), uFit = uniform(1);
+  const uCosts = uniformArray(new Array(MOST).fill(.05), 'float'), uRuns = uniform(1), uFar = uniformArray([0, 0, 0, 0], 'float'), uWay = uniform(1);
   // the slow pulse of a question: a front of light that leaves the heart each BEAT seconds
   const beat = r => exp(pow(r.sub(uBeat.mul(1.75)).div(.14), 2).negate()).mul(uWait).mul(smoothstep(1, .75, uBeat));
   // outer layers are brighter while a question waits
-  const lift = r => uWait.mul(smoothstep(.75, 1.15, r)).mul(1.8).add(1).add(beat(r).mul(3.5));
+  const lift = r => uWait.mul(smoothstep(.75, 1.15, r)).mul(.2).add(1).add(beat(r).mul(3.5));
   // one sector in trouble, through all the layers
   const bad = p => smoothstep(.62, .5, abs(atan(p.x, p.z).sub(.85))).mul(smoothstep(-.12, .08, p.y)).mul(smoothstep(.2, .3, length(p))).mul(uProb);
   const tint = (c, p) => mix(c, uFault.mul(dot(c, vec3(.5, .6, .3)).mul(1.5).add(.012)), bad(p));
   // what is farther than the heart is dimmer: this gives the ball its depth
   const depth = () => { const d = length(cameraPosition.sub(positionWorld)).div(uSize), mid = length(cameraPosition.sub(uAt)).div(uSize); return mix(float(1.2), float(.3), smoothstep(mid.sub(.8), mid.add(.9), d)); };
 
+  // off(): how far a point is from the heart, as the eye sees it. gap(): the dark space between the seed and the iris.
+  const off = () => length(cross(inOrb, normalize(cameraPosition.sub(uAt))));
+  const gapAt = d => float(1).sub(smoothstep(.40, .24, d).mul(.9));
+  // clusters: groups of data that drift, with dark glass between them
+  const lane = p => { const d = normalize(p).mul(1.9), r = length(p); return smoothstep(.0, .36, mx_noise_float(d.add(vec3(uT.mul(.018), r.mul(1.7), uT.mul(-.013))))); };
   // ---------- machined parts: dark bronze glass, lit by the heart, with light in their edges
   const KEY = vec3(-.5, .65, .58).normalize(), RIM = vec3(.75, .1, -.65).normalize();
-  const metal = (glass, speed, data = 0) => {
+  // content of each panel: 0 sound, 1 cost of the runs, 2 the steps of a task, 3 how far each task is, 4 only a frame
+  const KIND = { mid: [3, 1, 2, 3, 2, 1], crust: [2, 1, 3, 2, 1, 3, 1, 0, 2, 0, 1, 1, 0, 3] };
+  const metal = (glass, speed, tooth = 0) => {
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: glass, depthWrite: !glass, blending: glass ? THREE.AdditiveBlending : THREE.NormalBlending });
     m.colorNode = Fn(() => {
       const k = attribute('color'), p = inOrb, r = length(p), V = cameraPosition.sub(positionWorld).normalize();
@@ -90,18 +100,61 @@ async function main() {
       c.mulAssign(shade);
       const edge = float(1).sub(smoothstep(.2, .8, k.z)), strip = float(1).sub(smoothstep(.15, .5, k.y));
       const run = pow(fract(atan(positionLocal.z, positionLocal.x).mul(3 / TAU).add(r.mul(7)).sub(uT.mul(speed))), 7);
-      c.addAssign(col(MAIN).mul(edge.mul(run.mul(1.3).add(.26))).add(mix(col(MAIN), col(HOT), .35).mul(strip.mul(run.mul(1.7).add(.5)))));
+      c.addAssign(col(MAIN).mul(edge.mul(run.mul(1.3).add(.26))).add(!glass ? vec3(0) : mix(col(MAIN), col(HOT), .35).mul(strip.mul(run.mul(1.7).add(.5)))));
+      if (!glass) {
+        // a turned ring: fine grooves, a light channel in the middle, joints, and a brushed face
+        const L = positionLocal, q = length(L.xz), w = fwidth(q).max(1e-5), ang = atan(L.z, L.x), near = smoothstep(.0032, .0012, w);
+        const groove = smoothstep(.34, .5, abs(fract(q.mul(170)).sub(.5))).mul(near), cut = smoothstep(.0022, .0008, abs(fract(ang.mul(33 / TAU)).sub(.5)).mul(TAU / 33).mul(q).sub(fwidth(ang).mul(q).mul(.5)));
+        const grain = mx_noise_float(vec3(q.mul(520), ang.mul(3), 1)).mul(.35).mul(near).add(1), sheen = pow(abs(sin(ang.mul(1.5).add(uT.mul(speed * 1.4)))), 6);
+        const face = mix(col(DEEP), col(MAIN), .5).mul(sheen.mul(.30).add(.055)).mul(grain);
+        c.addAssign(face.mul(float(1).sub(groove.mul(.75))));
+        c.addAssign(mix(col(MAIN), col(HOT), .5).mul(strip.mul(smoothstep(.12, .3, k.y).oneMinus()).mul(run.mul(2.4).add(.16))));
+        c.mulAssign(float(1).sub(cut.mul(.88)));
+        c.addAssign(col(MAIN).mul(edge.mul(run.mul(.8).add(.20))).mul(float(1).sub(cut)));
+        if (tooth) c.mulAssign(mix(float(1), float(.13), smoothstep(tooth, tooth + .003, q))); // the square teeth go dark, only the thin ring keeps its light
+      }
       c.mulAssign(lift(r).mul(depth()));
+      if (!glass) c.mulAssign(.8);
       if (glass) {
-        // a pane of light: almost clear; its edges shine, and fine lines of data run along the curve of the ball
-        const L = positionLocal, rl = length(L), lat = atan(L.y, length(L.xz)), y = lat.mul(rl).mul(62), x = atan(L.x, L.z).mul(rl);
-        const row = y.floor(), h = hash(row.add(300)), cell = x.mul(h.mul(50).add(22)).add(uT.mul(h.sub(.5)).mul(4)).add(h.mul(40)), id = cell.floor();
-        const q = hash(id.add(500).mul(131).add(row.add(300)).toUint()), far = smoothstep(.35, .7, fwidth(y)), thin = mix(smoothstep(.27, .1, abs(fract(y).sub(.5))), float(.2), far);
-        const line = mix(thin.mul(step(.45, q)).mul(smoothstep(.02, .18, fract(cell))), float(.09), far);
+        // a pane of light: almost clear. A double frame, corner marks, a head line, and its content
+        const pl = attribute('plate', 'vec4'), seed_ = attribute('seed', 'float');
+        const drawn = Fn(() => {
+          const W = pl.z, H = pl.w, s = pl.x.mul(W), t = pl.y.mul(H), px = max(fwidth(s), fwidth(t)).max(1e-5), rnd = n => hash(seed_.mul(97).add(n));
+          const inset = s.min(W.sub(s)).min(t).min(H.sub(t)), hair = (d, w) => smoothstep(px.mul(1.2).add(w), w, abs(d));
+          const corner = step(max(s.min(W.sub(s)), t.min(H.sub(t))), .045);
+          const frame = hair(inset.sub(.012), .0008).mul(corner.mul(.85).add(.24));
+          const m = .024, a = s.sub(m), b = t.sub(m), iw = W.sub(m * 2), ih = H.sub(m * 2), inside = step(0, a).mul(step(a, iw)).mul(step(0, b)).mul(step(b, ih));
+          const top = ih.sub(b), head = step(top, .011).mul(step(a.div(iw), rnd(3).mul(.4).add(.25)));
+          const rule = hair(top.sub(.019), .0005).mul(.5);
+          const body = step(.026, top);
+          const kd = attribute('kind', 'float'), bodyH = ih.sub(.026).max(.01), u_ = a.div(iw), v_ = top.sub(.026).div(bodyH), lineAt = (d, w) => smoothstep(px.mul(1.5).add(w), w, abs(d));
+          // cost of the runs: one thin column for each run, bright at its top
+          const nb = iw.div(.0135).floor().max(4), walk = u_.mul(nb).add(uT.mul(2.2)), bi = walk.floor(), bx = fract(walk), glide = smoothstep(0, .06, u_).mul(smoothstep(1, .94, u_)), shine = exp(abs(fract(u_.sub(uT.mul(.22))).sub(.5)).mul(-9)).mul(1.3).add(.75), high = uCosts.element(bi.add(seed_.mul(23)).mod(uRuns).toInt()), up = v_.oneMinus().sub(.06).div(.86), g = px.div(iw).mul(nb);
+          const column = smoothstep(g.add(.24), .24, abs(bx.sub(.5))), bars = column.mul(glide).mul(shine).mul(step(0, up)).mul(step(up, high)).mul(up.div(high.max(.02)).mul(.6).add(.16)).add(column.mul(glide).mul(lineAt(up.sub(high).mul(bodyH), .0014)).mul(1.5)).add(lineAt(up.mul(bodyH), .0006).mul(.7)).add(lineAt(fract(up.mul(4)).sub(.5).mul(bodyH.div(4)), .0003).mul(.14));
+          // the steps of the first task at work: one line, that divides into three and comes together again. The light stops where the task is. With no task it goes to the end
+          const part_ = smoothstep(.26, .40, u_).mul(smoothstep(.80, .66, u_)), here = uWay.mul(.9).add(.06), go = fract(uT.mul(.3)).mul(1.7).min(1).mul(here);
+          const near = x_ => { const d_ = go.sub(x_); return exp(max(d_, 0).mul(-14)).mul(step(-.012, d_)).add(step(x_, here.add(.012)).mul(.30)).add(exp(abs(here.sub(x_)).mul(-60)).mul(sin(uT.mul(4)).mul(.35).add(.65))); };
+          const lane_ = k_ => { const yy = v_.sub(part_.mul(k_ * .29).add(.5)).mul(bodyH), run_ = near(u_); return lineAt(yy, run_.mul(.0012).add(.0008)).mul(run_.mul(3).add(.22)); };
+          const node_ = (x_, y_, r_) => { const d_ = length(vec2(u_.sub(x_).mul(iw), v_.sub(y_).mul(bodyH))), on_ = near(float(x_)); return lineAt(d_.sub(r_), .0009).mul(on_.mul(1.7).add(.28)).add(smoothstep(r_ * .5, r_ * .36, d_).mul(on_.mul(1.6).add(.05))); };
+          const inNode = [[.06, .5], [.2, .5], [.44, .21], [.44, .5], [.44, .79], [.62, .21], [.62, .5], [.62, .79], [.86, .5], [.96, .5]];
+          const route = inNode.reduce((sum, [x_, y_]) => sum.add(node_(x_, y_, .0125)), max(max(lane_(-1), lane_(0)), lane_(1)));
+          // dial: thin rings with an open end and one hand of light
+          const pq = vec2(u_.sub(.5).mul(iw), v_.sub(.5).mul(bodyH)), rad = min(iw, bodyH).mul(.46), dr_ = length(pq).div(rad), an = fract(atan(pq.y, pq.x).div(TAU).add(.25));
+          const arc_ = (at_, n_, w_) => lineAt(dr_.sub(at_).mul(rad), w_).mul(step(an, uFar.element(n_ - 1)).mul(pow(fract(an.sub(uT.mul(.3)).add(n_ * .21)), 5).mul(1.1).add(.75)).add(.13)); // one ring for each task at work: its length is how far the task is
+          const dial = arc_(.94, 1, .0014).add(arc_(.70, 2, .0014)).add(arc_(.46, 3, .0014)).add(arc_(.22, 4, .0014)).mul(1.1).add(step(dr_, .98).mul(pow(fract(an.sub(uT.mul(.25))), 9)).mul(.55));
+          // the sound of Hollis: larger waves when Hollis speaks
+          const wv = k_ => { const c_ = sin(a.mul(34).add(uT.mul(.9)).add(k_ * .16)).mul(sin(u_.mul(3.1416))).mul(.34 - k_ * .085).add(sin(a.mul(71).sub(uT.mul(1.3)).add(k_ * .5)).mul(.05)).mul(uMid.mul(.5).add(.9)).add(.5), d_ = abs(v_.sub(c_)), w_ = fwidth(v_.sub(c_)).max(1e-4); return smoothstep(w_.mul(1.4), w_.mul(.4), d_).mul(.95 - k_ * .1); };
+          const sound = wv(0).add(wv(1)).add(wv(2)).add(wv(3)).add(wv(4)).add(wv(5)).add(wv(6)).mul(mix(float(.85), float(1.35), uMid));
+          const whole = select(kd.lessThan(.5), sound, select(kd.lessThan(1.5), bars, select(kd.lessThan(2.5), route, select(kd.lessThan(3.5), dial, float(0)))));
+          const scan = exp(abs(fract(pl.y.sub(uT.mul(.07)).add(rnd(5))).sub(.5)).mul(-38)).mul(.6);
+          const power = rnd(8).mul(.5).add(.45);
+          const ink = mix(float(.2), whole, smoothstep(.014, .005, px)).mul(body).mul(inside).mul(power).mul(.72);
+          return mix(col(MAIN), col(HOT), .25).mul(ink.mul(scan.mul(1.6).add(1))).add(col(MAIN).mul(frame.mul(1).add(rule.mul(inside)))).add(mix(col(MAIN), col(HOT), .6).mul(head.mul(inside).mul(.7))).add(col(MAIN).mul(scan.mul(.10))).add(col(DEEP).mul(.03));
+        })();
         const clear = fres.mul(.5).add(.035);
         const soft = lift(r).sub(1).mul(.15).add(1);
-        c.mulAssign(clear.mul(soft.div(lift(r))).add(edge.mul(.85)));
-        c.addAssign(mix(col(MAIN), col(HOT), step(.94, q).mul(.6)).mul(line.mul(data).add(thin.mul(.07))).mul(step(.5, k.y)).mul(fres.add(.55)).mul(soft).mul(depth()));
+        c.mulAssign(clear.mul(soft.div(lift(r))).add(edge.mul(.16)));
+        c.addAssign(drawn.mul(step(.5, k.y)).mul(fres.add(.6)).mul(soft).mul(depth()));
       }
       return vec4(tint(c, p), 1);
     })();
@@ -114,10 +167,18 @@ async function main() {
   // name: tilt x, tilt z, turns in one second
   const TILT = { iris: [.25, -.15, .035], mid: [-.3, .25, -.02], crust: [.12, -.22, .012], arcA: [.95, .34, .11], arcB: [-.85, -.3, -.075], arcC: [.34, -.3, .045], arcD: [.75, .5, -.03], arcE: [.75, -.4, .018] };
   for (const name of Object.keys(TILT)) { const g = new THREE.Group(), s = new THREE.Group(); g.rotation.set(TILT[name][0], 0, TILT[name][1], 'ZXY'); g.add(s); orb.add(g); layers[name] = { g, s, speed: TILT[name][2] }; }
-  const mats = { iris: metal(true, .5, .5), mid: metal(true, .3, .65), crust: metal(true, .15, .45), arcA: metal(false, .7), arcB: metal(false, -.55), arcC: metal(false, .35), arcD: metal(false, -.25), arcE: metal(false, .2) };
+  const mats = { iris: metal(true, .5), mid: metal(true, .3), crust: metal(true, .15), arcA: metal(false, .7), arcB: metal(false, -.55, .5785), arcC: metal(false, .35), arcD: metal(false, -.25, .9265), arcE: metal(false, .2) };
   for (const m of parts) {
     const name = m.name.split('_')[0];
     tris += m.geometry.index.count / 3; m.material = mats[name]; layers[name].s.add(m);
+    if (plates[name]) { // the panel gets its own flat map: place in the panel, width and height
+      const P = m.geometry.attributes.position, n = P.count, d = new Float32Array(n * 4), sd = new Float32Array(n), v = new THREE.Vector3(), mid = new THREE.Vector3(); let r = 0;
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i); r = Math.max(r, v.length()); mid.add(v); } const lon0 = Math.atan2(mid.x, mid.z), ll = [];
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i); let o = Math.atan2(v.x, v.z) - lon0; o = Math.atan2(Math.sin(o), Math.cos(o)); ll.push([o, Math.asin(v.y / v.length())]); }
+      const lo = [0, 1].map(k => Math.min(...ll.map(x => x[k]))), hi = [0, 1].map(k => Math.max(...ll.map(x => x[k]))), midLat = (lo[1] + hi[1]) / 2, w = (hi[0] - lo[0]) * r * Math.cos(midLat), h = (hi[1] - lo[1]) * r, sn = parts.indexOf(m) + 1;
+      ll.forEach((x, i) => { d.set([(x[0] - lo[0]) / (hi[0] - lo[0]), (x[1] - lo[1]) / (hi[1] - lo[1]), w, h], i * 4); sd[i] = sn; });
+      m.geometry.setAttribute('plate', new THREE.BufferAttribute(d, 4)); m.geometry.setAttribute('seed', new THREE.BufferAttribute(sd, 1)); m.geometry.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(n).fill(KIND[name]?.[+m.name.split('_')[1]] ?? 4), 1));
+    }
     if (plates[name]) { m.geometry.computeBoundingBox(); plates[name].push({ m, dir: m.geometry.boundingBox.getCenter(new THREE.Vector3()).normalize(), phase: plates[name].length * 2.4 }); }
   }
   api.triangles = tris;
@@ -135,15 +196,17 @@ async function main() {
     const a = four(A), b = four(B), m = glowMat();
     const lon = a.z.add(uT.mul(a.w)), rr = push(a.x);
     const out = vec3(cos(a.y).mul(sin(lon)), sin(a.y), cos(a.y).mul(cos(lon))), east = vec3(cos(lon), 0, sin(lon).negate()), north = cross(out, east);
-    m.positionNode = out.mul(rr).add(east.mul(positionLocal.x).mul(b.x)).add(north.mul(positionLocal.y).mul(b.y));
+    const bw_ = list.free ? max(b.x.mul(2.1), uPix.mul(4)) : b.x, bh_ = list.free ? max(b.y.min(.0075).mul(.42), uPix.mul(1.3)) : b.y;
+    m.positionNode = out.mul(rr).add(east.mul(positionLocal.x).mul(bw_)).add(north.mul(positionLocal.y).mul(bh_));
+    const group = list.free ? vertexStage(pow(lane(out.mul(a.x)), 2).mul(.75)) : float(1), thin = list.free ? b.y.min(.0075).mul(.42).div(bh_).mul(.7).add(.3) : float(1);
     m.colorNode = Fn(() => {
       const p = inOrb, r = length(p), q = abs(uv().sub(.5)).mul(2);
-      const soft = smoothstep(1, .55, q.y).mul(smoothstep(1, .93, q.x));
+      const soft = smoothstep(1, .55, q.y).mul(list.free ? pow(smoothstep(1, .1, q.x), 1.4).mul(1.25) : smoothstep(1, .93, q.x));
       const c = mix(mix(col(DEEP, r), col(MAIN, r), smoothstep(.3, .75, b.z)), mix(col(HOT, r), col(MAIN, r), .4), smoothstep(.86, 1, b.z));
-      const acc = mix(c, col(COOL, r), b.w);
+      const acc = mix(mix(c, col(MAIN, r), .45), col(COOL, r), b.w.mul(.75));
       const blink = sin(uT.mul(1.7).add(b.z.mul(40)).add(a.z.mul(3))).mul(.3).add(.8);
       const spark = step(.93, fract(b.z.mul(91.7))).mul(uHigh).mul(pow(sin(uSec.mul(TAU * 2).add(b.z.mul(200))).mul(.5).add(.5), 5)).mul(step(.6, r));
-      return vec4(tint(acc.mul(blink).add(col(HOT, r).mul(spark.mul(3))).mul(soft).mul(opacity).mul(gain).mul(lift(r)).mul(depth()), p), 1);
+      return vec4(tint(acc.mul(blink).add(col(HOT, r).mul(spark.mul(3))).mul(soft).mul(opacity).mul(gain).mul(group).mul(thin).mul(gapAt(off())).mul(lift(r)).mul(depth()), p), 1);
     })();
     const mesh = new THREE.Mesh(instanced(quad, n), m); mesh.geometry.userData.full = n; mesh.frustumCulled = false; return mesh;
   };
@@ -159,34 +222,36 @@ async function main() {
         x += w + .008 + (R() < .08 ? R() * .5 : 0);
       }
     }
-    return list;
+    list.free = true; return list;
   };
-  // ticks of a scale, in a flat ring
-  const tickRing = (r, count, h, speed, bright) => Array.from({ length: count }, (_, i) => ({ r, lat: 0, lon: i / count * TAU, speed, w: .0032, h: h * (i % 17 === 0 ? 2.4 : (i * 7) % 11 < 2 ? .4 : 1), b: ((i * 13) % count) / count < .72 ? bright : 0, kind: 0 })).filter(e => e.b > 0);
   const data = [];
-  const dataLayer = (list, tx, tz, spin, opacity, gain) => { const g = new THREE.Group(), s = bars(list, opacity, gain); g.rotation.set(tx, 0, tz, 'ZXY'); g.add(s); orb.add(g); data.push({ s, spin }); };
+  const dataLayer = (list, tx, tz, spin, opacity, gain) => { const g = new THREE.Group(), s = bars(list, opacity, gain); g.rotation.set(tx, 0, tz, 'ZXY'); g.add(s); orb.add(g); data.push({ s, spin }); return s; };
   dataLayer(sphereRows(.21, 46, .0065, .75, .5, 1), .3, .2, .1, .75);
   dataLayer(sphereRows(.39, 70, .0085, .65, .22, .95), -.45, -.2, -.05, .55);
   dataLayer(sphereRows(.73, 84, .010, .55, .11, .9), .5, .35, .03, .42);
   dataLayer(sphereRows(.97, 54, .011, .5, .06, .85, .1), .6, -.45, -.018, .36);
   dataLayer(sphereRows(1.11, 22, .006, .5, .04, .7, .15), .2, .1, .01, .34);
-  dataLayer(tickRing(.51, 190, .028, .12, .85), 1.35, -.2, 0, .6);
-  dataLayer(tickRing(.86, 320, .034, -.05, .75), .55, .25, 0, .55);
-  dataLayer(tickRing(1.2, 420, .024, .02, .7), .95, .45, 0, .55);
 
-  // tick bands: two or three thin rows of light with ticks, only over a part of the circle
-  const band = (r, from, span, speed, bright) => {
-    const list = [], n = Math.floor(span * r / .016);
-    for (let i = 0; i < n; i++) {
-      const lon = from + i / n * span, step = span / n * r;
-      list.push({ r, lat: 0, lon, speed, w: step * 1.05, h: .0028, b: bright, kind: 0 });
-      list.push({ r, lat: .022 / r, lon, speed, w: .0032, h: i % 9 === 0 ? .036 : .018, b: bright * .9, kind: 0 });
-      if (i % 5 < 3) list.push({ r, lat: -.02 / r, lon, speed, w: step * .7, h: .009, b: bright * (.45 + R() * .4), kind: 0 });
+  // the record of the factory: one mark for each run, and the newest one is in front. Its height is the cost. A complete run is one bright mark, a stopped one is broken and dim. A space is a new day.
+  const marks = runs => {
+    const list = [], r = 1.27, days = new Set(runs.map(x => Math.floor(x[0] / 864e5))).size, STEP = TAU * .94 / Math.max(160, runs.length + days * .8), most = Math.sqrt(Math.max(...runs.map(x => x[2] || 0))) || 1;
+    let lon = 0, day;
+    for (const [t, status, cost] of [...runs].reverse()) {
+      const d = Math.floor(t / 864e5); if (day !== undefined && d !== day) lon -= STEP * .8; day = d;
+      const h = cost ? .016 + .125 * Math.sqrt(cost) / most : .008, on = { r, lon, speed: 0, w: STEP * r * .34, kind: 0 }; lon -= STEP;
+      if (status !== 'Stopped') list.push({ ...on, lat: h / 2 / r, h, b: status === 'Done' ? .8 : 1 });
+      else for (let y = 0; y < Math.max(h, .04); y += .016) list.push({ ...on, lat: (y + .004) / r, h: .006, b: .36 });
     }
+    for (let i = 0; i < 340; i++) list.push({ r, lat: -.012 / r, lon: -i / 360 * TAU, speed: 0, w: TAU / 360 * r * 1.05, h: .003, b: .75, kind: 0 });
     return list;
   };
-  for (const [r, tx, tz, span, speed] of [[.62, 1.45, .55, 4.2, .09], [.7, .75, 1.3, 3.0, -.07], [.82, 1.15, -.75, 3.6, .05], [.9, 1.55, .15, 2.6, -.045], [.98, .75, 1.05, 3.2, .035], [1.06, -.95, -.35, 3.9, -.03], [1.1, 1.35, .9, 2.4, .025], [1.15, 1.6, -.3, 4.4, -.02]])
-    dataLayer(band(r, R() * TAU, span, speed, .9), tx, tz, speed * .3, .6);
+  let ring = null, drawn = null;
+  const record = () => {
+    if (drawn === S.runs) return; drawn = S.runs; const top = Math.sqrt(Math.max(...drawn.map(x => x[2] || 0))) || 1;
+    uRuns.value = Math.max(1, drawn.length); drawn.forEach((x, i) => { uCosts.array[i] = Math.max(.05, Math.sqrt(x[2] || 0) / top); });
+    if (ring) { data.splice(data.findIndex(d => d.s === ring), 1); orb.remove(ring.parent); ring.geometry.dispose(); ring.material.dispose(); }
+    ring = dataLayer(marks(drawn), .24, -.22, 0, 1.5); data.at(-1).own = true;
+  };
 
   // ---------- fine arcs: hair lines of light, each in its own plane, with a bright leading end
   const ARCS = 460, strip = new THREE.PlaneGeometry(1, 1, 40, 1);
@@ -199,7 +264,7 @@ async function main() {
   }
   const aa = four(AA), ab = four(AB), arcMat = glowMat(), along = positionLocal.x.add(.5);
   const onArc = Fn(() => {
-    const a = ab.x.add(uT.mul(aa.w)).add(along.mul(ab.y)), rr = push(aa.x).add(positionLocal.y.mul(ab.z));
+    const a = ab.x.add(uT.mul(aa.w)).add(along.mul(ab.y)), wide = max(ab.z, uPix.mul(1.25)), rr = push(aa.x).add(positionLocal.y.mul(wide));
     const p = vec3(cos(a).mul(rr), 0, sin(a).mul(rr)), cx = cos(aa.y), sx = sin(aa.y), cz = cos(aa.z), sz = sin(aa.z);
     const q = vec3(p.x, p.z.mul(sx).negate(), p.z.mul(cx));
     return vec3(q.x.mul(cz).sub(q.y.mul(sz)), q.x.mul(sz).add(q.y.mul(cz)), q.z);
@@ -209,28 +274,81 @@ async function main() {
     const p = inOrb, r = length(p), u = uv().x, y = abs(uv().y.sub(.5)).mul(2);
     const lead = pow(select(aa.w.greaterThan(0), u, float(1).sub(u)), 5);
     const c = mix(col(DEEP, r), col(MAIN, r), smoothstep(.2, .7, ab.w)).mul(lead.mul(.9).add(.12)).add(col(HOT, r).mul(pow(lead, 8).mul(.8).mul(step(.7, ab.w))));
-    return vec4(tint(c.mul(smoothstep(1, .3, y)).mul(lift(r)).mul(depth()).mul(.75), p), 1);
+    return vec4(tint(c.mul(smoothstep(1, .3, y)).mul(lift(r)).mul(depth()).mul(.75).mul(vertexStage(ab.z.div(max(ab.z, uPix.mul(1.25))).mul(.7).add(.3)).mul(mix(float(.25), float(2.6), lane(p)))).mul(gapAt(off())), p), 1);
   })();
   const arcs = new THREE.Mesh(instanced(strip, ARCS), arcMat); arcs.frustumCulled = false; orb.add(arcs);
 
+  // threads: many thin rings, one in the other. Each one is a band with its own fine pattern of lines, as wide as a pixel
+  {
+    let sd = 11; const Q = () => (sd = (sd * 16807) % 2147483647) / 2147483647, N = 150, TA = new Float32Array(N * 4), TB = new Float32Array(N * 4);
+    const planes = [[.95, .34], [-.85, -.3], [.34, -.3], [.75, .5], [.75, -.4], [.95, .34], [.34, -.3], [.75, -.4]];
+    for (let i = 0; i < N; i++) {
+      Q(); const r = [.46, .58, .80, .93, 1.15][i % 5] + (Q() - .5) * .10, f = planes[i % 5], loose = .10;
+      TA.set([r, f[0] + (Q() - .5) * loose, f[1] + (Q() - .5) * loose, (Q() < .5 ? -1 : 1) * (.03 + Q() * Q() * .32) / (.35 + r)], i * 4);
+      TB.set([Q() * TAU, .5 + Q() * Q() * 5.2, .006 + Q() ** 2.6 * .068, i + 1], i * 4);
+    }
+    const ta = four(TA), tb = four(TB), m = glowMat(), geo = new THREE.PlaneGeometry(1, 1, 120, 1), rnd = n => hash(tb.w.mul(61).add(n).toUint());
+    const u = positionLocal.x.add(.5), v = positionLocal.y;
+    m.positionNode = Fn(() => {
+      const a = tb.x.add(uT.mul(ta.w)).add(u.mul(tb.y)), flat = step(.5, rnd(1)), rr = push(ta.x).add(v.mul(tb.z).mul(flat)), p = vec3(cos(a).mul(rr), v.mul(tb.z).mul(flat.oneMinus()), sin(a).mul(rr));
+      const cx = cos(ta.y), sx = sin(ta.y), cz = cos(ta.z), sz = sin(ta.z), q = vec3(p.x, p.y.mul(cx).sub(p.z.mul(sx)), p.y.mul(sx).add(p.z.mul(cx)));
+      return vec3(q.x.mul(cz).sub(q.y.mul(sz)), q.x.mul(sz).add(q.y.mul(cz)), q.z);
+    })();
+    m.colorNode = Fn(() => {
+      const W = tb.z, x = uv().x.mul(tb.y).mul(ta.x), y = uv().y.mul(W), p = inOrb, r = length(p), wy = fwidth(y).max(1e-5), wx = fwidth(x).max(1e-5), kind = rnd(2), id = tb.w.mul(53);
+      const hair = at => smoothstep(wy.mul(1.25), wy.mul(.3), abs(y.sub(at))), H = n => hash(n.toUint());
+      const edges = hair(wy).add(hair(W.sub(wy)));
+      // long and short parts of a line: soft at the pixel, hard to the eye
+      const dash = (pitch, row, fill) => { const c = x.div(pitch), k = c.floor().add(row.mul(37)).add(id).add(5000), f = fract(c); return step(H(k), fill).mul(smoothstep(0, wx.div(pitch).add(.02), f)).mul(smoothstep(1, float(.94).sub(wx.div(pitch)), f)).mul(H(k.add(9)).mul(.8).add(.35)); };
+      const lines = W.div(.0062).floor().max(1), ly = y.div(W).mul(lines), many = smoothstep(wy.div(W).mul(lines).mul(1.2), wy.div(W).mul(lines).mul(.3), abs(fract(ly).sub(.5))).mul(dash(.055, ly.floor(), .72));
+      const tk = (pitch, far) => { const f = abs(fract(x.div(pitch)).sub(.5)).mul(pitch), w = wx; return smoothstep(w.mul(1.2), w.mul(.3), f).mul(smoothstep(.55, .2, w.div(pitch))).mul(far); }, comb = tk(.0085, step(y, W.mul(H(x.div(.0085).floor().add(id).add(800)).mul(.7).add(.2)))).add(hair(wy)).add(tk(.068, float(.8)));
+      const cross_ = (dir) => { const g = x.add(y.mul(dir)).div(.012), w = wx.add(wy).div(.012); return smoothstep(w.mul(1.1), w.mul(.3), abs(fract(g).sub(.5))).mul(smoothstep(.6, .25, w)); }, lattice = cross_(1).add(cross_(-1)).mul(.45).add(edges.mul(.8));
+      const glass_ = dash(.16, float(1), .7).mul(.16).add(edges).add(hair(W.mul(.5)).mul(dash(.03, float(2), .5)));
+      const pat = select(kind.lessThan(.34), many, select(kind.lessThan(.56), comb.mul(.8), select(kind.lessThan(.7), lattice, select(kind.lessThan(.86), glass_, edges.add(hair(W.mul(.5)).mul(.6))))));
+      const ends = smoothstep(0, .06, uv().x).mul(smoothstep(1, .94, uv().x)), run = pow(fract(uv().x.mul(rnd(4).mul(1.5).add(.6)).sub(uT.mul(rnd(5).mul(.08).add(.05)).mul(select(ta.w.greaterThan(0), 1, -1))).add(rnd(6))), 5);
+      const power = pow(rnd(7), 2).mul(.75).add(.10), tone_ = mix(mix(col(DEEP, r), col(MAIN, r), rnd(8).mul(.5).add(.5)), col(HOT, r), run.mul(.6).add(step(.93, rnd(9)).mul(.4)));
+      return vec4(tint(tone_.mul(pat).mul(uFit).mul(ends).mul(power).mul(run.mul(2.2).add(.55)).mul(gapAt(off())).mul(lift(r)).mul(depth()), p), 1);
+    })();
+    const g = instanced(geo, N); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; orb.add(mesh);
+  }
+
+  // thin spokes from the middle, with bright knots
+  {
+    let sd = 29; const Q = () => (sd = (sd * 16807) % 2147483647) / 2147483647, fans = 5, each = 16, N = fans * each, SA = new Float32Array(N * 4), SB = new Float32Array(N * 4), SC = new Float32Array(N * 4);
+    for (let f = 0; f < fans; f++) {
+      const y = 1 - 2 * (f + .5) / fans, a = f * 2.39996 + Q() * .5, q = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), far = .58 + Q() * .06, wideFan = .05 + Q() * .07;
+      for (let k = 0; k < each; k++) { const e = d.clone().add(new THREE.Vector3(Q() - .5, Q() - .5, Q() - .5).multiplyScalar(wideFan * 2)).normalize(), b = new THREE.Vector3(Q() - .5, Q() - .5, Q() - .5).multiplyScalar(.10), i = (f * each + k) * 4; SA.set([e.x, e.y, e.z, far * (.93 + Q() * .1)], i); SB.set([b.x, b.y, b.z, Q()], i); SC.set([.40 + Q() * .06, Q(), Q() ** 3, f / fans], i); }
+    }
+    const sa = four(SA), sb = four(SB), sc = four(SC), m = glowMat(), u = positionLocal.x.add(.5), at = w => { const r = mix(sc.x, sa.w, w); return sa.xyz.mul(r).add(sb.xyz.mul(sin(w.mul(3.1416)))).add(cross(sa.xyz, vec3(0, 1, 0)).mul(sin(uT.mul(.35).add(sb.w.mul(TAU)).add(w.mul(3))).mul(.012).mul(w))); };
+    const spun = p => { const a = uT.mul(.028), c = cos(a), s = sin(a); return vec3(p.x.mul(c).add(p.z.mul(s)), p.y, p.z.mul(c).sub(p.x.mul(s))); };
+    m.positionNode = Fn(() => { const p = spun(at(u)), t = spun(at(u.add(.02))).sub(p).normalize(), V = cameraPosition.sub(uAt).div(uSize).sub(p).normalize(); return p.add(normalize(cross(t, V)).mul(positionLocal.y).mul(uPix.mul(sc.z.mul(1.1).add(1.35)))); })();
+    m.colorNode = Fn(() => {
+      const w = uv().x, y = abs(uv().y.sub(.5)).mul(2), p = inOrb, r = length(p), knot = pow(hash(w.mul(46).floor().add(sb.w.mul(9000)).toUint()), 14).mul(smoothstep(.5, .15, abs(fract(w.mul(46)).sub(.5)))).mul(4), broken = smoothstep(-.35, .25, mx_noise_float(vec3(w.mul(9), sb.w.mul(60), uT.mul(.12))));
+      const go = pow(fract(w.mul(.8).sub(uT.mul(sc.y.mul(.16).add(.12))).add(sb.w)), 9);
+      const c = mix(col(DEEP, r), col(MAIN, r), .75).mul(broken.mul(sc.z.mul(.55).add(.10))).add(col(MAIN, r).mul(knot)).add(mix(col(MAIN, r), col(HOT, r), .25).mul(go.mul(.7)));
+      return vec4(tint(c.mul(uFit).mul(smoothstep(1, .3, y)).mul(smoothstep(0, .30, w)).mul(lift(r)).mul(depth()).mul(uMid.mul(1.4).add(1)), p), 1);
+    })();
+    const spokes = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1, 64, 1), N), m); spokes.frustumCulled = false; orb.add(spokes);
+  }
+
   // the shell that only a question shows: a full outer layer of light
-  dataLayer(Array.from({ length: 240 }, (_, i) => ({ r: 1.2, lat: 0, lon: i / 240 * TAU, speed: 0, w: TAU * 1.2 / 240 * 1.04, h: i % 4 ? .012 : .034, b: .9, kind: 0 })), 1.37, 0, 0, .75, uWait);
-  const calls = data.at(-1).s;
+  const calls = dataLayer(Array.from({ length: 240 }, (_, i) => ({ r: 1.2, lat: 0, lon: i / 240 * TAU, speed: 0, w: TAU * 1.2 / 240 * 1.04, h: i % 4 ? .012 : .034, b: .9, kind: 0 })), 1.37, 0, 0, .75, uWait);
 
   // ---------- light dust in the volume, thick near the heart
-  const DUST = 44000, sr = n => hash(instanceIndex.add(n * 7919 + 1));
+  const DUST = 30000, sr = n => hash(instanceIndex.add(n * 7919 + 1));
   const dustMat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const dr = pow(sr(1), 1.6).mul(1.02).add(.13).mul(uMid.mul(.08).add(1));
-  dustMat.positionNode = Fn(() => {
+  const dustAt = Fn(() => {
     const y = sr(2).mul(2).sub(1), a = sr(3).mul(TAU).add(uT.mul(float(.16).div(dr.add(.12))).mul(select(sr(4).lessThan(.3), -1, 1))), q = float(1).sub(y.mul(y)).sqrt();
     const flat = mix(float(1), float(.35), step(.55, sr(5)));
     return vec3(cos(a).mul(q), y.mul(flat).add(sin(a.mul(3).add(sr(6).mul(TAU))).mul(.06)), sin(a).mul(q)).mul(dr);
   })();
-  dustMat.scaleNode = pow(sr(7), 5).mul(.013).add(.0042);
+  dustMat.positionNode = dustAt; const star = step(.985, sr(11));
+  dustMat.scaleNode = max(pow(sr(7), 5).mul(.011).add(.0036), uPix.mul(1.6)).add(star.mul(.012));
   dustMat.colorNode = vertexStage(Fn(() => {
     const hot = exp(dr.mul(-4.5));
     const c = mix(mix(col(DEEP, dr), col(MAIN, dr), sr(8)), col(HOT, dr), hot).mul(hot.mul(.9).add(.22)).mul(sr(9).mul(.9).add(.2));
-    return mix(c, col(COOL, dr).mul(.35), step(.965, sr(10))).mul(lift(dr));
+    return mix(c, col(COOL, dr).mul(.35), step(.965, sr(10))).mul(lift(dr)).mul(mix(float(.05), float(1.5), pow(lane(dustAt), 1.6)).add(star.mul(2.2))).mul(gapAt(length(cross(dustAt, normalize(cameraPosition.sub(uAt))))));
   })());
   dustMat.opacityNode = smoothstep(.5, .15, length(uv().sub(.5)));
   const dust = new THREE.Sprite(dustMat); dust.count = DUST; dust.frustumCulled = false; orb.add(dust);
@@ -255,25 +373,30 @@ async function main() {
   // ---------- the heart: a white-hot middle, a skin of fire that moves, two halos
   const sprite = (size, node, order) => { const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); m.colorNode = node; m.depthTest = order < 4; const s = new THREE.Sprite(m); s.scale.setScalar(size); s.renderOrder = order; orb.add(s); return s; };
   const disc = () => length(uv().sub(.5)).mul(2);
-  const heart = sprite(.52, Fn(() => { const r = disc(); return vec4(mix(col(MAIN, float(0)), col(HOT, float(0)), smoothstep(.8, .15, r)).mul(exp(pow(r.div(.36), 2).negate()).mul(2.2).add(exp(r.mul(-3.6)).mul(.7)).add(exp(pow(r.sub(.62).div(.035), 2).negate()).mul(.35)).add(exp(pow(r.sub(.47).div(.02), 2).negate()).mul(.3))).mul(smoothstep(1, .7, r)).mul(uLow.mul(.15).add(1).add(beat(float(.05)))), 1); })(), 6);
-  sprite(2.9, Fn(() => { const r = disc(); return vec4(col(DEEP, r.mul(1.4)).mul(exp(r.mul(r).mul(-22)).mul(.28).add(exp(r.mul(-4)).mul(.08))).add(col(MAIN, r).mul(exp(r.mul(r).mul(-70)).mul(.16))).mul(uLow.mul(.6).add(1)).mul(smoothstep(1, .55, r)), 1); })(), 5);
+  const heart = sprite(.96, Fn(() => {
+    // the seed: a small sun with grains and dark lanes on it, a crown of fine threads, then a dark gap, then an iris that turns
+    const q = uv().sub(.5).mul(.96), r = length(q), a = atan(q.y, q.x), R0 = uLow.mul(.016).add(.098), z = float(1).sub(r.div(R0).mul(r.div(R0))).max(0).sqrt();
+    const s3 = vec3(q.div(R0), z), warp = mx_noise_float(s3.mul(2.6).add(vec3(0, 0, uT.mul(.22)))), g1 = mx_noise_float(s3.mul(6.5).add(warp.mul(1.6)).add(vec3(uT.mul(.3), 0, 0))), g2 = mx_noise_float(s3.mul(16).add(warp.mul(2.2)).sub(vec3(0, uT.mul(.4), 0)));
+    const cells = pow(float(1).sub(abs(g1)), 5).mul(.75).add(pow(float(1).sub(abs(g2)), 6).mul(.5)), sun = smoothstep(R0, R0.sub(.006), r);
+    const body = mix(mix(col(DEEP, float(0)), col(MAIN, float(0)), .75), col(HOT, float(0)), smoothstep(.25, 1.05, cells)).mul(cells.mul(1.45).add(.35)).mul(z.mul(.55).add(.55)).add(col(HOT, float(0)).mul(exp(r.mul(r).mul(-900)).mul(1.5)));
+    const limb = exp(abs(r.sub(R0)).mul(-210)).mul(1.5);
+    const e = r.sub(R0).max(0), curl = mx_noise_float(vec3(cos(a).mul(3), sin(a).mul(3), r.mul(9).sub(uT.mul(.35)))).mul(.55), t1 = mx_noise_float(vec3(cos(a.add(curl)).mul(15), sin(a.add(curl)).mul(15), uT.mul(.22).sub(r.mul(6)))), t2 = mx_noise_float(vec3(cos(a.add(curl.mul(.6))).mul(42), sin(a.add(curl.mul(.6))).mul(42), uT.mul(-.3)));
+    const crown = pow(float(1).sub(abs(t1)), 9).mul(1.25).add(pow(float(1).sub(abs(t2)), 7).mul(.5)).mul(exp(e.mul(-24).div(uLow.mul(1.4).add(1)))).mul(step(R0, r));
+    // iris: fibres, hair rings and cut rings. Each one is as wide as a pixel or more
+    const w = fwidth(r).max(1e-5), ring = (at, wide) => smoothstep(w.mul(1.1).add(wide), float(wide), abs(r.sub(at))), part = (n, duty, v) => { const f = fract(a.div(TAU).mul(n).add(uT.mul(v))), g = w.div(r.max(.05)).mul(n / TAU); return smoothstep(0, g.add(.01), f).mul(smoothstep(duty, float(duty).sub(g).sub(.01), f)); };
+    const swirl = a.add(r.mul(5.5)).add(uT.mul(.05)), fib = pow(float(1).sub(abs(mx_noise_float(vec3(cos(swirl).mul(34), sin(swirl).mul(34), r.mul(5))))), 6), clump = mx_noise_float(vec3(cos(swirl).mul(4), sin(swirl).mul(4), uT.mul(.06))).mul(.6).add(.65);
+    const iris = fib.mul(clump).mul(1).mul(smoothstep(.232, .25, r)).mul(smoothstep(.345, .30, r)).mul(.62);
+    const rings = ring(.222, .0016).mul(part(12, .86, .35)).mul(1.15).add(ring(.232, .0004).mul(.55)).add(ring(.352, .0009).mul(.6)).add(ring(.366, .0042).mul(part(36, .62, -.55)).mul(.7)).add(ring(.381, .0006).mul(part(5, .7, .16)).mul(1.1)).add(ring(.40, .0021).mul(part(90, .4, .6)).mul(.55));
+    const pulse = float(1).add(beat(float(.05))).add(uLow.mul(.35));
+    return vec4(body.mul(sun).add(col(HOT, float(0)).mul(limb.mul(.55))).add(mix(col(MAIN, r), col(HOT, r), .35).mul(crown.mul(1.1))).mul(pulse).mul(.34).add(mix(col(DEEP, r), col(MAIN, r), .8).mul(iris).add(mix(col(MAIN, r), col(HOT, r), .3).mul(rings)).mul(.7).mul(uMid.mul(.5).add(1)).mul(beat(r).add(1))), 1);
+  })(), 6);
+  sprite(2.9, Fn(() => { const r = disc(); return vec4(col(DEEP, r.mul(1.4)).mul(exp(r.mul(r).mul(-22)).mul(.13).add(exp(r.mul(-4)).mul(.08))).add(col(MAIN, r).mul(exp(r.mul(r).mul(-70)).mul(.05))).mul(.34).mul(uLow.mul(.6).add(1)).mul(smoothstep(1, .55, r)), 1); })(), 5);
   const glow = sprite(1.6, Fn(() => {
     const q = uv().sub(.5).mul(2), r = length(q), a = atan(q.y, q.x);
     const rays = mx_noise_float(vec3(cos(a).mul(7), sin(a).mul(7), uT.mul(.35).sub(r.mul(2.5))));
-    const c = mix(col(DEEP, r.mul(.6)), col(MAIN, r.mul(.6)), exp(r.mul(-2.5))).mul(exp(r.mul(r).mul(-7)).mul(.55).add(pow(rays.mul(.5).add(.5), 4).mul(exp(r.mul(-3.6))).mul(1.5))).add(col(HOT, r.mul(.5)).mul(pow(mx_noise_float(vec3(cos(a).mul(19), sin(a).mul(19), uT.mul(-.25))).mul(.5).add(.5), 7).mul(exp(r.mul(-3.2))).mul(4.5)));
-    return vec4(c.mul(smoothstep(1, .5, r)).mul(uLow.mul(.35).add(1).add(beat(r.mul(.6)))), 1);
+    const c = mix(col(DEEP, r.mul(.6)), col(MAIN, r.mul(.6)), exp(r.mul(-2.5))).mul(exp(r.mul(r).mul(-7)).mul(.12).add(pow(rays.mul(.5).add(.5), 4).mul(exp(r.mul(-3.6))).mul(.25))).add(col(HOT, r.mul(.5)).mul(pow(mx_noise_float(vec3(cos(a).mul(19), sin(a).mul(19), uT.mul(-.25))).mul(.5).add(.5), 7).mul(exp(r.mul(-3.2))).mul(smoothstep(.12, .3, r).mul(2.1))));
+    return vec4(c.mul(smoothstep(1, .5, r)).mul(.34).mul(uLow.mul(.35).add(1).add(beat(r.mul(.6)))), 1);
   })(), 4);
-  const fire = (r, scale, speed, gain) => {
-    const m = glowMat(); m.side = THREE.FrontSide;
-    m.colorNode = Fn(() => {
-      const V = cameraPosition.sub(positionWorld).normalize(), f = abs(dot(normalize(inOrb), V));
-      const n = mx_noise_float(positionLocal.mul(scale).add(vec3(uT.mul(speed), uT.mul(speed * .7), 0))), vein = pow(float(1).sub(abs(n)), 9);
-      return vec4(mix(col(DEEP, float(r)), mix(col(MAIN, float(r)), col(HOT, float(r)), .3), vein.mul(f).add(f.mul(.2))).mul(vein).mul(gain).mul(f.mul(.8).add(.2)).mul(uLow.mul(.5).add(1)), 1);
-    })();
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 96, 64), m); orb.add(mesh); return mesh;
-  };
-  const fires = [fire(.19, 15, .5, 2.2), fire(.28, 11, -.3, 1.2), fire(.47, 8, .16, .45)];
-
   const scenePass = pass(scene, cam, { samples: low() ? 0 : 4 });
   const pipe = new THREE.RenderPipeline(renderer);
   const lit = phone ? scenePass : scenePass.add(bloom(scenePass, .55, .45, .72));
@@ -293,7 +416,7 @@ async function main() {
     if (w !== shown[0] || hi !== shown[1] || renderer.getPixelRatio() !== pr) { shown = [w, hi]; renderer.setPixelRatio(pr); renderer.setSize(w, hi, false); cam.aspect = w / hi; cam.updateProjectionMatrix(); }
     calls.visible = wait > .02;
     dust.count = phone ? 8000 : low() ? 16000 : DUST;
-    for (const d of data) d.s.geometry.instanceCount = phone ? d.s.geometry.userData.full >> 1 : d.s.geometry.userData.full;
+    for (const d of data) if (!d.own) d.s.geometry.instanceCount = phone ? d.s.geometry.userData.full >> 1 : d.s.geometry.userData.full;
     if (amber !== S.amber) { tones.work.forEach((_, k) => { if (uFront.value > 2) WAS[k].value.copy(NOW[k].value); NOW[k].value.set(tones[S.amber ? 'waits' : 'work'][k]); }); amber = S.amber; uFront.value = 0; }
     uFront.value = Math.min(8, uFront.value + real * (uFront.value < 1.6 ? 1.8 : 12));
     const said = move ? S.voice : [0, 0, 0], follow = (v, to) => v + (to - v) * (1 - Math.exp(-real * (to > v ? 14 : 5))), ease = 1 - Math.exp(-real * 3);
@@ -306,7 +429,9 @@ async function main() {
     uT.value = flow; uLow.value = l; uMid.value = m; uHigh.value = h; uWait.value = wait; uProb.value = prob; uLive.value = move;
     const secs = now / 1000, pulse = move * Math.sin(secs * TAU / BEAT);
     uSec.value = secs % 1000; uBeat.value = move ? (secs % BEAT) / BEAT : .62;
-    uStreams.value = S.tasks ? Math.min(12, S.tasks.filter(x => x.state === 'work').length) : 12;
+    uStreams.value = S.tasks ? Math.min(12, S.tasks.length) : 12; record();
+    for (let k = 0; k < 4; k++) { const to = S.tasks?.[k] ?? 0; uFar.array[k] += (to - uFar.array[k]) * ease; } uWay.value += ((S.tasks?.[0] ?? 1) - uWay.value) * ease;
+    ring.rotation.y = Math.sin(flow * .12) * .5; // the newest run stays in front
 
     for (const layer of Object.values(layers)) layer.s.rotation.y += dt * layer.speed * TAU * .5 * pace;
     for (const d of data) d.s.rotation.y += dt * d.spin * pace;
@@ -316,8 +441,8 @@ async function main() {
     for (const [name, r, k] of [['arcA', .46, .12], ['arcB', .57, .1], ['arcC', .8, .06], ['arcD', .9, .05], ['arcE', 1.15, .025]]) layers[name].g.scale.setScalar(swell(r, k) * (1 + .012 * wait * pulse));
     layers.arcA.g.rotation.x = .95 + Math.sin(t * .31) * .15; layers.arcB.g.rotation.y = Math.sin(t * .23) * .4; layers.arcD.g.rotation.x = .75 + Math.sin(t * .17) * .12;
     for (const [name, open, out] of [['iris', .022, .09], ['mid', .02, .06], ['crust', .016, .035]]) for (const q of plates[name]) q.m.position.copy(q.dir).multiplyScalar(open * (.5 + .5 * Math.sin(t * .9 + q.phase)) + out * m * (.6 + .4 * Math.sin(secs * 7 + q.phase)));
-    heart.scale.setScalar(.52 * (1 + l * .22 + .06 * wait * pulse));
-    fires[0].rotation.y += dt * .5; fires[1].rotation.y -= dt * .3; fires[2].rotation.y += dt * .1; for (const f of fires) f.scale.setScalar(1 + l * .12); glow.scale.setScalar(1.6 * (1 + l * .3));
+    heart.scale.setScalar(.96 * (1 + .02 * wait * pulse));
+    glow.scale.setScalar(1.6 * (1 + l * .3));
 
     if (S.camera) {
       const c = S.camera, p = cam.projectionMatrix.elements;
@@ -331,6 +456,7 @@ async function main() {
       const yaw = move ? .2 * Math.sin(secs * .11) : .1, pitch = .2 + (move ? .05 * Math.sin(secs * .083) : 0), dist = 4.95 * Math.max(1, 1.25 / cam.aspect);
       cam.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist); cam.lookAt(0, 0, 0);
     }
+    { const e = cam.projectionMatrix.elements[5], d = cam.position.distanceTo(orb.position); uPix.value = 2 * d / (e * hi * pr) / uSize.value; uFit.value = Math.min(1, Math.max(.22, (.0023 / uPix.value) ** .85)); }
     pipe.render();
   });
 }
