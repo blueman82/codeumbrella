@@ -53,8 +53,9 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
     - The marked command can have the end ` > "$TMPDIR/<name>" 2>&1`, also with no quotation marks. The supervisor removes one such end before the compare. (D133)
     - The name has only ASCII letters, digits, `.`, `_`, `-` and `$$`. Each different end stays a part of the command. (D133)
     - If the text before the end stops at `;`, `|`, `&` or a line end, its signs count. The redirect is then a second command. (D133)
-  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. (D110)
+  - `Exit code <number>:`: the first marked command with an exit code other than 0. The codes 126, 127 and 137 are a fault of the command of the checker. A stop at a time limit that is no result does not count. (D110, D198)
   - `No test run:`: no marked command with the exit code 0. (D110)
+  - `No test run:` also comes after a stop that is no result, with a part that has no good run. The line names the part, the cause and the time limit. It does not put the fault only on the command of the checker. (D198)
 - A bad check puts its line before the full summary of the worker. A bad result of the worker stays as it is. The default sheet sets `exit_codes: true` on `test_before`, `check_limit`, `check_tests` and `test_goal` only. (D110, D115)
 - A fan part gets one second check if its worker said good and its exit codes make the result bad. (D118)
   - Each bad part of the fan must have this cause. If the worker of a bad part said bad, no part gets a second check.
@@ -74,6 +75,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A project in the temp folder or in a work copy takes none. So a test below `check_tests` does not wait for its parent.
   - With no lock file, the supervisor prints one line, and the step works.
 - With `full_tests` and `.codeumbrella/test-cover`, a marked command that names no test target does not make a checker bad. The good runs before and after it count together, and they must run the full part of the test command. A bad run of a target that exists stays bad. (D154, D158)
+- With `full_tests` and `.codeumbrella/test-cover`, a marked command of Claude that stops at a time limit is no result. It is not a good run, and it is not a bad test. (D198)
+  - A stop has the exit code 143, and the second line of its result starts with `Command timed out after `. The exit code 143 of Codex stays bad. (D198)
+  - Each part of the stopped command must run a part of the test command. A part `cd <folder>` does not count. A different stopped command stays bad. (D198)
+  - A run in parts is good only with two conditions. Each part has a good run with the exit code 0, and the parts together are the full test command. The script tells this. (D198)
+  - With no script or no `full_tests`, a stop gives `Exit code 143:`. (D198)
 - A worker has two time limits. `--step-minutes` is the limit with no new output, and its default is 30. The limit in total is 3 times that. (D152)
   - New output is a longer `trace` file. The stop text ends with `with no new output` or with `in total`.
   - At a limit, the supervisor first ends the commands of the worker, and then the worker. With no `ps`, it ends only the worker and prints one line.
@@ -135,10 +141,12 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D148) `docs/rules/merge.md` has the rules of `local`.
 - The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
 - The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
+- The worker step `attack_plan_4` comes after `correct_plan_3`, with the role `attacker`, `model: sonnet` and `error_is_bad`. A good and a bad result go to `ste_check_plan`, so no fourth correction comes. (D197)
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3` and the line `history`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
 - A good result starts with the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
+- After a bad `attack_plan_4`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D197)
 - The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114)
 - The command step `required_checks` has no AI. It is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125)
   - The list is the folder `.codeumbrella/required-checks`, with one folder for each check. A check has the four plain files `test`, `good`, `bad` and `error`. The runner is `.codeumbrella/required-check-runner`.
@@ -303,6 +311,6 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - It gives a yes only if the attacker or the checkers, the papers, the target branch and the checks agree.
   - A question that comes again gets a new yes only if the work changed. It gets 3 yeses at the maximum.
   - Without one condition, it gives no answer, and the run waits for the person. `status` shows the cause.
-- In a task run of a goal, a bad attack starts the last attack step again. So does a plan that changed after the attack. It has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries.
+- In a task run of a goal, a plan that changed after the last attack starts that attack step again. A bad last attack that changes no plan starts no new attack. A goal has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. Some attack steps have the same step in `next` and `on_bad`. They start no correction, so the rule gives no yes after them. Thus a goal gives no yes by itself after a third correction. If `correct_words` then changes the plan, `attack_plan_4` starts again before the question. (D197)
 - The line of an answer of the rule has `The yes of the goal <id> gave this answer.` Its event has `by: goal`.
 

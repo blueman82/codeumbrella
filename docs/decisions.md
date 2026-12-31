@@ -3111,3 +3111,56 @@ The known limits:
 - `clean` with no run id skips a stopped goal and its open task runs. So their faults hold the starts.
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D196.
+
+## D197. The spec names each error condition, and an attacker examines the last correction
+
+Set by: the person, 9 and 31 December 2026
+
+- The planner names in the spec what occurs in each error condition. The attacker looks for a missing one.
+- The new step `attack_plan_4` examines the third correction of a plan. It uses a Claude model that is not the model of `plan`.
+- The cause: the checkers compare the code with the spec, so a gap in the spec stays a gap. In PR 300, a command said "agrees" after a session with exit code 1.
+- A helper read all 43 no answers at the tests question from 9 to 30 December 2026.
+- 26 of them have a point about a missing or incorrect error condition. These are 53 of 389 points.
+- After the third correction, 11 of 23 plans got a no. One more attack could find a point in 7 of the 11, from 5 runs. This is a judgement of the helper.
+- The limits of this data: only complex plans get three corrections, and one helper read the answers.
+- Without the error points, only 2 of the 43 no answers possibly go away. So the first change makes a no shorter, and does not remove many no answers.
+- Of all 217 runs with a plan, 29 came to `correct_plan_3`. Of the last 30, 2 did. So 75 to 150 runs can be necessary for 10 results of the new step.
+- Selected, design A: a worker step with `next` and `on_bad` to `ste_check_plan`. The log keeps a bad result, and the run goes on.
+- Refused, design B: a change of the supervisor, so that such an `on_bad` line needs no `max_tries`. It changes the supervisor for one step.
+- Refused, design C: the attacker always gives a good result in this step. The log then has no count of the bad results.
+- In a goal, the rule gives no yes after some attack steps. Their `next` and `on_bad` name the same step. So after a third correction, the question goes to the person.
+- The cause: the full `attack_plan_3` with `opus` came before that yes, and `attack_plan_4` is narrow.
+- To measure the effect, count the share of no answers with an error point. Also count the no answers after the last correction. Do this again after 30 new tests questions.
+- Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
+
+Rule: `docs/rules/sheet.md`, `docs/rules/safety.md`, `roles/planner.md` and `roles/attacker.md`.
+
+## D198. A test that stops at its time limit gives no result
+
+Date: 31 December 2026. The person proposed the behaviour on that day.
+
+The cause: in run-1798670484-8822, one full test stopped at 20 minutes with the exit code 143. All 2892 tests were then good in parts, but the step ran again.
+
+A marked command of Claude that stops at a time limit is no result. The step is good only if other good runs are the full test command.
+
+The solutions for the list of the parts:
+
+- The project script `.codeumbrella/test-cover` tells which part has no good run. We use this one. The script is there today, no worker can write it, and the supervisor gets no knowledge of a language.
+- A new line in the sheet with a command that prints a list was rejected. Each sheet needs that line, and it does the same work a second time.
+
+A command can print the text of a stop itself and end with the exit code 143. That cannot make a bad test look good:
+
+- Such a run is only no result. It is not a good run of a part.
+- Each part must have a run with the exit code 0. The script of the project tells which parts there are.
+- A test that is always bad gives no run with the exit code 0. So its part stays missing, and the step is bad.
+- Claude writes the first line with the exit code. The text with a different exit code, or in a different line, changes nothing.
+
+This sentence of D192 no longer applies: "A good part that removes the exit code of a stopped run was rejected."
+
+The known limits:
+
+- A test that hangs, or is bad only sometimes, can stop one time and be good in the next run.
+- The supervisor sets no limit on the count of stops.
+- The supervisor does not read the output of a stopped run.
+
+Rule: `docs/rules/sheet.md`, the lines with the mark D198.

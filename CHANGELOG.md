@@ -6,6 +6,28 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- The queue panel of Hollis shows the automatic start, what holds it, and which tasks wait for the same file.
+
+### Security
+
+- In Hollis, press the button for a new queue task if the sheet has `auto_start`. The factory can start that task itself.
+- The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. It cannot run `clean` or `goal`.
+
+### Fixed
+
+- A test that Claude stops at its time limit gives no result, not a bad one. This needs `.codeumbrella/test-cover`. Install the new command and run `codeumbrella init --update`.
+
+## [0.19.0] - 2026-12-31
+
+### Added
+
+- A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
+- The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
+
+## [0.18.1] - 2026-12-31
+
 ### Fixed
 
 - After `codeumbrella clean`, a run with a fault no longer holds the automatic start. `clean` prints a line `Closed:` for each such run.
@@ -1709,7 +1731,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.18.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.19.0...master
+
+[0.19.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.19.0
+
+[0.18.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.18.1
 
 [0.18.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.18.0
 

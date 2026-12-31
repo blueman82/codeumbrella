@@ -188,7 +188,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
-- There are 3 attacks at the maximum for each plan. After the third correction, `ste_check_plan` checks the words. Then the person sees the tests. A task run of a goal can have 3 more.
+- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A task run of a goal can have 3 more. A goal gives no yes by itself after a third correction. (D197)
 - For Claude, the attacker has the settings of the safety checker. For Codex, it has one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.
@@ -226,7 +226,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## The exit code wall
 
-- With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step. (D110)
+- With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step. (D110) A stop at a time limit can be no result, as `docs/rules/sheet.md` tells. (D198)
 - After such a bad step in a fan, a second check runs one time. Only its own good exit codes make the part good. A bad result of a worker gets no second check. (D118)
 - The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)

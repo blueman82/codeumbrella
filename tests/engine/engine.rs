@@ -5,10 +5,14 @@
 use crate::common;
 
 use anyhow::Result;
-use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
+use codeumbrella::engine::{Job, Outcome, Run, Status, TaskPrint, Worker};
 use codeumbrella::graph::Graph;
+use codeumbrella::log;
+use serde_json::json;
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -872,4 +876,43 @@ fn a_no_at_a_person_step_with_no_on_bad_starts_no_inspector() {
     assert!(worker.calls.lock().unwrap().is_empty());
     assert!(run.state.inspector.is_empty(), "{}", run.state.inspector);
     assert!(!run.dir.join("inspector.jsonl").exists());
+}
+
+/// A fan part is an attack step with no `next` and no `on_bad`. The two lines
+/// are equal, but the fan can start a correction. So the rule says yes.
+#[test]
+fn a_good_attack_with_no_on_bad_and_no_next_gets_the_yes_in_a_goal() {
+    let sheet = "start: plan
+steps:
+  plan: {role: planner, provider: claude, model: m, effort: low, writes: [spec, tests], next: attack}
+  attack: {type: fan, fan: [look], next: look_at_tests}
+  look: {role: attacker, provider: claude, model: m, effort: low}
+  look_at_tests: {type: person, next: end}
+  end: {type: command, run: [[true]]}
+";
+    let dir = common::temp_folder("fan-attack");
+    let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("roles");
+    let graph: Graph = yaml_serde::from_str(sheet).unwrap();
+    graph.check(&roles).unwrap();
+    let mut goal = Run::start_goal(dir.join("run-1"), "a goal", &graph).unwrap();
+    let task = "Make part a\n";
+    let mut hasher = DefaultHasher::new();
+    task.as_bytes().hash(&mut hasher);
+    let print = TaskPrint::Number(hasher.finish());
+    goal.state.goal_tasks.insert("01-a.txt".to_owned(), print);
+    goal.save().unwrap();
+    // The command that started this test has the lock of the goal.
+    fs::write(goal.dir.join("lock"), parent_id().to_string()).unwrap();
+
+    let id = Some("run-1".to_owned());
+    let mut run = Run::start_in_goal(dir.join("run-2"), task, &graph, id).unwrap();
+    fs::write(run.dir.join("work/file"), "x").unwrap();
+    fs::write(run.dir.join("task.txt"), task).unwrap();
+    log::event(&run.dir, "started", json!({"queue_file": "01-a.txt"}));
+    run.go(&graph, &roles, &Script::default()).unwrap();
+
+    let state = &run.state;
+    let cause = &state.goal_cause;
+    assert_eq!(state.status, Status::Done, "{cause} {}", state.note);
+    assert_eq!(state.goal_yes.get("look_at_tests"), Some(&1), "{cause}");
 }

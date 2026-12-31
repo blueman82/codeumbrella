@@ -117,6 +117,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "correct_plan_2",
         "attack_plan_3",
         "correct_plan_3",
+        "attack_plan_4",
         "ste_check_plan",
         "correct_words",
         "required_checks",

@@ -8,7 +8,7 @@ The layout tool and the linter of the project check layout and names, so this pa
 
 ## Run the tests
 
-When you run all tests, use these parts from the start, and do not try one full run first. One run of `cargo test` can use more than 20 minutes. A full run that stops at this limit makes the step bad, also with good parts after it.
+When you run all tests, use these parts from the start, and do not try one full run first. One run of `cargo test` can use more than 20 minutes. In a project with no `.codeumbrella/test-cover`, or with no `full_tests`, a full run that stops makes the step bad.
 
 The parts are:
 
