@@ -66,7 +66,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Only one command works on a run at a time. The file `lock` in the run folder has its number and start time. (D128)
 - A command holds a kernel lock on `lock`. Until it is dead, no command repairs or starts the run. `stop` needs `ps` to find it. (D163, D177)
 - With no start time, as from `stop` at a question or an earlier version, `lock` gets no start time check. (D128, D130)
-- `stop` works on a run with status Running or Waiting. With `auto_start`, also on a Stopped run with an open fault. (D187) On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run needs `resume`, with the person's yes. (D107)
+- `stop` works on a run with status Running or Waiting. With `auto_start`, also on a Stopped run with an open fault. (D188) On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run needs `resume`, with the person's yes. (D107)
   - `stop` of a goal, also of a Stopped goal, ends its open task runs too.
 - After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. (D5)
 - `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`. (D128)
@@ -88,15 +88,15 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## The automatic start
 
-- Only the line `auto_start` of the sheet turns it on. No worker can write the sheet, `auto-start.off` or `goals/`. (D187)
-- While `.codeumbrella/auto-start.off` is there, no run starts by itself. The active runs go on. (D187)
-- `auto-start` holds a kernel lock on `auto-start.lock` (mode `0200`) from its checks until the task is in its run. `goal --next` too. (D187)
-- A fault is a stop with `why` `problem` or `kill`, with no `resumed` or `requeued` after it. While one is open, nothing starts. (D187)
-- The fault of a goal task counts only until the end of its goal. A Stopped run with a held `lock` also holds the starts. (D187)
-- `stop` for such a fault ends no command. It writes `stopped` with `person_stop`. (D187)
-- Running and Waiting runs count. So do an unreadable notebook, and for 60 seconds a folder with none. (D187)
-- A goal of the list starts only if each newest goal run is complete. A run that is possibly a goal holds it. (D187)
-- The start of a goal or task gives no right to answer a question. (D187)
+- Only the line `auto_start` of the sheet turns it on. No worker can write the sheet, `auto-start.off` or `goals/`. (D188)
+- While `.codeumbrella/auto-start.off` is there, no run starts by itself. The active runs go on. (D188)
+- `auto-start` holds a kernel lock on `auto-start.lock` (mode `0200`) from its checks until the task is in its run. `goal --next` too. (D188)
+- A fault is a stop with `why` `problem` or `kill`, with no `resumed` or `requeued` after it. While one is open, nothing starts. (D188)
+- The fault of a goal task counts only until the end of its goal. A Stopped run with a held `lock` also holds the starts. (D188)
+- `stop` for such a fault ends no command. It writes `stopped` with `person_stop`. (D188)
+- Running and Waiting runs count. So do an unreadable notebook, and for 60 seconds a folder with none. (D188)
+- A goal of the list starts only if each newest goal run is complete. A run that is possibly a goal holds it. (D188)
+- The start of a goal or task gives no right to answer a question. (D188)
 
 ## Workers, settings and the sandbox
 
