@@ -414,8 +414,9 @@ steps:
   # good runs before and after it run its full part.
   #
   # `.codeumbrella/test-kept` keeps a good `test_before` for 24 hours, for the
-  # same commit, test command and tool version. With such a result, the run goes
-  # to `recall` with no worker. With no such script, the worker always runs.
+  # same commit, test command, tool version, factory version, sheet and role
+  # settings. With such a result, the run goes to `recall` with no worker. With
+  # no such script, the worker always runs.
   # Copy `scripts/test-kept` of codeumbrella there. After a bad test result, change the test command and start a
   # new run. `resume` keeps the first task text.
   test_before:

@@ -8,7 +8,9 @@ The layout tool and the linter of the project check layout and names, so this pa
 
 ## Run the tests
 
-One run of `cargo test` can use more than 20 minutes. Then run these parts:
+When you run all tests, use these parts from the start, and do not try one full run first. One run of `cargo test` can use more than 20 minutes. A full run that stops at this limit makes the step bad, also with good parts after it.
+
+The parts are:
 
 - First run `cargo test --test`, with no name after it. It prints the list `Available test targets:`. Its bad exit code is usual.
 - Use only names from that list. A different name gives an error and the exit code 101, as a bad test does.

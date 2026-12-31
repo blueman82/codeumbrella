@@ -15,6 +15,16 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The builder hook refuses a test command with text before the mark, before the tests start. Run `codeumbrella init --update`. With Codex, trust the new hook.
+- A repair corrects each location of a fault, and the reviewer names each one. Run `codeumbrella init --update`.
+- A kept result of `test_before` needs the same factory version, sheet and role settings. Copy `scripts/test-kept` again.
+- Each example of a spec runs in its own clone. Run `codeumbrella init --update`.
+- A worker that runs all tests of a Rust project uses the parts from the start. Run `codeumbrella init --update`.
+
+## [0.16.1] - 2026-12-31
+
+### Fixed
+
 - A line that `main` added to an approved test file stops no run at `check_tests`. Run `codeumbrella init --update`.
 - A new commit on the default branch stops the wait of the step `merge` before it starts.
 - The list of the merged PRs starts with the PR that changed last. But five other merged PRs that change subsequently can push out the last merge.
