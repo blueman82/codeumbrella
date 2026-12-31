@@ -469,7 +469,7 @@ For each other key, the new default wins. A key that the new default removed goe
 
 A `{...}` map on more than one line is different. If the new default changed such a map, the update changes no file. It names the map and its line. Write the key and its map on one line, and run the update again.
 
-After the lines `Sheet change:`, the update prints a report. It tells your settings and each change of yours that it replaced or removed. Its first line counts these items. It names each step with no path to it. The last list names the steps and lines that differ from the default.
+After the lines `Sheet change:`, the update prints a report. It tells your settings and each change of yours that it replaced or removed. Its first line counts these items. A step can now have no path to it. The report names such a step if your old sheet or the new default had a path to it. The last list names the steps and lines that differ from the default in a key that is not a setting.
 
 If the update replaces or removes a change of yours, your previous sheet stays as `graph.yaml.before`. To go back, copy single values from `.before`, not the full file. After a write error, run the update again before you install a newer version.
 

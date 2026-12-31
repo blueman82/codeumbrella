@@ -2083,7 +2083,7 @@ fn report(
     lost: Vec<String>,
     differ: &[String],
 ) -> Vec<String> {
-    // Each removed step, key and name has a line that starts with `Removed`.
+    // The line of each removed item in the report starts with `Removed`.
     let lists = [
         &merge.removed_blocks,
         &merge.removed_settings,
