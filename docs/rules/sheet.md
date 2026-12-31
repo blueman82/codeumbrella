@@ -185,11 +185,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A bad `size_check` goes to `repair` and then to the writer. A bad `find_pr` goes to `open_pr`, which refuses too, and the run stops.
   - The note names the problem and the next step. The person writes `write_pr` as the value of `at` in `state.json`, and then uses `resume`.
   - After such a stop, a person does not correct `body.md` by hand. The run then stops for a changed paper.
-- A run that waits goes on with the new sheet after `init --update`, if that sheet has its step. If not, `init --update` refuses. The entries D120 and D122 tell the path of such a run. (D120, D122, D199)
+- A run that waits goes on with the new sheet after `init --update`, if that sheet has its step. If not, `init --update` refuses. The entries D120 and D122 tell the path of such a run. (D120, D122, D201)
 - The command step `ste_check` has no AI. It comes after `size_check` and before `check`. It checks `title.txt` and the full `body.md` of the paper `pr`, the new lessons and the changed `.md` files. A bad result goes to `repair`. With no `ste` line, it is good.
 - The default sheet has no `ste` line. The person adds this line to the sheet of this project: `ste: [python3, -B, <folder>/ste/ste_hook.py, --check]`.
 - `codeumbrella init --update` keeps the `ste` line of the sheet.
-- It also keeps `provider`, `model`, `effort` and `again_model`. It keeps `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. So it does with `enabled` of `global_override`, `checks` and `macos_checks_let_worker_code_read_tokens`. (D199)
+- It also keeps `provider`, `model`, `effort` and `again_model`. It keeps `max_tries`, `max_starts`, `max_dollars`, `max_load` and `max_wait_minutes`. So it does with `enabled` of `global_override`, `checks` and `macos_checks_let_worker_code_read_tokens`. (D201)
 - With problems only in `body.md` of the paper `pr`, `repair` changes no file. The run then goes to `write_pr`, and the writer corrects the text.
 - The command step `look_for_lesson` has no AI. It comes after `repair`. It reads the summary of the last line of `repair` in the log.
 - A summary with the words `Lesson test:` or `Lesson entry:` gives a bad result, and the run goes to `correct_lesson`. With no such words, the run goes to `write_pr`.
