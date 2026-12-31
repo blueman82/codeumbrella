@@ -28,7 +28,7 @@ export function start(canvas, { tone = 'gold' } = {}) {
     mood(name) { if (!MOODS[name]) return; S.amber = name === 'waits'; S.fault = name === 'problem'; stir(); },
     rest(waits = 0, problems = 0) { if (S.amber !== waits > 0 || S.fault !== problems > 0) stir(); S.amber = waits > 0; S.fault = problems > 0; },
     tasks(list) { if (list.length !== S.tasks?.length) stir(); S.tasks = list; },   // for each task at work: how far it is, 0 to 1
-    record(list) { S.runs = list.slice(-MOST); },     // each run, the oldest one first: [start, status, dollars]
+    record(list) { const l = list.slice(-MOST).map(r => r.slice(0, 3)), key = JSON.stringify(l); if (key !== S.key) { S.key = key; S.runs = l; } },     // each run, the oldest one first: [start, status, dollars]
     camera(m) { S.camera = m; },                     // { matrixWorld, projectionMatrix (three.js, WebGL), scale, position }
     size(w, h) { S.size = [w, h]; },
     stop() { S.dead = true; renderer?.setAnimationLoop(null); renderer?.dispose(); renderer = null; },
@@ -232,7 +232,7 @@ async function main() {
   dataLayer(sphereRows(.97, 54, .011, .5, .06, .85, .1), .6, -.45, -.018, .36);
   dataLayer(sphereRows(1.11, 22, .006, .5, .04, .7, .15), .2, .1, .01, .34);
 
-  // the record of the factory: one mark for each run, and the newest one is in front. Its height is the cost. A complete run is one bright mark, a stopped one is broken and dim. A space is a new day.
+  // the record of the factory: one mark for each run, and the newest one is in front. Its height is the cost. A complete run is one bright mark, an active one is brighter, and a stopped one is broken and dim. A space is a new day.
   const marks = runs => {
     const list = [], r = 1.27, days = new Set(runs.map(x => Math.floor(x[0] / 864e5))).size, STEP = TAU * .94 / Math.max(160, runs.length + days * .8), most = Math.sqrt(Math.max(...runs.map(x => x[2] || 0))) || 1;
     let lon = 0, day;
@@ -240,7 +240,7 @@ async function main() {
       const d = Math.floor(t / 864e5); if (day !== undefined && d !== day) lon -= STEP * .8; day = d;
       const h = cost ? .016 + .125 * Math.sqrt(cost) / most : .008, on = { r, lon, speed: 0, w: STEP * r * .34, kind: 0 }; lon -= STEP;
       if (status !== 'Stopped') list.push({ ...on, lat: h / 2 / r, h, b: status === 'Done' ? .8 : 1 });
-      else for (let y = 0; y < Math.max(h, .04); y += .016) list.push({ ...on, lat: (y + .004) / r, h: .006, b: .36 });
+      else for (let y = 0; y < Math.max(h, .024); y += .013) list.push({ ...on, lat: (y + .003) / r, h: .005, b: .36 });
     }
     for (let i = 0; i < 340; i++) list.push({ r, lat: -.012 / r, lon: -i / 360 * TAU, speed: 0, w: TAU / 360 * r * 1.05, h: .003, b: .75, kind: 0 });
     return list;
@@ -332,7 +332,7 @@ async function main() {
   }
 
   // the shell that only a question shows: a full outer layer of light
-  const calls = dataLayer(Array.from({ length: 240 }, (_, i) => ({ r: 1.2, lat: 0, lon: i / 240 * TAU, speed: 0, w: TAU * 1.2 / 240 * 1.04, h: i % 4 ? .012 : .034, b: .9, kind: 0 })), 1.37, 0, 0, .75, uWait);
+  const calls = dataLayer(Array.from({ length: 240 }, (_, i) => ({ r: 1.1, lat: 0, lon: i / 240 * TAU, speed: .05, w: TAU * 1.1 / 240 * 1.1, h: .014, b: .9, kind: 0 })), 1.05, 0, 0, .75, uWait);
 
   // ---------- light dust in the volume, thick near the heart
   const DUST = 30000, sr = n => hash(instanceIndex.add(n * 7919 + 1));
