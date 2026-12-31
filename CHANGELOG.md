@@ -13,7 +13,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - Breaking: `init --update` refuses for a `Running` run, an unreadable notebook or a new run folder with no notebook. It also refuses for a run that waits at a step that the new sheet does not have.
 - `init --update` changes no file if the new default changed a `{...}` map of yours that has more than one line. Write that map on one line.
 
-## [0.22.0] - 2026-12-31
+## [0.23.0] - 2026-12-31
 
 ### Added
 
@@ -1785,10 +1785,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.22.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.23.0...master
 
-[0.22.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.22.0
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.22.1...master
+[0.23.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.23.0
 
 [0.22.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.22.1
 
