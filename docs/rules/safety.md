@@ -299,6 +299,7 @@ These lines are for `checks: local`. (D148)
 - A follow-up task comes only from three sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. The third is a point of a yes. The yes is at `look_at_tests` and names the point as a follow-up task. (D199)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
+- A follow-up task cannot make a hold or an automatic yes weaker, unless an answer of the person names it. The learner writes no such task. The safety checker refuses one, and writes a line `For the person:` for each left-out thing. (D201)
 - The steps `follow_up` and `correct_follow_ups` come after the push.
 - Only the step `queue_follow_ups` writes follow-up tasks into `.codeumbrella/queue/`. It refuses a paper with a symbolic link, a second hard link or a folder in it. Each refusal comes before the first copy.
 - `codeumbrella requeue` copies the `task.txt` of a Stopped run into the queue. It refuses a link, a second hard link, a name in the queue and a run with `merged`. With `pushed` and a PR link, the person must give `--not-merged`. `resume` then refuses the run. (D92, D126)

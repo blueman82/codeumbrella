@@ -11,6 +11,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - Hollis has three new cards: clean one task, start a goal, and turn the automatic start on or off. Each one needs your press.
 - The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
 
+### Fixed
+
+- The factory refuses a follow-up task that weakens a hold or an automatic yes with no answer of the person. Run `codeumbrella init --update`.
+
 ## [0.20.1] - 2026-12-31
 
 ### Fixed
