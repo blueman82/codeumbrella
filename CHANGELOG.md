@@ -15,6 +15,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - Hollis has three new cards: clean one task, start a goal, and turn the automatic start on or off. Each one needs your press.
+- Hollis can be an app on the Home Screen of an iPhone. The button with the phone tells how.
+- That app can get a message when a question waits or a task stops. The signal goes through Apple, with no text.
+- A phone shows the full ball of Hollis, with its glow. A slow phone gets the light ball.
 
 ### Changed
 
