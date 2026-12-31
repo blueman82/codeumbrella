@@ -9,6 +9,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - The size limit of each file of `docs/rules/` is 61440 bytes, not 40960 bytes. Run `codeumbrella init --update`.
+- The ball of Hollis has finer lines, and its middle has half of the light.
+- A ring of the ball shows each run. The height is the cost, and a stopped run is dim and broken.
+- The panels of the ball show the sound, the costs, the steps and how far each task is.
 
 ## [0.14.0] - 2026-12-31
 
@@ -23,9 +26,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The workers refuse very long lines that go below a limit for the count of lines. Run `codeumbrella init --update`.
 - Hollis shows that the factory chat answers the two questions of its goals.
 - The numbers of Hollis show the repairs after a merge.
-- The ball of Hollis has finer lines, and its middle has half of the light.
-- A ring of the ball shows each run. The height is the cost, and a stopped run is dim and broken.
-- The panels of the ball show the sound, the costs, the steps and how far each task is.
 
 ### Fixed
 
