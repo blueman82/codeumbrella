@@ -11,6 +11,18 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The Grafana screen shows the repairs after a merge.
 - A question that waits for 1 hour gives a message on your computer. Start the metrics exporter again.
 
+### Changed
+
+- Hollis shows that the factory chat answers the two questions of its goals.
+- The numbers of Hollis show the repairs after a merge.
+
+### Fixed
+
+- A click on a count of Hollis, for example `2 wait for the computer`, opens only the tasks of that count.
+- Hollis also shows a stopped task when many tasks are active.
+- A new task in Hollis has a stream that you can see.
+- A click on the tip of a stream of Hollis opens its task.
+
 ## [0.12.2] - 2026-12-30
 
 ### Fixed
