@@ -112,7 +112,11 @@ db = sys.argv[2]
 sleeps = []
 frees = []
 served = []
+real = m.time.sleep
 def nap(secs):
+    # `subprocess` also sleeps while it waits for a tool.
+    if secs != m.TICK_SECONDS:
+        return real(secs)
     sleeps.append(secs)
     frees.append(free())
     if len(sleeps) == 2:
@@ -190,7 +194,11 @@ class Halt(BaseException):
     pass
 sleeps = []
 frees = []
+real = m.time.sleep
 def nap(secs):
+    # `subprocess` also sleeps while it waits for a tool.
+    if secs != m.TICK_SECONDS:
+        return real(secs)
     sleeps.append(secs)
     frees.append(free())
     if len(sleeps) == 2:
