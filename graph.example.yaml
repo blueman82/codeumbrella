@@ -2566,7 +2566,7 @@ steps:
         - |
           t=.codeumbrella/runs/{run}/papers/pr/title.txt
           if [ -f "$t" ] && [ ! -L "$t" ]; then
-            # This is the text that `gh` gets: the shell removes each NUL byte.
+            # This is the text that GitHub gets: the shell removes each NUL byte.
             title=$(cat "$t") && words=$(printf '%s\n' "$title" | LC_ALL=C awk '
               { text = text $0 " " }
               END {
