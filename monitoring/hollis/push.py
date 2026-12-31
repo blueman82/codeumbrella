@@ -1,6 +1,6 @@
 """The signal for the phone of the person: a question waits, or a task stopped. It goes through Apple, because an iPhone accepts it from no other sender.
 It has no text. Apple sees the address of the phone at Apple, the time, and that Hollis sent it. The phone gets its words from this server, through Tailscale."""
-import base64, http.client, json, os, re, subprocess, sys, time, urllib.parse
+import base64, http.client, json, os, re, subprocess, sys, threading, time, urllib.parse
 
 import facts
 from phone import P256
@@ -26,7 +26,7 @@ def two(der):
 class Push:
     def __init__(self, home, phone, acts, hidden):
         self.file, self.seen, self.phone, self.acts, self.hidden = home + '/push.pem', home + '/push-seen.json', phone, acts, hidden
-        self.kind, self.waits, self.made, self.after, self.tries = '', False, (0, ''), 0, 0
+        self.kind, self.waits, self.made, self.after, self.tries, self.refused, self.lock = '', False, (0, ''), 0, 0, 0, threading.Lock()
         try:
             self.told = set(json.load(open(self.seen)))
         except (OSError, ValueError):
@@ -37,10 +37,11 @@ class Push:
 
     def public(self):
         """The public half of the key of this computer. The phone accepts a signal only from this key."""
-        if not os.path.exists(self.file):
-            with open(self.file + '.new', 'wb', opener=lambda p, f: os.open(p, f, 0o600)) as f:
-                f.write(self.openssl('ecparam', '-name', 'prime256v1', '-genkey', '-noout'))
-            os.replace(self.file + '.new', self.file)
+        with self.lock:  # two requests at the same time make one key
+            if not os.path.exists(self.file):
+                with open(self.file + '.new', 'wb', opener=lambda p, f: os.open(p, f, 0o600)) as f:
+                    f.write(self.openssl('ecparam', '-name', 'prime256v1', '-genkey', '-noout'))
+                os.replace(self.file + '.new', self.file)
         return url(self.openssl('ec', '-in', self.file, '-pubout', '-outform', 'DER')[len(P256):])
 
     def on(self):
@@ -52,7 +53,7 @@ class Push:
             return False
         held = {k: v for k, v in self.phone.held.items() if k != 'push'}
         self.phone.save(**held, **(dict(push=address) if address else {}))
-        self.after = self.tries = 0
+        self.after = self.tries = self.refused = 0
         return True
 
     @staticmethod
@@ -68,24 +69,26 @@ class Push:
         return self.made[1]
 
     def send(self, kind):
-        """Gives True if Apple has the signal. After `404` or `410` the address is dead, and the page then shows that the messages are off."""
+        """Gives True if Apple has the signal. After `404` or `410`, or five refusals, the address goes away. The page then shows that the messages are off."""
         address = self.phone.held.get('push')
         if not address or not self.good(address) or self.phone.held.get('paused'):
             return False
         key = self.public()  # first: it makes the key if there is none
         c = http.client.HTTPSConnection(HOST, timeout=10)
+        self.kind = kind  # before the request: the phone can ask for its words before Apple answers here
         try:
             c.request('POST', urllib.parse.urlsplit(address).path, b'', {'TTL': '43200', 'Urgency': 'high', 'Topic': 'hollis', 'Authorization': f'vapid t={self.token()}, k={key}'})
             status = c.getresponse().status
         finally:
             c.close()
-        if status in (404, 410):
+        if status // 100 == 2:
+            self.refused = 0
+            return True
+        self.refused += status // 100 == 4 and status != 429  # that one means: too many at this moment
+        if status in (404, 410) or self.refused >= 5:
             with self.phone.lock:
                 if self.phone.held.get('push') == address:
                     self.turn('')
-        elif status // 100 == 2:
-            self.kind = kind
-            return True
         print('push: Apple gave', status, file=sys.stderr, flush=True)
         return False
 
@@ -114,9 +117,9 @@ class Push:
             except (OSError, http.client.HTTPException, subprocess.SubprocessError) as e:
                 sent = False
                 print('push:', type(e).__name__, file=sys.stderr, flush=True)
-            if not sent and self.on():  # a computer with no internet tries again: after 1 minute, then after 2, 4 and so on
+            if not sent and self.on():  # a computer with no internet tries again: after 1 minute, then after 2, 4 and 5
                 self.tries += 1
-                self.after = time.time() + min(3600, 30 * 2 ** self.tries)
+                self.after = time.time() + min(300, 30 * 2 ** self.tries)
                 return
         self.tries = 0
         if self.told != set(now):

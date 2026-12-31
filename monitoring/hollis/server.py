@@ -605,7 +605,10 @@ def handler(o):
             """Gives the key for the code of `--open`. The code works one time."""
             if not self.local():
                 with o.phone.lock:  # one try at a time, so that the count of the tries is correct
-                    key = o.phone.enter(json.loads(body), o.boot)
+                    q = json.loads(body)
+                    key = o.phone.enter(q, o.boot)
+                    if key and q.get('client') and not o.push.turn(q.get('push') or ''):  # a phone that comes in with Face ID can be a different one, so it brings its own address
+                        o.push.turn('')
                 return self.reply(200, 'application/json', json.dumps(dict(key=key)).encode()) if key else self.send_error(403)
             code, path = '', HOME + '/open.code'
             if os.path.exists(path) and time.time() - os.path.getmtime(path) < 120:

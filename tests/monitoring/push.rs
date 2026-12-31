@@ -87,10 +87,22 @@ with mock.patch.object(http.client, 'HTTPSConnection', Apple):
     door.save(**{**door.held, 'paused': False}); p.step(); assert len(sent) == 6, 'the pause did not hold'
     # With no internet, the signal comes later.
     answer = None; run(10, 'Waiting'); p.step(); assert len(sent) == 6 and 50 < p.after - time.time() < 61
-    p.step(); answer = 201; p.after = 0; p.step(); assert len(sent) == 7
+    p.tries = 9; p.after = 0; p.step(); assert 290 < p.after - time.time() < 301, 'a new question waits too long'
+    answer = 201; p.after = 0; p.step(); assert len(sent) == 7
     # Apple does not know the phone now: its address goes away, and the phone stays in.
     answer = 410; run(11, 'Waiting'); p.step(); assert not p.on() and door.held['public'] == 'x' and len(sent) == 8
     answer = 201; run(12, 'Waiting'); p.step(); assert len(sent) == 8
+    # Five refusals also end the messages. A busy Apple does not.
+    p.turn(ADDRESS); answer = 429; assert not any(p.send('test') for _ in range(9)) and p.on()
+    answer = 403; assert not any(p.send('test') for _ in range(4)) and p.on() and not p.send('test') and not p.on()
+    answer = 201; del sent[8:]
+    # The phone can ask for its words before Apple answers here.
+    p.turn(ADDRESS)
+    with mock.patch.object(Apple, 'request', lambda *a: sent.append(p.words())): p.send('test')
+    assert sent.pop() == 'test'
+    # Two requests at the same time make one key.
+    os.remove(p.file); keys = []; both = [threading.Thread(target=lambda: keys.append(p.public())) for _ in range(6)]
+    [t.start() for t in both]; [t.join() for t in both]; assert len(keys) == 6 and len(set(keys)) == 1, keys
     # The address goes away with the phone, and a new phone does not get it.
     p.turn(ADDRESS); assert ADDRESS in open(home + '/phone.json').read()
     door.code, door.until = 'ABCD2345', time.time() + 60

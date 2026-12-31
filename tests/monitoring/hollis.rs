@@ -332,8 +332,12 @@ try:
         return p.returns(dict(question=url(asked), public=public, **passkey(own, hashlib.sha256(asked + base64.b64decode(public)).digest())))
     assert [tries(), tries(change=1), tries(age=130), tries(age=-60)] == [True, False, False, False]
     # The Face ID ends the pause one time, for the phone that made the new keys.
+    # It brings its own address for messages. The address of a different phone goes away.
+    kept = lambda: json.load(open(folder + '/phone.json')).get('push')
+    assert enters(**back(own, new_public), push=json.loads(apple)['address']) != 403 and kept() == json.loads(apple)['address']
     turn = back(own, new_public)
     face_key = enters(**turn)
+    assert kept() is None, 'the phone before it gets the messages'
     assert face_key not in (403, phone_key) and enters(**turn) == 403 and phone_box() == dict(on=True, face=True, paused=False)
     assert enters(sign=signs(new, f'phone\n{boot}')) == face_key and enters(sign=signs(other, f'phone\n{boot}')) == 403
     # The computer can end a pause also. A new code puts out the phone, its Face ID and its pause.
