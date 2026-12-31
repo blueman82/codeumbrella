@@ -39,11 +39,13 @@ const MORE: &str = concat!(
     "The supervisor does not accept this good result. Run the test targets ",
     "that your change can break, each one in full, and each other part of ",
     "the test command. If your change can break no target of a test part, ",
-    "run one target of that part. If you cannot tell which test targets, or ",
-    "if no language page names them, run all tests. After an incorrect ",
-    "target name, also run all tests. Run each one as one command, with the ",
-    "mark `: test_command; ` at its start. Then give your result again. If a ",
-    "part gets no good run, give `ok: false` and name the part.",
+    "run one target of that part. If it can break all targets, or if you ",
+    "cannot tell which ones, run the targets nearest to your changed files. ",
+    "A later step runs all tests. Run all tests only if no language page ",
+    "names the targets, or after an incorrect target name. Run each one as ",
+    "one command, with the mark `: test_command; ` at its start. Then give ",
+    "your result again. If a part gets no good run, give `ok: false` and ",
+    "name the part.",
 );
 
 /// A simulated builder. It changes a file and then runs `commands`, each with
