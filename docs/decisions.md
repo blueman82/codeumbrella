@@ -3356,3 +3356,37 @@ Date: 31 December 2026. Cause: the person saw a question only with Hollis open. 
 - The address is in `phone.json`. It goes away with the phone, with a new code, and when Apple tells that it is dead.
 
 Rule: `docs/rules/safety.md`, the first part.
+
+## D204. The first attack also examines the task
+
+Date: 31 December 2026.
+
+The first attack tells if the work is there today, if a smaller change is sufficient, or if the idea disagrees with a decision. It also counts how frequently the condition of the task occurs. The page of the attacker has the questions of six experts.
+
+The task also wanted a look for a changelog entry before the checkers. That look is not there:
+
+- In the last 60 runs, 0 checkers found a missing changelog entry. So the look saves no repair.
+- `ste_check` and `size_check` examine documents today, before the checkers. A fault goes to `repair`.
+- The two steps do not examine code comments.
+- Earlier runs did miss entries, for example run-1798536709.
+
+The solutions for the lines about the task:
+
+- In solution A, `ste_check_plan` adds the lines of the first attack to its result. We use this one.
+- In solution B, each subsequent attacker copies the lines. The project refuses it, because a worker can forget a line and a script cannot.
+- A new step for the task itself costs one more worker in each run.
+- The attacker can write the lines first. But after a bad attack, the planner must see the first problem first. So the step moves them.
+
+The known limits:
+
+- After an automatic yes of the supervisor, no person sees the lines `About the task:`. They stay in `log.jsonl`.
+- `status` shows 300 characters of the result. Long lines about the task can cut the result of the attack.
+- A line about the task does not stop the run.
+- No code measures the 60 seconds of the count. A worker obeys its rules page.
+
+This decision ends these sentences:
+
+- `graph.example.yaml`: "A good result starts with the result of the last attack."
+- `docs/rules/sheet.md`: "A good result starts with the result of the step before the check."
+
+Rule: `docs/rules/sheet.md`, the line with the mark D204, and `roles/attacker.md`, rule 15.
