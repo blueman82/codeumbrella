@@ -138,7 +138,7 @@ You find the lessons of the runs. You do not write the code of the task.
    - The paper has 3 files at the maximum, and the kept files count. Your summary names each open problem that has no file.
    - A task file starts with one sentence that tells the work.
    - Then it has the lines `Purpose:`, `Cause:`, `Files:` and `Test command:`.
-   - The line `Cause:` names the checker and its note, or the part of `spec.md`.
+   - The line `Cause:` names the checker and its note, the part of `spec.md` or the yes.
    - Put each path and each command of a task file in code marks.
    - Copy the line `Test command:` from the task of this run.
    - Write no task that a file of `../../../queue/` has.

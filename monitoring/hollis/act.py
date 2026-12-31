@@ -24,8 +24,9 @@ HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uf
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 # A line of a checker for the person, and a line of a list. Spaces, a list mark or a bold mark can come first.
-NOTE = re.compile(r'[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\*\*|__)?For the person\b[^:]*:')
-ITEM = re.compile(r'[ \t]*(?:[-*+]|\d+[.)])[ \t]')
+MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
+NOTE = re.compile(rf'(?:{MARK})?[ \t]*(?:\*\*|__)?For the person\b[^:]*:')
+ITEM = re.compile(MARK)
 
 
 def text_of(path):
