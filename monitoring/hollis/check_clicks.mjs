@@ -48,11 +48,12 @@ for line in sys.stdin: print(json.dumps(dict(sound=base64.b64encode(b.getvalue()
       log.push({ step, ok: true, time: iso(t), seconds: k * 60, summary: gate ? 'The person said yes.' : `The step is complete. It changed \`src/main.py\` and has 4 tests.`, ...(gate || /merge/.test(step) ? {} : { worker_seconds: k * 50, dollars: 1.25, turns: 9, model: 'claude-opus-5-6', tokens_in: 4000, tokens_out: 900 }) });
     }
     if (status === 'Waiting') events.push({ event: 'asked', step: at, time: iso(t) });
+    if (more.why) events.push({ event: 'waits', step: at, time: iso(t), why: more.why });
     if (status === 'Stopped') log.push({ step: at, ok: false, time: iso(t), seconds: 60, summary: bad, worker_seconds: 60, dollars: .5 });
     put(d + 'state.json', JSON.stringify({ task, status, at, since: iso(t), note: status === 'Stopped' ? `Step ${at}: the same fault came back: ${bad}` : 'Look', total: { dollars: log.reduce((a, x) => a + (x.dollars || 0), 0), workers: log.length, seconds: 900 }, ...more.state }));
-    put(d + 'log.jsonl', log.map(x => JSON.stringify(x) + '\n').join('')); put(d + 'events.jsonl', events.map((x, seq) => JSON.stringify({ seq, ...x }) + '\n').join('')); put(d + 'alive', String(Math.floor(now / 1000) + 86400)); put(d + 'task.txt', task);
+    put(d + 'log.jsonl', log.map(x => JSON.stringify(x) + '\n').join('')); put(d + 'events.jsonl', events.map((x, seq) => JSON.stringify({ seq, ...x }) + '\n').join('')); put(d + 'alive', ''); fs.utimesSync(path.join(home, d, 'alive'), now / 1000 + 86400, now / 1000 + 86400); /* no command renews it here */ put(d + 'task.txt', task);
     put(d + 'papers/spec/spec.md', '# The plan\n\n## Decisions\n\n- D1. The shop sends **one** receipt with `send()`.\n\n## What the work does\n\n1. A line of code:\n\n   ```python\n   send(receipt)\n   ```\n\n| Part | Work |\n|---|---|\n| `main.py` | One call |\n'); put(d + 'papers/tests/README.md', '# The tests\n\nThey check the receipt.\n'); put(d + 'papers/tests/test_shop.py', '# One receipt\ndef test_one():\n    assert send() == 1\n'); put(d + 'papers/pr/title.txt', 'Send a receipt\n'); put(d + 'papers/pr/body.md', '## Purpose\n\nA customer gets a receipt.\n');
-    if (status === 'Running') put(`${d}${at}.1.trace.jsonl`, [['Read', { file_path: '/x/src/main.py' }], ['Bash', { command: 'python3 -m unittest' }]].map(([name, input], k) => JSON.stringify({ type: 'assistant', timestamp: iso(4 - k), message: { id: 'm' + k, content: [{ type: 'text', text: 'I read the code of the receipt.' }, { type: 'tool_use', id: 'u' + k, name, input }] } }) + '\n').join(''));
+    if (status === 'Running' && !more.why) put(`${d}${at}.1.trace.jsonl`, [['Read', { file_path: '/x/src/main.py' }], ['Bash', { command: 'python3 -m unittest' }]].map(([name, input], k) => JSON.stringify({ type: 'assistant', timestamp: iso(4 - k), message: { id: 'm' + k, content: [{ type: 'text', text: 'I read the code of the receipt.' }, { type: 'tool_use', id: 'u' + k, name, input }] } }) + '\n').join(''));
     return rid;
   };
   const text = (a, b) => `${a}\n\nPurpose: ${b}\n\nFiles: \`src/main.py\``;
@@ -60,6 +61,8 @@ for line in sys.stdin: print(json.dumps(dict(sound=base64.b64encode(b.getvalue()
   put(base('garden') + 'out-149161-label.txt', `Run:      ${run('garden', 20, text('Print a label for each plant', 'The person finds a plant fast.'), 'Waiting', 'look_at_tests', 2)}\n`); // the chat answers this one
   run('garden', 130, text('Show the weather of the next day above the list of the plants', 'The person knows when to give water.'), 'Waiting', 'approval', 6);
   run('a-project-with-a-long-name', 60, text('Read the prices from a file', 'The person changes a price with no new version.'), 'Running', 'build', 3);
+  run('garden', 12, text('Tell when a plant needs a larger pot', 'A plant has space to grow.'), 'Running', 'test_before', 0, { why: 'position' }); // these two wait for the computer
+  run('shop', 70, text('Put the newest products first', 'A customer sees what is new.'), 'Running', 'check_tests', 4, { why: 'load' });
   run('shop', 200, text('Find a product by its color', 'A customer finds it faster.'), 'Stopped', 'check_tests', 4);
   run('garden', 300, text('Keep the photos of the plants', 'The person sees how a plant grows.'), 'Done', null, 9);
   for (let k = 0; k < 24; k++) run(names[k % 3], 1500 + k * 1700, text(`Earlier task ${k + 1} of the project`, 'It made the project better.'), k % 7 === 3 ? 'Stopped' : 'Done', k % 7 === 3 ? 'build' : null, k % 7 === 3 ? 3 : 9);
@@ -213,7 +216,7 @@ async function walk(b, size, until) {
 
 // How to get to each view.
 const step = "{ const i = J.runs().findIndex(r => /prices/.test(r.name)); J.go(i, J.runs()[i].items.length - 1); }";
-const VIEWS = [['first', ''], ['list', "document.querySelector('#menu button').click()"], ['task', 'J.go(J.runs().findIndex(r => /prices/.test(r.name)))'], ['step', step], ['memory', 'J.memory()'], ['numbers', 'J.numbers()'], ['goal', 'J.goal(J.runs().find(r => r.goal).goal)'], ['files', "document.querySelector('#folder').click()"], ['no', "[...document.querySelectorAll('#gate button')].find(e => e.innerText.startsWith('No')).click()"], ['yes', "document.querySelector('#gate .yes').click()"]];
+const VIEWS = [['first', ''], ['list', "document.querySelector('#menu button').click()"], ['hold', "[...document.querySelectorAll('#sum button')].find(e => /computer/.test(e.innerText)).click()"], ['task', 'J.go(J.runs().findIndex(r => /prices/.test(r.name)))'], ['step', step], ['memory', 'J.memory()'], ['numbers', 'J.numbers()'], ['goal', 'J.goal(J.runs().find(r => r.goal).goal)'], ['files', "document.querySelector('#folder').click()"], ['no', "[...document.querySelectorAll('#gate button')].find(e => e.innerText.startsWith('No')).click()"], ['yes', "document.querySelector('#gate .yes').click()"]];
 
 // One picture of each view, for a person or an AI that looks at them.
 async function look(b, size) {
@@ -232,6 +235,17 @@ async function voice(b, size, found) {
   if (await talk() === 'speaks') { await js("document.querySelector('#folder').click()"); await wait(700); if (await js('J.V.state') !== 'speaks') bad('a click on “Files” stops the voice'); }
 }
 
+// A click on a count at the top left opens exactly the tasks of that count.
+async function counts(b, size, found) {
+  const { js } = b, all = await b.load('').then(() => js("[...document.querySelectorAll('#sum button')].map(e => e.innerText.replace(/\\s+/g, ' ').trim())")), seen = new Set();
+  for (const [k, x] of all.entries()) {
+    const n = parseInt(x), what = x.replace(/^\d+ /, ''); if (!n || /not shown|queued/.test(x)) continue; seen.add(what);
+    await b.load(''); await js(`document.querySelectorAll('#sum button')[${k}].click()`); await wait(700);
+    const got = await js("document.querySelectorAll('#cols .t[data-id]').length || +!!(J.view().task || J.view().page === 'goal')"); if (got !== n) found.set(`${size}: “${x}” opens ${got} tasks`, []);
+  }
+  for (const what of ['at work', 'wait for you', 'wait for the computer', 'stopped']) if (!seen.has(what)) found.set(`${size}: no count “${what}”`, []);
+}
+
 // ---------- the start
 const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hollis-clicks-'))), ends = [];
 const finish = () => { for (const f of ends.splice(0).reverse()) f(); for (let i = 0; i < 20; i++) try { return fs.rmSync(folder, { recursive: true, force: true }); } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); } };
@@ -247,7 +261,7 @@ try {
     for (let i = 0; i < 60; i++) { await wait(250); if (await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false)) break; }
     await new Promise(r => start('--open').on('exit', r)); const key = fs.readFileSync(home + '/opened', 'utf8').split('#')[1].split('"')[0];
     const b = await browser(port, key, size, folder); ends.push(b.end);
-    if (LOOK) await look(b, size); const r = await walk(b, size, Date.now() + SECONDS * 1000); await voice(b, size, r.found).catch(async e => { console.error(`${size} after the voice check: ${e.message}`); await b.load(''); await voice(b, size, r.found); }); return [size, r];
+    if (LOOK) await look(b, size); const right = new Map(); await counts(b, size, right); const r = await walk(b, size, Date.now() + SECONDS * 1000); right.forEach((v, k) => r.found.set(k, v)); await voice(b, size, r.found).catch(async e => { console.error(`${size} after the voice check: ${e.message}`); await b.load(''); await voice(b, size, r.found); }); return [size, r];
   }));
   for (const [size, r] of parts) {
     console.log(`${size}: ${r.clicks} clicks on ${r.done.size} different things in ${r.views.size} views. Seed ${SEED}.`);
