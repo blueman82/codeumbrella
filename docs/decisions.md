@@ -3290,9 +3290,7 @@ The limit:
 - A run counts one time if an ok `fix_merge` line in its log follows a bad `take_master` line. That bad line must name a file that is not a version file.
 - The version files are `CHANGELOG.md`, `Cargo.toml`, each `Cargo.lock` and each `plugin.json`. The count does not count them.
 - By this rule, the rate of today is 4 of 37 runs since 30 December 2026.
-- If 6 or more of 30 runs have such a repair, the hold comes back.
-- The task gave a limit of more than 1 of 10. The chat of issues 149 and 161 changed it to 6 of 30, not the person.
-- At the rate of today, 6 of 30 comes by chance in 1 of 9 counts. At two times that rate, the limit misses it in 1 of 3 counts.
+- If more than 1 of 10 of these 30 merges had one, the hold comes back. That is 4 or more of 30.
 
 This decision ends these sentences:
 
