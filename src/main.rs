@@ -2102,8 +2102,8 @@ fn task_text(path: &Path) -> Result<String> {
 }
 
 /// Gives an error with the cause if the task `text` is held. It must not be
-/// empty. Each line `Needs:` must name a queue task that is Done with its merge. Gives a line
-/// for each one, with the run that did it.
+/// empty. Each line `Needs:` must name a queue task that is Done with its
+/// merge. Gives a line for each one, with the run that did it.
 fn check_needs(runs: &Path, text: &str) -> Result<Vec<String>> {
     ensure!(!text.trim().is_empty(), "the file is empty");
     let names = text.lines().filter_map(|l| l.strip_prefix("Needs:"));
