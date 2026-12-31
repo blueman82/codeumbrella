@@ -28,7 +28,7 @@ function world(home) {
   const put = (file, text, mode) => { const f = path.join(home, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text, { mode }); };
   const now = Date.now(), iso = m => new Date(now - m * 6e4).toISOString().slice(0, 19) + 'Z', id = (m, n) => `run-${Math.floor(now / 1000 - m * 60)}-${String(n).padStart(4, '0')}`;
   // It answers only `queue`, for the project with an automatic start. There, the first two tasks wait for the file of a run.
-  put('bin/codeumbrella', '#!/bin/sh\n[ "$1" = queue ] && grep -q auto_start .codeumbrella/graph.yaml || exit 0\nn=0; for f in .codeumbrella/queue/*.txt; do echo "${f##*/}  Files: src/main.py"; n=$((n+1)); [ $n -gt 2 ] || echo "  Waits: $(ls .codeumbrella/runs | tail -1) has src/main.py"; done\necho "Automatic start: on, 2 of 2 runs at work"\n', 0o755);
+  put('bin/codeumbrella', '#!/bin/sh\n[ "$1" = queue ] && grep -q auto_start .codeumbrella/graph.yaml || exit 0\nn=0; for f in .codeumbrella/queue/*.txt; do echo "${f##*/}  Files: src/main.py"; n=$((n+1)); [ $n -gt 2 ] || echo "  Held: the run $(ls .codeumbrella/runs | tail -1) of an-earlier-task.txt has the status Running"; done\necho "Automatic start: on, 2 of 2 runs at work"\n', 0o755);
   for (const tool of ['open', 'muninn']) put('bin/' + tool, '#!/bin/sh\n[ "${0##*/}" != open ] || cp "$1" "$HOME/opened"\n', 0o755);
   for (const tool of ['claude', 'gh', 'tailscale']) put('bin/' + tool, '#!/bin/sh\nexit 1\n', 0o755);
   // A simulated voice: 14 seconds of silence for each sentence.

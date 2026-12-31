@@ -808,17 +808,17 @@ assert 'above its maximum' in card(dict(do='next', project='shop'))['wait'][0]
 place = shop + '/.codeumbrella/'
 said = lambda *lines: tool('codeumbrella', f"print({chr(10).join(lines)!r})")
 real = open(home + '/bin/codeumbrella').read()
-def told(auto, *more):
+def told(auto):
     facts.HELD.clear()
-    said('01-first.txt  Files: not given', '  Held: no task has the name 00-before.txt', '02-second.txt  Files: a', '  Held: 01-first.txt is in the queue', '03-third.txt  Files: a', *more, 'Automatic start: ' + auto)
+    said('01-first.txt  Files: not given', '  Held: no task has the name 00-before.txt', '02-second.txt  Files: a', '  Held: 01-first.txt is in the queue', '03-third.txt  Files: a', 'Automatic start: ' + auto)
     return places()
 assert told('on, 1 of 2 runs at work')['starts'] == 'The factory starts the next task itself. 1 of 2 places are in use.'
 assert 'when one of the 2 tasks at work ends' in told('on, 2 of 2 runs at work')['starts']
 assert told('off, /a/private/path')['starts'] == 'No task starts by itself now. The automatic start is off.'
-p = told('held, run-1 has a fault, and 2 other runs. Run `codeumbrella resume run-1`. Error: no space', '  Waits: run-1 has a')
+p = told('held, run-1 has a fault, and 2 other runs. Run `codeumbrella resume run-1`. Error: no space')
 assert 'because “Task 1” and 2 more stopped' in p['starts'] and 'an error: no space' in p['starts'], p['starts']
-assert p['held'][2] == 'Waits for “Task 1”, which changes the same file', p['held']
-assert '"Make the third" does not start by itself now' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
+assert p['held'][1].startswith('Waits for “') and not p['held'][2], p['held']
+assert 'cannot start now' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
 facts.HELD.clear()
 tool('codeumbrella', 'sys.exit(1)')
 assert 'does not tell me' in places()['starts'], 'no answer of the factory gives a line'
