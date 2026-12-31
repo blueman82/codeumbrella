@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- With the line `auto_start` in the sheet, the factory starts the next queue task itself. Install the new command before you add the line.
+- The command `goal --next` starts the first goal of `.codeumbrella/goals/`. With `auto_start`, the next goal starts after a complete goal.
+- With `auto_start`, `queue` and `status` tell about the starts and each task that waits.
+
 ### Fixed
 
 - A run with a different version number than `master` merges with no second PR question. Copy `scripts/set-version` again, and run `codeumbrella init --update`.

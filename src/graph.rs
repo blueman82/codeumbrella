@@ -183,6 +183,14 @@ pub struct Conductor {
     pub again: String,
 }
 
+/// The sheet line `auto_start`: the end of a command starts the next run.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutoStart {
+    /// The maximum number of runs at work for an automatic start.
+    pub max_runs: u32,
+}
+
 /// The maximum value of `max_wait_minutes`: one day.
 const DAY_MINUTES: f64 = 1440.0;
 
@@ -217,6 +225,9 @@ pub struct Graph {
     /// The block `conductor`. `None`: a goal ends when its tasks are in the queue.
     #[serde(default)]
     pub conductor: Option<Conductor>,
+    /// The line `auto_start`. `None`: no run starts by itself.
+    #[serde(default)]
+    pub auto_start: Option<AutoStart>,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
 }
@@ -330,6 +341,13 @@ impl Graph {
         Ok(())
     }
 
+    /// Checks the line `auto_start`.
+    fn check_auto_start(&self) -> Result<()> {
+        let none = self.auto_start.as_ref().is_some_and(|a| a.max_runs == 0);
+        ensure!(!none, "auto_start: max_runs must be 1 or more");
+        Ok(())
+    }
+
     /// Writes the values of an enabled `global_override` into each worker.
     fn apply_override(&mut self) {
         let Some(all) = self.global_override.as_ref().filter(|o| o.enabled) else {
@@ -429,6 +447,8 @@ impl Graph {
     /// gives one for a `max_wait_minutes` that is not above 0 or is above 1440.
     /// It also gives one for a name in `no_wait` that is not a step.
     ///
+    /// A line `auto_start` gives an error for a `max_runs` of 0.
+    ///
     /// An empty word in the `ste` line and `next` lines with no end also give
     /// an error.
     ///
@@ -443,7 +463,7 @@ impl Graph {
         self.check_inspector(roles)?;
         self.check_override()?;
         self.check_busy()?;
-        self.check_conductor()?;
+        self.check_conductor().and(self.check_auto_start())?;
         let ste_words = !self.ste.iter().any(String::is_empty);
         ensure!(ste_words, "the ste line has an empty word");
         for (name, step) in &self.steps {

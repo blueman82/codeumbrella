@@ -2774,3 +2774,19 @@ Set by: the person, 29 December 2026, and again in a dialog on 30 December 2026
 - This permission ends together with the one of D171.
 
 Rule: `AGENTS.md`, part "What only the person does".
+
+## D184. The factory starts the next queue task itself
+
+Set by: the person, 30 December 2026
+
+- The end of a command starts the next queue task or the next goal of a list. The line `auto_start` turns this on.
+- The cause: from 28 to 30 December, 9 of 22 gaps were longer than 40 minutes. A gap goes from a merge to the next start. The middle gap was 12 minutes.
+- The person said that the factory must do these starts itself. The person also said yes to the list of goals.
+- The person decided to build this directly after the task about the lock of the run folder. It does not wait for the first goal.
+- Solution A: the ended command starts the hidden command `auto-start`. One lock holds the count and the move of the task. The factory uses it.
+- Solution B: the ended command selects a task and starts `run --next`. Two ends at the same time could start too many runs. It was rejected.
+- No service is always at work.
+- The automatic start uses `check_needs` for `Needs:`, not the code of the conductor. That code looks at a trial branch, which a queue task does not have.
+- A run that stopped before this change also holds the starts. The factory cannot know if a person looked at it.
+
+Rule: `docs/rules/safety.md`, part "The automatic start", and `docs/rules/sheet.md`.

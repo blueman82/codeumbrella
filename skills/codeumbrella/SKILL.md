@@ -17,7 +17,7 @@ You are the window between the person and that command. You do not do the task. 
 4. The sheet sets the provider of each worker, also in a Codex chat. Add no option for it.
 5. The command starts workers and uses the network. If your sandbox stops the command, get the permission of the person to run it with no sandbox.
 
-6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person.
+6. Run `codeumbrella stop <run id>` only when the person tells you to stop the run. An AI does not stop a run by its own decision. Run it with no sandbox. `stop` also ends a run that waits at a question, and then you offer `clean` or `requeue` to the person. With the line `auto_start`, `stop` also ends the hold of a run that stopped with a fault.
 
 ## Before the first command
 
@@ -295,13 +295,22 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 
 ## The queue
 
-- After status `Done` of the run of a task, or a parked stop, run `codeumbrella queue`. If the queue has a task, first run `git pull` in the project folder. A held task waits for the merge commit. Then start the next one with `run --next` (as you start `run`, with `nohup`). Tell the person which task started, and each line `Held:` that `run --next` shows. A line `Held:` tells why a task with a line `Needs:` waits. You start 3 tasks one after the other at the maximum, then you wait for the person.
+- This point is for a sheet with no line `auto_start`. After status `Done` of the run of a task, or a parked stop, run `codeumbrella queue`. If the queue has a task, first run `git pull` in the project folder. A held task waits for the merge commit. Then start the next one with `run --next` (as you start `run`, with `nohup`). Tell the person which task started, and each line `Held:` that `run --next` shows. A line `Held:` tells why a task with a line `Needs:` waits. You start 3 tasks one after the other at the maximum, then you wait for the person.
 - The new run stops at `look_at_tests`, as each run does. Do not answer it. If the queue is empty and there is no line `Not started:`, say nothing more.
 - `codeumbrella queue` can show a line `Not started: <run id>`, also with an empty queue. That run has a task and did no step. Run `codeumbrella status <run id>` and tell the person. Run `requeue` or `resume` for that run only after a yes.
 - After the task of a run went back to the queue, `resume` cannot continue that run. Start the task with `run --next`.
 - Use `codeumbrella requeue <run id> --not-merged` only after the person says that the PR did not merge.
 - Count only the tasks that you start without a word of the person. A task that the person tells you to start does not count. A word of the person to go on sets the count to 0. A yes to a tests question or to a PR question does not. Each such yes is for one run only.
 - At the stop after 3 tasks, if the queue has tasks, tell the person each one. Give its file name, its first line and its line `Purpose:`.
+
+### With the line `auto_start`
+
+- With the line `auto_start` in `graph.yaml`, the factory starts the next queue task itself. Do not start it with `run --next`, apart from the next point. This also applies after a parked stop and after `requeue`. Add the line only when the person says so.
+- After a `git pull` that frees a held task, run `codeumbrella run --next`. Do this only if `codeumbrella queue` shows a free position and no line `Waits:`.
+- Look for questions of runs that you did not start. Use `codeumbrella status`.
+- After a restart of the computer, run `codeumbrella queue`. It repairs the dead runs.
+- A line `Automatic start: held` names a run with a fault. Tell the person. Use `resume`, `requeue` or `stop` for it only as the rules above tell.
+- The file `.codeumbrella/auto-start.off` stops the starts. Make it only when the person says so.
 
 ## Work that is not in the run
 

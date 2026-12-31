@@ -181,6 +181,25 @@ In a chat, these rules apply:
 
 The step `set_version` sets the version of the project before the PR text. A run of a goal sets no version there, because `copy_trial` sets it. It runs the script `.codeumbrella/set-version`. `init` writes a script that does nothing. Put your own version commands in it. A task text names no version.
 
+### Automatic start
+
+The factory can start the next task itself. Add this line to the top of `.codeumbrella/graph.yaml`, after you install the new command:
+
+```yaml
+auto_start: {max_runs: 2}
+```
+
+Then the end of each command starts the next task, while fewer than 2 runs are at work. A run that waits for you also counts. A task waits while a run at work has the same path in `Files:`. `codeumbrella queue` and `codeumbrella status` show why nothing starts.
+
+- To stop the starts, make the file `.codeumbrella/auto-start.off`. The active runs go on. Remove the file to turn the starts on. To turn them off for good, remove the line.
+- After a run stops with a fault, nothing starts. Use `codeumbrella resume`, `requeue` or `stop` for that run.
+- After a restart of the computer, type `codeumbrella queue`. It repairs the dead runs.
+- The factory does not run `git pull`. A task with a line `Needs:` waits until your project folder has the merge.
+
+You can also give a list of goals. Put one text file for each goal into `.codeumbrella/goals/`. The file name sets the sequence. Start the first one with `codeumbrella goal --next`. After a complete goal, the next goal starts by itself, and it waits for your yes to its tasks. 
+
+After a goal that stopped, or your no, no goal starts until you type `codeumbrella goal --next`. A goal is complete only with the block `conductor`.
+
 ## Free disk space
 
 `codeumbrella run` and `run --next` give an error and start no run with less than 10 GB free.
@@ -502,7 +521,7 @@ Codex gets the same hook. It can skip a hook that you did not trust, and then no
 |---|---|
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
-| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. The status becomes Stopped. Run it with no sandbox, and only when you say stop. `stop` of a goal also ends its task runs. |
+| `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. With `auto_start`, it also ends the hold of a run that stopped with a fault. The status becomes Stopped. Run it with no sandbox, and only when you say stop. `stop` of a goal also ends its task runs. |
 | `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
 | The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
 | `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector. Each decision has one line with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
