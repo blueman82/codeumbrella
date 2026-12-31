@@ -22,6 +22,7 @@ COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a ta
 # The marks and letters that show nothing. All other hidden characters have a category of Unicode that starts with C or Z.
 HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U0001d159\U000e0000-\U000e0fff]')
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
+OFF = 'auto-start.off'  # while this file is there, no task starts by itself
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
 # A line of a checker for the person, and a line of a list. Spaces, a list mark or a bold mark can come first.
 MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
@@ -153,6 +154,14 @@ class Acts:
                 return dict(id=key, rid=rid, name=name, dir=p['runs'] + rid + '/', project=p['runs'].split('/.codeumbrella/')[0], state=state)
         raise Refused('I do not find that task now.')
 
+    def of_goal(self, r):
+        """If an open goal still uses the files of this run, as `clean` with no run id tells it."""
+        s = r['state']
+        if s.get('conducting') and s['status'] == 'Stopped':
+            return True
+        goal = s.get('goal') and s['status'] != 'Done' and facts.read_state(f'{r["project"]}/.codeumbrella/runs/{s["goal"]}/state.json')
+        return bool(goal) and goal['status'] != 'Done'
+
     def mark(self, r):
         """What must stay equal between the card and the press."""
         s = r['state']
@@ -266,7 +275,7 @@ class Acts:
             self.card = None
             do = q.get('do')
             c = dict(id=secrets.token_hex(8), made=time.time(), do=do, press=read, more=[], heard=heard, chat='')
-            if do in ('answer', 'stop', 'resume'):
+            if do in ('answer', 'stop', 'resume', 'clean'):
                 r = self.find(q.get('task'))
                 status, step = r['state']['status'], r['state'].get('at')
                 c.update(task=r['id'], mark=self.mark(r))
@@ -293,11 +302,19 @@ class Acts:
                     if status not in ('Running', 'Waiting'):
                         raise Refused(f'{name(r["id"])} does not run now.')
                     c.update(title=f'Stop “{name(r["id"])}”?', text='Its workers end now. You can start it again later.', args=['stop', r['rid']])
+                elif do == 'clean':
+                    if status not in ('Done', 'Stopped'):
+                        raise Refused(f'{name(r["id"])} is not at its end, so I keep its files.')
+                    if self.of_goal(r):
+                        raise Refused(f'{name(r["id"])} is a part of a goal that is not complete, so I keep its files.')
+                    c.update(title=f'Remove the work files of “{name(r["id"])}”?', text='This makes free space on the disk. I cannot undo it. Its record stays.', press=True, args=['clean', r['rid']])
+                    if status == 'Stopped':
+                        c['wait'] = ['work that is not merged goes away, so this task cannot go on after it', 'if this task holds the automatic start, the next task can then start']
                 else:
                     if status != 'Stopped':
                         raise Refused(f'{name(r["id"])} is not stopped.')
                     c.update(title=f'Start “{name(r["id"])}” again?', text=f'It goes on at the step “{words.step(step or "")[1]}”.', args=['resume', r['rid']])
-                if do != 'stop':
+                if do in ('answer', 'resume'):
                     options = self.settings(r)
                     if options is None:
                         c['wait'] = [*c.get('wait', []), 'I did not see how this task started, so I use the usual settings']
@@ -305,7 +322,7 @@ class Acts:
                 if r['rid'] in self.others():
                     c['wait'] = ['a chat takes care of this task too', *c.get('wait', [])]
                 c['project'] = r['project']
-            elif do in ('start', 'queue', 'next'):
+            elif do in ('start', 'queue', 'next', 'goal', 'auto'):
                 places = self.places()
                 p = next((p for p in places if p['name'] == q.get('project')), places[0] if len(places) == 1 and not q.get('project') else None)
                 if not p:
@@ -321,6 +338,19 @@ class Acts:
                     if facts.auto_start(c['project'] + '/.codeumbrella/'):
                         c['wait'] = ['the factory also starts tasks itself, and this start can go above its maximum']
                     c.update(title='Start the next task of the queue?', text=f'“{first}”', args=['run', '--next'], mark=[files[0], seen], more=[['The task', task]])
+                elif do == 'auto':
+                    on, place = q.get('on'), c['project'] + '/.codeumbrella/'
+                    if on not in (True, False):
+                        raise Refused('Tell me if the automatic start must be on or off.')
+                    if not facts.auto_start(place):
+                        raise Refused(f'{p["name"]} has no automatic start in its sheet, so I cannot turn it on or off.')
+                    if os.path.lexists(place + OFF) != on:
+                        raise Refused(f'The automatic start of {p["name"]} is {"on" if on else "off"} already.')
+                    c.update(press=True, on=on, args=None, title=f'Turn the automatic start {"on" if on else "off"} in {p["name"]}?',
+                             text='The next task of the queue starts at once if a place is free, and more tasks follow. A stopped task can hold them.' if on else 'No task of the queue starts by itself then. The tasks at work go on.')
+                elif do == 'goal':
+                    task = self.task_text(p, str(q.get('text') or ''))
+                    c.update(press=True, title=f'Start this goal in {p["name"]}?', text=task, args=['goal', '--', task], wait=['a goal becomes several tasks, so it can use a lot of money'])
                 else:
                     task = self.task_text(p, str(q.get('text') or ''))
                     title = f'Start this task in {p["name"]}?'
@@ -354,7 +384,7 @@ class Acts:
                     raise Refused('There is no order now.')
                 c.update(title='End the order?', text='I start nothing more for you. Work that runs goes on.', args=None)
             else:
-                raise Refused('I cannot do that. I can start, answer, stop or continue a task, and keep tasks going while you are away.')
+                raise Refused('I cannot do that. I can start, answer, stop, continue or clean a task, start a goal, turn the automatic start on or off, and keep tasks going while you are away.')
             self.card = c
             return self.shown(c)
 
@@ -530,12 +560,35 @@ class Acts:
                 if (again['path'], again['was']) != (c['path'], c['was']):
                     raise Refused('That task changed after I showed it. Ask me again.')
                 return self.change(c)
+            if c['do'] == 'auto':
+                return self.auto(c['project'], c['on'])
             if c.get('task') and self.mark(self.find(c['task'])) != c['mark']:
                 raise Refused('That changed after I showed it. A chat or the factory was first. Please ask me again.')
             if c['do'] == 'next' and self.free(c['project'])[:1] + [folder_print(os.path.dirname(c['mark'][0]))] != c['mark']:
                 raise Refused('The queue changed after I showed it. Ask me again.')
             self.start(c['args'], c['project'], c.get('task'))
-            return dict(answer='The factory has your answer.', stop='It is stopped.', resume='It goes on.').get(c['do'], 'It has started.')
+            return dict(answer='The factory has your answer.', stop='It is stopped.', resume='It goes on.', clean='Its work files are removed.').get(c['do'], 'It has started.')
+
+    def auto(self, project, on):
+        """Turns the automatic start on or off. The file alone starts nothing, so `on` also gives the factory one start."""
+        path = f'{project}/.codeumbrella/{OFF}'
+        try:
+            if on:
+                os.remove(path)
+            else:
+                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except (FileExistsError, FileNotFoundError) as err:
+            raise Refused('The automatic start changed after I showed it. Ask me again.') from err
+        except OSError as err:
+            raise Refused('I could not change the automatic start. Look at the folder of the project.') from err
+        facts.HELD.pop(project + '/.codeumbrella/', None)
+        if not on:
+            return 'The automatic start is off.'
+        try:
+            self.start(['auto-start'], project)
+        except Refused as err:
+            raise Refused(f'The automatic start is on, but no task started. {err}') from err
+        return 'The automatic start is on.'
 
     def start(self, args, project, task=None):
         """Starts one factory command. It lives on without Hollis. The files tell if it did its work."""
@@ -546,16 +599,20 @@ class Acts:
             except OSError:
                 raise Refused('I do not find the factory command on this computer.')
         self.running = [x for x in self.running if x.poll() is None] + [p]
-        kind = next(a for a in args if a in ('answer', 'stop', 'resume', 'run'))
+        kind = next(a for a in args if a in ('answer', 'stop', 'resume', 'run', 'goal', 'clean', 'auto-start'))
         for _ in range(100):
             code, out = p.poll(), text_of(log)
             if code:
                 if 'works on this run' in out:
                     raise Refused('A chat or a command works on that task at this moment. Nothing changed. Try again in a minute.')
                 raise Refused('The factory refused it: ' + words.clean((out.strip().split('\n') or [''])[-1].replace('Error: ', ''))[:240])
-            if kind == 'answer' and self.answers(task) > before or kind == 'run' and re.search(r'^Run:\s', out, re.M) or kind == 'resume' and task and self.find(task)['state']['status'] != 'Stopped' or code == 0:
+            if kind == 'clean' and 'Not cleaned:' in out:
+                raise Refused('Some of its files stay. A command can work on that task at this moment. Try again in a minute.')
+            if kind == 'answer' and self.answers(task) > before or kind in ('run', 'goal', 'auto-start') and re.search(r'^Run:\s', out, re.M) or kind == 'resume' and task and self.find(task)['state']['status'] != 'Stopped' or code == 0:
                 return
             time.sleep(.2)
+        if kind == 'clean':
+            raise Refused('It still removes the files. A large folder can use some minutes.')
         raise Refused('The factory command started, but it gave no sign yet. Look at the task in a minute.')
 
     def answers(self, task):
