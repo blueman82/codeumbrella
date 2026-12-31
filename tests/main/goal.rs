@@ -1165,3 +1165,18 @@ fn the_worker_of_a_goal_writes_no_paper() {
     let is_worker = |n: &&String| graph.step(n).unwrap().kind == Kind::Worker;
     assert_eq!(steps.iter().filter(is_worker).count(), 1);
 }
+
+/// macOS writes the file `.DS_Store` into a folder. It is no goal of the list.
+#[test]
+fn a_hidden_file_is_no_goal_of_the_list() {
+    let dir = project();
+    let goals = dir.join(".codeumbrella/goals");
+    fs::create_dir_all(&goals).unwrap();
+    fs::write(goals.join(".DS_Store"), "no goal\n").unwrap();
+    let out = cu(&dir, &["--min-free-gb", "0", "goal", "--next"]);
+    assert!(!out.status.success(), "{}", all(&out));
+    let text = all(&out);
+    assert!(text.contains("the list of goals is empty"), "{text}");
+    assert_eq!(run_count(&dir), 0);
+    assert_eq!(names(&goals), [".DS_Store"]);
+}

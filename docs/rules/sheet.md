@@ -268,6 +268,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - It starts the next goal of `.codeumbrella/goals/`, else the first queue task that can go on. (D187)
   - A task can go on if no goal has it and its `Needs:` are done. No run at work can have its path. (D187)
   - The next goal needs a newest goal that is `Done` after its task runs. `goal --next` starts one by hand. (D187)
+  - A file in `goals/` with a name that starts with a dot is no goal. (D187)
 - `run --next` obeys no maximum, path, fault or `auto-start.off`. The limit of free space is always 10 GB for `auto-start`. (D187)
 
 ### The conductor (D159)

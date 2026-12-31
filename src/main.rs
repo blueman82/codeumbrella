@@ -2455,7 +2455,8 @@ fn free_task(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
 /// The first file of the list of goals.
 fn first_goal() -> Result<Option<PathBuf>> {
     let files = sorted(&Path::new(HOME).join("goals"))?;
-    Ok(files.into_iter().next())
+    let hidden = |f: &PathBuf| f.file_name().is_some_and(|n| n.as_encoded_bytes()[0] == b'.');
+    Ok(files.into_iter().find(|f| !hidden(f)))
 }
 
 /// The goal file that can start by itself. The newest goal run must be

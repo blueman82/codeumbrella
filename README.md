@@ -92,7 +92,7 @@ Each goal has one page, `.codeumbrella/runs/<goal run id>/plan.md`. The supervis
 
 The run stops at the question `look_at_tasks`, which is its own question. It shows the number of tasks, the command lines and each task in sequence. The full text of each task is in `.codeumbrella/runs/<run-id>/papers/tasks/`. You can change these files before your answer.
 
-Answer with `codeumbrella answer <run-id> look_at_tasks yes`, or `no "why"`. A yes puts the tasks into the queue. With no block `conductor` in the sheet, the goal starts none of them. A no gives your text to the worker, which writes a new list. Then start the first task with `codeumbrella run --next`.
+Answer with `codeumbrella answer <run-id> look_at_tasks yes`, or `no "why"`. A yes puts the tasks into the queue. With no block `conductor` in the sheet, the goal starts none of them. A no gives your text to the worker, which writes a new list. With no line `auto_start`, then start the first task with `codeumbrella run --next`. With that line, the factory starts the first task, so do not type `run --next`.
 
 A queue name starts with the run id of the goal, so the name tells the goal of a task. Earlier files of the queue can start before the tasks of a goal. A follow-up task can have a file name that starts with `~`, and a goal task starts before it.
 

@@ -85,7 +85,7 @@ If a run stops because a package is not on the computer, install that package. T
 |---|---|
 | A task | `codeumbrella run "<task>"` |
 | A goal, a large task to divide | `codeumbrella goal "<goal>"`, with a line `Test command: <command>` in the goal. Start it as `run`. |
-| A task, while a run of the project is `Running` or `Waiting` | Write the task as a file in `.codeumbrella/queue/`, for example `01-name.txt`. Add a line `Files: a, b` if you know the files. If the task needs an earlier queue task, add a line `Needs: <file name of that task>`. Use a new file name. Tell the person the ids of the active runs first. Then run `codeumbrella run --next`. |
+| A task, while a run of the project is `Running` or `Waiting` | Write the task as a file in `.codeumbrella/queue/`, for example `01-name.txt`. Add a line `Files: a, b` if you know the files. If the task needs an earlier queue task, add a line `Needs: <file name of that task>`. Use a new file name. Tell the person the ids of the active runs first. Then run `codeumbrella run --next`, but not with the line `auto_start`, because the factory starts the task. |
 | The next task of the queue | `codeumbrella run --next`. It picks the first task that is not held. |
 | No task | `codeumbrella status` |
 
@@ -298,7 +298,7 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 - This point is for a sheet with no line `auto_start`. After status `Done` of the run of a task, or a parked stop, run `codeumbrella queue`. If the queue has a task, first run `git pull` in the project folder. A held task waits for the merge commit. Then start the next one with `run --next` (as you start `run`, with `nohup`). Tell the person which task started, and each line `Held:` that `run --next` shows. A line `Held:` tells why a task with a line `Needs:` waits. You start 3 tasks one after the other at the maximum, then you wait for the person.
 - The new run stops at `look_at_tests`, as each run does. Do not answer it. If the queue is empty and there is no line `Not started:`, say nothing more.
 - `codeumbrella queue` can show a line `Not started: <run id>`, also with an empty queue. That run has a task and did no step. Run `codeumbrella status <run id>` and tell the person. Run `requeue` or `resume` for that run only after a yes.
-- After the task of a run went back to the queue, `resume` cannot continue that run. Start the task with `run --next`.
+- After the task of a run went back to the queue, `resume` cannot continue that run. With no line `auto_start`, start the task with `run --next`.
 - Use `codeumbrella requeue <run id> --not-merged` only after the person says that the PR did not merge.
 - Count only the tasks that you start without a word of the person. A task that the person tells you to start does not count. A word of the person to go on sets the count to 0. A yes to a tests question or to a PR question does not. Each such yes is for one run only.
 - At the stop after 3 tasks, if the queue has tasks, tell the person each one. Give its file name, its first line and its line `Purpose:`.
@@ -331,7 +331,7 @@ This rule is for work that the task does not name, or that no worker can do.
 A plan step is `plan`, `correct_plan`, `correct_plan_2` or `correct_plan_3`. A run can stop at a plan step with `no paper to correct` in the note.
 
 - The rule counts only if the run branch has commits after `mark`. In the work copy of the run, run `git -c core.fsmonitor=false -c core.hooksPath=/dev/null rev-list --count refs/codeumbrella/before..HEAD`. A number of 1 or more means such commits.
-- For a stop with no paper to correct, run `codeumbrella requeue <run id>`. It puts the `task.txt` of the run back into the queue. Then start it with `run --next`, as a new run from master. This start counts as one of the 3 tasks.
+- For a stop with no paper to correct, run `codeumbrella requeue <run id>`. It puts the `task.txt` of the run back into the queue. With no line `auto_start`, then start it with `run --next`, as a new run from master. That start counts as one of the 3 tasks. With the line `auto_start`, do not start it, because the factory does.
 - Also use the rule "Work that is not in the run" for the cause of the stop.
 - At a count of 3, put `task.txt` back and use that rule, but start nothing.
 - A task gets this rule for no paper to correct one time only. A second such stop goes to the person. Look in the run folders for a different run with the same `task.txt` and the same stop.
