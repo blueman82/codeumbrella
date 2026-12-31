@@ -52,6 +52,7 @@ mod queue_names;
 mod readers_first;
 mod recall;
 mod required_checks;
+mod safe_merge;
 mod shared_setup;
 mod size_check;
 mod ste_check;
