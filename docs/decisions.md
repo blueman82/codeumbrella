@@ -3184,3 +3184,33 @@ This change ends these sentences:
 - `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The other is a line in the part `## For a follow-up task` of the spec."
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D198. roles/safety.md, rule 12. roles/attacker.md, rule 14. roles/learner.md, rules 4 and 21.
+
+## D198. A test that stops at its time limit gives no result
+
+Date: 31 December 2026. The person proposed the behaviour on that day.
+
+The cause: in run-1798670484-8822, one full test stopped at 20 minutes with the exit code 143. All 2892 tests were then good in parts, but the step ran again.
+
+A marked command of Claude that stops at a time limit is no result. The step is good only if other good runs are the full test command.
+
+The solutions for the list of the parts:
+
+- The project script `.codeumbrella/test-cover` tells which part has no good run. We use this one. The script is there today, no worker can write it, and the supervisor gets no knowledge of a language.
+- A new line in the sheet with a command that prints a list was rejected. Each sheet needs that line, and it does the same work a second time.
+
+A command can print the text of a stop itself and end with the exit code 143. That cannot make a bad test look good:
+
+- Such a run is only no result. It is not a good run of a part.
+- Each part must have a run with the exit code 0. The script of the project tells which parts there are.
+- A test that is always bad gives no run with the exit code 0. So its part stays missing, and the step is bad.
+- Claude writes the first line with the exit code. The text with a different exit code, or in a different line, changes nothing.
+
+This sentence of D192 no longer applies: "A good part that removes the exit code of a stopped run was rejected."
+
+The known limits:
+
+- A test that hangs, or is bad only sometimes, can stop one time and be good in the next run.
+- The supervisor sets no limit on the count of stops.
+- The supervisor does not read the output of a stopped run.
+
+Rule: `docs/rules/sheet.md`, the lines with the mark D198.

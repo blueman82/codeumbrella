@@ -29,6 +29,17 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
+### Fixed
+
+- A test that Claude stops at its time limit gives no result, not a bad one. This needs `.codeumbrella/test-cover`. Install the new command and run `codeumbrella init --update`.
+
+## [0.19.0] - 2026-12-31
+
+### Added
+
+- A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
+- The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
+
 ## [0.18.1] - 2026-12-31
 
 ### Fixed
