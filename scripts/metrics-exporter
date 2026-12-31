@@ -675,6 +675,12 @@ def event_seq(pair: tuple[int, dict]) -> int:
     return int(seq) if seq is not None else pair[0]
 
 
+def unreadable(err: OSError) -> None:
+    """Print the line of a file that the exporter cannot read."""
+    print(f"metrics-exporter: cannot read {err.filename}: "
+          f"{type(err).__name__}", file=sys.stderr)
+
+
 def read_runs(project: str, counter: Counter) -> list[Run]:
     """Read each run folder of a project. A link is no run."""
     folder = runs_dir(project)
@@ -693,8 +699,7 @@ def read_runs(project: str, counter: Counter) -> list[Run]:
             runs.append(Run(path, counter))
         except OSError as err:
             # The run keeps the rows of an earlier pass.
-            print(f"metrics-exporter: cannot read {err.filename}: "
-                  f"{type(err).__name__}", file=sys.stderr)
+            unreadable(err)
             counter.bad += 1
         except Exception:  # noqa: BLE001 - D87: each error is a bad line.
             counter.bad += 1
@@ -1287,7 +1292,7 @@ def write_sample(con: sqlite3.Connection,
     total, swap = read_tool([sysctl, "-n", "hw.memsize", "vm.swapusage"],
                             parse_sysctl) or (None, None)
     commands = read_tool(["ps", "-A", "-o", "pid=,ppid=,%cpu="], parse_ps)
-    cores = tasks = None
+    cores, tasks = None, {}
     if commands is not None:
         cores = sum(percent for _, percent in commands.values()) / 100
         tasks = task_cores(commands, run_commands(projects, now))
@@ -1298,19 +1303,13 @@ def write_sample(con: sqlite3.Connection,
             "swap_used": swap, "cpu_cores": cores}])
         insert(con, "task_cpu", [
             {"time": at, "project": key, "run_id": run_id, "cores": value}
-            for (key, run_id), value in (tasks or {}).items()])
+            for (key, run_id), value in tasks.items()])
         for table in ("computer_samples", "task_cpu"):
             con.execute(f"DELETE FROM {table} WHERE time < ?", (old,))
 
 
 # ---------------------------------------------------------------------------
 # Test runs
-
-
-def unreadable(err: OSError) -> None:
-    """Print the line of a file that the exporter cannot read."""
-    print(f"metrics-exporter: cannot read {err.filename}: "
-          f"{type(err).__name__}", file=sys.stderr)
 
 
 def in_background(call: dict, line: dict, result: dict) -> bool:
