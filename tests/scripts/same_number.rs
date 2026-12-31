@@ -6,7 +6,7 @@
 
 use crate::common;
 use std::fs;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -68,9 +68,15 @@ version = "1.0.0"
 checksum = "s"
 "#;
 
+/// The nested object `engine` always has the version number of the base.
 const PLUGIN: &str = r#"{
   "name": "codeumbrella",
+  "engine": {
+    "name": "other",
+    "version": "40.7.1"
+  },
   "license": "MIT",
+  "keywords": [],
   "version": "NUMBER",
   "author": "t"
 }
@@ -78,6 +84,9 @@ const PLUGIN: &str = r#"{
 
 /// The line of the package `serde` that the two sides change.
 const SERDE: &str = "version = \"1.0.0\"\nchecksum = \"s\"";
+
+/// The nested version of a `plugin.json`.
+const NESTED: &str = "\"name\": \"other\",\n    \"version\": \"40.7.1\"";
 
 /// The text of a version file with this version number.
 fn text_of(name: &str, number: &str) -> String {
@@ -149,6 +158,20 @@ impl Project {
 
     fn read(&self, name: &str) -> String {
         fs::read_to_string(self.work.join(name)).unwrap()
+    }
+
+    /// Gives a file or a folder these rights.
+    fn rights(&self, name: &str, mode: u32) {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(self.work.join(name), mode).unwrap();
+    }
+
+    /// The text and the rights of each version file.
+    fn files(&self) -> [(String, u32); 5] {
+        FILES.map(|name| {
+            let data = fs::metadata(self.work.join(name)).unwrap();
+            (self.read(name), data.permissions().mode())
+        })
     }
 
     fn commit(&self) {
@@ -270,6 +293,20 @@ fn the_other_lines_of_a_version_file_get_the_usual_merge() {
     assert_eq!(project.read("Cargo.toml"), toml);
 }
 
+/// Only the run changes the nested version.
+#[test]
+fn a_nested_version_of_the_run_stays() {
+    for name in [FILES[0], FILES[1]] {
+        let ours = NESTED.replace(BASE, "1.0.1");
+        let run = [[name, NESTED, ours.as_str()]];
+        let project = Project::open(&run, &[]);
+        project.good();
+        assert_eq!(project.unmerged(), "", "{name}");
+        let want = text_of(name, THEIRS).replacen(NESTED, &ours, 1);
+        assert_eq!(project.read(name), want);
+    }
+}
+
 // ---------------------------------------------------------------------
 // A different conflict stays
 // ---------------------------------------------------------------------
@@ -299,6 +336,28 @@ fn a_package_with_two_different_changes_keeps_its_conflict() {
         let (_, end) = end.split_once('\n').unwrap();
         assert_eq!(end, "checksum = \"s\"\n", "{text}");
     }
+}
+
+/// The number of the project has no `conflict` after the word.
+#[test]
+fn a_nested_version_with_two_different_changes_keeps_its_conflict() {
+    let name = FILES[0];
+    let ours = NESTED.replace(BASE, "1.0.1");
+    let other = NESTED.replace(BASE, "1.0.2");
+    let run = [[name, NESTED, ours.as_str()]];
+    let master = [[name, NESTED, other.as_str()]];
+    let project = Project::open(&run, &master);
+    project.good();
+    assert_eq!(project.unmerged(), name);
+    let text = project.read(name);
+    assert_eq!(text.matches("<<<<<<<").count(), 1, "{text}");
+    let (middle, end) = text.split_once(">>>>>>>").unwrap();
+    for number in [BASE, "1.0.1", "1.0.2"] {
+        let line = format!("\n    \"version\": \"{number}\"\n");
+        assert!(middle.contains(&line), "{number}: {text}");
+    }
+    let line = format!("\n  \"version\": \"{THEIRS}\",\n");
+    assert!(end.contains(&line), "{text}");
 }
 
 /// Git sees one `conflict` for two changed lines with no line between them.
@@ -358,6 +417,50 @@ fn with_no_open_merge_the_word_changes_nothing() {
     let out = project.word();
     assert!(out.status.success(), "{out:?}");
     assert_eq!(project.state(), before);
+}
+
+/// The file `index.lock` tells that a different git command uses the index.
+/// In the second part, `Cargo.lock` also keeps a different `conflict`.
+#[test]
+fn an_error_of_git_add_changes_no_file() {
+    let ours = SERDE.replace("1.0.0", "1.0.1");
+    let other = SERDE.replace("1.0.0", "1.0.2");
+    let run = [["Cargo.lock", SERDE, ours.as_str()]];
+    let master = [["Cargo.lock", SERDE, other.as_str()]];
+    for count in [0, 1] {
+        let project = Project::open(&run[..count], &master[..count]);
+        project.rights("Cargo.toml", 0o700);
+        let before = project.files();
+        let lock = project.work.join(".git/index.lock");
+        fs::write(&lock, "").unwrap();
+        project.stops("set-version: git cannot add the version files\n");
+        assert_eq!(project.files(), before, "{count}");
+        assert!(project.is_open(), "the merge is not open");
+        fs::remove_file(&lock).unwrap();
+        project.good();
+        assert_eq!(project.unmerged(), ["", "Cargo.lock"][count]);
+        let toml = text_of("Cargo.toml", THEIRS);
+        assert_eq!(project.read("Cargo.toml"), toml);
+    }
+}
+
+/// The script writes `fuzz/Cargo.lock` after all other version files.
+#[test]
+fn an_error_of_a_move_changes_no_file() {
+    let project = Project::open(&[], &[]);
+    let before = (project.state(), project.files());
+    project.rights("fuzz", 0o555);
+    let out = project.word();
+    // Without this, the test cannot remove its temp folder.
+    project.rights("fuzz", 0o755);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let error = String::from_utf8_lossy(&out.stderr);
+    let want = "set-version: cannot write fuzz/Cargo.lock\n";
+    assert!(error.contains(want), "{error}");
+    assert_eq!((project.state(), project.files()), before);
+    assert!(project.is_open(), "the merge is not open");
+    project.good();
+    assert_eq!(project.unmerged(), "");
 }
 
 // ---------------------------------------------------------------------

@@ -2862,3 +2862,27 @@ Set by: the person, 30 December 2026
 - Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
 
 Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".
+
+## D188. Three repairs of the version script
+
+Set by: notes of checkers and a helper, December 2026
+
+- `check_security` saw that the script changed each `"version":` line of a `plugin.json`. A run could then miss its nested version, with no proof.
+- `check_security` also saw that the error printed setting names with `echo`. A backslash in a name changed the text in the terminal.
+- A helper saw that the word `same-number` changed the version files and then stopped with the status 128. The cause was an error of `git add`.
+
+The three solutions for the number in a `plugin.json`:
+
+- The script reads the brackets and the texts in quotation marks. It changes only the key `version` of the outer object. We use this one, because it is correct for each sequence and layout.
+- The script changes only the first `"version":` line. We rejected it, because a nested version can come before the number.
+- The script changes only a line with two spaces before the key. We rejected it, because a different layout breaks it.
+
+The three solutions for an error after the first changed file:
+
+- The script keeps a copy of each file in its temp folder and puts the files back. We use this one.
+- The script changes the index first and moves the files after that. We rejected it, because it must then also repair the index.
+- The script looks for `.git/index.lock` first. We rejected it, because the file can come after the look, and `git add` has more errors.
+
+Known limits: a kill between the first move and `git add` can keep changed files. The next start of the word reads the index, so its result is correct. An error while a file goes back shows the error of that command, with the exit status 1.
+
+Rule: docs/rules/versions.md, part How the script finds the new lines: "After an error of the word, no version file and no index entry has a change."
