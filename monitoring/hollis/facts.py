@@ -537,8 +537,11 @@ def goal_tasks(place):
 
 
 def auto_start(place):
-    """If the sheet has the line `auto_start`. The factory then starts the tasks of the queue itself."""
-    return bool(re.search(r'^auto_start:', cached(place + 'graph.yaml', plain_text) or '', re.M))
+    """If a sheet has the line `auto_start`. The factory then starts the tasks of the queue itself. A sheet that this code cannot read counts as one."""
+    try:
+        return any(re.search(r'^\s*["\']?auto_start\b', cached(f, plain_text) or '', re.M) for f in glob.glob(glob.escape(place) + 'graph*.yaml'))
+    except OSError:
+        return True
 
 
 def held(place, wait=2):
@@ -559,7 +562,7 @@ def held(place, wait=2):
             said = p.stdout.split('\n') if p.returncode == 0 else []
         except (OSError, subprocess.TimeoutExpired):
             said = []
-        out, name, waits, auto = {}, None, {}, None
+        out, name, waits, auto = {}, None, {}, '' if auto_start(place) else None
         for l in said:
             if l.startswith('Automatic start: '):
                 auto = l[17:]
@@ -577,8 +580,10 @@ def held(place, wait=2):
 def starts(place, tasks):
     """What the person reads of the automatic start, from the last answer of the factory to `held`. None if there is no such line."""
     auto = (HELD.get(place) or (None,) * 5)[4]
-    if not auto:
+    if auto is None:
         return None
+    if not auto:
+        return 'The factory does not tell me if it starts the next task itself.'
     state, _, error = auto.partition('. Error: ')
     on, fault = re.match(r'on, (\d+) of (\d+) ', state), re.match(r'held, (\S+) has a fault, and (\d+)', state)
     if on:
@@ -725,8 +730,8 @@ def brief(d):
         out.append(f"PROJECT {p['name']}: {len(p['runs'])} tasks in all, " + ', '.join(f'{n} {s}' for s, n in by.items()) + f", {sum(r[2] for r in p['runs']):.0f} dollars. Most expensive: {top[4]}, {top[2]:.0f} dollars. Newest task {datetime.fromtimestamp(p['runs'][-1][0] / 1000):%d %B %H:%M}."
                    + (f" A question waited {p['wait'] / 60:.0f} minutes on average ({p['waits']} questions)." if p['wait'] else ''))
         out += [f'QUEUE of {p["name"]}: {p["starts"]}'] if p.get('starts') else []
-        stay = [f'QUEUE of {p["name"]}: "{n}" cannot start now. {h}.' for n, h in zip(p.get('queue', []), p.get('held', [])) if h]
-        out += stay[:10] + ([f'QUEUE of {p["name"]}: {len(stay) - 10} more tasks cannot start now.'] if stay[10:] else [])
+        stay = [f'QUEUE of {p["name"]}: "{n}" {"does not start by itself" if h.endswith("the same file") else "cannot start"} now. {h}.' for n, h in zip(p.get('queue', []), p.get('held', [])) if h]
+        out += stay[:10] + ([f'QUEUE of {p["name"]}: {len(stay) - 10} more tasks wait too.'] if stay[10:] else [])
     out.append(f"The monitoring (Grafana) is {'on' if d['factory']['monitoring'] else 'off'}.")
     out += [f'I cannot read the records of one task in {n} now. It can have a new format.' for n in d.get('unread', [])]
     for r in d['runs']:

@@ -14,7 +14,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Security
 
-- In Hollis, press the button for each task that goes into the queue, because the factory can start it itself.
+- In Hollis, press the button for a new queue task if the sheet has `auto_start`. The factory can start that task itself.
 - The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. It cannot run `clean` or `goal`.
 
 ## [0.18.1] - 2026-12-31

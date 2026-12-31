@@ -149,7 +149,7 @@ A new task in the queue gets a name that starts with the time in UTC. It goes la
 
 How Hollis acts:
 
-- Each task for the queue gets a card with a button, and your voice is not sufficient. The factory can start such a task itself.
+- With the line `auto_start` in the sheet, your voice is not sufficient for a new task in the queue. Its card has a button, because the factory can start the task itself.
 - The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. `guard.py` refuses a change there, and it refuses the commands that start, stop or clean a run.
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
 - A merge, a new task and an `order` need the press.

@@ -304,10 +304,10 @@ class Acts:
                             raise Refused('A new task can go first or last in the queue.')
                         c.update(first=place == 'first', words=task.split('\n')[0])
                         title = f'Put this task {place} into the queue in {p["name"]}, as {self.position(c)}?'
-                    if do == 'queue' and facts.auto_start(c['project'] + '/.codeumbrella/'):
+                    alone = do == 'queue' and facts.auto_start(c['project'] + '/.codeumbrella/')
+                    if alone:  # the queue is then a start, so it needs the press of a start
                         c['wait'] = ['the factory starts the tasks of this queue itself, with no more question']
-                    # The factory can start a task of the queue itself, also with a line that comes after this card. So the queue needs the press of a start.
-                    c.update(title=title, text=task, press=True, args=['run', '--', task] if do == 'start' else None, task_text=task)
+                    c.update(title=title, text=task, press=read or do == 'start' or alone, args=['run', '--', task] if do == 'start' else None, task_text=task)
             elif do == 'edit':
                 c.update(self.edit(q), press=True, asked=q)
             elif do == 'order':
@@ -492,6 +492,8 @@ class Acts:
                 self.end('You ended the order.')
                 return 'The order has ended.'
             if c['do'] == 'queue':
+                if not c['press'] and facts.auto_start(c['project'] + '/.codeumbrella/'):
+                    raise Refused('The factory now starts the tasks of this queue itself. Ask me again.')
                 try:
                     added = queue_names.add(c['project'], c['words'], c['task_text'], c['first'])
                 except (OSError, ValueError) as err:

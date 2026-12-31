@@ -504,6 +504,11 @@ try:
     assert all(guard.judge(dict(person=True), 'Bash', dict(command=c)) for c in ('python3 -B x/queue_names.py add . "a" < t', 'cp t /x/.codeumbrella/queue/1.txt', 'rm "/x/.codeumbrella"/auto-start.off'))
     bash = lambda c, cwd='': guard.judge(dict(person=True), 'Bash', dict(command=c), cwd)
     assert all(bash(c) for c in ('cd /x/.codeumbrella && cp t queue/1.txt', 'cp t /x/.CodeUmbrella/Queue/1.txt', 'cat t > .codeumbrella/queue/1.txt', 'cat a | tee .codeumbrella/x', 'ls .codeumbrella; cp a b', 'cat $(cp a .codeumbrella/b)', 'mv a .codeumbrella/.change-1.txt')) and bash('cp t queue/1.txt', '/x/.codeumbrella')
+    assert all(bash(c) for c in ("cat .codeumbrella/a #'\ncp t .codeumbrella/queue/1.txt #'", "cat .codeumbrella/a \\' ; cp a b '", '''cat .codeumbrella/"$a'" ; cp t q ; echo "'"''', 'cd .codeumbrella && cp a b', 'Codeumbrella run x'))
+    assert not any(bash(c) for c in ('cat .codeumbrella/queue/1.txt 2>/dev/null', 'cd /x && ls .codeumbrella/queue', 'grep -E "a|b" .codeumbrella/graph.yaml', "grep 'a > b' .codeumbrella/lessons.md | wc -l"))
+    os.makedirs(home + '/linked/away', exist_ok=True)
+    os.symlink('away', home + '/linked/.codeumbrella')
+    assert write(home + '/linked/.codeumbrella/queue/1.txt')
     assert not bash('ls -la /x/.codeumbrella/queue') and not bash('cat .codeumbrella/runs/run-1/log.jsonl | tail -3') and not bash('cp a b', '/x')
     assert all(write(f, t) for t in ('Write', 'Edit') for f in ('/x/.codeumbrella/queue/1.txt', '/x/.codeumbrella/runs/../queue/1.txt', '/x/.codeumbrella/graph.yaml', '/x/.codeumbrella/.change-1.txt', '/x/.CODEUMBRELLA/queue/1.txt', '/x/.codeumbrella/auto-start.off'))
     assert not write('/x/.codeumbrella/queue/1.txt', 'Read') and not write('/x/src/queue.rs') and not write('/x/.codeumbrella/lessons.md')
@@ -769,7 +774,9 @@ os.rename(home + '/bin/away', home + '/bin/codeumbrella')
 # The automatic start. A task for the queue is then a start, so it needs the press.
 sheet = shop + '/.codeumbrella/graph.yaml'
 c = card(dict(do='queue', project='shop', text='A new small task'))
-assert places()['starts'] is None and c['press'] and not c.get('wait'), 'the queue always needs the press'
+assert places()['starts'] is None and not c['press'] and not c.get('wait')
+open(sheet, 'w').write('auto_start: {max_runs: 2}\n')
+assert 'itself' in refused(acts.press, c['id']), 'the line came after the card'
 open(sheet, 'w').write(open(root + '/graph.example.yaml').read() + '\nauto_start: {max_runs: 2}\n')
 os.makedirs(shop + '/.codeumbrella/roles', exist_ok=True)
 c = card(dict(do='queue', project='shop', text='A new small task'))
@@ -788,6 +795,19 @@ assert told('off, /a/private/path')['starts'] == 'No task starts by itself now. 
 p = told('held, run-1 has a fault, and 2 other runs. Run `codeumbrella resume run-1`. Error: no space', '  Waits: run-1 has a')
 assert 'because “Task 1” and 2 more stopped' in p['starts'] and 'an error: no space' in p['starts'], p['starts']
 assert p['held'][2] == 'Waits for “Task 1”, which changes the same file', p['held']
+assert '"Make the third" does not start by itself now' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
+facts.HELD.clear()
+tool('codeumbrella', 'sys.exit(1)')
+assert 'does not tell me' in places()['starts'], 'no answer of the factory gives a line'
+os.rename(sheet, sheet + '.away')
+os.symlink(sheet + '.away', sheet)
+facts.CACHE.clear()
+facts.HELD.clear()
+assert 'does not tell me' in places()['starts'], 'a sheet that is a link does not stop the page'
+assert card(dict(do='queue', project='shop', text='A new small task'))['press']
+os.remove(sheet)
+os.rename(sheet + '.away', sheet)
+told('held, run-1 has a fault, and 2 other runs. Run x')
 assert 'QUEUE of shop: No task starts by itself now' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
 open(home + '/bin/codeumbrella', 'w').write(real)
 open(sheet, 'w').close()
