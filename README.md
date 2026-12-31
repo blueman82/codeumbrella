@@ -236,7 +236,9 @@ You can set two more lines in `AGENTS.md` or `CLAUDE.md`:
 - `Package age: 14 days`: the workers refuse a new or changed package version with an age of less than 14 days.
 - `Many inputs: <tool>`: the planner writes tests with many different inputs. The tool makes the inputs itself.
 
-The workers also refuse a new mark that turns a check off. To give a permission, name the mark or the version in one of those files. You can also name it in your answer at the tests question or the PR question. There you can also give the release date of a version. An answer of a chat, of Hollis or of the rule of a goal gives no permission.
+The workers also refuse a new mark that turns a check off. To give a permission, name the mark or the version in one of those files. You can also name it in your answer at the tests question or the PR question. There you can also give the release date of a version. Start such an answer with `The person gave this yes.` or `The person gave this no.`
+
+A card of Hollis can give a permission. It must have the line `This one needs your press.` The button of a different card gives none. Then give the permission in a chat. An answer of a chat, of an `order` for Hollis or of the rule of a goal gives no permission.
 
 ### Run a project check before the PR
 

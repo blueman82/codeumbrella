@@ -3470,3 +3470,45 @@ These rule sentences no longer apply:
 - "`Kept as .before` means that the file has the new default, and the file of before is `<name>.before`." This applies only to the other files, and to a project with no copy.
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D206.
+
+## D207. Only the words of the person give a permission
+
+Date: 31 December 2026.
+
+The cause: a chat that forgot its name, or wrote its own task, gave a permission. D202 named these two as limits. `check_security` also found that the ban on `Files:`, `Needs:` and `Test command:` covered only lines in a point.
+
+The selected solutions:
+
+- The rules pages tell which answer gives a permission. The label of the log does not change.
+- Hollis adds the start only with a press, because a press shows that the person agrees.
+- Hollis removes each start that its AI wrote, and each hidden mark. Thus the card shows all that goes out.
+- A task permits a weaker hold or automatic yes only with the words of the person and their date.
+- An answer that refuses or takes back a permission counts from each giver. It only makes a check more strict.
+- The notes file has no `Files:`, `Needs:` or `Test command:` line before its first point.
+
+The rejected solutions:
+
+- The supervisor gives a different label to an answer with no name. The task keeps the label and `src/engine.rs`.
+- Hollis adds the start to each text. A spoken word or a text of the AI then gives a permission.
+- A text with a hidden mark goes out with no start. The person then does not know that the permission went away.
+
+The known limits:
+
+- A chat can write an incorrect start or an incorrect quote. No check finds it.
+- The AI of Hollis can write an incorrect quote into a queue task.
+- A task in the queue from before this change has no words of the person. The person can give the permission in an answer.
+
+This change ends a part of D199 and D202. There, the text of a task alone gives permission for a weaker hold or automatic yes. It also changes two known limits of D202. After this change, a queue task of a chat needs the words of the person. An answer with no name gives no permission.
+
+This change ends or changes these sentences:
+
+- `roles/safety.md`: "For a hold or an automatic yes, a task that tells the work to make the change names it."
+- `roles/safety.md`: "The words `weaker` or `permission` are not necessary."
+- `roles/safety.md`: "Give `ok: false` for a line in a point that starts with `Files:`, `Needs:` or `Test command:`."
+- `roles/safety.md`: "The lines `Files:` and `Test command:` after the last point are not in a point."
+- `roles/learner.md`: "No line in a point starts with `Files:`, `Needs:` or `Test command:`."
+- `skills/codeumbrella/SKILL.md`: "After a no, run `codeumbrella answer <run id> <step> no '<what the person said>'`."
+- `README.md`: "An answer of a chat, of Hollis or of the rule of a goal gives no permission."
+- `roles/planner.md`: "Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use."
+
+Rule: `docs/rules/safety.md`, the lines with the mark D207. `roles/safety.md`, rules 9, 11 and 12. `roles/learner.md`, rule 21.
