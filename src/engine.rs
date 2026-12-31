@@ -51,6 +51,9 @@ const SHELL_CODES: [i64; 3] = [126, 127, 137];
 /// The mark at the start of each test command of the checker.
 const MARK: &str = ": test_command; ";
 
+/// The refusal of a command with text before `MARK`.
+const LATE_MARK: &str = "This test command has text before the mark `: test_command; `, so its result does not count. Write it as `: test_command; <command>`. Put no `cd` and no other command before the mark. A value such as `A=b` comes after the mark.";
+
 /// Texts of a marked command that can hide the exit code of the tests.
 const SIGNS: [&str; 10] = ["|", ";", "$?", "$(", "<(", ">(", "`", "$'", "\n", "\r"];
 
@@ -89,7 +92,7 @@ const HOOK_END: &str = "CODEUMBRELLA_END";
 /// The environment value with the seconds of the last part of the total time.
 const HOOK_LAST: &str = "CODEUMBRELLA_LAST";
 
-/// The hook event before a tool call of Claude.
+/// The hook event before a tool call.
 pub(crate) const BEFORE_TOOL: &str = "PreToolUse";
 
 /// The hook event after a tool call.
@@ -2732,7 +2735,8 @@ impl Run {
     /// `true` with the line `macos_checks_let_worker_code_read_tokens: true`.
     /// The word `{ste}` becomes the words of the line `ste`, one argument for
     /// each. With `exit`, each other exit status is an error and not a bad
-    /// result.
+    /// result. Each command gets the values `CODEUMBRELLA_VERSION`,
+    /// `CODEUMBRELLA_SHEET` and `CODEUMBRELLA_ROLES`.
     // ponytail: a command has no time limit. Add one if a command hangs.
     fn commands(&self, all: &[Vec<String>], exit: Option<u8>, graph: &Graph) -> Result<Outcome> {
         let id = self.dir.file_name().unwrap_or_default().to_string_lossy();
@@ -2758,6 +2762,9 @@ impl Run {
             let (first, others) = words.split_first().context("a command has no words")?;
             let out = Command::new(first)
                 .args(others)
+                .env("CODEUMBRELLA_VERSION", env!("CARGO_PKG_VERSION"))
+                .env("CODEUMBRELLA_SHEET", &graph.sheet)
+                .env("CODEUMBRELLA_ROLES", &graph.roles)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -3512,8 +3519,17 @@ fn hook_answer() -> Option<String> {
     let event = input["hook_event_name"].as_str()?;
     let answer = match event {
         BEFORE_TOOL => {
-            let good = input["tool_input"]["ok"] == true;
-            let reason = good.then(|| refusal(&trace)).flatten()?;
+            let command = input["tool_input"]["command"].as_str();
+            // Only a task with a test command has the file of the `Guard`.
+            let late = input["tool_name"] == "Bash"
+                && command.is_some_and(late_mark)
+                && trace.with_extension(GUARD_FILE).exists();
+            let reason = if late {
+                LATE_MARK.to_owned()
+            } else {
+                let good = input["tool_input"]["ok"] == true;
+                good.then(|| refusal(&trace)).flatten()?
+            };
             json!({"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny", "permissionDecisionReason": reason}})
         }
         AT_END => {
@@ -3535,6 +3551,70 @@ fn hook_answer() -> Option<String> {
         }
     };
     Some(answer.to_string())
+}
+
+/// Tells if a command has text before a `MARK` that is shell text at the start
+/// of a word. A mark in quotation marks, in a comment or after `<<` is data.
+fn late_mark(command: &str) -> bool {
+    if command.starts_with(MARK) {
+        return false;
+    }
+    let mut rest = command.as_bytes();
+    let mut before = b' ';
+    // The open `"` and `(`, the newest one last.
+    let mut open = Vec::new();
+    while let Some((&byte, mut after)) = rest.split_first() {
+        let quoted = open.last() == Some(&b'"');
+        let starts_word = b" \t\r\n;&|(".contains(&before);
+        let mut last = byte;
+        match byte {
+            b'\\' => {
+                // A `\` at the end of a line joins it with the next one.
+                if after.first() == Some(&b'\n') {
+                    last = before;
+                }
+                after = after.get(1..).unwrap_or_default();
+            }
+            b'"' if quoted => {
+                open.pop();
+            }
+            b'$' if after.first() == Some(&b'(') => {
+                open.push(b'(');
+                last = b'(';
+                after = after.get(1..).unwrap_or_default();
+            }
+            _ if quoted => {}
+            b'"' | b'(' => open.push(byte),
+            b')' => {
+                open.pop();
+            }
+            b'\'' => after = past_quote(after, before == b'$'),
+            b'#' if starts_word => {
+                let end = after.iter().position(|b| *b == b'\n');
+                after = end.and_then(|n| after.get(n..)).unwrap_or_default();
+            }
+            b'<' if after.first() == Some(&b'<') => return false,
+            b':' if starts_word && rest.starts_with(MARK.as_bytes()) => return true,
+            _ => {}
+        }
+        before = last;
+        rest = after;
+    }
+    false
+}
+
+/// Gives the text after the next `'`. With `escapes`, as in `$'...'`, a `\`
+/// takes the next character.
+fn past_quote(mut text: &[u8], escapes: bool) -> &[u8] {
+    while let Some((&byte, after)) = text.split_first() {
+        text = after;
+        match byte {
+            b'\'' => break,
+            b'\\' if escapes => text = after.get(1..).unwrap_or_default(),
+            _ => {}
+        }
+    }
+    text
 }
 
 /// Gives the warning about the time, one time in a try. It comes in the last

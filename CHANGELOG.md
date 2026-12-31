@@ -12,6 +12,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The command `goal --next` starts the first goal of `.codeumbrella/goals/`. With `auto_start`, the next goal starts after a complete goal.
 - With `auto_start`, `queue` and `status` tell about the starts and each task that waits.
 
+### Fixed
+
+- The builder hook refuses a test command with text before the mark, before the tests start. Run `codeumbrella init --update`. With Codex, trust the new hook.
+- A repair corrects each location of a fault, and the reviewer names each one. Run `codeumbrella init --update`.
+- A kept result of `test_before` needs the same factory version, sheet and role settings. Copy `scripts/test-kept` again.
+- Each example of a spec runs in its own clone. Run `codeumbrella init --update`.
+- A worker that runs all tests of a Rust project uses the parts from the start. Run `codeumbrella init --update`.
+
 ## [0.15.3] - 2026-12-31
 
 ### Fixed

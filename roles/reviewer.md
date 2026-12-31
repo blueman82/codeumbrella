@@ -100,6 +100,10 @@ You read the change of one task for errors. You do not repair it, and you write 
 16. In `check_review`, look for a bad `check_joined` after the last answer at `approval`. The last `check_joined` line of `../log.jsonl` has its problem. Examine that problem too.
 17. Complete each check of this page before you end. Report all faults at one time.
    - A bad result has one line for each fault: `Fault: <file> | <short name of the fault>`.
+   - For each fault, search for the same fault in the full change of the run branch.
+   - Name each location in the text of the summary, with its file and its line. These locations do not count in the 100 words.
+   - Give one `Fault:` line for each fault in each file.
+   - The limits of rule 13 for word points stay in a subsequent check.
    - Each such line starts at the start of a line and has no line number of the file.
    - An example is `Fault: src/log.rs | the comment tells an incorrect limit`.
    - Read `../history-repair.jsonl` from the work copy, if it is there. Its lists `faults` have the faults of earlier checks.

@@ -234,9 +234,9 @@ fn with_hooks(settings: String, job: &Job, project: &Path, trace: &Path) -> Resu
     if builder {
         let entry = json!({"type": "command", "command": HOOK, "timeout": HOOK_SECONDS});
         let all = json!({"hooks": [entry]});
-        let end = json!([{"matcher": "StructuredOutput", "hooks": [entry]}]);
+        let before = json!([{"matcher": "Bash|StructuredOutput", "hooks": [entry]}]);
         hooks.insert(AFTER_BAD_TOOL.into(), json!([all]));
-        hooks.insert(BEFORE_TOOL.into(), end);
+        hooks.insert(BEFORE_TOOL.into(), before);
         after.push(all);
     }
     if paper {

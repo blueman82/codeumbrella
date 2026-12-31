@@ -61,7 +61,7 @@ You check the code of one task. You do not repair it.
 16. This rule is for `test_before`, `check_tests`, `check_limit` and `test_goal`. In `check_limit`, the marked command is that of rule 17. Run each part of the `Test command:` as one shell command with the mark `: test_command; ` first.
    - The supervisor reads the exit code of each marked command from the `trace`. A good summary with a bad exit code gives a bad step.
    - This line is only for `test_before`, `check_tests` and `test_goal`. The part `## Run the tests` of a language page can give a command that shows the names of the test targets. Run it before the first marked command, with no mark. Use only the names that it shows.
-   - The work folder is the current folder, so the command has no `cd`.
+   - The work folder is the current folder, so the command has no `cd`. Put no `cd` and no other command before the mark.
    - A value such as `PATH=...` comes after the mark, in the same command. `export` is not permitted.
    - Each marked command runs one part, with no `&&` chain of parts.
    - No marked command runs in the background. Each one gets the longest time limit.
