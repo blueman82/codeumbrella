@@ -6,7 +6,7 @@ def judge(turn, tool, given):
     """Gives the reason of a no, or an empty text. Then the permissions and the hooks of the person come next."""
     if not turn['person']:
         return 'The person did not ask for this. Answer with the facts that you have.'
-    if re.search(r'codeumbrella\s+([^\s;&|]+\s+)*?(answer|run|stop|resume|requeue)\b', re.sub(r'[\\\'"]', '', str(given.get('command', '')))):
+    if re.search(r'codeumbrella\s+([^\s;&|]+\s+)*?(answer|run|goal|stop|resume|requeue|clean|auto-start)\b', re.sub(r'[\\\'"]', '', str(given.get('command', '')))):
         return 'Use DO for the factory. The person agrees on the card.'
     only = turn.get('only')
     exact = lambda t, g: [t, {k: v for k, v in g.items() if t != 'Bash' or k != 'description'}]  # the AI writes a new description each time

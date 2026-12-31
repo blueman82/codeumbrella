@@ -536,6 +536,11 @@ def goal_tasks(place):
     return {name for s in states if isinstance(s, dict) for name in s.get('goal_tasks') or {}}
 
 
+def auto_start(place):
+    """If the sheet has the line `auto_start`. The factory then starts the tasks of the queue itself."""
+    return bool(re.search(r'^auto_start:', cached(place + 'graph.yaml', plain_text) or '', re.M))
+
+
 def held(place, wait=2):
     """Each queue file that waits for an earlier task, with the cause, as the factory tells it. None if it does not tell in `wait` seconds."""
     needs = []
@@ -543,24 +548,48 @@ def held(place, wait=2):
         with contextlib.suppress(OSError):  # a link, a folder, or a file that started a moment ago
             needs += [f] if re.search(r'^Needs:', plain_text(f'{place}queue/{f}') or '', re.M) else []
     goals = dict.fromkeys(goal_tasks(place), 'a goal starts this task')
-    if not needs:
+    names = [os.path.basename(f) for f in queue(place)]
+    if not needs and not (names and auto_start(place)):
+        HELD.pop(place, None)
         return goals
-    was = HELD.get(place)
-    if not was or was[0] != needs or time.time() - was[1] > 15:
+    was, key = HELD.get(place), (needs, names)
+    if not was or was[0] != key or time.time() - was[1] > 15:
         try:
             p = subprocess.run(['codeumbrella', 'queue'], cwd=os.path.dirname(place.rstrip('/')), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=wait)
             said = p.stdout.split('\n') if p.returncode == 0 else []
         except (OSError, subprocess.TimeoutExpired):
             said = []
-        out, name = {}, None
+        out, name, waits, auto = {}, None, {}, None
         for l in said:
-            if not l.startswith('  '):
-                name = next((n for n in needs if l.startswith(n + '  ')), None)
+            if l.startswith('Automatic start: '):
+                auto = l[17:]
+            elif not l.startswith('  '):
+                name = next((n for n in {*needs, *names} if l.startswith(n + '  ')), None)
                 out.update({name: ''} if name else {})
             elif name and l.startswith('  Held: '):
                 out[name] = l[8:]
-        was = HELD[place] = (needs, time.time(), {n: c for n, c in out.items() if c} if len(out) == len(needs) else None)
+            elif name and l.startswith('  Waits: '):
+                waits[name] = l[9:]
+        was = HELD[place] = (key, time.time(), {n: c for n, c in out.items() if c} if out.keys() >= set(needs) else None, waits, auto)
     return None if was[2] is None else {**was[2], **goals}
+
+
+def starts(place, tasks):
+    """What the person reads of the automatic start, from the last answer of the factory to `held`. None if there is no such line."""
+    auto = (HELD.get(place) or (None,) * 5)[4]
+    if not auto:
+        return None
+    state, _, error = auto.partition('. Error: ')
+    on, fault = re.match(r'on, (\d+) of (\d+) ', state), re.match(r'held, (\S+) has a fault, and (\d+)', state)
+    if on:
+        n, most = int(on[1]), int(on[2])
+        text = 'The factory starts the next task itself' + (f', when one of the {most} tasks at work ends.' if n >= most else f'. {n} of {most} places are in use.')
+    elif fault:
+        more = f' and {fault[2]} more' if fault[2] != '0' else ''
+        text = f'No task starts by itself now, because “{tasks.get(fault[1], "a task")}”{more} stopped with a problem. Start it again, or end it in a chat.'
+    else:
+        text = 'No task starts by itself now. The automatic start is off.' if state.startswith('off') else 'Automatic start: ' + words.clean(state)[:200]
+    return text + (f' The last automatic start had an error: {words.clean(error)[:200]}' if error else '')
 
 
 def why_held(cause, tasks):
@@ -569,6 +598,9 @@ def why_held(cause, tasks):
     if m:
         there = dict(Running='is at work now', Waiting='waits for your answer', Stopped='stopped').get(m[2], f'is {m[2]}' if m[2] else 'is in the queue too')
         return f'Waits for “{tasks.get(m[1] or m[3], "an earlier task")}”, which {there}'
+    m = re.match(r'(run-\S+) has ', cause)
+    if m:
+        return f'Waits for “{tasks.get(m[1], "a task at work")}”, which changes the same file'
     if 'does not have the merge commit' in cause:
         return 'Waits for “git pull”: this computer does not have the earlier change yet'
     if cause.startswith('no task has the name'):
@@ -599,7 +631,9 @@ def factory(places, runs, plain):
         first = {} if p['hidden'] else {os.path.basename(f): (plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])}
         first = {f: plain.get(x, 'name') or short(words.clean(x)) for f, x in first.items() if x}
         stay, tasks = held(p['runs'][:-5]) if first else {}, {**first, **{r[6].split('/')[1]: r[4] for r in out[p['name']]['runs']}}
-        out[p['name']].update(queue=list(first.values()), queued=list(first), held=['It can wait for an earlier task' if stay is None else stay.get(f) and why_held(stay[f], tasks) for f in first])
+        same = (HELD.get(p['runs'][:-5]) or ({},) * 4)[3]
+        out[p['name']].update(queue=list(first.values()), queued=list(first), starts=starts(p['runs'][:-5], tasks) if first else None,
+                              held=['It can wait for an earlier task' if stay is None else (c := stay.get(f) or same.get(f)) and why_held(c, tasks) for f in first])
     age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
@@ -690,7 +724,9 @@ def brief(d):
         top = max(p['runs'], key=lambda r: r[2])
         out.append(f"PROJECT {p['name']}: {len(p['runs'])} tasks in all, " + ', '.join(f'{n} {s}' for s, n in by.items()) + f", {sum(r[2] for r in p['runs']):.0f} dollars. Most expensive: {top[4]}, {top[2]:.0f} dollars. Newest task {datetime.fromtimestamp(p['runs'][-1][0] / 1000):%d %B %H:%M}."
                    + (f" A question waited {p['wait'] / 60:.0f} minutes on average ({p['waits']} questions)." if p['wait'] else ''))
-        out += [f'QUEUE of {p["name"]}: "{n}" cannot start now. {h}.' for n, h in zip(p.get('queue', []), p.get('held', [])) if h]
+        out += [f'QUEUE of {p["name"]}: {p["starts"]}'] if p.get('starts') else []
+        stay = [f'QUEUE of {p["name"]}: "{n}" cannot start now. {h}.' for n, h in zip(p.get('queue', []), p.get('held', [])) if h]
+        out += stay[:10] + ([f'QUEUE of {p["name"]}: {len(stay) - 10} more tasks cannot start now.'] if stay[10:] else [])
     out.append(f"The monitoring (Grafana) is {'on' if d['factory']['monitoring'] else 'off'}.")
     out += [f'I cannot read the records of one task in {n} now. It can have a new format.' for n in d.get('unread', [])]
     for r in d['runs']:

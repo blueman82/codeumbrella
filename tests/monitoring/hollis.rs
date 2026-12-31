@@ -499,6 +499,7 @@ try:
     assert guard.judge(dict(person=False), 'Bash', ls) and not guard.judge(dict(person=True), 'Bash', ls) and not guard.judge(turn, 'Bash', ls)
     assert guard.judge(turn, 'Bash', dict(command='ls -a')) and guard.judge(turn, 'Read', ls)
     assert guard.judge(dict(person=True), 'Bash', dict(command='cd x && codeumbrella answer run-1 approval yes'))
+    assert all(guard.judge(dict(person=True), 'Bash', dict(command=f'codeumbrella {x}')) for x in ('clean', 'clean run-1', 'goal "x"', 'auto-start'))
     assert not guard.judge(dict(person=True), 'Bash', dict(command='codeumbrella status; cd /x/codeumbrella && cargo run'))
     assert guard.judge(dict(person=True), 'Bash', dict(command='"codeumbrella" re\\sume run-1'))
     assert guard.judge(dict(person=True, only=['Other', dict(description='a')]), 'Other', dict(description='b'))
@@ -758,6 +759,31 @@ open(first, 'a').write('Needs: 00-before.txt\n')
 os.rename(home + '/bin/codeumbrella', home + '/bin/away')
 assert 'does not tell me' in refused(card, dict(do='next', project='shop'))
 os.rename(home + '/bin/away', home + '/bin/codeumbrella')
+# The automatic start. A task for the queue is then a start, so it needs the press.
+sheet = shop + '/.codeumbrella/graph.yaml'
+assert places()['starts'] is None and not card(dict(do='queue', project='shop', text='A new small task'))['press']
+open(sheet, 'w').write(open(root + '/graph.example.yaml').read() + '\nauto_start: {max_runs: 2}\n')
+os.makedirs(shop + '/.codeumbrella/roles', exist_ok=True)
+c = card(dict(do='queue', project='shop', text='A new small task'))
+assert c['press'] and 'starts the tasks of this queue itself' in c['wait'][0], c
+assert 'above its maximum' in card(dict(do='next', project='shop'))['wait'][0]
+place = shop + '/.codeumbrella/'
+said = lambda *lines: tool('codeumbrella', f"print({chr(10).join(lines)!r})")
+real = open(home + '/bin/codeumbrella').read()
+def told(auto, *more):
+    facts.HELD.clear()
+    said('01-first.txt  Files: not given', '  Held: no task has the name 00-before.txt', '02-second.txt  Files: a', '  Held: 01-first.txt is in the queue', '03-third.txt  Files: a', *more, 'Automatic start: ' + auto)
+    return places()
+assert told('on, 1 of 2 runs at work')['starts'] == 'The factory starts the next task itself. 1 of 2 places are in use.'
+assert 'when one of the 2 tasks at work ends' in told('on, 2 of 2 runs at work')['starts']
+assert told('off, /a/private/path')['starts'] == 'No task starts by itself now. The automatic start is off.'
+p = told('held, run-1 has a fault, and 2 other runs. Run `codeumbrella resume run-1`. Error: no space', '  Waits: run-1 has a')
+assert 'because “Task 1” and 2 more stopped' in p['starts'] and 'an error: no space' in p['starts'], p['starts']
+assert p['held'][2] == 'Waits for “Task 1”, which changes the same file', p['held']
+assert 'QUEUE of shop: No task starts by itself now' in '\n'.join(facts.brief(dict(facts.data(facts.Known), number=lambda k: 1)))
+open(home + '/bin/codeumbrella', 'w').write(real)
+open(sheet, 'w').close()
+facts.HELD.clear()
 for x in (first, second, third):
     os.remove(x)
 # A change of a task that waits. Only the named words change, and each other byte stays.
