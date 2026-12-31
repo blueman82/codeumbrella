@@ -890,6 +890,124 @@ fn the_layout_of_a_line_of_the_person_stays() {
     assert_eq!(done.text, format!("{own}{new}"));
 }
 
+/// The cause for a map on more than one line.
+fn wrapped(name: &str, line: usize) -> String {
+    let map = format!("the map `{name}: {{...}}` at line {line}");
+    let what = "is on more than one line. The update cannot merge";
+    let work = "Write the key and its map on one line.";
+    format!("{map} {what} a change of the new default into it. {work}")
+}
+
+/// Merges three sheets. The merge must stop with these causes.
+fn stops(base: &str, mine: &str, new: &str, causes: &[String]) {
+    let done = merge(base, mine, new);
+    assert_eq!(done.cause, Some(causes.join("\n")), "{mine}");
+    assert_eq!(done.text, mine);
+    assert_eq!(done.report, Vec::<String>::new());
+    assert!(!done.keep_before);
+}
+
+/// The shapes of the line `inspector` on more than one line. Each row has a
+/// text of the line and the text that replaces it.
+const SHAPES: [[&str; 2]; 7] = [
+    ["{role", "{\n  role"],
+    [", model", ",\n  model"],
+    ["[push]}", "[push]\n  }"],
+    ["[push]}", "[\n    push]}"],
+    [" {role", "\n  {role"],
+    [" {role", " # mine\n  {role"],
+    [" {role", " &look\n  {role"],
+];
+
+#[test]
+fn a_changed_map_on_more_than_one_line_stops_the_merge() {
+    let new = swap(BASE, "max_dollars: 200", "max_dollars: 250");
+    let own = swap(BASE, "max_dollars: 200", "max_dollars: 900");
+    for [from, to] in SHAPES {
+        let mine = swap(&own, from, to);
+        stops(BASE, &mine, &new, &[wrapped("inspector", 2)]);
+    }
+}
+
+#[test]
+fn each_block_on_more_than_one_line_stops_the_merge() {
+    let conductor = "conductor: {max_runs: 2, after: plan, next: show, again: push}\n";
+    let rows = [
+        ["busy", BUSY, "100", "80"],
+        ["global_override", OVERRIDE, "medium", "low"],
+        ["conductor", conductor, "2", "3"],
+        ["auto_start", "auto_start: {max_runs: 2}\n", "2", "3"],
+    ];
+    for [name, line, from, to] in rows {
+        let base = format!("{line}{BASE}");
+        let mine = format!("{}{BASE}", swap(line, "{", "{\n  "));
+        let new = format!("{}{BASE}", swap(line, from, to));
+        stops(&base, &mine, &new, &[wrapped(name, 1)]);
+        // The new default removed the block.
+        stops(&base, &mine, BASE, &[wrapped(name, 1)]);
+        // The person and the new default added the block.
+        stops(BASE, &mine, &new, &[wrapped(name, 1)]);
+    }
+}
+
+/// The default has the step as a block. The person wrote it as `{...}`. The
+/// cause names each such map, in the sequence of the sheet.
+#[test]
+fn a_step_on_more_than_one_line_stops_the_merge() {
+    let block = "  push:\n    type: command\n    run: [[git, push]]\n";
+    let own = "  push: {type: command,\n    run: [[git, push, -v]]}\n";
+    let mine = swap(BASE, block, own);
+    let new = swap(BASE, "[[git, push]]", "[[git, push, -q]]");
+    stops(BASE, &mine, &new, &[wrapped("push", 22)]);
+    let mine = swap(&mine, ", model", ",\n  model");
+    let new = swap(&new, "max_dollars: 200", "max_dollars: 250");
+    let causes = [wrapped("inspector", 2), wrapped("push", 23)];
+    stops(BASE, &mine, &new, &causes);
+    // The person wrote all steps as one map.
+    let (top, _) = BASE.split_once("steps:\n").expect("the steps");
+    let mine = format!("{top}steps: {{\n  push: {{type: command}}}}\n");
+    stops(BASE, &mine, &new, &[wrapped("steps", 5)]);
+    // The new default removed the step.
+    let base = format!("{BASE}{OTHER_STEP}");
+    let own = "  other: {type: command,\n    run: [[echo, a]]}\n";
+    let mine = format!("{BASE}{own}");
+    stops(&base, &mine, BASE, &[wrapped("other", 25)]);
+}
+
+#[test]
+fn a_map_that_the_default_did_not_change_can_have_more_lines() {
+    let new = swap(BASE, "    model: opus\n", "    model: haiku\n");
+    let own = swap(BASE, "max_dollars: 200", "max_dollars: 900");
+    for [from, to] in SHAPES {
+        let mine = swap(&own, from, to);
+        // First with a new default, and then with the same one.
+        let want = swap(&mine, "    model: opus\n", "    model: haiku\n");
+        for (default, want) in [(new.as_str(), &want), (BASE, &mine)] {
+            let done = merge(BASE, &mine, default);
+            assert_eq!(done.cause, None);
+            assert_eq!(done.text, *want);
+            assert_eq!(done.report, [KEPT]);
+        }
+    }
+}
+
+/// The line `again_model` is one key of the step. The person wins there. The
+/// block `busy` is only in the sheet of the person.
+#[test]
+fn other_values_on_more_than_one_line_do_not_stop_the_merge() {
+    let at = "    next: show\n";
+    let line = "    again_model: {claude: opus}\n";
+    let own = "    again_model: {claude: haiku,\n      codex: a}\n";
+    let base = swap(BASE, at, &format!("{line}{at}"));
+    let mine = swap(BASE, at, &format!("{own}{at}"));
+    let new = swap(&base, "{claude: opus}", "{claude: sonnet}");
+    let busy = swap(BUSY, "{", "{\n  ");
+    let mine = format!("{busy}{mine}");
+    let done = merge(&base, &mine, &new);
+    assert_eq!(done.cause, None);
+    assert_eq!(done.text, mine);
+}
+
 #[test]
 fn a_second_update_changes_nothing() {
     let mine = swap(BASE, "max_dollars: 200", "max_dollars: 900");
@@ -1161,6 +1279,30 @@ fn a_bad_result_changes_no_file_and_a_next_update_tries_again() {
     assert_eq!(read(&home(&dir, "graph.yaml")), new);
     assert_eq!(read(&home(&dir, "defaults/graph.yaml")), new);
     assert!(home(&dir, "roles/user.md").is_file());
+}
+
+/// The person wrote the line `inspector` on two lines, with a new value.
+#[test]
+fn a_changed_map_on_two_lines_changes_no_file() {
+    let dir = project();
+    let new = read(&home(&dir, "graph.yaml"));
+    let base = swap(&new, "max_dollars: 200", "max_dollars: 100");
+    let own = swap(&new, "max_dollars: 200", "max_dollars: 900");
+    let mine = swap(&own, " max_dollars: 900", "\n  max_dollars: 900");
+    sheets(&dir, &base, &mine);
+    let o = refused(&dir);
+    let above = new.lines().take_while(|l| !l.starts_with("inspector:"));
+    let line = above.count() + 1;
+    let cause = format!("Cause: {}", wrapped("inspector", line));
+    let text = out(&o);
+    let shown: Vec<&str> = text.lines().collect();
+    assert_eq!(shown, [NOT_CHANGED, cause.as_str(), REPAIR]);
+    // The person writes the map on one line.
+    put(&dir, "graph.yaml", &own);
+    let o = cu(&dir, &UPDATE);
+    assert!(o.status.success(), "{}{}", out(&o), err(&o));
+    prints(&o, &changed("1 of them, in the line inspector"));
+    assert_eq!(read(&home(&dir, "graph.yaml")), own);
 }
 
 /// The person removed the step `recall`. The new default changed the line
@@ -1576,6 +1718,63 @@ fn a_failed_write_of_the_copy_leaves_a_full_sheet_and_the_copy_of_before() {
     assert_eq!(read(&home(&dir, "graph.yaml")), want);
     assert_eq!(read(&home(&dir, "graph.yaml.before")), mine);
     assert_eq!(read(&home(&dir, "defaults/graph.yaml")), new);
+}
+
+/// The new sheet is in use after its own write. So the person sees the report
+/// also if the write of the copy fails.
+#[test]
+fn the_report_comes_before_a_failed_write_of_the_copy() {
+    let dir = project();
+    let new = read(&home(&dir, "graph.yaml"));
+    let base = swap(&new, TIMES, TIMES_BEFORE);
+    sheets(&dir, &base, &swap(&new, TIMES, TIMES_OWN));
+    put_run(&dir, "run-1", "Waiting", "approval");
+    let copies = home(&dir, "defaults");
+    set_mode(&copies, 0o555);
+    let o = cu(&dir, &UPDATE);
+    set_mode(&copies, 0o755);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert!(err(&o).contains("defaults/graph.yaml"), "{}", err(&o));
+    assert_eq!(read(&home(&dir, "graph.yaml")), new);
+    assert_eq!(read(&home(&dir, "defaults/graph.yaml")), base);
+    let text = out(&o);
+    let other = |l: &&str| !l.starts_with("Sheet change:");
+    let shown: Vec<&str> = text.lines().filter(other).collect();
+    // The update is not complete, so its last line does not come.
+    let want = [
+        "Merged .codeumbrella/graph.yaml",
+        KEPT,
+        "1 change of yours is replaced, in the step show_github_checks:",
+        "  Yours:   limit=3600 first=60 quiet=30",
+        "  Now:     limit=3600 first=300 quiet=120",
+        LINE_IN_USE,
+        NOTHING,
+        "run-1 goes on with the new sheet.",
+        "A new check before its step does not run for it.",
+    ];
+    assert_eq!(shown, want);
+}
+
+/// The sheet is a link to a file in a folder with no write right. The new
+/// sheet is not in use, so no line tells of it.
+#[test]
+fn a_failed_write_of_the_sheet_gives_no_report() {
+    let dir = project();
+    let sheet = home(&dir, "graph.yaml");
+    let new = read(&sheet);
+    let base = swap(&new, TIMES, TIMES_BEFORE);
+    put(&dir, "defaults/graph.yaml", &base);
+    let folder = dir.join("shared");
+    fs::create_dir(&folder).expect("make a folder");
+    let shared = folder.join("graph.yaml");
+    fs::write(&shared, swap(&new, TIMES, TIMES_OWN)).expect("write a file");
+    fs::remove_file(&sheet).expect("remove the sheet");
+    symlink(&shared, &sheet).expect("make a link");
+    set_mode(&folder, 0o555);
+    let o = cu(&dir, &UPDATE);
+    set_mode(&folder, 0o755);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert_eq!(out(&o), "");
 }
 
 #[test]
