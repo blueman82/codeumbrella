@@ -2808,10 +2808,7 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
         .collect();
     let checked = Graph::parse(&sheet.text)
         .and_then(|g| g.check_update(&Path::new(HOME).join("roles"), &added));
-    Ok(match checked {
-        Ok(()) => Ok(sheet),
-        Err(e) => Err(format!("{e:#}")),
-    })
+    Ok(checked.map(|()| sheet).map_err(|e| format!("{e:#}")))
 }
 
 /// The causes that stop the update for a run, and the lines about the runs
@@ -2819,11 +2816,7 @@ fn new_sheet() -> Result<std::result::Result<SheetUpdate, String>> {
 fn look_at_runs(graph: &Graph) -> Result<(Vec<String>, Vec<String>)> {
     let runs = Path::new(HOME).join("runs");
     let (mut at_work, mut causes, mut lines) = (Vec::new(), Vec::new(), Vec::new());
-    let folders = match runs.try_exists() {
-        Ok(false) => Vec::new(),
-        _ => sorted(&runs)?,
-    };
-    for dir in folders.into_iter().filter(|d| d.is_dir()) {
+    for dir in sorted(&runs)?.into_iter().filter(|d| d.is_dir()) {
         let id = run_id(&dir);
         // A different read error goes on, and `Run::open` then gives the cause.
         let notebook = fs::symlink_metadata(dir.join("state.json"));
@@ -2918,11 +2911,7 @@ fn replace_file(path: &Path, data: &[u8], mode: Option<fs::Permissions>) -> Resu
     // A kill can leave the file of an earlier command with the same number.
     remove(&temp)?;
     let at = || format!("cannot write {}", path.display());
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)
-        .with_context(at)?;
+    let mut file = fs::File::create_new(&temp).with_context(at)?;
     let done = file
         .write_all(data)
         .and_then(|()| mode.map_or(Ok(()), |m| file.set_permissions(m)))

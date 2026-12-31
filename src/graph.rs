@@ -1742,6 +1742,12 @@ fn words(value: Option<&Value>) -> Vec<String> {
     }
 }
 
+/// The words of the values of `lines` in a map value.
+fn words_of(value: Option<&Value>, lines: &[&str]) -> Vec<String> {
+    let of = |line: &&str| words(value.and_then(|v| v.get(*line)));
+    lines.iter().flat_map(of).collect()
+}
+
 /// The first step or anchor in the text of `part` that the sheet does not have.
 fn missing_need(
     sheet: &Map,
@@ -1755,20 +1761,12 @@ fn missing_need(
     } else {
         new.get(key.name.as_str())
     };
-    let names: Vec<String> = if key.step {
-        let lines = ["next", "on_bad", "fan", "reset_tries"];
-        lines
-            .iter()
-            .flat_map(|l| words(value.and_then(|v| v.get(*l))))
-            .collect()
+    let names = if key.step {
+        words_of(value, &["next", "on_bad", "fan", "reset_tries"])
     } else if key.name == "goal" {
         words(value)
     } else if key.name == "conductor" {
-        let lines = ["after", "next", "again"];
-        lines
-            .iter()
-            .flat_map(|l| words(value.and_then(|v| v.get(*l))))
-            .collect()
+        words_of(value, &["after", "next", "again"])
     } else {
         Vec::new()
     };
@@ -1928,9 +1926,7 @@ fn reach(sheet: &Value) -> std::collections::BTreeSet<String> {
         if let Some(step) = step
             && found.insert(name)
         {
-            for line in ["next", "on_bad", "fan"] {
-                todo.extend(words(step.get(line)));
-            }
+            todo.extend(words_of(Some(step), &["next", "on_bad", "fan"]));
         }
     }
     found
@@ -1999,7 +1995,6 @@ pub fn merge_sheet(temp: &Path, base: &str, mine: &str, new: &str) -> Result<She
 }
 
 fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge> {
-    let read = |text: &str| yaml_serde::from_str::<Value>(text).ok();
     let as_is = |text: &str| SheetMerge {
         text: text.to_owned(),
         report: Vec::new(),
@@ -2050,7 +2045,7 @@ fn merge_in(temp: &Path, base: &str, mine: &str, new: &str) -> Result<SheetMerge
         new.clone_into(&mut text);
     }
     merge.lost_comments(base, mine, &text);
-    let result = read(&text);
+    let result = yaml_serde::from_str::<Value>(&text).ok();
     let lost = result.as_ref().map_or_else(Vec::new, |result| {
         let (reached, had_mine, had_new) = (reach(result), reach(&own), reach(&fresh));
         keys(result.get(STEPS))
