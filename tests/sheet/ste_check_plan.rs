@@ -28,7 +28,7 @@ const BEFORE: [&str; 4] = [
     "attack_plan",
     "attack_plan_2",
     "attack_plan_3",
-    "correct_plan_3",
+    "attack_plan_4",
 ];
 
 /// A simulated checker. It writes its words into `calls.txt` of its
@@ -381,7 +381,8 @@ fn the_new_step_comes_after_the_attacks_and_before_the_tests_question() {
     assert_eq!(step.kind, Kind::Command);
     assert_eq!(step.next.as_deref(), Some("look_at_tests"));
     assert_eq!(step.on_bad.as_deref(), Some(FIX));
-    assert!(step.max_tries.is_none());
+    // The `on_bad` line of the last attack makes a maximum necessary.
+    assert_eq!(step.max_tries, Some(100));
     let has = step.run.iter().flatten().any(|w| w == "{ste}");
     assert!(has, "no word {{ste}} in the run line");
     for name in BEFORE {

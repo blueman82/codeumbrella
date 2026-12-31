@@ -265,12 +265,16 @@ fn the_example_sheet_gives_each_worker_its_three_lines() {
         };
         workers += 1;
         let hard = ["planner", "attacker", "task_planner"].contains(&role);
+        // The last attack looks at the plan with a different model.
+        let hard = hard && name != "attack_plan_4";
         let model = if hard { "opus" } else { "sonnet" };
         assert_eq!(step["provider"], "claude", "{name}");
         assert_eq!(step["model"], model, "{name}");
         assert_eq!(step["effort"], "medium", "{name}");
     }
     assert!(workers > 0, "no worker step");
+    let last = &sheet["steps"]["attack_plan_4"];
+    assert_eq!(last["model"], "sonnet", "{last}");
     let line = &sheet["inspector"];
     assert_eq!(line["provider"], "claude", "{line}");
     assert_eq!(line["model"], "sonnet", "{line}");

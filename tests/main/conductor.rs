@@ -939,7 +939,7 @@ fn a_plan_that_always_changes_after_the_attack_gets_no_yes() {
 }
 
 /// A bad attack goes to a planner step that writes the spec. The question
-/// comes directly after that step, as with the third correction of a plan.
+/// comes directly after that step, with no attack between them.
 fn correct_after_attack(dir: &Path) {
     let from = "max_tries: 3, next: look_at_tests}";
     let to = "max_tries: 3, on_bad: fix, next: look_at_tests}";
