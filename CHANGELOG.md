@@ -14,15 +14,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The automatic start no longer holds a task for a path in `Files:` that a run at work has. `codeumbrella queue` and `status` show no line for it. If a task must wait for an earlier queue task, give it a line `Needs:`.
 
+### Fixed
+
+- On a phone, Hollis shows the text `All is quiet` in one line, not one word on each line.
+
 ## [0.21.0] - 2026-12-31
 
 ### Added
 
 - The dashboard has a row `Computer`. It shows the memory, the processor use of each task and each test run.
-
-### Fixed
-
-- On a phone, Hollis shows the text `All is quiet` in one line, not one word on each line.
 
 ## [0.20.1] - 2026-12-31
 
