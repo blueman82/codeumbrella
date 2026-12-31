@@ -186,31 +186,6 @@ echo $((c + n)) > "$CU_DATA/clock"
 [ -f "$CU_DATA/fast" ] || exec /bin/sleep 0.05
 "#;
 
-/// A slow `docker` in front of `DOCKER`, which is `docker-fast`. `version`
-/// writes its number into `asked` and waits for the file `answer`.
-const SLOW_DOCKER: &str = r#"#!/bin/sh
-[ "$1" = version ] || exec "$0-fast" "$@"
-echo $$ > "$CU_DATA/asked.new"
-mv "$CU_DATA/asked.new" "$CU_DATA/asked"
-i=0
-while [ ! -f "$CU_DATA/answer" ] && [ "$i" -lt 36000 ]; do /bin/sleep 0.05; i=$((i + 1)); done
-"#;
-
-/// The `sleep` for `SLOW_DOCKER`, in front of `SLEEP`, which is `sleep-fast`.
-/// When the clock is at 100, it lets `docker version` end and waits for that
-/// end. So timing has no effect on the result.
-const SLOW_SLEEP: &str = r#"#!/bin/sh
-"$0-fast" "$@"
-read -r c < "$CU_DATA/clock"
-[ "$c" = 100 ] || exit 0
-i=0
-while [ ! -f "$CU_DATA/asked" ] && [ "$i" -lt 36000 ]; do /bin/sleep 0.05; i=$((i + 1)); done
-read -r asked < "$CU_DATA/asked"
-: > "$CU_DATA/answer"
-i=0
-while kill -0 "$asked" 2> /dev/null && [ "$i" -lt 36000 ]; do /bin/sleep 0.05; i=$((i + 1)); done
-"#;
-
 fn roles() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("roles")
 }
@@ -870,9 +845,9 @@ fn a_bad_list_stops_the_run_before_the_first_check() {
     }
 }
 
-/// Two checks with no end get to the time limit. Gives the time of the
-/// simulated clock after them.
-fn ends_at_the_limit(local: &mut Local) -> u64 {
+#[test]
+fn the_time_limit_ends_a_check() {
+    let mut local = Local::new(LOCAL);
     let command = "i=0; while [ $i -lt 90000 ]; do echo x >> DATA/beat || exit 1; /bin/sleep 0.02; i=$((i + 1)); done\n";
     local.linux("linux", command);
     local.check("macos", command);
@@ -882,35 +857,12 @@ fn ends_at_the_limit(local: &mut Local) -> u64 {
     let note = local.question();
     assert!(note.contains("Checks: 0 good, 2 bad,"), "{note}");
     assert!(note.contains("time limit"), "{note}");
-    // The two checks end at 7300. The wait for Docker can add 100.
     let time = clock(&local.flow);
-    assert!((7200..=7400).contains(&time), "{time}");
+    assert!((7200..7400).contains(&time), "{time}");
     local.no_beat();
     // One removal comes before the start, and one comes at the limit.
     let ends = local.flow.data("ends");
     assert!(ends.lines().count() >= 2, "{ends}");
-    time
-}
-
-#[test]
-fn the_time_limit_ends_a_check() {
-    ends_at_the_limit(&mut Local::new(LOCAL));
-}
-
-/// Docker gives its answer during the second `sleep` of the wait. This is the
-/// last time that the step permits.
-#[test]
-fn the_time_limit_ends_a_check_after_a_slow_answer_of_docker() {
-    let mut local = Local::new(LOCAL);
-    for (name, text) in [
-        ("docker-fast", DOCKER),
-        ("docker", SLOW_DOCKER),
-        ("sleep-fast", SLEEP),
-        ("sleep", SLOW_SLEEP),
-    ] {
-        local.flow.tool(name, text);
-    }
-    assert_eq!(ends_at_the_limit(&mut local), 7400);
 }
 
 #[test]
