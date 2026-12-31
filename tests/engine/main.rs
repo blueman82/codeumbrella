@@ -27,6 +27,7 @@ mod load_wait;
 mod lock_drop_error;
 mod narrow_attack;
 mod paper_pipe;
+mod pipe_name;
 mod providers;
 mod refusal_text;
 mod remove_alive;
