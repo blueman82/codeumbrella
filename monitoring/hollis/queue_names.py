@@ -1,15 +1,18 @@
-"""The names of new tasks in the queue. A name starts with the time in UTC, so a new task sorts last.
-The step `queue_follow_ups` of the sheet has the same rule in shell. A chat uses the command:
+"""The names of new tasks in the queue.
+
+A name starts with the time in UTC, so a new task sorts last. The step `queue_follow_ups` of the sheet has the same rule in shell. A chat uses the command:
 python3 -B queue_names.py add <project> "<short name>" [--first] < task"""
 import argparse, os, re, sys, tempfile
 from datetime import datetime, timedelta, timezone
 
 TIME = re.compile(r'[0-9]{8}-[0-9]{6}-[0-9]{3}')
 LONGEST = 200  # bytes of a name
+SHORT = 40  # characters of a short name
 STEP = timedelta(milliseconds=1)
 
 
 def stamp(t):
+    """Give the time `t` as the start of a name, to the millisecond."""
     return f'{t:%Y%m%d-%H%M%S}-{t.microsecond // 1000:03}'
 
 
@@ -23,11 +26,14 @@ def near(name, step):
 
 
 def short_name(words):
-    return re.sub(r'[^a-z0-9]+', '-', words.lower()).strip('-')[:40].rstrip('-') or 'task'
+    """Make a short name from `words`, with only `a-z`, `0-9` and `-`."""
+    return re.sub(r'[^a-z0-9]+', '-', words.lower()).strip('-')[:SHORT].rstrip('-') or 'task'
 
 
 def last_name(names, short, now):
     """A name that sorts after each of `names`, which are in byte sequence."""
+    # A name holds only milliseconds, so the time of this moment must too.
+    now = now.replace(microsecond=now.microsecond // 1000 * 1000)
     last = names[-1] if names else ''
     top = re.match('[^\0-\x7d]*', last)[0]
     at, after = now, near(last[len(top):], STEP)
@@ -53,6 +59,11 @@ def first_name(names, short, now):
 
 
 def queue_of(project):
+    """Give the queue folder of `project`, which can be absent.
+
+    Raises:
+        ValueError: There is no folder `.codeumbrella`, or the queue is a link.
+    """
     base = os.path.join(project, '.codeumbrella')
     queue = os.path.join(base, 'queue')
     if not os.path.isdir(base):
@@ -68,6 +79,16 @@ def entries(queue):
 
 
 def new_name(names, words, first=False):
+    """Give the name of a new task that goes after `names`, or before them with `first`.
+
+    Args:
+        names: The names in the queue, in byte sequence.
+        words: The text for the short name.
+        first: The new task goes first.
+
+    Raises:
+        ValueError: No name is possible there, or the name is too long.
+    """
     name = (first_name if first else last_name)(names, short_name(words), datetime.now(timezone.utc))
     if len(os.fsencode(name)) > LONGEST:
         raise ValueError(f'the new name has more than {LONGEST} bytes')
@@ -97,10 +118,12 @@ def add(project, words, text, first=False):
 
 
 def position(names, name):
+    """Give the position of `name` in `names`, as `<number> of <count>`."""
     return f'{names.index(name) + 1} of {len(names)}'
 
 
 def main():
+    """Run the command `add`, with the task from the input, and print the name and the position."""
     ask = argparse.ArgumentParser(description='Puts a task into the queue. The task comes from the input.')
     ask.add_argument('do', choices=['add'])
     ask.add_argument('project')

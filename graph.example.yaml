@@ -5191,7 +5191,9 @@ steps:
   # time.
   #
   # With no paper or an empty paper, the step changes nothing. It changes no
-  # file of the queue, and it replaces no file.
+  # file of the queue. `mv -n` leaves a file that it finds. On macOS it looks
+  # before it moves, so this is not one exclusive step. No other part of the
+  # factory makes a name with this run id before `.txt`.
   #
   # The step first copies all tasks into the folder `follow-ups.part` of the
   # run folder. One move then gives it the name `follow-ups`. From there, one
@@ -5215,6 +5217,8 @@ steps:
           export LC_ALL=C
           p=.codeumbrella/runs/{run}/papers/follow_ups
           q=.codeumbrella/queue
+          short_max=40
+          name_max=200
           no() { echo "refused, $1" >&2; exit 1; }
           [ ! -L "$p" ] || no "a symbolic link: $p"
           [ -e "$p" ] || exit 0
@@ -5244,6 +5248,8 @@ steps:
           # The time of the new name: the time of this moment, or 1 millisecond
           # after the time at the start of `$n`, if that one is not before it.
           clock='
+            # The length of <date>-<time>-<milliseconds>.
+            def stamp_length: 19;
             def stamp: (. / 1000 | floor) as $sec | ($sec | gmtime | strftime("%Y%m%d-%H%M%S"))
               + "-" + (. - $sec * 1000 + 1000 | tostring | .[1:]);
             (now * 1000 | floor) as $now
@@ -5252,14 +5258,14 @@ steps:
               | ([$y, $mo - 1, $d, $h, $mi, $s, 0, 0] | mktime) as $sec
               | select(($sec | gmtime | strftime("%Y%m%d-%H%M%S")) == .t)
               | $sec * 1000 + (.ms | tonumber) + 1
-              | select(. > $now and (stamp | length) == 19)]
+              | select(. > $now and (stamp | length) == stamp_length)]
             | .[0] // $now | stamp'
           # Sets `new`, the name for the paper file `$2` after the last name `$1`.
           name_after() {
             s=${2%.txt}
             case ${s%%-*} in "" | *[!0-9]*) ;; *) case $s in *-*) s=${s#*-} ;; esac ;; esac
             s=$(printf '%s' "$s" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-')
-            s=$(printf '%s' "${s#-}" | cut -c1-40)
+            s=$(printf '%s' "${s#-}" | cut -c1-"$short_max")
             s=${s%-}
             [ -n "$s" ] || s=task
             # The bytes at the start of the last name that are `~` or above.
@@ -5267,7 +5273,7 @@ steps:
             t=$(jq -rn --arg n "${1#"$top"}" "$clock") || exit 1
             new=$top$t-$s.{run}.txt
             [ "$(printf '%s\n%s\n' "$1" "$new" | sort | tail -n 1)" = "$new" ] || new=$top~$t-$s.{run}.txt
-            [ "${#new}" -le 200 ] || no "a new name for the queue is too long"
+            [ "${#new}" -le "$name_max" ] || no "a new name for the queue is too long"
           }
           last_name() {
             last=
@@ -5291,7 +5297,8 @@ steps:
           fi
           mkdir -p "$q"
           for f in $(find "$d" -mindepth 1 -maxdepth 1 | sort); do
-            # `mv -n` replaces no file. A file that stays gets the next name.
+            # `mv -n` leaves a file that it finds, and the task then gets the
+            # next name.
             # One move takes the task out of `$d`, so a second start does not
             # add it again, also after a run took it.
             while [ -e "$f" ]; do

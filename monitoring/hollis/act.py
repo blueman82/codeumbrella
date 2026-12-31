@@ -332,8 +332,8 @@ class Acts:
         try:
             queue = queue_names.queue_of(c['project'])
             name = added or queue_names.new_name(queue_names.entries(queue), c['words'], c['first'])
-        except (OSError, ValueError):
-            raise Refused('I cannot put a task there in this queue. Look at its files first.')
+        except (OSError, ValueError) as err:
+            raise Refused('I cannot put a task there in this queue. Look at its files first.') from err
         names = {os.path.basename(f) for f in self.queue(c['project']) if f.endswith('.txt') and not os.path.islink(f)}
         return 'task ' + queue_names.position(sorted(names | {name}, key=os.fsencode), name)
 
@@ -489,8 +489,8 @@ class Acts:
             if c['do'] == 'queue':
                 try:
                     added = queue_names.add(c['project'], c['words'], c['task_text'], c['first'])
-                except (OSError, ValueError):
-                    raise Refused('I could not put the task into the queue. Look at the queue.')
+                except (OSError, ValueError) as err:
+                    raise Refused('I could not put the task into the queue. Look at the queue.') from err
                 return f'It waits in the queue, as {self.position(c, added)}.'
             if c['do'] == 'edit':
                 again = self.edit(c['asked'])  # each refusal again: the task or its goal can be different now
