@@ -12,7 +12,7 @@ use std::env;
 use std::path::Path;
 use std::process::Command;
 
-const SIGNAL: &str = r#"
+const SIGNAL: &str = r"
 import base64, http.client, json, os, subprocess, sys, threading, time, types
 from unittest import mock
 root, home = sys.argv[1], sys.argv[2]
@@ -97,9 +97,10 @@ with mock.patch.object(http.client, 'HTTPSConnection', Apple):
     assert door.enter(dict(code='ABCD2345', public='A' * 120), 'boot') and not p.on(), 'a new phone has the address of the one before'
     p.turn(ADDRESS); door.close(); assert not p.on() and not os.path.exists(home + '/phone.json')
     run(13, 'Waiting'); p.step(); assert len(sent) == 8
-"#;
+";
 
 #[test]
+#[allow(clippy::print_stderr)]
 fn a_question_gives_the_phone_one_signal_with_no_text() {
     let root = env!("CARGO_MANIFEST_DIR");
     let home = common::temp_folder("hollis-push");
