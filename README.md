@@ -200,7 +200,7 @@ Then six commands start the next task at their end, while fewer than 2 runs are 
 
 You can also give a list of goals. Put one text file for each goal into `.codeumbrella/goals/`. The file name sets the sequence. Start the first one with `codeumbrella goal --next`. After a complete goal, the next goal starts by itself, and it waits for your yes to its tasks.
 
-After a goal that stopped, or your no, no goal starts until you type `codeumbrella goal --next`. A goal is complete only with the block `conductor`.
+After a goal that stopped, or your no at `approve_goal`, no goal starts until you type `codeumbrella goal --next`. A goal is complete only with the block `conductor`.
 
 ## Free disk space
 

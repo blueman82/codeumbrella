@@ -1588,6 +1588,16 @@ fn same_files(one: &str, two: &str) -> Option<String> {
     })
 }
 
+/// The first run of `others` that has a path of the task `text`: its name and
+/// that path. Each one of `others` is a name and a task text.
+fn same_path<'a>(
+    text: &str,
+    others: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Option<(&'a str, String)> {
+    let mut others = others.into_iter();
+    others.find_map(|(id, theirs)| same_files(text, theirs).map(|path| (id, path)))
+}
+
 /// Tells if the trial branch in the clean copy of the goal has `commit`.
 fn in_trial(goal: &Path, commit: &str) -> bool {
     let branch = format!("refs/remotes/origin/{}", trial_branch(&run_id(goal)));
@@ -1884,7 +1894,7 @@ impl Conductor {
                     None => continue,
                 },
             };
-            if same_files(text, &theirs).is_some() {
+            if same_path(text, [(other.as_str(), theirs.as_str())]).is_some() {
                 return Ok(true);
             }
         }
@@ -2188,7 +2198,7 @@ fn queue(cli: &Cli, runs: &Path, out: &mut Out) -> Result<()> {
                 continue;
             }
         }
-        if let Some((id, path)) = same_path(&text, &work) {
+        if let Some((id, path)) = same_path(&text, tasks(&work)) {
             out.line(&format!("  Waits: {} has {}", hide(id), hide(&path)))?;
         }
     }
@@ -2285,7 +2295,8 @@ fn repair_all(runs: &Path, out: &mut Out) -> Result<()> {
             && let Err(e) = repair(&dir, out)
         {
             let shown = hide(&dir.display().to_string());
-            log::warn(&format!("cannot repair the run {shown}: {e:#}"));
+            let error = hide(&format!("{e:#}"));
+            log::warn(&format!("cannot repair the run {shown}: {error}"));
         }
     }
     Ok(())
@@ -2321,11 +2332,10 @@ fn at_work(runs: &Path) -> Result<Vec<(String, Work)>> {
     Ok(found)
 }
 
-/// The first run at work that has a path of the task `text`: its id and that
-/// path.
-fn same_path<'a>(text: &str, work: &'a [(String, Work)]) -> Option<(&'a str, String)> {
-    work.iter().find_map(|(id, work)| match work {
-        Work::Task(theirs) => same_files(text, theirs).map(|path| (id.as_str(), path)),
+/// The id and the task of each run at work that has a task.
+fn tasks(work: &[(String, Work)]) -> impl Iterator<Item = (&str, &str)> {
+    work.iter().filter_map(|(id, work)| match work {
+        Work::Task(task) => Some((id.as_str(), task.as_str())),
         Work::Unreadable | Work::Starting => None,
     })
 }
@@ -2341,7 +2351,7 @@ fn has_fault(dir: &Path) -> bool {
     let lines = match events(dir) {
         Ok(lines) => lines,
         Err(e) => {
-            log::warn(&format!("{e:#}"));
+            log::warn(&hide(&format!("{e:#}")));
             return true;
         }
     };
@@ -2378,7 +2388,7 @@ fn faults(runs: &Path) -> Result<Vec<String>> {
 fn start_state(runs: &Path, max: u32, count: usize) -> String {
     let off = runs.with_file_name(START_OFF);
     let faults = faults(runs).unwrap_or_else(|e| {
-        log::warn(&format!("{e:#}"));
+        log::warn(&hide(&format!("{e:#}")));
         Vec::new()
     });
     let mut text = if fs::symlink_metadata(&off).is_ok() {
@@ -2416,7 +2426,7 @@ fn start_lines(runs: &Path, max: u32) -> Result<Vec<(&'static str, String)>> {
         if held_by_goal(runs, &file)?.is_some() || check_needs(runs, &text).is_err() {
             continue;
         }
-        if let Some((id, path)) = same_path(&text, &work) {
+        if let Some((id, path)) = same_path(&text, tasks(&work)) {
             let name = file.file_name().unwrap_or_default().to_string_lossy();
             let value = format!("{name}  {id}  {path}");
             lines.push(("Queue:", hide(&value)));
@@ -2432,7 +2442,7 @@ fn free_task(runs: &Path, work: &[(String, Work)]) -> Result<Option<PathBuf>> {
             continue;
         }
         let text = task_text(&file)?;
-        if check_needs(runs, &text).is_ok() && same_path(&text, work).is_none() {
+        if check_needs(runs, &text).is_ok() && same_path(&text, tasks(work)).is_none() {
             return Ok(Some(file));
         }
     }
