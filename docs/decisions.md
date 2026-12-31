@@ -2848,7 +2848,22 @@ The three solutions:
 
 Rule: `docs/rules/sheet.md`.
 
-## D187. A new decision number brings no second PR question
+## D187. Five folders have their own rules file
+
+Set by: the person, 30 December 2026
+
+- The cause: the root `AGENTS.md` had 22527 bytes, and its limit is 22528. Each new rule made a different rule shorter.
+- Selected: one `AGENTS.md` in `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/`. A `CLAUDE.md` points to it.
+- Refused: one page for each folder in `docs/rules/`. The step `copy` gives a worker the rules of a folder only from that folder.
+- The rules that each worker or a chat must know stay in the root file.
+- `init` does not copy the new files. `cargo package` puts them only into an archive of this project, and `publish = false` keeps it here.
+- The plugin has the full project as its source, so the new files are also in that source. The plugin brings only the chat command.
+- The tests accept only the two file names `AGENTS.md` and `CLAUDE.md` in `src/` and `tests/`.
+- Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
+
+Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".
+
+## D188. A new decision number brings no second PR question
 
 Date: 31 December 2026
 
@@ -2881,19 +2896,4 @@ These sentences no longer apply:
 - D167: "So a number that comes two times makes the step bad, and the run goes to `take_master`." Also: "The person gets the PR question again."
 - D140: "A command shows that only master and the version files make the new commit different."
 
-Rule: `docs/rules/merge.md` and `docs/rules/versions.md`, the lines with the mark D187.
-
-## D187. Five folders have their own rules file
-
-Set by: the person, 30 December 2026
-
-- The cause: the root `AGENTS.md` had 22527 bytes, and its limit is 22528. Each new rule made a different rule shorter.
-- Selected: one `AGENTS.md` in `src/`, `tests/`, `scripts/`, `roles/` and `monitoring/`. A `CLAUDE.md` points to it.
-- Refused: one page for each folder in `docs/rules/`. The step `copy` gives a worker the rules of a folder only from that folder.
-- The rules that each worker or a chat must know stay in the root file.
-- `init` does not copy the new files. `cargo package` puts them only into an archive of this project, and `publish = false` keeps it here.
-- The plugin has the full project as its source, so the new files are also in that source. The plugin brings only the chat command.
-- The tests accept only the two file names `AGENTS.md` and `CLAUDE.md` in `src/` and `tests/`.
-- Each new `AGENTS.md` has 60 lines at the maximum, and a test counts them.
-
-Rule: `AGENTS.md`, the new line in the part "Read these pages for your work".
+Rule: `docs/rules/merge.md` and `docs/rules/versions.md`, the lines with the mark D188.
