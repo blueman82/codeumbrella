@@ -1575,6 +1575,104 @@
       }
     },
     {
+      "id": 51,
+      "type": "stat",
+      "title": "Repairs after a merge",
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "WITH task AS (\n  SELECT DISTINCT project, queue_file,\n    substr(queue_file, length(rtrim(queue_file, replace(queue_file, '~', ''))) + 1) AS part\n  FROM events\n  WHERE event = 'started' AND instr(queue_file, '~') > 0\n),\nnumbers AS (\n  SELECT project, substr(part, 5, instr(substr(part, 5), '-') - 1) AS a,\n    substr(part, 5 + instr(substr(part, 5), '-')) AS rest\n  FROM task\n  WHERE part GLOB 'run-*-*-?*.txt'\n),\nrepair AS (\n  SELECT project, a, substr(rest, 1, instr(rest, '-') - 1) AS b,\n    substr(rest, instr(rest, '-') + 1) AS name\n  FROM numbers\n),\nsource AS (\n  SELECT project, 'run-' || a || '-' || b AS run_id\n  FROM repair\n  WHERE a <> '' AND a NOT GLOB '*[^0-9]*' AND b <> '' AND b NOT GLOB '*[^0-9]*'\n    AND name <> '1-other-parts.txt'\n)\nSELECT count(*) AS repairs_total\nFROM source",
+          "rawQueryText": "WITH task AS (\n  SELECT DISTINCT project, queue_file,\n    substr(queue_file, length(rtrim(queue_file, replace(queue_file, '~', ''))) + 1) AS part\n  FROM events\n  WHERE event = 'started' AND instr(queue_file, '~') > 0\n),\nnumbers AS (\n  SELECT project, substr(part, 5, instr(substr(part, 5), '-') - 1) AS a,\n    substr(part, 5 + instr(substr(part, 5), '-')) AS rest\n  FROM task\n  WHERE part GLOB 'run-*-*-?*.txt'\n),\nrepair AS (\n  SELECT project, a, substr(rest, 1, instr(rest, '-') - 1) AS b,\n    substr(rest, instr(rest, '-') + 1) AS name\n  FROM numbers\n),\nsource AS (\n  SELECT project, 'run-' || a || '-' || b AS run_id\n  FROM repair\n  WHERE a <> '' AND a NOT GLOB '*[^0-9]*' AND b <> '' AND b NOT GLOB '*[^0-9]*'\n    AND name <> '1-other-parts.txt'\n)\nSELECT count(*) AS repairs_total\nFROM source",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "description": "A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it, so the number is a minimum."
+    },
+    {
+      "id": 52,
+      "type": "table",
+      "title": "Repairs of each merged run",
+      "gridPos": {
+        "x": 16,
+        "y": 64,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "codeumbrella-sqlite"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "codeumbrella-sqlite"
+          },
+          "queryType": "table",
+          "queryText": "WITH task AS (\n  SELECT DISTINCT project, queue_file,\n    substr(queue_file, length(rtrim(queue_file, replace(queue_file, '~', ''))) + 1) AS part\n  FROM events\n  WHERE event = 'started' AND instr(queue_file, '~') > 0\n),\nnumbers AS (\n  SELECT project, substr(part, 5, instr(substr(part, 5), '-') - 1) AS a,\n    substr(part, 5 + instr(substr(part, 5), '-')) AS rest\n  FROM task\n  WHERE part GLOB 'run-*-*-?*.txt'\n),\nrepair AS (\n  SELECT project, a, substr(rest, 1, instr(rest, '-') - 1) AS b,\n    substr(rest, instr(rest, '-') + 1) AS name\n  FROM numbers\n),\nsource AS (\n  SELECT project, 'run-' || a || '-' || b AS run_id\n  FROM repair\n  WHERE a <> '' AND a NOT GLOB '*[^0-9]*' AND b <> '' AND b NOT GLOB '*[^0-9]*'\n    AND name <> '1-other-parts.txt'\n)\nSELECT s.project AS project, s.run_id AS run_id, substr(r.title, 1, 200) AS title,\n  count(*) AS repairs\nFROM source s\nLEFT JOIN runs r ON r.project = s.project AND r.run_id = s.run_id\nGROUP BY s.project, s.run_id\nORDER BY repairs DESC, s.project, s.run_id",
+          "rawQueryText": "WITH task AS (\n  SELECT DISTINCT project, queue_file,\n    substr(queue_file, length(rtrim(queue_file, replace(queue_file, '~', ''))) + 1) AS part\n  FROM events\n  WHERE event = 'started' AND instr(queue_file, '~') > 0\n),\nnumbers AS (\n  SELECT project, substr(part, 5, instr(substr(part, 5), '-') - 1) AS a,\n    substr(part, 5 + instr(substr(part, 5), '-')) AS rest\n  FROM task\n  WHERE part GLOB 'run-*-*-?*.txt'\n),\nrepair AS (\n  SELECT project, a, substr(rest, 1, instr(rest, '-') - 1) AS b,\n    substr(rest, instr(rest, '-') + 1) AS name\n  FROM numbers\n),\nsource AS (\n  SELECT project, 'run-' || a || '-' || b AS run_id\n  FROM repair\n  WHERE a <> '' AND a NOT GLOB '*[^0-9]*' AND b <> '' AND b NOT GLOB '*[^0-9]*'\n    AND name <> '1-other-parts.txt'\n)\nSELECT s.project AS project, s.run_id AS run_id, substr(r.title, 1, 200) AS title,\n  count(*) AS repairs\nFROM source s\nLEFT JOIN runs r ON r.project = s.project AND r.run_id = s.run_id\nGROUP BY s.project, s.run_id\nORDER BY repairs DESC, s.project, s.run_id",
+          "timeColumns": [
+            "time",
+            "ts"
+          ]
+        }
+      ],
+      "description": "A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it, so the number is a minimum. Each row is one merged run.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
       "id": 34,
       "type": "row",
       "title": "Walls",

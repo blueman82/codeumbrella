@@ -182,6 +182,26 @@ A run waits while the computer is too busy, or while a different run tests. The 
 
 The metric `codeumbrella_runs_paused` counts the Running runs of each project that wait. The table `pauses` of `metrics.db` has one row for each wait. The table `waits` has only the questions for you.
 
+## Repairs after a merge
+
+A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. The row `Quality` of the dashboard shows the repairs:
+
+- The panel `Repairs after a merge` shows the number of repairs.
+- The table `Repairs of each merged run` has one row for each merged run with a repair.
+
+The number of repairs is a minimum. These tasks do not count:
+
+- A task that a person writes by hand, because it has no link to a merged run.
+- A follow-up task that a person or a chat puts into a different task.
+- A follow-up task that waits in the queue. It counts after its start.
+- The task with the other parts of a new plan (`1-other-parts.txt`). The plan contains this work.
+
+A task with two or more runs is one repair.
+
+## Messages about a question
+
+The metrics exporter sends a message on this computer when a question waits for your answer for 1 hour. The message names the project, the run and the step. Each question gives one message. The option `--no-notify` of the exporter stops it. A subsequent start without this option sends the message.
+
 ## Hidden task text
 
 - `--hide-text <name>` hides the task text of the project with that folder name.
