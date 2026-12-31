@@ -110,7 +110,11 @@ fn a_map_that_continues_at_the_column_of_its_key_stops_the_merge() {
     let base = BASE;
     let rows = [
         ("{max_dollars: 200,\nno_start: [push]}", "inspector", 1),
-        ("\n  {max_dollars: 200,\nno_start: [push]\n}", "inspector", 1),
+        (
+            "\n  {max_dollars: 200,\nno_start: [push]\n}",
+            "inspector",
+            1,
+        ),
     ];
     let new = base.replace("200", "250");
     for (value, name, line) in rows {
