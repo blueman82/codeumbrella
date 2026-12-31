@@ -6,6 +6,16 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- The checker notes of one run become one queue task with points. Run `codeumbrella init --update`.
+
+### Fixed
+
+- The factory does not give the task of a run again as a follow-up task. Run `codeumbrella init --update`.
+
+## [0.23.0] - 2026-12-31
+
 ### Added
 
 - The tests question shows the lines `About the task:` of the first attack. They tell if the work is there today, or if a smaller change is sufficient. Run `codeumbrella init --update` to get them.
@@ -1776,7 +1786,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.22.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.23.0...master
+
+[0.23.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.23.0
 
 [0.22.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.22.1
 

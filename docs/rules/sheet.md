@@ -231,7 +231,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The worker step `follow_up` comes after `push` and before `check_follow_ups`. The learner writes the paper `follow_ups` there.
   - The sources are the checker notes with no repair, the part `## For a follow-up task` of `spec.md` and the points of a yes. That part goes into one file. (D199)
   - A point of a yes at `look_at_tests` gets a task only if the yes names it as a follow-up task. (D199)
-  - The learner first reads each file of an earlier cycle. It removes a file only if the change shows the repair of its problem. The kept files count for the maximum of 3 files. (D124)
+  - The learner first reads each file of an earlier cycle. It removes a file or a point only if the change shows the repair of its problem. The kept files count for the maximum of 3 files. (D124, D205)
 - The learner writes a lesson for each no at `look_at_tests` or `approval`, or tells the cause in its summary. (D199)
 - The worker step `check_follow_ups` uses the role `safety`. A bad result goes to the learner step `correct_follow_ups`, and then to `check_follow_ups` again. `correct_follow_ups` has `max_tries: 3`.
 - `check_follow_ups` goes to `find_pr`.
