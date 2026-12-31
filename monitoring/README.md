@@ -143,6 +143,8 @@ Files that you give to Hollis:
 
 The numbers: Hollis reads each question of the dashboard file of Grafana, and gets the same answers from `metrics.db`. Thus a new chart in Grafana also comes to Hollis. Grafana does not have to run. The metrics exporter must run.
 
+A new task in the queue gets a name that starts with the time in UTC. It goes last. Say "first" for a task that must go first, or "last". The card shows its position. A chat or you can also add a task with `python3 -B monitoring/hollis/queue_names.py add <project> "<short name>" < task.txt`. The option `--first` puts it first.
+
 How Hollis acts:
 
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
@@ -173,7 +175,7 @@ To change the page, edit `hollis/src/`. Then run `npm ci && npm run build` in `m
 
 `monitoring/codeumbrella.hollis-checks.plist` is the timer that starts these two checks each night at 04:00. No command installs it. Its first lines tell the two words that you replace. It waits until no test of the factory runs.
 
-Each new fault becomes one task in the queue of the project, and it starts no run. The same fault gives no second task. The names of the known faults are in `~/.local/share/codeumbrella/hollis/known-faults.json`. To get a task for a fault again, remove its line there.
+Each new fault becomes one task in the queue of the project, and it starts no run. Its name starts with the time in UTC, then `hollis-` and the words of the fault. It goes after each task that waits. The same fault gives no second task. The names of the known faults are in `~/.local/share/codeumbrella/hollis/known-faults.json`. To get a task for a fault again, remove its line there.
 
 ## Waits for the computer
 
@@ -186,7 +188,7 @@ The metric `codeumbrella_runs_paused` counts the Running runs of each project th
 
 ## Repairs after a merge
 
-A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. The row `Quality` of the dashboard shows the repairs:
+A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. The name of such a task has the id of the merged run between `.` and `.txt`. The row `Quality` of the dashboard shows the repairs:
 
 - The panel `Repairs after a merge` shows the number of repairs.
 - The table `Repairs of each merged run` has one row for each merged run with a repair.
@@ -196,9 +198,10 @@ The number of repairs is a minimum. These tasks do not count:
 - A task that a person writes by hand, because it has no link to a merged run.
 - A follow-up task that a person or a chat puts into a different task.
 - A follow-up task that waits in the queue. It counts after its start.
-- The task with the other parts of a new plan (`1-other-parts.txt`). The plan contains this work.
+- A task of the command `add`, and a goal task.
+- The task with the other parts of a new plan (`other-parts`). The plan contains this work.
 
-A task with two or more runs is one repair.
+A task with two or more runs is one repair. But a follow-up task can go back to the queue after its run stopped. If a chat then gives it a new name, its next start counts as a second repair.
 
 ## Messages about a question
 

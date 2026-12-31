@@ -12,6 +12,7 @@ mod goal_card;
 mod hollis;
 mod hollis_skip;
 mod last_attack;
+mod queue_names;
 mod repairs_and_reminder;
 mod run_tests_step;
 mod simulated_claude;

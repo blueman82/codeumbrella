@@ -11,6 +11,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - A fourth attack examines the last correction of a plan, and the tests question shows its result. In a goal, that question then goes to you. Run `codeumbrella init --update`.
 - The planner names each error condition in the spec, and the attacker looks for a missing one. Run `codeumbrella init --update`.
 
+### Changed
+
+- The name of a new queue task starts with the time in UTC, so a new task goes last. Names of today stay good. Run `codeumbrella init --update` and `monitoring/hollis/switch on`.
+- In Hollis, you can say "first" or "last" for a new task, and the card shows its position.
+- A chat adds a queue task with `python3 -B monitoring/hollis/queue_names.py add`.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed

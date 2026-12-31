@@ -3039,29 +3039,6 @@ Date: 31 December 2026
 
 Rule: docs/rules/sheet.md, the part about `one_at_a_time`. roles/builder.md, rule 13. roles/simplifier.md, rule 6. roles/languages/rust.md, part Run the tests. AGENTS.md, the row `.cargo/`.
 
-## D195. The spec names each error condition, and an attacker examines the last correction
-
-Set by: the person, 9 and 31 December 2026
-
-- The planner names in the spec what occurs in each error condition. The attacker looks for a missing one.
-- The new step `attack_plan_4` examines the third correction of a plan. It uses a Claude model that is not the model of `plan`.
-- The cause: the checkers compare the code with the spec, so a gap in the spec stays a gap. In PR 300, a command said "agrees" after a session with exit code 1.
-- A helper read all 43 no answers at the tests question from 9 to 30 December 2026.
-- 26 of them have a point about a missing or incorrect error condition. These are 53 of 389 points.
-- After the third correction, 11 of 23 plans got a no. One more attack could find a point in 7 of the 11, from 5 runs. This is a judgement of the helper.
-- The limits of this data: only complex plans get three corrections, and one helper read the answers.
-- Without the error points, only 2 of the 43 no answers possibly go away. So the first change makes a no shorter, and does not remove many no answers.
-- Of all 217 runs with a plan, 29 came to `correct_plan_3`. Of the last 30, 2 did. So 75 to 150 runs can be necessary for 10 results of the new step.
-- Selected, design A: a worker step with `next` and `on_bad` to `ste_check_plan`. The log keeps a bad result, and the run goes on.
-- Refused, design B: a change of the supervisor, so that such an `on_bad` line needs no `max_tries`. It changes the supervisor for one step.
-- Refused, design C: the attacker always gives a good result in this step. The log then has no count of the bad results.
-- In a goal, the rule gives no yes after some attack steps. Their `next` and `on_bad` name the same step. So after a third correction, the question goes to the person.
-- The cause: the full `attack_plan_3` with `opus` came before that yes, and `attack_plan_4` is narrow.
-- To measure the effect, count the share of no answers with an error point. Also count the no answers after the last correction. Do this again after 30 new tests questions.
-- Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
-
-Rule: `docs/rules/sheet.md`, `docs/rules/safety.md`, `roles/planner.md` and `roles/attacker.md`.
-
 ## D194. An error of the list of goals and a new fault at an automatic start
 
 Date: 2026-12-31.
@@ -3085,3 +3062,43 @@ The known limits:
 - If the command cannot remove `auto-start.error`, nothing starts.
 
 Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D194.
+
+## D195. The name of a new queue task starts with the time
+
+Date: 31 December 2026.
+
+- Cause: each part of the factory made queue names with a different rule. A new task of Hollis went to position 3 of 35. A follow-up name grew with each run, to 203 characters.
+- A new name is the time in UTC, then a short name. A usual UUID was refused, because it is random and gives no sequence.
+- Solution 1: a new command of the supervisor in Rust. With it, a run stops after its merge if the computer has an earlier command.
+- Solution 2: the rule is in two files, the shell text of the step and a Python file. One table of tests examines the two. We use solution 2.
+- The names of goal tasks do not change. The conductor, `Needs:`, `requeue` and Hollis read the run id in them.
+- Limit: a goal task sorts after a name with only the time, and before a name with `~`. A goal with no conductor can thus go before a task that waits with `~`.
+- A fault of the night check goes after each task that waits. A subsequent task goes after the fault. The person can say "first" for it.
+- The dashboard counts repairs with the run id in the name. We put it before `.txt`. A new record makes more code, and D184 rejected a new table. A run id in the short name also counts tasks by hand.
+- Limit: a follow-up task that goes back to the queue and gets a new name counts as a second repair.
+- New names for the tasks that wait have two solutions: a command, or a short procedure in the chat page. A command needs a lock, a repair after a stop and many tests. This work occurs one time, so we use the procedure.
+
+Rule: docs/rules/sheet.md, the part about `queue_follow_ups`.
+
+## D196. The spec names each error condition, and an attacker examines the last correction
+
+Set by: the person, 9 and 31 December 2026
+
+- The planner names in the spec what occurs in each error condition. The attacker looks for a missing one.
+- The new step `attack_plan_4` examines the third correction of a plan. It uses a Claude model that is not the model of `plan`.
+- The cause: the checkers compare the code with the spec, so a gap in the spec stays a gap. In PR 300, a command said "agrees" after a session with exit code 1.
+- A helper read all 43 no answers at the tests question from 9 to 30 December 2026.
+- 26 of them have a point about a missing or incorrect error condition. These are 53 of 389 points.
+- After the third correction, 11 of 23 plans got a no. One more attack could find a point in 7 of the 11, from 5 runs. This is a judgement of the helper.
+- The limits of this data: only complex plans get three corrections, and one helper read the answers.
+- Without the error points, only 2 of the 43 no answers possibly go away. So the first change makes a no shorter, and does not remove many no answers.
+- Of all 217 runs with a plan, 29 came to `correct_plan_3`. Of the last 30, 2 did. So 75 to 150 runs can be necessary for 10 results of the new step.
+- Selected, design A: a worker step with `next` and `on_bad` to `ste_check_plan`. The log keeps a bad result, and the run goes on.
+- Refused, design B: a change of the supervisor, so that such an `on_bad` line needs no `max_tries`. It changes the supervisor for one step.
+- Refused, design C: the attacker always gives a good result in this step. The log then has no count of the bad results.
+- In a goal, the rule gives no yes after some attack steps. Their `next` and `on_bad` name the same step. So after a third correction, the question goes to the person.
+- The cause: the full `attack_plan_3` with `opus` came before that yes, and `attack_plan_4` is narrow.
+- To measure the effect, count the share of no answers with an error point. Also count the no answers after the last correction. Do this again after 30 new tests questions.
+- Remove the step if its first 10 results have no bad result. A result that starts with `No result:` is not a find.
+
+Rule: `docs/rules/sheet.md`, `docs/rules/safety.md`, `roles/planner.md` and `roles/attacker.md`.
