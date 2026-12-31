@@ -197,7 +197,7 @@ This row shows what the computer did during each step. The exporter writes one s
 - `Memory of the computer` shows the memory in use, the total memory and the swap in use. The memory in use is the number of the app `Activity Monitor`.
 - `Processor use of each task` shows one line for each task at work. The value 2.0 is two full processor cores.
 - `Each step and the computer` shows the newest steps next to the numbers of the computer. `own_cores` is the task of the step, and `other_cores` is all other tasks. `busiest_task` used the most. `tests_at_work` counts the test runs of all projects during the step.
-- `Time of each test run` shows each marked test command of a worker. `other_tests` counts the test runs at work at the same time.
+- `Time of each test run` shows the 500 newest marked test commands of workers. A command in the background gives no row. `other_tests` counts the test runs at work at the same time.
 - `Compare days` shows one line for each day in UTC. It counts only test runs of 60 seconds or more.
 
 To find the cause of a slow step:

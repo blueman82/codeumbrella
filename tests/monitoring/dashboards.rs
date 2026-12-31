@@ -2268,9 +2268,6 @@ fn the_cost_query_of_each_role_lists_test_before_as_checker() {
 
 #[test]
 fn own_cores_counts_a_sample_with_no_row_of_the_task_as_0() {
-    if skip() {
-        return;
-    }
     let fix = database(&[]);
     // The task of the step has a row in one of the two samples of the step.
     add_rows(

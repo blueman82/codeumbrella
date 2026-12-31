@@ -1341,7 +1341,8 @@ def marked_tests(text: str) -> list[tuple[str, str, float, int]]:
     before = None
     found = []
     for line in text.split("\n"):
-        try:
+        # Skip each line with an error, for each type of error.
+        with contextlib.suppress(Exception):
             value = json.loads(line)
             at = value.get("timestamp")
             for item in value["message"]["content"]:
@@ -1365,8 +1366,6 @@ def marked_tests(text: str) -> list[tuple[str, str, float, int]]:
                         and not in_background(call, value, item)):
                     found.append((first[1], at, end - first[0],
                                   int(item.get("is_error") is not True)))
-        except Exception:  # noqa: BLE001 - skip each line with an error.
-            continue
     return found
 
 
