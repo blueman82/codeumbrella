@@ -226,7 +226,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## The exit code wall
 
-- With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step. (D110) A stop at a time limit can be no result, as `docs/rules/sheet.md` tells. (D197)
+- With `exit_codes: true`, the supervisor reads each marked command's exit code (`: test_command; `) from the `trace`. A good summary with a bad exit code gives a bad step. (D110) A stop at a time limit can be no result, as `docs/rules/sheet.md` tells. (D198)
 - After such a bad step in a fan, a second check runs one time. Only its own good exit codes make the part good. A bad result of a worker gets no second check. (D118)
 - The wall does not stop a command that tests nothing or check that marked commands run the full test command. (D110)
 - A pipe in the task's `Test command:` line is a third limit. The exit code comes from that command, and `hidden` counts too. (D110)
