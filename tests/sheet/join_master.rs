@@ -440,9 +440,8 @@ fn a_new_line_of_master_in_an_approved_test_is_good() {
 }
 
 /// The run adds `ours` lines to a page of 100 lines, and master adds
-/// `theirs` different ones. Each of the two files is good, but the merged
-/// file is above its limit.
-fn refuses_the_merged_page(name: &str, ours: usize, theirs: usize, want: &str) {
+/// `theirs` different ones. The page of the run is good and on GitHub.
+fn with_two_sides(name: &str, ours: usize, theirs: usize) -> Flow {
     let mut flow = Flow::at_approval();
     let page = RULES.repeat(100);
     let top = "A rule of the run.\n".repeat(ours);
@@ -453,21 +452,43 @@ fn refuses_the_merged_page(name: &str, ours: usize, theirs: usize, want: &str) {
     }
     let end = "A rule of master.\n".repeat(theirs);
     flow.new_master(name, &format!("{page}{end}"));
+    flow
+}
+
+/// Each of the two files is good, but the merged file is above its limit.
+fn refuses_the_merged_page(name: &str, ours: usize, theirs: usize, want: &str) {
+    let mut flow = with_two_sides(name, ours, theirs);
     refuses_the_new_commit(&mut flow, want);
 }
 
 /// The limit of `AGENTS.md` is 230 lines.
 #[test]
 fn a_page_above_its_limit_only_after_the_merge_gives_a_bad_result() {
-    refuses_the_merged_page("AGENTS.md", 70, 70, "AGENTS.md: 240 lines");
+    let want = "AGENTS.md: 240 lines, 4890 bytes. Limit: 230 lines, 22528 bytes.";
+    refuses_the_merged_page("AGENTS.md", 70, 70, want);
 }
 
-/// The limit is 40960 bytes. The page of the run has 22250 bytes, the page
-/// of master has 22100, and the merged page has 42050.
+/// The limit is 61440 bytes. The page of the run has 32605 bytes, the page
+/// of master has 31136, and the merged page has 61441.
 #[test]
 fn a_file_of_docs_rules_above_its_limit_after_the_merge_gives_a_bad_result() {
-    let want = "docs/rules/page.md: 2250 lines, 42050 bytes";
-    refuses_the_merged_page("docs/rules/page.md", 1050, 1100, want);
+    let want = "docs/rules/page.md: 3297 lines, 61441 bytes. Limit: 61440 bytes.";
+    refuses_the_merged_page("docs/rules/page.md", 1595, 1602, want);
+}
+
+/// The merged page has 61440 bytes, one byte less than in the test above.
+#[test]
+fn a_merged_page_at_its_limit_is_good() {
+    let name = "docs/rules/page.md";
+    let mut flow = with_two_sides(name, 1594, 1603);
+    let first = flow.pushed();
+    assert!(flow.alone("join_master"), "{}", flow.run.state.note);
+    let new = flow.pushed();
+    assert_ne!(new, first);
+    assert_eq!(flow.tip(), new);
+    let page = format!("{new}:{name}");
+    let size = git(&flow.server, &["cat-file", "-s", &page]);
+    assert_eq!(size, "61440");
 }
 
 // ---------------------------------------------------------------------

@@ -2826,3 +2826,24 @@ The cause: a worker could turn a check off, and the checks were then good. No ru
 A limit: no live run shows that the checker finds such a change.
 
 Rule: `roles/safety.md`, rules 5 and 11. `roles/builder.md`, rules 3 and 8. `roles/simplifier.md`, rule 4. `roles/learner.md`, rule 6. `roles/planner.md`, rules 3 and 18. `roles/attacker.md`, rules 4 and 5.
+
+## D186. The size limit of each rules page is 60 KB
+
+Set by: the person, 30 December 2026
+
+The cause:
+
+- The limit for each file of `docs/rules/` was 40960 bytes, and it becomes 61440 bytes.
+- `safety.md` was almost at the limit since 20 December 2026, and `sheet.md` also was.
+- In 7 runs, a page was too large, and the run did one more repair.
+- Each new rule made other sentences shorter, and that broke quotes in this file.
+
+The limits of `AGENTS.md` stay, because Codex reads only the first 32 KB of that file.
+
+The three solutions:
+
+- We change the number in the shell text `limits_shell`. We use this one, because it is the smallest change. `size_check` and `join_master` use that text, so they cannot get different limits.
+- A new line of the sheet sets the limit. That is a new part, and no run shows that it is necessary.
+- We remove the limit of these pages. Then nothing stops a page that becomes larger and larger.
+
+Rule: `docs/rules/sheet.md`.
