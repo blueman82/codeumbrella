@@ -12,6 +12,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Hollis sends an answer only after a yes of the person to a card. The card shows the words that Hollis heard, the task and the question. A merge needs a press of the button. A changed question or paper cancels the card. `tests/monitoring/hollis.rs` tests Hollis's walls. (D143)
 - With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143) It answers none in a goal.
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
+- A change that makes an automatic yes, a hold or a wall weaker with no permission is a fault. The spec alone gives none. Rule 12 of `roles/safety.md` gives the meanings. (D199)
+- A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
 - With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.
 - A run that is not in a goal keeps its two questions, also with the block.
@@ -294,7 +296,7 @@ These lines are for `checks: local`. (D148)
 - The stop with `no paper to correct` stays for a problem that no step owns. (D56)
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run. (D57)
-- A follow-up task comes only from two sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. (D57, D147)
+- A follow-up task comes only from three sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. The third is a point of a yes. The yes is at `look_at_tests` and names the point as a follow-up task. (D199)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - The steps `follow_up` and `correct_follow_ups` come after the push.

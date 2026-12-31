@@ -3209,3 +3209,53 @@ What the numbers mean:
 The known limits are in `monitoring/README.md`.
 
 Rule: `docs/rules/safety.md`, the line with the mark D199.
+
+## D199. No point of a yes or a no goes away, and a weaker wall is a fault
+
+Date: 31 December 2026.
+
+The causes, in run-1798674266-9449 and run-1798698178-0439:
+
+- A point of a yes told the run to write a follow-up task. No task came, because the learner had only two sources.
+- A safety checker saw a weaker automatic yes and wrote only a note. The subsequent check did not have the note.
+- A no at `approval` gave no lesson.
+- The fourth check of the reviewer read `AGENTS.md`, but not the `AGENTS.md` of a folder.
+
+The selected design:
+
+- The learner reads each yes with words at `look_at_tests` of the run. The design with only the last yes was rejected, because a point of an earlier yes then goes away.
+- Only the task or an answer of the person gives permission for a weaker automatic yes or hold. For a wall, rule, check or test, only an answer of the person gives it.
+- The chat and Hollis read each line `For the person` from `log.jsonl`.
+- A new command of the sheet that puts the lines into the question was rejected. It adds code and a step to each sheet.
+- A copy of earlier lines by each checker was rejected, because a checker can forget a line.
+- Each no at the two questions gives a lesson, or the summary of the learner tells the cause.
+
+The known limits:
+
+- A line from before a repair can show at `approval`, also after its repair. The name of its step helps the person.
+- A line that does not start with the words `For the person` does not show.
+
+This change ends these sentences:
+
+- `docs/rules/safety.md`: "A follow-up task comes only from two sources."
+- `docs/rules/sheet.md`: "The sources are the checker notes with no repair and the part `## For a follow-up task` of `spec.md`."
+- `roles/learner.md`: "New files have two sources."
+- `roles/learner.md`: "They are the part `## For a follow-up task` of `spec.md` and the last line of each checker."
+- `roles/learner.md`: "The second is a note of a checker that the run did not repair."
+- `roles/learner.md`: "That line is a bad result, or a no of the person."
+- `roles/learner.md`: "The line `Cause:` names the checker and its note, or the part of `spec.md`."
+- `roles/learner.md`: "With no such note and no such part, write no new file and give `ok: true`."
+- `roles/inspector.md`: "In the step `check_lessons`, a lesson from a no of the person does not count."
+- `roles/reviewer.md`: "A change of `AGENTS.md` or of a file of `docs/rules/` gets four checks."
+- `roles/reviewer.md`: "Fourth check: a change can make a line of `docs/rules/safety.md` or `docs/rules/merge.md` weaker."
+- `roles/reviewer.md`: "If the task does not name that line, the result is bad."
+- `roles/safety.md`: "In that step, do only rules 1, 8 and 9."
+- `README.md`: "The source is a note of a checker, or a part that the planner put out of the run."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "They have two sources."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The first is a note of a checker that the run did not repair."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The second is the part `## For a follow-up task` of the spec."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The text of the second source agrees with the spec of this cycle."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "One source is a note of a checker in the log."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "The other is a line in the part `## For a follow-up task` of the spec."
+
+Rule: `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D199. roles/safety.md, rule 12. roles/attacker.md, rule 14. roles/learner.md, rules 4 and 21.
