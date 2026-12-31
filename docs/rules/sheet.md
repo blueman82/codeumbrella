@@ -282,14 +282,14 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - With it, the hidden `auto-start` starts at the end of each of six commands. (D190)
   - They are `run`, `goal`, `answer`, `resume`, `stop` and `requeue`. (D190)
 - It starts the next goal of `.codeumbrella/goals/`, else the first queue task that can go on. (D190)
-  - A task can go on if no goal has it and its `Needs:` are done. No run at work can have its path. (D190)
+  - A task can go on if no goal has it and its `Needs:` are done. A path in `Files:` holds no task. (D190, D201)
   - The next goal needs a newest goal that is `Done` after its task runs. `goal --next` starts one by hand. (D190)
   - A file in `goals/` with a name that starts with a dot is no goal. (D190)
 - An error of the list of goals does not hold the queue. (D194)
   - `queue` shows that error, and its text starts with `goals: `. (D194)
 - An empty task file does not start, also with `run --next`. `queue` shows the cause. (D196)
 - An error of the queue at an automatic start has a text that starts with `queue: `. (D196)
-- `run --next` obeys no maximum, path, fault or `auto-start.off`. The limit of free space is always 10 GB for `auto-start`. (D190)
+- `run --next` obeys no maximum, fault or `auto-start.off`. The limit of free space is always 10 GB for `auto-start`. (D190, D201)
 
 ### The conductor (D159)
 
