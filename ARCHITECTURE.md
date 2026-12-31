@@ -1,6 +1,6 @@
 # Architecture
 
-This page shows the parts of codeumbrella and the path of a task. The rules are in `AGENTS.md`. Its table "Words" gives the meaning of each word in the pictures.
+This page shows the parts of codeumbrella and the path of a task. The rules are in the root `AGENTS.md` and in the `AGENTS.md` files of the folders. The table "Words" of the root file gives the meaning of each word in the pictures.
 
 Each diagram is an image from the folder `docs/diagrams/`. The tables and the notes below each diagram give the same facts as text.
 
