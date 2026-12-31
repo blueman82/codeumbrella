@@ -2454,7 +2454,7 @@ steps:
   # commit of the run branch, not from the folder. It reads no sentence.
   #
   # The limits are 230 lines and 22528 bytes for `AGENTS.md`. The limit is
-  # 40960 bytes for each file of `docs/rules/`. A file above its limit gives
+  # 61440 bytes for each file of `docs/rules/`. A file above its limit gives
   # a bad result only if the run changed it. A diff from the merge base with
   # `origin/HEAD` of the clean copy finds the changed files. With no base,
   # each file counts as changed.
@@ -2659,7 +2659,7 @@ steps:
                 tab=$(printf '\t')
                 while IFS= read -r l <&3; do
                   set -- ${l%%"$tab"*}
-                  count "${l#*"$tab"}" "$1" "$3" 40960
+                  count "${l#*"$tab"}" "$1" "$3" 61440
                 done 3< "$d/entries"
               fi
               ;;

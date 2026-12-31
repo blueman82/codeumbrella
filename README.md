@@ -223,6 +223,13 @@ A cleaned run cannot continue with `resume`.
 - The workers write in a copy in the run folder. A run does not change your project folder or its branch.
 - After status Done of a task, get the code with `git pull`. The step `clean_up` removed the copies of the run. Its record stays.
 
+You can set two more lines in `AGENTS.md` or `CLAUDE.md`:
+
+- `Package age: 14 days`: the workers refuse a new or changed package version with an age of less than 14 days.
+- `Many inputs: <tool>`: the planner writes tests with many different inputs. The tool makes the inputs itself.
+
+The workers also refuse a new mark that turns a check off. To give a permission, name the mark or the version in one of those files. You can also name it in your answer at the tests question or the PR question. There you can also give the release date of a version. An answer of a chat, of Hollis or of the rule of a goal gives no permission.
+
 ### Run a project check before the PR
 
 The step `supervisor_check` is for a check that uses a local service, such as a database or Docker. You write the commands, and the supervisor runs them after the build. No worker gets access to the service. For a check by a worker before the build, read the next part. Docker is the example in this part.

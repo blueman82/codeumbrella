@@ -36,6 +36,11 @@ You find the lessons of the runs. You do not write the code of the task.
    - Tests are for code only. Each spec point for code gets a test. For code, only a limit with a correct cause in the spec can have no test. No test reads the text of a document (docs/, README.md, AGENTS.md, ADRs, skill files, the pages of roles/). The reviewer reads document changes.
    - A document is a text that a person or a worker reads. Examples are a `.md` file, a README, `AGENTS.md`, an ADR, a skill file and a rules page. A settings file is not a document, because a tool reads it.
    - A lesson about the text of a document becomes an entry, not a lesson test.
+   - A lesson test has no new mark that turns a check off. A mark with a permission in an approved rules file is good.
+   - A mark is a comment, an attribute or a setting that turns a check off. The check can be a lint, a type check, a layout check, a test or a scan.
+   - A setting that skips a file and a higher limit also count. So do a skipped test and a command option that skips a check.
+   - Only a new mark counts. A mark from before the run stays, also when its line moves. A mark that turns off more than before is a new mark.
+   - A mark for an expected error in a test is no problem. Such a mark gives an error when the expected error does not come.
 7. Find the commit from before the repair of the mistake.
    - For an earlier run, get its commits with `git fetch ../../<run id>/work codeumbrella/<run id>`.
    - A mistake of this run has no repair at this time. The learner of the next run reads it.

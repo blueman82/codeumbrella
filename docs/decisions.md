@@ -2760,6 +2760,7 @@ The proof of the wall:
 These sentences no longer apply: D161 that two runs with different types of change can give the PR question again. D174 that the version files stay a known limit.
 
 Rule: `docs/rules/versions.md`, `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`.
+
 ## D183. The chat also answers the questions of a goal for issues 149 and 161
 
 Set by: the person, 29 December 2026, and again in a dialog on 30 December 2026
@@ -2790,3 +2791,75 @@ Set by: the person, 30 December 2026
 - A run that stopped before this change also holds the starts. The factory cannot know if a person looked at it.
 
 Rule: `docs/rules/safety.md`, part "The automatic start", and `docs/rules/sheet.md`.
+
+## D184. The dashboard counts the repairs, and a question that waits gives a message
+
+Set by: the person, 27 December 2026
+
+The cause: the person wants to see how much work comes back after a merge. The person also does not want to forget a question.
+
+The person decided to build the two parts. The planner made these decisions:
+
+- A repair is a follow-up task that the factory made after the merge of a run. It counts when a new run starts with it. A `repair` step comes before the merge, so it does not count.
+- The count is a minimum. A task by hand has no link to a merged run. The plan contains the work of `1-other-parts.txt`.
+- The two panels read the table `events`, so the runs of earlier versions also count. The plan rejected a new table of the exporter, which gives the same numbers with more code. It also rejected the git history, because the exporter has no access to git.
+- The limit for a question is 1 hour. A chat can have 30 minutes for its answer, so a shorter limit gives messages that are not necessary.
+- Each question gives one message. The plan rejected a message each hour, which gives many messages in one night.
+- The metrics exporter sends the message. The plan rejected Hollis, which is not on each computer. It also rejected the `run` command, which ends when the question starts.
+
+Rule: `monitoring/README.md`, parts "Repairs after a merge" and "Messages about a question".
+
+## D185. The checkers refuse a change that turns a check off or goes around it
+
+Set by: the person, 27 December 2026
+
+The cause: a worker could turn a check off, and the checks were then good. No rule looked at the age of a package version.
+
+1. The rules are in the pages of the roles. The plan rejected a command step with a script, because the marks differ in each language.
+   - A limit: a worker reads the change, and no command proves the result.
+2. The causes for a bad result are in `roles/safety.md`, because that page has the full list. `docs/rules/safety.md` is almost at its size limit.
+3. A mark is a comment, an attribute or a setting that turns a check off. A skipped file and a higher limit also go around a check.
+4. The page of the safety checker names no mark of one language. Only the language pages have such names.
+5. Only a new mark counts, because a mark from before is not the work of the run.
+6. A comment with a cause gives no permission. A worker writes that comment, so it is no proof.
+7. Only a rules file or an answer of the person at `look_at_tests` or `approval` gives permission. A worker cannot write those log fields as its own.
+   - A chat, Hollis and the rule of a goal give none, because they are not the person.
+   - A limit: the log names the person when a chat does not name itself.
+8. A paper test can have a mark, because the person sees the paper tests. The decisions of `spec.md` list it, and the attacker checks the list.
+9. The marks of this project from before stay. Only the person can add a permission to `AGENTS.md`.
+10. A mark for an expected error turns no check off. It gives an error when the error does not come.
+11. A very long line is a fault only with a limit for the count of lines. No task gave a number of characters, so the layout near the line decides.
+12. The rule for long lines is not for documents, because `AGENTS.md` tells a worker to merge lines there.
+13. The line `Package age:` is in the rules files. The workers read the approved copy, so a run cannot change it. A sheet line makes new supervisor code necessary.
+14. A line with no number means 14 days. With no line, no age rule applies, and this project gets no line.
+15. The rule is for each new or changed version, also in a lock file, because each one brings new code. A package of the project has no age.
+16. A version with no proof of its date is a fault. With only a note, a new package goes through with no check.
+17. Only the package store and an answer of the person prove a date. A worker can write a file, and an archive can set the time of a file.
+18. The person can give permission for one version that is too new, for example a `security` repair.
+19. The line `Many inputs: <tool>` sets tests with many inputs, because not each project has such a tool.
+20. Such a test has a fixed start value, so that it gives the same result in each run.
+
+A limit: no live run shows that the checker finds such a change.
+
+Rule: `roles/safety.md`, rules 5 and 11. `roles/builder.md`, rules 3 and 8. `roles/simplifier.md`, rule 4. `roles/learner.md`, rule 6. `roles/planner.md`, rules 3 and 18. `roles/attacker.md`, rules 4 and 5.
+
+## D186. The size limit of each rules page is 60 KB
+
+Set by: the person, 30 December 2026
+
+The cause:
+
+- The limit for each file of `docs/rules/` was 40960 bytes, and it becomes 61440 bytes.
+- `safety.md` was almost at the limit since 20 December 2026, and `sheet.md` also was.
+- In 7 runs, a page was too large, and the run did one more repair.
+- Each new rule made other sentences shorter, and that broke quotes in this file.
+
+The limits of `AGENTS.md` stay, because Codex reads only the first 32 KB of that file.
+
+The three solutions:
+
+- We change the number in the shell text `limits_shell`. We use this one, because it is the smallest change. `size_check` and `join_master` use that text, so they cannot get different limits.
+- A new line of the sheet sets the limit. That is a new part, and no run shows that it is necessary.
+- We remove the limit of these pages. Then nothing stops a page that becomes larger and larger.
+
+Rule: `docs/rules/sheet.md`.
