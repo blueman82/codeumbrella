@@ -31,6 +31,7 @@ mod history;
 mod inspector_model;
 mod join_master;
 mod join_text;
+mod last_attack;
 mod learner;
 mod lesson_entry_owner;
 mod lesson_test_owner;

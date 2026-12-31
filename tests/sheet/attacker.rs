@@ -59,16 +59,17 @@ fn the_default_sheet_has_the_attack_step_between_the_plan_and_the_person() {
     let plan = graph.step("plan").unwrap();
     assert_eq!(plan.next.as_deref(), Some("attack_plan"));
     assert_eq!(plan.max_tries, Some(3));
-    // Three attacks at the maximum, in one line. After each bad attack, the
-    // planner corrects the plan. The last correction goes to the check of
-    // the words, and then to the person.
+    // Four attacks at the maximum, in one line. After each of the first three
+    // bad attacks, the planner corrects the plan. Each result of the last
+    // attack goes to the check of the words, and then to the person.
     let line = [
         ("attack_plan", "correct_plan", "ste_check_plan"),
         ("correct_plan", "", "attack_plan_2"),
         ("attack_plan_2", "correct_plan_2", "ste_check_plan"),
         ("correct_plan_2", "", "attack_plan_3"),
         ("attack_plan_3", "correct_plan_3", "ste_check_plan"),
-        ("correct_plan_3", "", "ste_check_plan"),
+        ("correct_plan_3", "", "attack_plan_4"),
+        ("attack_plan_4", "ste_check_plan", "ste_check_plan"),
     ];
     for (name, on_bad, next) in line {
         let step = graph.step(name).unwrap();
@@ -243,7 +244,7 @@ fn one_bad_attack_gets_one_correction_and_a_second_attack() {
 }
 
 #[test]
-fn an_attacker_that_is_always_bad_gets_three_rounds_and_then_the_person_sees_the_tests() {
+fn an_attacker_that_is_always_bad_gets_four_attacks_and_then_the_person_sees_the_tests() {
     let (graph, roles) = sheet();
     let worker = Script::new("attack_plan", 99);
     let dir = folder();
@@ -262,7 +263,8 @@ fn an_attacker_that_is_always_bad_gets_three_rounds_and_then_the_person_sees_the
             "attack_plan_2",
             "correct_plan_2",
             "attack_plan_3",
-            "correct_plan_3"
+            "correct_plan_3",
+            "attack_plan_4"
         ]
     );
     assert!(!run.state.results.contains_key("build"));
