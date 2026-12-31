@@ -145,7 +145,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A removed step or top line comes back only if the default changed it. It stays away if the sheet does not have each necessary step and anchor. A removed block or setting stays away. (D202)
 - These stop the update: a `Running` run, a new run folder with no notebook and an unreadable notebook. So does a run that waits at a step that the new sheet does not have. (D202)
 - The update writes `graph.yaml.before`, `graph.yaml` and its copy after all other files. Each one comes from a new file and a rename. The report comes before the write of the copy. (D202)
-- A `{...}` map of the project on more than one line stops the update, if the new default changed that map. This is for each step and each top line with its own keys. (D202)
+- A changed default map stops the update, if the project has that `{...}` map on more than one line. This is for each step and each top line with its own keys. (D202)
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
 - `init --update` makes its temp file with `create_new`. A file or a symbolic link with that name gives an error. The merge follows no link at the name of its temp file or temp folder. A sheet can be a link. The link then stays, and the update writes the file of that link. (D14, D202)
