@@ -43,6 +43,9 @@ fn a_link_of_the_approved_rules_does_not_go_out_of_the_folder() {
             }
         }
     }
-    assert!(!top.join("e/state.json").exists(), "a file of the run folder");
+    assert!(
+        !top.join("e/state.json").exists(),
+        "a file of the run folder"
+    );
     assert_eq!(fs::read_to_string(top.join("d/f")).unwrap(), "a file\n");
 }
