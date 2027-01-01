@@ -10,6 +10,7 @@ mod common;
 mod computer_panels;
 mod conductor;
 mod dashboards;
+mod first_screen;
 mod goal_card;
 mod hollis;
 mod hollis_skip;

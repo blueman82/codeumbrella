@@ -2,8 +2,13 @@
 // comes back for question 2, and falls into the history. On a phone it comes in from the top.
 import { THREE, scene, cam, renderer, clamp, over } from './stage.js';
 import { way, Q1, Q2 } from './way.js';
-const smooth = THREE.MathUtils.smoothstep, K = 3.2, MOST = 8, color = c => new THREE.Color(c), YOU = color('#ff6a1c'), BAD = color('#ff2f7d'), OK = color('#8effa8');
+import { STREAMS, boxHeight, headText } from './first.js';
+const smooth = THREE.MathUtils.smoothstep, K = 3.2, color = c => new THREE.Color(c), YOU = color('#ff6a1c'), BAD = color('#ff2f7d'), OK = color('#8effa8');
 export const TINT = ['#5fc9ff', '#a99bff', '#6fe0e8', '#7f8dff', '#c79bff', '#9fb8d8']; // one colour for each project
+
+// On a wide page, the history has the pixels below FOOT, and the names at the right start at TOP.
+// With the class `deep`, for example at an earlier time of the slider, they start at 112.
+const FOOT = 176, TOP = 76;
 
 // ---------- the light of one task: threads, dots that go along them, and a head
 const PATH = `uniform vec3 uA; uniform vec4 uB; uniform vec3 uC; uniform float uT, uHead, uDam, uDim, uFade, uGap, uTall, uBase; uniform vec3 uCol;
@@ -33,6 +38,13 @@ const DAY = 864e5, noon = t => new Date(t).setHours(12, 0, 0, 0), GATE = { look_
 export function streams(h) {
   const { el, still } = h, box = el('div'), make = (t, id) => { const e = el(t); e.id = id; box.append(e); return e; }; box.id = 'home'; document.querySelector('#tags').after(box);
   const sum = make('nav', 'sum'), menu = make('nav', 'menu'), names = make('div', 'names'), queue = make('button', 'queued'), calm = make('div', 'calm'), gate = make('section', 'gate'), rows = make('div', 'rows'), day = make('div', 'day'), past = make('canvas', 'past');
+  // The stopped tasks with no stream: at the right above the history, or below the rows of the streams.
+  const small = make('section', 'rest'), smallHead = el('h2'), smallRows = el('div'); small.append(smallHead, smallRows); small.hidden = true; let smallKey = '';
+  const settle = () => { const home = h.narrow() ? rows : box; if (small.parentElement !== home) home.append(small); };
+  const put = (n, x) => { if (n.textContent !== x) n.textContent = x; };
+  // A name of a stream and a row of a list have the same parts.
+  const entry = (e, id) => { e.append(el('b'), el('small')); e.lastChild.append(el('em'), el('span')); e.onclick = () => h.act('open', id); return e; };
+  const fill = (e, r, words) => { const [b, s] = e.children; put(b, r.name); put(s.firstChild, r.sub || ''); put(s.lastChild, words); };
   sum.setAttribute('aria-label', 'The factory at this moment'); menu.setAttribute('aria-label', 'More of the factory'); queue.onclick = () => h.act('queue'); gate.setAttribute('role', 'status'); gate.inert = true; past.setAttribute('role', 'img'); past.setAttribute('aria-label', 'Your history. One column is one day. Green merged, pink stopped. A click opens my memory.');
   let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', seen = 0, vis = 0, tap = -1, touch = false, held, foot0 = 102;
 
@@ -40,20 +52,26 @@ export function streams(h) {
   function start(r) {
     const v = x => ({ value: x }), u = { uA: v(new THREE.Vector3()), uB: v(new THREE.Vector4()), uC: v(new THREE.Vector3()), uT: v(Math.random() * 9), uHead: v(first || F.at != null ? r.p : 0), uDam: v(0), uDim: v(.5), uFade: v(0), uGap: v(0), uBase: v(.02), uCol: v(color(r.tint)), uPx, uTall };
     const bits = BITS.map(([T, s, g]) => { const m = new T(g, new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: s.v, fragmentShader: s.f })); m.frustumCulled = false; group.add(m); return m; }), tag = el('button', 'name'), row = el('button');
-    for (const e of [tag, row]) { e.append(el('b'), el('small')); e.lastChild.append(el('em'), el('span')); e.onclick = () => h.act('open', t.id); } names.append(tag); rows.append(row);
+    for (const e of [tag, row]) entry(e, r.id); names.append(tag); rows.insertBefore(row, small.parentElement === rows ? small : null);
     let slot = 0; while (S.some(t => t.slot === slot)) slot++; const t = { id: r.id, u, bits, tag, row, slot, own: color(r.tint) }; S.push(t); return t;
   }
   function end(t) { t.bits.forEach(b => { b.removeFromParent(); b.material.dispose(); }); t.tag.remove(); t.row.remove(); S = S.filter(x => x !== t); }
   // The facts, each four seconds or when the person moves the time. A task keeps its line and its name, so nothing jumps.
   function update(f) {
-    const was = F.at; F = f; const l = f.list.slice(0, MOST), jump = first || f.at !== was;
+    const was = F.at; F = f; const l = f.list.slice(0, STREAMS), jump = first || f.at !== was;
     for (const t of [...S]) if (!l.some(r => r.id === t.id) && !t.leave) { const done = !jump && f.at == null && f.done(t.id); t.leave = done ? 4.5 : .8; if (done) { t.mood = 'done'; t.p = 1; t.words = 'Merged'; } else if (jump && f.at != null) end(t); }
     l.forEach(r => { let t = S.find(t => t.id === r.id); if (t?.leave) { end(t); t = null; } t ||= start(r); Object.assign(t, { p: r.p, mood: r.mood, words: r.words, sub: r.sub, name: r.name }); if (jump) t.u.uHead.value = t.p; });
     S.forEach(tell); slots = S.every(t => t.slot < 3) ? 3 : Math.max(slots, ...S.map(t => t.slot + 1)); // the lines go near each other again only when there is space
-    first = false; history(); question(); head();
+    first = false; stoppedList(); history(); question(); head();
+  }
+  // The rows change only when the tasks change, so the scroll position and the keyboard position stay.
+  function stoppedList() {
+    const l = F.rest, key = l.map(r => r.id).join(); settle(); small.hidden = !l.length; small.style.visibility = F.drawer ? 'hidden' : ''; put(smallHead, headText(l.length, F.list.some(r => r.mood === 'stopped')));
+    if (key !== smallKey) { smallKey = key; smallRows.replaceChildren(...l.map(r => entry(el('button', 'old'), r.id))); }
+    l.forEach((r, k) => { const e = smallRows.children[k]; fill(e, r, r.words); e.lastChild.firstChild.title = r.sub || ''; });
   }
   const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', silent: ' bad' })[t.mood] || '';
-  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children, put = (n, x) => { if (n.textContent !== x) n.textContent = x; }; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one || ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
+  function tell(t) { for (const e of [t.tag, t.row]) { fill(e, t, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); e.lastChild.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one || ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
 
   // ---------- the words: the counts, the doors to the lists, and the question
   function head() {
@@ -91,9 +109,9 @@ export function streams(h) {
 
   // ---------- where the light goes. All sizes come from the window, as pixels.
   function room() { const H = V.h = innerHeight; V.w = innerWidth; const size = `${V.w} ${H}`, high = F.asks.length ? gate.offsetHeight : 0; if (tall.size !== size || !high) tall = { size, high }; tall.high = Math.max(tall.high, high, F.asks.length ? most : 0); // the next question can be shorter, and the ball does not move for that
-    const n = h.narrow(), foot = Math.max(n ? 178 : 176, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; const r = { w: V.w, top, foot, b: n && F.asks.length && gate.offsetTop ? gate.offsetTop + high - tall.high + 18 : H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? tall.high + 10 : 0)), cx: V.w / 2 }; if (F.drawer && held?.key === size) r.b = held.b; else held = { key: size, b: r.b }; return r; } // an open list does not move the ball
+    const n = h.narrow(), foot = Math.max(n ? 178 : FOOT, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; const r = { w: V.w, top, foot, b: n && F.asks.length && gate.offsetTop ? gate.offsetTop + high - tall.high + 18 : H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? tall.high + 10 : 0)), cx: V.w / 2 }; if (F.drawer && held?.key === size) r.b = held.b; else held = { key: size, b: r.b }; return r; } // an open list does not move the ball
   function place(t) {
-    const n = slots, k = t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, side = Math.min(V.cx, V.w - V.cx), low = V.h - 176 - 92, high = document.body.classList.contains('deep') ? 226 : 190;
+    const n = slots, k = t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, side = Math.min(V.cx, V.w - V.cx), low = V.h - FOOT - 92, high = document.body.classList.contains('deep') ? 226 : 190;
     u.uA.value.set(T ? -(V.cy - foot0 - 8) / q : -(V.cx - 8) / q, T ? (1 - 2 * k) * side * .8 / q : (V.cy - (high + (low - high) * k)) / q, (k - .4) * 3);
     const far = T ? V.h - V.foot - Math.min(V.h * .3, 262) + 18 - V.cy : Math.min(side * .6, side - 292, (V.cy - 96) / .56); u.uB.value.set(Math.max(40, far) / q, half - 2 * half * k, Math.min(.26, 1.05 / n), (.5 - k) * 2.4); u.uC.value.set((V.w - (T ? 24 : 44) - V.cx) / q, (V.cy - (V.h - 122)) / q, .6);
   }
@@ -104,7 +122,9 @@ export function streams(h) {
   // Two names never lie on each other: each side goes from the top to the bottom, and a name moves down if there is no space.
   function label() {
     const L = [], R = [], W = V.w; for (const t of S) { const left = t.p < Q1 + .01, [x, y] = at(left ? .035 : clamp(t.u.uHead.value, Q1 + .02, (Q1 + Q2) / 2), t), side = V.cx + Math.sqrt(Math.max(0, V.r ** 2 - (y - V.cy) ** 2)); /* the name goes with the light, and never on the ball */ t.h ||= t.tag.offsetHeight; (left ? L : R).push({ t, x: left ? 28 : Math.min(W - 262, Math.max(x + 30, side + 16)), y: left ? y - t.h - (t.mood === 'ask' ? 32 : 20) : y - t.h / 2 }); }
-    for (const l of [L, R]) { const space = V.h - (l === L ? 300 : 252), one = l.length * 90 > space ? l.length * 70 > space ? ' one tiny' : ' one' : ''; for (const q of l) if ((q.t.one || '') !== one) { q.t.one = one; q.t.tag.className = 'name' + cls(q.t) + one; q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : 0); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
+    // The small list takes the lower part of the right side, and the names end above it. It also stays above a question that gets to it.
+    const free = V.h - FOOT - TOP; let under = 0; if (h.narrow() || small.hidden) small.style.bottom = small.style.maxHeight = ''; else { const lift = F.asks.length && gate.offsetLeft + gate.offsetWidth / 2 > small.offsetLeft ? Math.max(0, V.h - gate.offsetTop - (FOOT - 8)) : 0; small.style.bottom = `${FOOT + lift}px`; small.style.maxHeight = `${boxHeight(free - lift, R.length)}px`; under = lift + small.offsetHeight + 4; }
+    for (const l of [L, R]) { const cut = l === L ? 48 : under, space = free - cut, one = l.length * 90 > space ? l.length * 70 > space ? ' one tiny' : ' one' : ''; for (const q of l) if ((q.t.one || '') !== one) { q.t.one = one; q.t.tag.className = 'name' + cls(q.t) + one; q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : TOP; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - FOOT - cut; for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
     const top = F.asks.length ? gate.offsetTop : 1e4, side = gate.offsetLeft + gate.offsetWidth / 2 + 14; for (const q of R) if (q.y + q.t.h > top) q.x = clamp(Math.max(q.x, side), q.x, W - 262); // a name never lies on the question
     for (const { t, x, y } of [...L, ...R]) { t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const under = F.drawer && x > W / 2; /* an open list lies over the names at the right */ t.tag.style.visibility = under ? 'hidden' : ''; t.tag.style.opacity = t.leave && t.mood !== 'done' ? 0 : F.asks.length && !['ask', 'stopped', 'repair'].includes(t.mood) ? .62 : 1; }
   }
@@ -119,7 +139,7 @@ export function streams(h) {
     }
     label(); if (dirty) draw();
   }
-  addEventListener('resize', () => { dirty = true; S.forEach(t => { t.h = 0; }); sumKey = ''; head(); });
+  addEventListener('resize', () => { dirty = true; S.forEach(t => { t.h = 0; }); sumKey = ''; head(); settle(); });
   // For the click robot: the pixels from each name to the drawn part of its stream.
   const gaps = () => S.filter(t => !t.leave && t.tag.offsetWidth).map(t => { const b = t.tag.getBoundingClientRect(); let d = 1e9; for (let s = .03; s <= t.u.uHead.value; s += .01) { const [x, y] = at(s, t); d = Math.min(d, Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom))); } return [t.name, Math.round(d)]; });
   return { update, frame, room, gaps, asks: () => F.asks.length, burst: () => burst, cheer: () => { burst = 1; }, spot: id => { const t = S.find(t => t.id === id); return t && at(t.u.uHead.value, t).slice(); },
