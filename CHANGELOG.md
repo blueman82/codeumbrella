@@ -9,6 +9,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - Breaking: a press in Hollis counts only for the question on its card. A dialog answer with copied text, a different tool and a prompt of a proposed task are no proof. Install the factory and run `monitoring/hollis/switch on`, so that Hollis starts again.
+- Breaking: a message that proved one answer is no proof for a different question of the run. Give the words again then.
+
+### Fixed
+
+- Hollis shows the cause of a refused press together with the hint to start it again. Install the factory and run `monitoring/hollis/switch on`.
 
 ## [0.30.0] - 2027-01-01
 

@@ -389,12 +389,7 @@ fn main() -> Result<()> {
         Cmd::Answer {
             step, answer, text, ..
         } => {
-            // A second answer for this question cannot answer the next one.
-            let at = run.state.at.as_deref().unwrap_or("no step");
-            ensure!(at == step, "the run is at {at}, not at {step}");
-            let word = if *answer == YesNo::Yes { "yes" } else { "no" };
-            check_words(&run.dir, step, word, text, run.state.since.as_deref())?;
-            run.answer(*answer == YesNo::Yes, text)?;
+            answer_question(&mut run, step, *answer == YesNo::Yes, text)?;
         }
         Cmd::Resume { by, .. } => resume(&mut run, *by, &graph),
         _ => {}
@@ -434,6 +429,22 @@ fn main() -> Result<()> {
     }
     done?;
     out.error.map_or(Ok(()), Err)
+}
+
+/// Answers the open question of `run` at the step `step`, after the proof of
+/// the words.
+fn answer_question(run: &mut Run, step: &str, ok: bool, text: &str) -> Result<()> {
+    // A second answer for this question cannot answer the next one.
+    let at = run.state.at.as_deref().unwrap_or("no step");
+    ensure!(at == step, "the run is at {at}, not at {step}");
+    let word = if ok { "yes" } else { "no" };
+    let since = run.state.since.as_deref();
+    let proved = check_words(&run.dir, step, word, text, since)?;
+    // An answer with no open question uses no message.
+    if run.state.status == Status::Waiting {
+        record_proved(&run.dir, step, since, &proved)?;
+    }
+    run.answer(ok, text)
 }
 
 /// The two starts of an answer that names the person, with only their letters.
@@ -484,35 +495,57 @@ fn sentences(text: &str) -> Vec<String> {
 }
 
 /// Refuses an answer that names the person, if its words are in no record of
-/// the person. The record is a press of Hollis, or the chats.
+/// the person. The record is a press of Hollis, or the chats. A message that
+/// proved an answer to a different question is no proof. Gives the time of
+/// each chat message that this answer uses.
 fn check_words(
     dir: &Path,
     step: &str,
     answer: &str,
     text: &str,
     since: Option<&str>,
-) -> Result<()> {
+) -> Result<BTreeSet<String>> {
+    let mut proved = BTreeSet::new();
     let Some(words) = after_start(text) else {
-        return Ok(());
+        return Ok(proved);
     };
-    let mut missing = sentences(words);
-    if missing.is_empty() {
-        return Ok(());
+    let given = sentences(words);
+    if given.is_empty() {
+        return Ok(proved);
     }
     // A press comes first, because the chats can be large.
     let press = pressed(dir, step, answer, text, since);
     if matches!(press, Ok(true)) {
-        return Ok(());
+        return Ok(proved);
     }
-    let mut not_read = look_in_chats(dir, &mut missing)?;
+    let used = used_messages(dir, since)?;
+    let mut missing = given.clone();
+    let mut in_used = BTreeSet::new();
+    // Each chat counts, so the same words in a second message are used too.
+    let mut not_read = look_in_chats(dir, |at, said| {
+        if !given.iter().any(|s| said.contains(s)) {
+            return;
+        }
+        if used.contains(at) {
+            in_used.extend(said.iter().cloned());
+        } else {
+            missing.retain(|s| !said.contains(s));
+            proved.insert(at.to_owned());
+        }
+    })?;
     if let Err(e) = press {
         let path = dir.join("pressed.jsonl");
         not_read.push(format!("{}: {e}", hide(&path.display().to_string())));
     }
     if missing.is_empty() {
-        return Ok(());
+        return Ok(proved);
     }
-    let quoted: Vec<String> = missing.iter().map(|s| format!("\"{}\"", hide(s))).collect();
+    let (spent, absent): (Vec<String>, Vec<String>) =
+        missing.into_iter().partition(|s| in_used.contains(s));
+    let quoted = |list: &[String]| {
+        let all: Vec<String> = list.iter().map(|s| format!("\"{}\"", hide(s))).collect();
+        all.join(", ")
+    };
     // The error stays short with many files.
     if not_read.len() > MOST_PATHS {
         let others = not_read.len().saturating_sub(1);
@@ -524,16 +557,76 @@ fn check_words(
         paths = format!(" Not read: {}.", not_read.join("; "));
     }
     // A record of a press is there, but it was no proof. An earlier Hollis
-    // writes no time into it. The hint is its own paragraph, because Hollis
-    // shows only the last line of an error.
+    // writes no time into it. The hint is the last paragraph, because Hollis
+    // shows that one after each cause.
     let mut again = "";
     if dir.join("pressed.jsonl").exists() {
         again = "\n\nAfter a press in Hollis that got this error, start Hollis again with `monitoring/hollis/switch on`, then press again.";
     }
+    let refusal = "For a refusal, send the text with no start of the person: it gives no permission and needs no proof.";
+    let spent_cause = format!(
+        "an earlier answer of this run used each message with these words: {}.",
+        quoted(&spent)
+    );
+    let next = "Next: get these words from the person again for this question, in a Claude chat of this project.";
+    if absent.is_empty() {
+        bail!("nothing changed, because {spent_cause}{paths} {next} {refusal}{again}");
+    }
+    let mut cause = "nothing changed, because these".to_owned();
+    if !spent.is_empty() {
+        cause = format!("nothing changed, because {spent_cause} {next}\n\nThese");
+    }
     bail!(
-        "nothing changed, because these words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. For a refusal, send the text with no start of the person: it gives no permission and needs no proof.{again}",
-        quoted.join(", ")
+        "{cause} words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. {refusal}{again}",
+        quoted(&absent)
     )
+}
+
+/// Gives the time of each chat message that proved an answer to a different
+/// question than the one of the time `since`. With no `since`, each message of
+/// the record counts. A line that is not complete marks no message.
+fn used_messages(dir: &Path, since: Option<&str>) -> Result<BTreeSet<String>> {
+    let path = dir.join("proved.jsonl");
+    let record = match fs::read(&path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(BTreeSet::new()),
+        read => read.map_err(|e| anyhow!("nothing changed: {}: {e}", path.display()))?,
+    };
+    let lines = record.split(|&b| b == b'\n');
+    let lines = lines.filter_map(|line| serde_json::from_slice::<Value>(line).ok());
+    let other = lines.filter(|v| since.is_none_or(|since| v["since"] != since));
+    Ok(other
+        .filter_map(|v| v["at"].as_str().map(str::to_owned))
+        .collect())
+}
+
+/// Adds the messages of an answer to `proved.jsonl`, before the answer goes
+/// through. The record holds no words of the person.
+fn record_proved(
+    dir: &Path,
+    step: &str,
+    since: Option<&str>,
+    proved: &BTreeSet<String>,
+) -> Result<()> {
+    if proved.is_empty() {
+        return Ok(());
+    }
+    let path = dir.join("proved.jsonl");
+    let write = || -> io::Result<()> {
+        let mut options = fs::OpenOptions::new();
+        options.read(true).append(true).create(true);
+        let mut file = options.open(&path)?;
+        let mut text = Vec::new();
+        io::Read::read_to_end(&mut file, &mut text)?;
+        // A kill can leave half of a line, so the new line starts on its own.
+        let need_end = !text.is_empty() && !text.ends_with(b"\n");
+        let mut lines = String::from(if need_end { "\n" } else { "" });
+        for at in proved {
+            let line = json!({"step": step, "since": since, "at": at});
+            let _ = writeln!(lines, "{line}");
+        }
+        file.write_all(lines.as_bytes())
+    };
+    write().map_err(|e| anyhow!("nothing changed: {}: {e}", path.display()))
 }
 
 /// Tells if Hollis wrote this answer into `pressed.jsonl` at a press for the
@@ -561,9 +654,10 @@ fn pressed(
     }))
 }
 
-/// Removes from `missing` each sentence that the person wrote in this project
-/// during the run. Gives each path that is not readable, with its cause.
-fn look_in_chats(dir: &Path, missing: &mut Vec<String>) -> Result<Vec<String>> {
+/// Gives to `found` the time and the sentences of each message that the person
+/// wrote in this project during the run. Gives each path that is not readable,
+/// with its cause.
+fn look_in_chats(dir: &Path, mut found: impl FnMut(&str, &[String])) -> Result<Vec<String>> {
     // The run id is `run-<Unix time of its start>-<number>`.
     let id = dir.file_name().unwrap_or_default().to_string_lossy();
     let start = id.split('-').nth(1).and_then(|s| s.parse().ok());
@@ -576,20 +670,16 @@ fn look_in_chats(dir: &Path, missing: &mut Vec<String>) -> Result<Vec<String>> {
     let mut not_read = Vec::new();
     for chat in claude::chats() {
         let read = chat.and_then(|path| {
-            let found = read_chat(&path, start, |said| {
+            let read = read_chat(&path, start, |said| {
                 let at = OffsetDateTime::parse(&said.at, &Rfc3339);
                 if at.is_ok_and(|at| time.contains(&at)) && said.folder.starts_with(&project) {
-                    let words = sentences(&said.words);
-                    missing.retain(|s| !words.contains(s));
+                    found(&said.at, &sentences(&said.words));
                 }
             });
-            found.map_err(|e| (path, e))
+            read.map_err(|e| (path, e))
         });
         if let Err((path, e)) = read {
             not_read.push(format!("{}: {e}", hide(&path.display().to_string())));
-        }
-        if missing.is_empty() {
-            break;
         }
     }
     Ok(not_read)

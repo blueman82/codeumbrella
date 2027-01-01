@@ -64,6 +64,26 @@ def record_press(project, args, since):
         raise Refused(f'I could not write the record of your press, so I sent nothing: {err.strerror}.') from err
 
 
+def error_text(out):
+    """Gives what Hollis shows of the output of a command with an error.
+
+    An error with two or more paragraphs shows each cause without its next
+    step, and then the last paragraph. Each of these two parts has its own
+    limit. A different output shows its last line.
+    """
+    lines = out.strip().split('\n')
+    at = next((i for i in reversed(range(len(lines))) if lines[i].startswith('Error: ')), None)
+    paragraphs = [] if at is None else re.split(r'\n\s*\n', '\n'.join(lines[at:]).removeprefix('Error: '))
+    if len(paragraphs) < 2:
+        return words.clean(lines[-1].replace('Error: ', ''))[:240]
+    *causes, last = paragraphs
+    # The next step of a cause is for the AI of a chat.
+    cause = ' '.join(' '.join(words.clean(x.rpartition(' Next: ')[0] or x).split()) for x in causes)
+    if len(cause) > 240:
+        cause = cause[:239].rstrip() + '…'
+    return f"{cause} {' '.join(words.clean(last).split())[:240]}"
+
+
 def text_of(path):
     try:
         return open(path, errors='replace').read(LONG)
@@ -652,7 +672,7 @@ class Acts:
             if code:
                 if 'works on this run' in out:
                     raise Refused('A chat or a command works on that task at this moment. Nothing changed. Try again in a minute.')
-                raise Refused('The factory refused it: ' + words.clean((out.strip().split('\n') or [''])[-1].replace('Error: ', ''))[:240])
+                raise Refused('The factory refused it: ' + error_text(out))
             if kind == 'clean' and 'Not cleaned:' in out:
                 raise Refused('Some of its files stay. A command can work on that task at this moment. Try again in a minute.')
             if kind == 'clean' and code == 0 and any(os.path.lexists(f'{project}/.codeumbrella/runs/{args[-1]}/{x}') for x in ('work', 'clean')):

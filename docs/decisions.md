@@ -3808,3 +3808,49 @@ This change ends or changes these sentences:
 - D212: "A line end cuts a sentence, and so does the removal of a copied text." In a dialog, the full line goes away.
 
 Rule: `docs/rules/safety.md`, the lines with the mark D216.
+
+## D217. A message of the person proves one question of a run
+
+Date: 1 January 2027.
+
+The cause: a chat message from an earlier question of the same run counted as a proof again. So an AI could use a permission of the person a second time. Hollis also showed only the restart hint of a refused press, with no cause.
+
+The compared solutions for a message, with the honest answers that each one refuses:
+
+- Only words from after the start of the question count. It refuses each honest word that the person gave before the question opened. It is not selected.
+- Only words from after the last answer count. It refuses words that the person gave before they answered the question before. An example is a permission for the PR that the person typed before the tests answer. It is not selected.
+- The run keeps a record of the messages that proved an answer. This one is selected. The refused answers are below.
+- The run keeps a record of the sentences. It refuses an honest sentence that the person types again for the next question. It also lets a second sentence of a used message count. It is not selected.
+
+The honest answers that the selected solution refuses:
+
+- One message or dialog has words for two questions. After one of them proved an answer, the other words are no proof.
+- The person typed the same words two times before the first answer. That answer uses the two messages.
+- A short answer such as `Yes.` uses each message with that sentence. A permission in such a message is then no proof.
+- Two messages with the same time in the chat, to the last digit, count as one message.
+- The same step can ask again after a change of the papers or a join of code. That is a new question, so a used message does not count for it.
+
+In each of these conditions, the person gives the words again.
+
+The known limits:
+
+- A message counts one time in each run. A different run of the same project can use it again.
+- An AI can use words that no answer used for a different question than the person had in mind.
+- A chat that is not readable at the first answer can hold the same words. That message gets no record.
+- A copy of a used message with a different time counts as a new message.
+- An answer from before the update has no record. So its message can count one more time.
+- A `resume` opens the question again with a new time. A message that proved an answer before it is then used.
+- An AI in a chat with no sandbox can change or remove `proved.jsonl`, as it can a chat file or `pressed.jsonl`.
+
+The designs for the error in Hollis:
+
+- Hollis reads the full error, and shows each cause without its next step, and then the last paragraph. It is selected.
+- The hint goes into the first line of the error. Hollis shows 240 characters, so long words remove the hint. It is not selected.
+- Hollis shows the full error. Its next step is for an AI in a chat, and the person cannot use it. It is not selected.
+
+This change ends these sentences:
+
+- D212: "An earlier message of the same run also counts at a subsequent question."
+- D216: "A chat message from an earlier question of the same run counts, as D212 tells."
+
+Rule: `docs/rules/safety.md`, the line with the mark D217.
