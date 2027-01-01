@@ -150,6 +150,130 @@ with open(f'{runs}{rid}/state.json') as f:
 assert state['status'] == 'Done', state
 ";
 
+/// Hollis of an earlier version writes no time into the record. Then the real
+/// command refuses the press, and Hollis shows the cause before the hint.
+const EARLIER: &str = r#"
+[rid] = [x for x in os.listdir(runs) if x.startswith('run-')]
+write_record = act.record_press
+act.record_press = lambda p, args, since: write_record(p, args, None)
+long = ' '.join(f'w{n}' for n in range(300))
+for words in ['One is good. Two is ' + WORDS, long]:
+    try:
+        acts.press(card(rid, True, words)['id'])
+    except act.Refused as e:
+        found = str(e)
+    else:
+        raise AssertionError('not refused')
+    cause = 'in no message of the person in this run: "' + words[:8]
+    assert cause in found, found
+    assert 'start Hollis again with' in found, found
+    assert found.endswith('then press again.'), found
+"#;
+
+/// `refused` gives what Hollis shows after a press. The simulated command
+/// prints `text` and gives an error. `shown` gives the part after the start.
+const SHOWN: &str = r"
+START = 'The factory refused it: '
+
+def refused(text):
+    rid = waits(1, 'look_at_tests')
+    write(bin + '/codeumbrella', f'''#!{sys.executable}
+import sys
+sys.stderr.write({text!r})
+sys.exit(1)
+''')
+    try:
+        acts.press(card(rid, True, '')['id'])
+    except act.Refused as e:
+        return str(e)
+    raise AssertionError('not refused')
+
+def shown(text):
+    found = refused(text)
+    assert found.startswith(START), found
+    return found[len(START):]
+";
+
+/// Each paragraph before the last one is a cause. Its next step is for the AI
+/// of a chat, so Hollis does not show it.
+const PARAGRAPHS: &str = r#"
+for text, want in [
+    (
+        'Run:      run-1\nError: it is not good: "Keep it. Next: all".'
+        ' Not read: one. Next: send it.\n\nPress again.\n',
+        'it is not good: "Keep it. Next: all". Not read: one. Press again.',
+    ),
+    (
+        'Error: one is bad. Next: do it.\n\n'
+        'Two is bad. Next: do two.\n\nPress again.\n',
+        'one is bad. Two is bad. Press again.',
+    ),
+    (
+        'Error: cannot read it\n\nCaused by:\n    No such thing\n',
+        'cannot read it Caused by: No such thing',
+    ),
+    (
+        'Error: it is bad\n\nCaused by:\n    0: one\n    1: two\n',
+        'it is bad Caused by: 0: one 1: two',
+    ),
+    (
+        'Error: one is bad. Next: do it.\n\nWait.\n'
+        'Error: two is bad. Next: do two.\n\nPress again.\n',
+        'two is bad. Press again.',
+    ),
+]:
+    found = shown(text)
+    assert found == want, (found, want)
+"#;
+
+/// A long cause gets a cut, and the hint after it stays complete.
+const LONG_CAUSE: &str = r"
+hint = ' Press again.'
+text = 'Error: ' + 'word ' * 400 + 'Next: go.\n\nPress again.\n'
+found = shown(text)
+assert found.startswith('word word'), found
+assert found.endswith(hint), found
+cause = found[:-len(hint)]
+assert cause.endswith('…'), found
+assert 200 < len(cause) <= 240, (len(cause), found)
+";
+
+/// The last paragraph has its own limit, after a short cause and after a long
+/// one.
+const LONG_HINT: &str = r"
+last = 'x' * 240
+text = 'Error: it is bad. Next: go.\n\n' + 'x' * 300 + '\n'
+found = shown(text)
+assert found == 'it is bad. ' + last, found
+text = 'Error: ' + 'word ' * 400 + 'Next: go.\n\n' + 'x' * 300 + '\n'
+found = shown(text)
+assert found.endswith('… ' + last), found
+cause = found[:-len(' ' + last)]
+assert 200 < len(cause) <= 240, (len(cause), found)
+";
+
+/// The answer for a run that a different command works on comes before the
+/// cause of the error.
+const BUSY: &str = r"
+text = 'Error: another command works on this run. Next: go.\n\nPress.\n'
+found = refused(text)
+want = 'A chat or a command works on that task at this moment.'
+assert found.startswith(want), found
+assert 'Press' not in found, found
+";
+
+/// These errors have one paragraph, no line of the command, or no text.
+const AS_BEFORE: &str = r"
+for text, want in [
+    ('Error: it is held. Next: wait.\n', 'it is held. Next: wait.'),
+    ('Error: ' + 'x' * 300 + '\n', 'x' * 240),
+    ('error: no such word\n\nUsage: it\n', 'Usage: it'),
+    ('', ''),
+]:
+    found = shown(text)
+    assert found == want, (found, want)
+";
+
 /// The one question of the real run. Hollis knows its name.
 const SHEET: &str = r#"start: fill
 steps:
@@ -203,6 +327,22 @@ fn cu(home: &Path, args: &[&str]) {
     assert!(out.status.success(), "{args:?}: {error}");
 }
 
+/// Runs a script with the built command and a run that waits.
+fn real(script: &str) {
+    let home = common::temp_folder("pressed-words");
+    let bin = home.join("bin");
+    fs::create_dir_all(home.join("shop")).expect("make the project");
+    fs::create_dir_all(&bin).expect("make a folder");
+    common::simulated_muninn(&bin);
+    cu(&home, &["init"]);
+    let sheet = home.join("shop/.codeumbrella/graph.yaml");
+    fs::write(sheet, SHEET).expect("write the sheet");
+    cu(&home, &["--min-free-gb", "0", "run", "a task"]);
+    let built = Path::new(env!("CARGO_BIN_EXE_codeumbrella"));
+    let folder = built.parent().expect("the folder of the command");
+    python(&home, folder, script);
+}
+
 #[test]
 fn a_press_writes_its_record_before_the_command_starts() {
     simulated(BEFORE);
@@ -221,16 +361,37 @@ fn with_no_record_hollis_starts_no_command() {
 /// This test is good before the code, because no command refuses words.
 #[test]
 fn the_real_command_accepts_the_words_of_a_press() {
-    let home = common::temp_folder("pressed-words");
-    let bin = home.join("bin");
-    fs::create_dir_all(home.join("shop")).expect("make the project");
-    fs::create_dir_all(&bin).expect("make a folder");
-    common::simulated_muninn(&bin);
-    cu(&home, &["init"]);
-    let sheet = home.join("shop/.codeumbrella/graph.yaml");
-    fs::write(sheet, SHEET).expect("write the sheet");
-    cu(&home, &["--min-free-gb", "0", "run", "a task"]);
-    let built = Path::new(env!("CARGO_BIN_EXE_codeumbrella"));
-    let folder = built.parent().expect("the folder of the command");
-    python(&home, folder, REAL);
+    real(REAL);
+}
+
+#[test]
+fn a_refused_press_shows_the_cause_and_the_hint() {
+    real(EARLIER);
+}
+
+#[test]
+fn an_error_with_paragraphs_shows_each_cause_and_the_last_paragraph() {
+    simulated(&format!("{SHOWN}{PARAGRAPHS}"));
+}
+
+#[test]
+fn a_long_cause_does_not_remove_the_hint() {
+    simulated(&format!("{SHOWN}{LONG_CAUSE}"));
+}
+
+#[test]
+fn the_last_paragraph_has_its_own_limit() {
+    simulated(&format!("{SHOWN}{LONG_HINT}"));
+}
+
+/// This test is good before the code.
+#[test]
+fn a_busy_run_gets_its_own_answer_before_each_cause() {
+    simulated(&format!("{SHOWN}{BUSY}"));
+}
+
+/// This test is good before the code.
+#[test]
+fn an_error_with_one_paragraph_shows_as_before() {
+    simulated(&format!("{SHOWN}{AS_BEFORE}"));
 }
