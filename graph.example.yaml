@@ -907,8 +907,8 @@ steps:
   # one line, with no path back. Thus the workers cannot go in a circle.
   #
   # For a faster run, remove the checks. Then the `on_bad` line of each attack
-  # and of `fresh_attack` names its correction step, and its `next` line names
-  # the step after the check. You can also remove `before_fresh_attack`,
+  # and of `fresh_attack` names its correction step. Its `next` line names the
+  # step after the check. You can also remove `before_fresh_attack`,
   # `fresh_attack`, `correct_plan_4` and `attack_plan_5`. Then change each
   # `next: before_fresh_attack` to `next: ste_check_plan`. Without these steps,
   # the command `skip_if` of `look_at_tests` always gives the question.

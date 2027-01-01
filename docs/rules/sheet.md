@@ -158,20 +158,32 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The sheet can have one top-level line `ste`: the words of a checker for ASD-STE100. Each worker gets the line `STE command:` with these words. In a `run` or `skip_if` command, the word `{ste}` becomes these words.
 - The sheet can have one top-level line `checks`: `github` or `local`. With no line, it is `github`. In a `run` or `skip_if` command, `{checks}` becomes that value. (D148) `docs/rules/merge.md` has the rules of `local`.
 - The `ste` line also starts the paper hook of each Claude worker that writes a paper. (D134)
+- The worker steps `check_attack`, `check_attack_2` and `check_attack_3` have the role `verifier`. Each one examines the result of its attack. A bad result goes to `correct_plan`, `correct_plan_2` or `correct_plan_3`. A good result goes to `before_fresh_attack`. (D233)
+- The command step `before_fresh_attack` prints a fixed text. So `fresh_attack` gets no result of an earlier step. (D233)
+- The worker step `fresh_attack` has the role `attacker`. It runs one time for each plan. A bad result goes to `check_fresh_attack`, with the role `verifier`. (D233)
+- A bad result of `check_fresh_attack` goes to `correct_plan_4` and then to `attack_plan_5`. Each result of `attack_plan_5` goes to `ste_check_plan`, so the attacks have an end. (D233)
 - The first three attacks, `attack_plan`, `attack_plan_2` and `attack_plan_3`, are fans of two attackers. Their parts are `attack_risks` and `attack_tests`, also with `_2` and `_3`. (D211)
 - Rule 16 of `roles/attacker.md` gives each method and check to one attacker. Only `attack_tests` builds and runs the tests. (D211)
 - A bad result of one attacker makes the attack bad. An error or a time limit of one attacker stops the run at the fan. Then `resume` starts only each attacker with no result. (D211)
-- The command step `ste_check_plan` has no AI. It comes after the attack steps and before `look_at_tests`.
+- The command step `ste_check_plan` has no AI. It comes after the attacks and their checks, and before `look_at_tests`.
 - After a fan of two attackers, the text of each attacker comes from the last log line of its part. A good text has no step name, and a bad text keeps its name and `(bad)`. (D211)
 - The first line `Not complete:` of each attacker comes first, `attack_risks` before `attack_tests`. Then come the lines `About the task: ` and then the other text. With other part names, the full report shows. (D211)
-- The worker step `attack_plan_4` comes after `correct_plan_3`, with the role `attacker`, `model: sonnet` and `error_is_bad`. A good and a bad result go to `ste_check_plan`, so no fourth correction comes. (D197)
+- The worker step `attack_plan_4` comes after `correct_plan_3`, with the role `attacker`, `model: sonnet` and `error_is_bad`. A bad result goes to `ste_check_plan`, so no fourth correction comes. (D197) A good result goes to `before_fresh_attack`. (D233)
 - It checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line.
 - A bad result goes to the planner step `correct_words`, and then to `ste_check_plan` again. `correct_words` has `max_tries: 3` and the line `history`.
 - With no `ste` line, the step runs no checker. A line `not checked:` is not a bad result.
-- A good result has the result of the step before the check. Thus the note at `look_at_tests` keeps the result of the attack.
+- A good result has the result of the last attack. Thus the note at `look_at_tests` keeps the result of the attack.
+- After that text come the results of its check, of `fresh_attack` and of `check_fresh_attack`. The step uses only lines after that attack and after the last planner step. (D233)
+- For a step with more than one such line, it uses the last one. Each text starts with its step name and `(good): ` or `(bad): `. (D233)
+- A first line `Not complete:` of one of these texts moves to the start of the full text. The line of `before_fresh_attack` does not show, and it is not the last step. (D233)
+- The step also reads the run folders. A run counts with status Done or Stopped and a log line of a check or `fresh_attack`. (D233)
+- The first number is the sum of `serious` in the lines `Fresh attack:` of `fresh_attack`. The second is the sum of `not correct` and `changed weight` in the lines `Attack check:` of the checks. (D233)
+- From 30 such runs, the last line of a good result starts with `About the task: ` and has the two numbers. It changes no result, and it starts no question. (D233)
+- With the file `.codeumbrella/plan-team.decided`, the line does not come. A run with a damaged `log.jsonl` or `state.json` does not count. The line then ends with `Not read: <n> runs.` (D233)
 - The lines `About the task: ` of the last `attack_plan` come before that result, after a proof, `Not complete:` and `Bad last attack:`. They are data. (D204)
-- After a bad `attack_plan_4`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D197)
-- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114) It does not count the lines of the six attackers of a fan. (D211)
+- After a bad `attack_plan_4` or `attack_plan_5`, that result starts with `Bad last attack: `. A first line `Not complete:` stays first. With no readable `log.jsonl`, the result starts with `not checked:`. (D197)
+- The line `skip_if` of `look_at_tests` does not count the lines of `ste_check_plan` and `required_checks` in the log. It counts a line of `look_for_outdated_test` only with an accepted proof. (D114) It does not count the lines of the six attackers of a fan. (D211) It also does not count `before_fresh_attack`.
+- `skip_if` keeps the question away only after five lines in sequence. They are a bad `build` or `repair`, and a good `plan`, `attack_plan`, `check_attack` and `fresh_attack`. None of the last three has `Not complete:`. (D233)
 - The command step `required_checks` has no AI. It is off by default. The person turns it on with `next: required_checks` in the step `ste_check_plan`. It then goes to `look_at_tests`. (D125)
   - The list is the folder `.codeumbrella/required-checks`, with one folder for each check. A check has the four plain files `test`, `good`, `bad` and `error`. The runner is `.codeumbrella/required-check-runner`.
   - The step refuses a link, a second hard link and a missing value. It also refuses an incorrect name and a list with no check. The test must be in the paper `tests`.
@@ -346,8 +358,14 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A fan with a part of the role `attacker` is an attack. So is a step of that role that is no fan part. A fan with an error or a stop is no attack. (D211)
   - The rule gives no yes to the tests question if the text of one attacker starts with `Not complete:`. (D211)
   - For the PR question, the rule ignores an earlier attack fan only with three conditions. The fan has the line `role: attacker`. Its `next` lines go to `look_at_tests`. A different step is the last attack. (D211)
+  - A team sheet has a step of the role `verifier`. Or the `next` lines of one of its attacks go to a different attack before `look_at_tests`. (D233)
+  - The team is each attack after the last change of `spec` or `tests` before the last attack. For a step with more than one line, only its last line counts. (D233)
+  - With a team sheet, each attack of the team must be good and complete. A check step in its `next` line also has such a result after that attack. No more attack can come after the last one. (D233)
+  - For the tests question, an attack of the team with an `on_bad` line that starts no correction gives no yes. A correction writes `spec` or `tests`, directly or after a check step. (D233)
+  - The attacks and checks of the team also hold the PR question. A yes of the person to the tests changes no result of the team. The cause is `a bad result of <step>`. (D233)
+  - After a bad `attack_plan_4`, the run goes to the tests question with no new look. This is a known limit, and the person sees the bad result. (D233)
   - Each other fan must have a good result. With only attack fans before the tests question, the rule gives no yes. (D211)
-- In a task run of a goal, a plan that changed after the last attack starts that attack step again. A usual run does so too, with `look_at_tests: false`. (D230) A bad last attack that changes no plan starts no new attack. A goal has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. Some attack steps have the same step in `next` and `on_bad`. They start no correction, so the rule gives no yes after them. Thus a goal gives no yes by itself after a third correction. If `correct_words` then changes the plan, `attack_plan_4` starts again before the question. (D197)
+- In a task run of a goal, a plan that changed after the last attack starts that attack step again. A usual run does so too, with `look_at_tests: false`. (D230) A bad last attack that changes no plan starts no new attack. A goal has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. Some attack steps have an `on_bad` line that starts no correction. The rule gives no yes after them. Thus a goal gives no yes by itself after a third correction. With a team sheet, the first attack of the team starts again. Each check step and each correction behind the team gets new tries. (D233) If `correct_words` then changes the plan, `attack_plan_4` starts again before the question. (D197)
 - The line of an answer of the rule has `The yes of the goal <id> gave this answer.` Its event has `by: goal`.
 
 ## Machine checks answer a question
@@ -355,7 +373,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The block `ask_person` has the keys `look_at_tests` and `approval`, each `true` or `false`. A missing block or key is `true`, and an unknown key is an error. (D230)
 - A run writes the two values into its notebook at its start. A goal and its task runs do not use the block. (D230)
 - The machine checks look only at a question that `skip_if` does not skip. With each proof they say yes, and the notebook does not get the status `Waiting`. If not, the note has `The machine checks gave no answer:` and the cause. (D230)
-- The tests question is for the machine checks only after a good and complete last attack. Each attacker writes `No person necessary: plan`, and one writes `New tests: all bad before the code`. No line for the person is there, and `spec.md` has no open part. (D230)
+- The tests question is for the machine checks only after a good and complete last attack. Each attacker of the team writes `No person necessary: plan`, and one writes `New tests: all bad before the code`. (D233) No line for the person is there, and `spec.md` has no open part. (D230)
 - The PR question is for them only with good checks for the pushed commit, and a record with no error. The safety part writes `No person necessary: <commit>`. Each example has `agrees:` from the user part. No line `Not run:` or line for the person is there. (D230)
 - A checklist with no open item is also necessary, and no bad `check_joined` after the last answer. No changed path can be a locked folder or a rules page. (D230)
 - A question for the same work goes to the person. So does a question after 3 answers of the machine checks. (D230)

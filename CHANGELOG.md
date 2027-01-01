@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- Each plan gets a full team: a checker of each attack, and one new attacker that sees no earlier result. From the 30th ended run with these steps, the tests question shows two numbers. Run `./install.sh`. Then run `codeumbrella init --update` only with no active run, because a run after the attacks gets no automatic yes.
+
 ### Changed
 
 - At the tests question, you can say what must change in plain words. The chat and Hollis then pick yes or no, and tell you why. For a merge, your clear yes stays necessary. Run `./install.sh` again.

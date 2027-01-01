@@ -4365,3 +4365,58 @@ These sentences no longer apply:
 - `skills/codeumbrella/SKILL.md`: "A small correction at `look_at_tests` can go with a yes."
 
 Rule: the lines with the mark D232 in `AGENTS.md` and `docs/rules/`.
+
+## D233. Each plan gets a full team: a checker and a new attacker
+
+Date: 1 January 2027.
+
+Each attack after the first one gets the result of the correction, and its rules tell it to check the earlier problems. So after a good first attack, no worker looked at the corrected plan as a new one. No worker checked a claim of an attacker.
+
+The permission of the person, on 1 January 2027: "it needs to be in the factory just like the team". The person also wants experts that use the methods and tools of their field, and numbers that the factory shows itself.
+
+The data of the runs since 31 December 2026, counted by hand, so the numbers are not exact:
+
+- A helper from the chat, not from the factory, examined each plan again, with no knowledge of the attacks. In 20 of its 52 answers with a point about the plan, 5 had an important new fault. 9 had a small new one. So approximately 18% of 72 tests questions had an important new fault.
+- Of 60 problems in the second or a subsequent attack, 38 were in the plan at the first attack. 18 came from a correction.
+- No incorrect problem of an attacker was found. This proof is weak, because nobody checked each claim.
+- All attacks of a plan use 12 minutes of a run of 104 minutes in the middle.
+
+The team has this sequence: the attackers, the checker, the correction of the planner, and then the new attacker.
+
+The time, as an estimate, because no check ran:
+
+- One check or new look takes approximately the 4 to 5 minutes of one attack.
+- In the last 15 runs with attacks, a run had 3 groups of attacks in the middle, new plans included.
+- So the full team adds approximately 15 to 22 minutes to a usual run. A bad new look adds 8 to 10 more.
+
+The solutions and their causes:
+
+- The sheet alone is not sufficient, so `src/engine.rs` changes. The automatic yes read only the last attack, so a new last attack made four things weaker.
+- Solution A adds steps, and the supervisor reads all attacks of one plan. We use this one.
+- Solution B makes `attack_plan_4` come after each good attack. We rejected it, because that step gets the earlier result.
+- The step `before_fresh_attack` hides the result with a fixed text. A new sheet line is the second solution. We rejected it, because an earlier command refuses an unknown line.
+- The checker runs after each of the first three attacks. A check only after a problem skips 3 of 15 good attacks, and needs a fixed line of each attacker.
+- The checker is a new role, `verifier`. A rule for the role `attacker` is the second solution. The supervisor counts each step of that role as an attack.
+- After the correction of the new look comes one narrow attack, `attack_plan_5`. A second full team costs approximately 15 minutes and has no end.
+- The two numbers show as one line `About the task:` at the tests question. A new command or a new line of `status` is larger.
+- The stronger walls apply to a sheet with a checker or with one more attack after a good attack. Thus a sheet from before works as today.
+
+Known limits:
+
+- After a bad `attack_plan_4`, the run goes to the tests question with no new look. The person sees the bad result.
+- A run that is after the attacks gets no automatic yes with the new sheet. So install and use `codeumbrella init --update` only with no active run.
+
+The measure: after 30 runs with the new steps, the person sees two numbers and tells if each step stays.
+
+- The count of important faults that `fresh_attack` found.
+- The count of problems that the checker called not correct or changed in weight.
+
+The file `.codeumbrella/plan-team.decided` ends the line with the numbers.
+
+These sentences no longer apply:
+
+- "There are 4 attacks at the maximum for each plan" in `ARCHITECTURE.md` and `docs/rules/safety.md`.
+- "For a faster run, you can remove the four attacks, their parts and the three correction steps" in `ARCHITECTURE.md`.
+- "A good and a bad result go to `ste_check_plan`" about `attack_plan_4` in `docs/rules/sheet.md`.
+
+Rule: the lines with the mark D233 in `AGENTS.md` and `docs/rules/`.

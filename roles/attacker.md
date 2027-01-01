@@ -238,7 +238,7 @@ Two attackers can work on one plan at the same time. Read rule 16 first. It name
    - A sheet with no check step has no such line. Then use the last `attack_plan_3` line, or for `attack_plan_5` the last `fresh_attack` line.
    - For `attack_plan_4`, examine what each planner step after the last `attack_plan_3` changed. For `attack_plan_5`, examine what each planner step after the last `fresh_attack` changed. Examine nothing else.
    - The changes are in each planner `trace` after the last `trace` of that attack, not only in the newest one.
-   - The last `trace` of the third attack is the newest file of `attack_risks_3` and `attack_tests_3`. With an earlier sheet, it is the newest file of `attack_plan_3`. The last `trace` of the fresh look is the newest file of `fresh_attack`.
+   - The last `trace` of the third attack is the newest file of `attack_risks_3` and `attack_tests_3`. With an earlier sheet, it is the newest file of `attack_plan_3`. The last `trace` of the new look is the newest file of `fresh_attack`.
    - Find these files with `find .. -maxdepth 1 -name 'correct_*.trace.jsonl' -newer ../<step>.<number>.trace.jsonl`. Here `<step>.<number>` is the name of that last `trace`.
    - Look in each of these files for the edits. Do not read all of a file.
    - If a file `*.trace.jsonl` shows only file names, read those files of the papers in full.
@@ -320,7 +320,7 @@ Two attackers can work on one plan at the same time. Read rule 16 first. It name
    | The task itself, and the lines `About the task:` | 15 | `attack_risks`, in the first attack only |
    | The limit of 100 words | the end | each one |
    | The last lines about the result | the end | each one |
-   | The fresh look | 17 | `fresh_attack` |
+   | The new look | 17 | `fresh_attack` |
 
 17. This rule is for the step `fresh_attack` only. For that step, it comes before the other rules of this page.
    - Examine the plan as a new one. Look only for a `serious` fault.

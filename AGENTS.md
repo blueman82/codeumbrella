@@ -85,6 +85,7 @@ A chat runs all four `cargo` commands before it says that work is complete. A ch
 | Writer | The role `writer`. It reads the change with git. It adds the version line, the areas of the change and the checks to `body.md` of the paper `pr`. It writes `checklist.md` and corrects incorrect sentences. |
 | Paper `follow_ups` | The follow-up tasks of a run. Rule 21 of `roles/learner.md` names their sources. The learner writes it in `follow_up` and `correct_follow_ups`. |
 | Attacker | The role `attacker`. It attacks the plan with four methods, and the fourth is `Expert views`. Rule 3 of `roles/attacker.md` gives them. (D97) |
+| Verifier | The role `verifier`. It checks each problem of an attack before the planner corrects it. It gives no approval. (D233) |
 | Inspector | The role `inspector`. After a problem stops a run, it finds the cause and gives one line for the person. It also checks the new lessons of a run in the step `check_lessons`. |
 | `inspector.jsonl` | The record of the inspector, in the run folder: one line for each decision. |
 | `events.jsonl` | The event file in the run folder. It has one line for each start, wait, question, answer, skip, stop, `resume`, repair, requeue, close and end. A line has `seq`, `time`, `event` and the fields of that event. It holds no task text, summary or cause. |
