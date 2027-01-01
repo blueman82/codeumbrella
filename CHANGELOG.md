@@ -19,7 +19,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - After `clean` of a goal, `queue`, `run --next` and the page `plan.md` no longer say that it starts its tasks.
 - A `resume` or an `answer` no longer continues a run if its `stop` did not come to its end.
 
-## [0.33.3] - 2027-01-01
+## [0.34.0] - 2027-01-01
 
 ### Added
 
@@ -1970,10 +1970,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/78c04731bde0a8e7c715b9cae119580260a951d6...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.34.0...master
 
-[0.33.3]: https://github.com/blueman82/codeumbrella/commit/78c04731bde0a8e7c715b9cae119580260a951d6
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.33.3...master
+[0.34.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.34.0
 
 [0.33.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.3
 
