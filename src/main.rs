@@ -5,16 +5,16 @@ use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
     ALIVE, CHANGED, CommandLock, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers,
-    Outcome, Run, Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock,
-    plan_part, process, record_command, remove_alive, test_line, trial_branch, wait_notes,
-    walled_git,
+    Outcome, Run, Said, Status, Worker, end_command, examples, hook, next_pause, number,
+    parent_has_lock, plan_part, process, record_command, remove_alive, test_line, trial_branch,
+    wait_notes, walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider, merge_sheet};
 use codeumbrella::log::{self, count, print_line};
-use codeumbrella::{claude::Claude, codex::Codex};
+use codeumbrella::{claude, claude::Claude, codex::Codex};
 use serde_json::{Value, json};
 use std::fmt::Write as _;
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, BufRead as _, BufReader, ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -392,6 +392,8 @@ fn main() -> Result<()> {
             // A second answer for this question cannot answer the next one.
             let at = run.state.at.as_deref().unwrap_or("no step");
             ensure!(at == step, "the run is at {at}, not at {step}");
+            let word = if *answer == YesNo::Yes { "yes" } else { "no" };
+            check_words(&run.dir, step, word, text)?;
             run.answer(*answer == YesNo::Yes, text)?;
         }
         Cmd::Resume { by, .. } => resume(&mut run, *by, &graph),
@@ -432,6 +434,158 @@ fn main() -> Result<()> {
     }
     done?;
     out.error.map_or(Ok(()), Err)
+}
+
+/// The two starts of an answer that names the person, with only their letters.
+const STARTS: [&str; 2] = ["thepersongavethisyes", "thepersongavethisno"];
+
+/// The most paths that the error names one by one.
+const MOST_PATHS: usize = 2;
+
+/// Gives the words after a start of the person. Only the ASCII letters and
+/// numbers of `text` count for the start. Gives `None` with no such start.
+fn after_start(text: &str) -> Option<&str> {
+    STARTS.iter().find_map(|start| {
+        let mut letters = text
+            .char_indices()
+            .filter(|(_, c)| c.is_ascii_alphanumeric());
+        let mut end = 0;
+        for want in start.chars() {
+            let (at, c) = letters
+                .next()
+                .filter(|(_, c)| c.eq_ignore_ascii_case(&want))?;
+            end = at.saturating_add(c.len_utf8());
+        }
+        let rest = text.get(end..)?;
+        let longer = rest.starts_with(|c: char| c.is_ascii_alphanumeric());
+        (!longer).then(|| rest.strip_prefix('.').unwrap_or(rest))
+    })
+}
+
+/// Cuts `text` into sentences, each with one space between its words. A line
+/// of a dialog is one sentence.
+fn sentences(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in text.lines() {
+        let dialog = line.trim_start().starts_with("Question: ");
+        let mut words = Vec::new();
+        for word in line.split_whitespace() {
+            words.push(word);
+            if !dialog && word.ends_with(['.', '!', '?']) {
+                found.push(words.join(" "));
+                words.clear();
+            }
+        }
+        if !words.is_empty() {
+            found.push(words.join(" "));
+        }
+    }
+    found
+}
+
+/// Refuses an answer that names the person, if its words are in no record of
+/// the person. The record is a press of Hollis, or the chats.
+fn check_words(dir: &Path, step: &str, answer: &str, text: &str) -> Result<()> {
+    let Some(words) = after_start(text) else {
+        return Ok(());
+    };
+    let mut missing = sentences(words);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    // A press comes first, because the chats can be large.
+    let press = pressed(dir, step, answer, text);
+    if matches!(press, Ok(true)) {
+        return Ok(());
+    }
+    let mut not_read = look_in_chats(dir, &mut missing)?;
+    if let Err(e) = press {
+        let path = dir.join("pressed.jsonl");
+        not_read.push(format!("{}: {e}", hide(&path.display().to_string())));
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let quoted: Vec<String> = missing.iter().map(|s| format!("\"{}\"", hide(s))).collect();
+    // The error stays short with many files.
+    if not_read.len() > MOST_PATHS {
+        let others = not_read.len().saturating_sub(1);
+        not_read.truncate(1);
+        not_read.push(format!("and {others} other paths"));
+    }
+    let mut paths = String::new();
+    if !not_read.is_empty() {
+        paths = format!(" Not read: {}.", not_read.join("; "));
+    }
+    bail!(
+        "nothing changed, because these words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. For a refusal, send the text with no start of the person: it gives no permission and needs no proof.",
+        quoted.join(", ")
+    )
+}
+
+/// Tells if Hollis wrote this answer into `pressed.jsonl` at a press.
+fn pressed(dir: &Path, step: &str, answer: &str, text: &str) -> io::Result<bool> {
+    // With no file, Hollis wrote no press. A line that is not readable is no proof.
+    let record = match fs::read(dir.join("pressed.jsonl")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        read => read?,
+    };
+    Ok(record.split(|&b| b == b'\n').any(|line| {
+        serde_json::from_slice::<Value>(line)
+            .is_ok_and(|v| v["step"] == step && v["answer"] == answer && v["text"] == text)
+    }))
+}
+
+/// Removes from `missing` each sentence that the person wrote in this project
+/// during the run. Gives each path that is not readable, with its cause.
+fn look_in_chats(dir: &Path, missing: &mut Vec<String>) -> Result<Vec<String>> {
+    // The run id is `run-<Unix time of its start>-<number>`.
+    let id = dir.file_name().unwrap_or_default().to_string_lossy();
+    let start = id.split('-').nth(1).and_then(|s| s.parse().ok());
+    let start: u64 = start.with_context(|| format!("the run id {id} has no start time"))?;
+    let start = UNIX_EPOCH
+        .checked_add(Duration::from_secs(start))
+        .with_context(|| format!("the start time of the run id {id} is too large"))?;
+    let time = OffsetDateTime::from(start)..=OffsetDateTime::now_utc();
+    let project = env::current_dir()?;
+    let mut not_read = Vec::new();
+    for chat in claude::chats() {
+        let read = chat.and_then(|path| {
+            let found = read_chat(&path, start, |said| {
+                let at = OffsetDateTime::parse(&said.at, &Rfc3339);
+                if at.is_ok_and(|at| time.contains(&at)) && said.folder.starts_with(&project) {
+                    let words = sentences(&said.words);
+                    missing.retain(|s| !words.contains(s));
+                }
+            });
+            found.map_err(|e| (path, e))
+        });
+        if let Err((path, e)) = read {
+            not_read.push(format!("{}: {e}", hide(&path.display().to_string())));
+        }
+        if missing.is_empty() {
+            break;
+        }
+    }
+    Ok(not_read)
+}
+
+/// Gives each text of the person in the chat `path` to `found`, line by line.
+/// It does not open a chat with no change after `start`.
+fn read_chat(path: &Path, start: SystemTime, mut found: impl FnMut(Said)) -> std::io::Result<()> {
+    if fs::metadata(path)?.modified()? < start {
+        return Ok(());
+    }
+    let mut chat = BufReader::new(fs::File::open(path)?);
+    let mut line = Vec::new();
+    let mut reader = claude::ChatReader::default();
+    while chat.read_until(b'\n', &mut line)? > 0 {
+        if let Some(said) = std::str::from_utf8(&line).ok().and_then(|l| reader.said(l)) {
+            found(said);
+        }
+        line.clear();
+    }
+    Ok(())
 }
 
 /// Gives the run of the command, with its lock. Gives `None` if an automatic

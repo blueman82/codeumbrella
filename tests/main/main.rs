@@ -22,6 +22,7 @@ mod kill_repair;
 mod leftover_lock;
 mod needs;
 mod note_control;
+mod proven_words;
 mod providers;
 mod queue;
 mod queue_codes;

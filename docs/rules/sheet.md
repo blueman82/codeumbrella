@@ -100,8 +100,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}`.
-- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. (D175, D210)
-  - A `CLAUDE.md` with only `@AGENTS.md` is not there. With no rules file, the folder is empty. (D175)
+- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. The folder has each `.md` file of that commit, and with no `.md` file it is empty. (D175, D210, D214)
+  - A `CLAUDE.md` with only `@AGENTS.md` is not there. (D175, D214)
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -220,8 +220,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `look_for_outdated_test` has no AI. Each bad `build`, `repair` and `fix_merge` goes to it. It has `next: plan`, `on_bad: fix_merge`, `on_bad_exit: 1` and `max_tries: 20`. (D114)
   - It reads the summary of the last builder step in `log.jsonl`. A proof is a line `Outdated test: <file> | <test name> | <file of the default branch>:<line> | <error>`.
   - It accepts the proof only if each such line has its four parts. The work copy must have no open merge. The run branch must have the commit in `default-commit.txt`. Each named file must be a plain file in the paper `tests`.
-  - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question.
-  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `.
+  - An accepted proof goes to `plan`. The output starts with `Merged commit: <sha>`, and then come the proof lines. `ste_check_plan` shows that output at the next tests question. After `fix_merge`, a record `two-texts` also makes a good correction necessary. (D213)
+  - With no accepted proof, a bad `fix_merge` goes to `fix_merge` again, with the cause. A bad `build` or `repair` goes to `plan`. Its summary changes only if it has the text `Merged commit: `. A bad correction of two texts also goes to `fix_merge`, also with a good proof. (D213)
   - With that text, the output starts with the line `No accepted proof. The summary of the builder:`. So no step counts it as an accepted proof. (D119)
   - The same file and test name can come again with the same commit. Then the exit status is 2, and the run stops. The step compares the earlier outputs in the log, so `reset_tries` does not change this.
   - After that stop, `resume` sends the test to `plan` one more time. An error of `jq` or git also gives the exit status 2.
