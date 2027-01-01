@@ -2201,10 +2201,11 @@ steps:
         - *approved_rules
         # The steps `take_master` and `look_for_outdated_test` get this text.
         - &correction_shell |
+          walled_git() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects "$@"; }
           # `clean_config <folder>` ends the shell with the exit status 2 for a
           # config name that a clean clone does not have.
           clean_config() {
-            n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects -C "$1" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
+            n=$(walled_git -C "$1" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
             n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
             if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
           }
@@ -2213,7 +2214,7 @@ steps:
           # only there. The exit status 1 is a `HEAD` with no branch.
           head_cause() {
             s=0
-            at=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects -C "$1" symbolic-ref --quiet HEAD) || s=$?
+            at=$(walled_git -C "$1" symbolic-ref --quiet HEAD) || s=$?
             [ "$s" -le 1 ] || { echo "cannot read HEAD of the work copy." >&2; exit 2; }
             cause=
             [ "$at" = refs/heads/codeumbrella/{run} ] || cause="HEAD of the work copy is not on refs/heads/codeumbrella/{run}. Next step: a checkout of codeumbrella/{run} in the work copy."
@@ -2235,7 +2236,7 @@ steps:
             # The disk can open this path also for a name with capital letters.
             [ ! -e "$look/commondir" ] || look_stop "$look/commondir names a shared folder."
             # Git goes up to the folder of the project with no usable folder.
-            used=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects -C "$1" rev-parse --git-dir) || used=
+            used=$(walled_git -C "$1" rev-parse --git-dir) || used=
             [ "$used" = .git ] || look_stop "$look is not the folder that the work copy uses."
           }
     history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
