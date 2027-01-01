@@ -3621,7 +3621,7 @@ The selected solutions:
 - That step writes the commit of `default-commit.txt` into the ref of the default branch with `git update-ref`. Thus it keeps `GIT_ALLOW_PROTOCOL=none`.
 - The two steps refuse a `HEAD` that is not on the run branch, because `push` sends that branch.
 - After the third error, the step compares the commit of the run branch with the record. A `git checkout` alone does not end the check.
-- The two steps look for links in the folder `.git` of the work copy with one shell function, before they write there. Git writes through a link, also into a different project. The other steps that write there do not do this look.
+- One shell function looks for links in the folder `.git` of the work copy. The two steps use it before they write there. Git writes through a link, also into a different project. The other steps that write there do not do this look.
 - `take_master` refuses a symbolic ref at a name of its fetch.
 
 The rejected solutions:
