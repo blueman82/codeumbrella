@@ -4,9 +4,10 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, CommandLock, FIRST_PAUSE, Heartbeat, Job, LIST, Lock, Numbers, Outcome, Run,
-    Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock, plan_part,
-    process, record_command, remove_alive, test_line, trial_branch, wait_notes, walled_git,
+    ALIVE, CHANGED, CommandLock, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers,
+    Outcome, Run, Status, Worker, end_command, examples, hook, next_pause, number, parent_has_lock,
+    plan_part, process, record_command, remove_alive, test_line, trial_branch, wait_notes,
+    walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider, merge_sheet};
 use codeumbrella::log::{self, count, print_line};
@@ -35,6 +36,11 @@ const SHEET_COPY: &str = "defaults/graph.yaml";
 /// The sheet of the default.
 const NEW_SHEET: &str = include_str!("../graph.example.yaml");
 const START_OFF: &str = "auto-start.off";
+
+/// The file of a run folder that keeps the word of the person for `stop`.
+const STOP_ASKED: &str = "stop-asked";
+/// The text of that file from the first removal of a folder.
+const REMOVING: &str = "removing\n";
 
 /// The bytes of 1 GB.
 const GB: u64 = 1_000_000_000;
@@ -224,8 +230,8 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = By::Person)]
         by: By,
     },
-    /// End an active run, or the hold of a run that stopped with a fault. Only
-    /// after the person says to stop it.
+    /// End an active run, or the hold of a run that stopped with a fault, and
+    /// remove its work copies. Only after the person says to stop it.
     Stop { run: String },
     /// Put the task of a stopped queue run back into the queue, under its old name.
     Requeue {
@@ -300,13 +306,19 @@ fn lock_run(cli: &Cli, dir: &Path, out: &mut Out) -> Result<Lock> {
     let busy = "another command works on this run";
     // Held until `lock` is there, so no second command comes between.
     let command = CommandLock::take(dir)?.context(busy)?;
-    repair_locked(dir, &command, out)?;
+    let resume = matches!(cli.command, Cmd::Resume { .. });
+    // Before the repair, so a refused `resume` changes nothing.
+    if resume && stop_asked(dir).is_some_and(|text| text == REMOVING) {
+        return Err(no_folders(dir));
+    }
+    repair_locked(dir, &command, resume, out)?;
     let _folder = command.folder().context(busy)?;
     let lock = Lock::take(dir)?;
     ensure!(!stop_pending(dir)?, "the run still has commands to stop");
     // With the lock, no `requeue` can come between this check and the start.
     if let Cmd::Resume { run, .. } = &cli.command {
         check_owner(dir, run)?;
+        check_folders(dir)?;
     }
     Ok(lock)
 }
@@ -842,25 +854,298 @@ fn clean(runs: &Path, only: Option<&str>, auto: bool, out: &mut Out) -> Result<(
                 }
             }
         }
-        let marked = temp.iter().filter(|(_, run)| **run == *id);
-        let copies = [dir.join("work"), dir.join("clean")];
-        for path in copies.iter().chain(marked.map(|(path, _)| path)) {
-            if fs::symlink_metadata(path).is_err() {
-                continue;
-            }
-            let before = size(path);
-            // `remove_dir_all` removes a link itself and does not follow it.
-            if let Err(e) = fs::remove_dir_all(path) {
-                out.line(&format!("Not cleaned: {id}: {}: {e}", path.display()))?;
-                complete = false;
-            }
-            freed = freed.saturating_add(before.saturating_sub(size(path)));
+        let copies = copies(&dir, &id, &temp);
+        if status == Status::Stopped && !copies.is_empty() {
+            let lines = events(&dir).unwrap_or_default();
+            let why = stop_why(&lines).map_or_else(|| "no known cause".to_owned(), hide);
+            out.line(&format!("{:<10}{id} ({why})", "Stopped:"))?;
+            announce(&dir, &copies, out)?;
         }
+        let (bytes, all) = remove_copies(&id, &copies, out)?;
+        freed = freed.saturating_add(bytes);
+        if all {
+            drop_asked(&dir);
+        }
+        complete &= all;
     }
-    let mb = format!("{} MB", freed / MB);
-    let freed = if freed < GB { mb } else { gigabytes(freed) };
-    out.line(&format!("{:<10}{freed}", "Freed:"))?;
+    freed_line(freed, out)?;
     ensure!(complete, "some folders stay. See the lines `Not cleaned:`.");
+    Ok(())
+}
+
+/// The folders of the run `id` that are there: `work`, `clean` and its marked
+/// temp folders. A run folder that is a link has none.
+fn copies(dir: &Path, id: &str, temp: &BTreeMap<PathBuf, String>) -> Vec<PathBuf> {
+    if !fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+        return Vec::new();
+    }
+    let marked = temp.iter().filter(|(_, run)| *run == id);
+    let own = [dir.join("work"), dir.join("clean")].into_iter();
+    own.chain(marked.map(|(path, _)| path.clone()))
+        .filter(|path| fs::symlink_metadata(path).is_ok())
+        .collect()
+}
+
+/// Tells what goes away: a line for each folder of `copies`, then the work
+/// that is only there.
+fn announce(dir: &Path, copies: &[PathBuf], out: &mut Out) -> Result<()> {
+    for path in copies {
+        let shown = hide(&path.display().to_string());
+        out.line(&format!("Removes:  {shown}, {}", size_text(size(path))))?;
+    }
+    if !copies.contains(&dir.join("work")) {
+        return Ok(());
+    }
+    let pushed = fs::read_to_string(dir.join("pushed")).unwrap_or_default();
+    let commit = pushed.trim();
+    // Only a commit id goes to the screen.
+    let what = if commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        format!("the changes after the commit {commit}")
+    } else {
+        "all commits and changes of this run".to_owned()
+    };
+    out.line(&format!("Unpushed: {what} are only in these folders."))
+}
+
+/// Removes the folders `copies` of the run `id`. Gives the freed bytes, and
+/// `false` if a folder stays.
+fn remove_copies(id: &str, copies: &[PathBuf], out: &mut Out) -> Result<(u64, bool)> {
+    let (mut freed, mut all) = (0_u64, true);
+    for path in copies {
+        let before = size(path);
+        // `remove_dir_all` removes a link itself and does not follow it.
+        if let Err(e) = fs::remove_dir_all(path) {
+            let shown = hide(&path.display().to_string());
+            not_cleaned(out, id, &format!("{shown}: {e}"))?;
+            all = false;
+        }
+        freed = freed.saturating_add(before.saturating_sub(size(path)));
+    }
+    Ok((freed, all))
+}
+
+/// Tells that a folder of the run `id` stays, and why.
+fn not_cleaned(out: &mut Out, id: &str, cause: &str) -> Result<()> {
+    out.line(&format!("Not cleaned: {id}: {cause}"))
+}
+
+/// Bytes as MB, or from 1 GB on as GB.
+fn size_text(bytes: u64) -> String {
+    if bytes < GB {
+        format!("{} MB", bytes / MB)
+    } else {
+        gigabytes(bytes)
+    }
+}
+
+/// Prints the freed space.
+fn freed_line(bytes: u64, out: &mut Out) -> Result<()> {
+    out.line(&format!("{:<10}{}", "Freed:", size_text(bytes)))
+}
+
+/// The text of the file `stop-asked` of the run. Only a plain file counts.
+fn stop_asked(dir: &Path) -> Option<String> {
+    let path = dir.join(STOP_ASKED);
+    let plain = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
+    plain.then(|| fs::read_to_string(path).unwrap_or_default())
+}
+
+/// Writes the file `stop-asked`. An error prints one line and gives `false`.
+fn mark_stop(dir: &Path, id: &str, text: &str, out: &mut Out) -> Result<bool> {
+    match replace_file(&dir.join(STOP_ASKED), text.as_bytes(), None) {
+        Ok(()) => Ok(true),
+        Err(e) => not_cleaned(out, id, &hide(&format!("{e:#}"))).map(|()| false),
+    }
+}
+
+/// Removes the file `stop-asked`. An error prints one line.
+fn drop_asked(dir: &Path) {
+    if stop_asked(dir).is_some()
+        && let Err(e) = remove(&dir.join(STOP_ASKED))
+    {
+        log::warn(&hide(&format!("{e:#}")));
+    }
+}
+
+/// Writes the event of a stop of the person. An error prints one line and
+/// gives `false`.
+fn tell_stop(dir: &Path, id: &str, at: &str, out: &mut Out) -> Result<bool> {
+    let path = dir.join(log::EVENTS);
+    let fields = json!({"step": at, "why": "person_stop"});
+    let written = log::add_event(&path, "stopped", fields)
+        .with_context(|| format!("cannot write the event stopped into {}", path.display()));
+    match written {
+        Ok(()) => Ok(true),
+        Err(e) => not_cleaned(out, id, &hide(&format!("{e:#}"))).map(|()| false),
+    }
+}
+
+/// The cause of the last event `stopped`.
+fn stop_why(lines: &[Value]) -> Option<&str> {
+    let last = lines.iter().rfind(|l| l["event"] == "stopped");
+    last.and_then(|l| l["why"].as_str())
+}
+
+/// Tells if `stop` keeps the folders of the run: `resume` can still need them,
+/// or the command cannot tell.
+fn stop_keeps(dir: &Path) -> bool {
+    let (Ok(run), Some(runs)) = (Run::open(dir.to_path_buf()), dir.parent()) else {
+        return true;
+    };
+    let is_dir = fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir());
+    let has = |name| fs::symlink_metadata(dir.join(name)).is_ok();
+    let open =
+        |goal: &String| !Run::open(runs.join(goal)).is_ok_and(|g| g.state.status == Status::Done);
+    // The same look for a PR as in `requeue`.
+    let pull = || {
+        let log = fs::read(dir.join("log.jsonl"));
+        log.map_or(true, |log| String::from_utf8_lossy(&log).contains("/pull/"))
+    };
+    !is_dir
+        || run.state.is_goal
+        || run.state.goal.as_ref().is_some_and(open)
+        || has("merged")
+        || has("pushed") && pull()
+}
+
+/// Removes the folders of the run that the person stopped, after the message.
+/// The caller has `command.lock`, and `folder` if it got that lock.
+fn clean_stopped(
+    dir: &Path,
+    command: &CommandLock,
+    folder: Option<&FolderLock>,
+    out: &mut Out,
+) -> Result<()> {
+    if stop_keeps(dir) {
+        drop_asked(dir);
+        return Ok(());
+    }
+    let id = run_id(dir);
+    // A command that a worker left can use the folders.
+    let _again = match folder.is_none().then(|| command.folder()) {
+        None => None,
+        Some(Ok(Some(lock))) => Some(lock),
+        Some(Err(fs::TryLockError::Error(e))) => return not_cleaned(out, &id, &e.to_string()),
+        Some(_) => {
+            let cause = "a different command holds the lock of the run folder";
+            return not_cleaned(out, &id, cause);
+        }
+    };
+    let copies = copies(dir, &id, &temp_folders());
+    if copies.is_empty() {
+        drop_asked(dir);
+        return Ok(());
+    }
+    announce(dir, &copies, out)?;
+    if !mark_stop(dir, &id, REMOVING, out)? {
+        return Ok(());
+    }
+    let (freed, all) = remove_copies(&id, &copies, out)?;
+    freed_line(freed, out)?;
+    if all {
+        drop_asked(dir);
+    }
+    Ok(())
+}
+
+/// Writes Stopped with the note of `stop`.
+fn halt_by_person(run: &mut Run, waiting: bool) -> Result<()> {
+    let at = run.state.at.as_deref().unwrap_or_default();
+    let place = if waiting { "question" } else { "step" };
+    let note = format!("A person stopped the run at the {place} {at}.");
+    run.halt(Status::Stopped, note)
+}
+
+/// Completes a `stop` that did not come to its end. The command of the run
+/// ended before. With `resume`, the run continues, so no folder goes away.
+fn complete_stop(
+    dir: &Path,
+    command: &CommandLock,
+    folder: Option<&FolderLock>,
+    resume: bool,
+    out: &mut Out,
+) -> Result<()> {
+    let id = run_id(dir);
+    if let Err(e) = end_workers(dir, true) {
+        // A run that is not Stopped yet must not look as if it is.
+        if resume || Run::open(dir.to_path_buf())?.state.status != Status::Stopped {
+            return Err(e);
+        }
+        return not_cleaned(out, &id, &hide(&format!("{e:#}")));
+    }
+    let mut run = Run::open(dir.to_path_buf())?;
+    if run.state.status != Status::Stopped {
+        let waiting = run.state.status == Status::Waiting;
+        halt_by_person(&mut run, waiting)?;
+    }
+    remove_alive(dir);
+    Lock::set_aside(dir)?;
+    let there = events(dir).is_ok_and(|lines| {
+        stop_why(&lines) == Some("person_stop") && !since_stop(&lines, "resumed")
+    });
+    let at = run.state.at.unwrap_or_default();
+    let told = there || tell_stop(dir, &id, &at, out)?;
+    if resume {
+        // With this file, a next command removes the folders of the run.
+        return remove(&dir.join(STOP_ASKED));
+    }
+    if told {
+        clean_stopped(dir, command, folder, out)?;
+    }
+    Ok(())
+}
+
+/// Tells if a cleanup removed the folders that the run needs to continue.
+fn cannot_continue(run: &Run) -> bool {
+    let has = |name| fs::symlink_metadata(run.dir.join(name)).is_ok();
+    if has("merged") {
+        return false;
+    }
+    if stop_asked(&run.dir).is_some_and(|text| text == REMOVING) {
+        return true;
+    }
+    let Ok(lines) = events(&run.dir) else {
+        return false;
+    };
+    let closed = since_stop(&lines, "closed");
+    if run.state.is_goal {
+        !has("clean") && closed
+    } else {
+        !has("work") && (closed || stop_why(&lines) == Some("person_stop"))
+    }
+}
+
+/// How to start the task of a run that cannot continue.
+fn start_over(dir: &Path) -> String {
+    let lines = events(dir).unwrap_or_default();
+    let from_queue = |l: &Value| l["event"] == "started" && l["queue_file"].is_string();
+    if lines.iter().any(from_queue) && !since_stop(&lines, "requeued") {
+        format!(
+            "To start the task again: codeumbrella requeue {}",
+            run_id(dir)
+        )
+    } else {
+        "The text of its task is in the field 'task' of state.json.".to_owned()
+    }
+}
+
+/// The error of `resume` for a run with no folders.
+fn no_folders(dir: &Path) -> anyhow::Error {
+    let (id, next) = (run_id(dir), start_over(dir));
+    anyhow!("the run {id} cannot continue, because a cleanup removed its folders. {next}")
+}
+
+/// Gives an error if the person stopped the run and its work is gone.
+fn check_folders(dir: &Path) -> Result<()> {
+    let run = Run::open(dir.to_path_buf())?;
+    let has = |name| fs::symlink_metadata(dir.join(name)).is_ok();
+    let cleaned = !run.state.is_goal
+        && !has("merged")
+        && !has("work")
+        && stop_why(&events(dir)?) == Some("person_stop");
+    if cleaned {
+        return Err(no_folders(dir));
+    }
     Ok(())
 }
 
@@ -940,6 +1225,12 @@ fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()>
     ensure!(
         status == Status::Stopped,
         "the run {id} has the status {status:?}, not Stopped, so it cannot go back to the queue"
+    );
+    // The next command writes the event of that stop. After `requeued`, it
+    // would permit a second `requeue`.
+    ensure!(
+        stop_asked(&dir).is_none(),
+        "the stop of the run {id} did not come to its end. Run `codeumbrella status {id}`, which completes the stop."
     );
     let has = |name| fs::symlink_metadata(dir.join(name)).is_ok();
     ensure!(
@@ -1196,7 +1487,7 @@ fn repair(dir: &Path, out: &mut Out) -> Result<bool> {
         return Ok(false);
     }
     match CommandLock::take(dir)? {
-        Some(command) => repair_locked(dir, &command, out),
+        Some(command) => repair_locked(dir, &command, false, out),
         None => Ok(false),
     }
 }
@@ -1233,19 +1524,23 @@ fn dead_run(dir: &Path) -> Result<Option<(Run, Option<String>)>> {
     // A live command has a lock. With no lock, only a Running run with no fresh
     // heartbeat and no fresh notebook is dead. A starting command gets its lock before it saves the notebook.
     let recent = [ALIVE, "state.json"].iter().any(|f| fresh(&dir.join(f)));
-    let starting = missing && (run.state.status != Status::Running || recent);
+    // A `stop` that did not come to its end needs no wait.
+    let quiet = run.state.status != Status::Running || recent;
+    let starting = missing && quiet && stop_asked(dir).is_none();
     let nothing = starting && !stop_pending(dir)?;
     Ok((!nothing).then_some((run, (!missing).then_some(text))))
 }
 
-/// Does the repair for the command that has `command.lock`.
-fn repair_locked(dir: &Path, command: &CommandLock, out: &mut Out) -> Result<bool> {
+/// Does the repair for the command that has `command.lock`. After a `stop`
+/// that did not come to its end, it completes that stop. `resume` tells that
+/// the command continues the run.
+fn repair_locked(dir: &Path, command: &CommandLock, resume: bool, out: &mut Out) -> Result<bool> {
     // A different command can change the run before this command has the lock.
     let Some((mut run, first)) = dead_run(dir)? else {
         return Ok(false);
     };
     // A repair must not clear the run lock while an explicit stop is in flight.
-    let _folder = match command.folder() {
+    let folder = match command.folder() {
         Ok(folder) => folder,
         Err(fs::TryLockError::WouldBlock) => return Ok(false),
         Err(e) => return Err(e.into()),
@@ -1257,6 +1552,10 @@ fn repair_locked(dir: &Path, command: &CommandLock, out: &mut Out) -> Result<boo
         || missing && lock.exists()
     {
         return Ok(false);
+    }
+    if stop_asked(dir).is_some() {
+        complete_stop(dir, command, folder.as_ref(), resume, out)?;
+        return Ok(true);
     }
     if !end_workers(dir, false)? {
         ensure!(
@@ -1324,7 +1623,8 @@ fn stop(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
     };
     // A goal that ended can still have a task run that did not end.
     let fault = auto && open_fault(runs, dir);
-    if !ended(goal.status) || stop_pending(dir)? || tasks()?.is_empty() || fault {
+    let asked = stop_asked(dir).is_some();
+    if !ended(goal.status) || stop_pending(dir)? || tasks()?.is_empty() || fault || asked {
         // The command of the goal ends first, so it starts no new task run.
         stop_run(dir, id, auto, out)?;
     }
@@ -1334,13 +1634,23 @@ fn stop(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
     Ok(())
 }
 
+/// Tells if a live command works on the run.
+fn has_command(dir: &Path) -> Result<bool> {
+    let text = fs::read_to_string(dir.join("lock")).unwrap_or_default();
+    Ok(Lock::is_held(dir) || holder(&text).map_or(Ok(false), is_runner)?)
+}
+
 /// Ends the command of an active run and its workers, writes Stopped and gives
-/// `lock` the name `lock.dead`.
+/// `lock` the name `lock.dead`. Then it removes the folders of the run.
 fn stop_run(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
     let hint = format!("Wait until it ends, then run codeumbrella stop {id} again.");
     let busy = || format!("another command works on the run {id}. {hint}");
     let command = CommandLock::take(dir)?.with_context(busy)?;
-    let _folder = command.folder().with_context(busy)?;
+    let folder = command.folder().with_context(busy)?;
+    if stop_asked(dir).is_some() && !has_command(dir)? {
+        complete_stop(dir, &command, folder.as_ref(), false, out)?;
+        return show(&Run::open(dir.to_path_buf())?, 0, None, &[], out);
+    }
     let status = Run::open(dir.to_path_buf())?.state.status;
     let runs = dir.parent().context("the run has no runs folder")?;
     // Such a run has no command, so `stop` only ends its hold.
@@ -1373,32 +1683,47 @@ fn stop_run(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
         );
         let run = Run::open(dir.to_path_buf())?;
         let at = run.state.at.clone().unwrap_or_default();
-        log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
+        let marked = mark_stop(dir, id, "", out)?;
+        // A worker can continue after the fault of its run.
+        let ended = end_workers(dir, true);
+        let told = tell_stop(dir, id, &at, out)?;
+        match ended {
+            Err(e) => not_cleaned(out, id, &hide(&format!("{e:#}")))?,
+            Ok(_) if marked && told => clean_stopped(dir, &command, folder.as_ref(), out)?,
+            Ok(_) => {}
+        }
         return show(&run, 0, None, &[], out);
     }
     let lock = dir.join("lock");
     if !waiting
-        && let Some(command) = holder(&fs::read_to_string(&lock).unwrap_or_default())
-        && is_runner(command)?
+        && let Some(runner) = holder(&fs::read_to_string(&lock).unwrap_or_default())
+        && is_runner(runner)?
     {
-        end_command(Some(dir), command.0)?;
+        end_command(Some(dir), runner.0)?;
     }
-    end_workers(dir, true)?;
-    // The ended command or an answer can write the notebook, so read it again.
-    let mut run = Run::open(dir.to_path_buf())?;
-    let now = run.state.status;
-    ensure!(
-        !waiting || now == Status::Waiting,
-        "the run {id} has the status {now:?} now, not Waiting, so stop changed nothing"
-    );
+    let marked = mark_stop(dir, id, "", out)?;
+    let halt = || -> Result<Run> {
+        end_workers(dir, true)?;
+        // The ended command or an answer can write the notebook, so read it again.
+        let mut run = Run::open(dir.to_path_buf())?;
+        let now = run.state.status;
+        ensure!(
+            !waiting || now == Status::Waiting,
+            "the run {id} has the status {now:?} now, not Waiting, so stop changed nothing"
+        );
+        halt_by_person(&mut run, waiting)?;
+        Ok(run)
+    };
+    // With no stop, no next command must complete one.
+    let run = halt().inspect_err(|_| drop_asked(dir))?;
     let at = run.state.at.clone().unwrap_or_default();
-    let place = if waiting { "question" } else { "step" };
-    let note = format!("A person stopped the run at the {place} {at}.");
-    run.halt(Status::Stopped, note)?;
-    log::event(dir, "stopped", json!({"step": at, "why": "person_stop"}));
+    let told = tell_stop(dir, id, &at, out)?;
     if held.is_none() {
         remove_alive(dir);
         Lock::set_aside(dir)?;
+    }
+    if marked && told {
+        clean_stopped(dir, &command, folder.as_ref(), out)?;
     }
     show(&run, 0, None, &[], out)
 }
@@ -1517,6 +1842,9 @@ fn show(
     }
     if state.status == Status::Stopped && note.contains(CHANGED) {
         out.line("A person must put the paper back first.")?;
+    } else if state.status == Status::Stopped && cannot_continue(run) {
+        out.line("This run cannot continue, because a cleanup removed its folders.")?;
+        out.line(&start_over(&run.dir))?;
     } else if state.status == Status::Stopped {
         out.line(&format!("To continue: codeumbrella resume {id}"))?;
         out.line("Resume only after the person says yes. An AI must not give this approval.")?;
