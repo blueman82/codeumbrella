@@ -6,6 +6,9 @@ import { STREAMS, boxHeight, headText } from './first.js';
 const smooth = THREE.MathUtils.smoothstep, K = 3.2, color = c => new THREE.Color(c), YOU = color('#ff6a1c'), BAD = color('#ff2f7d'), OK = color('#8effa8');
 export const TINT = ['#5fc9ff', '#a99bff', '#6fe0e8', '#7f8dff', '#c79bff', '#9fb8d8']; // one colour for each project
 
+// The pixels below the names and the small list on a wide page, for the history.
+const FOOT = 176;
+
 // ---------- the light of one task: threads, dots that go along them, and a head
 const PATH = `uniform vec3 uA; uniform vec4 uB; uniform vec3 uC; uniform float uT, uHead, uDam, uDim, uFade, uGap, uTall, uBase; uniform vec3 uCol;
 vec3 path(float s){ vec3 p; if(s<${Q1}){ float t=1.-s/${Q1}; p=vec3(uA.x*t, uA.y*smoothstep(.04,.96,t), uA.z*sin(t*3.1416)); }
@@ -105,9 +108,9 @@ export function streams(h) {
 
   // ---------- where the light goes. All sizes come from the window, as pixels.
   function room() { const H = V.h = innerHeight; V.w = innerWidth; const size = `${V.w} ${H}`, high = F.asks.length ? gate.offsetHeight : 0; if (tall.size !== size || !high) tall = { size, high }; tall.high = Math.max(tall.high, high, F.asks.length ? most : 0); // the next question can be shorter, and the ball does not move for that
-    const n = h.narrow(), foot = Math.max(n ? 178 : 176, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; const r = { w: V.w, top, foot, b: n && F.asks.length && gate.offsetTop ? gate.offsetTop + high - tall.high + 18 : H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? tall.high + 10 : 0)), cx: V.w / 2 }; if (F.drawer && held?.key === size) r.b = held.b; else held = { key: size, b: r.b }; return r; } // an open list does not move the ball
+    const n = h.narrow(), foot = Math.max(n ? 178 : FOOT, box.classList.contains('talk') ? document.querySelector('#bar').offsetHeight + 34 : 0), top = n ? foot0 + 26 : 74; const r = { w: V.w, top, foot, b: n && F.asks.length && gate.offsetTop ? gate.offsetTop + high - tall.high + 18 : H - foot - (n ? Math.min(H * .3, 262) : Math.max(168, gate.classList.contains('on') ? tall.high + 10 : 0)), cx: V.w / 2 }; if (F.drawer && held?.key === size) r.b = held.b; else held = { key: size, b: r.b }; return r; } // an open list does not move the ball
   function place(t) {
-    const n = slots, k = t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, side = Math.min(V.cx, V.w - V.cx), low = V.h - 176 - 92, high = document.body.classList.contains('deep') ? 226 : 190;
+    const n = slots, k = t.slot / (n - 1), T = h.narrow(), q = V.px * K, u = t.u, half = T ? .92 : .6, side = Math.min(V.cx, V.w - V.cx), low = V.h - FOOT - 92, high = document.body.classList.contains('deep') ? 226 : 190;
     u.uA.value.set(T ? -(V.cy - foot0 - 8) / q : -(V.cx - 8) / q, T ? (1 - 2 * k) * side * .8 / q : (V.cy - (high + (low - high) * k)) / q, (k - .4) * 3);
     const far = T ? V.h - V.foot - Math.min(V.h * .3, 262) + 18 - V.cy : Math.min(side * .6, side - 292, (V.cy - 96) / .56); u.uB.value.set(Math.max(40, far) / q, half - 2 * half * k, Math.min(.26, 1.05 / n), (.5 - k) * 2.4); u.uC.value.set((V.w - (T ? 24 : 44) - V.cx) / q, (V.cy - (V.h - 122)) / q, .6);
   }
@@ -119,8 +122,8 @@ export function streams(h) {
   function label() {
     const L = [], R = [], W = V.w; for (const t of S) { const left = t.p < Q1 + .01, [x, y] = at(left ? .035 : clamp(t.u.uHead.value, Q1 + .02, (Q1 + Q2) / 2), t), side = V.cx + Math.sqrt(Math.max(0, V.r ** 2 - (y - V.cy) ** 2)); /* the name goes with the light, and never on the ball */ t.h ||= t.tag.offsetHeight; (left ? L : R).push({ t, x: left ? 28 : Math.min(W - 262, Math.max(x + 30, side + 16)), y: left ? y - t.h - (t.mood === 'ask' ? 32 : 20) : y - t.h / 2 }); }
     // The small list takes the lower part of the right side, and the names end above it. It also stays above a question that gets to it.
-    let under = 0; if (h.narrow() || small.hidden) small.style.bottom = small.style.maxHeight = ''; else { const lift = F.asks.length && gate.offsetLeft + gate.offsetWidth / 2 > W - 274 ? Math.max(0, V.h - gate.offsetTop - 168) : 0; small.style.bottom = `${176 + lift}px`; small.style.maxHeight = `${boxHeight(V.h - 252 - lift, R.length)}px`; under = lift + small.offsetHeight + 4; }
-    for (const l of [L, R]) { const space = V.h - (l === L ? 300 : 252 + under), one = l.length * 90 > space ? l.length * 70 > space ? ' one tiny' : ' one' : ''; for (const q of l) if ((q.t.one || '') !== one) { q.t.one = one; q.t.tag.className = 'name' + cls(q.t) + one; q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - 176 - (l === L ? 48 : under); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
+    let under = 0; if (h.narrow() || small.hidden) small.style.bottom = small.style.maxHeight = ''; else { const lift = F.asks.length && gate.offsetLeft + gate.offsetWidth / 2 > small.offsetLeft ? Math.max(0, V.h - gate.offsetTop - (FOOT - 8)) : 0; small.style.bottom = `${FOOT + lift}px`; small.style.maxHeight = `${boxHeight(V.h - FOOT - 76 - lift, R.length)}px`; under = lift + small.offsetHeight + 4; }
+    for (const l of [L, R]) { const space = V.h - (l === L ? 300 : 252 + under), one = l.length * 90 > space ? l.length * 70 > space ? ' one tiny' : ' one' : ''; for (const q of l) if ((q.t.one || '') !== one) { q.t.one = one; q.t.tag.className = 'name' + cls(q.t) + one; q.t.h = q.t.tag.offsetHeight; } l.sort((a, b) => a.y - b.y); let y = document.body.classList.contains('deep') ? 112 : 76; for (const q of l) y = (q.y = Math.max(q.y, y)) + q.t.h + 4; y = V.h - FOOT - (l === L ? 48 : under); for (const q of [...l].reverse()) { q.y = Math.min(q.y, y - q.t.h); y = q.y - 4; } }
     const top = F.asks.length ? gate.offsetTop : 1e4, side = gate.offsetLeft + gate.offsetWidth / 2 + 14; for (const q of R) if (q.y + q.t.h > top) q.x = clamp(Math.max(q.x, side), q.x, W - 262); // a name never lies on the question
     for (const { t, x, y } of [...L, ...R]) { t.tag.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const under = F.drawer && x > W / 2; /* an open list lies over the names at the right */ t.tag.style.visibility = under ? 'hidden' : ''; t.tag.style.opacity = t.leave && t.mood !== 'done' ? 0 : F.asks.length && !['ask', 'stopped', 'repair'].includes(t.mood) ? .62 : 1; }
   }
