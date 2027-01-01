@@ -1989,8 +1989,8 @@ steps:
   # A bad result goes to `look_for_outdated_test`, and then to the planner.
   # This is for a paper test that is bad in its own setup. The planner
   # corrects only that test. The attacker looks, and the builder works again.
-  # You see the tests again only if the line `skip_if` of `look_at_tests` is
-  # bad.
+  # The tests question comes again only if the line `skip_if` of
+  # `look_at_tests` is bad.
   #
   # A bad build uses a try of `plan` only for a fault that came before. After
   # the third such try the run stops. An approved test can be bad again after its correction,
@@ -4568,7 +4568,7 @@ steps:
   # does a commit of a different person on the branch.
   #
   # A no with your text sends the work to the planner. The planner corrects
-  # the spec and the tests. You then see the tests again.
+  # the spec and the tests. The tests question then comes again.
   # Each answer, yes or no, gives the steps of its `reset_tries` line
   # new tries. So a new cycle never stops for the tries of an old cycle.
   approval:

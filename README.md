@@ -12,7 +12,7 @@ Before the plan, the step `test_before` runs your test command in the sandbox of
 
 `muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
 
-Two attackers look for weak points in the plan at the same time, before you see the tests. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
+Two attackers look for weak points in the plan at the same time, before the tests question. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time. After their good results, a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
 A `security` checker reads it for weak points that a person can use to do damage. A user checker builds the work in a scratch folder. It runs the examples of the spec as a user does. It also tries things that no example names.
 
@@ -44,7 +44,7 @@ After the simplifier, the step `work_was_done` looks for a new commit after the 
 
 Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. While you look at the PR, master can change. After your yes, a merge with no `conflict` gets a reader and the GitHub checks, and no second question. A `conflict` of only the version number counts as none, because the version script repairs it. After a `conflict`, a problem or a change of the run branch on GitHub, you get the question again.
 
-A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and you see the tests again. If the fault stays, the run stops with `Parked:`. Then the chat tells you.
+A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and the tests question comes again. If the fault stays, the run stops with `Parked:`. Then the chat tells you.
 
 With no line `auto_start`, the chat then starts the next task of the queue. With that line, no new task starts until you use `resume`, `requeue`, `stop` or `clean` for the run. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
 
@@ -398,7 +398,7 @@ Some services have no socket, only a local `TCP` address, such as `localhost:543
 
 ### Run each required test with a good and a bad input
 
-A test can accept an input that it must refuse. The optional step `required_checks` finds such a test before you see the tests question. It is off by default.
+A test can accept an input that it must refuse. The optional step `required_checks` finds such a test before the tests question. It is off by default.
 
 In this example, the application accepts package versions up to a maximum. Version 2.5 is good. Version 9.0 is above the maximum.
 

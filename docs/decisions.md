@@ -4277,5 +4277,11 @@ These sentences no longer apply:
 - `ARCHITECTURE.md`: "The merge comes only after your yes."
 - `ARCHITECTURE.md`: "A usual run has no new attack."
 - `skills/codeumbrella/SKILL.md`: "it stops two times for the person."
+- `ARCHITECTURE.md` and `skills/codeumbrella/SKILL.md`: a run from the queue stops at `look_at_tests`, "as each run does".
+- `ARCHITECTURE.md` and `docs/rules/safety.md`: "Then `ste_check_plan` checks the words, and the person sees the tests."
+- `ARCHITECTURE.md`: "Only in a run of a goal, a subsequent correction of the words starts that attack again."
+- `monitoring/README.md`: "It stops at the ball for your two questions".
+- `docs/diagrams/path.svg` and `path.html`: "Only you answer".
+- Each other sentence that says that you, or the person, see the tests again. With D229, the tests question comes again.
 
 Rule: the lines with the mark D229 in `AGENTS.md` and `docs/rules/`.

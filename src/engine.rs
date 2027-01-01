@@ -4603,9 +4603,7 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
 fn checklist_is_closed(list: &str) -> bool {
     let has = |mark: &str| {
         list.lines().any(|l| {
-            let item = l
-                .trim_start()
-                .trim_start_matches(|c: char| c.is_ascii_digit() || "-*+.) ".contains(c));
+            let item = unmarked(l);
             item.get(..mark.len())
                 .is_some_and(|m| m.eq_ignore_ascii_case(mark))
         })

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1040 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="path-title path-desc" id="path-root">
         <title id="path-title">The path of a task</title>
-        <desc id="path-desc">Flowchart showing the six parts of a run from plan to merge, with the two questions that you answer by default, and a no that sends the run back to the plan.</desc>
+        <desc id="path-desc">Flowchart showing the six parts of a run from plan to merge, with the two questions. By default, you answer them. A no sends the run back to the plan.</desc>
         <defs>
       <style>#path-root { --color-paper:   #f5f5f5;   
       --color-ink:     #2d3142;   

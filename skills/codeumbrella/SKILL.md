@@ -253,7 +253,7 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - Tell the person each line with `STE note:` too. Such a line names a violation in the paper `lessons`. Correct the paper `lessons` only on the word of the person.
 - At each question, tell the person the task of the run. The note starts with the first line of the task, and then the run id.
 - `codeumbrella status` with no run id shows the oldest question first, if two or more runs wait. Its line `Waiting:` gives the count of the other questions. Tell the person how many other questions wait.
-- Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The person then sees the tests again. The PR stays open.
+- Before you send an answer, tell the person what it does. A yes continues the run. A no at `look_at_tests` sends the work back to the planner. A no at `approval` sends the work back to the planner. The tests question then comes again. The PR stays open.
 - A text of a yes at `approval` gets to a worker only after a `conflict`. A necessary correction at `approval` is a no. The person says that no, and you send it.
 - A small correction at `look_at_tests` can go with a yes. A correction of the plan or of a test at `look_at_tests` is a no.
 - If the person gives only a correction, get a clear yes or no from the person first.

@@ -4,7 +4,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## The person and the merge
 
-- After the supervisor opens the PR, the run stops for the person's approval. The block `ask_person` can let machine checks answer that question. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again. (D229)
+- After the supervisor opens the PR, the run stops for the person's approval. The block `ask_person` can let machine checks answer that question. The merge comes only after a yes. A no with a text goes to the planner, and the tests question comes again. (D229)
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
@@ -222,7 +222,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A demand for a weaker hold or automatic yes with no permission of the person gets such a line too. The line gives no permission. (D207)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
-- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A task run of a goal can have 3 more. So can a run with `look_at_tests: false`. (D229) A goal gives no yes by itself after a third correction. (D197)
+- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the tests question comes. A task run of a goal can have 3 more. So can a run with `look_at_tests: false`. (D229) A goal gives no yes by itself after a third correction. (D197)
 - For Claude, the attacker has the settings of the safety checker. For Codex, it has one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.
