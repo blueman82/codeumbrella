@@ -10,8 +10,9 @@ names no test target of the work copy, so it started no test. Each other exit
 is an error.
 It knows `cargo test`. Each other part needs one run with the same words.
 In a good command, a word after `--` goes to the tests, so it names no test
-target. A good command with such a word that can change which tests run does
-not count. Each word of the part is on the same side of `--` in that command.
+target. Each word of the part is on the same side of `--` in that command.
+A good command does not count if a different word after `--` can change which
+tests run.
 """
 import os
 import re
