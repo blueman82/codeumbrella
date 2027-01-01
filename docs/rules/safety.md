@@ -331,7 +331,7 @@ These lines are for `checks: local`. (D148)
 - The stop with `no paper to correct` stays for a problem that no step owns. (D56)
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run. (D57)
-- A follow-up task comes only from four sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. The third is a point of a yes. The yes is at `look_at_tests` and names the point as a follow-up task. The fourth is a random test, with the proof of rule 21 of `roles/learner.md`. (D199, D230)
+- A follow-up task comes only from four sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. The third is a point of a yes. The yes is at `look_at_tests` and names the point as a follow-up task. The fourth is a random test, with the proof of rule 21 of `roles/learner.md`. (D199, D231)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - A follow-up task cannot make a hold or an automatic yes weaker, unless an answer of the person names it. The learner writes no file and no point for such a checker note or point of a yes. The safety checker refuses one, and writes a line `For the person:` for each left-out thing. (D202)
