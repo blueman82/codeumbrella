@@ -1,7 +1,9 @@
 //! Tests of the commands that end the hold of a fault. The held text names
 //! each such command. `clean` with the id of a goal names each fault that it
 //! ends. They start the built command in a trial project, and they write the
-//! run folders themselves. No worker, no network.
+//! run folders themselves. No worker, no network. Some tests look at the text
+//! of `status` for a run or a goal after `clean`, or with a file that is not
+//! readable.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -233,4 +235,122 @@ fn clean_of_a_goal_with_no_automatic_start_prints_no_line() {
     let (out, _) = good(&dir, &["clean", GOAL]);
     assert_eq!(closed(&out), Vec::<String>::new(), "{out}");
     assert_held(&dir, "2 other runs");
+}
+
+/// A sheet whose goal starts its task runs in the step `work`.
+const GOAL_SHEET: &str = r#"conductor: {max_runs: 1, after: one, next: work, again: try}
+start: one
+goal: one
+steps:
+  one: {type: person}
+  work: {type: runs, next: try}
+  try: {type: command, run: [["true"]]}
+"#;
+
+/// The start of the line that offers the command `resume`.
+const OFFER: &str = "To continue: codeumbrella resume";
+
+/// A project with the stopped goal `GOAL`.
+fn with_stopped_goal(task: &str) -> common::TempDir {
+    let dir = project();
+    fs::write(dir.join(SHEET), GOAL_SHEET).unwrap();
+    let goal = json!({
+        "at": "work", "is_goal": true, "conducting": true,
+        "goal_tasks": {task: 1},
+        "results": {"look_at_tasks": {"ok": true, "summary": ""}},
+    });
+    put_run(&dir, GOAL, FAULT, &goal);
+    dir
+}
+
+/// Each of `parts` is in the text, one after the other.
+#[track_caller]
+fn in_sequence(said: &str, parts: &[&str]) {
+    let mut rest = said;
+    for part in parts {
+        let Some((_, after)) = rest.split_once(*part) else {
+            panic!("no {part:?} there: {said}");
+        };
+        rest = after;
+    }
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    let mode = fs::Permissions::from_mode(mode);
+    fs::set_permissions(path, mode).unwrap();
+}
+
+/// A goal that `clean` closed starts no task. The hold of its task stays.
+#[test]
+fn a_cleaned_goal_does_not_say_that_it_starts_its_tasks() {
+    let name = format!("{GOAL}-01-a.txt");
+    let dir = with_stopped_goal(&name);
+    let goal = dir.join(RUNS).join(GOAL);
+    for folder in ["papers/tasks", "work"] {
+        fs::create_dir_all(goal.join(folder)).unwrap();
+    }
+    fs::write(goal.join("papers/tasks").join(&name), "Do a\n").unwrap();
+    put_run(&dir, ONE, FAULT, &json!({"goal": GOAL}));
+    let task = dir.join(RUNS).join(ONE);
+    let start = json!({
+        "seq": 1, "time": "2026-12-31T08:00:00Z", "event": "started",
+        "queue_file": name,
+    });
+    let events = fs::read_to_string(task.join("events.jsonl")).unwrap();
+    fs::write(task.join("events.jsonl"), format!("{start}\n{events}")).unwrap();
+    fs::write(task.join("task.txt"), "Do a\n").unwrap();
+    let queue = dir.join(".codeumbrella/queue");
+    fs::create_dir_all(&queue).unwrap();
+    fs::write(queue.join(&name), "Do a\n").unwrap();
+    good(&dir, &["clean", GOAL]);
+    let (said, _) = good(&dir, &["queue"]);
+    in_sequence(&said, &["Held:", GOAL, "cannot continue", "a new name"]);
+    assert!(!said.contains("starts this task"), "{said}");
+    fs::remove_dir_all(task).unwrap();
+    good(&dir, &["status", GOAL]);
+    let text = fs::read_to_string(goal.join("plan.md")).expect("read the page");
+    in_sequence(&text, &["Next: the goal cannot continue.", "a new name"]);
+    assert!(!text.contains("the goal starts this task."), "{text}");
+}
+
+#[test]
+fn status_of_a_goal_with_events_that_are_not_readable_offers_resume() {
+    let dir = with_stopped_goal("01-a.txt");
+    let events = dir.join(RUNS).join(GOAL).join("events.jsonl");
+    set_mode(&events, 0o000);
+    let (said, _) = good(&dir, &["status", GOAL]);
+    set_mode(&events, 0o600);
+    in_sequence(&said, &["Status:   Stopped\n", OFFER]);
+}
+
+#[test]
+fn status_names_a_log_that_is_not_readable() {
+    let dir = project();
+    put_run(&dir, ALONE, FAULT, &json!({}));
+    let run = dir.join(RUNS).join(ALONE);
+    let start = json!({
+        "seq": 1, "time": "2026-12-31T08:00:00Z", "event": "started",
+        "queue_file": "01-a.txt",
+    });
+    let events = fs::read_to_string(run.join("events.jsonl")).unwrap();
+    fs::write(run.join("events.jsonl"), format!("{start}\n{events}")).unwrap();
+    fs::write(run.join("task.txt"), "a task").unwrap();
+    fs::write(run.join("pushed"), common::PUSHED).unwrap();
+    let opened = json!({
+        "step": "open_pr", "ok": true,
+        "summary": "https://github.com/o/r/pull/7",
+    });
+    fs::write(run.join("log.jsonl"), format!("{opened}\n")).unwrap();
+    fs::create_dir(run.join("work")).unwrap();
+    good(&dir, &["clean", ALONE]);
+    set_mode(&run.join("log.jsonl"), 0o000);
+    let (said, _) = good(&dir, &["status", ALONE]);
+    set_mode(&run.join("log.jsonl"), 0o600);
+    let parts = [
+        "cannot tell if the run has a PR",
+        "cannot read",
+        "log.jsonl",
+    ];
+    in_sequence(&said, &parts);
+    assert!(!said.contains("codeumbrella requeue"), "{said}");
 }
