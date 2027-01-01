@@ -51,6 +51,7 @@ mod merge_lock;
 mod merge_queue;
 mod merge_record;
 mod merge_walls;
+mod merged_list;
 mod new_roles;
 mod number_join;
 mod open_merge;
