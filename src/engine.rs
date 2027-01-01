@@ -892,6 +892,24 @@ pub struct Said {
 /// A chat file, or a folder that is not readable with its cause.
 pub type Chat = Result<PathBuf, (PathBuf, std::io::Error)>;
 
+/// Adds each file of `dir` with the ending `ext` to `found`. With `top`, the
+/// files are one folder below. A folder that is not readable gives an error.
+pub(crate) fn list_files(dir: &Path, ext: &str, top: bool, found: &mut Vec<Chat>) {
+    let paths = fs::read_dir(dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
+    let mut paths = match paths {
+        Ok(paths) => paths,
+        Err(e) => return found.push(Err((dir.into(), e))),
+    };
+    paths.sort_by_key(fs::DirEntry::path);
+    for path in paths.iter().map(fs::DirEntry::path) {
+        if top && path.is_dir() {
+            list_files(&path, ext, false, found);
+        } else if !top && path.extension().is_some_and(|x| x == ext) {
+            found.push(Ok(path));
+        }
+    }
+}
+
 /// Who gave the answer `word` with the text `text`. A chat and Hollis name
 /// themselves at the start of their text. The name gives no right.
 fn giver(word: &str, text: &str) -> &'static str {

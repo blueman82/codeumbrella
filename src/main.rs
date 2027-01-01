@@ -439,6 +439,9 @@ fn main() -> Result<()> {
 /// The two starts of an answer that names the person, with only their letters.
 const STARTS: [&str; 2] = ["thepersongavethisyes", "thepersongavethisno"];
 
+/// The most paths that the error names one by one.
+const MOST_PATHS: usize = 2;
+
 /// Gives the words after a start of the person. Only the ASCII letters and
 /// numbers of `text` count for the start. Gives `None` with no such start.
 fn after_start(text: &str) -> Option<&str> {
@@ -451,7 +454,7 @@ fn after_start(text: &str) -> Option<&str> {
             let (at, c) = letters
                 .next()
                 .filter(|(_, c)| c.eq_ignore_ascii_case(&want))?;
-            end = at + c.len_utf8();
+            end = at.saturating_add(c.len_utf8());
         }
         let rest = text.get(end..)?;
         let longer = rest.starts_with(|c: char| c.is_ascii_alphanumeric());
@@ -487,18 +490,26 @@ fn check_words(dir: &Path, step: &str, answer: &str, text: &str) -> Result<()> {
         return Ok(());
     };
     let mut missing = sentences(words);
+    if missing.is_empty() {
+        return Ok(());
+    }
     // A press comes first, because the chats can be large.
-    if missing.is_empty() || pressed(dir, step, answer, text) {
+    let press = pressed(dir, step, answer, text);
+    if matches!(press, Ok(true)) {
         return Ok(());
     }
     let mut not_read = look_in_chats(dir, &mut missing)?;
+    if let Err(e) = press {
+        let path = dir.join("pressed.jsonl");
+        not_read.push(format!("{}: {e}", hide(&path.display().to_string())));
+    }
     if missing.is_empty() {
         return Ok(());
     }
     let quoted: Vec<String> = missing.iter().map(|s| format!("\"{}\"", hide(s))).collect();
     // The error stays short with many files.
-    if not_read.len() > 2 {
-        let others = not_read.len() - 1;
+    if not_read.len() > MOST_PATHS {
+        let others = not_read.len().saturating_sub(1);
         not_read.truncate(1);
         not_read.push(format!("and {others} other paths"));
     }
@@ -513,13 +524,16 @@ fn check_words(dir: &Path, step: &str, answer: &str, text: &str) -> Result<()> {
 }
 
 /// Tells if Hollis wrote this answer into `pressed.jsonl` at a press.
-fn pressed(dir: &Path, step: &str, answer: &str, text: &str) -> bool {
-    // A file or a line that is not readable is no proof. The chats can give it.
-    let record = fs::read(dir.join("pressed.jsonl")).unwrap_or_default();
-    record.split(|&b| b == b'\n').any(|line| {
+fn pressed(dir: &Path, step: &str, answer: &str, text: &str) -> io::Result<bool> {
+    // With no file, Hollis wrote no press. A line that is not readable is no proof.
+    let record = match fs::read(dir.join("pressed.jsonl")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        read => read?,
+    };
+    Ok(record.split(|&b| b == b'\n').any(|line| {
         serde_json::from_slice::<Value>(line)
             .is_ok_and(|v| v["step"] == step && v["answer"] == answer && v["text"] == text)
-    })
+    }))
 }
 
 /// Removes from `missing` each sentence that the person wrote in this project
@@ -529,7 +543,9 @@ fn look_in_chats(dir: &Path, missing: &mut Vec<String>) -> Result<Vec<String>> {
     let id = dir.file_name().unwrap_or_default().to_string_lossy();
     let start = id.split('-').nth(1).and_then(|s| s.parse().ok());
     let start: u64 = start.with_context(|| format!("the run id {id} has no start time"))?;
-    let start = UNIX_EPOCH + Duration::from_secs(start);
+    let start = UNIX_EPOCH
+        .checked_add(Duration::from_secs(start))
+        .with_context(|| format!("the start time of the run id {id} is too large"))?;
     let time = OffsetDateTime::from(start)..=OffsetDateTime::now_utc();
     let project = env::current_dir()?;
     let mut not_read = Vec::new();

@@ -104,7 +104,7 @@ You can also use these commands:
 - To have Hollis as an app on an iPhone, open the address in Safari. Tap `…`, `Share`, `More` and then `Add to Home Screen`. An earlier iPhone has the Share button at the bottom. The app has no bars of Safari. The first time, tap `Open with Face ID`, or use a new code. Only one of the two is in at a time, so use the app and not Safari.
 - To get messages on the iPhone, open the app from the Home Screen. Tap the button with the phone, and tap `Send me messages`. Then tap `Send a test`. A message comes when a question waits for you or a task stops. A tap on it opens Hollis, and you answer there.
 - A message goes through Apple, because an iPhone accepts it from no other sender. Apple sees that a message came and when, and the address of the phone. It gets no text and no name of a task. The phone gets the words from your computer, through Tailscale. A pause stops the messages. `Remove this phone` also removes the address.
-- With an `order`, a message for a question comes only when Hollis leaves it to you. It also comes after 30 minutes.
+- With an `order`, a message for a question comes when Hollis leaves it to you, or after 30 minutes.
 - With two open pages of Hollis, only the page that you touched last hears you and speaks.
 - After the code, the phone shows `Set up Face ID`. Do this at home. Then you can click `Pause the phone` on the computer. `Turn on with Face ID` on the phone ends the pause, also when you are away. The phone also accepts its passcode. If the browser of the phone erases its keys, `Open with Face ID` lets you in with no new code.
 - A pause stops only the phone. Your tasks and an `order` go on. With no Face ID, there is no pause.

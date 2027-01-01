@@ -3,8 +3,8 @@
 use crate::codex::check_claude_network;
 use crate::engine::{
     AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, Chat, HOOK, HOOK_SECONDS, Hidden, INIT, Job,
-    Numbers, Outcome, SCHEMA, SHELL_TOOL, Said, Shell, Stop, Worker, hook_env, is_builder, prompt,
-    quoted, try_files, wait,
+    Numbers, Outcome, SCHEMA, SHELL_TOOL, Said, Shell, Stop, Worker, hook_env, is_builder,
+    list_files, prompt, quoted, try_files, wait,
 };
 use crate::log;
 use anyhow::{Context, Error, Result, bail, ensure};
@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
-use std::{env, fmt::Write as _, fs, fs::DirEntry, fs::File, io, path::Path, path::PathBuf};
+use std::{env, fmt::Write as _, fs, fs::File, io, path::Path, path::PathBuf};
 
 pub use crate::engine::settings_path;
 
@@ -382,28 +382,16 @@ fn ended(call: &Value, line: &Value, result: &Value) -> (Option<i64>, Option<Hid
 #[must_use]
 pub fn chats() -> Vec<Chat> {
     let own = env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty());
-    let home = || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".claude");
-    let root = own.map_or_else(home, PathBuf::from).join("projects");
-    let mut found = Vec::new();
-    list(&root, true, &mut found);
-    found
-}
-
-/// Adds the chats of `dir` to `found`. With `top`, they are one folder below.
-fn list(dir: &Path, top: bool, found: &mut Vec<Chat>) {
-    let paths = fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
-    let mut paths = match paths {
-        Ok(paths) => paths,
-        Err(e) => return found.push(Err((dir.into(), e))),
+    let home = || env::home_dir().filter(|h| h.is_absolute());
+    let root = own
+        .map(PathBuf::from)
+        .or_else(|| Some(home()?.join(".claude")));
+    let Some(root) = root else {
+        return vec![Err(("HOME".into(), io::Error::other("it is no full path")))];
     };
-    paths.sort_by_key(DirEntry::path);
-    for path in paths.iter().map(DirEntry::path) {
-        if top && path.is_dir() {
-            list(&path, false, found);
-        } else if !top && path.extension().is_some_and(|x| x == "jsonl") {
-            found.push(Ok(path));
-        }
-    }
+    let mut found = Vec::new();
+    list_files(&root.join("projects"), "jsonl", true, &mut found);
+    found
 }
 
 /// Reads one line of a chat. Gives `None` for a line with no words of the
