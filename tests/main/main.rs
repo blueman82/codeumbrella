@@ -23,6 +23,7 @@ mod leftover_lock;
 mod linked_stop;
 mod needs;
 mod note_control;
+mod own_words;
 mod proven_words;
 mod providers;
 mod queue;

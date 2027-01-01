@@ -393,7 +393,7 @@ fn main() -> Result<()> {
             let at = run.state.at.as_deref().unwrap_or("no step");
             ensure!(at == step, "the run is at {at}, not at {step}");
             let word = if *answer == YesNo::Yes { "yes" } else { "no" };
-            check_words(&run.dir, step, word, text)?;
+            check_words(&run.dir, step, word, text, run.state.since.as_deref())?;
             run.answer(*answer == YesNo::Yes, text)?;
         }
         Cmd::Resume { by, .. } => resume(&mut run, *by, &graph),
@@ -485,7 +485,13 @@ fn sentences(text: &str) -> Vec<String> {
 
 /// Refuses an answer that names the person, if its words are in no record of
 /// the person. The record is a press of Hollis, or the chats.
-fn check_words(dir: &Path, step: &str, answer: &str, text: &str) -> Result<()> {
+fn check_words(
+    dir: &Path,
+    step: &str,
+    answer: &str,
+    text: &str,
+    since: Option<&str>,
+) -> Result<()> {
     let Some(words) = after_start(text) else {
         return Ok(());
     };
@@ -494,7 +500,7 @@ fn check_words(dir: &Path, step: &str, answer: &str, text: &str) -> Result<()> {
         return Ok(());
     }
     // A press comes first, because the chats can be large.
-    let press = pressed(dir, step, answer, text);
+    let press = pressed(dir, step, answer, text, since);
     if matches!(press, Ok(true)) {
         return Ok(());
     }
@@ -517,22 +523,41 @@ fn check_words(dir: &Path, step: &str, answer: &str, text: &str) -> Result<()> {
     if !not_read.is_empty() {
         paths = format!(" Not read: {}.", not_read.join("; "));
     }
+    // A record of a press is there, but it was no proof. An earlier Hollis
+    // writes no time into it. The hint is its own paragraph, because Hollis
+    // shows only the last line of an error.
+    let mut again = "";
+    if dir.join("pressed.jsonl").exists() {
+        again = "\n\nAfter a press in Hollis that got this error, start Hollis again with `monitoring/hollis/switch on`, then press again.";
+    }
     bail!(
-        "nothing changed, because these words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. For a refusal, send the text with no start of the person: it gives no permission and needs no proof.",
+        "nothing changed, because these words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. For a refusal, send the text with no start of the person: it gives no permission and needs no proof.{again}",
         quoted.join(", ")
     )
 }
 
-/// Tells if Hollis wrote this answer into `pressed.jsonl` at a press.
-fn pressed(dir: &Path, step: &str, answer: &str, text: &str) -> io::Result<bool> {
+/// Tells if Hollis wrote this answer into `pressed.jsonl` at a press for the
+/// question of the time `since`.
+fn pressed(
+    dir: &Path,
+    step: &str,
+    answer: &str,
+    text: &str,
+    since: Option<&str>,
+) -> io::Result<bool> {
+    // With no time of the question, no press belongs to it.
+    let Some(since) = since else {
+        return Ok(false);
+    };
     // With no file, Hollis wrote no press. A line that is not readable is no proof.
     let record = match fs::read(dir.join("pressed.jsonl")) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
         read => read?,
     };
     Ok(record.split(|&b| b == b'\n').any(|line| {
-        serde_json::from_slice::<Value>(line)
-            .is_ok_and(|v| v["step"] == step && v["answer"] == answer && v["text"] == text)
+        serde_json::from_slice::<Value>(line).is_ok_and(|v| {
+            v["step"] == step && v["answer"] == answer && v["text"] == text && v["since"] == since
+        })
     }))
 }
 

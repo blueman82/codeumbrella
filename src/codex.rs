@@ -1,16 +1,17 @@
 //! The provider part for Codex: it starts one `codex exec` worker for one step.
 
 use crate::engine::{
-    AFTER_TOOL, AT_END, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, INIT, Job, Numbers, Outcome, SCHEMA,
-    Shell, Stop, Worker, hook_env, is_builder, is_shell, prompt, try_files, wait,
+    AFTER_TOOL, AT_END, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, SCHEMA, Shell,
+    Stop, Worker, is_builder, is_shell, parsed_lines, prompt, role_files, run_worker, shells,
+    try_files,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::fmt::Display;
-use std::io::{ErrorKind, Seek, Write};
-use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+use std::io::ErrorKind;
+use std::os::unix::fs::FileTypeExt;
 use std::process::Command;
-use std::{env, fs, fs::File, path::Path, path::PathBuf, time::Duration};
+use std::{env, fs, path::Path, path::PathBuf, time::Duration};
 
 /// The repair for a socket entry that is not one good path.
 pub(crate) const ONE_PATH: &str = "Write one full path of a socket, or remove the entry.";
@@ -43,14 +44,9 @@ impl Worker for Codex {
 impl Codex {
     /// Does one step. It writes the numbers of the worker into `numbers`.
     fn work(&self, job: &Job, numbers: &mut Numbers) -> Result<Outcome> {
-        let rules = fs::read_to_string(job.rules).with_context(|| {
-            format!("cannot read the rules page {}. {INIT}", job.rules.display())
-        })?;
         // The sandbox settings of the role. In the file, `{run}` is the run id,
         // `{project}` is the project folder and `{home}` is the home folder of the person.
-        let file = job.rules.with_extension("codex.txt");
-        let settings = fs::read_to_string(&file)
-            .with_context(|| format!("cannot read the settings {}. {INIT}", file.display()))?;
+        let (rules, file, settings) = role_files(job.rules, "codex.txt")?;
         let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
         // With no correct home folder, the read locks point at no folder.
         let home = env::var("HOME").context("the value HOME is not set")?;
@@ -87,41 +83,33 @@ impl Codex {
         } else {
             &[]
         };
-        let child = Command::new("codex")
-            .args(["exec", "--json", "--ephemeral", "--ignore-user-config"])
-            // With no proxy, a role with network settings gets the full internet.
-            .args(["--enable", "network_proxy"])
-            .args(["-c", "default_permissions=\"role\""])
-            .args(["-c", &format!("permissions.role={settings}")])
-            // Codex reads no `AGENTS.md` of `work` by itself: a worker can change it.
-            .args(["-c", "project_doc_max_bytes=0"])
-            .args(job.model.iter().flat_map(|m| ["-m", m]))
-            .args(
-                job.effort
-                    .map(|e| format!("model_reasoning_effort=\"{e}\""))
-                    .iter()
-                    .flat_map(|e| ["-c", e]),
-            )
-            .args(events.iter().flat_map(|e| ["-c".to_owned(), hook(e)]))
-            .arg("--output-schema")
-            .arg(&schema)
-            .arg("--output-last-message")
-            .arg(&out)
-            .arg("-")
-            // The worker does not get the GitHub token of the person.
-            .env_remove("GH_TOKEN")
-            .env_remove("GITHUB_TOKEN")
-            .envs(hook_env(job.rules, &trace, self.time_limit))
-            .current_dir(job.dir.join("work"))
-            .stdout(File::create(&trace)?)
-            .stderr(File::create(err)?)
-            .stdin(prompt_input(
-                &trace,
-                &format!("{rules}\n\n{}", prompt(job)),
-            )?)
-            .spawn()
-            .context("cannot start the codex command")?;
-        let (status, seconds) = wait(child, self.time_limit, &trace, job.dir)?;
+        let (status, seconds) = run_worker(
+            Command::new("codex")
+                .args(["exec", "--json", "--ephemeral", "--ignore-user-config"])
+                // With no proxy, a role with network settings gets the full internet.
+                .args(["--enable", "network_proxy"])
+                .args(["-c", "default_permissions=\"role\""])
+                .args(["-c", &format!("permissions.role={settings}")])
+                // Codex reads no `AGENTS.md` of `work` by itself: a worker can change it.
+                .args(["-c", "project_doc_max_bytes=0"])
+                .args(job.model.iter().flat_map(|m| ["-m", m]))
+                .args(
+                    job.effort
+                        .map(|e| format!("model_reasoning_effort=\"{e}\""))
+                        .iter()
+                        .flat_map(|e| ["-c", e]),
+                )
+                .args(events.iter().flat_map(|e| ["-c".to_owned(), hook(e)]))
+                .arg("--output-schema")
+                .arg(&schema)
+                .arg("--output-last-message")
+                .arg(&out)
+                .arg("-"),
+            job,
+            [&trace, &err],
+            &format!("{rules}\n\n{}", prompt(job)),
+            self.time_limit,
+        )?;
         numbers.seconds = Some(seconds);
         let text = fs::read_to_string(&trace).unwrap_or_default();
         count_tokens(&text, numbers);
@@ -176,48 +164,6 @@ fn network_text(entry: &str) -> &str {
         }
     }
     entry
-}
-
-/// The one internet host that a project can give a Claude role.
-const API_HOST: &str = "api.anthropic.com";
-
-/// Refuses settings with a bad socket entry, or with a host other than `API_HOST`.
-/// A text that is not JSON gets no check, so `claude` reports its error.
-pub(crate) fn check_claude_network(settings: &str, path: &Path) -> Result<()> {
-    let file: Value = serde_json::from_str(settings).unwrap_or_default();
-    let network = &file["sandbox"]["network"];
-    check_sockets(network, path)?;
-    let hosts = &network["allowedDomains"];
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    ensure!(
-        hosts.is_null() || *hosts == serde_json::json!([API_HOST]),
-        "the settings file {name} lets a worker connect to {hosts}. Keep only \"{API_HOST}\" in allowedDomains."
-    );
-    Ok(())
-}
-
-/// Refuses a socket entry that is not the one path of a local service. It
-/// also refuses a socket next to an internet host.
-fn check_sockets(network: &Value, file: &Path) -> Result<()> {
-    let all = &network["allowAllUnixSockets"];
-    if !all.is_null() && *all != false {
-        let cause = "It opens all sockets.";
-        return bad_socket(file, all, cause, "Remove allowAllUnixSockets.");
-    }
-    let sockets = &network["allowUnixSockets"];
-    if sockets.is_null() {
-        return Ok(());
-    }
-    let hosts = &network["allowedDomains"];
-    if !hosts.is_null() {
-        let cause = "A role with a socket cannot have an internet host.";
-        let repair = "Keep the socket or the internet host, not the two.";
-        return bad_socket(file, hosts, cause, repair);
-    }
-    match sockets.as_array().map(Vec::as_slice) {
-        Some([Value::String(path)]) => check_socket(file, path),
-        _ => bad_socket(file, sockets, "It is not a list with one path.", ONE_PATH),
-    }
 }
 
 /// Gives the error for a bad socket entry in the settings file `file`.
@@ -291,16 +237,14 @@ fn link_target(link: &Path) -> Result<PathBuf> {
 /// always `None`. A line that is not JSON does not count.
 #[must_use]
 pub fn read_shells(text: &str) -> Vec<Shell> {
-    acts(text).into_iter().filter_map(Act::shell).collect()
+    shells(acts(text))
 }
 
 /// The shell commands and the good edits of a Codex `trace`, in their
 /// sequence. The `trace` does not show the time limit of a command. Thus no
 /// command counts as a stop at a time limit.
 pub(crate) fn acts(text: &str) -> Vec<Act> {
-    let events = text
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    let events = parsed_lines(text).into_iter();
     let act = |event: Value| {
         let item = &event["item"];
         if event["type"] != "item.completed" {
@@ -408,25 +352,6 @@ fn one_word(text: &str) -> Option<String> {
         }
     }
     Some(word)
-}
-
-/// Opens the worker's standard input without using a command argument.
-pub(crate) fn prompt_input(trace: &Path, text: &str) -> Result<File> {
-    let path = trace.with_extension("prompt.tmp");
-    let mut input = File::options()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)
-        .context("cannot open the worker prompt")?;
-    // Unlink the file before writing so a stop leaves no prompt file.
-    fs::remove_file(&path).context("cannot unlink the worker prompt")?;
-    input
-        .write_all(text.as_bytes())
-        .context("cannot write the worker prompt")?;
-    input.rewind().context("cannot rewind the worker prompt")?;
-    Ok(input)
 }
 
 /// Adds the tokens of each `turn.completed` line of the `trace` into `numbers`.

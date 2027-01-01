@@ -1,5 +1,5 @@
 {
   "name": "codeumbrella",
   "description": "Give a task to the codeumbrella software factory from a chat, and answer its questions.",
-  "version": "0.30.1"
+  "version": "0.31.0"
 }

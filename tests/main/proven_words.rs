@@ -173,6 +173,18 @@ fn tool_result(dir: &Path, text: &str, result: &Value) -> Value {
     no_origin(dir, &json!([item]), &more)
 }
 
+/// The dialog call of the AI. Each tool result here has its id.
+fn dialog_call(dir: &Path) -> Value {
+    let item = json!({
+        "type": "tool_use",
+        "id": "t",
+        "name": "AskUserQuestion",
+        "input": {"questions": []},
+    });
+    let message = json!({"role": "assistant", "content": [item]});
+    line(dir, &json!({"type": "assistant", "message": message}))
+}
+
 /// A selection of the person in a dialog.
 fn dialog(dir: &Path, question: &str, selected: &Value) -> Value {
     let result = json!({
@@ -223,12 +235,18 @@ fn is_refused(dir: &Path, id: &str, kept: &[Vec<u8>], o: &Output) -> String {
     text
 }
 
-/// Sends a yes with `text`. The chat has only `lines` and private words.
-#[track_caller]
-fn refuses(dir: &Path, id: &str, lines: &[Value], text: &str) -> String {
-    let mut chat = vec![typed(dir, PRIVATE)];
+/// Writes the chat with private words, a dialog call and then `lines`.
+fn write_chat(dir: &Path, lines: &[Value]) {
+    let mut chat = vec![typed(dir, PRIVATE), dialog_call(dir)];
     chat.extend_from_slice(lines);
     write_lines(&chat_file(dir), &chat);
+}
+
+/// Sends a yes with `text`. The chat has only `lines`, private words and a
+/// dialog call.
+#[track_caller]
+fn refuses(dir: &Path, id: &str, lines: &[Value], text: &str) -> String {
+    write_chat(dir, lines);
     let kept = record(dir, id);
     is_refused(dir, id, &kept, &send(dir, id, "yes", text))
 }
@@ -248,9 +266,7 @@ fn is_done(dir: &Path, id: &str, o: &Output) {
 /// Sends a yes with `text`, as `refuses` does. The yes goes through.
 #[track_caller]
 fn accepts(dir: &Path, id: &str, lines: &[Value], text: &str) {
-    let mut chat = vec![typed(dir, PRIVATE)];
-    chat.extend_from_slice(lines);
-    write_lines(&chat_file(dir), &chat);
+    write_chat(dir, lines);
     is_done(dir, id, &send(dir, id, "yes", text));
 }
 
@@ -745,29 +761,56 @@ fn an_answer_with_no_start_of_the_person_needs_no_proof() {
     }
 }
 
-/// Hollis writes the record of a press before it sends the answer.
+/// Hollis writes the record of a press before it sends the answer. The record
+/// has the time of the question from the notebook.
 #[test]
 fn the_record_of_a_press_is_a_proof_only_for_the_same_answer() {
     let dir = project();
     let id = start(&dir);
     let text = yes("Keep the lint. The mark is good");
     let file = run_file(&dir, &id, "pressed.jsonl");
-    let good = json!({"step": "ask", "answer": "yes", "text": text});
-    let change = |key: &str, value: &str| {
+    let state = fs::read(run_file(&dir, &id, "state.json")).unwrap();
+    let state: Value = serde_json::from_slice(&state).unwrap();
+    let since = &state["since"];
+    assert!(since.is_string(), "{state}");
+    let good = json!({
+        "step": "ask",
+        "answer": "yes",
+        "text": text,
+        "since": since,
+    });
+    let change = |key: &str, value: Value| {
         let mut different = good.clone();
-        different[key] = value.into();
+        different[key] = value;
         different
     };
+    // Hollis of an earlier version writes no time.
+    let mut no_time = good.clone();
+    no_time.as_object_mut().unwrap().remove("since");
     for bad in [
-        change("step", "approval"),
-        change("answer", "no"),
-        change("text", &yes("Keep the lint.")),
-        change("text", "Keep the lint. The mark is good"),
+        change("step", "approval".into()),
+        change("answer", "no".into()),
+        change("text", yes("Keep the lint.").into()),
+        change("text", "Keep the lint. The mark is good".into()),
+        change("since", "2025-12-01T11:10:00Z".into()),
+        change("since", Value::Null),
+        no_time.clone(),
         json!("The mark is good"),
     ] {
         write_lines(&file, &[bad]);
         refuses(&dir, &id, &[], &text);
     }
+    // With no time in the notebook, no record is a proof.
+    let notebook = run_file(&dir, &id, "state.json");
+    let kept = fs::read(&notebook).unwrap();
+    let mut changed = state.clone();
+    changed.as_object_mut().unwrap().remove("since");
+    write(&notebook, changed.to_string().as_bytes());
+    for bad in [good.clone(), change("since", Value::Null), no_time] {
+        write_lines(&file, &[bad]);
+        refuses(&dir, &id, &[], &text);
+    }
+    write(&notebook, &kept);
     write(&file, format!("{{\"step\n{good}\n").as_bytes());
     is_done(&dir, &id, &send(&dir, &id, "yes", &text));
 }
