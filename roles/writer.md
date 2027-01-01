@@ -67,7 +67,13 @@ You complete the PR text of one task. The PR text is for a reviewer on GitHub, w
    - Give a condition as a fact, not as an instruction to the reviewer. An example is "The report must show zero matches", not "Check the report for zero matches".
    - `body.md` has no part `## For the person` and no part `## PR text checklist`. The sheet refuses the two headings.
    - The PR text has no link to a chat transcript of an AI tool. A Claude link of this type starts with `https://claude.ai/code/session_`.
-9. Change only `title.txt`, `body.md` and `checklist.md` of the paper `pr`. In `body.md`, change parts 6 to 8, and sentences and HTML comments by rule 5 or rule 11. Do not change `title.txt` if it has no violation of STE. Write no file of the work copy. Commit nothing. Do not push, open a PR or merge.
+9. Change only `title.txt`, `body.md` and `checklist.md` of the paper `pr`. In `body.md`, change parts 6 to 8, and sentences and HTML comments by rule 5 or rule 11.
+   - Do not change `title.txt` if it has no violation of STE and no refused words. Write no file of the work copy. Commit nothing. Do not push, open a PR or merge.
+   - In each try, look in `title.txt` for refused words. No report is necessary for this. White space counts as one space, and capital or small letters have the same result.
+   - The words `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]` and `[actions skip]` stop the checks on GitHub.
+   - A closing word before an issue can close that issue. The words are `close`, `closes` and `closed`. The list also has `fix`, `fixes`, `fixed`, `resolve`, `resolves` and `resolved`. A `:` can come before the issue.
+   - An issue is `#5`, `GH-5`, `owner/repo#5` or a GitHub link. A closing word directly before `#` and a digit is also refused, such as `fixes#5`.
+   - Correct such a title and keep its meaning. For example, `Repair the count, fixes #5` becomes `Repair the count of issue 5`.
 10. The sandbox of a worker blocks `ps`, `pgrep` and `pkill`.
 11. Plain words for a person. A sentence has 20 words at the maximum. A paragraph has 6 sentences at the maximum. Use the active voice. Use no semicolon.
    - Write history only into `docs/decisions.md` or into the PR text. History is a date, a cause, a run id or a PR number.

@@ -3506,3 +3506,74 @@ These rule sentences no longer apply:
 - "A stopped run needs `resume`, with the person's yes." This applies only to a run that can continue.
 
 Rule: `docs/rules/safety.md`, the lines with the mark D207.
+
+## D207. Only the words of the person give a permission
+
+Date: 31 December 2026.
+
+The cause: a chat that forgot its name, or wrote its own task, gave a permission. D202 named these two as limits. `check_security` also found that the ban on `Files:`, `Needs:` and `Test command:` covered only lines in a point.
+
+The selected solutions:
+
+- The rules pages tell which answer gives a permission. The label of the log does not change.
+- Hollis adds the start only with a press, because a press shows that the person agrees.
+- Hollis removes each start that its AI wrote, and each hidden mark. Thus the card shows all that goes out.
+- A task permits a weaker hold or automatic yes only with the words of the person and their date.
+- An answer that refuses or takes back a permission counts from each giver. It only makes a check more strict.
+- The notes file has no `Files:`, `Needs:` or `Test command:` line before its first point.
+
+The rejected solutions:
+
+- The supervisor gives a different label to an answer with no name. The task keeps the label and `src/engine.rs`.
+- Hollis adds the start to each text. A spoken word or a text of the AI then gives a permission.
+- A text with a hidden mark goes out with no start. The person then does not know that the permission went away.
+
+The known limits:
+
+- A chat can write an incorrect start or an incorrect quote. No check finds it.
+- The AI of Hollis can write an incorrect quote into a queue task.
+- A task in the queue from before this change has no words of the person. The person can give the permission in an answer.
+
+This change ends a part of D199 and D202. There, the text of a task alone gives permission for a weaker hold or automatic yes. It also changes two known limits of D202. After this change, a queue task of a chat needs the words of the person. An answer with no name gives no permission.
+
+This change ends or changes these sentences:
+
+- `roles/safety.md`: "For a hold or an automatic yes, a task that tells the work to make the change names it."
+- `roles/safety.md`: "The words `weaker` or `permission` are not necessary."
+- `roles/safety.md`: "Give `ok: false` for a line in a point that starts with `Files:`, `Needs:` or `Test command:`."
+- `roles/safety.md`: "The lines `Files:` and `Test command:` after the last point are not in a point."
+- `roles/learner.md`: "No line in a point starts with `Files:`, `Needs:` or `Test command:`."
+- `skills/codeumbrella/SKILL.md`: "After a no, run `codeumbrella answer <run id> <step> no '<what the person said>'`."
+- `README.md`: "An answer of a chat, of Hollis or of the rule of a goal gives no permission."
+- `roles/planner.md`: "Such a line covers only three kinds of demand. One is work in `.github`, `.claude` or `.codeumbrella`. The second is a demand that makes a rule, check, test or wall weaker. The third is a check with a local service that no role can use."
+
+Rule: `docs/rules/safety.md`, the lines with the mark D207. `roles/safety.md`, rules 9, 11 and 12. `roles/learner.md`, rule 21.
+
+## D208. The title of a change has no command for GitHub
+
+Date: 31 December 2026.
+
+The cause: `merge` puts the title of the PR into the commit on the default branch. No check read it for the words that close an issue or stop the checks. No title had them in 203 PRs, but a worker can write them.
+
+The check is a part of the shared command `check_headings`, which six steps run. A new command in each of these steps was the other solution, and the plan rejected it. `merge` does not change, as the task tells.
+
+The check reads the text that `gh` gets from `$(cat title.txt)`. So a NUL byte hides no word. It uses `awk`, so the steps need no new tool. It refuses `fixes#5`, because its effect on GitHub is doubtful.
+
+The error names one find, and words in brackets come first. It shows 50 characters of the words at the most, so it is complete in a note.
+
+The person writes the title of a goal, and no worker corrects it. So `open_goal_pr` changes the signs that GitHub reads as a command. A stop with an error was the other solution. It stops a goal after all its tasks. The function `clean` also changes all brackets, so the step does not use it.
+
+The known limits:
+
+- The person can change the title on GitHub, and no step checks it after that.
+- The PR text can close an issue at the merge.
+- The next step in the error is incorrect for a goal, because a goal has no `write_pr`.
+
+This change ends or changes these sentences:
+
+- `roles/builder.md`: "The writer changes the title only for a violation of STE."
+- `roles/writer.md`: "Do not change `title.txt` if it has no violation of STE."
+- `docs/rules/safety.md`: "It changes the title only for a violation of STE."
+- `AGENTS.md`: "It corrects an incorrect sentence of parts 1 to 5, and the title after a violation of STE."
+
+Rule: `docs/rules/merge.md`, `docs/rules/sheet.md`, `docs/rules/safety.md` and `AGENTS.md`, the lines with the mark D208. `roles/writer.md`, rule 9.

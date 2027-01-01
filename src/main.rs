@@ -359,7 +359,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Cmd::Status { run, wait } => return status(&cli, &runs, run.as_deref(), *wait, &mut out),
-        Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(runs.join(run)),
+        Cmd::Answer { run, .. } | Cmd::Resume { run, .. } => Some(run_folder(&runs, run)?),
         Cmd::Run { .. } | Cmd::Goal { .. } | Cmd::AutoStart => None,
         Cmd::GoalTask { goal, file } => goal_task_target(&runs, goal, file)?,
     };

@@ -25,9 +25,14 @@ class Slow(Refused):
 COMMANDS = ('test command:', 'full check:', 'limit check:')  # the lines of a task that hold a command, as `is_command` in the sheet
 # The marks and letters that show nothing. All other hidden characters have a category of Unicode that starts with C or Z.
 HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U0001d159\U000e0000-\U000e0fff]')
+# The words that show that the person gives an answer. A rules page gives a permission only to a text with one of them.
+GIVEN = {True: 'The person gave this yes.', False: 'The person gave this no.'}
+# The starts that the AI wrote at the start of an answer. Only Hollis can add one, and only for a press.
+WRITTEN = re.compile(f'^(?:(?:{"|".join(map(re.escape, GIVEN.values()))}) ?)+')
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 OFF = 'auto-start.off'  # while this file is there, no task starts by itself
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
+WORDS = 1500  # the most characters that Hollis takes from the words of an answer or of a reader
 # A line of a checker for the person, and a line of a list. Spaces, a list mark or a bold mark can come first.
 MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
 NOTE = re.compile(rf'(?:{MARK})?[ \t]*(?:\*\*|__)?For the person\b[^:]*:')
@@ -37,6 +42,12 @@ ITEM = re.compile(MARK)
 def unseen(text):
     """If the text has a mark that nobody sees. It can hide or turn the words that the person reads on the card."""
     return any(unicodedata.category(x)[0] in 'CZ' and x not in '\n\t ' or HIDDEN.match(x) for x in text)
+
+
+def answer_words(text):
+    """The words of an answer: with no hidden mark, and with no start that the AI wrote."""
+    seen = ''.join(x for x in ' '.join(text.split()) if not unseen(x))
+    return WRITTEN.sub('', ' '.join(seen.split()))[:WORDS]
 
 
 def text_of(path):
@@ -297,16 +308,21 @@ class Acts:
                         raise Refused('This question is about a list of tasks. Please answer it in a chat.')
                     if step == 'approve_goal':
                         raise Refused('This question merges a full goal. Please answer it in a chat.')
-                    yes, text = bool(q.get('yes')), ' '.join(str(q.get('text') or '').split())[:1500]
+                    yes, text = bool(q.get('yes')), answer_words(str(q.get('text') or ''))
                     if not yes and not text:
                         raise Refused('Tell me what is wrong, and I send it with the no.')
                     c['more'], wait = self.question(r)
                     c['press'] = read or yes and step != 'look_at_tests'
                     c['title'] = f'{"Yes" if yes else "No"} to the {"tests" if step == "look_at_tests" else "change" if step == "approval" else "question"} of “{name(r["id"])}”?'
                     c['text'] = ('The work goes on.' if step == 'look_at_tests' else ('' if wait else r.get('checks', '') + ' ') + 'The change then goes live. I cannot undo it.') if yes else f'It goes back to the plan with: “{text}”'
+                    if yes and text:
+                        c['text'] += f' With your words: “{text}”'
+                    if text and not c['press']:
+                        c['text'] += ' A permission does not count from this card. Give it in a chat.'
                     c['wait'] = wait if yes else []
                     c['link'] = r.get('link')
-                    c['args'] = ['answer', r['rid'], step, 'yes' if yes else 'no', *([text] if text else [])]
+                    given = f'{GIVEN[yes]} {text}' if c['press'] else text
+                    c['args'] = ['answer', r['rid'], step, 'yes' if yes else 'no', *([given] if text else [])]
                 elif do == 'stop':
                     if status not in ('Running', 'Waiting'):
                         raise Refused(f'{name(r["id"])} does not run now.')
@@ -776,11 +792,11 @@ class Acts:
         what = 'tests' if step == 'look_at_tests' else 'change'
         said = f"Hollis gave this {v['verdict']}, not the person, with the authority the person gave on {self.order['day'] if self.order else ''}. A new reader checked the {'plan' if what == 'tests' else 'change'} first."
         if v['verdict'] == 'person' or v['verdict'] == 'no' and not self.once(r, f'no {step}', 2):
-            return self.told(r['id'], 'waits for you: ' + words.clean(v['reason'])[:1500])
+            return self.told(r['id'], 'waits for you: ' + words.clean(v['reason'])[:WORDS])
         if self.mark(self.find(r['id'])) != mark:
             return  # a chat was first
-        text = said + (' ' + ' '.join(v['reason'].split())[:1500] if v['verdict'] == 'no' else '')
-        news = f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:1500]
+        text = said + (' ' + ' '.join(v['reason'].split())[:WORDS] if v['verdict'] == 'no' else '')
+        news = f'got a yes for its {what}.' if v['verdict'] == 'yes' else f'got a no for its {what}: ' + words.clean(v['reason'])[:WORDS]
         with self.lock:
             if self.order:
                 self.order['sent'] = [r['id'], news, self.answers(r['id'])]

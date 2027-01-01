@@ -22,3 +22,4 @@ mod run_tests_step;
 mod simulated_claude;
 mod stop_card;
 mod waits_are_no_work;
+mod words_of_the_person;

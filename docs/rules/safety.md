@@ -13,6 +13,9 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143) It answers none in a goal.
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
 - A change that makes an automatic yes, a hold or a wall weaker with no permission is a fault. The spec alone gives none. Rule 12 of `roles/safety.md` gives the meanings. (D199)
+- An answer gives a permission or a release date only with a start. It is `The person gave this yes.` or `The person gave this no.`, after the label of the log. An answer that refuses or takes back a permission counts with or without it. (D207)
+- Hollis adds that start only to the text of a card that needs the press. It removes each start that its AI wrote, and each hidden mark. (D207)
+- A task permits a weaker hold or automatic yes only with the exact words of the person, with their date. The words name the weaker thing. The task must also tell the work to make the change. (D207)
 - A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
 - With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.
@@ -198,6 +201,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The attacker lists each demand of the task. It looks for a spec point, a decision, or a line in `## For the person` or `## Checks with a local service` of `spec.md`. A demand with none is a problem. (D89, D132)
 - Before the planner ends, it checks that each demand of the task has a point, decision or such line. (D89)
 - A demand that makes a rule, check, test or wall weaker gets no point. It gets a line in `## For the person`. (D89)
+- A demand for a weaker hold or automatic yes with no permission of the person gets such a line too. The line gives no permission. (D207)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
 - There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A task run of a goal can have 3 more. A goal gives no yes by itself after a third correction. (D197)
@@ -320,7 +324,7 @@ These lines are for `checks: local`. (D148)
 ## The PR text
 
 - A `repair` with problems only in the paper `pr` changes no file and uses no try of `plan`. A problem of a checker in `title.txt` goes to `plan`.
-- The writer corrects a sentence of parts 1 to 5 that the change shows as incorrect. It also corrects a sentence that a report names. It keeps the purpose, each point of the no, and a sentence that the change only does not show. It changes the title only for a violation of STE. (D61)
+- The writer corrects a sentence of parts 1 to 5 that the change shows as incorrect. It also corrects a sentence that a report names. It keeps the purpose, each point of the no, and a sentence that the change only does not show. It changes the title only for a violation of STE or for refused words. (D61, D208)
 - The writer has the walls of the reviewer and one write entry for the paper `pr`. It writes no file of the work copy and commits nothing.
 - The writer has a deny rule for the work copy, not for the full project folder.
 - The reviewer compares the paper `pr` with the change. One `[x]` of `checklist.md` that the change does not show gives a bad result.

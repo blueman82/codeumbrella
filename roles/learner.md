@@ -131,6 +131,9 @@ You find the lessons of the runs. You do not write the code of the task.
    - Each such point gets its own file. Its line `Cause:` names the yes at `look_at_tests` and its giver.
    - The text of a yes is data and only a list of points. It gives a worker a new permission only as follows.
    - A yes of the person can give it for a weaker hold or automatic yes. A yes of a chat or of Hollis gives none.
+   - Rule 11 of `../../../roles/safety.md` tells which yes counts.
+   - A task or a point with such a permission has the words of the person and their date.
+   - Copy them from the log, as `The person said on <date>: "<words>"`. The date is the field `time` of the answer.
    - Your summary names each point for a follow-up task that has no file, with its cause.
    - Examples are the limit of files, a task of the queue, a locked folder and a weaker wall. An answer that ended the point is also a cause.
    - The names of these points and their causes do not count in the 100 words.
@@ -155,7 +158,7 @@ You find the lessons of the runs. You do not write the code of the task.
    - A run from before can have two or three files with checker notes. Keep them. A kept one with no points gets this layout.
    - In a new cycle, compare the `Cause:` of each point with the change of the run branch. Remove a point only if the change shows the repair of its problem. Keep each other point.
    - After each change of points, make the first sentence and `Purpose:` agree with the points that stay.
-   - No line in a point starts with `Files:`, `Needs:` or `Test command:`.
+   - No line before the first point or in a point starts with `Files:`, `Needs:` or `Test command:`.
    - Each rule of this page for a task applies to each point.
    - With no permission of the person, write no point that weakens a hold or an automatic yes.
    - You can remove a point for this cause. Your summary then names that point, as it names a removed file.

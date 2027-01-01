@@ -3890,19 +3890,24 @@ fn file_prints(dir: &Path) -> Result<BTreeMap<String, u64>> {
     Ok(prints)
 }
 
+/// The full `path`, with a space for each control character.
+fn shown_path(path: &Path) -> String {
+    shown(&path.display().to_string(), usize::MAX)
+}
+
 /// All the files in a paper folder, at each depth, in sequence.
 fn files(dir: &Path) -> Result<Vec<PathBuf>> {
     let (mut folders, mut files) = (vec![dir.to_path_buf()], Vec::new());
     while let Some(folder) = folders.pop() {
         let entries = fs::read_dir(&folder)
-            .with_context(|| format!("there is no paper folder {}", folder.display()))?;
+            .with_context(|| format!("there is no paper folder {}", shown_path(&folder)))?;
         for entry in entries {
             let path = entry?.path();
             if path.is_dir() {
                 folders.push(path);
             } else {
                 // A read of a named pipe with no writer has no end.
-                ensure!(path.is_file(), "not a usual file: {}", path.display());
+                ensure!(path.is_file(), "not a usual file: {}", shown_path(&path));
                 files.push(path);
             }
         }
