@@ -100,8 +100,13 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}`.
-- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. The folder has each `.md` file of that commit, and with no `.md` file it is empty. (D175, D210, D214)
+- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. The folder has each file of that commit, with the bytes of the commit. (D175, D210, D214, D218)
   - A `CLAUDE.md` with only `@AGENTS.md` is not there. (D175, D214)
+  - A link to a file is a plain file there. A link to a folder of the commit stays a link, and no link goes out of the folder. (D218)
+  - A submodule, and a link with no target in the commit, are not there. The step prints `Not in approved-rules: <path>` for each one. (D218)
+  - Two names can have one path on a disk. Then one name gives its file, and the other one gives that line. A plain file comes before a link. (D218)
+  - After the folder is at its position, the step writes the file `approved-rules.full` into the run folder. (D218)
+  - In a task run of a goal, `take_master` stops with its own line if `origin` has no trial branch. (D218)
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
   - If `jq` cannot read the notebook, `copy` goes on. `set_version` stops such a run with the exit status 2.
@@ -252,7 +257,8 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - A file with two links is in the queue, or a run took it. A second start only moves it out of `follow-ups`. (D215)
   - Each start finds the last name of the queue again. So a new task comes after each task that waits.
   - A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`, with the time in UTC. A `~` comes before it only if the last name makes it necessary. A name has 200 bytes at the maximum. `monitoring/hollis/queue_names.py` has the same rule. (D195, D215)
-- `clean_up` accepts a folder `work` or `clean` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127)
+- `clean_up` accepts a folder `work`, `clean` or `approved-rules` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127, D218)
+- `clean_up` and `clean_goal` remove `approved-rules.full` before `approved-rules`. (D218)
 - A project in the temp folder of the computer does not go into the list of projects.
 
 ## A goal
