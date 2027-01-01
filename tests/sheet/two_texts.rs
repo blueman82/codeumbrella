@@ -11,6 +11,7 @@ use crate::merge_head::{Flow, commit, git, good, pair};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const LOG: &str = "CHANGELOG.md";
@@ -246,7 +247,8 @@ fn the_first_line_of_the_record_is_the_commit_of_head() {
     assert_eq!(lines, format!("{head}\n{own}\n"));
 }
 
-/// The fetch writes the two names. A symbolic ref there must move no branch.
+/// The fetch writes the two names. The step refuses a symbolic ref there and
+/// does not remove it. After the next step of the error, the run goes on.
 #[test]
 fn a_symbolic_ref_at_a_name_of_the_fetch_moves_no_branch() {
     let names = [
@@ -260,6 +262,23 @@ fn a_symbolic_ref_at_a_name_of_the_fetch_moves_no_branch() {
         git(&work, &["branch", "keep", &first]);
         git(&work, &["symbolic-ref", name, "refs/heads/keep"]);
         flow.new_master("later.txt", "later\n");
+        assert!(!flow.alone("take_master"), "{name}: a good result");
+        let error = flow.error();
+        let next = format!("symbolic-ref --delete {name}");
+        for part in [next.as_str(), "codeumbrella resume run-1"] {
+            assert!(error.contains(part), "no {part}: {error}");
+        }
+        assert_eq!(git(&work, &["symbolic-ref", name]), "refs/heads/keep");
+        assert_eq!(git(&work, &["rev-parse", "keep"]), first, "{name}");
+
+        // The person copies the full command from the error.
+        let from = error.find("git -c").expect("no full command");
+        let to = error.find(&next).unwrap() + next.len();
+        let mut command = Command::new("sh");
+        command.args(["-c", &error[from..to]]);
+        command.current_dir(flow.home().parent().unwrap());
+        let out = common::output(&mut command);
+        assert!(out.status.success(), "{error}: {out:?}");
         assert!(flow.alone("take_master"), "{name}: {}", flow.run.state.note);
         assert_eq!(git(&work, &["rev-parse", "keep"]), first, "{name}");
     }

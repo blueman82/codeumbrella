@@ -40,6 +40,7 @@ mod learner;
 mod lesson_entry_owner;
 mod lesson_test_owner;
 mod lessons_keep;
+mod linked_git;
 mod local_checks;
 mod local_position;
 mod local_sandbox;
