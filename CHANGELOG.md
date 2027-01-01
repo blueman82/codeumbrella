@@ -9,6 +9,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - On the first screen of Hollis, all stopped tasks stay for 24 hours after they stop, with no maximum count. Merged tasks can stay for 24 hours, not 14.
+
+## [0.29.0] - 2027-01-01
+
+### Changed
+
 - Breaking: `codeumbrella answer` refuses a permission with words that you did not write. It looks for the words in your Claude chats of the project, from the time of the run. It also refuses a no with `The person gave this no.` and no proof, and the error tells how to send it. Run `monitoring/hollis/switch on`, so that Hollis starts again.
 
 ## [0.28.0] - 2027-01-01
@@ -1844,7 +1849,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.28.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.29.0...master
+
+[0.29.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.29.0
 
 [0.28.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.28.0
 
