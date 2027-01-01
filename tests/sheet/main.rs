@@ -31,6 +31,7 @@ mod goal_end;
 mod goal_long_path;
 mod heading_bom;
 mod history;
+mod indented_command;
 mod inspector_model;
 mod join_master;
 mod join_text;

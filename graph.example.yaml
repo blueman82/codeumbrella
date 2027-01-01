@@ -5495,6 +5495,7 @@ steps:
             def blank: test("^[ \t]*$");
             def is_text: (startswith("Purpose:") or startswith("Files:") or startswith("Needs:") or blank) | not;
             def is_command: startswith("Test command:") or startswith("Full check:") or startswith("Limit check:");
+            def indented: capture("^[ \t]+(?<word>(Test command|Full check|Limit check|Needs|Files|Purpose):)").word;
             def of($field): [.lines[] | select(startswith($field)) | ltrimstr($field) | trim];
             def edges: if . == [] then . elif .[0] | blank then .[1:] | edges
               elif .[-1] | blank then .[:-1] | edges else . end;
@@ -5511,6 +5512,8 @@ steps:
                 elif any($t.lines[]; is_command) then
                   first($t.lines[] | select(is_command)) as $line
                   | "the task \($n) has a line that starts with `\($line | split(":")[0]):`. Only the goal gives this line"
+                elif any($t.lines[]; indented) then
+                  "the task \($n) has a space or a tab before `\(first($t.lines[] | indented))`. Write no space and no tab before this word, or remove the line"
                 elif ($files | length) == 0 or $files[0] == "" then "the task \($n) has no line `Files:`, or it is empty"
                 elif ($files | length) > 1 then "the task \($n) has two or more lines `Files:`"
                 elif any($files[0] | split(",")[] | trim | gsub("`"; ""); . == "" or test("\\s")) then
@@ -5638,6 +5641,8 @@ steps:
             done
             [ -n "$names" ] || no "no task is in $p"
             for name in $names; do
+              word=$(sed -nE '/^[[:blank:]]+((Test command|Full check|Limit check|Needs|Files|Purpose):).*/{s//\1/p;q;}' "$d.part/$name")
+              [ -z "$word" ] || no "the task $name has a space or a tab before \`$word\`. Write no space and no tab before this word, or remove the line"
               grep -q '^Files:' "$d.part/$name" || no "the task $name has no line Files:"
               sed -n '/^Needs:/{s/^Needs://;s/^[[:space:]]*//;s/[[:space:]]*$//;p;}' "$d.part/$name" |
               while IFS= read -r need; do

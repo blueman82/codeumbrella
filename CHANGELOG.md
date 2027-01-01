@@ -10,6 +10,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - In a task of a goal, the workers read only rules files with your approval, from the default branch. Run `codeumbrella init --update`.
 
+### Fixed
+
+- `answer` and `resume` check the run id first. An id that is not a run id removes no file.
+- An error about a file in a paper shows no control character of the file name.
+- A goal refuses a task with a space or a tab before a key line, such as `Needs:`. After a refusal of `queue_tasks`, correct the file and run `resume`. Run `codeumbrella init --update`.
+
 ## [0.26.0] - 2026-12-31
 
 ### Changed

@@ -37,6 +37,7 @@ The supervisor refuses a list with one of these faults:
 - A line `Needs:` names the task itself, or a name that is not in the list.
 - Tasks wait for each other in a circle.
 - A line of a task starts with `Test command:`, `Full check:` or `Limit check:`.
+- A line has a space or a tab before a key word. The key words are `Test command:`, `Full check:`, `Limit check:`, `Needs:`, `Files:` and `Purpose:`. Such a word after a different word is good.
 - A task has a control character or a character that changes the direction of the text. A tab and a line end are good.
 
 Example:
