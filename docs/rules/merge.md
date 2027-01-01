@@ -11,7 +11,7 @@ In a task run of a goal, the words `default branch` and `master` on this page me
 - `push`, `join_master` and `copy_trial` look for passwords and keys before they push, with the command `.codeumbrella/find-keys` of the person. With no such file, they push as before. (D229)
   - The look reads the commits that the default branch does not have. A merge commit with three or more parents is a fault.
   - After a key or a fault, nothing goes to GitHub. `push` and `copy_trial` stop the run, and `join_master` goes to `take_master`.
-  - No worker repairs a key, and no step changes the history. For an example value, the person accepts it and uses `resume`. For an actual key, the person makes it invalid and uses `requeue`.
+  - No worker repairs a key, and no step changes the history. For an example value, the person accepts it and uses `resume`. For an actual key, the person makes it invalid and uses `requeue`. After a key in `copy_trial`, the person corrects its source and uses `resume`.
 - `find_pr` changes only an open PR of the run branch. With no PR, or with a closed or merged PR, the run goes to `open_pr`. (D127)
 - `open_pr` first looks for an open PR of the run branch with `gh pr list`. With one, it puts the title and the text into that PR. With none, it makes the PR. (D127)
   - A PR from a fork does not count. The look reads 1000 PRs at the maximum. (D129)

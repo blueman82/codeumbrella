@@ -3681,11 +3681,16 @@ steps:
             esac
             exit 1
           }
+          # Tells if the project has the command, and puts its path into `k`. A
+          # link with no target counts.
+          has_find_keys() {
+            k=.codeumbrella/find-keys
+            [ -e "$k" ] || [ -L "$k" ]
+          }
           # Gives 0 with no command or no key, 3 with the keys in `found`, and 1
           # with the cause in `fault`.
           find_keys() {
-            k=.codeumbrella/find-keys
-            [ -e "$k" ] || [ -L "$k" ] || return 0
+            has_find_keys || return 0
             fault="the command is not an executable plain file with one link"
             [ ! -L "$k" ] && [ -x "$k" ] && [ -n "$(find "$k" -prune -type f -links 1)" ] || return 1
             kg() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.quotePath=false --no-replace-objects -C "$r/clean" "$@"; }
@@ -3726,7 +3731,10 @@ steps:
           sha=$(git -C .codeumbrella/runs/{run}/clean rev-parse --verify refs/heads/codeumbrella/{run}) || exit 1
           printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed || exit 1
           # Only the output of the last command goes into the log.
-          [ -e .codeumbrella/find-keys ] || [ -L .codeumbrella/find-keys ] || echo "No look for keys ran, because .codeumbrella/find-keys is not there."
+          eval "$1"
+          has_find_keys || echo "No look for keys ran, because $k is not there."
+        - sh
+        - *keys_shell
     next: follow_up
 
   # A learner writes the follow-up tasks. They have three sources. One is a

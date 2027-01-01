@@ -292,10 +292,11 @@ The command tells its result with its exit code:
 - `3`: there is a key. Standard output has one line for each one: `<line> <rule> <file>`. A rule has only small letters, digits and `-`.
 - Each other code or output is a fault of the command.
 
-After a key or a fault, nothing goes to GitHub. The error shows only the file, the line and the rule. It does not show the output of the command. `push` and `copy_trial` stop the run. `join_master` goes to `take_master`.
+After a key or a fault, nothing goes to GitHub. `push` and `copy_trial` stop the run, and `join_master` goes to `take_master`. For a key, the error shows the file, the line and the rule of each one. For a fault, it shows the cause, for example the exit code. The errors of `push` and `copy_trial` also show a next step. No error shows the output of the command.
 
 - For an example value, such as a value of a test, add it to your accepted results. Then run `codeumbrella resume <run-id>`.
 - For an actual key, make it invalid first. Then run `codeumbrella requeue <run-id>`. Add `--not-merged` if the run has a PR, and close that PR first. `requeue` works only for a run of the queue. For a different run, use `codeumbrella run` again.
+- `copy_trial` is a step of a goal. After a key there, correct its source. Then run `codeumbrella resume <run-id>`, not `requeue`. Make an actual key invalid too.
 - A run starts from a copy of your project folder. If a local commit there has the key, remove that commit before the new run.
 
 This example uses `gitleaks` and `jq`. The option `--redact` hides the value:
