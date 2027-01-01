@@ -4141,3 +4141,27 @@ These sentences of D200 are not correct after this change:
 
 - "The exporter reads the tools of the computer and the `trace` files."
 - "A test run is one Bash command that starts with the mark `: test_command; `, as for the supervisor."
+
+## D225. The temp files of an update are where no worker can write
+
+Date: 1 January 2027.
+
+The cause: some Codex workers can write in `$TMPDIR`, and the merge files of `init --update` were there. A worker of a different project could add a command to the sheet through these files.
+
+The designs:
+
+- The temp files are directly in `.codeumbrella`, where no Claude or Codex worker can write. We use this one, because only one line of code changes.
+- A folder in `$TMPDIR` that only its user can open. We rejected it, because a worker is the same user.
+- A check of the files after git ends. We rejected it, because a worker can change a file and put it back before that check.
+- Merge code of our own. We rejected it, because it is more code, and git does this work today.
+
+The known limits:
+
+- A project that is itself below `$TMPDIR` or `/tmp` stays writable for a Codex worker with that right.
+- A temp file or temp folder can stay after a kill. The person can remove it.
+
+The three projects in the list of projects of this computer have no `{...}` map on more than one line and no Windows line endings.
+
+The work for these two conditions starts again when one of them occurs.
+
+Rule: `docs/rules/safety.md`, the line with the mark D225.

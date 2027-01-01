@@ -17,6 +17,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.33.2] - 2027-01-01
 
+### Security
+
+- `codeumbrella init --update` keeps its temp files in `.codeumbrella`. So a Codex worker can no longer change them in the temp folder.
+
+## [0.33.2] - 2027-01-01
+
 ### Fixed
 
 - Breaking: `status` refuses a path as a run id, so it changes no file in a different folder. Give only the run id.
@@ -1952,6 +1958,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 [Unreleased]: https://github.com/blueman82/codeumbrella/compare/92da3b486027ed3f261f9e0b50f004b795206681...master
 
 [0.33.2]: https://github.com/blueman82/codeumbrella/commit/92da3b486027ed3f261f9e0b50f004b795206681
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.33.2...master
+
+[0.33.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.2
 
 [0.33.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.0
 

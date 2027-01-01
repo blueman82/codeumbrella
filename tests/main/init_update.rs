@@ -656,6 +656,9 @@ const LINK: &str = "ln -s \"$1\" \"$t\"";
 /// The `sh` text that starts the command with the number of the shell.
 const RUN: &str = "exec \"$0\" init --update";
 
+/// The start of the name of the temp file or temp folder of the update.
+const TEMP_NAME: &str = "codeumbrella-default-";
+
 /// Makes the sheet ready for a merge, and gives back its text.
 fn ready_to_merge(dir: &Path) -> String {
     let new = read(&home(dir, "graph.yaml"));
@@ -675,15 +678,25 @@ fn temp_of(dir: &Path) -> PathBuf {
 
 /// The paths in a folder.
 fn entries(folder: &Path) -> Vec<PathBuf> {
-    let list = fs::read_dir(folder).expect("read the temp folder");
+    let list = fs::read_dir(folder).expect("read a folder");
     list.flatten().map(|e| e.path()).collect()
+}
+
+/// The paths with the temp name of the update in the folder of the factory.
+fn merge_temps(dir: &Path) -> Vec<PathBuf> {
+    let mut found = entries(&home(dir, ""));
+    found.retain(|path| {
+        let name = path.file_name().unwrap_or_default();
+        name.to_string_lossy().starts_with(TEMP_NAME)
+    });
+    found
 }
 
 /// Runs `init --update` with `tmp` as its temp folder. Before that, `sh`
 /// runs `plant` with the name of the temp file of the update in `$t`.
 /// `exec` keeps the number of the shell, so `$$` gives that name.
 fn update_after(dir: &Path, tmp: &Path, target: &Path, plant: &str) -> Output {
-    let script = format!("t=\"$TMPDIR/codeumbrella-default-$$\"; {plant} && {RUN}");
+    let script = format!("t=\".codeumbrella/{TEMP_NAME}$$\"; {plant} && {RUN}");
     Command::new("sh")
         .arg("-c")
         .arg(script)
@@ -708,9 +721,9 @@ fn update_does_not_write_through_a_link_with_the_temp_name() {
     assert!(!o.status.success(), "{}", out(&o));
     assert_eq!(read(&target), "keep\n");
     let text = err(&o);
-    assert!(text.contains("codeumbrella-default-"), "{text}");
+    assert!(text.contains(TEMP_NAME), "{text}");
     assert_eq!(read(&home(&dir, "graph.yaml")), mine);
-    let left = entries(&tmp);
+    let left = merge_temps(&dir);
     assert_eq!(left.len(), 1, "{left:?}");
     let meta = fs::symlink_metadata(&left[0]).expect("read the link");
     assert!(meta.file_type().is_symlink(), "{left:?}");
@@ -728,7 +741,7 @@ fn update_makes_no_file_through_a_link_to_nothing() {
     assert!(!o.status.success(), "{}", out(&o));
     assert!(!target.exists(), "the update made {}", target.display());
     let text = err(&o);
-    assert!(text.contains("codeumbrella-default-"), "{text}");
+    assert!(text.contains(TEMP_NAME), "{text}");
     assert_eq!(read(&home(&dir, "graph.yaml")), mine);
 }
 
@@ -740,9 +753,9 @@ fn update_does_not_write_into_a_file_with_the_temp_name() {
     let o = update_after(&dir, &tmp, &dir, "echo other > \"$t\"");
     assert!(!o.status.success(), "{}", out(&o));
     let text = err(&o);
-    assert!(text.contains("codeumbrella-default-"), "{text}");
+    assert!(text.contains(TEMP_NAME), "{text}");
     assert_eq!(read(&home(&dir, "graph.yaml")), mine);
-    let left = entries(&tmp);
+    let left = merge_temps(&dir);
     assert_eq!(left.len(), 1, "{left:?}");
     assert_eq!(read(&left[0]), "other\n");
 }
@@ -759,6 +772,98 @@ fn update_removes_its_temp_file_after_a_merge() {
     let said = line_for(&out(&o), "graph.yaml");
     assert!(said.starts_with("Merged "), "{said}");
     assert_eq!(entries(&tmp), Vec::<PathBuf>::new());
+    assert_eq!(merge_temps(&dir), Vec::<PathBuf>::new());
+}
+
+/// Only a rules page needs a merge, and `PATH` has no `git`.
+#[test]
+fn update_removes_its_temp_file_when_git_cannot_start() {
+    let dir = after_init();
+    let page = "roles/builder.md";
+    let old = format!("# a line of before\n{}", read(&home(&dir, page)));
+    put_copy(&dir, page, &old);
+    let mine = format!("{old}# mine\n");
+    fs::write(home(&dir, page), &mine).expect("write a page");
+    let tmp = temp_of(&dir);
+    let o = Command::new(env!("CARGO_BIN_EXE_codeumbrella"))
+        .args(["init", "--update"])
+        .current_dir(&dir)
+        .env("PATH", dir.join("no-tools"))
+        .env("TMPDIR", &tmp)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("HOME", dir.join("home"))
+        .output()
+        .expect("start codeumbrella");
+    assert!(!o.status.success(), "{}", out(&o));
+    let text = err(&o);
+    assert!(text.contains("cannot start git"), "{text}");
+    assert!(text.contains(page), "{text}");
+    assert_eq!(read(&home(&dir, page)), mine);
+    assert_eq!(entries(&tmp), Vec::<PathBuf>::new());
+    assert_eq!(merge_temps(&dir), Vec::<PathBuf>::new());
+}
+
+/// A `git` that first does what a worker can do. It adds a line to each file
+/// in the temp folder. Then it writes its words into a file and starts the
+/// `git` of the computer. The test puts the path of that `git` at `REAL`.
+const WORKER_GIT: &str = r#"#!/bin/sh
+find "$TMPDIR" -type f ! -name 'xcrun_db*' -exec sh -c 'echo "worker: 1" >> "$1"' _ {} \;
+printf '%s\n' "$@" >> "$CU_WORDS"
+exec 'REAL' "$@"
+"#;
+
+/// A Codex worker can write in the temp folder, but not in the folder of the
+/// factory. The update merges the sheet, a rules page and a settings file.
+#[test]
+fn a_worker_in_the_temp_folder_cannot_change_a_merged_file() {
+    let dir = after_init();
+    let sheet = format!("{}{STE}", read(&home(&dir, "graph.yaml")));
+    ready_to_merge(&dir);
+    let pages = ["roles/builder.md", "roles/builder.claude.json"];
+    let defaults = pages.map(|rel| read(&home(&dir, rel)));
+    for (rel, new) in pages.iter().zip(&defaults) {
+        let old = format!("# a line of before\n{new}");
+        put_copy(&dir, rel, &old);
+        let mine = format!("{old}# mine\n");
+        fs::write(home(&dir, rel), mine).expect("write a page");
+    }
+    let path = env::var_os("PATH").expect("a PATH");
+    let real = env::split_paths(&path)
+        .map(|p| p.join("git"))
+        .find(|p| p.is_file())
+        .expect("a git");
+    let tools = dir.join("tools");
+    fs::create_dir_all(&tools).expect("make a folder");
+    let script = WORKER_GIT.replace("REAL", &real.display().to_string());
+    common::put_tool(&tools, "git", &script);
+    let folders = [tools].into_iter().chain(env::split_paths(&path));
+    let words = dir.join("words");
+    let o = Command::new(env!("CARGO_BIN_EXE_codeumbrella"))
+        .args(["init", "--update"])
+        .current_dir(&dir)
+        .env("PATH", env::join_paths(folders).expect("a new PATH"))
+        .env("CU_WORDS", &words)
+        .env("TMPDIR", temp_of(&dir))
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("HOME", dir.join("home"))
+        .output()
+        .expect("start codeumbrella");
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(read(&home(&dir, "graph.yaml")), sheet);
+    for (rel, new) in pages.iter().zip(&defaults) {
+        assert_eq!(read(&home(&dir, rel)), format!("{new}# mine\n"), "{rel}");
+    }
+    // A worker can write in `runs`, so no file of the merge is there.
+    let (factory, runs) = (home(&dir, ""), home(&dir, "runs"));
+    let text = read(&words);
+    let is_file = |w: &&str| !w.starts_with('-') && *w != "merge-file";
+    let files: Vec<PathBuf> = text.lines().filter(is_file).map(|w| dir.join(w)).collect();
+    assert!(!files.is_empty(), "git got no file: {text}");
+    for file in files {
+        let good = file.starts_with(&factory) && !file.starts_with(&runs);
+        assert!(good, "a worker can write {}", file.display());
+    }
+    assert_eq!(merge_temps(&dir), Vec::<PathBuf>::new());
 }
 
 #[test]
