@@ -240,10 +240,11 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - `check_follow_ups` goes to `find_pr`.
 - The command step `queue_follow_ups` has no AI. It comes after `tidy_lessons` and before `clean_up`.
   - It first copies all tasks into the folder `follow-ups.part` of the run folder. One move gives that folder the name `follow-ups`. (D127)
-  - Then one move puts each task into the queue. So the queue has no part of a task.
-  - After a sudden stop, a second start adds only the tasks that are in `follow-ups`. A task that is not there is in the queue, or a run took it.
+  - Then `ln` puts each task into the queue, only if no file has the new name. That is one exclusive step. So the queue has no part of a task. (D209)
+  - A task then has a second link, its file in `follow-ups`. At the end of the step, each task file has one link. (D209)
+  - A file with two links is in the queue, or a run took it. A second start only moves it out of `follow-ups`. (D209)
   - Each start finds the last name of the queue again. So a new task comes after each task that waits.
-  - A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`, with the time in UTC. A `~` comes before it only if the last name makes it necessary. `mv -n` leaves a file that it finds, but on macOS this is not one exclusive step. A name has 200 bytes at the maximum. `monitoring/hollis/queue_names.py` has the same rule. (D195)
+  - A new name is `<date>-<time>-<milliseconds>-<short name>.<run id>.txt`, with the time in UTC. A `~` comes before it only if the last name makes it necessary. A name has 200 bytes at the maximum. `monitoring/hollis/queue_names.py` has the same rule. (D195, D209)
 - `clean_up` accepts a folder `work` or `clean` that is not there. So a second start after a sudden stop ends the run. Each other error of the remove stops the run. (D127)
 - A project in the temp folder of the computer does not go into the list of projects.
 

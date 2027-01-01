@@ -793,7 +793,8 @@ fn gigabytes(bytes: u64) -> String {
 
 /// Removes the copies and the temp folders of each Done or Stopped run, or
 /// only of the run `only`. Then it prints the freed space. With `auto`, it
-/// names each run whose fault it closed.
+/// names each run whose fault it closed. For a goal in `only`, it also names
+/// each task run whose fault no longer holds the starts.
 fn clean(runs: &Path, only: Option<&str>, auto: bool, out: &mut Out) -> Result<()> {
     // A notebook that is not readable gives no status.
     let status_of = |dir: &Path| Run::open(dir.to_path_buf()).ok().map(|r| r.state.status);
@@ -832,11 +833,22 @@ fn clean(runs: &Path, only: Option<&str>, auto: bool, out: &mut Out) -> Result<(
         if status == Status::Stopped {
             // Look before the event, which ends the fault.
             let held = auto && open_fault(runs, &dir);
+            // The end of a goal also ends the faults of its task runs.
+            let tasks = if auto && only.is_some() {
+                task_faults(runs, &id)?
+            } else {
+                Vec::new()
+            };
             match close(&dir) {
-                Ok(()) if held => out.line(&format!(
-                    "Closed: {id}. Its fault no longer holds the automatic start."
-                ))?,
-                Ok(()) => {}
+                Ok(()) => {
+                    let ended = tasks.iter().filter(|t| !open_fault(runs, t));
+                    let own = held.then(|| id.to_string());
+                    for id in own.into_iter().chain(ended.map(|t| run_id(t))) {
+                        out.line(&format!(
+                            "Closed: {id}. Its fault no longer holds the automatic start."
+                        ))?;
+                    }
+                }
                 Err(e) => {
                     log::print_line(&mut io::stderr(), &format!("Not closed: {id}: {e:#}"))?;
                 }
@@ -862,6 +874,15 @@ fn clean(runs: &Path, only: Option<&str>, auto: bool, out: &mut Out) -> Result<(
     out.line(&format!("{:<10}{freed}", "Freed:"))?;
     ensure!(complete, "some folders stay. See the lines `Not cleaned:`.");
     Ok(())
+}
+
+/// The task runs of the goal `goal` with an open fault, in the sequence of
+/// their ids.
+fn task_faults(runs: &Path, goal: &str) -> Result<Vec<PathBuf>> {
+    let of_goal =
+        |dir: &PathBuf| Run::open(dir.clone()).is_ok_and(|r| r.state.goal.as_deref() == Some(goal));
+    let dirs = sorted(runs)?.into_iter().filter(of_goal);
+    Ok(dirs.filter(|d| open_fault(runs, d)).collect())
 }
 
 /// Writes the event `closed` into the run folder `dir`, if it is not there
@@ -2413,7 +2434,7 @@ fn start_state(runs: &Path, max: u32, count: usize) -> String {
         let others = u64::try_from(others.len()).unwrap_or(u64::MAX);
         let others = log::count(others, "other run");
         format!(
-            "held, {first} has a fault, and {others}. Run `codeumbrella resume {first}`, `codeumbrella requeue {first}` or `codeumbrella stop {first}`."
+            "held, {first} has a fault, and {others}. Run `codeumbrella resume {first}`, `codeumbrella requeue {first}`, `codeumbrella stop {first}` or `codeumbrella clean {first}`. `stop` and `clean` can remove the folder `work` of the run."
         )
     } else {
         format!("on, {count} of {max} runs at work")

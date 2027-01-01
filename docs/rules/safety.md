@@ -270,7 +270,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
 - After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
-- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs.
+- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. With a goal id, it names each task fault that it ends. (D209)
 
 ## The local checks
 

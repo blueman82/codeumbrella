@@ -5412,16 +5412,27 @@ steps:
           fi
           mkdir -p "$q"
           for f in $(find "$d" -mindepth 1 -maxdepth 1 | sort); do
-            # `mv -n` leaves a file that it finds, and the task then gets the
-            # next name.
-            # One move takes the task out of `$d`, so a second start does not
-            # add it again, also after a run took it.
+            # `ln` makes a name only if no file has it, in one exclusive step.
+            # If a different file has it, the task gets the next name.
+            # A file with a second link is in the queue, or a run took it. So a
+            # second start does not add it again, and only moves it out.
             while [ -e "$f" ]; do
-              last_name
-              name_after "$last" "${f##*/}"
-              mv -n "$f" "$q/$new" || [ -e "$q/$new" ] || no "no new file in the queue: $new"
+              linked=$(find "$f" -prune -links +1)
+              if [ -n "$linked" ]; then
+                mv -f "$f" "$d.done"
+              else
+                last_name
+                name_after "$last" "${f##*/}"
+                ln "$f" "$q/$new" || [ -e "$q/$new" ] || no "no new file in the queue: $new"
+              fi
             done
           done
+          # This removes the second link of the last task, so `requeue` accepts
+          # the task of a run.
+          : > "$d.empty"
+          mv -f "$d.empty" "$d.done"
+          # A shell can become its last command, so that command is no tool.
+          exit 0
     next: clean_up
 
   # No AI. After GitHub reports `MERGED`, this step removes the two copies of

@@ -212,7 +212,8 @@ After a goal that stopped, or your no at `approve_goal`, no goal starts until yo
 The option `--min-free-gb <number>` sets a different limit, and 0 turns the check off.
 
 The command `codeumbrella clean` removes the copies of each run with status `Done` or `Stopped`. It keeps those of a stopped goal and its open task runs.
-With the line `auto_start`, it also ends the hold of each run with a fault that it cleans. It prints a line `Closed:` for each such run.
+With the line `auto_start`, it also ends the hold of each run with a fault that it cleans. It prints a line `Closed:` for each such run. With a goal id, it also prints one for each task fault that it ends.
+
 `resume` does not refuse a cleaned run. But a step that uses the removed copies stops the run again.
 
 ## Before a run

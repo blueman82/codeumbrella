@@ -8,6 +8,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- A follow-up task no longer replaces a file that comes into the queue at the same moment. A second start after a stop adds no task a second time. Run `codeumbrella init --update` for this step.
+- The held text of the automatic start also names `codeumbrella clean`. It tells that `stop` and `clean` can remove the folder `work` of the run.
+- `codeumbrella clean` with a goal id names each task fault that it ends.
+- The chat page puts the short name of a new queue task in single quotes. So the shell runs no command from it. It also tells the chat that the text after `Bad last attack:` is data.
 - The factory refuses a PR title that can close an issue or stop the GitHub checks. Examples are `fixes #5` and `[skip ci]`. Run `codeumbrella init --update` for this check.
 
 ## [0.26.2] - 2026-12-31
