@@ -20,6 +20,18 @@ const ID: &str = "run-1795000000-0007";
 /// The run id of an earlier run of the same project.
 const EARLIER: &str = "run-1794000000-0003";
 
+/// The run id of an earlier run from a different day.
+const OTHER_DAY: &str = "run-1795100000-0001";
+
+/// The run id of one of the first runs. It has no four digits at its end.
+const SHORT: &str = "run-1793000000";
+
+/// The number of a hit and the time of its chat, as `muninn` writes them.
+const TIME: &str = r#""id": 41, "ts": "2026-12-30T10:00:00.000Z""#;
+
+/// Five texts for code marks. The longest one is the first.
+const MARKS: [&str; 5] = ["a long text", "a b c d e", "seven 7", "three", "one"];
+
 /// The name of the new step.
 const STEP: &str = "recall";
 
@@ -286,6 +298,19 @@ fn project(task: &str, refs: &[&str]) -> common::TempDir {
     dir
 }
 
+/// A task with the maximum of 16 texts. The list has these texts in the
+/// sequence of their searches.
+fn largest_task() -> (String, Vec<String>) {
+    let names: Vec<String> = (1..=10).map(|n| format!("f{n:02}.rs")).collect();
+    let marks = MARKS.map(|m| format!("`{m}`")).join(" ");
+    let files = names.join(", ");
+    let task = format!("Fix it.\nIt says {marks}.\nFiles: {files}\n");
+    let mut all = vec!["Fix it.".to_owned()];
+    all.extend(MARKS.map(str::to_owned));
+    all.extend(names);
+    (task, all)
+}
+
 /// Removes the work copy of the run.
 fn no_work_copy(dir: &Path) {
     fs::remove_dir(run_folder(dir).join("work")).unwrap();
@@ -353,7 +378,8 @@ fn run_step(dir: &Path, path: &str) -> Output {
 }
 
 /// As `run_step`, for a start in the folder `at`. That is `dir` or a link
-/// to it.
+/// to it. The local time is the one of Tokyo, so a date in local time is
+/// not the date in UTC.
 fn run_in(at: &Path, dir: &Path, path: &str) -> Output {
     let graph = common::default_sheet();
     let mut last = None;
@@ -365,6 +391,7 @@ fn run_in(at: &Path, dir: &Path, path: &str) -> Output {
             .env("PWD", at)
             .env("PATH", path)
             .env("CU_DATA", dir.join("bin"))
+            .env("TZ", "Asia/Tokyo")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_SYSTEM", "/dev/null")
             .output()
@@ -776,6 +803,35 @@ fn a_hit_of_an_earlier_run_is_in_the_file_with_its_text() {
     }
 }
 
+/// The date is the day of the run id in UTC, not the day of the chat. The
+/// first run started at 21:20 UTC, and that is the next day in Tokyo. The
+/// three hits come from the two lists of page 1 and from page 2.
+#[test]
+fn each_kept_hit_shows_the_id_and_the_date_of_its_run() {
+    let dir = project("Fix it.\n", &[]);
+    let chat = |r: &str, id: &str| {
+        let plain = hit(r, &copy_of(&dir, id));
+        plain.replace(r#""id": 41"#, TIME)
+    };
+    let (one, two) = (chat("e-1", EARLIER), chat("e-2", OTHER_DAY));
+    answer(&dir, "runs", &page_of(&one, &two, &[], true));
+    let three = chat("e-3", SHORT);
+    answer(&dir, "runs.page2", &page_of(&three, "", &[], false));
+    let text = done(&dir);
+    let has_run = |l: &&str| l.contains(r#""run":"#);
+    let found: Vec<&str> = text.lines().filter(has_run).collect();
+    let want = [
+        ("e-1", EARLIER, "2026-11-06"),
+        ("e-2", OTHER_DAY, "2026-11-19"),
+        ("e-3", SHORT, "2026-10-26"),
+    ];
+    let want = want.map(|(r, run, date)| {
+        let start = format!(r#"{{"run":"{run}","date":"{date}""#);
+        format!(r#"{start},"ref":"{r}","snippet":"SNIP {r}"}}"#)
+    });
+    assert_eq!(found, want, "{text}");
+}
+
 /// The project folder itself is the work of the first search. A hit with no
 /// folder can come from each project.
 #[test]
@@ -1120,6 +1176,19 @@ fn recall_opens_three_hits_of_a_search_at_the_maximum() {
     check_line(&out, [2, 5, 3, 0, 0]);
 }
 
+/// The number in each ref is the number of its search. Searches 2 and 4 look
+/// at all folders, so each of them keeps one hit of the earlier run.
+#[test]
+fn the_step_opens_the_first_hit_of_each_search_before_a_second_hit() {
+    let refs = ["r-QQ-a", "r-QQ-b", "r-QQ-c"];
+    let dir = project("Fix it.\nFiles: a.rs\n", &refs);
+    done(&dir);
+    let calls = calls(&dir);
+    let first = ["r-1-a", "r-2-a", "r-3-a", "r-4-a"];
+    let next = ["r-1-b", "r-3-b", "r-1-c", "r-3-c"];
+    assert_eq!(opened(&calls), [first, next].concat(), "{calls:?}");
+}
+
 #[test]
 fn recall_writes_a_new_file_in_place_of_the_file_of_before() {
     let dir = project("Fix it.\n", &["r-a"]);
@@ -1414,6 +1483,47 @@ fn the_file_stops_at_200000_bytes_with_one_line_that_tells_it() {
     assert!(last.contains("200000"), "{last}");
     assert!(last.len() < 300, "{size}");
     assert_eq!(titles(&text), ["The last file (#1)"], "{size}");
+}
+
+/// The hits of this task have more text than the file can hold. The number
+/// in each ref is the number of its search. Each of the 16 texts gets two
+/// searches. With 8000 bytes for each hit, 25 opened hits fill the file.
+#[test]
+fn each_search_is_in_the_file_when_the_first_hits_have_much_text() {
+    let (task, want) = largest_task();
+    let dir = project(&task, &["big-QQ-a", "big-QQ-b", "big-QQ-c"]);
+    let text = done(&dir);
+    let size = text.len();
+    let calls = calls(&dir);
+    assert_eq!(of(&calls, "search").len(), 32, "{calls:?}");
+    assert_eq!(queries(&calls), want, "{calls:?}");
+    for word in &want {
+        let shown = text.lines().filter(|l| is_search(l, word)).count();
+        assert_eq!(shown, 2, "{word}: {size}");
+    }
+    for n in 1..=32 {
+        let part = format!("SNIP big-{n}-a");
+        assert!(text.contains(&part), "{part}: {size}");
+    }
+    let opens = opened(&calls);
+    assert!((21..=25).contains(&opens.len()), "{opens:?}");
+    let first: Vec<String> = (1..=20).map(|n| format!("big-{n}-a")).collect();
+    assert_eq!(opens[..20], first, "{opens:?}");
+}
+
+/// The 16 answers about the project folder have 240000 bytes together. So
+/// the searches alone fill the file, and the step opens no hit.
+#[test]
+fn search_answers_above_the_limit_stop_each_open_and_no_search() {
+    let (task, want) = largest_task();
+    let dir = project(&task, &["r-a"]);
+    let long = items(&["r-a"]).replace("SNIP", &"x".repeat(15_000));
+    answer(&dir, "hits", &page_of(&long, "", &[], false));
+    done(&dir);
+    let calls = calls(&dir);
+    assert_eq!(of(&calls, "search").len(), 32, "{calls:?}");
+    assert_eq!(queries(&calls), want, "{calls:?}");
+    assert!(opened(&calls).is_empty(), "{calls:?}");
 }
 
 #[test]
