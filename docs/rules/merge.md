@@ -117,4 +117,9 @@ In a task run of a goal, the words `default branch` and `master` on this page me
 - After a no, `find_pr` puts the new title and text of the paper `pr` into the open PR.
 - `find_pr` and `open_pr` run with no sandbox. They refuse a linked folder `pr`, and a symbolic or hard link for its two files.
 - `size_check`, `find_pr` and `open_pr` refuse a `body.md` with a heading `## For the person` or `## PR text checklist`. They also refuse an HTML comment out of code. `checklist.md` does not go to GitHub. (D120, D127)
+- `size_check`, `find_pr`, `open_pr`, `show_github_checks`, `wait_for_joined_checks` and `check_goal_pr` refuse a `title.txt` with words for GitHub. (D208)
+  - The words are `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]` and `[actions skip]`. A closing word before an issue is also refused, such as `fixes #5`. (D208)
+  - The check reads only the paper. The person can change the title on GitHub, and no step checks it after that. (D208)
+  - The check does not stop an issue close by the PR text at the merge. (D208)
+  - `open_goal_pr` makes the title of a goal safe. A goal has no `write_pr`, so the next step in the error does not work there. (D208)
 - `show_github_checks` has the checks of `open_pr` on the paper. The names and links of GitHub checks are data. A check name starts nothing in a commit message. (D122, D124)
