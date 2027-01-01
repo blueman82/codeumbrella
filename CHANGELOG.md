@@ -8,6 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Changed
 
+- On the first screen of Hollis, all stopped tasks stay for 24 hours after they stop, with no maximum count. Merged tasks can stay for 24 hours, not 14.
 - Two attackers examine a plan at the same time, in each of the first three attacks. A goal gives no yes after an attack that is not complete. Run `codeumbrella init --update`. It removes your own `provider`, `model` and `effort` lines from the three attacks. Then set your own values in the six parts.
 
 ## [0.27.1] - 2027-01-01

@@ -11,6 +11,7 @@ DATABASE = SHARE + '/codeumbrella/metrics.db'
 EXPORTER = 'http://127.0.0.1:9477/metrics'  # the numbers of this moment, which Prometheus also reads
 LIMIT = 30  # minutes: the time limit of one worker
 RINGS = 6   # active runs come first, and then the newest ones
+HOURS = 24  # a stopped task stays on the first screen this long after its stop, and a merged one this long after its start
 # Commands whose bad exit is a true problem. Other commands use a bad exit only to pick the next step.
 TROUBLE = ('ste_check_plan', 'ste_check', 'take_master', 'size_check', 'test_before', 'required_checks', 'show_github_checks', 'wait_for_joined_checks')
 CHECKS = TROUBLE[-2:]  # these steps run the checks on this computer, if the sheet has the line `checks: local`
@@ -642,24 +643,46 @@ def factory(places, runs, plain):
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
 
+def stop_time(d, rid, state):
+    """The time of the stop of a task, in milliseconds: the newest of its events `stopped`, `since` and its start.
+    A time that does not read does not count."""
+    found = [start_of(rid)]
+
+    def add(text):
+        with contextlib.suppress(AttributeError, ValueError):  # no text, or no time in it
+            found.append(ms(text))
+    add(state.get('since'))  # the start of the last step, which can be long before the stop
+    with contextlib.suppress(OSError):
+        for e in lines(d + 'events.jsonl'):
+            if e.get('event') == 'stopped':
+                add(e.get('time'))
+    return max(found)
+
+
 def data(plain, hidden=()):
     places = projects(hidden)
     runs = sorted(every_run(places), key=lambda x: start_of(x[1]), reverse=True)
     active = sorted((r for r in runs if r[2]['status'] not in ('Done', 'Stopped')), key=lambda r: r[2]['status'] != 'Waiting')
-    fresh = [r for r in runs if r not in active and start_of(r[1]) > (time.time() - 14 * 3600) * 1000]
-    if not active and not fresh:
+    stops = {p['runs'] + rid: stop_time(p['runs'] + rid + '/', rid, s) for p, rid, s in runs if s['status'] == 'Stopped'}
+    edge = (time.time() - HOURS * 3600) * 1000
+    fresh = [(p, rid, s) for p, rid, s in runs if s['status'] in ('Done', 'Stopped') and stops.get(p['runs'] + rid, start_of(rid)) > edge]
+    older = not active and not fresh
+    if older:
         fresh = runs[:3]
     shown, unread, most = [], [], max(RINGS, min(len(active), 8))
-    stopped = [r for r in (active + fresh)[most:] if r[2]['status'] == 'Stopped'][:3]  # many active tasks must not hide a problem
+    stopped = [r for r in (active + fresh)[most:] if r[2]['status'] == 'Stopped']  # newer and active tasks must not hide a problem
     for p, rid, s in (active + fresh)[:most] + stopped:
         try:
-            shown.append(read_run(p, rid, s, plain))
+            run = read_run(p, rid, s, plain)
+            if s['status'] == 'Stopped':
+                run['stopped'] = stops[p['runs'] + rid]
+            shown.append(run)
         except Exception as e:  # a new factory can write a record that this code does not know. The other tasks still show.
             print('cannot read', rid, repr(e)[:200], file=sys.stderr, flush=True)
             unread.append(p['name'])
     unique(shown)
     return dict(limit=LIMIT, normal=normal(places), read=round(time.time() * 1000), runs=[r for r in shown if r['items']] , factory=factory(places, runs, plain),
-                more=max(0, len(active) - 8), unread=unread)
+                more=max(0, len(active) - 8), unread=unread, hours=HOURS, older=older)
 
 
 def unique(runs):
