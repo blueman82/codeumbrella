@@ -6,8 +6,13 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- Each hit of an earlier run in `recall.txt` shows its run id and its date. Run `codeumbrella init --update` in each project.
+
 ### Fixed
 
+- The step `recall` makes each search, also when the first hits have much text. Run `codeumbrella init --update` in each project.
 - The chat puts `The person gave this no.` before your no about a weaker rule, check or test. It does the same for a weaker wall, hold or automatic yes. The guide `README.md` also tells that you can say what must change at the tests question. Run `./install.sh` again.
 
 ## [0.42.1] - 2027-01-01

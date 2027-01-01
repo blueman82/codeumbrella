@@ -608,8 +608,13 @@ steps:
   # The step searches for the first line of the task, for its 5 longest texts
   # in code marks and for 10 files of `Files:`. Each text gets two searches from
   # the project folder. The second one has `--all-projects`, and keeps one hit
-  # for each earlier run of this project. It reads 3 pages at the maximum. The
-  # step opens 3 hits of each search at the maximum.
+  # for each earlier run of this project. It reads 3 pages at the maximum.
+  # That hit shows the id of its run and the date from that id, in UTC.
+  #
+  # The step makes all searches before it opens a hit. So the size of the text
+  # stops no search. It then opens the first hit of each search, then the
+  # second hits and the third hits. So it opens 3 hits of each search at the
+  # maximum. It opens no more hits when the file has 200000 bytes.
   #
   # The task text is the field `task` of `state.json` in the run folder.
   # If the step made no search, its result gives the cause.
@@ -631,7 +636,7 @@ steps:
           R=.codeumbrella/runs/{run}
           F=$R/recall.txt
           : > "$F" || exit 1
-          s=0 r=0 o=0 e=0 k=0 stop= why= alone=
+          s=0 r=0 o=0 e=0 k=0 why= alone=
           files=10 marks=5 changes=30 runs=3 pages=3
           say() {
             printf 'recall: %s%s searches, %s refs, %s opens, %s errors, %s knowledge notes, %s\n' \
@@ -639,9 +644,8 @@ steps:
           }
           t=$(mktemp -d "${TMPDIR:-/tmp}/recall.XXXXXX") || exit 1
           trap 'rm -rf "$t"' EXIT
-          for f in body notes refs opened log gone; do : > "$t/$f" || exit 1; done
+          for f in body notes refs ranked log gone; do : > "$t/$f" || exit 1; done
           add() { printf "$@" >> "$t/body" || exit 1; }
-          full() { [ "$(wc -c < "$t/body")" -gt 200000 ] && stop=1; }
           # The words of a call go to muninn as words. No text runs as a command.
           call() {
             add '\n## muninn %s\n' "$*"
@@ -671,7 +675,9 @@ steps:
                   else .seen += [$h.run] | .kept += [$h] end)) as $all
                | "more \(.has_more == true and ($all.seen | length) < $runs)",
                  "seen \($all.seen | tojson)",
-                 ($all.kept[] | "hit \(.ref)", "keep \({ref, snippet} | tojson)")
+                 ($all.kept[] | "hit \(.ref)",
+                    "keep \({run, date: (.run | split("-")[1] | tonumber
+                      | strftime("%Y-%m-%d")), ref, snippet} | tojson)")
              end'
           # One page of a search: $1 near or wide, $2 text, $3 page number. A wide
           # search looks at all projects, so its raw output does not go to the file.
@@ -705,9 +711,9 @@ steps:
               esac
             done < "$t/page"
           }
-          # One answer: a search, $1 near or wide, with its next pages.
+          # One answer: a search, $1 near or wide, with its next pages. Its
+          # first 3 hits go to the list `ranked`, each with its position.
           ask() {
-            [ -n "$stop" ] && return
             : > "$t/hits"; : > "$t/tools"; seen='[]' i=1 more=1
             most=2
             [ "$1" = wide ] && most=$pages
@@ -715,23 +721,23 @@ steps:
               page "$1" "$2" "$i" || break
               i=$((i + 1))
             done
-            full
             awk '!a[$0]++' "$t/hits" "$t/tools" > "$t/all"
             while IFS= read -r x; do
               grep -qxF -e "$x" "$t/refs" && continue
               printf '%s\n' "$x" >> "$t/refs"; r=$((r + 1))
             done < "$t/all"
-            head -n 3 "$t/all" > "$t/top"
+            awk 'NR <= 3 { print NR, $0 }' "$t/all" >> "$t/ranked"
+          }
+          # All first hits, then all second hits, then all third hits.
+          open_hits() {
+            sort -s -n -k1,1 "$t/ranked" | awk '!a[$2]++ { print $2 }' > "$t/top"
             while IFS= read -r x; do
-              [ -n "$stop" ] && break
-              grep -qxF -e "$x" "$t/opened" && continue
-              printf '%s\n' "$x" >> "$t/opened"
+              [ "$(wc -c < "$t/body")" -gt 200000 ] && break
               o=$((o + 1))
               call open "$x"
               head -c 8000 "$t/out" >> "$t/body" || exit 1
               add '\n'
               [ "$c" -ne 0 ] && { e=$((e + 1)); add 'muninn open gave exit %s: %s\n' "$c" "$x"; }
-              full
             done < "$t/top"
           }
           if ! jq -rs '.[0].task | if type == "string" then . else error("no text") end' \
@@ -777,6 +783,7 @@ steps:
               ask near "$q"
               ask wide "$q"
             done < "$t/texts"
+            open_hits
           else
             alone=1
           fi

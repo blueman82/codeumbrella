@@ -4459,3 +4459,43 @@ The known limits, where only the line of the safety checker asks:
 - The change is in `src/`, `tests/`, `scripts/` or `skills/`, and no other condition applies.
 
 Rule: the lines with the mark D234 in `docs/rules/` and `README.md`.
+
+## D235. recall makes all searches before it opens a hit
+
+Date: 1 January 2027.
+
+The causes:
+
+- The hits of the first searches filled `recall.txt`. Then the searches for the files of the task did not run.
+- A kept hit of an earlier run did not show which run it is from.
+
+The count:
+
+- 103 earlier runs made a search. In 60 of them, `recall.txt` came to its limit of 200000 bytes.
+- In 52 of these 60 runs, one or more files of the task got no search.
+- The 1596 full answers of `muninn search` each had fewer than 7000 bytes. So the opened hits fill the file, not the searches.
+
+The compared solutions:
+
+- Used: make all searches first. Then open the first hit of each search before a second hit.
+- Refused: a part of the limit for each type of search. The first error texts can then use the part of the last one.
+- Refused: a part of the limit for each text. With 16 texts, one answer and one hit fill a part.
+- Refused: one opened hit for each search. With 16 texts, the hits are still more than the limit.
+- Refused: a larger limit. The count gives no cause for it.
+
+The date of a run comes from the Unix seconds in its run id, in UTC. We rejected the time of the chat, because a run can work for more than one day.
+
+One try with the task of run-1798825845-4373 and the store of this computer:
+
+- The trial of the task, with the step of before: 18 searches, 30 opened hits and 69 seconds.
+- The new step: 27 searches and 27 opened hits, in two runs. The runs took 253 and 63 seconds.
+- The step of before, on the same day: 22 searches, 30 opened hits and 82 seconds.
+- We did not find the cause of the 253 seconds. In the second run, the searches took 54 seconds and the hits 9 seconds.
+
+Known limits:
+
+- A task with many texts opens fewer hits for its first line than before.
+- The last texts of a large task can have no opened hit. The hit still shows its run id and its date.
+- More searches can make the step slower.
+
+Rule: `docs/rules/sheet.md`, the lines with the mark D235.
