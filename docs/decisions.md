@@ -4040,3 +4040,46 @@ The three projects in the list of projects of this computer have no `{...}` map 
 The work for these two conditions starts again when one of them occurs.
 
 Rule: `docs/rules/safety.md`, the line with the mark D223.
+
+## D223. A message of the person proves one answer in a project
+
+Date: 1 January 2027.
+
+The cause: a message counted one time only in a run, so a different run could use it again.
+
+The compared solutions for the record of the used messages:
+
+- Each run keeps its own `proved.jsonl`, and an answer reads the file of each run. This one is selected. No new record is necessary, and the records of the version before count too.
+- The project gets one record for all runs. It is not selected. The records of the version before are not in it, so the code must read two records.
+
+The two solutions refuse the same honest answers, which are below.
+
+The compared solutions for two answers at the same time:
+
+- An answer with a proof from a chat waits for a lock of the project. This one is selected. Without it, two answers can read the records before one of them writes its line.
+- No lock. It is not selected, because an AI can send two answers at the same time.
+
+The honest answers that the new rule refuses:
+
+- One message has words for two runs. After one of them proved an answer, the other words are no proof.
+- A short answer such as `Yes.` uses each message with that sentence, also a message for a different run.
+- Two messages with the same time count as one.
+
+In each of these conditions, the person gives the words again.
+
+The known limits:
+
+- A removed run folder has no record.
+- An AI with no sandbox can change or remove a record.
+- An answer from before the first record has no line.
+- A chat in a project below a different project counts for the two projects.
+- The wait for the lock has no time limit. The end of the other command frees the lock.
+
+This change ends these sentences:
+
+- D219: "A message counts one time in each run. A different run of the same project can use it again."
+- `docs/rules/safety.md`: "A chat message that proved an answer is no proof for a different question of the same run."
+- `README.md`: "A message that proved one answer of a run is no proof for a different question of that run."
+- `skills/codeumbrella/SKILL.md`: "A message that proved an earlier answer of the run is no proof for a different question."
+
+Rule: `docs/rules/safety.md`, the lines with the mark D223.

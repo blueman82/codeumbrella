@@ -7,9 +7,10 @@
 use crate::common;
 
 use serde_json::{Value, json};
-use std::os::unix::fs::PermissionsExt;
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Output, Stdio};
 use std::{env, fs};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -29,8 +30,8 @@ const DIALOG: &str = "AskUserQuestion";
 /// The marks of Claude for a text that the person possibly did not type.
 const MARKS: [&str; 3] = ["textNotTyped", "hostSaysNotTyped", "mayNotBeTyped"];
 
-/// The error for words that proved an earlier answer of the run.
-const USED: &str = "an earlier answer of this run used each message with these words:";
+/// The error for words that proved an earlier answer in the project.
+const USED: &str = "an earlier answer in this project used each message with these words:";
 
 /// The next step for such words.
 const AGAIN: &str = "Next: get these words from the person again for this \
@@ -43,6 +44,13 @@ const REFUSAL: &str = "For a refusal, send the text with no start of the \
 /// The hint about a press in Hollis, as the last paragraph of an error.
 const HINT: &str = "\n\nAfter a press in Hollis that got this error, start \
     Hollis again with `monitoring/hollis/switch on`, then press again.\n";
+
+/// The file with the lock that lets one answer at a time use the messages.
+const LOCK: &str = ".codeumbrella/proved.lock";
+
+/// The value of `O_NONBLOCK` on macOS. With it, a FIFO with no reader gives
+/// an error at once.
+const NO_WAIT: i32 = 4;
 
 /// The question `ask`. After a no, the same question comes again.
 const SHEET: &str = r#"start: fill
@@ -81,8 +89,28 @@ steps:
     type: person
 "#;
 
-/// Runs the built command in `dir`, with its home folder and its chats there.
-fn cu(dir: &Path, args: &[&str]) -> String {
+/// The question `ask`, and then a step that reads the file `hold` of the run.
+const LONG: &str = r#"start: fill
+steps:
+  fill:
+    type: command
+    run:
+      - [touch, ".codeumbrella/runs/{run}/work/file"]
+    next: ask
+  ask:
+    type: person
+    next: long
+  long:
+    type: command
+    run:
+      - [cat, ".codeumbrella/runs/{run}/hold"]
+    next: last
+  last:
+    type: person
+"#;
+
+/// The built command in `dir`, with its home folder and its chats there.
+fn command(dir: &Path, args: &[&str]) -> Command {
     let path = env::var("PATH").unwrap_or_default();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
@@ -90,10 +118,93 @@ fn cu(dir: &Path, args: &[&str]) -> String {
     command.env("HOME", dir.join("home"));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env_remove("CLAUDE_CONFIG_DIR");
-    let o = common::output(&mut command);
+    command
+}
+
+fn all(o: &Output) -> String {
     let stdout = String::from_utf8_lossy(&o.stdout);
     let stderr = String::from_utf8_lossy(&o.stderr);
     format!("{stdout}{stderr}")
+}
+
+/// Runs the built command in `dir` and gives its output.
+fn cu(dir: &Path, args: &[&str]) -> String {
+    all(&common::output(&mut command(dir, args)))
+}
+
+/// An answer at work. If the test stops first, the command ends too.
+struct Live(Option<Child>);
+
+impl Live {
+    /// Starts a yes with `words` at the question `ask` of the run `id`.
+    fn yes(dir: &Path, id: &str, words: &str) -> Self {
+        let text = yes(words);
+        let mut command = command(dir, &["answer", id, "ask", "yes", &text]);
+        command.stdin(Stdio::null());
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        Self(Some(command.spawn().expect("start an answer")))
+    }
+
+    /// Tells if the command ended.
+    fn is_over(&mut self) -> bool {
+        let child = self.0.as_mut().expect("a command");
+        child.try_wait().expect("read the command").is_some()
+    }
+
+    /// Waits for the end of the command and gives its output.
+    fn text(mut self) -> String {
+        let child = self.0.take().expect("a command");
+        all(&common::finish(child))
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        let Some(child) = &mut self.0 else {
+            return;
+        };
+        if child.kill().is_ok() {
+            child.wait().ok();
+        }
+    }
+}
+
+/// Puts a FIFO at `path`. A command that reads it waits for the test.
+fn put_fifo(path: &Path) {
+    fs::remove_file(path).ok();
+    let made = Command::new("mkfifo").arg(path).status();
+    assert!(made.is_ok_and(|s| s.success()), "mkfifo");
+}
+
+/// Waits until a command reads the FIFO `path`, and writes `text` into it.
+/// That command goes on at the end of the file that this function gives. Each
+/// subsequent reader finds a plain file with `text`.
+fn wait_for_reader(path: &Path, text: &str, live: &mut Live) -> fs::File {
+    let mut options = fs::OpenOptions::new();
+    let options = options.write(true).custom_flags(NO_WAIT);
+    let mut fifo = None;
+    let ready = || {
+        fifo = options.open(path).ok();
+        fifo.is_some() || live.is_over()
+    };
+    common::wait_for(common::SILENCE, "a reader", || 0, ready);
+    let mut fifo = fifo.expect("the command did not read the file");
+    fifo.write_all(text.as_bytes()).expect("write the text");
+    let new = path.with_extension("new");
+    fs::write(&new, text).expect("write a plain file");
+    fs::rename(&new, path).expect("replace the FIFO");
+    fifo
+}
+
+/// Tells if a command has the lock of the used messages.
+fn is_locked(dir: &Path) -> bool {
+    let mut options = fs::OpenOptions::new();
+    let options = options.append(true).create(true);
+    let file = options.open(dir.join(LOCK)).unwrap();
+    let held = matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock));
+    // A copy of the open file in a new command does not keep the lock then.
+    file.unlock().unwrap();
+    held
 }
 
 /// A project after `init`, with the small sheet.
@@ -796,4 +907,248 @@ fn with_no_time_of_the_question_a_used_message_stays_used() {
     is_used(&dir, &id, WORDS);
     remove_time();
     is_used(&dir, &id, WORDS);
+}
+
+/// A message that proved an answer in one run is no proof in a different run.
+/// The first run waits at its next question, or it is at its end.
+#[test]
+fn a_message_proves_an_answer_in_only_one_run() {
+    for n in 0..4 {
+        for done in [false, true] {
+            let dir = project();
+            let (first, second) = (start(&dir), start(&dir));
+            let used = messages(&dir, &json!({})).swap_remove(n);
+            write_chat(&dir, "p/s.jsonl", std::slice::from_ref(&used));
+            if done {
+                ends(&dir, &first, WORDS);
+            } else {
+                opens(&dir, &first, "no", WORDS, "ask");
+            }
+            is_used(&dir, &second, WORDS);
+            // The person gives the same words again, next to the used message.
+            let new = messages(&dir, &json!({})).swap_remove(n);
+            write_chat(&dir, "p/s.jsonl", &[used, new]);
+            ends(&dir, &second, WORDS);
+        }
+    }
+}
+
+/// One message can have words for more than one run. A run from before and a
+/// run from after the run of the answer refuse it. Entries of the folder
+/// `runs` with no record, and half of a line, hide no used message.
+#[test]
+fn each_other_run_refuses_a_used_message() {
+    let dir = project();
+    let (before, run, after) = (start(&dir), start(&dir), start(&dir));
+    let runs = dir.join(".codeumbrella/runs");
+    fs::write(runs.join(".DS_Store"), "a plain file").unwrap();
+    fs::create_dir(runs.join("empty")).unwrap();
+    let half = "{\"at\":\"2027-01";
+    fs::write(run_file(&dir, &before, "proved.jsonl"), half).unwrap();
+    let text = format!("{OTHER} {WORDS}");
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, &text)]);
+    ends(&dir, &run, OTHER);
+    for id in [&before, &after] {
+        is_used(&dir, id, WORDS);
+        is_used(&dir, id, OTHER);
+    }
+}
+
+/// Two runs can have a question with the same step and the same time. They
+/// are two questions.
+#[test]
+fn a_question_of_the_same_time_in_a_different_run_is_different() {
+    let dir = project();
+    let (first, second) = (start(&dir), start(&dir));
+    let mut changed = state(&dir, &second);
+    changed["since"] = state(&dir, &first)["since"].clone();
+    let file = run_file(&dir, &second, "state.json");
+    fs::write(file, changed.to_string()).unwrap();
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    ends(&dir, &first, WORDS);
+    is_used(&dir, &second, WORDS);
+}
+
+/// This test is good before the code. A refused answer and a press use no
+/// message, so a different run can use it.
+#[test]
+fn a_message_that_no_answer_used_is_a_proof_in_a_different_run() {
+    let dir = project();
+    let (first, second) = (start(&dir), start(&dir));
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    refuses(&dir, &first, "mixed", &yes(&format!("{WORDS} {OTHER}")));
+    press_a_no(&dir, &first, WORDS);
+    opens(&dir, &first, "no", WORDS, "ask");
+    ends(&dir, &second, WORDS);
+}
+
+/// A kill or an error can come after the record and before the answer. Then
+/// only the same question accepts the words.
+#[test]
+fn after_an_error_a_different_run_cannot_use_the_message() {
+    let dir = project();
+    let (first, second) = (start(&dir), start(&dir));
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    // The command cannot write the notebook while this folder is there.
+    let block = run_file(&dir, &first, "state.json.tmp");
+    fs::create_dir(&block).unwrap();
+    let found = reply(&dir, &first, "yes", WORDS);
+    assert!(found.contains("cannot write the notebook"), "{found}");
+    fs::remove_dir(&block).unwrap();
+    is_used(&dir, &second, WORDS);
+    ends(&dir, &first, WORDS);
+}
+
+/// An answer needs the record of each run, because each one can name the
+/// message.
+#[test]
+fn with_no_record_of_a_different_run_no_answer_goes_through() {
+    let dir = project();
+    let (id, other) = (start(&dir), start(&dir));
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    let runs = dir.join(".codeumbrella/runs");
+    let folder = runs.join(&other);
+    let file = folder.join("proved.jsonl");
+    let kept = state(&dir, &id);
+    let is_held = |path: &Path, cause: &str, found: &str| {
+        let path = path.display();
+        let want = format!("Error: nothing changed: {path}: {cause}");
+        assert!(found.contains(&want), "{want}: {found}");
+        assert_eq!(state(&dir, &id), kept, "{found}");
+    };
+    fs::create_dir(&file).unwrap();
+    let found = reply(&dir, &id, "yes", WORDS);
+    is_held(&file, "Is a directory", &found);
+    fs::remove_dir(&file).unwrap();
+    fs::write(&file, "").unwrap();
+    for (closed, mode, named) in [
+        (&file, 0o000, &file),
+        (&folder, 0o000, &file),
+        // The command can open a run there, but it cannot list the runs.
+        (&runs, 0o300, &runs),
+    ] {
+        let open = fs::metadata(closed).unwrap().permissions();
+        let changed = fs::Permissions::from_mode(mode);
+        fs::set_permissions(closed, changed).unwrap();
+        let found = reply(&dir, &id, "yes", WORDS);
+        fs::set_permissions(closed, open).unwrap();
+        is_held(named, "Permission denied", &found);
+    }
+    ends(&dir, &id, WORDS);
+}
+
+/// Starts a yes that must wait for the lock. The look for a press comes right
+/// before the lock. After that look, ten full commands start and end. An answer
+/// that does not wait ends in that time.
+#[track_caller]
+fn waits_for_lock(dir: &Path, id: &str) -> Live {
+    let press = run_file(dir, id, "pressed.jsonl");
+    put_fifo(&press);
+    let mut live = Live::yes(dir, id, WORDS);
+    drop(wait_for_reader(&press, "", &mut live));
+    for _ in 0..10 {
+        cu(dir, &["--help"]);
+    }
+    assert!(!live.is_over(), "it did not wait: {}", live.text());
+    live
+}
+
+/// The first answer has the lock at its look into a record and at its look
+/// into a chat. The second answer waits for the lock, and then it finds the
+/// used message.
+#[test]
+fn two_answers_at_the_same_time_use_a_message_one_time() {
+    let dir = project();
+    let (id, other) = (start(&dir), start(&dir));
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    let record = run_file(&dir, &other, "proved.jsonl");
+    let file = chat(&dir, "p/s.jsonl");
+    let text = fs::read_to_string(&file).unwrap();
+    put_fifo(&record);
+    put_fifo(&file);
+    let mut first = Live::yes(&dir, &id, WORDS);
+    let look = wait_for_reader(&record, "", &mut first);
+    assert!(is_locked(&dir), "no lock at the look into a record");
+    drop(look);
+    let look = wait_for_reader(&file, &text, &mut first);
+    assert!(is_locked(&dir), "no lock at the look into a chat");
+    let second = waits_for_lock(&dir, &other);
+    drop(look);
+    let found = first.text();
+    assert!(found.contains("Status:   Done"), "{found}");
+    let found = second.text();
+    let want = format!("Error: nothing changed, because {USED} \"{WORDS}\"");
+    assert!(found.contains(&want), "{found}");
+    // With this mode, no worker can open the file to read and lock it.
+    let rights = fs::metadata(dir.join(LOCK)).unwrap().permissions();
+    let mode = rights.mode() & 0o777;
+    assert_eq!(mode, 0o200, "the mode of the lock file: {mode:o}");
+}
+
+/// An answer has the lock until its own record has the new lines. Here the
+/// record is a FIFO, so the answer stays at that write until a kill. The
+/// computer then frees the lock, and a second answer uses the message.
+#[test]
+fn an_answer_has_the_lock_at_the_write_of_its_record() {
+    let dir = project();
+    let (id, other) = (start(&dir), start(&dir));
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    let file = chat(&dir, "p/s.jsonl");
+    let text = fs::read_to_string(&file).unwrap();
+    put_fifo(&file);
+    let mut first = Live::yes(&dir, &id, WORDS);
+    let look = wait_for_reader(&file, &text, &mut first);
+    // The look into the records is complete, so only the write opens this.
+    let record = run_file(&dir, &id, "proved.jsonl");
+    put_fifo(&record);
+    drop(look);
+    let write = wait_for_reader(&record, "", &mut first);
+    assert!(is_locked(&dir), "no lock at the write of the record");
+    let second = waits_for_lock(&dir, &other);
+    drop(first);
+    drop(write);
+    let found = second.text();
+    assert!(found.contains("Status:   Done"), "{found}");
+}
+
+/// This test is good before the code. The step after an answer can be long, so
+/// the lock is free before that step starts.
+#[test]
+fn an_answer_frees_the_lock_before_the_next_step() {
+    let dir = project();
+    fs::write(dir.join(".codeumbrella/graph.yaml"), LONG).unwrap();
+    let (id, other) = (start(&dir), start(&dir));
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    let hold = run_file(&dir, &id, "hold");
+    put_fifo(&hold);
+    fs::write(run_file(&dir, &other, "hold"), "").unwrap();
+    let mut first = Live::yes(&dir, &id, WORDS);
+    let step = wait_for_reader(&hold, "", &mut first);
+    assert!(!is_locked(&dir), "the lock stays during the next step");
+    write_chat(&dir, "q/t.jsonl", &[typed(&dir, OTHER)]);
+    opens(&dir, &other, "yes", OTHER, "last");
+    drop(step);
+    let found = first.text();
+    assert!(found.contains("Status:   Waiting"), "{found}");
+}
+
+/// A press and an answer with no start of the person use no message, so they
+/// do not need the lock.
+#[test]
+fn only_a_proof_from_a_chat_needs_the_lock() {
+    let dir = project();
+    let id = start(&dir);
+    write_chat(&dir, "p/s.jsonl", &[typed(&dir, WORDS)]);
+    // The command cannot open a folder as the lock file.
+    let lock = dir.join(LOCK);
+    fs::create_dir(&lock).unwrap();
+    let kept = state(&dir, &id);
+    let found = reply(&dir, &id, "yes", WORDS);
+    let want = format!("Error: nothing changed: {}: ", lock.display());
+    assert!(found.contains(&want), "{want}: {found}");
+    assert!(found.contains("Is a directory"), "{found}");
+    assert_eq!(state(&dir, &id), kept, "{found}");
+    press_a_no(&dir, &id, WORDS);
+    opens(&dir, &id, "no", WORDS, "ask");
+    accepts(&dir, &id, "All is good.");
 }

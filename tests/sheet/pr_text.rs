@@ -234,9 +234,9 @@ fn the_check_of_the_title_refuses_these_forms_of_a_closing_word() {
     let dir = folder();
     let paper = dir.join(".codeumbrella/runs/run-1/papers/pr");
     fs::create_dir_all(&paper).unwrap();
-    let words = words_of(&graph, "size_check", 0);
-    // The first command of `size_check`: `sh`, `-c` and the script.
-    let script = words[2].replace("{run}", "run-1");
+    // The first command of `size_check`: `sh`, `-c`, the script and its words.
+    let words = &graph.step("size_check").unwrap().run[0];
+    let words: Vec<String> = words.iter().map(|w| w.replace("{run}", "run-1")).collect();
     let titles = [
         ("fix:GH-5", "fix:GH-5"),
         ("fix:o/r#5", "fix:o/r#5"),
@@ -248,8 +248,8 @@ fn the_check_of_the_title_refuses_these_forms_of_a_closing_word() {
     ];
     for (title, refused) in titles {
         fs::write(paper.join("title.txt"), format!("{title}\n")).unwrap();
-        let mut command = Command::new("sh");
-        let out = command.args(["-c", &script]).current_dir(&*dir).output();
+        let mut command = Command::new(&words[0]);
+        let out = command.args(&words[1..]).current_dir(&*dir).output();
         let out = out.unwrap();
         let error = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(1), "{title}: {error}");

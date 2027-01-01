@@ -239,7 +239,8 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - Start a no text from the person with `The person gave this no.` only for a no with a permission or a release date. Send each other no of the person with no start.
 - Do not add one of these two starts to your own words.
 - `codeumbrella answer` looks for the words after such a start in the record of the person. With no proof, it refuses the answer, and the run does not change.
-  - A message that proved an earlier answer of the run is no proof for a different question. So get the words from the person again. This also applies when the same step asks again, after a change of the papers or a join of code.
+  - A message that proved an earlier answer is no proof for a different question or run. So get the words from the person again. This also applies when the same step asks again, after a change of the papers or a join of code.
+  - Put the question of only one run into each dialog. Send the words of one message for one run only. One dialog counts as one message.
   - After the start, send only full sentences of the person, with no words of your own.
   - Put sentences of two messages with no full stop on two lines.
   - Write a selection in a dialog on one line: `Question: <question> Selected: <selection>`. Put `, ` between two selections.
