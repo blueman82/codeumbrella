@@ -113,6 +113,18 @@ const ATTACKERS: [&str; 6] = [
     "attack_tests_3",
 ];
 
+/// The checks of the attacks, and the steps of the fresh attacker.
+const TEAM: [&str; 8] = [
+    "check_attack",
+    "check_attack_2",
+    "check_attack_3",
+    "before_fresh_attack",
+    "fresh_attack",
+    "check_fresh_attack",
+    "correct_plan_4",
+    "attack_plan_5",
+];
+
 #[test]
 fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
     let graph = common::default_sheet();
@@ -128,14 +140,6 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "attack_plan_3",
         "correct_plan_3",
         "attack_plan_4",
-        "check_attack",
-        "check_attack_2",
-        "check_attack_3",
-        "before_fresh_attack",
-        "fresh_attack",
-        "check_fresh_attack",
-        "correct_plan_4",
-        "attack_plan_5",
         "ste_check_plan",
         "correct_words",
         "required_checks",
@@ -211,6 +215,7 @@ fn the_sheet_has_its_expected_steps_and_only_the_check_fan_uses_check_use() {
         "clean_goal",
     ];
     want.extend(ATTACKERS);
+    want.extend(TEAM);
     want.sort_unstable();
     assert_eq!(names, want);
     // Only the fan of `check` names the new step.
