@@ -195,6 +195,29 @@ fn each_wait_for_the_computer_is_one_row_with_its_cause() {
     assert!(paused(&text).abs() < 0.001, "{text}");
 }
 
+/// The start of the second check is before the year 1. Only a damaged log or
+/// a very wrong clock gives such a time.
+#[test]
+fn a_local_check_with_a_time_in_the_year_1_gives_no_row() {
+    if skip() {
+        return;
+    }
+    let dir = common::temp_folder("pauses-year-1");
+    let rho = project(&dir, "Done", "", "");
+    let line = |seconds: i32, time: &str| {
+        let summary = "Checks: 1 good, 0 bad, on this computer.";
+        json!({"step": "show_github_checks", "summary": summary,
+            "seconds": seconds, "time": time})
+    };
+    let good = line(8, "2026-01-01T10:00:00Z");
+    let bad = line(5, "0001-01-01T00:00:00Z");
+    let log = rho.join(".codeumbrella/runs").join(RUN).join("log.jsonl");
+    fs::write(log, format!("{good}\n{bad}\n")).unwrap();
+    pass(&dir, &rho);
+    let sql = "SELECT seconds FROM test_runs";
+    assert_eq!(rows(&dir, sql), [json!([8.0])]);
+}
+
 /// The first wait has 120 seconds on the clock. The clock step takes off 100.
 #[test]
 fn a_clock_step_in_a_wait_is_not_in_its_seconds() {

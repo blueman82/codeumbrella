@@ -4130,7 +4130,7 @@ The measurements:
 - One command started 200 short children. `ended` gave 3.304 seconds, and `getrusage` gave 3.308 seconds. `own`, which is all that `ps` shows, gave 0.228 seconds.
 - In 20 seconds, the ticks grew by 99.8 for each of 12 cores in each second.
 - One pass took 1.22 seconds before the change and 1.30 seconds after it. These are the middle values of five passes. The sandbox refused `ps` in the two measurements.
-- One call of `read_kernel` with 300 numbers took 0.24 milliseconds.
+- One call of `read_kernel` with 300 numbers took 0.27 milliseconds. Each number was that of the command that measured.
 
 The known limits:
 

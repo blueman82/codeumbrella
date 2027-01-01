@@ -89,6 +89,19 @@ TEST_MARK = ": test_command; "
 COMPARE_SECONDS = 300
 # One tick of `host_statistics` is 1/100 second.
 TICKS_PER_SECOND = 100
+# The flavor of `host_statistics` for the ticks, their count and the index of
+# the idle ticks. The order is user, system, idle and nice.
+HOST_CPU_LOAD_INFO = 3
+CPU_STATE_MAX = 4
+CPU_STATE_IDLE = 2
+# The flavor of `proc_pid_rusage`, and the indexes of its numbers of 64 bits.
+# The two first numbers are the 16 bytes of an id.
+RUSAGE_INFO_V1 = 1
+RI_USER_TIME = 2
+RI_SYSTEM_TIME = 3
+RI_PROC_START_ABSTIME = 10
+RI_CHILD_USER_TIME = 12
+RI_CHILD_SYSTEM_TIME = 13
 # The steps that can run the local checks.
 LOCAL_STEPS = ("show_github_checks", "wait_for_joined_checks",
                "check_goal_pr")
@@ -1280,23 +1293,25 @@ def read_kernel(pids: list[int]) -> tuple[float, list[int] | None, dict]:
     """
     kernel = ctypes.CDLL(None)
     awake = time.clock_gettime(time.CLOCK_UPTIME_RAW)
-    # The number 3 is `HOST_CPU_LOAD_INFO`, with 4 numbers of 32 bits.
-    load, size = (ctypes.c_uint32 * 4)(), ctypes.c_uint32(4)
-    error = kernel.host_statistics(kernel.mach_host_self(), 3, load,
-                                   ctypes.byref(size))
+    load = (ctypes.c_uint32 * CPU_STATE_MAX)()
+    size = ctypes.c_uint32(CPU_STATE_MAX)
+    error = kernel.host_statistics(
+        kernel.mach_host_self(), HOST_CPU_LOAD_INFO, load, ctypes.byref(size))
     # The kernel gives the times of a command in units of this time base.
     base = (ctypes.c_uint32 * 2)()
     kernel.mach_timebase_info(base)
     second = base[0] / base[1] / 1e9
-    # `rusage_info_v1` is 16 bytes of an id and then numbers of 64 bits.
+    # This is more room than `rusage_info_v1` needs.
     usage = (ctypes.c_uint64 * 32)()
     commands = {}
     for pid in pids:
-        # The number 1 is `RUSAGE_INFO_V1`.
-        if pid < 2 ** 31 and kernel.proc_pid_rusage(pid, 1, usage) == 0:
-            commands[pid] = (usage[10] * second,
-                             (usage[2] + usage[3]) * second,
-                             (usage[12] + usage[13]) * second)
+        if (pid < 2 ** 31
+                and kernel.proc_pid_rusage(pid, RUSAGE_INFO_V1, usage) == 0):
+            commands[pid] = (
+                usage[RI_PROC_START_ABSTIME] * second,
+                (usage[RI_USER_TIME] + usage[RI_SYSTEM_TIME]) * second,
+                (usage[RI_CHILD_USER_TIME]
+                 + usage[RI_CHILD_SYSTEM_TIME]) * second)
     return awake, None if error else list(load), commands
 
 
@@ -1326,8 +1341,10 @@ def total_cores(before: dict, awake: float,
     if not (before and 0 < awake - before["awake"] <= COMPARE_SECONDS
             and ticks and before["ticks"]):
         return None
-    # The order is user, system, idle and nice. Idle is no use.
-    busy = sum(ticks) - ticks[2] - sum(before["ticks"]) + before["ticks"][2]
+    # Idle is no use.
+    old = before["ticks"]
+    busy = (sum(ticks) - ticks[CPU_STATE_IDLE]
+            - sum(old) + old[CPU_STATE_IDLE])
     if busy < 0:
         return None
     return busy / TICKS_PER_SECOND / (awake - before["awake"])
@@ -1561,8 +1578,11 @@ def read_local_checks(con: sqlite3.Connection, key: str, run: Run,
         if (not found or ended is None or seconds is None
                 or not 0 <= seconds <= YEAR_SECONDS):
             continue
-        row = (step, format_time(ended - seconds), line["time"],
-               float(seconds), int("0" in found))
+        started = format_time(ended - seconds)
+        # A start before the year 1000 has no time of four digits.
+        if parse_time(started) is None:
+            continue
+        row = (step, started, line["time"], float(seconds), int("0" in found))
         file = (key, run.id, "log.jsonl", n)
         if con.execute(
                 "SELECT step, started, ended, seconds, ok FROM test_runs "
