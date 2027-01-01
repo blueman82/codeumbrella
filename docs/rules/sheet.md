@@ -211,7 +211,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The command step `look_for_no` has no AI. It comes after `build`. With no no of the person in the log, the run goes to `simplify`. After a no, its result is bad and the run goes to `check_no`.
 - The worker step `check_no` uses the role `reviewer`. It checks each point of the no against the change. One `not found` goes back to `build`. A good result goes to `simplify`.
 - `check_no` has `max_tries: 3`, and `build` has `max_tries: 6`. After the third bad result, `build` works one more time. Then the run stops at `check_no`.
-- `work_was_done` has `on_bad_exit: 1`. A refusal of its look for links has the exit status 2 and stops the run. (D218)
+- `work_was_done` has `on_bad_exit: 1`. A refusal of its look for links has the exit status 2 and stops the run. (D219)
 - `work_was_done` comes right after `simplify`. It makes `new-work.bundle` in the run folder from the commits after `copy_tests`. With a new commit, only the commits of `build` and `simplify` count.
 - With no new commit and no `new-work.bundle`, the step looks at the base. The base is the commit in `first-yes.txt` of the run folder. A changed file between the base and `HEAD` gives a good result, with the commit of `copy_tests` as work. (D108)
 - With no changed file against the base or no `first-yes.txt`, git gives an error. The run then goes to the builder step `do_work`. Then it checks again. After the third try of `do_work` the run stops.
