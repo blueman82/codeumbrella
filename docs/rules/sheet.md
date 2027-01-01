@@ -4,7 +4,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 
 `graph.example.yaml` tells each line. A step can have only these lines: `role`, `type`, `run`, `reads`, `writes`, `next`, `on_bad` and `max_tries`. It can also have `fan`, `provider`, `model`, `effort`, `skip_if`, `reset_tries`, `exit_codes`, `on_bad_exit` and `error_is_bad`. Two more lines are `full_tests` and `keep_if_only` (D146). Also `history` and `again_model` (D147), and `one_at_a_time` (D153). The sheet also has one `start` line, and can have one line `goal` (D155) and the block `global_override`.
 
-- A `type: person` step stops the run until the person answers yes or no. By default the person gets each question. The block `ask_person` can let machine checks answer `look_at_tests` and `approval`. (D228)
+- A `type: person` step stops the run until the person answers yes or no. By default the person gets each question. The block `ask_person` can let machine checks answer `look_at_tests` and `approval`. (D229)
 - A person step can have a `skip_if` list of commands, as `run`. If all are good, the run goes to `next` with no question. If one is bad, the run waits.
 - A worker step with a good `skip_if` starts no worker. Elsewhere, or empty, it is an error.
 - A step with `type: fan` has a `fan` line: a list of worker steps. The supervisor does them at the same time and waits for all of them. The result is good only if all of them are good.
@@ -347,18 +347,18 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
   - The rule gives no yes to the tests question if the text of one attacker starts with `Not complete:`. (D211)
   - For the PR question, the rule ignores an earlier attack fan only with three conditions. The fan has the line `role: attacker`. Its `next` lines go to `look_at_tests`. A different step is the last attack. (D211)
   - Each other fan must have a good result. With only attack fans before the tests question, the rule gives no yes. (D211)
-- In a task run of a goal, a plan that changed after the last attack starts that attack step again. A usual run does so too, with `look_at_tests: false`. (D228) A bad last attack that changes no plan starts no new attack. A goal has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. Some attack steps have the same step in `next` and `on_bad`. They start no correction, so the rule gives no yes after them. Thus a goal gives no yes by itself after a third correction. If `correct_words` then changes the plan, `attack_plan_4` starts again before the question. (D197)
+- In a task run of a goal, a plan that changed after the last attack starts that attack step again. A usual run does so too, with `look_at_tests: false`. (D229) A bad last attack that changes no plan starts no new attack. A goal has 3 new attacks at the maximum before one question. Each new attack gives its correction step new tries. Some attack steps have the same step in `next` and `on_bad`. They start no correction, so the rule gives no yes after them. Thus a goal gives no yes by itself after a third correction. If `correct_words` then changes the plan, `attack_plan_4` starts again before the question. (D197)
 - The line of an answer of the rule has `The yes of the goal <id> gave this answer.` Its event has `by: goal`.
 
 ## Machine checks answer a question
 
-- The block `ask_person` has the keys `look_at_tests` and `approval`, each `true` or `false`. A missing block or key is `true`, and an unknown key is an error. (D228)
-- A run writes the two values into its notebook at its start. A goal and its task runs do not use the block. (D228)
-- The machine checks look only at a question that `skip_if` does not skip. With each proof they say yes, and the notebook does not get the status `Waiting`. If not, the note has `The machine checks gave no answer:` and the cause. (D228)
-- The tests question is for the machine checks only after a good and complete last attack. Each attacker writes `No person necessary: plan`, and one writes `New tests: all bad before the code`. No line for the person is there, and `spec.md` has no open part. (D228)
-- The PR question is for them only with good checks for the pushed commit, and a record with no error. The safety part writes `No person necessary: <commit>`. Each example has `agrees:` from the user part. No line `Not run:` or line for the person is there. (D228)
-- A checklist with no open item is also necessary, and no bad `check_joined` after the last answer. No changed path can be a locked folder or a rules page. (D228)
-- A question for the same work goes to the person. So does a question after 3 answers of the machine checks. (D228)
-- An answer of the machine checks sets the counts of `reset_tries` and the starts of the inspector to 0. (D228)
-- Its line is `The machine checks gave this answer: <names>.` Its event `answered` has `by: machine_checks` and the list `checks`, with no event `asked`. (D228)
+- The block `ask_person` has the keys `look_at_tests` and `approval`, each `true` or `false`. A missing block or key is `true`, and an unknown key is an error. (D229)
+- A run writes the two values into its notebook at its start. A goal and its task runs do not use the block. (D229)
+- The machine checks look only at a question that `skip_if` does not skip. With each proof they say yes, and the notebook does not get the status `Waiting`. If not, the note has `The machine checks gave no answer:` and the cause. (D229)
+- The tests question is for the machine checks only after a good and complete last attack. Each attacker writes `No person necessary: plan`, and one writes `New tests: all bad before the code`. No line for the person is there, and `spec.md` has no open part. (D229)
+- The PR question is for them only with good checks for the pushed commit, and a record with no error. The safety part writes `No person necessary: <commit>`. Each example has `agrees:` from the user part. No line `Not run:` or line for the person is there. (D229)
+- A checklist with no open item is also necessary, and no bad `check_joined` after the last answer. No changed path can be a locked folder or a rules page. (D229)
+- A question for the same work goes to the person. So does a question after 3 answers of the machine checks. (D229)
+- An answer of the machine checks sets the counts of `reset_tries` and the starts of the inspector to 0. (D229)
+- Its line is `The machine checks gave this answer: <names>.` Its event `answered` has `by: machine_checks` and the list `checks`, with no event `asked`. (D229)
 

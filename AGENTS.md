@@ -4,7 +4,7 @@ This file is for all agents. `CLAUDE.md` imports it.
 
 ## What this project is
 
-Codeumbrella is a software factory. A person gives it a task. In a usual run, it puts code into `main` only after two things. By default, the person gives approval for the tests and for the PR. The block `ask_person` can let machine checks give them. (D228) For a goal, the person gives approval for the list and for the last PR.
+Codeumbrella is a software factory. A person gives it a task. In a usual run, it puts code into `main` only after two things. By default, the person gives approval for the tests and for the PR. The block `ask_person` can let machine checks give them. (D229) For a goal, the person gives approval for the list and for the last PR.
 
 The factory is written in Rust. The projects that go through it can be in each language. Knowledge of one language is only in the language pages (`roles/languages/`). The supervisor, the default sheet and the rules pages of the roles have none. Only the seven page file names in the file list of `init` are permitted.
 
@@ -14,7 +14,7 @@ The supervisor knows four things about software work. They are the exit code of 
 
 ## What only the person does
 
-- The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. By default the person gets the two questions. The block `ask_person` can let machine checks answer them, and a goal uses its rule. (D228)
+- The person gives approval for the tests at `look_at_tests` and for the PR at `approval`. By default the person gets the two questions. The block `ask_person` can let machine checks answer them, and a goal uses its rule. (D229)
 - No worker, inspector or chat answers these two or `look_at_tasks`. Only Hollis can, with an `order` of the person for named tasks, not for `look_at_tasks`. The chat that owns issues 149 and 161 can answer the first two, not in a goal. It answers `look_at_tasks` and `approve_goal` of its goals. Its yes needs a helper's OK. In a goal, Hollis answers none. The rule answers no `look_at_tasks` or `approve_goal`. (D143, D155, D159, D171, D183)
 - No worker can push, open a PR or merge. In a run, only the command steps `push`, `join_master`, `find_pr`, `open_pr` and `merge` can. In a goal, `open_trial`, `copy_trial`, `open_goal_pr` and `merge_goal` also can.
 - No worker can write in `.github`, `.claude` or `.codeumbrella`. Such work goes to the person at `approval`.
