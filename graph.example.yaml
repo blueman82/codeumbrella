@@ -2191,11 +2191,11 @@ steps:
           }
           # `head_cause <folder>` sets `cause` when `HEAD` is not on the run
           # branch. Only that branch goes to the server, so a correction counts
-          # only there. The exit status 1 of git is a `HEAD` with no branch.
+          # only there. The exit status 1 is a `HEAD` with no branch.
           head_cause() {
             s=0
             at=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false -C "$1" symbolic-ref --quiet HEAD) || s=$?
-            [ "$s" -le 1 ] || { echo "git cannot read HEAD of the work copy." >&2; exit 2; }
+            [ "$s" -le 1 ] || { echo "cannot read HEAD of the work copy." >&2; exit 2; }
             cause=
             [ "$at" = refs/heads/codeumbrella/{run} ] || cause="HEAD of the work copy is not on refs/heads/codeumbrella/{run}. Next step: a checkout of codeumbrella/{run} in the work copy."
           }
