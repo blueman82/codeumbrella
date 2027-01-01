@@ -1,4 +1,5 @@
-//! Tests of `answer` and `resume` with an id that is not the id of a run.
+//! Tests of `answer`, `resume` and `status` with an id that is not the id of a
+//! run.
 //! Tests of the proof of words too: a dialog that a program answered, and many
 //! chats that are not readable. Each chat is a simulated file.
 //! They start the built command. No worker, no network.
@@ -21,10 +22,19 @@ const TEXT: &str = "a file of the person\n";
 /// The folder of the runs, from the project folder.
 const RUNS: &str = ".codeumbrella/runs";
 
-/// The built command in the project folder `dir`.
+/// A `ps` that finds no command. Its list of all commands is empty.
+const NO_PS: &str = r#"#!/bin/sh
+for last in "$@"; do :; done
+[ "$last" = -A ]
+"#;
+
+/// The built command in the project folder `dir`. The folder `bin` of the
+/// project comes first on the `PATH`.
 fn cu(dir: &Path, args: &[&str]) -> Output {
+    let path = env::var("PATH").expect("PATH");
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
+    command.env("PATH", format!("{}:{path}", dir.join("bin").display()));
     command.env("HOME", dir.join("home"));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     common::output(&mut command)
@@ -36,9 +46,14 @@ fn all(o: &Output) -> String {
     format!("{stdout}{stderr}")
 }
 
-/// The two commands with the run id `id`.
-fn commands(id: &str) -> [Vec<&str>; 2] {
-    [vec!["answer", id, "ask", "yes"], vec!["resume", id]]
+/// The commands with the run id `id`.
+fn commands(id: &str) -> [Vec<&str>; 4] {
+    [
+        vec!["answer", id, "ask", "yes"],
+        vec!["resume", id],
+        vec!["status", id],
+        vec!["status", "--wait", id],
+    ]
 }
 
 /// The names in a folder, sorted.
@@ -52,7 +67,7 @@ fn names(folder: &Path) -> Vec<String> {
     found
 }
 
-/// Gives `id` to the two commands. Each one gives the error, and the file
+/// Gives `id` to each command. Each one gives the error, and the file
 /// `command.lock` in `folder` stays as it is.
 #[track_caller]
 fn refuses(project: &Path, id: &str, folder: &Path) {
@@ -88,6 +103,43 @@ fn a_path_to_a_different_folder_is_no_run_id_and_its_file_stays() {
     let full = other.display().to_string();
     refuses(&project, &full, &other);
     refuses(&project, "../../../other", &other);
+}
+
+/// The folder `other` has the notebook of a dead run. A repair of that run
+/// removes `command.lock`, moves `lock` and changes the notebook.
+#[test]
+fn status_repairs_no_run_in_a_different_folder() {
+    let top = folders();
+    let (project, other) = (top.join("project"), top.join("other"));
+    let bin = project.join("bin");
+    fs::create_dir(&bin).expect("make a folder");
+    common::put_tool(&bin, "ps", NO_PS);
+    let mut gone = Command::new("true").spawn().expect("start true");
+    gone.wait().expect("the end of true");
+    let notebook = json!({
+        "task": "a task", "status": "Running", "at": "one", "note": "",
+        "answer": null, "tries": {}, "results": {}, "prints": {}, "last": null,
+    });
+    let files = [
+        ("command.lock", TEXT.to_owned()),
+        ("lock", gone.id().to_string()),
+        ("state.json", notebook.to_string()),
+    ];
+    let full = other.display().to_string();
+    for id in [full.as_str(), "../../../other"] {
+        for args in [&["status", id][..], &["status", "--wait", id]] {
+            for (name, text) in &files {
+                fs::write(other.join(name), text).expect("write a file");
+            }
+            let said = all(&cu(&project, args));
+            for (name, text) in &files {
+                let found = fs::read_to_string(other.join(name)).ok();
+                assert_eq!(found.as_ref(), Some(text), "{args:?}, {name}: {said}");
+            }
+            let left = files.each_ref().map(|(name, _)| *name);
+            assert_eq!(names(&other), left, "{args:?}: {said}");
+        }
+    }
 }
 
 #[test]

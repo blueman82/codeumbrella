@@ -1,6 +1,6 @@
-//! Tests of a control character in the name of a paper file. The error of
-//! `answer` must not give it to the terminal. They start the built command
-//! with a simulated `claude`. No AI, no network.
+//! Tests of a control or direction character in the name of a paper file. The
+//! error of `answer` must not give it to the terminal. They start the built
+//! command with a simulated `claude`. No AI, no network.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -43,6 +43,15 @@ const RAW: &str = "a\u{1b}[31mb\u{9b}2Jc\nd";
 
 /// The name `RAW` with one space for each control character.
 const SHOWN: &str = "a [31mb 2Jc d";
+
+/// Each character that changes the direction or the line of a text.
+const TURNS: &str = concat!(
+    "\u{61c}\u{200e}\u{200f}\u{2028}\u{2029}\u{202a}\u{202b}",
+    "\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}",
+);
+
+/// Characters next to those of `TURNS`. Each one stays.
+const NEAR: &str = "\u{61b}\u{200d}\u{2010}\u{2027}\u{202f}\u{206a}";
 
 /// Runs git with no settings of the computer.
 fn git(dir: &Path, args: &[&str]) {
@@ -146,6 +155,18 @@ fn the_error_for_a_pipe_has_no_control_character_of_its_name() {
     pipe(&run.join("papers/spec").join(RAW));
     let o = answer(&dir, &run);
     refused(&run, &o, "not a usual file:", SHOWN);
+}
+
+#[test]
+fn the_error_for_a_pipe_has_no_direction_character_of_its_name() {
+    let dir = project();
+    let run = waiting(&dir);
+    let name = format!("a{TURNS}b{NEAR}c");
+    pipe(&run.join("papers/spec").join(name));
+    let o = answer(&dir, &run);
+    let spaces = " ".repeat(TURNS.chars().count());
+    let shown = format!("a{spaces}b{NEAR}c");
+    refused(&run, &o, "not a usual file:", &shown);
 }
 
 /// The path has more than 300 characters.
