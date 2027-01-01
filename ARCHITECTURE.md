@@ -84,7 +84,7 @@ The path has six parts. Each part has its own diagram below.
 - A violation goes to the planner step `correct_words`. The planner corrects only the named sentences, and the check runs again. `correct_words` has 3 tries for the same violation.
 - The optional step `required_checks` can come after `ste_check_plan` and before the tests question. It runs each required test with a good input and a bad input. An incorrect test goes back to `plan`. It has no AI and is off by default, so the pictures do not show it.
 - After each of the first three attacks, a `verifier` checks its result. It also checks a bad result of the new attacker. The planner corrects only the open problems.
-- After the last good attack, `fresh_attack` looks at the plan one time, with no earlier result. After its correction, `attack_plan_5` looks at that correction. The pictures show these steps in part 1.
+- After the last good attack, `fresh_attack` looks at the plan one time, with no earlier result. After its correction, `attack_plan_5` looks at that correction. After a bad `attack_plan_4`, no new look comes, and you see the bad result. The pictures show these steps in part 1.
 - For a faster run, you can remove the checks and the new look. The comment of the sheet tells which lines then change.
 
 ### Part 2: the build

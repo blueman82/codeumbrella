@@ -277,7 +277,7 @@ Two attackers can work on one plan at the same time. Read rule 16 first. It name
 
 16. The first three attacks have two attackers, which work at the same time. Your step name tells which one you are. The step `fresh_attack` obeys rule 17 and not the table below.
    - `attack_risks` also means `attack_risks_2` and `attack_risks_3`. `attack_tests` also means `attack_tests_2` and `attack_tests_3`.
-   - An attacker with a different step name does all methods and all checks. `attack_plan_4` and `attack_plan_5` obey rule 13.
+   - An attacker with a different step name does all methods and all checks. `attack_plan_4` and `attack_plan_5` obey rule 13, and `fresh_attack` obeys rule 17.
    - Only `attack_tests` makes a scratch folder, builds and runs a test.
    - `attack_risks` can find the commit from before with the read-only commands of rule 5. It uses that commit for rule 15 only.
    - Rule 3 says that the experts work after the checks of rule 5. That sentence is only for an attacker with all checks.
