@@ -10,7 +10,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - A link at `work` of a run, or in its `.git`, also stops the step `work_was_done`. So that step writes no file into a different folder. Run `codeumbrella init --update`.
 
-## [0.31.2] - 2027-01-01
+## [0.32.1] - 2027-01-01
 
 ### Fixed
 
@@ -1916,10 +1916,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/d356bc5dbf481551296bba6f4225fde30df6285f...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.32.1...master
 
-[0.31.2]: https://github.com/blueman82/codeumbrella/commit/d356bc5dbf481551296bba6f4225fde30df6285f
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.32.0...master
+[0.32.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.1
 
 [0.32.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.0
 

@@ -3889,31 +3889,6 @@ These sentences of D214 no longer apply:
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D218.
 
-## D219. `work_was_done` looks for links, and only its exit status 1 starts a builder
-
-Date: 1 January 2027.
-
-The cause: with a link at `work`, git wrote `new-work.bundle` and `files.txt` next to the folder behind the link. A checker also named the commit graph of the work copy, which `scripts/set-version` can possibly read.
-
-The selected solutions:
-
-- The first command of `work_was_done` starts with the shared look of D217. One look at the start is sufficient for the three commands.
-- The step has `on_bad_exit: 1`. A refusal has the exit status 2 and stops the run. Each other error gives the exit status 1 and goes to `do_work`.
-- The look comes before the first git read. Git itself fails on some bad files in `.git`, such as a folder `commondir`. That error goes to `do_work` with no next step for the person.
-- D217 did not select a look before each git read, because that moves the look away from the first write. The cause here is different. With a link at `work`, the first git read gives no error. So a look only after that error does not find the link. One look at the start replaces two looks.
-- No worker of the run works during this step. So the short time between the look and the write is no new risk.
-
-The rejected solutions:
-
-- Git gets the full path of the run folder for the two files. Git then continues to read the folder behind the link, and the step gives a good result.
-- A second text of the look. A correction then changes only one of the two.
-
-The commit graph: there is no fault, so the script does not change. `scripts/set-version` sets `GIT_SHALLOW_FILE=/dev/null`. Git then uses its rules for a shallow clone, and with these rules it reads no commit graph. A test with an incorrect graph was good on the code from before. It was bad without that setting, and good again with only `core.commitGraph=false`. The test stays, and becomes bad if a person removes the setting.
-
-The known limit: a signal that kills the shell of a command gives no exit status. The run then stops at `work_was_done`, and no builder starts. Before, it went to `do_work`. Such a kill tells nothing about the work of the builder, and `codeumbrella resume` starts the step again.
-
-Rule: `docs/rules/merge.md`, `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D219.
-
 ## D219. A message of the person proves one question of a run
 
 Date: 1 January 2027.
@@ -3985,3 +3960,28 @@ This change ends these sentences:
 - The comment of `write_pr` in `graph.example.yaml`: "It is an open item of the checklist only if the log also does not show it."
 
 Rule: `roles/writer.md`, rule 7. `roles/checker.md`, rule 16. `docs/rules/versions.md`, the line with the mark D220. `skills/codeumbrella/SKILL.md`. The comment of `write_pr` in `graph.example.yaml`.
+
+## D221. `work_was_done` looks for links, and only its exit status 1 starts a builder
+
+Date: 1 January 2027.
+
+The cause: with a link at `work`, git wrote `new-work.bundle` and `files.txt` next to the folder behind the link. A checker also named the commit graph of the work copy, which `scripts/set-version` can possibly read.
+
+The selected solutions:
+
+- The first command of `work_was_done` starts with the shared look of D217. One look at the start is sufficient for the three commands.
+- The step has `on_bad_exit: 1`. A refusal has the exit status 2 and stops the run. Each other error gives the exit status 1 and goes to `do_work`.
+- The look comes before the first git read. Git itself fails on some bad files in `.git`, such as a folder `commondir`. That error goes to `do_work` with no next step for the person.
+- D217 did not select a look before each git read, because that moves the look away from the first write. The cause here is different. With a link at `work`, the first git read gives no error. So a look only after that error does not find the link. One look at the start replaces two looks.
+- No worker of the run works during this step. So the short time between the look and the write is no new risk.
+
+The rejected solutions:
+
+- Git gets the full path of the run folder for the two files. Git then continues to read the folder behind the link, and the step gives a good result.
+- A second text of the look. A correction then changes only one of the two.
+
+The commit graph: there is no fault, so the script does not change. `scripts/set-version` sets `GIT_SHALLOW_FILE=/dev/null`. Git then uses its rules for a shallow clone, and with these rules it reads no commit graph. A test with an incorrect graph was good on the code from before. It was bad without that setting, and good again with only `core.commitGraph=false`. The test stays, and becomes bad if a person removes the setting.
+
+The known limit: a signal that kills the shell of a command gives no exit status. The run then stops at `work_was_done`, and no builder starts. Before, it went to `do_work`. Such a kill tells nothing about the work of the builder, and `codeumbrella resume` starts the step again.
+
+Rule: `docs/rules/merge.md`, `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D221.
