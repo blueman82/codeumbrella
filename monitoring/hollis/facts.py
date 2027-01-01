@@ -1014,6 +1014,11 @@ def ask(sql, again=True):
         return ask(sql, False)
 
 
+def parts(charts):
+    """The charts for the page. The page adds up the rows of a chart, so the row of the total goes out. The other rows give that total."""
+    return [dict(x, rows=[r for r in x['rows'] if dict(zip(x['columns'], r)).get('task_run') != 'all of the computer']) for x in charts]
+
+
 def told(charts):
     """The numbers as lines for the AI."""
     cell = lambda v: f'{v:.2f}'.rstrip('0').rstrip('.') if isinstance(v, float) else str(v)

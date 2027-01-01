@@ -4,7 +4,9 @@
 The exporter reads `state.json`, `log.jsonl`, `inspector.jsonl` and
 `events.jsonl` of each run. It also reads each `trace` file, for the time of
 each test run, and the file `lock` of each live run, for its processor use.
-The tools `ps`, `vm_stat` and `sysctl` give the numbers of the computer. The
+`log.jsonl` also gives the time of each local check. The kernel gives the
+processor time of the computer and of each command. The tools `ps`, `vm_stat`
+and `sysctl` give the other numbers of the computer. The
 exporter writes the work file `<db>.work`, and after
 each pass it puts a copy at the database path with one rename. It gives the
 metrics in the Prometheus text format. It writes no file in a project folder.
@@ -22,6 +24,7 @@ import argparse
 import bisect
 import calendar
 import contextlib
+import ctypes
 import errno
 import fcntl
 import hashlib
@@ -82,6 +85,13 @@ SAMPLE_SECONDS = 60
 SAMPLE_KEEP_SECONDS = 30 * 86400
 # The start of a test run, as the supervisor knows it.
 TEST_MARK = ": test_command; "
+# Above this gap in seconds, two samples of the processor use do not compare.
+COMPARE_SECONDS = 300
+# One tick of `host_statistics` is 1/100 second.
+TICKS_PER_SECOND = 100
+# The steps that can run the local checks.
+LOCAL_STEPS = ("show_github_checks", "wait_for_joined_checks",
+               "check_goal_pr")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects(path TEXT PRIMARY KEY, name TEXT,
@@ -121,6 +131,7 @@ CREATE TABLE IF NOT EXISTS notices(key TEXT PRIMARY KEY, time TEXT);
 CREATE TABLE IF NOT EXISTS computer_samples(time TEXT PRIMARY KEY,
   memory_used INTEGER, memory_total INTEGER, swap_used INTEGER,
   cpu_cores REAL);
+CREATE TABLE IF NOT EXISTS kernel_last(numbers TEXT);
 CREATE TABLE IF NOT EXISTS task_cpu(time TEXT, project TEXT, run_id TEXT,
   cores REAL, PRIMARY KEY (time, project, run_id));
 CREATE TABLE IF NOT EXISTS test_runs(project TEXT, run_id TEXT, trace TEXT,
@@ -145,6 +156,9 @@ PID_RE = re.compile(r"[0-9]{1,10}")
 PAGE_SIZE_RE = re.compile(r"page size of (\d+) bytes")
 PAGES_RE = re.compile(r"^([^:\n]+):\s+(\d+)\.$", re.MULTILINE)
 SWAP_RE = re.compile(r"used = (\d+(?:\.\d+)?)M")
+# A line of a summary that tells that the local checks ran.
+LOCAL_RE = re.compile(r"^(?:Error: )?(?:Checks: [0-9]+ good, ([0-9]+) bad, "
+                      r"on this computer\.|Fault: Local \| )", re.MULTILINE)
 
 HELP = {
     "codeumbrella_runs": "Runs of each project by status.",
@@ -1187,16 +1201,16 @@ def read_tool(command: list[str], parse: Callable[[str], T]) -> T | None:
         return None
 
 
-def parse_ps(text: str) -> dict[int, tuple[int, float]]:
-    """Give `(parent, %cpu)` of each command of the `ps` text.
+def parse_ps(text: str) -> dict[int, int]:
+    """Give the parent of each command of the `ps` text.
 
     Raises:
         ValueError: The text has no command, or a bad line.
     """
     found = {}
     for line in text.splitlines():
-        pid, parent, cpu = line.split()
-        found[int(pid)] = (int(parent), float(cpu))
+        pid, parent = line.split()
+        found[int(pid)] = int(parent)
     if not found:
         raise ValueError("no command in the text")
     return found
@@ -1254,24 +1268,103 @@ def run_commands(projects: list[tuple[str, list[Run]]],
     return found
 
 
-def task_cores(commands: dict[int, tuple[int, float]],
-               runs: dict[int, tuple[str, str]]) -> dict[tuple[str, str], float]:
-    """Give the cores of each run with a command in `commands`.
+def read_kernel(pids: list[int]) -> tuple[float, list[int] | None, dict]:
+    """Read the processor time of the computer and of the commands `pids`.
+
+    Returns:
+        `(awake, ticks, commands)`. `awake` is the time since the start of
+        the computer without sleep. `ticks` is `[user, system, idle, nice]`,
+        or None for an error. `commands` has `(start, own, ended)` of each
+        number that the kernel can read: the own time and the time of the
+        ended children. All times are in seconds.
+    """
+    kernel = ctypes.CDLL(None)
+    awake = time.clock_gettime(time.CLOCK_UPTIME_RAW)
+    # The number 3 is `HOST_CPU_LOAD_INFO`, with 4 numbers of 32 bits.
+    load, size = (ctypes.c_uint32 * 4)(), ctypes.c_uint32(4)
+    error = kernel.host_statistics(kernel.mach_host_self(), 3, load,
+                                   ctypes.byref(size))
+    # The kernel gives the times of a command in units of this time base.
+    base = (ctypes.c_uint32 * 2)()
+    kernel.mach_timebase_info(base)
+    second = base[0] / base[1] / 1e9
+    # `rusage_info_v1` is 16 bytes of an id and then numbers of 64 bits.
+    usage = (ctypes.c_uint64 * 32)()
+    commands = {}
+    for pid in pids:
+        # The number 1 is `RUSAGE_INFO_V1`.
+        if pid < 2 ** 31 and kernel.proc_pid_rusage(pid, 1, usage) == 0:
+            commands[pid] = (usage[10] * second,
+                             (usage[2] + usage[3]) * second,
+                             (usage[12] + usage[13]) * second)
+    return awake, None if error else list(load), commands
+
+
+def owners(parents: dict[int, int],
+           runs: dict[int, tuple[str, str]]) -> dict[int, tuple[str, str]]:
+    """Give the run of each command below a command of a run, or at it.
 
     A command counts for the nearest command of a run at or above it.
     """
-    cpu = {run: 0.0 for pid, run in runs.items() if pid in commands}
-    for start, (_, percent) in commands.items():
+    found = {}
+    for start in parents:
         pid = start
         seen = set()
         # A command can be its own parent.
-        while pid in commands and pid not in seen:
+        while pid in parents and pid not in seen:
             if pid in runs:
-                cpu[runs[pid]] += percent
+                found[start] = runs[pid]
                 break
             seen.add(pid)
-            pid = commands[pid][0]
-    return {run: percent / 100 for run, percent in cpu.items()}
+            pid = parents[pid]
+    return found
+
+
+def total_cores(before: dict, awake: float,
+                ticks: list[int] | None) -> float | None:
+    """Give the cores that the computer used since `before`, or None."""
+    if not (before and 0 < awake - before["awake"] <= COMPARE_SECONDS
+            and ticks and before["ticks"]):
+        return None
+    # The order is user, system, idle and nice. Idle is no use.
+    busy = sum(ticks) - ticks[2] - sum(before["ticks"]) + before["ticks"][2]
+    if busy < 0:
+        return None
+    return busy / TICKS_PER_SECOND / (awake - before["awake"])
+
+
+def used_seconds(before: dict, earlier: dict, now: dict) -> dict[int, float]:
+    """Give the processor seconds of each command of `now` since `before`.
+
+    Args:
+        before: The numbers of the sample before.
+        earlier: `(parent, start, own, ended)` of its commands.
+        now: `(start, own, ended)` of each command that the kernel read.
+    """
+    live = {pid for pid, old in earlier.items()
+            if pid in now and now[pid][0] == old[1]}
+    # The parent of an ended command gets its full time. The part that the
+    # sample before counted must not count again.
+    counted = dict.fromkeys(live, 0.0)
+    for pid, (parent, _, own, ended) in earlier.items():
+        if pid in live:
+            continue
+        seen = set()
+        while parent in earlier and parent not in live and parent not in seen:
+            seen.add(parent)
+            parent = earlier[parent][0]
+        if parent in live:
+            counted[parent] += own + ended
+    used = {}
+    for pid, (start, own, ended) in now.items():
+        if pid in live:
+            _, _, old_own, old_ended = earlier[pid]
+            used[pid] = own - old_own + max(
+                0.0, ended - old_ended - counted[pid])
+        else:
+            new = before and start > before["awake"]
+            used[pid] = own + ended if new else 0.0
+    return used
 
 
 def write_sample(con: sqlite3.Connection,
@@ -1291,11 +1384,37 @@ def write_sample(con: sqlite3.Connection,
     sysctl = shutil.which("sysctl") or "/usr/sbin/sysctl"
     total, swap = read_tool([sysctl, "-n", "hw.memsize", "vm.swapusage"],
                             parse_sysctl) or (None, None)
-    commands = read_tool(["ps", "-A", "-o", "pid=,ppid=,%cpu="], parse_ps)
-    cores, tasks = None, {}
-    if commands is not None:
-        cores = sum(percent for _, percent in commands.values()) / 100
-        tasks = task_cores(commands, run_commands(projects, now))
+    parents = read_tool(["ps", "-A", "-o", "pid=,ppid="], parse_ps)
+    runs = run_commands(projects, now)
+    member = owners(parents or {}, runs)
+    row = con.execute("SELECT numbers FROM kernel_last").fetchone()
+    last = json.loads(row[0]) if row else {}
+    earlier = {int(pid): old for pid, old in last.get("commands", {}).items()}
+    awake, ticks, commands = read_kernel(list({*member, *earlier}))
+    if ticks is None:
+        print("metrics-exporter: cannot read the processor use of the kernel",
+              file=sys.stderr)
+    cores = total_cores(last, awake, ticks)
+    tasks: dict[tuple[str, str], float | None] = {
+        run: None for pid, run in runs.items()
+        if parents is None or pid in parents}
+    if cores is not None and parents is not None:
+        seconds = used_seconds(last, earlier, commands)
+        sums = {}
+        for pid, run in runs.items():
+            # With no earlier number, the use of an old command is not known.
+            if pid in parents and pid in commands and (
+                    commands[pid][0] > last["awake"]
+                    or pid in earlier and earlier[pid][1] == commands[pid][0]):
+                sums[run] = 0.0
+        for pid, run in member.items():
+            if run in sums:
+                sums[run] += seconds.get(pid, 0.0)
+        for run, value in sums.items():
+            tasks[run] = value / (awake - last["awake"])
+    numbers = {"awake": awake, "ticks": ticks, "commands": {
+        pid: (parents[pid], *commands[pid])
+        for pid in member if pid in commands}}
     old = format_time(now - SAMPLE_KEEP_SECONDS)
     with con:
         insert(con, "computer_samples", [{
@@ -1304,6 +1423,8 @@ def write_sample(con: sqlite3.Connection,
         insert(con, "task_cpu", [
             {"time": at, "project": key, "run_id": run_id, "cores": value}
             for (key, run_id), value in tasks.items()])
+        con.execute("DELETE FROM kernel_last")
+        insert(con, "kernel_last", [{"numbers": json.dumps(numbers)}])
         for table in ("computer_samples", "task_cpu"):
             con.execute(f"DELETE FROM {table} WHERE time < ?", (old,))
 
@@ -1425,6 +1546,40 @@ def read_trace(con: sqlite3.Connection, key: str, run: Run, name: str,
                 (path, *state))
 
 
+def read_local_checks(con: sqlite3.Connection, key: str, run: Run,
+                      new: set[int],
+                      changed: list[tuple[float, float]]) -> None:
+    """Write a row of `test_runs` for each local check of the log.
+
+    The arguments `new` and `changed` are those of `read_trace`. The time of
+    the step has no wait for the test position.
+    """
+    for n, line in run.log:
+        step, summary = line.get("step"), line.get("summary")
+        if step not in LOCAL_STEPS or not isinstance(summary, str):
+            continue
+        found = list(LOCAL_RE.finditer(summary))
+        ended = parse_time(line.get("time"))
+        seconds = number_of(line, "seconds")
+        # A comparison also refuses a number that is not a number.
+        if (not found or ended is None or seconds is None
+                or not 0 <= seconds <= YEAR_SECONDS):
+            continue
+        row = (step, format_time(ended - seconds), line["time"],
+               float(seconds), int(any(m[1] == "0" for m in found)))
+        file = (key, run.id, "log.jsonl", n)
+        if con.execute(
+                "SELECT step, started, ended, seconds, ok FROM test_runs "
+                "WHERE project = ? AND run_id = ? AND trace = ? AND n = ?",
+                file).fetchone() == row:
+            continue
+        cursor = con.execute(
+            "INSERT OR REPLACE INTO test_runs VALUES "
+            "(?, ?, ?, ?, ?, ?, ?, ?, ?, 0)", (*file, *row))
+        new.add(cursor.lastrowid)
+        changed.append((parse_time(row[1]), ended))
+
+
 def count_others(con: sqlite3.Connection, new: set[int],
                  changed: list[tuple[float, float]]) -> None:
     """Set `others` of the new rows and of the rows at a changed span."""
@@ -1443,12 +1598,16 @@ def count_others(con: sqlite3.Connection, new: set[int],
 
 def record_tests(con: sqlite3.Connection,
                  projects: list[tuple[str, list[Run]]]) -> None:
-    """Write the test runs of each changed `trace` file, in one transaction."""
+    """Write the test runs of the logs and of each changed `trace` file.
+
+    All rows go into one transaction.
+    """
     new: set[int] = set()
     changed: list[tuple[float, float]] = []
     with con:
         for key, runs in projects:
             for run in runs:
+                read_local_checks(con, key, run, new, changed)
                 for name in plain_files(run.folder):
                     match = TRACE_RE.fullmatch(name)
                     if match:

@@ -6,6 +6,15 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- The monitoring shows the processor use of no known task. Start the metrics exporter again for this.
+- Each run of the local checks gets a row with its time in the table of the test runs.
+
+### Fixed
+
+- The processor use of a task also counts the commands that ended. The total comes from the kernel. Start the metrics exporter again.
+
 ## [0.33.0] - 2027-01-01
 
 ### Changed

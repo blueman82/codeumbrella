@@ -207,27 +207,38 @@ The metric `codeumbrella_runs_paused` counts the Running runs of each project th
 This row shows what the computer did during each step. The exporter writes one sample each minute.
 
 - `Memory of the computer` shows the memory in use, the total memory and the swap in use. The memory in use is the number of the app `Activity Monitor`.
-- `Processor use of each task` shows one line for each task at work. The value 2.0 is two full processor cores.
-- `Each step and the computer` shows the newest steps next to the numbers of the computer. `own_cores` is the task of the step, and `other_cores` is all other tasks. `busiest_task` used the most. `tests_at_work` counts the test runs of all projects during the step.
-- `Time of each test run` shows the 500 newest marked test commands of workers. A command in the background gives no row. `other_tests` counts the test runs at work at the same time.
-- `Compare days` shows one line for each day in UTC. It counts only test runs of 60 seconds or more.
+- `Processor use of each task` shows one line for each task at work. The value 2.0 is two full processor cores. The line `all of the computer` comes from the kernel. The line `no known task` is the use that no task line has. The page Hollis shows no line for all of the computer.
+- `Each step and the computer` shows the newest steps next to the numbers of the computer. `own_cores` is the task of the step, and `other_cores` is all other tasks. `unknown_cores` is the use of no known task. `busiest_task` used the most. `tests_at_work` counts the test runs of all projects during the step.
+- `Time of each test run` shows the 500 newest marked test commands of workers. A command in the background gives no row. Each run of the local checks gives a row too, with no wait for the test position. `other_tests` counts the test runs at work at the same time.
+- `Compare days` shows one line for each day in UTC. It counts only test runs of 60 seconds or more. Its column `unknown_cores` is the use of no known task.
+
+The exporter counts the processor time of each command of a task, also after that command ended. A task with no number in a sample counts as 0 in an average. Its use is then in `no known task`.
 
 To find the cause of a slow step:
 
 1. Find the step in `Each step and the computer`.
-2. Compare `computer_cores` with the number of cores of the computer. Then compare `own_cores` with `other_cores`.
+2. Compare `computer_cores` with the number of cores of the computer. Then compare `own_cores` with `other_cores` and `unknown_cores`.
 3. Compare `memory_used` with the total memory, and look at the swap in the memory chart.
 4. Look at `tests_at_work` and at `busiest_task`.
 5. Compare the step with the same step on a different day.
 
 These numbers give strong evidence of a cause, but not proof. They have these limits:
 
-- `%cpu` of macOS is an average of up to one minute.
-- A command that starts and ends between two samples does not count.
 - Codex gives no times of its test runs.
-- The local checks and the tests that a chat starts give no row. So the count of the other tests is too low.
+- The tests that a chat starts give no row. So the count of the other tests is too low.
+- The first sample after a start of the exporter can have no processor numbers.
+- If a command ignores `SIGCHLD`, macOS adds the time of its ended child two times. That number is too high.
 - After a sleep of the computer, the time of a step can be incorrect here.
 - The two charts show only the last 24 hours.
+
+The exporter cannot get some processor times with no right of an administrator. All this time is in `no known task`:
+
+- a command that lives longer than its parent, for example a loop that a test did not stop
+- an ended command, if its parent did not wait for its result
+- a live command of a different user, until it ends
+- work that a system service or Docker does for a task
+- the first time of a command that starts while the exporter takes a sample, until the next sample
+- the last seconds of a task, after its last sample. For a task of a goal, these seconds count for the goal.
 
 ## Repairs after a merge
 
