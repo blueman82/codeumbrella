@@ -13,6 +13,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - A chat has 60 minutes for its answer in Hollis, not 30. Then the question comes to you.
+
+## [0.35.0] - 2027-01-01
+
+### Changed
+
 - Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
 - `codeumbrella clean` and `codeumbrella stop` also remove the rule files of a run, a full copy of the project files. A stopped run that merged keeps them.
 - `codeumbrella stop` keeps the folders of a run that opens its PR at that time.
@@ -1975,7 +1980,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.34.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.35.0...master
+
+[0.35.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.35.0
 
 [0.34.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.34.0
 
