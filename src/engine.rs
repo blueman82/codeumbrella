@@ -37,6 +37,9 @@ pub const CHANGED: &str = "not as its writer left it";
 /// The name of the heartbeat file in the run folder.
 pub const ALIVE: &str = "alive";
 
+/// The words before the result of the step before, in the note of a question.
+pub const RESULT_BEFORE: &str = "Result before:";
+
 /// The first line of a task has this many characters in a question note.
 const TASK_CHARS: usize = 80;
 
@@ -2454,7 +2457,7 @@ impl Run {
             let goal = graph.conductor.as_ref().filter(|_| name == LIST);
             let goal = goal.map_or_else(String::new, |c| self.list_note(c.max_runs));
             let note = format!(
-                "{head}{goal}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. Result before: {last}"
+                "{head}{goal}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. {RESULT_BEFORE} {last}"
             );
             self.halt(Status::Waiting, note)?;
             // The page reads the notebook with the question. Its path comes
@@ -3548,11 +3551,20 @@ fn own(given: &str, text: &str) -> bool {
     part(text) || without_log(text).is_some_and(part)
 }
 
-/// The first `count` characters of `text`, with a space for each control
-/// character.
+/// Tells if `c` is a control character, or a character that changes the
+/// direction or the line of a text.
+#[must_use]
+pub fn control_or_direction(c: char) -> bool {
+    let direction = matches!(c, '\u{61C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    c.is_control() || direction
+}
+
+/// The first `count` characters of `text`, with a space for each control or
+/// direction character.
 fn shown(text: &str, count: usize) -> String {
     let cut = text.chars().take(count);
-    cut.map(|c| if c.is_control() { ' ' } else { c }).collect()
+    cut.map(|c| if control_or_direction(c) { ' ' } else { c })
+        .collect()
 }
 
 impl Guard {
@@ -4177,7 +4189,7 @@ fn file_prints(dir: &Path) -> Result<BTreeMap<String, u64>> {
     Ok(prints)
 }
 
-/// The full `path`, with a space for each control character.
+/// The full `path`, with a space for each control or direction character.
 fn shown_path(path: &Path) -> String {
     shown(&path.display().to_string(), usize::MAX)
 }
