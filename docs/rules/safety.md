@@ -123,8 +123,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
-- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. It has each file of a commit with the approval of the person, with its links. This is also correct for each page that a rules file names. (D175, D210, D214, D216)
-- With no file `approved-rules.full`, an earlier version wrote the folder. Then a page that is not there can be a page of the work copy. Its name does not end in `.md`. (D216)
+- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. It has each file of a commit with the approval of the person, with its links. This is also correct for each page that a rules file names. (D175, D210, D214, D217)
+- With no file `approved-rules.full`, an earlier version wrote the folder. Then a page that is not there can be a page of the work copy. Its name does not end in `.md`. (D217)
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 - No role can read the folders of the usual browsers on a Mac. (D143)
@@ -280,7 +280,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
 - A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
-- After the merge, `clean_up` removes `work`, `clean` and `approved-rules` of the run. `clean_goal` does the same for a goal run. (D58, D216)
+- After the merge, `clean_up` removes `work`, `clean` and `approved-rules` of the run. `clean_goal` does the same for a goal run. (D58, D217)
 - `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. For a Stopped run, it first prints `Stopped:` with the cause, then what goes away. (D209) With a goal id, it names each task fault that it ends. (D215)
 
 ## The local checks
