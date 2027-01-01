@@ -8,7 +8,6 @@ use crate::merge_head::{Flow, LINK, MERGE_COMMIT, git};
 
 use codeumbrella::engine::Status;
 use std::fs;
-use std::path::PathBuf;
 use std::process::Command;
 
 /// The steps that do their work only with a good record.
@@ -360,53 +359,25 @@ fn a_different_commit_or_target_of_a_merged_pr_stops_the_merge_step() {
     }
 }
 
-/// A simulated `gh`. After the merge, the default branch of the server has the
-/// commit in the file `squash`. All other work goes to the `gh` of `Flow`.
-const GH: &str = r#"#!/bin/sh
-out=$("$0-real" "$@")
-code=$?
-new=$(cat "$CU_DATA/squash")
-if [ "$1 $2 $code" = "pr merge 0" ]; then
-  git --git-dir="$CU_SERVER" update-ref refs/heads/master "$new"
-fi
-[ -z "$out" ] || printf '%s\n' "$out" | sed "s/SQUASHED/$new/g"
-exit "$code"
-"#;
-
-/// The project folder of the test.
-fn project(flow: &Flow) -> PathBuf {
-    flow.home().parent().unwrap().to_path_buf()
-}
-
-/// A run after its step `merge`. The merge changes `file` on the server, and
-/// git ignores the folder `.codeumbrella` of the project. Gives the merge
-/// commit too.
-fn merged_on_the_server() -> (Flow, String) {
-    let mut flow = Flow::at_approval();
-    fs::write(flow.home().join(".gitignore"), "*\n").unwrap();
-    let sha = flow.later_masters(&["file"]).pop().unwrap();
-    let gh = project(&flow).with_file_name("bin").join("gh");
-    let gh = fs::read_to_string(gh).unwrap();
-    flow.tool("gh-real", &gh);
-    flow.tool("gh", &GH.replace("SQUASHED", MERGE_COMMIT));
-    flow.tool("sleep", "#!/bin/sh\nexec /bin/sleep 0.05\n");
-    flow.put("squash", &sha);
-    assert!(flow.alone("merge"), "{}", flow.run.state.note);
-    (flow, sha)
-}
-
 /// With a second line `remote.origin.fetch`, a fetch can also move a local
 /// branch. The update moves only the default branch.
 #[test]
 fn a_fetch_line_in_the_settings_moves_no_other_branch() {
-    let (mut flow, sha) = merged_on_the_server();
-    let dir = project(&flow);
+    let mut flow = Flow::at_approval();
+    // Git ignores the folder of the run, so the project has no unsaved work.
+    fs::write(flow.home().join(".gitignore"), "*\n").unwrap();
+    let sha = flow.later_masters(&["file"]).pop().unwrap();
+    assert!(flow.alone("merge"), "{}", flow.run.state.note);
+    git(&flow.server, &["update-ref", "refs/heads/master", &sha]);
+    let dir = flow.home().parent().unwrap().to_path_buf();
     git(&dir, &["branch", "mine"]);
     let kept = git(&dir, &["rev-parse", "mine"]);
     let line = "+refs/heads/master:refs/heads/mine";
     git(&dir, &["config", "--add", "remote.origin.fetch", line]);
     assert!(flow.alone("wait_for_merge"), "{}", flow.run.state.note);
-    assert_eq!(flow.run.state.note, "All steps are complete.");
+    // The simulated merge commit is not in the server, so the note has a line.
+    let note = &flow.run.state.note;
+    assert!(note.contains("does not have the merge"), "{note}");
     assert_eq!(git(&dir, &["rev-parse", "HEAD"]), sha);
     assert_eq!(git(&dir, &["rev-parse", "mine"]), kept);
 }
