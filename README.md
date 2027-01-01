@@ -44,7 +44,7 @@ After the simplifier, the step `work_was_done` looks for a new commit after the 
 
 Two runs can work at the same time. Before the PR question, the step `take_master` merges the newest master into the branch. While you look at the PR, master can change. After your yes, a merge with no `conflict` gets a reader and the GitHub checks, and no second question. A `conflict` of only the version number counts as none, because the version script repairs it. After a `conflict`, a problem or a change of the run branch on GitHub, you get the question again.
 
-A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and the tests question comes again. If the fault stays, the run stops with `Parked:`. Then the chat tells you.
+A step such as `repair` or `take_master` has 3 tries for the same fault. A new fault, or a new commit of master, starts the count again. After the third try of `repair`, the run makes one new plan, and you see the tests again. If the fault stays, the run stops with `Parked:`. Then the chat tells you.
 
 With no line `auto_start`, the chat then starts the next task of the queue. With that line, no new task starts until you use `resume`, `requeue`, `stop` or `clean` for the run. Each yes at the PR question gives `same_master`, `join_master`, `take_master` and `fix_merge` 3 new tries.
 

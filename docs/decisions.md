@@ -4282,6 +4282,11 @@ These sentences no longer apply:
 - `ARCHITECTURE.md`: "Only in a run of a goal, a subsequent correction of the words starts that attack again."
 - `monitoring/README.md`: "It stops at the ball for your two questions".
 - `docs/diagrams/path.svg` and `path.html`: "Only you answer".
-- Each other sentence that says that you, or the person, see the tests again. With D229, the tests question comes again.
+- `ARCHITECTURE.md` and the comments of `graph.example.yaml`: "You see the tests again only if the ... `skip_if` ... is bad."
+- The comments of `graph.example.yaml`: "You then see the tests again."
+- `README.md`: "before you see the tests" and "before you see the tests question".
+- `docs/rules/safety.md`: "A no with a text goes to the planner, and the person sees the tests again."
+- `roles/planner.md`: "The person sees the tests again."
+- `skills/codeumbrella/SKILL.md`: "The person then sees the tests again."
 
 Rule: the lines with the mark D229 in `AGENTS.md` and `docs/rules/`.
