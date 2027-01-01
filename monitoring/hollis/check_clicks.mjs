@@ -16,6 +16,7 @@ import path from 'node:path';
 
 const args = process.argv.slice(2), option = (name, other) => { const k = args.indexOf('--' + name); return k < 0 ? other : args[k + 1]; };
 const HERE = path.resolve(option('at', import.meta.dirname)), OUT = option('out'), LOOK = option('look'), SECONDS = +option('seconds', 60), SEED = +option('seed', Math.floor(Date.now() / 864e5));
+const SPEAKS = 60; // seconds: the longest time that the check of the stopped tasks waits for the end of the words
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
@@ -24,6 +25,11 @@ const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(s
 const NOTHING = [[/Copied/, 'it is copied already'], [/Talk to Hollis/, 'the same message can be there already'], [/Show me round/, 'the tour can be on its first page already'], [/crumbs/, 'the list can show that folder already']];
 
 // ---------- the invented factory
+// Its stopped tasks of the last 24 hours, each with the minutes since its start. The first one has its own line below.
+// Some stopped 15 to 23 hours before, and the last one started more than 24 hours before.
+const LATE = [['Send a receipt by text', 240], ['Sort the plants by room', 420], ['Show the price with tax', 600], ['Count the visits of a page', 930], ['Keep a list of the gifts', 1050], ['Print the order of a customer', 1170], ['Tell when the soil is dry', 1290], ['Save the address of a customer', 1410], ['Move the old orders away', 1800]];
+const EARLY = 'Find a product by its color';
+const STOPPED = [EARLY, ...LATE.map(([name]) => name)];
 function world(home) {
   const put = (file, text, mode) => { const f = path.join(home, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text, { mode }); };
   const now = Date.now(), iso = m => new Date(now - m * 6e4).toISOString().slice(0, 19) + 'Z', id = (m, n) => `run-${Math.floor(now / 1000 - m * 60)}-${String(n).padStart(4, '0')}`;
@@ -65,9 +71,10 @@ for line in sys.stdin: print(json.dumps(dict(sound=base64.b64encode(b.getvalue()
   run('a-project-with-a-long-name', 60, text('Read the prices from a file', 'The person changes a price with no new version.'), 'Running', 'build', 3);
   run('garden', 12, text('Tell when a plant needs a larger pot', 'A plant has space to grow.'), 'Running', 'test_before', 0, { why: 'position' }); // these two wait for the computer
   run('shop', 70, text('Put the newest products first', 'A customer sees what is new.'), 'Running', 'check_tests', 4, { why: 'load' });
-  run('shop', 200, text('Find a product by its color', 'A customer finds it faster.'), 'Stopped', 'check_tests', 4);
+  run('shop', 200, text(EARLY, 'A customer finds it faster.'), 'Stopped', 'check_tests', 4);
   run('garden', 300, text('Keep the photos of the plants', 'The person sees how a plant grows.'), 'Done', null, 9);
   for (let k = 0; k < 24; k++) run(names[k % 3], 1500 + k * 1700, text(`Earlier task ${k + 1} of the project`, 'It made the project better.'), k % 7 === 3 ? 'Stopped' : 'Done', k % 7 === 3 ? 'build' : null, k % 7 === 3 ? 3 : 9);
+  LATE.forEach(([name, m], k) => run(names[k % 3], m, text(name, 'A stopped task stays in view.'), 'Stopped', 'build', m > 1440 ? 2 : 3, m > 1440 ? { steps: [['plan', 6], ['build', 600]] } : {}));
   // A goal with four tasks. One is merged, one is at work and two wait.
   const goal = id(190, ++n), parts = ['Write the text of the receipt', 'Connect the email service', 'Send the receipt after a payment', 'Switch the receipts on and off'], file = k => `${goal}-0${k + 1}-part-${k + 1}.txt`, body = k => text(parts[k], 'The shop can send a receipt.') + (k > 1 ? `\nNeeds: ${file(k - 1)}` : '') + '\n';
   run('shop', 190, text('The shop sends a receipt by email', 'A customer gets a receipt after each payment.'), 'Running', 'do_tasks', 5, { id: goal, steps: [['copy_goal', 1], ['propose_tasks', 14], ['look_at_tasks', 22], ['queue_tasks', 1], ['open_trial', 1]], state: { conducting: true, goal_tasks: Object.fromEntries(parts.map((_, k) => [file(k), 1])) } });
@@ -125,9 +132,11 @@ function inPage() {
         if (!e.closest('pre,code,.tree,.said,.diff,input') && /^#{1,6} \S|```|`[^`\n]+`|\*\*\S[^*]*\*\*/m.test(s)) out.add(`a text with raw markdown marks: "${label(e)}"`);
         const range = document.createRange(); range.selectNodeContents(t); const all = [...range.getClientRects()].filter(r => r.width > 1); if (!all.length) continue;
         let r = range.getBoundingClientRect(), l = Math.max(0, r.left), a = Math.max(0, r.top), k = Math.min(innerWidth, r.right), b = Math.min(innerHeight, r.bottom), side = false;
-        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && r.right > q.right + 6 /* the space at the end of a line can stick out */ && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
+        // The page cuts a long project name in the small list with “…”, and the title has the full name. So its text ends at its edge.
+        const own = e.matches('#rest em') && e.title === e.textContent && getComputedStyle(e), end = own && own.overflowX !== 'visible' && own.textOverflow === 'ellipsis' ? Math.min(r.right, e.getBoundingClientRect().right) : r.right;
+        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && end > q.right + 6 /* the space at the end of a line can stick out */ && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
         if (k - l < 2 || b - a < 4) continue;
-        if (!side && (r.right > innerWidth + 3 || r.left < -3)) out.add(`a text that leaves the window: "${label(e)}"`);
+        if (!side && (end > innerWidth + 3 || r.left < -3)) out.add(`a text that leaves the window: "${label(e)}"`);
         const lines = new Set(all.map(r => Math.round(r.top / 6))).size, name = e.closest('button:not(.name),h1,h2,h3') && s.length <= 24 && e.textContent.trim() === s || !/[\s/.]/.test(s) && s.length <= 40; if (name && lines > 1) out.add(`a short text on ${lines} lines: "${s.replace(/\d+/g, '0')}"`);
         for (const r of all) texts.push({ e, s, l: Math.max(l, r.left), a: Math.max(a, r.top), k: Math.min(k, r.right), b: Math.min(b, r.bottom), high: r.height });
       }
@@ -248,6 +257,19 @@ async function counts(b, size, found) {
   for (const what of ['at work', 'wait for you', 'wait for the computer', 'stopped']) if (!seen.has(what)) found.set(`${size}: no count “${what}”`, []);
 }
 
+// Each stopped task of the last 24 hours has a name of a stream or a row. On a phone, the rows of the small list are the last.
+async function late(b, size, found) {
+  await b.load('');
+  // The words hide the rows, and they can start again. So one look reads the class and the rows.
+  const look = `document.querySelector('#home.talk') ? null : {
+    got: [...document.querySelectorAll('${size === 'phone' ? '#rows b' : '#names .name b, #rest b'}')].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.textContent),
+    mixed: [...document.querySelectorAll('#rows button')].some((e, k, all) => k && !e.matches('.old') && all[k - 1].matches('.old')) }`;
+  let seen = null; for (const until = Date.now() + SPEAKS * 1000; !(seen = await b.js(look)) && Date.now() < until;) await wait(500);
+  if (!seen) return found.set(`${size}: Hollis speaks for more than ${SPEAKS} seconds, so the check of the stopped tasks did not run`, []);
+  for (const name of STOPPED) if (!seen.got.includes(name)) found.set(`${size}: no name and no row for the stopped task “${name}”`, []);
+  if (size === 'phone' && seen.mixed) found.set(`${size}: a row of a stream comes after a row of the small list`, []);
+}
+
 // ---------- the start
 const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hollis-clicks-'))), ends = [];
 const finish = () => { for (const f of ends.splice(0).reverse()) f(); for (let i = 0; i < 20; i++) try { return fs.rmSync(folder, { recursive: true, force: true }); } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); } };
@@ -263,7 +285,7 @@ try {
     for (let i = 0; i < 60; i++) { await wait(250); if (await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false)) break; }
     await new Promise(r => start('--open').on('exit', r)); const key = fs.readFileSync(home + '/opened', 'utf8').split('#')[1].split('"')[0];
     const b = await browser(port, key, size, folder); ends.push(b.end);
-    if (LOOK) await look(b, size); const right = new Map(); await counts(b, size, right); const r = await walk(b, size, Date.now() + SECONDS * 1000); right.forEach((v, k) => r.found.set(k, v)); await voice(b, size, r.found).catch(async e => { console.error(`${size} after the voice check: ${e.message}`); await b.load(''); await voice(b, size, r.found); }); return [size, r];
+    if (LOOK) await look(b, size); const right = new Map(); await counts(b, size, right); await late(b, size, right); const r = await walk(b, size, Date.now() + SECONDS * 1000); right.forEach((v, k) => r.found.set(k, v)); await voice(b, size, r.found).catch(async e => { console.error(`${size} after the voice check: ${e.message}`); await b.load(''); await voice(b, size, r.found); }); return [size, r];
   }));
   for (const [size, r] of parts) {
     console.log(`${size}: ${r.clicks} clicks on ${r.done.size} different things in ${r.views.size} views. Seed ${SEED}.`);
