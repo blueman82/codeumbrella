@@ -11,10 +11,14 @@ use crate::merge_head::{Flow, commit, git, good, pair};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const LOG: &str = "CHANGELOG.md";
 const CARGO: &str = "name = \"codeumbrella\"\nversion = \"40.7.1\"\n";
+
+/// The step between a bad `fix_merge` and `plan`.
+const STEP: &str = "look_for_outdated_test";
 
 /// The record of the errors in the run folder.
 const RECORD: &str = "two-texts";
@@ -216,6 +220,90 @@ fn two_texts_after_the_yes_bring_the_question_again() {
     assert_eq!(path[..1], good(&["take_master"]));
     assert_eq!(flow.count("check_tests"), checks + 1);
     assert_eq!(flow.merge_calls(), 0);
+}
+
+// ---------------------------------------------------------------------
+// The branches and the config of the work copy
+// ---------------------------------------------------------------------
+
+/// The first record comes from the merges, which are at `HEAD`. Each next one
+/// comes from the run branch. The error tells the next step.
+#[test]
+fn the_first_line_of_the_record_is_the_commit_of_head() {
+    let mut flow = two_texts();
+    let work = work(&flow);
+    git(&work, &["checkout", "--quiet", "-b", "side"]);
+    assert!(!flow.alone("take_master"), "a good result");
+    let head = git(&work, &["rev-parse", "HEAD"]);
+    let own = git(&work, &["rev-parse", "codeumbrella/run-1"]);
+    assert_ne!(head, own);
+    let read = || fs::read_to_string(flow.run.dir.join(RECORD)).unwrap();
+    assert_eq!(read(), format!("{head}\n"));
+    assert!(!flow.alone("take_master"), "a good result on a side branch");
+    let error = flow.error();
+    let next = "a checkout of codeumbrella/run-1";
+    assert!(error.contains(next), "{error}");
+    let lines = fs::read_to_string(flow.run.dir.join(RECORD)).unwrap();
+    assert_eq!(lines, format!("{head}\n{own}\n"));
+}
+
+/// The fetch writes the two names. The step refuses a symbolic ref there and
+/// does not remove it. After the next step of the error, the run goes on.
+#[test]
+fn a_symbolic_ref_at_a_name_of_the_fetch_moves_no_branch() {
+    let names = [
+        "refs/remotes/origin/master",
+        "refs/remotes/origin/codeumbrella/run-1",
+    ];
+    for name in names {
+        let mut flow = corrected();
+        let work = work(&flow);
+        let first = git(&work, &["rev-list", "--max-parents=0", "HEAD"]);
+        git(&work, &["branch", "keep", &first]);
+        git(&work, &["symbolic-ref", name, "refs/heads/keep"]);
+        flow.new_master("later.txt", "later\n");
+        assert!(!flow.alone("take_master"), "{name}: a good result");
+        let error = flow.error();
+        let next = format!("symbolic-ref --delete {name}");
+        for part in [next.as_str(), "codeumbrella resume run-1"] {
+            assert!(error.contains(part), "no {part}: {error}");
+        }
+        assert_eq!(git(&work, &["symbolic-ref", name]), "refs/heads/keep");
+        assert_eq!(git(&work, &["rev-parse", "keep"]), first, "{name}");
+
+        // The person copies the full command from the error.
+        let from = error.find("git -c").expect("no full command");
+        let to = error.find(&next).unwrap() + next.len();
+        let mut command = Command::new("sh");
+        command.args(["-c", &error[from..to]]);
+        command.current_dir(flow.home().parent().unwrap());
+        let out = common::output(&mut command);
+        assert!(out.status.success(), "{error}: {out:?}");
+        assert!(flow.alone("take_master"), "{name}: {}", flow.run.state.note);
+        assert_eq!(git(&work, &["rev-parse", "keep"]), first, "{name}");
+    }
+}
+
+/// The step before the plan starts the script with no sandbox too.
+#[test]
+fn a_refused_config_starts_no_script_before_the_plan() {
+    let mut flow = two_texts();
+    assert!(!flow.alone("take_master"), "a good result");
+    flow.set_version("# two-texts\n: > \"${0%/*}/script-ran\"\n");
+    let ran = flow.home().join("script-ran");
+    git(&work(&flow), &["config", "filter.x.clean", "cat"]);
+    flow.fail_fix_merge("Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2");
+    flow.run.state.tries.clear();
+    flow.run.state.at = Some("fix_merge".to_owned());
+    flow.go();
+    flow.stopped_at(STEP);
+    let error = flow.error();
+    assert!(error.contains("filter.x.clean"), "{error}");
+    assert!(!ran.exists(), "the script of the project ran");
+
+    git(&work(&flow), &["config", "--unset", "filter.x.clean"]);
+    assert!(flow.alone(STEP), "{}", flow.run.state.note);
+    assert!(ran.exists(), "the script did not start");
 }
 
 // ---------------------------------------------------------------------
