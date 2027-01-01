@@ -2743,10 +2743,7 @@ impl Run {
         if text.is_empty() {
             return Err("spec.md is empty".to_owned());
         }
-        let open = |l| {
-            let l = unmarked(l);
-            starts_in_any_case(l, "For the person") || starts_in_any_case(l, "For a follow-up task")
-        };
+        let open = |l| for_person(l) || starts_in_any_case(unmarked(l), "For a follow-up task");
         if text.lines().any(open) {
             return Err("spec.md has a part for the person or a follow-up task".to_owned());
         }
