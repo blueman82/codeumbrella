@@ -2234,7 +2234,7 @@ steps:
             [ -z "$found" ] || look_stop "a symbolic link or a second hard link is at: $found"
             # The disk can open this path also for a name with capital letters.
             [ ! -e "$look/commondir" ] || look_stop "$look/commondir names a shared folder."
-            # With no usable folder, git goes up to the folder of the project.
+            # Git goes up to the folder of the project with no usable folder.
             used=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects -C "$1" rev-parse --git-dir) || used=
             [ "$used" = .git ] || look_stop "$look is not the folder that the work copy uses."
           }
