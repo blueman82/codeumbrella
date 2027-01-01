@@ -3869,3 +3869,51 @@ The limits:
 - Rows that overlap by 12 pixels or less count as one above the other.
 
 Rule: `docs/rules/merge.md`, the lines with the mark D218.
+
+## D218. No worker can go around an approved rule page
+
+Set by: the chat, 1 January 2027, with the authority of the person
+
+The causes come from notes of checkers:
+
+- A builder can change a symbolic folder link in the work copy. The role pages followed that link, so a checker read a different page.
+- The work copy gave each named page with a name that does not end in `.md`. So a task changed it before the person saw it.
+- A missing trial branch printed the line for the default branch.
+
+The solutions:
+
+1. `approved-rules` gets each folder link of the approved commit. So a worker reads each page at its named path. A list of the links, or copies at each link path, make more work for each worker.
+2. `approved-rules` gets each file of the approved commit. D214 refused a look for page names in the rules files.
+3. The count of git starts does not increase with the count of plain files. Git writes all of them with one start.
+4. The file `approved-rules.full` tells that the folder is full. A run of an earlier version does not have it.
+5. The file `approved-rules.full` is not in the folder, because a project can have a file with each name there.
+6. The step looks for the trial branch before it sets the target. Only a missing trial branch gives the new line.
+7. A file has the bytes of the commit. A line end setting, a filter or an `export-ignore` line makes no difference.
+8. A name that ends in `.md` and is a link to a folder gives no link.
+9. A submodule gives no file, because the commit has only an id of a commit of a different project.
+10. Two names can have one path on a usual Mac disk. Then one file is there, and a line names the other name.
+
+The step also looks at each folder link on the disk. A link that goes out of `approved-rules` goes away. Such a disk can send a link to a different path than the commit says.
+
+The cost is disk space: one copy of the project files for each run, and two during `take_master`. A full disk gives an error, and the next start repairs it. `clean_up` and `clean_goal` remove the folder after the merge.
+
+The known limits:
+
+- A stopped run keeps its folder. `codeumbrella clean` does not remove it.
+- In a run of an earlier version, a named `.md` page that is not in the folder is no rule. A page with a different name end comes from the work copy there. A worker can change it, and a different worker then reads it.
+- A task run ends these limits at `take_master`. A run of a goal has no such step, so they stay until its end.
+- The version before D214 wrote only the `AGENTS.md` and `CLAUDE.md` files. A run of that version has no named `.md` page.
+
+These sentences of D214 no longer apply:
+
+- "Selected: `approved-rules` gets each file of the approved commit with a name that ends in `.md`."
+- "A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before."
+- "The page is then in `approved-rules` at the path where the link goes."
+- "The planner names it in its list of decisions."
+- "Each file needs some more git commands, about 37 ms."
+- "That is about 20 seconds for 500 files."
+- "The folder stays after the run, and nobody measured its disk space."
+- "A faster method is not necessary at this time."
+- "A usual Mac disk keeps one of the two files."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D218.
