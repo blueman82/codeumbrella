@@ -1843,8 +1843,8 @@ impl Run {
         }
         let last = self.last_attack(graph).map(|(line, _)| line);
         // An earlier attack of the plan does not count.
-        let earlier = |name: &str| last.as_ref().is_some_and(|l| l["step"] != name);
-        for (name, _) in fans().filter(|(name, s)| !of_plan(s) || !earlier(name)) {
+        let counts = |name: &str| last.as_ref().is_none_or(|l| l["step"] == name);
+        for (name, _) in fans().filter(|(name, s)| !of_plan(s) || counts(name)) {
             match self.state.results.get(name) {
                 None => return Err(format!("there is no result of {name}")),
                 Some(result) if !result.ok => return Err(format!("a bad result of {name}")),

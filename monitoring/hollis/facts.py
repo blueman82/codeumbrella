@@ -718,7 +718,7 @@ RESULT = dict(Done='merged', Trial='complete, and it merges with its goal', List
 
 def brief(d):
     """The facts for the AI: one line for each fact."""
-    out = past(d) + [f"KIND OF STEP {words.step(k)[1]}: {n} times, usually {s / 60:.0f} minutes and {c:.2f} dollars, a bad result {b} times. In the last 7 days usually {w / 60:.0f} minutes." for k, (n, s, c, b, w) in d['normal'].items() if k not in ('check', 'run_tests') and not all(p in d['normal'] for p in ATTACKS.get(k, [k + ' ']))]
+    out = past(d) + [f"KIND OF STEP {words.step(k)[1]}: {n} times, usually {s / 60:.0f} minutes and {c:.2f} dollars, a bad result {b} times. In the last 7 days usually {w / 60:.0f} minutes." for k, (n, s, c, b, w) in d['normal'].items() if k not in ('check', 'run_tests') and not (k in ATTACKS and all(p in d['normal'] for p in ATTACKS[k]))]
     for p in d['factory']['projects']:
         if p['hidden']:
             continue
