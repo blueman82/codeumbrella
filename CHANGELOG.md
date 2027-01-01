@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- The chat adds a random test of a stopped run only with its proof. Run `./install.sh`, and then `codeumbrella init --update` in each project.
+
+## [0.42.0] - 2027-01-01
+
 ### Changed
 
 - With `approval: false`, you get the PR question in more conditions. Examples are a changed submodule, a page that a rules file names and a target of a guarded link. A text that the words checker did not check is one more.
@@ -20,10 +26,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - At its start, a task also looks for earlier runs and error texts. It also lists the merged changes of its files. A run stops with `Merged before:` if the code does the work of its task. Run `codeumbrella init --update` to get this.
-
-### Fixed
-
-- The chat adds a random test of a stopped run only with its proof. Run `./install.sh`, and then `codeumbrella init --update` in each project.
 
 ## [0.40.0] - 2027-01-01
 
@@ -2025,7 +2027,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.41.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.42.0...master
+
+[0.42.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.42.0
 
 [0.41.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.41.0
 
