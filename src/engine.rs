@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{self, ErrorKind, Read as _, Seek as _, Write as _};
+use std::io::{ErrorKind, Read as _, Seek as _, Write as _};
 use std::iter::successors;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -188,8 +188,9 @@ const SAME_ERRORS: usize = 3;
 /// A warning shows this many characters of the error.
 const ERROR_CHARS: usize = 200;
 
-/// The note of a Done run shows this many characters of the file `done-note`.
-const NOTE_CHARS: usize = 300;
+/// The status text shows this many characters of a note or of a cause. The
+/// note of a Done run takes this many of the file `done-note`.
+pub const NOTE_CHARS: usize = 300;
 
 /// This many stops of a part at the maximum time limit count as its run.
 const MAX_STOPS: usize = 2;
@@ -1988,7 +1989,7 @@ impl Run {
                 if e.kind() != ErrorKind::NotFound {
                     let cause = format!("cannot read {}: {e}", path.display());
                     // The run is Done also if this line cannot go out.
-                    drop(log::print_line(&mut io::stderr(), &cause));
+                    log::warn(&cause);
                 }
                 note
             }

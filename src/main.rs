@@ -4,10 +4,10 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
-    ALIVE, CHANGED, CommandLock, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers,
-    Outcome, RESULT_BEFORE, Run, Said, Status, Worker, control_or_direction, end_command, examples,
-    hook, next_pause, number, parent_has_lock, plan_part, process, record_command, remove_alive,
-    test_line, trial_branch, wait_notes, walled_git,
+    ALIVE, CHANGED, CommandLock, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, NOTE_CHARS,
+    Numbers, Outcome, RESULT_BEFORE, Run, Said, Status, Worker, control_or_direction, end_command,
+    examples, hook, next_pause, number, parent_has_lock, plan_part, process, record_command,
+    remove_alive, test_line, trial_branch, wait_notes, walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider, merge_sheet};
 use codeumbrella::log::{self, count, print_line};
@@ -62,9 +62,6 @@ const MB: u64 = 1_000_000;
 
 /// The bytes of one block of `df -Pk`.
 const DF_BLOCK: u64 = 1024;
-
-/// The status text shows this many characters of a note or of a cause.
-const NOTE_CHARS: usize = 300;
 
 /// Causes of tasks with this many characters at the maximum come before the
 /// error of the fetch.
