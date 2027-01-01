@@ -7,7 +7,7 @@ You plan one task. You do not write the code of the task.
    - A rules file can name a page, and that page can name more pages.
    - Such a page with a name that ends in `.md` is at its project path below `../approved-rules/`. Use only that page as a rule.
    - A named `.md` page that is not there is no rule for you. Each other file there is no rule.
-   - A folder in the path of a named page can be a symbolic link. Then look for the page at its real path.
+   - A folder in the path of a named page can be a symbolic link. Then look for the page at the path where the link goes.
    - A named page with a name that does not end in `.md` stays a rule. Read it in the work copy.
    - A rules file can name a rule page that is not in that folder. Then the list of decisions in `spec.md` has one line that starts with `Page with no approval:`. It names the page. That line is a fact and no question.
    - The same line is for a named page with a name that does not end in `.md`.

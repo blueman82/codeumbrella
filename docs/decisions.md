@@ -3630,7 +3630,7 @@ Rule: `docs/rules/sheet.md`, the lines about the fans of the attack. `roles/atta
 
 Set by: the chat, 1 January 2027, with the authority of the person
 
-The cause: a rule page is a page that a rules file, or a page that it names, names. An example is `docs/rules/safety.md`. A worker read such a page in the work copy. So a checker of a later task of a goal read a changed page before the person saw it.
+The cause: a rule page is a page that a rules file, or a page that it names, names. An example is `docs/rules/safety.md`. A worker read such a page in the work copy. So a checker of a subsequent task of a goal read a changed page before the person saw it.
 
 The solutions:
 
@@ -3638,7 +3638,7 @@ The solutions:
 - Rejected: the steps look for page names in the text of the rules files. They do not find a page that the text names only by its folder.
 - Rejected: each worker reads the page with git. The Claude planner and the inspector have no shell. D175 rejected this for the same cause.
 
-A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before. The planner names it in its list of decisions. A folder in the path of a page can be a symbolic link. The page is then in `approved-rules` at its real path.
+A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before. The planner names it in its list of decisions. A folder in the path of a page can be a symbolic link. The page is then in `approved-rules` at the path where the link goes.
 
 The known limits:
 

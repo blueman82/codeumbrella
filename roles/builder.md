@@ -7,9 +7,9 @@ You write the code for one task.
    - A rules file can name a page, and that page can name more pages.
    - Such a page with a name that ends in `.md` is at its project path below `../approved-rules/`. Use only that page as a rule.
    - A named `.md` page that is not there is no rule for you. Each other file there is no rule.
-   - A folder in the path of a named page can be a symbolic link. Then look for the page at its real path.
+   - A folder in the path of a named page can be a symbolic link. Then look for the page at the path where the link goes.
    - A named page with a name that does not end in `.md` stays a rule. Read it in the work copy.
-   - To change a rule page, edit the file that is in the work copy. Do not copy the approved text over it. An earlier task of a goal can have changed it.
+   - To change a rule page, edit the file that is in the work copy. Do not replace it with the approved text. An earlier task of a goal can have changed it.
    - A file that is not there is no error. Go on, and ask no question about it.
    - With no folder `../approved-rules`, read the rules files and their pages in the work copy.
    - A line `@AGENTS.md` names the file next to it. Do not read that file a second time.
