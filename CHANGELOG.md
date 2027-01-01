@@ -6,6 +6,18 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: a press in Hollis counts only for the question on its card. A dialog answer with copied text, a different tool and a prompt of a proposed task are no proof. Install the factory and run `monitoring/hollis/switch on`, so that Hollis starts again.
+
+## [0.30.0] - 2027-01-01
+
+### Changed
+
+- On the first screen of Hollis, all stopped tasks stay for 24 hours after they stop, with no maximum count. Merged tasks can stay for 24 hours, not 14.
+
+## [0.29.3] - 2027-01-01
+
 ### Fixed
 
 - A follow-up task no longer replaces a file that comes into the queue at the same moment. A second start after a stop adds no task a second time. Run `codeumbrella init --update` for this step.
@@ -1867,7 +1879,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.29.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.30.0...master
+
+[0.30.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.30.0
+
+[0.29.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.29.3
 
 [0.29.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.29.2
 

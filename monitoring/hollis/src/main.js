@@ -7,6 +7,7 @@ import { files, markdown } from './files.js';
 import { goals } from './goal.js';
 import { streams, TINT } from './streams.js';
 import { way } from './way.js';
+import { inTime, shareOut, footText } from './first.js';
 import { gifts } from './give.js';
 import { V, away, begin, touch, speaker, join, door, faceDoor, setFace, call, post, pair, ask, say, stop, starts, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
@@ -64,7 +65,7 @@ let at = null, R = [], T0 = 0, T1 = 1, fresh = true, playing = false, lost = 0;
 let view = { page: 'home', task: null, item: null, project: null, old: null };
 const now = () => at ?? Date.now(), rel = t => (t - T0) / 1000, byId = new Map();
 function model() {
-  T1 = Date.now(); T0 = Math.max(Math.min(T1 - 36e5, ...D.runs.map(r => r.items[0].start)), T1 - 14 * 36e5) - 6e4; byId.clear();
+  T1 = Date.now(); T0 = Math.max(Math.min(T1 - 36e5, ...D.runs.map(r => r.items[0].start)), T1 - D.hours * 36e5) - 6e4; byId.clear();
   R = D.runs.map(r => { const run = { ...r }; run.items = r.items.map((i, k) => { const q = { ...i, k, run, stop: i.end || T1 }; byId.set(i.id, q); return q; }); run.open = over(r.status) ? null : openOf(run.items) || null; run.bad = run.items.filter(i => i.bad); return run; });
   R.forEach(r => { r.hue = TINT[Math.max(0, D.factory.projects.findIndex(p => p.name === r.project)) % TINT.length]; }); const rank = r => !r.open ? 2 : r.open.kind === 'gate' ? 0 : 1; const at_ = r => D.factory.projects.findIndex(p => p.name === r.project); R.sort((a, b) => at_(a) - at_(b) || rank(a) - rank(b) || b.began - a.began);
 }
@@ -171,17 +172,20 @@ function board(list) {
 let drawer = null, unseen = null; try { unseen = JSON.parse(localStorage.getItem('hollis-hidden')) || []; } catch { unseen = []; }
 const lists = (name = null) => { drawer = drawer === name ? null : name; if (!drawer) view.project = null; full = !!drawer && drawer !== 'all' && drawer !== 'projects'; fresh = true; blip(1300, .04); panels(); tags(); }, lastOf = r => r.items.at(-1)?.stop || 0, hideKey = r => `${r.id} ${r.items.length}`;
 const usual = i => usualOf(i)?.[1], sayNo = r => { noTo = r.id; noStep = r.open?.step; $('#q').placeholder = phone() ? 'What is it?' : 'Tell me what is wrong'; $('#why').replaceChildren(el('span', '', `What is wrong with “${r.name}”? Write it here, and I send it with the no.`), button('Cancel', noNo, 'link')); $('#why').hidden = false; $('#q').focus(); }, noNo = () => { if (!noTo) return; noTo = null; $('#why').hidden = true; $('#q').placeholder = hint(); };
-// What each stream shows: where the task is, what it does, and its colour.
+const liveAt = f => at == null ? !over(f.status) : at < lastOf(f) || !over(f.status);
+// A stopped task of the first screen: it stopped not long before, and the person did not hide it.
+const stays = r => { const f = R.find(q => q.id === r.id); return r.status === 'Stopped' && !liveAt(f) && inTime(f.stopped, now(), D.hours) && !unseen.includes(hideKey(f)); };
+// What each stream and each row of the small list shows: where the task is, what it does, and its colour.
 function lights(list) {
   const out = list.filter(r => r.items.length).map(r => {
-    const f = R.find(q => q.id === r.id), end = lastOf(f), live = at == null ? !over(r.status) : at < end || !over(f.status), o = live ? r.open : null; if (!live && (r.status !== 'Stopped' || now() - end > 14 * 36e5 || unseen.includes(hideKey(f)))) return;
+    const f = R.find(q => q.id === r.id), live = liveAt(f), o = live ? r.open : null; if (!live && !stays(r)) return;
     const p = way(r, now(), usual), mood = !live ? 'stopped' : o?.kind === 'gate' ? 'ask' : ['wait', 'chat'].includes(o?.kind) ? 'busy' : r.quiet && at == null ? 'silent' : o?.step === 'repair' ? 'repair' : 'work', step = r.items.findLast(i => i.kind !== 'wait' && i.step !== 'inspector')?.name;
-    return { id: r.id, name: r.name, sub: r.project, tint: r.hue, p, mood, open: o, hidden: r.hidden, words: mood === 'stopped' ? `${r.parked ? 'Parked' : 'Stopped'}${step ? ` at “${low(step.replace(/^Question: /, ''))}”` : ''}` : mood === 'silent' ? 'Gives no sign of life' : mood === 'ask' ? `${at == null ? 'Waits' : 'Waited'} for your answer, ${dur(now() - o.start)}` : o ? `${o.kind === 'chat' ? CHAT : o.name}, ${dur(now() - o.start)}` : 'Between two steps' };
-  }).filter(Boolean), rank = { ask: 0, stopped: 2 }; out.sort((a, b) => (rank[a.mood] ?? 1) - (rank[b.mood] ?? 1)); const late = out.filter(r => r.mood === 'stopped').slice(3); return Object.assign(out.filter(r => !late.includes(r)), { late: late.length });
+    return { id: r.id, name: r.name, sub: r.project, tint: r.hue, p, mood, stopped: f.stopped, open: o, hidden: r.hidden, words: mood === 'stopped' ? `${r.parked ? 'Parked' : 'Stopped'}${step ? ` at “${low(step.replace(/^Question: /, ''))}”` : ''}` : mood === 'silent' ? 'Gives no sign of life' : mood === 'ask' ? `${at == null ? 'Waits' : 'Waited'} for your answer, ${dur(now() - o.start)}` : o ? `${o.kind === 'chat' ? CHAT : o.name}, ${dur(now() - o.start)}` : 'Between two steps' };
+  }).filter(Boolean); out.sort((a, b) => (a.mood !== 'ask') - (b.mood !== 'ask')); return { ...shareOut(out, at == null ? D.more || 0 : 0), asks: out.filter(r => r.mood === 'ask') };
 }
 function shine(all) {
-  const list = lights(all), c = counts(all), sum = k => c.reduce((n, p) => n + p[k], 0), n = m => list.filter(r => r.mood === m).length, bad = all.reduce((k, r) => k + r.bad.length, 0), o = at == null && D.order, wait = sum('wait'), dead = sum('dead'), hold = sum('paused'), stop_ = n('stopped') + list.late, more_ = Math.max(0, list.length - 8) + list.late + (at == null ? D.more || 0 : 0);
-  flow.update({ list, at, runs: D.factory.projects.flatMap(p => p.runs), asks: at == null ? list.filter(r => r.mood === 'ask') : [], done: id => R.find(r => r.id === id)?.status === 'Done', queue: at == null ? sum('queue') : 0, quiet: !list.length && at == null && !D.unread?.length && !wait && !sum('work'), drawer,
+  const { streams: list, rest, more: more_, asks } = lights(all), c = counts(all), sum = k => c.reduce((n, p) => n + p[k], 0), n = m => list.filter(r => r.mood === m).length, bad = all.reduce((k, r) => k + r.bad.length, 0), o = at == null && D.order, wait = sum('wait'), dead = sum('dead'), hold = sum('paused'), stop_ = n('stopped') + rest.length;
+  flow.update({ list, rest, at, runs: D.factory.projects.flatMap(p => p.runs), asks: at == null ? asks : [], done: id => R.find(r => r.id === id)?.status === 'Done', queue: at == null ? sum('queue') : 0, quiet: !list.length && at == null && !D.unread?.length && !wait && !sum('work'), drawer,
     counts: [[sum('work'), 'at work', '', 'work'], wait && [wait, OF.wait[1](wait), 'you', 'wait'], hold && [hold, OF.hold[1](hold), '', 'hold'], dead && [dead, 'no sign of life', 'bad', 'dead'], stop_ && [stop_, 'stopped', 'bad', 'stopped'], more_ && [more_, 'more not shown', '', 'projects'], phone() && sum('queue') && [sum('queue'), 'queued', '', 'queue'], o && !(o.ended && seenOrder === o.until) && ['', o.ended ? 'While you were away' : `I keep ${many(o.runs.length, 'task')} going until ${hm(o.until)}`, 'order', 'order']].filter(Boolean),
     menu: phone() || tall() ? [['', drawer ? 'Close' : 'All', '', drawer || 'all']] : [['', 'Projects', '', 'projects'], [bad || '', bad === 1 ? 'problem' : bad ? 'problems' : 'Problems', '', 'problems'], ['', 'My memory', '', 'memory'], ['', 'The numbers', '', 'numbers']] });
 }
@@ -192,11 +196,11 @@ const OF = {
   wait: [r => r.open?.kind === 'gate', n => at != null ? 'waited for you' : n === 1 ? 'waits for you' : 'wait for you'],
   hold: [holds, n => n === 1 ? 'waits for the computer' : 'wait for the computer'],
   dead: [quiet_, n => n === 1 ? 'gives no sign of life' : 'give no sign of life'],
-  stopped: [r => r.status === 'Stopped' && gone(r), () => 'stopped'],
+  stopped: [stays, () => 'stopped'],
 };
 function touched(a, id) {
   const r = R.find(r => r.id === id), l = m => (at == null ? R : R.map(past)).filter(m); if (a === 'open') return r && open_(r); if (a === 'front') return noTo && noTo !== id && noNo(); if (a === 'yes') return propose({ do: 'answer', task: id, step: r?.open?.step, yes: true }); if (a === 'no') return r && sayNo(r); if (a === 'see') { const part = { look_at_tests: 'tests', approval: 'pr' }[r?.open?.step]; return !r ? 0 : part && !r.hidden ? openFiles(id, part) : r.open?.step === 'look_at_tasks' ? openGoal(id) : go(r, r.open); }
-  if (a === 'memory' || a === 'numbers') { setTime(null); return go(null, null, { page: a }); } if (OF[a]) { const w = l(a === 'stopped' ? r => r.status === 'Stopped' && !unseen.includes(hideKey(r)) : OF[a][0]); if (w.length === 1) return a === 'wait' ? go(w[0], w[0].open) : open_(w[0]); } lists(a);
+  if (a === 'memory' || a === 'numbers') { setTime(null); return go(null, null, { page: a }); } if (OF[a]) { const w = l(OF[a][0]); if (w.length === 1) return a === 'wait' ? go(w[0], w[0].open) : open_(w[0]); } lists(a);
 }
 function homePanels(L, Q, all) {
   if (!drawer) return; const list = view.project ? all.filter(r => r.project === view.project) : all, is = (...k) => k.includes(drawer) || drawer === 'all', f = D.factory.projects; if (is('order')) orderPanel(Q);
@@ -208,7 +212,7 @@ function homePanels(L, Q, all) {
   if (drawer === 'all') { const p = P(Q, 'All that I remember'), b = el('div', 'two'); p.append(el('p', 'sub', `${many(f.length, 'project')}, ${many(f.reduce((n, p) => n + p.runs.length, 0), 'task')}, ${usd(f.reduce((n, p) => n + p.runs.reduce((m, r) => m + r[2], 0), 0))} so far.`)); b.append(button('My memory', () => touched('memory')), button('The numbers', () => touched('numbers'))); p.append(b); }
 }
 function taskList(Q, list, what) {
-  const c = P(Q, view.project && !list.length ? view.project : `${at == null ? '' : hm(at) + ': '}${many(list.length, 'task')}${what ? ` ${what(list.length)}` : `, ${usd(list.reduce((s, r) => s + r.total.dollars, 0))}`}`, 'grow'), cs = el('div', 's'); c.append(cs); if (list.length && !phone() && !what) c.append(el('p', 'foot', at == null ? 'The last 14 hours. Each time is of the step that runs now.' : 'Each time is how long that step had run.')); if (!list.length) cs.append(el('p', 'sub', view.project ? 'No task at work.' : what ? 'Not one at this moment.' : 'No task yet.'));
+  const c = P(Q, view.project && !list.length ? view.project : `${at == null ? '' : hm(at) + ': '}${many(list.length, 'task')}${what ? ` ${what(list.length)}` : `, ${usd(list.reduce((s, r) => s + r.total.dollars, 0))}`}`, 'grow'), cs = el('div', 's'); c.append(cs); if (list.length && !phone() && !what) c.append(el('p', 'foot', at == null ? footText(D.hours, D.older) : 'Each time is how long that step had run.')); if (!list.length) cs.append(el('p', 'sub', view.project ? 'No task at work.' : what ? 'Not one at this moment.' : 'No task yet.'));
   let head; const some = new Set(list.map(r => r.project)).size > 1; list.forEach(r => { if (some && r.project !== head) { head = r.project; cs.append(el('h3', 'ph', head)); } const e = el('button', 't'), h = el('b', '', r.name); if (!r.open && r.status === 'Stopped' && gone(r)) e.classList.add('stop'); e.style.setProperty('--k', !r.open && gone(r) && r.status === 'Done' ? '#8effa8' : r.open?.kind === 'gate' ? '#e8693f' : r.status === 'Stopped' && gone(r) ? '#ff6b98' : r.hue); h.append(el('i', '', r.open ? dur(now() - r.open.start) : gone(r))); e.append(h, el('span', '', r.quiet && at == null ? 'Gives no sign of life' : r.open ? (r.open.kind === 'gate' ? at == null ? 'Waits for your answer' : 'Waited for your answer' : r.open.kind === 'chat' ? CHAT : r.open.name) : gone(r) ? `At ${hm(r.items.at(-1).stop)}` : r.items.length ? 'Between two steps' : 'Not started')); e.onclick = () => open_(r); e.dataset.id = r.id; if (r.open?.kind === 'gate') e.classList.add('sign'); cs.append(e); });
 }
 function taskPanels(L, Q, r) {
@@ -431,7 +435,7 @@ function plainGreeting() { return `Hello, ${D.you}. ${running(false)}`; }
 let tour = null; const seen = v => { try { if (v) localStorage.setItem('hollis-tour', v); return localStorage.getItem('hollis-tour'); } catch { return 'no'; } };
 function stops() {
   const good = R.filter(r => !r.hidden), task = good.reduce((b, r) => !b || r.items.length > b.items.length ? r : b, null), kinds = i => new Set(i.acts.map(a => a[2])).size * 10 + Math.min(20, i.acts.length), w = good.flatMap(r => r.items).filter(i => i.kind === 'worker' && i.end && i.acts?.length > 3).reduce((b, i) => !b || kinds(i) > kinds(b) ? i : b, null), asks = R.filter(r => r.open?.kind === 'gate').length, bad = R.flatMap(r => r.bad).length, F = D.factory.projects;
-  const lit_ = lights(R), box = (q, x = .5) => () => { const b = (typeof q === 'string' ? $(q) : q())?.getBoundingClientRect(); return b && [b.left + b.width * x, b.top + b.height / 2]; };
+  const lit_ = lights(R).streams, box = (q, x = .5) => () => { const b = (typeof q === 'string' ? $(q) : q())?.getBoundingClientRect(); return b && [b.left + b.width * x, b.top + b.height / 2]; };
   return [
     { t: 'This is me', x: `I read the records of your factory, where AI workers write and check code. I tell you what matters, in plain words. I also act for you: I can start, answer or stop a task. But only after you say yes to a card that shows what will happen.`, go: () => go(), at: () => { const [x, y] = proj(orb.getWorldPosition(v3)); return [x - orb.scale.x * px * .8, y]; } },
     lit_.length && { t: 'Each stream is one task', x: `It comes in from the ${phone() || tall() ? 'top' : 'left'} with its plan, and stops at me for question one: are the tests right? Then it goes round for the build and the checks, and comes back for question two: merge it? After your yes it falls into the history. Pink is a problem. The other colours are your projects.`, go: () => go(), at: () => flow.spot(lit_[0].id) },

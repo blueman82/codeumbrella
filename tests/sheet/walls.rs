@@ -514,6 +514,9 @@ echo '{"ok":true,"summary":"try 1"}' > "$2""#,
     let run = cu(&dir, &["--min-free-gb", "0", "run", "a task"]);
     assert!(out(&run).contains("Status:   Waiting"), "{}", out(&run));
     let args = fs::read_to_string(dir.join("bin/args.txt")).unwrap();
+    // A Codex worker gets no GitHub token of the person.
+    let env = fs::read_to_string(dir.join("bin/env.txt")).unwrap();
+    assert!(!env.contains("a-secret"), "{env}");
     assert!(args.contains("--enable\nnetwork_proxy\n"), "{args}");
     assert!(
         args.contains("permissions.role={extends=\":read-only\""),

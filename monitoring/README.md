@@ -118,6 +118,10 @@ To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go 
 
 The first screen: each stream of light is one task. It stops at the ball for your two questions, and goes into the history after the merge. The buttons of a question are below the ball. Click on a stream or on its name to open the task.
 
+Stopped tasks stay on this screen for 24 hours after they stop, with no maximum count. Active tasks get the streams first. The newest stopped tasks get the free streams, three at the maximum. The others are in a small list, and a click on a row opens the task.
+
+Merged tasks stay for 24 hours after their start at the maximum. They can go away sooner, when newer tasks use their positions. The memory of Hollis keeps each task.
+
 The ball shows the factory. The ring with the marks has one mark for each run, and the newest one is in front. The height of a mark is the cost. A mark that is dim and broken is a stopped run, and a space is a new day. The panels show the sound of Hollis, the costs, the steps of a task at work, and how far each task is.
 
 The other views have the same light. In a task, the steps are one stream around the ball. In a goal, streams connect the tasks. In the memory, each light is one task. White is work at this moment, orange waits for you, pink is a problem, and green is merged.
@@ -157,7 +161,7 @@ How Hollis acts:
 - The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. `guard.py` refuses a change there, and it refuses the commands that start, stop or clean a run.
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
 - A merge, a new task and an `order` need the press.
-- For an answer that names you, Hollis writes your press into `pressed.jsonl` in the run folder. The factory accepts that record as the proof of your words. If Hollis cannot write it, Hollis sends nothing and tells you the cause.
+- For an answer that names you, Hollis writes your press into `pressed.jsonl` in the run folder. The factory accepts that record as the proof of your words. The record counts only for the question on the card. After you install a new version of the factory, start Hollis again. If Hollis cannot write it, Hollis sends nothing and tells you the cause.
 - Say `Clean the search box` to remove the work files of one task that is complete or stopped. A stopped task cannot go on after that. Its record stays.
 - Say `Start a goal` and tell the goal. The card shows its text, because a goal becomes a group of tasks and can use a lot of money.
 - Say `Turn the automatic start off`, or `on`. Off makes the file `.codeumbrella/auto-start.off`. On removes it and starts the next task if a position is free. These three cards need the press too.
