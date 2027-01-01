@@ -1,8 +1,8 @@
-//! Tests of walls near the merge. The first four walls are these. The line `Joined code:` has no hidden
-//! character, and `join_master` refuses a change of a locked file. A run at
-//! the lock sees a dead run after two minutes with each `find`. The merge
-//! commit gets a body with no text of a worker. The helper `Flow` is in
-//! `merge_head.rs`.
+//! Tests of walls near the merge. The first four walls are these. The line
+//! `Joined code:` has no hidden character, and `join_master` refuses a
+//! change of a locked file. A run at the lock sees a dead run after two
+//! minutes with each `find`. The merge commit gets a body with no text of a
+//! worker. The helper `Flow` is in `merge_head.rs`.
 //!
 //! The last tests are for the look of `take_master` and
 //! `look_for_outdated_test` at the folder `.git` of the work copy.
@@ -340,25 +340,6 @@ fn the_merge_commit_gets_a_body_with_no_text_of_a_worker() {
     assert_eq!(bodies.count(), 1, "{words:?}");
 }
 
-/// The exit status and the error of one step of the default sheet.
-fn runs(flow: &Flow, name: &str) -> (Option<i32>, String) {
-    let sheet = common::default_sheet();
-    let step = sheet.step(name).unwrap();
-    let [words] = &step.run[..] else {
-        panic!("not one command: {:?}", step.run);
-    };
-    let own = |word: &String| word.replace("{run}", "run-1");
-    let words: Vec<String> = words.iter().map(own).collect();
-    let mut command = Command::new(&words[0]);
-    command.args(&words[1..]);
-    command.current_dir(flow.home().parent().unwrap());
-    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
-    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
-    let out = common::output(&mut command);
-    let error = String::from_utf8_lossy(&out.stderr).into_owned();
-    (out.status.code(), error)
-}
-
 /// A run in which each of the two steps writes in the work copy. The project
 /// folder has the run branch too, so git gives no other refusal when it goes
 /// up to that folder.
@@ -371,15 +352,7 @@ fn before_a_write() -> Flow {
     git(project, &["fetch", "--quiet", &from, BRANCH]);
     git(project, &["update-ref", BRANCH, "FETCH_HEAD"]);
     git(project, &["symbolic-ref", "HEAD", BRANCH]);
-    flow.set_version("# two-texts\nexit 0\n");
-    let head = git(&work, &["rev-parse", "HEAD"]);
-    let record = flow.run.dir.join("two-texts");
-    fs::write(record, format!("{head}\n")).unwrap();
-    let path = flow.run.dir.join("log.jsonl");
-    let proof = "Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2";
-    let line = serde_json::json!({"step": "fix_merge", "ok": false, "summary": proof});
-    let log = fs::read_to_string(&path).unwrap();
-    fs::write(path, format!("{log}{line}\n")).unwrap();
+    flow.add_a_correction();
     flow
 }
 
@@ -404,8 +377,9 @@ fn the_look_stops(flow: &Flow, path: &str, next: &str) {
     };
     let before = listing();
     for step in ["take_master", "look_for_outdated_test"] {
-        let (code, error) = runs(flow, step);
-        assert_eq!(code, Some(2), "{step}: {error}");
+        let out = common::output(&mut flow.command(step));
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{step}: {error}");
         for part in [path, next] {
             assert!(error.contains(part), "{step}: no {part}: {error}");
         }
