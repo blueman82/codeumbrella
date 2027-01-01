@@ -29,6 +29,8 @@ HIDDEN = re.compile('[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uf
 GIVEN = {True: 'The person gave this yes.', False: 'The person gave this no.'}
 # The starts that the AI wrote at the start of an answer. Only Hollis can add one, and only for a press.
 WRITTEN = re.compile(f'^(?:(?:{"|".join(map(re.escape, GIVEN.values()))}) ?)+')
+# Why the AI selected yes or no from the words of the person. The card tells it at the tests question.
+PICKED = {True: 'I picked yes, because your words only add something.', False: 'I picked no, because your words correct or change the plan.'}
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 OFF = 'auto-start.off'  # while this file is there, no task starts by itself
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
@@ -345,6 +347,11 @@ class Acts:
                     if step == 'approve_goal':
                         raise Refused('This question merges a full goal. Please answer it in a chat.')
                     yes, text = bool(q.get('yes')), answer_words(str(q.get('text') or ''))
+                    picked = q.get('picked') is True
+                    if picked and yes and step != 'look_at_tests':
+                        raise Refused('This question needs a clear yes from you. I do not pick one from your words.')
+                    if picked and yes and not text:
+                        raise Refused('Tell me what to add, and I send it with the yes.')
                     if not yes and not text:
                         raise Refused('Tell me what is wrong, and I send it with the no.')
                     c['more'], wait = self.question(r)
@@ -355,6 +362,9 @@ class Acts:
                         c['text'] += f' With your words: “{text}”'
                     if text and not c['press']:
                         c['text'] += ' A permission does not count from this card. Give it in a chat.'
+                    if picked and step == 'look_at_tests':
+                        c['say'] = f'{c["title"]} {PICKED[yes]}'
+                        c['text'] = f'{PICKED[yes]} {c["text"]}'
                     c['wait'] = wait if yes else []
                     c['link'] = r.get('link')
                     given = f'{GIVEN[yes]} {text}' if c['press'] else text

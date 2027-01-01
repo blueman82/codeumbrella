@@ -7,7 +7,7 @@ import { files, markdown } from './files.js';
 import { goals } from './goal.js';
 import { streams, TINT } from './streams.js';
 import { way } from './way.js';
-import { inTime, shareOut, footText } from './first.js';
+import { inTime, shareOut, footText, writeText } from './first.js';
 import { gifts } from './give.js';
 import { V, away, begin, touch, speaker, join, door, faceDoor, setFace, call, post, pair, ask, say, stop, starts, prepare, warm, openEars, closeEars, listenForName, deafen, wakeSound, mute, level, tone, blip, whoosh } from './voice.js';
 
@@ -221,7 +221,7 @@ function taskPanels(L, Q, r) {
   const c = P(Q, `${many(steps(r.items), 'step')}, newest first`, 'grow'), s = el('div', 's'); few([...r.items].reverse(), 8).forEach(q => s.append(row(hm(q.start), q.name, q.bad ? why(q) : '', dur((q.end ? q.stop : now()) - q.start), q.bad ? 'bad' : '', () => go(r, q)))); c.append(s); more(c, r.items.length, 8, 'steps', steps(r.items));
 }
 // The person can press or speak. A card then shows what will happen, and nothing starts before a yes to that card.
-function answers(r) { const f = el('div', 'two'); f.append(button('Yes', () => propose({ do: 'answer', task: r.id, step: r.open?.step, yes: true }), 'b yes'), button('No', () => sayNo(r)), el('span', 'sub', 'Or answer in the factory chat.')); return f; }
+function answers(r) { const f = el('div', 'two'), write = writeText(r.open?.step, r.hidden); f.append(button('Yes', () => propose({ do: 'answer', task: r.id, step: r.open?.step, yes: true }), 'b yes'), button('No', () => sayNo(r)), el('span', 'sub', 'Or answer in the factory chat.')); if (write) f.append(el('span', 'sub', write)); return f; }
 let noTo = null, noStep; async function propose(q) { stop(); noNo(); /* a no that waits for its reason must not answer a later question */ const p = await post('propose', q).then(p => p.json()).catch(() => ({ say: 'My server gives no answer.' })); if (p.card) { deal = p.card; dealCard(); } else { V.at = 0; say(p.say); } }
 function orderPanel(L) {
   const o = D.order, shown_ = innerHeight < 950 ? 2 : 4; if (!o || at != null || o.ended && seenOrder === o.until) return; const name = id => R.find(r => r.id === id)?.name || memAt(id)?.run[4] || 'A task', p = P(L, o.ended ? 'While you were away' : `I keep ${many(o.runs.length, 'task')} going until ${hm(o.until)}`, 'order', `order ${o.until} ${!!o.ended}`); if (o.ended) p.append(el('p', 'sub', o.ended));

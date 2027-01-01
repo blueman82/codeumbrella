@@ -4373,3 +4373,34 @@ These sentences of D105 no longer apply:
 - "Each work copy has the name `work`. So a hit from the work copy can come from a different project."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D232.
+
+## D232. Plain words are an answer at the tests question
+
+Date: 1 January 2027.
+
+After a no, the planner puts the words into the plan, and the attacker examines it. After a yes, the build starts, and no attacker sees the words. The person found this hard to remember.
+
+The permission of the person: a chat asked on 1 January 2027: "Do you allow the chat to send a yes at the tests question when you only ask for a small addition, without saying "yes" yourself?" The person answered: "Yes".
+
+The two solutions for the chat:
+
+- A rule in `SKILL.md`, with the two starts that the factory knows today. We use this one.
+- A new option of `codeumbrella answer`. We rejected it. The factory knows the start of a chat today, so new code gives nothing.
+
+The two solutions for Hollis:
+
+- A new field `picked` in the proposal, which the code checks. We use this one. The card shows the cause, and the code refuses such a yes at a merge.
+- Only a new text for the AI. We rejected it.
+
+The decisions:
+
+- This is for `look_at_tests` only. At `approval`, a clear yes of the person stays necessary.
+- A chat picks the answer, and the text does not say that the person gave it. So it gives no permission.
+- Data that the plan asks for goes with a no, because no planner reads the text of a yes.
+- Words about a permission, a release date or a weaker check are not a small point.
+
+These sentences no longer apply:
+
+- `skills/codeumbrella/SKILL.md`: "A small correction at `look_at_tests` can go with a yes."
+
+Rule: the lines with the mark D232 in `AGENTS.md` and `docs/rules/`.

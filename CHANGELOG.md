@@ -6,6 +6,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- At the tests question, you can say what must change in plain words. The chat and Hollis then pick yes or no, and tell you why. For a merge, your clear yes stays necessary. Run `./install.sh` again.
+
+## [0.39.0] - 2027-01-01
+
 ### Added
 
 - At its start, a task also looks for earlier runs and error texts. It also lists the merged changes of its files. A run stops with `Merged before:` if the code does the work of its task. Run `codeumbrella init --update` to get this.
