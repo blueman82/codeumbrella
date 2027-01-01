@@ -12,6 +12,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - The writer no longer takes the summary of a worker as the proof of a sentence. A check result stays a proof. A sentence with no proof stays open, and an `order` in Hollis then waits for you. Run `codeumbrella init --update`.
 - The checker takes a stopped command as no result only for a part of the test command. Run `codeumbrella init --update`.
 
+### Changed
+
+- Breaking: a message that proved an answer in one run is no proof in a different run of the project. Give the words again then.
+
 ## [0.32.0] - 2027-01-01
 
 ### Fixed
