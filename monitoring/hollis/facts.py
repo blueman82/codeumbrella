@@ -665,7 +665,7 @@ def data(plain, hidden=()):
     active = sorted((r for r in runs if r[2]['status'] not in ('Done', 'Stopped')), key=lambda r: r[2]['status'] != 'Waiting')
     stops = {p['runs'] + rid: stop_time(p['runs'] + rid + '/', rid, s) for p, rid, s in runs if s['status'] == 'Stopped'}
     edge = (time.time() - HOURS * 3600) * 1000
-    fresh = [(p, rid, s) for p, rid, s in runs if s['status'] in ('Done', 'Stopped') and stops.get(p['runs'] + rid, start_of(rid)) > edge]
+    fresh = [r for r in runs if r not in active and stops.get(r[0]['runs'] + r[1], start_of(r[1])) > edge]
     older = not active and not fresh
     if older:
         fresh = runs[:3]

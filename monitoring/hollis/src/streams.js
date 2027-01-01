@@ -38,6 +38,9 @@ export function streams(h) {
   const small = make('section', 'rest'), smallHead = el('h2'), smallRows = el('div'); small.append(smallHead, smallRows); small.hidden = true; let smallKey = '';
   const settle = () => { const home = h.narrow() ? rows : box; if (small.parentElement !== home) home.append(small); };
   const put = (n, x) => { if (n.textContent !== x) n.textContent = x; };
+  // A name of a stream and a row of a list have the same parts.
+  const entry = (e, id) => { e.append(el('b'), el('small')); e.lastChild.append(el('em'), el('span')); e.onclick = () => h.act('open', id); return e; };
+  const fill = (e, r, words) => { const [b, s] = e.children; put(b, r.name); put(s.firstChild, r.sub || ''); put(s.lastChild, words); };
   sum.setAttribute('aria-label', 'The factory at this moment'); menu.setAttribute('aria-label', 'More of the factory'); queue.onclick = () => h.act('queue'); gate.setAttribute('role', 'status'); gate.inert = true; past.setAttribute('role', 'img'); past.setAttribute('aria-label', 'Your history. One column is one day. Green merged, pink stopped. A click opens my memory.');
   let S = [], first = true, F = { asks: [], at: null }, slots = 3, front = 0, burst = 0, flash = 0, V = { w: 1, h: 1, px: 1, cx: 0, cy: 0 }, days = [], dayKey = '', dirty = true, hot = -1, sumKey = '', gateKey = '', seen = 0, vis = 0, tap = -1, touch = false, held, foot0 = 102;
 
@@ -45,7 +48,7 @@ export function streams(h) {
   function start(r) {
     const v = x => ({ value: x }), u = { uA: v(new THREE.Vector3()), uB: v(new THREE.Vector4()), uC: v(new THREE.Vector3()), uT: v(Math.random() * 9), uHead: v(first || F.at != null ? r.p : 0), uDam: v(0), uDim: v(.5), uFade: v(0), uGap: v(0), uBase: v(.02), uCol: v(color(r.tint)), uPx, uTall };
     const bits = BITS.map(([T, s, g]) => { const m = new T(g, new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: s.v, fragmentShader: s.f })); m.frustumCulled = false; group.add(m); return m; }), tag = el('button', 'name'), row = el('button');
-    for (const e of [tag, row]) { e.append(el('b'), el('small')); e.lastChild.append(el('em'), el('span')); e.onclick = () => h.act('open', t.id); } names.append(tag); rows.insertBefore(row, small.parentElement === rows ? small : null);
+    for (const e of [tag, row]) entry(e, r.id); names.append(tag); rows.insertBefore(row, small.parentElement === rows ? small : null);
     let slot = 0; while (S.some(t => t.slot === slot)) slot++; const t = { id: r.id, u, bits, tag, row, slot, own: color(r.tint) }; S.push(t); return t;
   }
   function end(t) { t.bits.forEach(b => { b.removeFromParent(); b.material.dispose(); }); t.tag.remove(); t.row.remove(); S = S.filter(x => x !== t); }
@@ -60,11 +63,11 @@ export function streams(h) {
   // The rows change only when the tasks change, so the scroll position and the keyboard position stay.
   function stoppedList() {
     const l = F.rest, key = l.map(r => r.id).join(); settle(); small.hidden = !l.length; small.style.visibility = F.drawer ? 'hidden' : ''; put(smallHead, headText(l.length, F.list.some(r => r.mood === 'stopped')));
-    if (key !== smallKey) { smallKey = key; smallRows.replaceChildren(...l.map(r => { const e = el('button', 'old'); e.append(el('b'), el('small')); e.lastChild.append(el('em'), el('span')); e.onclick = () => h.act('open', r.id); return e; })); }
-    l.forEach((r, k) => { const [b, s] = smallRows.children[k].children; put(b, r.name); put(s.firstChild, r.sub || ''); put(s.lastChild, r.words); });
+    if (key !== smallKey) { smallKey = key; smallRows.replaceChildren(...l.map(r => entry(el('button', 'old'), r.id))); }
+    l.forEach((r, k) => fill(smallRows.children[k], r, r.words));
   }
   const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', silent: ' bad' })[t.mood] || '';
-  function tell(t) { for (const e of [t.tag, t.row]) { const [b, s] = e.children; put(b, t.name); put(s.firstChild, t.sub || ''); put(s.lastChild, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); s.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one || ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
+  function tell(t) { for (const e of [t.tag, t.row]) { fill(e, t, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); e.lastChild.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one || ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }
 
   // ---------- the words: the counts, the doors to the lists, and the question
   function head() {
