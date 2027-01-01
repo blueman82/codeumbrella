@@ -260,7 +260,10 @@ fn a_resume_does_not_continue_a_run_that_clean_closed_at_that_time() {
     fs::write(bin.join("kill.go"), "").expect("let kill end");
 
     let o = common::finish(child);
-    says(&o, "cannot continue, because a cleanup removed its folders.");
+    says(
+        &o,
+        "cannot continue, because a cleanup removed its folders.",
+    );
     assert_eq!(o.status.code(), Some(1), "{}", all(&o));
     assert!(record(&folder) == before, "resume changed the run");
 }
