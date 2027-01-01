@@ -104,7 +104,7 @@ You can also use these commands:
 - To have Hollis as an app on an iPhone, open the address in Safari. Tap `…`, `Share`, `More` and then `Add to Home Screen`. An earlier iPhone has the Share button at the bottom. The app has no bars of Safari. The first time, tap `Open with Face ID`, or use a new code. Only one of the two is in at a time, so use the app and not Safari.
 - To get messages on the iPhone, open the app from the Home Screen. Tap the button with the phone, and tap `Send me messages`. Then tap `Send a test`. A message comes when a question waits for you or a task stops. A tap on it opens Hollis, and you answer there.
 - A message goes through Apple, because an iPhone accepts it from no other sender. Apple sees that a message came and when, and the address of the phone. It gets no text and no name of a task. The phone gets the words from your computer, through Tailscale. A pause stops the messages. `Remove this phone` also removes the address.
-- With an `order`, a message for a question comes late. It comes when Hollis leaves the question to you, or after 30 minutes.
+- With an `order`, a message for a question comes when Hollis leaves it to you, or after 30 minutes.
 - With two open pages of Hollis, only the page that you touched last hears you and speaks.
 - After the code, the phone shows `Set up Face ID`. Do this at home. Then you can click `Pause the phone` on the computer. `Turn on with Face ID` on the phone ends the pause, also when you are away. The phone also accepts its passcode. If the browser of the phone erases its keys, `Open with Face ID` lets you in with no new code.
 - A pause stops only the phone. Your tasks and an `order` go on. With no Face ID, there is no pause.
@@ -159,6 +159,7 @@ How Hollis acts:
 - The AI of Hollis can only read in `.codeumbrella`, apart from `lessons.md`. `guard.py` refuses a change there, and it refuses the commands that start, stop or clean a run.
 - Say or type what you want, for example `Say yes to the tests of the search box`. Hollis shows a card with the words that it heard and what it will do. Nothing starts before you say `do it` or press the button.
 - A merge, a new task and an `order` need the press.
+- For an answer that names you, Hollis writes your press into `pressed.jsonl` in the run folder. The factory accepts that record as the proof of your words. If Hollis cannot write it, Hollis sends nothing and tells you the cause.
 - Say `Clean the search box` to remove the work files of one task that is complete or stopped. A stopped task cannot go on after that. Its record stays.
 - Say `Start a goal` and tell the goal. The card shows its text, because a goal becomes a group of tasks and can use a lot of money.
 - Say `Turn the automatic start off`, or `on`. Off makes the file `.codeumbrella/auto-start.off`. On removes it and starts the next task if a position is free. These three cards need the press too.

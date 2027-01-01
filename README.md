@@ -244,6 +244,10 @@ You can set two more lines in `AGENTS.md` or `CLAUDE.md`:
 
 The workers also refuse a new mark that turns a check off. To give a permission, name the mark or the version in one of those files. You can also name it in your answer at the tests question or the PR question. There you can also give the release date of a version. Start such an answer with `The person gave this yes.` or `The person gave this no.`
 
+The command `codeumbrella answer` looks for the words after such a start in your Claude chats of the project. A press in Hollis also counts. Only full sentences from the time of the run count. A message in Claude Desktop counts, but a Codex chat is no proof. Words after `/codeumbrella` are no proof, so type them in a message with no chat command. With no proof, the command refuses the answer, also in a terminal.
+
+After a refusal in a terminal, type the words in a Claude chat in the project folder. Then send the answer again. You can also send the text with no such start, but then it gives no permission.
+
 A card of Hollis can give a permission. It must have the line `This one needs your press.` The button of a different card gives none. Then give the permission in a chat. An answer of a chat, of an `order` for Hollis or of the rule of a goal gives no permission.
 
 ### Run a project check before the PR
@@ -454,6 +458,7 @@ A fault of the setup or a limit stops the run. The note names the check or the f
    - In a chat, tell the chat your answer.
    - In a terminal, run `codeumbrella answer <run-id> <step> yes` or `codeumbrella answer <run-id> <step> no "why"`. The step is `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`.
    - A yes can have a text, for example `codeumbrella answer <run-id> look_at_tests yes 'The person gave this yes. Add a test for an empty input.'` The builder gets the text of the yes at `look_at_tests`. The start of the text also gives the name in the log, for example `A chat` after `The chat gave this yes`.
+   - The words after `The person gave this yes.` must be in your Claude chats of the project, or come from a press in Hollis. If not, the command refuses the answer.
    - The text of a yes at `approval` gets to a worker only after a `conflict` with `main`. For a necessary correction there, say no.
    - The start of the text gives the name in the heading that the worker reads. An example is `The person gave this yes`.
 

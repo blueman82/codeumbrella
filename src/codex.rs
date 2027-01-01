@@ -1,9 +1,8 @@
 //! The provider part for Codex: it starts one `codex exec` worker for one step.
 
-use crate::claude::{INIT, SCHEMA, prompt};
 use crate::engine::{
-    AFTER_TOOL, AT_END, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, Job, Numbers, Outcome, Shell, Stop,
-    Worker, hook_env, is_builder, is_shell, try_files, wait,
+    AFTER_TOOL, AT_END, Act, BEFORE_TOOL, HOOK, HOOK_SECONDS, INIT, Job, Numbers, Outcome, SCHEMA,
+    Shell, Stop, Worker, hook_env, is_builder, is_shell, prompt, try_files, wait,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -177,6 +176,48 @@ fn network_text(entry: &str) -> &str {
         }
     }
     entry
+}
+
+/// The one internet host that a project can give a Claude role.
+const API_HOST: &str = "api.anthropic.com";
+
+/// Refuses settings with a bad socket entry, or with a host other than `API_HOST`.
+/// A text that is not JSON gets no check, so `claude` reports its error.
+pub(crate) fn check_claude_network(settings: &str, path: &Path) -> Result<()> {
+    let file: Value = serde_json::from_str(settings).unwrap_or_default();
+    let network = &file["sandbox"]["network"];
+    check_sockets(network, path)?;
+    let hosts = &network["allowedDomains"];
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    ensure!(
+        hosts.is_null() || *hosts == serde_json::json!([API_HOST]),
+        "the settings file {name} lets a worker connect to {hosts}. Keep only \"{API_HOST}\" in allowedDomains."
+    );
+    Ok(())
+}
+
+/// Refuses a socket entry that is not the one path of a local service. It
+/// also refuses a socket next to an internet host.
+fn check_sockets(network: &Value, file: &Path) -> Result<()> {
+    let all = &network["allowAllUnixSockets"];
+    if !all.is_null() && *all != false {
+        let cause = "It opens all sockets.";
+        return bad_socket(file, all, cause, "Remove allowAllUnixSockets.");
+    }
+    let sockets = &network["allowUnixSockets"];
+    if sockets.is_null() {
+        return Ok(());
+    }
+    let hosts = &network["allowedDomains"];
+    if !hosts.is_null() {
+        let cause = "A role with a socket cannot have an internet host.";
+        let repair = "Keep the socket or the internet host, not the two.";
+        return bad_socket(file, hosts, cause, repair);
+    }
+    match sockets.as_array().map(Vec::as_slice) {
+        Some([Value::String(path)]) => check_socket(file, path),
+        _ => bad_socket(file, sockets, "It is not a list with one path.", ONE_PATH),
+    }
 }
 
 /// Gives the error for a bad socket entry in the settings file `file`.
