@@ -2185,7 +2185,7 @@ steps:
           # `clean_config <folder>` ends the shell with the exit status 2 for a
           # config name that a clean clone does not have.
           clean_config() {
-            n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$1" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
+            n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false -C "$1" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
             n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
             if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
           }
@@ -2194,11 +2194,12 @@ steps:
           # only there. The exit status 1 of git is a `HEAD` with no branch.
           head_cause() {
             s=0
-            at=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$1" symbolic-ref --quiet HEAD) || s=$?
+            at=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false -C "$1" symbolic-ref --quiet HEAD) || s=$?
             [ "$s" -le 1 ] || { echo "git cannot read HEAD of the work copy." >&2; exit 2; }
             cause=
             [ "$at" = refs/heads/codeumbrella/{run} ] || cause="HEAD of the work copy is not on refs/heads/codeumbrella/{run}. Next step: a checkout of codeumbrella/{run} in the work copy."
           }
+    history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
     on_bad: fix_merge
     on_bad_exit: 1
     next: learn
