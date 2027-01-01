@@ -3828,7 +3828,7 @@ The honest answers that the selected solution refuses:
 - The person typed the same words two times before the first answer. That answer uses the two messages.
 - A short answer such as `Yes.` uses each message with that sentence. A permission in such a message is then no proof.
 - Two messages with the same time in the chat, to the last digit, count as one message.
-- The same step can ask again after a change of the papers or a join of code. That is a new question, so a used message does not count for it.
+- The same step can open its question again after a change of the papers or a join of code. A used message does not count for it.
 
 In each of these conditions, the person gives the words again.
 
@@ -3840,7 +3840,7 @@ The known limits:
 - A copy of a used message with a different time counts as a new message.
 - An answer from before the update has no record. So its message can count one more time.
 - A `resume` opens the question again with a new time. A message that proved an answer before it is then used.
-- An AI in a chat with no sandbox can change or remove `proved.jsonl`, as it can a chat file or `pressed.jsonl`.
+- An AI with no sandbox can change or remove `proved.jsonl`, a chat file or `pressed.jsonl`.
 
 The designs for the error in Hollis:
 
