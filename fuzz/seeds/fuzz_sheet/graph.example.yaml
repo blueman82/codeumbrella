@@ -5724,17 +5724,17 @@ steps:
           [ -z "$(jq -r '.goal // empty' "$r/state.json" 2> /dev/null)" ] || exit 0
           branch=$(sed -n 's/^Branch: //p' "$r/merged" 2> /dev/null)
           commit=$(sed -n 's/^Merge commit: //p' "$r/merged" 2> /dev/null)
+          where="its default branch"
           # Writes the line with the cause `$1`, and ends the command.
           no() {
-            where="its default branch"
-            [ -z "$branch" ] || [ -z "$commit" ] || where="its branch \`$branch\`"
             line=$(printf 'The project folder does not have the merge. Go to %s and run `git pull`. The cause: %s' "$where" "$1")
-            line=$(jq -rn --arg t "$line" '$t | explode | map(if . < 32 or (. >= 127 and . < 160) then 32 else . end) | implode')
+            line=$(jq -rn --arg t "$line" '$t | gsub("[[:cntrl:]]"; " ")')
             printf '%s\n' "$line"
             printf '%s\n' "$line" > "$note"
             exit 0
           }
           [ -n "$branch" ] && [ -n "$commit" ] || no "no good file merged in the run folder"
+          where="its branch \`$branch\`"
           # Good if `HEAD` has the merge commit. It uses no network.
           has_merge() { GIT_NO_LAZY_FETCH=1 git merge-base --is-ancestor "$commit" HEAD 2> /dev/null; }
           ! has_merge || exit 0
@@ -6113,13 +6113,8 @@ steps:
             name=
             if [ -z "$(jq -r '.goal // empty' ".codeumbrella/runs/{run}/state.json" 2> /dev/null)" ]; then
               name=$(jq -rRn '
-                def space: . == 32 or . == 160 or . == 5760 or (. >= 8192 and . <= 8202)
-                  or . == 8232 or . == 8233 or . == 8239 or . == 8287 or . == 12288;
                 [inputs | fromjson? | objects | select(.event == "started")][0].queue_file
-                | strings | . as $name | explode
-                | select(length > 0 and all(.[]; . >= 32 and (. < 127 or . >= 160))
-                    and (first | space | not) and (last | space | not))
-                | $name' ".codeumbrella/runs/{run}/events.jsonl" 2> /dev/null) || name=
+                | strings | select(. != "" and (test("[[:cntrl:]]|^\\s|\\s$") | not))' ".codeumbrella/runs/{run}/events.jsonl" 2> /dev/null) || name=
             fi
             mkdir -p "$d.part"
             for f in $names; do
