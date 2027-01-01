@@ -3752,7 +3752,7 @@ steps:
         - *keys_shell
     next: follow_up
 
-  # A learner writes the follow-up tasks. They have three sources. One is a
+  # A learner writes the follow-up tasks. They have four sources. One is a
   # note of a checker that the run did not repair. The learner reads the last
   # line of each checker in the log. All these notes go into one task, with one
   # point for each problem. A note that gives only the goal of its run gets no
@@ -3766,6 +3766,10 @@ steps:
   # writes that part when it divides the task after a repair that asked for a
   # new plan. All lines of that part go into one file. The paper `follow_ups`
   # has 3 files at the maximum.
+  #
+  # The fourth is a random test: a test that failed and then was good on the
+  # same code. The learner reads the reports of the builder and of
+  # `test_before`. Such a test gets a point in the task with the notes.
   #
   # First it reads each file of the paper from an earlier cycle. It removes the
   # point of a note only if the change shows the repair of its problem. The text
@@ -3796,7 +3800,7 @@ steps:
   #
   # The sources are a note of a checker in the log, a point of a yes at
   # `look_at_tests` and a line in the part `## For a follow-up task` of the
-  # spec. A line of that part with no task also gives a bad result. A bad result goes to `correct_follow_ups`.
+  # spec. A random test with a proof is also a source. A line of that part with no task also gives a bad result. A bad result goes to `correct_follow_ups`.
   check_follow_ups:
     role: safety
     provider: claude
