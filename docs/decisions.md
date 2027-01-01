@@ -4427,6 +4427,7 @@ The different solutions:
 - Only a protected submodule gives the question. We rejected it, because the change does not show the files of a submodule.
 - A bad result of `ste_check` for a text that it did not check. We rejected it. Then a computer with no words checker can make no PR.
 - Read the files of the clean copy. We rejected it, because that copy has no checkout.
+- Compare the times of the log and the events in Hollis. We rejected it, because two events can have the same second.
 
 The decisions:
 
