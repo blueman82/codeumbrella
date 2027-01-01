@@ -4144,6 +4144,7 @@ The decisions:
 - After `clean` of a task run of a goal, the goal does not continue it. `status` and the page name `requeue` of the task run first.
 - `requeue` of a run at `open_pr` with no PR link works as before. If GitHub made the PR, a second PR for the same task is possible.
 - A run that stopped for a changed paper cannot continue after `clean`, as each other run. The cleanup text comes before the paper text.
+- A kill can end a `stop` before its event, and a later command completes that stop. After `closed`, it writes no `stopped`. Such an event would let `resume` start a run with no rule files.
 
 A procedure that goes away: `clean` can close a run after its push, with no file `merged`. After a merge by hand, `resume` cannot then do the last steps of that run.
 

@@ -12,7 +12,7 @@ use crate::common;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 use std::{env, fs};
 
 const RUNS: &str = ".codeumbrella/runs";
@@ -102,6 +102,15 @@ fn with_goal(why: &str) -> common::TempDir {
 /// Starts the built command, which must be good. Gives its output and its
 /// errors.
 fn good(dir: &Path, args: &[&str]) -> (String, String) {
+    let found = cu(dir, args);
+    let out = String::from_utf8_lossy(&found.stdout).into_owned();
+    let err = String::from_utf8_lossy(&found.stderr).into_owned();
+    assert!(found.status.success(), "{args:?}: {out}{err}");
+    (out, err)
+}
+
+/// Starts the built command.
+fn cu(dir: &Path, args: &[&str]) -> Output {
     let path = env::var("PATH").unwrap_or_default();
     let bin = dir.join("bin");
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
@@ -109,11 +118,7 @@ fn good(dir: &Path, args: &[&str]) -> (String, String) {
     command.env("PATH", format!("{}:{path}", bin.display()));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env("HOME", dir.join("home"));
-    let found = common::output(&mut command);
-    let out = String::from_utf8_lossy(&found.stdout).into_owned();
-    let err = String::from_utf8_lossy(&found.stderr).into_owned();
-    assert!(found.status.success(), "{args:?}: {out}{err}");
-    (out, err)
+    common::output(&mut command)
 }
 
 /// Does `clean` for one run, with the line `auto_start`.
@@ -353,4 +358,29 @@ fn status_names_a_log_that_is_not_readable() {
     ];
     in_sequence(&said, &parts);
     assert!(!said.contains("codeumbrella requeue"), "{said}");
+}
+
+/// A kill ended `stop` before its event, and `clean` then closed the run. The
+/// command that completes the stop must not make the run continue again.
+#[test]
+fn a_stop_completed_after_clean_does_not_permit_resume() {
+    let dir = with_stopped_goal(&format!("{GOAL}-01-a.txt"));
+    let goal = dir.join(RUNS).join(GOAL);
+    let shut = goal.join("work/shut");
+    fs::create_dir_all(&shut).unwrap();
+    fs::write(shut.join("file"), "").unwrap();
+    fs::create_dir(goal.join("approved-rules")).unwrap();
+    fs::write(goal.join("stop-asked"), "").unwrap();
+    set_mode(&shut, 0o500);
+    let clean = cu(&dir, &["clean", GOAL]);
+    let status = cu(&dir, &["status", GOAL]);
+    let resume = cu(&dir, &["resume", GOAL]);
+    set_mode(&shut, 0o700);
+    assert_eq!(clean.status.code(), Some(1), "{clean:?}");
+    assert!(!goal.join("approved-rules").exists(), "{clean:?}");
+    assert!(status.status.success(), "{status:?}");
+    assert!(!goal.join("stop-asked").exists(), "{status:?}");
+    assert_eq!(resume.status.code(), Some(1), "{resume:?}");
+    let said = String::from_utf8_lossy(&resume.stderr);
+    in_sequence(&said, &["cannot continue"]);
 }

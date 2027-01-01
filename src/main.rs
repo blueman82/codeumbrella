@@ -1361,8 +1361,12 @@ fn drop_asked(dir: &Path) {
 }
 
 /// Writes the event of a stop of the person. An error prints one line and
-/// gives `false`.
+/// gives `false`. A run that `clean` closed gets no event, because a newer
+/// `stopped` would let `resume` start it with no rule files.
 fn tell_stop(run: &Run, id: &str, out: &mut Out) -> Result<bool> {
+    if events(&run.dir).is_ok_and(|lines| closed(&lines)) {
+        return Ok(true);
+    }
     let path = run.dir.join(log::EVENTS);
     let at = run.state.at.as_deref().unwrap_or_default();
     let fields = json!({"step": at, "why": PERSON_STOP});
