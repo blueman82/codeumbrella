@@ -16,6 +16,7 @@ import path from 'node:path';
 
 const args = process.argv.slice(2), option = (name, other) => { const k = args.indexOf('--' + name); return k < 0 ? other : args[k + 1]; };
 const HERE = path.resolve(option('at', import.meta.dirname)), OUT = option('out'), LOOK = option('look'), SECONDS = +option('seconds', 60), SEED = +option('seed', Math.floor(Date.now() / 864e5));
+const SPEAKS = 60; // seconds: the longest time that the check of the stopped tasks waits for the end of the words
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const random = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 2 ** 32; };
@@ -131,9 +132,11 @@ function inPage() {
         if (!e.closest('pre,code,.tree,.said,.diff,input') && /^#{1,6} \S|```|`[^`\n]+`|\*\*\S[^*]*\*\*/m.test(s)) out.add(`a text with raw markdown marks: "${label(e)}"`);
         const range = document.createRange(); range.selectNodeContents(t); const all = [...range.getClientRects()].filter(r => r.width > 1); if (!all.length) continue;
         let r = range.getBoundingClientRect(), l = Math.max(0, r.left), a = Math.max(0, r.top), k = Math.min(innerWidth, r.right), b = Math.min(innerHeight, r.bottom), side = false;
-        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && r.right > q.right + 6 /* the space at the end of a line can stick out */ && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
+        // The page cuts a long project name in the small list with “…”, and the title has the full name. So its text ends at its edge.
+        const own = e.matches('#rest em') && e.title === e.textContent && getComputedStyle(e), end = own && own.overflowX !== 'visible' && own.textOverflow === 'ellipsis' ? Math.min(r.right, e.getBoundingClientRect().right) : r.right;
+        for (let p = e; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); a = Math.max(a, q.top); k = Math.min(k, q.right); b = Math.min(b, q.bottom); if (/auto|scroll/.test(c.overflowX) && p.scrollWidth > p.clientWidth + 1) side = true; else if (c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && end > q.right + 6 /* the space at the end of a line can stick out */ && r.left < q.right) out.add(`a text with a cut end: "${label(e)}"`); } }
         if (k - l < 2 || b - a < 4) continue;
-        if (!side && (r.right > innerWidth + 3 || r.left < -3)) out.add(`a text that leaves the window: "${label(e)}"`);
+        if (!side && (end > innerWidth + 3 || r.left < -3)) out.add(`a text that leaves the window: "${label(e)}"`);
         const lines = new Set(all.map(r => Math.round(r.top / 6))).size, name = e.closest('button:not(.name),h1,h2,h3') && s.length <= 24 && e.textContent.trim() === s || !/[\s/.]/.test(s) && s.length <= 40; if (name && lines > 1) out.add(`a short text on ${lines} lines: "${s.replace(/\d+/g, '0')}"`);
         for (const r of all) texts.push({ e, s, l: Math.max(l, r.left), a: Math.max(a, r.top), k: Math.min(k, r.right), b: Math.min(b, r.bottom), high: r.height });
       }
@@ -256,9 +259,15 @@ async function counts(b, size, found) {
 
 // Each stopped task of the last 24 hours has a name of a stream or a row. On a phone, the rows of the small list are the last.
 async function late(b, size, found) {
-  await b.load(''); const got = await b.js(`[...document.querySelectorAll('${size === 'phone' ? '#rows b' : '#names .name b, #rest b'}')].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.textContent)`);
-  for (const name of STOPPED) if (!got.includes(name)) found.set(`${size}: no name and no row for the stopped task “${name}”`, []);
-  if (size === 'phone' && await b.js("[...document.querySelectorAll('#rows button')].some((e, k, all) => k && !e.matches('.old') && all[k - 1].matches('.old'))")) found.set(`${size}: a row of a stream comes after a row of the small list`, []);
+  await b.load('');
+  // The words hide the rows, and they can start again. So one look reads the class and the rows.
+  const look = `document.querySelector('#home.talk') ? null : {
+    got: [...document.querySelectorAll('${size === 'phone' ? '#rows b' : '#names .name b, #rest b'}')].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => e.textContent),
+    mixed: [...document.querySelectorAll('#rows button')].some((e, k, all) => k && !e.matches('.old') && all[k - 1].matches('.old')) }`;
+  let seen = null; for (const until = Date.now() + SPEAKS * 1000; !(seen = await b.js(look)) && Date.now() < until;) await wait(500);
+  if (!seen) return found.set(`${size}: Hollis speaks for more than ${SPEAKS} seconds, so the check of the stopped tasks did not run`, []);
+  for (const name of STOPPED) if (!seen.got.includes(name)) found.set(`${size}: no name and no row for the stopped task “${name}”`, []);
+  if (size === 'phone' && seen.mixed) found.set(`${size}: a row of a stream comes after a row of the small list`, []);
 }
 
 // ---------- the start

@@ -7,6 +7,7 @@ const smooth = THREE.MathUtils.smoothstep, K = 3.2, color = c => new THREE.Color
 export const TINT = ['#5fc9ff', '#a99bff', '#6fe0e8', '#7f8dff', '#c79bff', '#9fb8d8']; // one colour for each project
 
 // On a wide page, the history has the pixels below FOOT, and the names at the right start at TOP.
+// With the class `deep`, for example at an earlier time of the slider, they start at 112.
 const FOOT = 176, TOP = 76;
 
 // ---------- the light of one task: threads, dots that go along them, and a head
@@ -67,7 +68,7 @@ export function streams(h) {
   function stoppedList() {
     const l = F.rest, key = l.map(r => r.id).join(); settle(); small.hidden = !l.length; small.style.visibility = F.drawer ? 'hidden' : ''; put(smallHead, headText(l.length, F.list.some(r => r.mood === 'stopped')));
     if (key !== smallKey) { smallKey = key; smallRows.replaceChildren(...l.map(r => entry(el('button', 'old'), r.id))); }
-    l.forEach((r, k) => fill(smallRows.children[k], r, r.words));
+    l.forEach((r, k) => { const e = smallRows.children[k]; fill(e, r, r.words); e.lastChild.firstChild.title = r.sub || ''; });
   }
   const cls = t => ({ ask: ' you', stopped: ' bad', repair: ' bad', done: ' ok', silent: ' bad' })[t.mood] || '';
   function tell(t) { for (const e of [t.tag, t.row]) { fill(e, t, t.words.replace(/ (min|h|s)$/, '\u00a0$1')); e.lastChild.firstChild.style.color = '#' + t.own.getHexString(); } t.tag.className = 'name' + cls(t) + (t.one || ''); t.row.className = cls(t).trim(); t.row.style.setProperty('--k', { ask: '#e8693f', stopped: '#ff6b98', repair: '#ff6b98', done: '#8effa8' }[t.mood] || '#' + t.own.getHexString()); t.h = 0; }

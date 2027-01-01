@@ -75,8 +75,8 @@ def read_lines(path):
     for line in open(path, errors='replace'):
         try:
             x = json.loads(line)
-        except ValueError:
-            continue  # a run can be in the middle of writing its last line
+        except (ValueError, RecursionError):
+            continue  # a run can be in the middle of writing its last line, and a line can nest too deep
         if isinstance(x, dict):
             out.append(x)
     return out
