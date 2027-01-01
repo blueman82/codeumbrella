@@ -41,6 +41,19 @@ const NEXT: [&str; 4] = ["--min-free-gb", "0", "run", "--next"];
 /// The words of a usual run with no check of the free space.
 const RUN: [&str; 4] = ["--min-free-gb", "0", "run", "a task"];
 
+/// The words that start a key line of a task.
+const KEYS: [&str; 6] = [
+    "Test command:",
+    "Full check:",
+    "Limit check:",
+    "Needs:",
+    "Files:",
+    "Purpose:",
+];
+
+/// White space that a key line cannot have at its start.
+const SPACES: [&str; 2] = [" ", "\t  "];
+
 /// A sheet with a person step first. A run of it waits immediately.
 const WAITS: &str = r#"start: look
 steps:
@@ -315,6 +328,12 @@ fn many(count: usize) -> String {
     let one = |n: usize| task(&format!("t{n}.txt"), "");
     let tasks: Vec<String> = (1..=count).map(one).collect();
     tasks.concat()
+}
+
+/// The error for the task `name` with white space before the word `key`.
+fn indented(name: &str, key: &str) -> String {
+    let fault = format!("the task {name} has a space or a tab before `{key}`");
+    format!("{fault}. Write no space and no tab before this word, or remove the line")
 }
 
 /// The error that the worker got at its start number `n`. The text of the
@@ -609,8 +628,8 @@ fn no_text_of_a_task_or_of_the_goal_runs() {
 A line with %s \n \\ 'a' "b" & * ~, é, a JOINER and a tab	here.
 Purpose: $(touch made) `touch made`
 Files: `src/a.rs`, $(id).rs
-  Needs: no line of this type
-  Test command: touch made
+  See Needs: no line of this type
+  See Test command: touch made
 "#;
     // This character joins two signs. It does not change a direction.
     let body = &body.replace("JOINER", "\u{200d}");
@@ -705,6 +724,54 @@ fn the_worker_gets_the_error_of_each_bad_list() {
         }
     }
     assert_eq!(queued(&dir), Vec::<String>::new());
+}
+
+/// The second task of each list has the bad line, so the error must name it.
+#[test]
+fn a_key_line_with_a_space_or_a_tab_before_it_is_a_fault() {
+    let dir = project();
+    let mut cases = Vec::new();
+    for key in KEYS {
+        for space in SPACES {
+            let first = task("add-reader.txt", "");
+            let line = format!("{space}{key} add-reader.txt\n");
+            let second = task("use-reader.txt", &line);
+            let want = indented("use-reader.txt", key);
+            cases.push((format!("{first}{second}"), want));
+        }
+    }
+    // These two tasks have no good line of the same type.
+    let alone = [
+        ("Purpose: a.\n  Files: x.rs\n", "Files:"),
+        ("  Purpose: a.\nFiles: x.rs\n", "Purpose:"),
+    ];
+    for (lines, key) in alone {
+        let list = format!("Task file: a.txt\nDo a.\n{lines}");
+        cases.push((list, indented("a.txt", key)));
+    }
+    for (bad, want, error) in errors(&dir, &cases) {
+        assert_eq!(error, want, "{bad}");
+    }
+    assert_eq!(queued(&dir), Vec::<String>::new());
+}
+
+/// The two steps accept such a line. This test is good before the code.
+#[test]
+fn a_key_word_after_a_different_word_is_no_fault() {
+    let dir = project();
+    let line = |key: &&str| format!("  See {key} one\n\t- {key} two\n");
+    let lines: Vec<String> = KEYS.iter().map(line).collect();
+    let list = task("words.txt", &format!("{}  Needs care\n", lines.concat()));
+    lists(&dir, &[&list]);
+    let run = start(&dir);
+    waits(&run);
+    assert_eq!(starts(&dir), "1");
+    answer(&dir, &run, &["yes"]);
+    is_done(&run);
+    let want = queue_names(&run, &["words.txt"]);
+    assert_eq!(queued(&dir), want);
+    let text = read(&dir.join(QUEUE).join(&want[0]));
+    assert_eq!(format!("Task file: words.txt\n{text}"), list);
 }
 
 #[test]
@@ -856,6 +923,44 @@ fn a_changed_list_that_is_not_complete_stops_before_the_first_move() {
         fs::remove_file(run.join("papers/tasks").join(name)).unwrap();
     }
     yes_stops(&dir, &run, &["papers/tasks"]);
+}
+
+/// After each stop, the person writes a different bad line and starts the step
+/// again. At the end, the person removes the bad line.
+#[test]
+fn a_changed_task_with_a_space_before_a_key_word_stops_before_the_first_move() {
+    let dir = project();
+    lists(&dir, &[LIST]);
+    let run = start(&dir);
+    let tasks = run.join("papers/tasks");
+    let names = two(&run);
+    let texts = [MAKE.to_owned(), use_it(&run)];
+    let mut is_first = true;
+    for key in KEYS {
+        for (at, space) in SPACES.iter().enumerate() {
+            let file = tasks.join(&names[at]);
+            let bad = format!("{}{space}{key} x.rs\n", texts[at]);
+            fs::write(&file, bad).unwrap();
+            if is_first {
+                answer(&dir, &run, &["yes"]);
+            } else {
+                resume(&dir, &run);
+            }
+            is_first = false;
+            let note = stopped(&run);
+            let want = indented(&names[at], key);
+            assert!(note.contains(&want), "no {want}: {note}");
+            assert_eq!(queued(&dir), Vec::<String>::new(), "{note}");
+            assert!(!run.join("tasks").exists(), "a move: {note}");
+            fs::write(&file, &texts[at]).unwrap();
+        }
+    }
+    resume(&dir, &run);
+    is_done(&run);
+    assert_eq!(queued(&dir), names);
+    for (name, text) in names.iter().zip(texts) {
+        assert_eq!(read(&dir.join(QUEUE).join(name)), text);
+    }
 }
 
 #[test]
