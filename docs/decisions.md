@@ -4060,30 +4060,6 @@ This change ends these sentences:
 
 Rule: `docs/rules/safety.md`, the lines with the mark D223.
 
-## D224. The temp files of an update are where no worker can write
-
-Date: 1 January 2027.
-
-The cause: some Codex workers can write in `$TMPDIR`, and the merge files of `init --update` were there. A worker of a different project could add a command to the sheet through these files.
-
-The designs:
-
-- The temp files are directly in `.codeumbrella`, where no Claude or Codex worker can write. We use this one, because only one line of code changes.
-- A folder in `$TMPDIR` that only its user can open. We rejected it, because a worker is the same user.
-- A check of the files after git ends. We rejected it, because a worker can change a file and put it back before that check.
-- Merge code of our own. We rejected it, because it is more code, and git does this work today.
-
-The known limits:
-
-- A project that is itself below `$TMPDIR` or `/tmp` stays writable for a Codex worker with that right.
-- A temp file or temp folder can stay after a kill. The person can remove it.
-
-The three projects in the list of projects of this computer have no `{...}` map on more than one line and no Windows line endings.
-
-The work for these two conditions starts again when one of them occurs.
-
-Rule: `docs/rules/safety.md`, the line with the mark D224.
-
 ## D224. `status` takes only a run id, and shows each task point on its own line
 
 Date: 1 January 2027.
@@ -4122,3 +4098,27 @@ This change ends or changes these sentences:
 - `docs/rules/safety.md`: "`status` removes each terminal code from the lines `Note:` and `Cause:`." It also does this for the task lines.
 
 Rule: `AGENTS.md`, part "Output for a chat", and `docs/rules/safety.md`.
+
+## D225. The temp files of an update are where no worker can write
+
+Date: 1 January 2027.
+
+The cause: some Codex workers can write in `$TMPDIR`, and the merge files of `init --update` were there. A worker of a different project could add a command to the sheet through these files.
+
+The designs:
+
+- The temp files are directly in `.codeumbrella`, where no Claude or Codex worker can write. We use this one, because only one line of code changes.
+- A folder in `$TMPDIR` that only its user can open. We rejected it, because a worker is the same user.
+- A check of the files after git ends. We rejected it, because a worker can change a file and put it back before that check.
+- Merge code of our own. We rejected it, because it is more code, and git does this work today.
+
+The known limits:
+
+- A project that is itself below `$TMPDIR` or `/tmp` stays writable for a Codex worker with that right.
+- A temp file or temp folder can stay after a kill. The person can remove it.
+
+The three projects in the list of projects of this computer have no `{...}` map on more than one line and no Windows line endings.
+
+The work for these two conditions starts again when one of them occurs.
+
+Rule: `docs/rules/safety.md`, the line with the mark D225.
