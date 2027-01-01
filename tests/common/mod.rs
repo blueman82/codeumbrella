@@ -4,7 +4,7 @@ use codeumbrella::graph::Graph;
 use std::cell::RefCell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Read, Seek, Write};
-use std::ops::Deref;
+use std::ops::{Deref, DerefMut};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -422,6 +422,45 @@ fn stop_group(child: &mut Child) {
     if group.is_ok_and(|status| status.success()) || child.kill().is_ok() {
         child.wait().expect("wait for the child");
     }
+}
+
+/// The guard of one command in its own group.
+///
+/// At its end, it stops each command of that group and waits for its command,
+/// also after a panic of the test. It sends no signal after the end of its
+/// command, because the number can then be of a new command.
+#[must_use]
+pub struct Group(Child);
+
+impl Deref for Group {
+    type Target = Child;
+
+    fn deref(&self) -> &Child {
+        &self.0
+    }
+}
+
+impl DerefMut for Group {
+    fn deref_mut(&mut self) -> &mut Child {
+        &mut self.0
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(None)) {
+            stop_group(&mut self.0);
+        }
+    }
+}
+
+/// Starts a command in its own group.
+///
+/// # Panics
+///
+/// Panics if the computer cannot start the command.
+pub fn start(command: &mut Command) -> Group {
+    Group(command.process_group(0).spawn().expect("start a command"))
 }
 
 /// The size of a file. A file that is not there has the size 0.

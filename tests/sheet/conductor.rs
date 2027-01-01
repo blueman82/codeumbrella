@@ -10,6 +10,7 @@ use anyhow::{Result, bail};
 use codeumbrella::engine::{Job, Outcome, Run, Worker};
 use codeumbrella::graph::{Graph, Kind, Step};
 use serde_json::json;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::LazyLock;
@@ -1230,4 +1231,22 @@ fn the_last_step_removes_the_two_copies_of_the_goal() {
         assert!(!world.run(GOAL).join(name).exists(), "{name}");
     }
     assert!(world.run(GOAL).join("state.json").exists());
+}
+
+/// The line of a result has only digits. A line with more text is a fault of
+/// the command, and it does not show.
+#[test]
+fn a_result_with_text_in_its_line_number_does_not_show() {
+    let world = World::new();
+    world.step("open_trial", GOAL).unwrap();
+    let part = world.commit(TRIAL, "part.txt", "a part\n");
+    let command = world.project.join(".codeumbrella/find-keys");
+    let text = "#!/bin/sh\necho 1FAKE-VALUE test-rule part.txt\nexit 3\n";
+    fs::write(&command, text).unwrap();
+    let mode = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(&command, mode).unwrap();
+    let error = world.step("copy_trial", GOAL).unwrap_err();
+    assert!(!error.contains("FAKE-VALUE"), "{error}");
+    assert!(error.contains("find-keys"), "{error}");
+    assert_eq!(world.tip(TRIAL), part);
 }
