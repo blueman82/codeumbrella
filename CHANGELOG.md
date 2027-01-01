@@ -9,6 +9,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - At the tests question, you can say what must change in plain words. The chat and Hollis then pick yes or no, and tell you why. For a merge, your clear yes stays necessary. Run `./install.sh` again.
+- With `approval: false`, you get the PR question in more conditions. Examples are a changed submodule, a page that a rules file names and a target of a guarded link. A text that the words checker did not check is one more.
+- The page of Hollis tells that `ask_person` can let machine checks answer. Start `./install.sh` again to get it.
+
+### Fixed
+
+- Hollis shows each answer with its own text after a skipped tests question.
 
 ## [0.39.0] - 2027-01-01
 
@@ -21,15 +27,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - The block `ask_person` of the sheet lets machine checks answer the tests question, the PR question or the two. By default you get each question. Machine checks do not find each fault. Update the command, then use `codeumbrella init --update`.
-
-### Changed
-
-- With `approval: false`, you get the PR question in more conditions. Examples are a changed submodule, a page that a rules file names and a target of a guarded link. A text that the words checker did not check is one more.
-- The page of Hollis tells that `ask_person` can let machine checks answer. Start `./install.sh` again to get it.
-
-### Fixed
-
-- Hollis shows each answer with its own text after a skipped tests question.
 
 ## [0.37.0] - 2027-01-01
 
