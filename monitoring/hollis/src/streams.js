@@ -2,8 +2,8 @@
 // comes back for question 2, and falls into the history. On a phone it comes in from the top.
 import { THREE, scene, cam, renderer, clamp, over } from './stage.js';
 import { way, Q1, Q2 } from './way.js';
-import { boxHeight, headText } from './first.js';
-const smooth = THREE.MathUtils.smoothstep, K = 3.2, MOST = 8, color = c => new THREE.Color(c), YOU = color('#ff6a1c'), BAD = color('#ff2f7d'), OK = color('#8effa8');
+import { STREAMS, boxHeight, headText } from './first.js';
+const smooth = THREE.MathUtils.smoothstep, K = 3.2, color = c => new THREE.Color(c), YOU = color('#ff6a1c'), BAD = color('#ff2f7d'), OK = color('#8effa8');
 export const TINT = ['#5fc9ff', '#a99bff', '#6fe0e8', '#7f8dff', '#c79bff', '#9fb8d8']; // one colour for each project
 
 // ---------- the light of one task: threads, dots that go along them, and a head
@@ -54,7 +54,7 @@ export function streams(h) {
   function end(t) { t.bits.forEach(b => { b.removeFromParent(); b.material.dispose(); }); t.tag.remove(); t.row.remove(); S = S.filter(x => x !== t); }
   // The facts, each four seconds or when the person moves the time. A task keeps its line and its name, so nothing jumps.
   function update(f) {
-    const was = F.at; F = f; const l = f.list.slice(0, MOST), jump = first || f.at !== was;
+    const was = F.at; F = f; const l = f.list.slice(0, STREAMS), jump = first || f.at !== was;
     for (const t of [...S]) if (!l.some(r => r.id === t.id) && !t.leave) { const done = !jump && f.at == null && f.done(t.id); t.leave = done ? 4.5 : .8; if (done) { t.mood = 'done'; t.p = 1; t.words = 'Merged'; } else if (jump && f.at != null) end(t); }
     l.forEach(r => { let t = S.find(t => t.id === r.id); if (t?.leave) { end(t); t = null; } t ||= start(r); Object.assign(t, { p: r.p, mood: r.mood, words: r.words, sub: r.sub, name: r.name }); if (jump) t.u.uHead.value = t.p; });
     S.forEach(tell); slots = S.every(t => t.slot < 3) ? 3 : Math.max(slots, ...S.map(t => t.slot + 1)); // the lines go near each other again only when there is space

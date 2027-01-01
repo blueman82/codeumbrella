@@ -118,7 +118,9 @@ To try Hollis one time only, run `python3 monitoring/hollis/server.py`. Then go 
 
 The first screen: each stream of light is one task. It stops at the ball for your two questions, and goes into the history after the merge. The buttons of a question are below the ball. Click on a stream or on its name to open the task.
 
-Stopped tasks stay on this screen for 24 hours after they stop, with no maximum count. The newest three of them have a stream. The others are in a small list, and a click on a row opens the task. Merged tasks stay for 24 hours after their start at the maximum. They can go away sooner, when newer tasks use their positions. The memory of Hollis keeps each task.
+Stopped tasks stay on this screen for 24 hours after they stop, with no maximum count. Active tasks get the streams first. The newest stopped tasks get the free streams, three at the maximum. The others are in a small list, and a click on a row opens the task.
+
+Merged tasks stay for 24 hours after their start at the maximum. They can go away sooner, when newer tasks use their positions. The memory of Hollis keeps each task.
 
 The ball shows the factory. The ring with the marks has one mark for each run, and the newest one is in front. The height of a mark is the cost. A mark that is dim and broken is a stopped run, and a space is a new day. The panels show the sound of Hollis, the costs, the steps of a task at work, and how far each task is.
 

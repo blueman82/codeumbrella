@@ -1,5 +1,6 @@
 // The rules of the first screen: which tasks it shows, and what it says about them. It has no import, so a test can run it with `node`.
-const STREAMS = 8, STOPPED = 3, NAME = 46; // the most streams, the most of them for stopped tasks, and the pixels of a small name
+export const STREAMS = 8; // The page draws no more streams than this.
+const STOPPED = 3, NAME = 46; // the most streams for stopped tasks, and the pixels of a small name
 
 export const inTime = (stopped, now, hours) => now - stopped < hours * 36e5;
 // Active tasks get the streams first, and then the newest stops. The other stopped tasks are in the small list.
