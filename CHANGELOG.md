@@ -6,20 +6,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-### Security
-
-- `codeumbrella init --update` keeps its temp files in `.codeumbrella`. So a Codex worker can no longer change them in the temp folder.
-
-## [0.33.2] - 2027-01-01
-
-### Fixed
-
-- Breaking: `status` refuses a path as a run id, so it changes no file in a different folder. Give only the run id.
-- A direction character in a file name of a worker cannot reorder an error.
-- `status` shows each line `About the task:` of a question on its own line.
-
-## [0.33.0] - 2027-01-01
-
 ### Changed
 
 - Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
@@ -32,6 +18,20 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `status` of a run or a goal after `clean` no longer offers `resume`. A run that merged keeps that offer.
 - After `clean` of a goal, `queue`, `run --next` and the page `plan.md` no longer say that it starts its tasks.
 - A `resume` or an `answer` no longer continues a run if its `stop` did not come to its end.
+
+## [0.33.3] - 2027-01-01
+
+### Security
+
+- `codeumbrella init --update` keeps its temp files in `.codeumbrella`. So a Codex worker can no longer change them in the temp folder.
+
+## [0.33.2] - 2027-01-01
+
+### Fixed
+
+- Breaking: `status` refuses a path as a run id, so it changes no file in a different folder. Give only the run id.
+- A direction character in a file name of a worker cannot reorder an error.
+- `status` shows each line `About the task:` of a question on its own line.
 
 ## [0.33.0] - 2027-01-01
 
@@ -1959,7 +1959,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.33.2...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/78c04731bde0a8e7c715b9cae119580260a951d6...master
+
+[0.33.3]: https://github.com/blueman82/codeumbrella/commit/78c04731bde0a8e7c715b9cae119580260a951d6
 
 [0.33.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.2
 
