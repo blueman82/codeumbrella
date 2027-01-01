@@ -3572,3 +3572,39 @@ These sentences no longer apply:
 - `docs/rules/sheet.md`: "A task of a goal uses the trial branch."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D209.
+
+## D209. `stop` also removes the folders of the run
+
+Date: 31 December 2026. Gary asked for this on that day.
+
+The cause: after `codeumbrella stop`, no part of the factory removed `work` and `clean`. One stopped run had 1.4 GB.
+
+The two solutions:
+
+- `stop` removes the folders directly after it writes the event. We use this one. The disk is free immediately, and the locks keep each other command away.
+- A different command removes the folders some time after `stop`. It was rejected. The disk stays full until that command, and a `resume` can come between.
+
+| Condition | `why` | What the factory does with the folders |
+|---|---|---|
+| The person stopped the run with `codeumbrella stop` | `person_stop` | It removes them, after the message |
+| The person used `stop` for a run that stopped with a fault | `person_stop` | It removes them, after the message |
+| The person stopped a goal, or a task run of an open goal | `person_stop` | It keeps them |
+| The person stopped a run that merged or has an open PR | `person_stop` | It keeps them, because the run can continue |
+| The Mac started again, or a kill ended the command | `kill` | It keeps them |
+| A step had an error | `problem` | It keeps them |
+| The person said no, and the sheet has no step after that no | `person_no` | It keeps them, because the run can continue |
+| No event, an event that is not readable, or a different cause | none | It keeps them |
+
+`clean` with no run id continues to remove the folders of runs with `kill`, `problem` and `person_no`. It names each such run first. With a low disk, the factory tells the person to run `clean`.
+
+The file `stop-asked` keeps the word of the person when a stop does not come to its end. The Mac can stop before `stop` ended the command of the run. Then the next command writes `kill` and keeps the folders. At that time, the factory cannot see if the run continued after the kill of `stop`.
+
+One limit stays. A stop in the seconds between the start of a PR on GitHub and its line in `log.jsonl` removes the folders. No file shows that PR at that time.
+
+These rule sentences no longer apply:
+
+- "`resume` does not refuse a cleaned run."
+- "`stop` for such a fault ends no command." It ends no command of the run, but it ends the workers.
+- "A stopped run needs `resume`, with the person's yes." This applies only to a run that can continue.
+
+Rule: `docs/rules/safety.md`, the lines with the mark D209.

@@ -366,6 +366,8 @@ fn stop_and_then_resume_work_while_an_unknown_command_keeps_the_folder() {
     let dir = folder(LIVE_PS);
     let (run, _pair) = leftover(&dir, OWN);
     let _held = Held::take(&run);
+    // A run that merged keeps its folders, so `resume` can continue it.
+    common::merge_record(&run);
     let said = good(&dir, &["stop", id(&run)]);
     assert_eq!(state(&run)["status"], "Stopped", "{said}");
     let said = good(&dir, &["resume", id(&run)]);
