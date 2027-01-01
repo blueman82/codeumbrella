@@ -3773,11 +3773,11 @@ Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark 
 
 Date: 1 January 2027.
 
-The cause: the steps `mark`, `copy_tests` and `set_version` wrote with git in the work copy after a worker, with no sandbox. A link in `.git` could change a different project. The checkers also noted the `commondir` error, the file `.git/shallow` and the next step of `status`.
+The cause: the steps `mark`, `copy_tests` and `set_version` wrote with git in the work copy after a worker, with no sandbox. A link in `.git` could change a different project. The checkers also named the `commondir` error, the file `.git/shallow` and the next step of `status`.
 
 The selected solutions:
 
-- The five steps share one shell text. It stands at `mark`, and the other steps use it by its name. One correction then changes all steps.
+- The five steps share one shell text. Its position is `mark`, and the other steps use it by its name. One correction then changes all steps.
 - After an error of the first git read, the step does the look. So the look names `commondir` and gives the next step.
 - `scripts/set-version` reads no `.git/shallow`, as it reads no grafts file.
 - `status` and the held text offer no `resume` after a refused work copy. They know this error by its last sentence, directly before the line of the command.
