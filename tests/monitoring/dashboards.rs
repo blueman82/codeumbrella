@@ -1173,6 +1173,10 @@ for p in panels:
 tasks = {r[0]: r[1] for r in charts['Cost of each task over all its runs']['rows']}
 assert tasks['alpha'] == 'Hidden task' != tasks['beta'], tasks
 assert any('COST' in l for l in facts.told(list(charts.values())))
+# The page adds up the rows of a chart, so it does not get the row of the total.
+rows = [['t', 'all of the computer', 3.0], ['t', 'no known task', 2.0], ['t', 'beta/run', 1.0]]
+got = facts.parts([dict(columns=['time', 'task_run', 'cores'], rows=rows)])
+assert got[0]['rows'] == rows[1:], got
 facts.DATABASE = db + '.none'
 assert all(x['rows'] == [] for x in facts.numbers())
 ";

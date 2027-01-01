@@ -18,6 +18,7 @@ place = dict(os.environ, HOME=home, XDG_CONFIG_HOME=home + '/config', XDG_DATA_H
 panels = json.load(open(root + '/monitoring/grafana/dashboards/codeumbrella.json'))['panels']
 MEMORY, TASKS = 'Memory of the computer', 'Processor use of each task'
 STEPS, TESTS, DAYS = 'Each step and the computer', 'Time of each test run', 'Compare days'
+ALL, UNKNOWN = 'all of the computer', 'no known task'
 RHO, TAU = home + '/p-rho', home + '/p-tau'
 ONE, TWO = 'run-1764583200-0001', 'run-1764583200-0002'
 DAY = '2026-01-10T'
@@ -97,16 +98,17 @@ step_row(RHO, ONE, 2, DAY + '10:10:00.704585Z', 'build', 300)
 step_row(RHO, ONE, 3, DAY + '10:12:00Z', 'approval', None)
 same(ask(STEPS), [
     dict(project=RHO, run_id=ONE, step='build', step_ended=DAY + '10:10:00.704585Z', step_seconds=300,
-         memory_used=5e9, computer_cores=9.0, own_cores=1.5, other_cores=3.0,
+         memory_used=5e9, computer_cores=9.0, own_cores=1.5, other_cores=3.0, unknown_cores=4.5,
          busiest_task='p-tau/' + ONE, tests_at_work=2),
     # The exporter was off during this step.
     dict(project=RHO, run_id=ONE, step='plan', step_seconds=60, memory_used=None, computer_cores=None,
-         own_cores=None, other_cores=None, busiest_task=None, tests_at_work=0),
+         own_cores=None, other_cores=None, unknown_cores=None, busiest_task=None, tests_at_work=0),
 ])
 
 # A step during which no task used the computer.
 base.execute('DELETE FROM task_cpu')
-same(ask(STEPS)[:1], [dict(step='build', computer_cores=9.0, own_cores=0, other_cores=0, busiest_task=None)])
+same(ask(STEPS)[:1], [dict(step='build', computer_cores=9.0, own_cores=0, other_cores=0, unknown_cores=9.0,
+                           busiest_task=None)])
 
 # The table shows the 500 newest steps.
 for n in range(4, 604):
@@ -115,6 +117,58 @@ got = ask(STEPS)
 assert len(got) == 500, len(got)
 assert [r['step'] for r in got[:3]] == ['build', 'plan', 'check'], got[:3]
 assert got[2]['step_ended'] == '2026-01-09T10:03:00Z', got[2]
+";
+
+/// The first sample after a start of the exporter has no processor numbers.
+/// Then one task has no number in the next sample. Its use is in the part of
+/// no known task, and the parts and the total agree.
+const MISSING: &str = r"
+add('computer_samples', 'time memory_used memory_total swap_used cpu_cores', [
+    (DAY + '10:00:00Z', 1e9, 16e9, 0, None),
+    (DAY + '10:01:00Z', 1e9, 16e9, 0, 8.0),
+    (DAY + '10:02:00Z', 1e9, 16e9, 0, 10.0),
+    (DAY + '10:30:00Z', 1e9, 16e9, 0, None),
+])
+add('task_cpu', 'time project run_id cores', [
+    (DAY + '10:00:00Z', RHO, ONE, None),
+    (DAY + '10:00:00Z', TAU, ONE, None),
+    (DAY + '10:01:00Z', RHO, ONE, 2.0),
+    (DAY + '10:01:00Z', TAU, ONE, None),
+    (DAY + '10:02:00Z', RHO, ONE, 4.0),
+    (DAY + '10:02:00Z', TAU, ONE, 1.0),
+    (DAY + '10:30:00Z', RHO, ONE, None),
+    (DAY + '10:30:00Z', TAU, ONE, None),
+])
+step_row(RHO, ONE, 1, DAY + '10:02:30Z', 'build', 150)
+step_row(RHO, ONE, 2, DAY + '10:30:20Z', 'check', 30)
+same(ask(STEPS), [
+    dict(step='check', memory_used=1e9, computer_cores=None, own_cores=None, other_cores=None,
+         unknown_cores=None, busiest_task=None),
+    dict(step='build', computer_cores=9.0, own_cores=3.0, other_cores=0.5, unknown_cores=5.5,
+         busiest_task='p-rho/' + ONE),
+])
+# A line of a chart with no number can have an empty value or no row.
+got = {(r['time'], r['task_run']): r['cores'] for r in ask(TASKS) if r['cores'] is not None}
+at = DAY + '10:00:00Z'
+want = {(at, ALL): 9.0, (at, 'p-rho/' + ONE): 3.0, (at, 'p-tau/' + ONE): 0.5, (at, UNKNOWN): 5.5}
+assert set(got) == set(want), got
+assert all(abs(got[k] - want[k]) < 0.0001 for k in want), got
+same(ask(DAYS), [dict(day='2026-01-10', computer_cores=9.0, task_cores=3.5, unknown_cores=5.5)])
+";
+
+/// The exporter does not read the tasks and the total at the same moment. So
+/// the tasks can be above the total, as they are here.
+const ABOVE: &str = r"
+times = [DAY + '10:01:00Z', DAY + '10:02:00Z']
+add('computer_samples', 'time memory_used memory_total swap_used cpu_cores',
+    [(t, 1e9, 16e9, 0, 4.0) for t in times])
+add('task_cpu', 'time project run_id cores',
+    [(t, project, ONE, cores) for t in times for project, cores in ((RHO, 3.0), (TAU, 2.0))])
+step_row(RHO, ONE, 1, DAY + '10:02:30Z', 'build', 150)
+same(ask(STEPS), [dict(step='build', computer_cores=4.0, own_cores=3.0, other_cores=2.0, unknown_cores=0)])
+same(ask(DAYS), [dict(day='2026-01-10', computer_cores=4.0, task_cores=5.0, unknown_cores=0)])
+unknown = [r['cores'] for r in ask(TASKS) if r['task_run'] == UNKNOWN]
+assert unknown == [0], unknown
 ";
 
 /// Each point of a chart is the average of ten minutes. A chart shows the 24
@@ -127,14 +181,21 @@ same(ask(MEMORY), [
     dict(time=DAY + '10:10:00Z', memory_used=5e9, memory_total=16e9, swap_used=1e9),
 ])
 got = ask(TASKS)
-assert {r['time'] for r in got} == {DAY + '10:00:00Z'}, got
-got.sort(key=lambda r: r['task_run'])
+got.sort(key=lambda r: (r['time'], r['task_run']))
 # A sample with no row of a task counts as 0 for that task.
+early, late = DAY + '10:00:00Z', DAY + '10:10:00Z'
 same(got, [
-    dict(task_run='p-rho/' + ONE, cores=53 / 3),
-    dict(task_run='p-rho/' + TWO, cores=1 / 3),
-    dict(task_run='p-tau/' + ONE, cores=55 / 3),
+    dict(time=early, task_run=ALL, cores=46.0),
+    dict(time=early, task_run=UNKNOWN, cores=29 / 3),
+    dict(time=early, task_run='p-rho/' + ONE, cores=53 / 3),
+    dict(time=early, task_run='p-rho/' + TWO, cores=1 / 3),
+    dict(time=early, task_run='p-tau/' + ONE, cores=55 / 3),
+    dict(time=late, task_run=ALL, cores=2.0),
+    dict(time=late, task_run=UNKNOWN, cores=2.0),
 ])
+# The parts and the total agree.
+parts = sum(r['cores'] for r in got if r['time'] == early and r['task_run'] != ALL)
+assert abs(parts - 46.0) < 0.0001, got
 
 # The newest sample is at 10:11. LATE is less than 24 hours before it, so it
 # counts. EARLY is more than 24 hours before it, so it does not count.
@@ -149,8 +210,12 @@ got = ask(MEMORY)
 assert [r['time'] for r in got] == times, got
 same(got[:1], [dict(memory_used=8e9)])
 # Grafana refuses a `time series` with rows that are not in the sequence of time.
+# The three tasks, the total and the use of no known task each have one row.
 got = ask(TASKS)
-assert [r['time'] for r in got] == [t for t in times for _ in tasks], got
+assert [r['time'] for r in got] == [t for t in times for _ in range(5)], got
+# The tasks are above the total here, and no part is below 0.
+unknown = [r['cores'] for r in got if r['task_run'] == UNKNOWN]
+assert unknown[0] == 0 and unknown[2] == 0, got
 ";
 
 /// A test run of less than 60 seconds is usually a check of the layout.
@@ -169,11 +234,11 @@ same(got[2:3], [dict(project=TAU, run_id=ONE, step='check_tests', test_started=D
                      test_seconds=360, test_ok=1, other_tests=1)])
 same(ask(DAYS), [
     dict(day='2026-01-10', memory_average=4e9, memory_highest=6e9, computer_cores=35.0, task_cores=27.25,
-         test_count=3, test_average_seconds=340, most_other_tests=2),
+         unknown_cores=7.75, test_count=3, test_average_seconds=340, most_other_tests=2),
     dict(day='2026-01-08', memory_average=2e9, memory_highest=2e9, computer_cores=4.0, task_cores=0,
-         test_count=0, test_average_seconds=None, most_other_tests=None),
+         unknown_cores=4.0, test_count=0, test_average_seconds=None, most_other_tests=None),
     dict(day='2025-12-01', memory_average=None, memory_highest=None, computer_cores=None, task_cores=None,
-         test_count=1, test_average_seconds=100, most_other_tests=3),
+         unknown_cores=None, test_count=1, test_average_seconds=100, most_other_tests=3),
 ])
 test_runs([test_run(RHO, TWO, '11:00:00Z', '11:00:01Z', 1.0, 0, n) for n in range(10, 610)])
 assert len(ask(TESTS)) == 500, len(ask(TESTS))
@@ -211,7 +276,8 @@ for title in (MEMORY, TASKS, STEPS, TESTS, DAYS):
     assert got, title
     if title == STEPS:
         assert len(got) == 500, len(got)
-        same(got[:1], [dict(step_ended=at[-1], computer_cores=8.0, own_cores=1.5, other_cores=4.5)])
+        same(got[:1], [dict(step_ended=at[-1], computer_cores=8.0, own_cores=1.5, other_cores=4.5,
+                            unknown_cores=2.0)])
 ";
 
 /// Grafana makes one line for each task only with the type `time series`. The
@@ -263,6 +329,16 @@ fn python(test: &str) {
 #[test]
 fn each_step_shows_the_computer_and_the_tasks_during_its_time() {
     python(STEPS);
+}
+
+#[test]
+fn a_missing_number_is_not_0_and_the_parts_agree_with_the_total() {
+    python(MISSING);
+}
+
+#[test]
+fn the_use_of_no_known_task_is_not_below_0() {
+    python(ABOVE);
 }
 
 #[test]

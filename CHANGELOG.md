@@ -21,6 +21,17 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [0.33.3] - 2027-01-01
 
+### Added
+
+- The monitoring shows the processor use of no known task. Start the metrics exporter again for this.
+- Each run of the local checks gets a row with its time in the table of the test runs.
+
+### Fixed
+
+- The processor use of a task also counts the commands that ended. The total comes from the kernel. Start the metrics exporter again.
+
+## [0.33.3] - 2027-01-01
+
 ### Security
 
 - `codeumbrella init --update` keeps its temp files in `.codeumbrella`. So a Codex worker can no longer change them in the temp folder.
@@ -1962,6 +1973,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 [Unreleased]: https://github.com/blueman82/codeumbrella/compare/78c04731bde0a8e7c715b9cae119580260a951d6...master
 
 [0.33.3]: https://github.com/blueman82/codeumbrella/commit/78c04731bde0a8e7c715b9cae119580260a951d6
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.33.3...master
+
+[0.33.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.3
 
 [0.33.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.33.2
 
