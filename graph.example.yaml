@@ -1990,8 +1990,18 @@ steps:
   #
   # Next the step fetches the default branch and the run branch from the clean
   # copy. Then it checks a correction of two texts. So a ref of the worker
-  # does not hide an entry. A symbolic ref at one of the two names goes away
-  # before the fetch.
+  # does not hide an entry.
+  #
+  # Before that, the step looks for links in the folder `.git` of the work
+  # copy. Git writes through a link, also into a different project. A symbolic
+  # link at each level, a second hard link of a file that is not below
+  # `.git/objects`, and `.git/commondir` give the exit status 2. The same
+  # applies if `work` or `.git` is a link, if `.git` is no folder that git uses,
+  # or if the look cannot read a folder.
+  #
+  # The fetch also writes through a symbolic ref, which can move a branch. With
+  # a symbolic ref at one of the two names, the step removes nothing. It gives
+  # the exit status 2, and the error has the command that removes the ref.
   #
   # In that check, `HEAD` must be on the run branch, else the correction is
   # bad. After the third error, only a new commit of the run branch ends the
@@ -2085,14 +2095,23 @@ steps:
             echo "the merge of $sha is open, with no commit. Files with a conflict: ${files:-none}" >&2
             exit 1
           fi
+          look_for_links "$w"
           default=$($g -C "$c" symbolic-ref refs/remotes/origin/HEAD) || exit 2
           branch=refs/remotes/origin/codeumbrella/{run}
           $g -C "$c" rev-parse --verify --quiet "$branch" > /dev/null || branch=
           # The fetch writes through a symbolic ref, which can move a branch.
           for ref in "$default" $branch; do
-            if $g -C "$w" symbolic-ref --quiet "$ref" > /dev/null; then
-              $g -C "$w" symbolic-ref --delete "$ref" || exit 2
-            fi
+            s=0
+            $g -C "$w" symbolic-ref --quiet "$ref" > /dev/null || s=$?
+            case $s in
+              0)
+                echo "refused, $ref is a symbolic ref, and the fetch writes through it. Remove it with this command in the project folder:" >&2
+                echo "$g -C $w symbolic-ref --delete $ref" >&2
+                echo "Then run: codeumbrella resume {run}" >&2
+                exit 2 ;;
+              1) ;;
+              *) echo "cannot tell if $ref is a symbolic ref." >&2; exit 2 ;;
+            esac
           done
           $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
           # The check of a correction of the builder. The record counts only
@@ -2199,6 +2218,26 @@ steps:
             cause=
             [ "$at" = refs/heads/codeumbrella/{run} ] || cause="HEAD of the work copy is not on refs/heads/codeumbrella/{run}. Next step: a checkout of codeumbrella/{run} in the work copy."
           }
+          # `look_for_links <folder>` ends the shell with the exit status 2 if a
+          # write in `.git` of that folder can change a file of a different
+          # place. Its variables have names that no step uses.
+          look_stop() {
+            printf '%s\n' "refused, $1 Do not open, change or remove a file through this path. Start the task again in a new run." >&2
+            exit 2
+          }
+          look_for_links() {
+            look=$1/.git
+            [ ! -L "$1" ] || look_stop "$1 is a symbolic link."
+            [ ! -L "$look" ] && [ -d "$look" ] || look_stop "$look is not a folder."
+            # Git itself can give an object a second hard link.
+            found=$(find "$look" \( -type l -o -type f -links +1 ! -path "$look/objects/*" \) -print) || look_stop "no look can read each folder of $look."
+            [ -z "$found" ] || look_stop "a symbolic link or a second hard link is at: $found"
+            # The disk can open this path also for a name with capital letters.
+            [ ! -e "$look/commondir" ] || look_stop "$look/commondir names a shared folder."
+            # With no usable folder, git goes up to the folder of the project.
+            used=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects -C "$1" rev-parse --git-dir) || used=
+            [ "$used" = .git ] || look_stop "$look is not the folder that the work copy uses."
+          }
     history: [[sh, -c, *fault_rule, sh, take_master, *take_master_tries]]
     on_bad: fix_merge
     on_bad_exit: 1
@@ -2265,8 +2304,10 @@ steps:
   # three things are correct. The last builder step is `fix_merge`, the run
   # folder has the record `two-texts`, and the version script has that word.
   # `HEAD` of the work copy must be on the run branch. The config of the work
-  # copy gets the look of `take_master`. Then the step writes the merged commit
-  # into the ref of the default branch.
+  # copy gets the look of `take_master`. The step then looks for links in the
+  # folder `.git` of the work copy, as `take_master` does. A refusal of that
+  # look stops the run with the exit status 2. Then the step writes the merged
+  # commit into the ref of the default branch.
   #
   # A bad correction, also a different `HEAD`, goes to `fix_merge` with the
   # summary and the cause. A good one removes the record, and the run goes on.
@@ -2390,6 +2431,7 @@ steps:
             # The script runs with no sandbox, so no other config name is good.
             clean_config "$w"
             # A worker can move the ref of master, so it gets the merged commit.
+            look_for_links "$w"
             d=$(g -C ../clean symbolic-ref refs/remotes/origin/HEAD) || stop "The copy clean does not name the default branch."
             g update-ref --no-deref "$d" "$c" || stop "git cannot write $d."
             s=0

@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Fixed
 
 - An AI can no longer hide an incorrect or removed changelog entry from the check of its correction. Run `codeumbrella init --update`.
+- A link or a file `commondir` in `.git` of a work copy now stops the steps `take_master` and `look_for_outdated_test`. So git does not write into a different project there. Run `codeumbrella init --update`.
 
 ## [0.26.2] - 2026-12-31
 

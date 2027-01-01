@@ -1,8 +1,11 @@
-//! Tests of four walls near the merge. The line `Joined code:` has no hidden
+//! Tests of walls near the merge. The first four walls are these. The line `Joined code:` has no hidden
 //! character, and `join_master` refuses a change of a locked file. A run at
 //! the lock sees a dead run after two minutes with each `find`. The merge
 //! commit gets a body with no text of a worker. The helper `Flow` is in
 //! `merge_head.rs`.
+//!
+//! The last tests are for the look of `take_master` and
+//! `look_for_outdated_test` at the folder `.git` of the work copy.
 
 #![deny(clippy::let_underscore_must_use)]
 
@@ -11,6 +14,7 @@ use crate::merge_checks::{base, clock, lock, lock_text, merged, stopped};
 use crate::merge_head::{AGAIN, Answer, Flow, HISTORY_FILE, git, good, pair};
 
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
@@ -334,4 +338,122 @@ fn the_merge_commit_gets_a_body_with_no_text_of_a_worker() {
     assert_eq!(words.get(at + 1), Some(&BODY), "{words:?}");
     let bodies = words.iter().filter(|w| w.starts_with("--body"));
     assert_eq!(bodies.count(), 1, "{words:?}");
+}
+
+/// The exit status and the error of one step of the default sheet.
+fn runs(flow: &Flow, name: &str) -> (Option<i32>, String) {
+    let sheet = common::default_sheet();
+    let step = sheet.step(name).unwrap();
+    let [words] = &step.run[..] else {
+        panic!("not one command: {:?}", step.run);
+    };
+    let own = |word: &String| word.replace("{run}", "run-1");
+    let words: Vec<String> = words.iter().map(own).collect();
+    let mut command = Command::new(&words[0]);
+    command.args(&words[1..]);
+    command.current_dir(flow.home().parent().unwrap());
+    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
+    command.env("GIT_CONFIG_SYSTEM", "/dev/null");
+    let out = common::output(&mut command);
+    let error = String::from_utf8_lossy(&out.stderr).into_owned();
+    (out.status.code(), error)
+}
+
+/// A run in which each of the two steps writes in the work copy. The project
+/// folder has the run branch too, so git gives no other refusal when it goes
+/// up to that folder.
+fn before_a_write() -> Flow {
+    let flow = Flow::at_approval();
+    let work = flow.run.dir.join("work");
+    let home = flow.home();
+    let project = home.parent().unwrap();
+    let from = work.display().to_string();
+    git(project, &["fetch", "--quiet", &from, BRANCH]);
+    git(project, &["update-ref", BRANCH, "FETCH_HEAD"]);
+    git(project, &["symbolic-ref", "HEAD", BRANCH]);
+    flow.set_version("# two-texts\nexit 0\n");
+    let head = git(&work, &["rev-parse", "HEAD"]);
+    let record = flow.run.dir.join("two-texts");
+    fs::write(record, format!("{head}\n")).unwrap();
+    let path = flow.run.dir.join("log.jsonl");
+    let proof = "Outdated test: file.md | one_try | CHANGELOG.md:1 | left: 2";
+    let line = serde_json::json!({"step": "fix_merge", "ok": false, "summary": proof});
+    let log = fs::read_to_string(&path).unwrap();
+    fs::write(path, format!("{log}{line}\n")).unwrap();
+    flow
+}
+
+/// The two steps stop with the exit status 2 and name `path`. Each error has
+/// `next` too. The folder `.git` of the project keeps each file with the same
+/// text.
+fn the_look_stops(flow: &Flow, path: &str, next: &str) {
+    let folder = flow.home().parent().unwrap().join(".git");
+    let listing = || {
+        let mut command = Command::new("find");
+        command
+            .arg(&folder)
+            .args(["-type", "f", "-exec", "cksum", "{}", "+"]);
+        let out = common::output(&mut command);
+        assert!(out.status.success(), "{out:?}");
+        let mut lines: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        lines.sort();
+        lines
+    };
+    let before = listing();
+    for step in ["take_master", "look_for_outdated_test"] {
+        let (code, error) = runs(flow, step);
+        assert_eq!(code, Some(2), "{step}: {error}");
+        for part in [path, next] {
+            assert!(error.contains(part), "{step}: no {part}: {error}");
+        }
+        assert!(listing() == before, "{step}: a file changed: {error}");
+    }
+}
+
+/// The next step that each error of the look has.
+const NEXT: &str = "Start the task again in a new run.";
+
+#[test]
+fn a_git_folder_with_no_head_writes_nothing_into_the_project() {
+    let flow = before_a_write();
+    fs::remove_file(flow.run.dir.join("work/.git/HEAD")).unwrap();
+    the_look_stops(&flow, "runs/run-1/work/.git ", NEXT);
+}
+
+#[test]
+fn a_work_copy_with_no_git_folder_stops_the_two_steps() {
+    let flow = before_a_write();
+    let folder = flow.run.dir.join("work/.git");
+    fs::rename(folder, flow.run.dir.join("gone")).unwrap();
+    the_look_stops(&flow, "runs/run-1/work/.git ", NEXT);
+}
+
+#[test]
+fn a_work_copy_that_is_a_link_stops_the_two_steps() {
+    let flow = before_a_write();
+    let work = flow.run.dir.join("work");
+    let moved = flow.run.dir.join("moved");
+    fs::rename(&work, &moved).unwrap();
+    symlink(&moved, &work).unwrap();
+    the_look_stops(&flow, "runs/run-1/work ", NEXT);
+}
+
+/// Git itself cannot read a folder `commondir`, so it stops each step before
+/// the look.
+#[test]
+fn a_folder_commondir_stops_the_two_steps() {
+    let flow = before_a_write();
+    fs::create_dir(flow.run.dir.join("work/.git/commondir")).unwrap();
+    the_look_stops(&flow, "runs/run-1/work/.git/commondir", "");
+}
+
+#[test]
+fn a_link_to_a_path_that_is_not_there_stops_the_two_steps() {
+    let flow = before_a_write();
+    let link = flow.run.dir.join("work/.git/refs/heads/gone");
+    symlink(flow.run.dir.join("no-such-path"), link).unwrap();
+    the_look_stops(&flow, "runs/run-1/work/.git/refs/heads/gone", NEXT);
 }

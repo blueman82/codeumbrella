@@ -3525,6 +3525,8 @@ The selected solutions:
 - That step writes the commit of `default-commit.txt` into the ref of the default branch with `git update-ref`. Thus it keeps `GIT_ALLOW_PROTOCOL=none`.
 - The two steps refuse a `HEAD` that is not on the run branch, because `push` sends that branch.
 - After the third error, the step compares the commit of the run branch with the record. A `git checkout` alone does not end the check.
+- The two steps look for links in the folder `.git` of the work copy with one shell function, before they write there. Git writes through a link, also into a different project. The other steps that write there do not do this look.
+- `take_master` refuses a symbolic ref at a name of its fetch.
 
 The rejected solutions:
 
@@ -3532,6 +3534,7 @@ The rejected solutions:
 - A fetch from the copy `clean` in that step, with a different `GIT_ALLOW_PROTOCOL`.
 - The script gets the run branch as one more word.
 - The error tells the person to make a new commit. It is only a text and stops no error.
+- `take_master` removes that symbolic ref. Git then removes the log of the ref too, and that log can be a file of a different project.
 
 The known limit: the check trusts the git objects of the work copy, as before.
 

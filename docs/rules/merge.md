@@ -84,6 +84,8 @@ In a task run of a goal, the words `default branch` and `master` on this page me
 - After its merges, `take_master` starts the version script with the word `two-texts`. It does so only if the script has that word. With two texts of one entry, the step goes to `fix_merge`. It then fetches from the clean copy, and only then checks the correction. (D178, D208)
 - The run folder keeps the record `two-texts` of these errors. The third error and the last try stop the run. After the third error, only a new commit of the run branch ends the check. A `git checkout` alone does not. (D178, D208)
 - A correction is good only with `HEAD` on the run branch. A different branch, or no branch, is a bad correction. (D208)
+- `take_master` and `look_for_outdated_test` look for links in the folder `.git` of the work copy before they write there. A symbolic link, or a second hard link of a file that is not below `.git/objects`, stops the run. `.git/commondir` also stops it. So does a `work` or `.git` that is a link, or a `.git` that git does not use. (D208)
+- `take_master` refuses a symbolic ref at a name of its fetch, and does not remove it. The error has the command that removes it. (D208)
 - The version files have a `conflict` when two runs change a different part of the number. `take_master` then starts the script with the word `same-number`. With no `conflict` left, it commits the merge. (D182)
 - `join_master` does the same, and commits the merge only after its proof. A run of a goal and a script without the word work as before. (D182)
 - An own script must keep each other `conflict` unmerged with that word. (D182)
