@@ -179,6 +179,14 @@ Two attackers can work on one plan at the same time. Read rule 16 first. It name
    - Such a problem gives `ok: false`. Tell the planner to move the added run into `## For the person` of `spec.md`.
    - Work in the part `## For the person` of `spec.md` needs no paper test.
 7. Put small points in the summary of a good result.
+   - The block `ask_person` of the sheet can let machine checks answer the tests question. Your full lines are a part of their proof.
+   - Write the full line `No person necessary: plan` only if the plan has none of these changes:
+     - A change of a permission, a wall, a rules page or the block `ask_person`.
+     - A weaker check, test or hold.
+     - A change in `.github`, `.claude` or `.codeumbrella`.
+     - A step that nobody can take back, such as a release to live users.
+   - Write the full line `New tests: all bad before the code` only if you started each new test on the base commit. Each one must be bad there. With one new test that is good there, do not write the line.
+   - These two lines do not count in the 100 words. If you are not sure, do not write the line.
 8. The result of the step before can be a correction of the planner after an attack. Then look first if each earlier problem is gone.
 9. After a no of the person, the task and the paper `spec` can disagree. Then obey the spec, because the spec has the corrections of the person. A no is in the part `Points of the no` of `spec.md`. It is also in the decisions of the person at its top. Before a no, rule 12 applies. For a weaker automatic yes, hold or wall, rule 14 comes before this rule.
 10. A point of the task can have two meanings that give different work or different tests. If the top of `spec.md` does not name the decision, that is a problem. A decision that the spec names is not a problem for this rule. The other rules apply to it.

@@ -2,9 +2,9 @@
 
 Codeumbrella is a software factory. You give it a task. It gives the task to workers (AI sessions). They plan, write and check the code.
 
-Code goes into `main` only after two things. First, the code agrees with the tests that you gave approval for. Second, you gave approval for the PR.
+Code goes into `main` only after two things. By default, you give approval for the tests and for the PR. The block `ask_person` can let machine checks give them.
 
-The factory stops two times for you. First, you look at the tests. Second, you give approval for the `pull request` (PR). A goal with the block `conductor` stops for its list and for its PR. A PR is a proposal to add code to `main`. You answer yes or no each time.
+By default, the factory stops two times for you: for the tests, and for the `pull request` (PR). With `ask_person`, machine checks can answer. A goal with the block `conductor` stops for its list and for its PR. A PR is a proposal to add code to `main`. You answer yes or no each time.
 
 The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a task in diagrams.
 
@@ -508,6 +508,25 @@ A run with the status `Running` stops the update. So do a new run folder with no
 | The PR | The supervisor merges. Then it adds the lessons to `.codeumbrella/lessons.md`, and removes done entries with a merged PR. Then it puts the follow-up tasks into the queue. Then `clean_up` removes the two copies of the run and the copy of the approved files. | The planner corrects the spec and the tests. You see the tests again. The same PR gets the new code, a new title and a new text. |
 
 A point of your task can have two meanings. Then the planner makes a decision and lists it at the top of the spec. At the tests stop, the chat tells you each such decision. In a terminal, read the top of `.codeumbrella/runs/<run-id>/papers/spec/spec.md`.
+
+The block `ask_person` at the top of `.codeumbrella/graph.yaml` tells who answers:
+
+```yaml
+ask_person: {look_at_tests: true, approval: true}
+```
+
+With `true`, you get the question. That is the default. With `false`, machine checks can answer it. So there are four combinations: you get the two questions, only the tests, only the PR or no question. A run uses the values from its start, and no worker can change them. With `approval: false`, a new run shows a line that starts with `Warning:`.
+
+Machine checks do not find each fault. From 31 December 2026 to 1 January 2027, a chat answered after good machine checks. It said no to 10 of 65 tests questions and to 9 of 61 PR questions.
+
+The machine checks answer only with each proof. If not, you get the question with the cause. You always get it for these:
+
+- A change of a permission, a wall, a rules page or these two settings.
+- A weaker check, test or hold.
+- A change in `.github`, `.claude` or `.codeumbrella`.
+- A step that nobody can take back, such as a release to live users.
+
+After a no in a run, you get each question of that run. A goal keeps its questions as they are. The PR text names the machine checks that answered.
 
 ## Provider, model and effort
 

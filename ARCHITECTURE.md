@@ -24,7 +24,7 @@ Each diagram is an image from the folder `docs/diagrams/`. The tables and the no
 | inspector | reads only | the stop note | finds the cause of a stop |
 | task planner | reads only | the goal | proposes the small tasks of a goal |
 
-- The supervisor uses your GitHub key for the push, the PR and the merge. The merge comes only after your yes.
+- The supervisor uses your GitHub key for the push, the PR and the merge. The merge comes only after a yes. By default, you give it, and the block `ask_person` can let machine checks give it.
 - The supervisor reads the sheet. It keeps the notebook, the log and a fingerprint of each paper.
 - It compares and pushes the work from a clean copy that no worker can write to.
 - It starts one worker at a time, or the workers of one fan at the same time.
@@ -75,7 +75,7 @@ The path has six parts. Each part has its own diagram below.
 - A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`.
 - The second and the third try of `repair` for the same fault use a stronger model. Then the run makes one new plan, and you see the tests again. If the same fault comes back three times more, the run stops with `Parked:`.
 - Each of the first three attacks is a fan of two attackers that work at the same time. Only `attack_tests` builds and runs the tests. A bad result of one makes the attack bad.
-- A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, you answer the question then. Only in a run of a goal, a subsequent correction of the words starts that attack again. A usual run has no new attack.
+- A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, you answer the question then. Only in a run of a goal, a subsequent correction of the words starts that attack again. A usual run has no new attack by default. With `look_at_tests: false` in `ask_person`, it does as a goal.
 - There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A run of a goal can have 3 more attacks before the question. Its rule gives no yes after a third correction.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The attacks and the corrections go in one line, with no path back. Thus the workers cannot go in a circle.

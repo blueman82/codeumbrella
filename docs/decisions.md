@@ -4201,3 +4201,35 @@ These sentences no longer apply:
 - `skills/codeumbrella/SKILL.md`: "After `clean` of a run with a different cause, `resume` works."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D227.
+
+## D228. Machine checks can answer the two questions of a task
+
+Date: 1 January 2027.
+
+The permission of the person: on 27 December 2026 at 17:36 UTC the person wrote in the chat: "Make it configurable in graph for yes / yes tests / pr or no/no and sources guide you and the issue on where non human takes over". The chat then showed the limits, and the person wrote "Agreed" at 17:41.
+
+The two solutions:
+
+- A rule in `src/engine.rs` that uses the judges of a goal. We use this one.
+- A set of commands in the sheet, as `skip_if`. We rejected it. A skip writes no event `answered`, and it copies the check of the GitHub record into shell text.
+
+The decisions:
+
+- The settings are one block, `ask_person`. A line on each step was the other selection. `init --update` merges one block key by key.
+- The default is that the person gets the question, because earlier runs had a no after good machine checks.
+- The attackers and the safety checker tell with a full line what the supervisor cannot see.
+- A task with only documents has no new test, so its tests question goes to the person.
+- An answer of the machine checks sets the counts of `reset_tries` and the starts of the inspector to 0. Each yes starts a new cycle. The new tries have an end, because the machine checks answer a question 3 times at the maximum. The cost limit `max_dollars` does not start again.
+
+These sentences no longer apply:
+
+- `AGENTS.md`: "The merge comes only after these two answers."
+- `AGENTS.md`: "The supervisor knows three things about software work."
+- `docs/rules/safety.md`: "the run always stops for the person's approval."
+- `docs/rules/safety.md`: "A run that is not in a goal keeps its two questions, also with the block."
+- `docs/rules/sheet.md`: "The rule answers only `look_at_tests` and `approval`, and only in a task run of a goal."
+- `README.md`: "The factory stops two times for you."
+- `ARCHITECTURE.md`: "A usual run has no new attack."
+
+Rule: the lines with the mark D228 in `AGENTS.md` and `docs/rules/`.
+

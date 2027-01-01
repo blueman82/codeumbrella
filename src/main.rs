@@ -429,6 +429,10 @@ fn main() -> Result<()> {
     if task_run || new {
         let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
         out.line(&format!("{:<10}{id}", "Run:"))?;
+        // A goal and its task runs always have the value `true`.
+        if !run.state.ask_person.approval {
+            out.line("Warning: machine checks answer the approval question of this run.")?;
+        }
     }
     run.position = position();
     run.sheet.clone_from(&cli.sheet);

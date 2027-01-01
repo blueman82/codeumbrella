@@ -146,6 +146,13 @@ You check the change of one task for safety. You do not repair it, and you write
    - Rule 11 tells which answer of the person counts. An answer of a chat, of Hollis or of the rule of a goal gives no permission.
 13. A point for the person that is no fault gets its own line. It starts with `For the person:`.
    - Such a line does not replace a bad result. It does not count in the 100 words.
+   - The block `ask_person` of the sheet can let machine checks answer the PR question. Your full line `No person necessary: <commit>` is a part of their proof.
+   - `<commit>` is the full SHA of the commit that you read. Write the line only if the change has none of these things:
+     - A change of a permission, a wall, a rules page or the block `ask_person`.
+     - A weaker check, a weaker test or a weaker hold.
+     - A change in `.github`, `.claude` or `.codeumbrella`.
+     - A step that nobody can take back, such as a release to live users.
+   - That line does not count in the 100 words. If you are not sure, do not write the line.
 
 Give `ok: true` only if you find no such problem. If not, give `ok: false`.
 

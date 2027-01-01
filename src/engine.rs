@@ -1,6 +1,6 @@
 //! The supervisor: it does the sheet one step at a time and keeps the notebook.
 
-use crate::graph::{Busy, Checks, Graph, Kind, Provider, Step};
+use crate::graph::{AskPerson, Busy, Checks, Graph, Kind, Provider, Step};
 use crate::{claude, codex, log};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -590,6 +590,10 @@ pub struct State {
     /// The count of the new attacks before the question of this moment.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub attacks: u32,
+    /// The block `ask_person` of the sheet at the start of the run. An older
+    /// notebook has none, so the person gets its questions.
+    #[serde(default)]
+    pub ask_person: AskPerson,
 }
 
 impl State {
@@ -1793,6 +1797,10 @@ impl Run {
             held: None,
             waited: Duration::ZERO,
         };
+        // A goal and its task runs do not use the block.
+        if !run.state.is_goal && run.state.goal.is_none() {
+            run.state.ask_person = graph.ask_person;
+        }
         task.clone_into(&mut run.state.task);
         run.state.at = Some(graph.start.clone());
         run.save()?;
@@ -1856,14 +1864,12 @@ impl Run {
         let said = if ok { "yes" } else { "no" };
         let summary = format!("{} said {said}. {text}", giver(said, text));
         self.state.answer = Some(Outcome { ok, summary });
-        if self.state.goal.is_some() {
-            // The answer of the person counts as the last answer.
-            let step = self.state.at.clone().unwrap_or_default();
-            let work = self.question_work(&step);
-            self.state.goal_work.insert(step, work);
-            self.state.goal_cause.clear();
-            self.state.attacks = 0;
-        }
+        // The answer of the person counts as the last answer.
+        let step = self.state.at.clone().unwrap_or_default();
+        let work = self.question_work(&step);
+        self.state.goal_work.insert(step, work);
+        self.state.goal_cause.clear();
+        self.state.attacks = 0;
         self.save()?;
         let step = self.state.at.as_deref().unwrap_or_default();
         log::event(&self.dir, "answered", json!({"step": step, "ok": ok}));
@@ -2014,11 +2020,18 @@ impl Run {
             APPROVAL => self.judge_approval(graph)?,
             _ => return Err(format!("the rule does not answer the question {step}")),
         }
+        self.judge_repeat(step, work, "the rule said yes")
+    }
+
+    /// Gives the cause if the question of `step` is for the same work as the
+    /// last answer, or if it had its maximum of yeses. `said` starts the
+    /// second cause.
+    fn judge_repeat(&self, step: &str, work: &str, said: &str) -> Result<(), String> {
         if self.state.goal_work.get(step).is_some_and(|w| w == work) {
             return Err("the question came a second time with the same work".to_owned());
         }
         if self.state.goal_yes.get(step).is_some_and(|n| *n >= MAX_YES) {
-            return Err(format!("the rule said yes {MAX_YES} times"));
+            return Err(format!("{said} {MAX_YES} times"));
         }
         Ok(())
     }
@@ -2089,8 +2102,10 @@ impl Run {
         Ok(())
     }
 
-    /// The conditions of the rule for the question about the PR.
-    fn judge_approval(&self, graph: &Graph) -> Result<(), String> {
+    /// The names of the fan steps that check the code. Each one has a good
+    /// result. An attack of the plan checks no code, but the last one also has
+    /// a good result.
+    fn checked_fans<'a>(&self, graph: &'a Graph) -> Result<Vec<&'a str>, String> {
         // An attack of the plan: a fan of the role `attacker` before the tests
         // question. Such a fan checks no code.
         let of_plan = |s: &Step| {
@@ -2112,6 +2127,22 @@ impl Run {
                 Some(_) => {}
             }
         }
+        // The sequence of the sheet, and then each fan that is not on its path.
+        let rest = fans().map(|(name, _)| name.as_str());
+        let mut found: Vec<&str> = Vec::new();
+        for name in graph.path(&graph.start).into_iter().chain(rest) {
+            let step = graph.steps.get(name);
+            let checks = step.is_some_and(|s| s.kind == Kind::Fan && !of_plan(s));
+            if checks && !found.contains(&name) {
+                found.push(name);
+            }
+        }
+        Ok(found)
+    }
+
+    /// The conditions of the rule for the question about the PR.
+    fn judge_approval(&self, graph: &Graph) -> Result<(), String> {
+        self.checked_fans(graph)?;
         let goal = self.state.goal.as_deref().unwrap_or_default();
         let mut git = walled_git(&self.dir.join("clean"));
         git.args(["symbolic-ref", "refs/remotes/origin/HEAD"]);
@@ -2441,7 +2472,7 @@ impl Run {
         if answer.is_none() {
             // The attack was for an earlier plan: the attacker looks again.
             if name == TESTS
-                && self.state.goal.is_some()
+                && (self.state.goal.is_some() || !self.state.ask_person.look_at_tests)
                 && self.state.attacks < MAX_ATTACKS
                 && self.last_attack(graph).is_some_and(|(_, changed)| changed)
             {
@@ -2452,12 +2483,31 @@ impl Run {
                 return Ok(Did::Result(skip));
             }
             let last = before.map_or_else(String::new, |o| o.summary);
+            let on = match name {
+                TESTS => !self.state.ask_person.look_at_tests,
+                APPROVAL => !self.state.ask_person.approval,
+                _ => false,
+            };
+            let mut cause = String::new();
+            if on {
+                match self.judge_machine(name, &last, graph) {
+                    Ok(names) => {
+                        self.machine_yes(name, &names)?;
+                        // The notebook has the answer, so the step takes it.
+                        return self.ask(name, step, graph, worker, None);
+                    }
+                    Err(why) => {
+                        let why = one_line(&why);
+                        cause = format!("The machine checks gave no answer: {why}. ");
+                    }
+                }
+            }
             let papers = self.paper("").display().to_string();
             let head = self.head();
             let goal = graph.conductor.as_ref().filter(|_| name == LIST);
             let goal = goal.map_or_else(String::new, |c| self.list_note(c.max_runs));
             let note = format!(
-                "{head}{goal}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. {RESULT_BEFORE} {last}"
+                "{head}{goal}{cause}Step {name} is for you. Look at {papers} and at the result before. Answer yes or no. {RESULT_BEFORE} {last}"
             );
             self.halt(Status::Waiting, note)?;
             // The page reads the notebook with the question. Its path comes
@@ -2483,6 +2533,245 @@ impl Run {
             }
         }
         Ok(answer.map_or(Did::Waits, Did::Result))
+    }
+
+    /// Records the yes of the machine checks `names` to the question of `step`,
+    /// with no question for the person. The next look at the step takes it.
+    fn machine_yes(&mut self, step: &str, names: &[String]) -> Result<()> {
+        let work = self.question_work(step);
+        self.state.goal_work.insert(step.to_owned(), work);
+        *self.state.goal_yes.entry(step.to_owned()).or_default() += 1;
+        self.state.attacks = 0;
+        let list = names.join(", ");
+        let summary = format!("The machine checks gave this answer: {list}.");
+        self.state.answer = Some(Outcome { ok: true, summary });
+        self.save()?;
+        let fields = json!({"step": step, "ok": true, "by": "machine_checks", "checks": names});
+        log::event(&self.dir, "answered", fields);
+        Ok(())
+    }
+
+    /// The proofs for an answer of the machine checks to the question of
+    /// `step`. `before` is the result of the step before. It gives the names of
+    /// the checks, or the cause why the person gets the question.
+    fn judge_machine(
+        &self,
+        step: &str,
+        before: &str,
+        graph: &Graph,
+    ) -> Result<Vec<String>, String> {
+        let log = log_lines(&self.dir.join("log.jsonl"))?;
+        let starts = |l: &Value, name: &str, head: &str| {
+            let summary = l["summary"].as_str().unwrap_or_default();
+            l["step"] == name && summary.starts_with(head)
+        };
+        let no = |l: &Value| (l["step"] == TESTS || l["step"] == APPROVAL) && l["ok"] == false;
+        if log.iter().any(no) {
+            return Err("there was a no in this run".to_owned());
+        }
+        let work = self.question_work(step);
+        self.judge_repeat(step, &work, "the machine checks answered")?;
+        if step == TESTS {
+            let merged = |l: &Value| {
+                l["ok"] == true && starts(l, "look_for_outdated_test", "Merged commit: ")
+            };
+            if log.iter().any(merged) {
+                return Err("a test of the default branch is outdated".to_owned());
+            }
+            if log.iter().any(|l| starts(l, "repair", "New plan:")) {
+                return Err("the repair made a new plan".to_owned());
+            }
+            self.prove_tests(before, graph, &log)
+        } else {
+            let skipped = |l: &Value| starts(l, TESTS, "No tests question.");
+            if log.iter().any(skipped) {
+                return Err("the sheet skipped the tests question".to_owned());
+            }
+            self.prove_approval(graph, &log)
+        }
+    }
+
+    /// The proofs for the tests question.
+    fn prove_tests(
+        &self,
+        before: &str,
+        graph: &Graph,
+        log: &[Value],
+    ) -> Result<Vec<String>, String> {
+        self.judge_tests(graph)?;
+        let attack = self.last_attack(graph).and_then(|(line, _)| {
+            let name = line["step"].as_str()?;
+            graph.steps.get_key_value(name)
+        });
+        let (name, attack) = attack.ok_or("there is no result of an attacker")?;
+        let parts = match attack.kind {
+            Kind::Fan => attack.fan.as_slice(),
+            _ => slice::from_ref(name),
+        };
+        let mut new_tests = false;
+        for part in parts {
+            let text = last_text(log, part)?;
+            let has = |want: &str| text.lines().any(|l| l.trim() == want);
+            if !has("No person necessary: plan") {
+                return Err(format!("{part} does not tell that no person is necessary"));
+            }
+            new_tests |= has("New tests: all bad before the code");
+            if text.lines().any(for_person) {
+                return Err(format!("{part} has a line for the person"));
+            }
+        }
+        if !new_tests {
+            return Err("no attacker tells that all new tests are bad before the code".to_owned());
+        }
+        let open = |l: &&str| {
+            let l = l.trim_start();
+            l.starts_with("not checked:") || l.starts_with("Not complete:")
+        };
+        if let Some(line) = before.lines().find(open) {
+            return Err(line.to_owned());
+        }
+        self.closed_spec()?;
+        Ok(parts.to_vec())
+    }
+
+    /// The proofs for the PR question.
+    fn prove_approval(&self, graph: &Graph, log: &[Value]) -> Result<Vec<String>, String> {
+        let fans = self.checked_fans(graph)?.into_iter();
+        let fans = fans.filter_map(|name| graph.steps.get(name));
+        let parts: Vec<&str> = fans.flat_map(|s| &s.fan).map(String::as_str).collect();
+        let record = self.prove_record(graph)?;
+        let pushed = self.question_work(APPROVAL);
+        let mut texts = BTreeMap::new();
+        for part in &parts {
+            let text = last_text(log, part)?;
+            if text.lines().any(not_run) {
+                return Err(format!("{part} did not run a check"));
+            }
+            texts.insert(*part, text);
+        }
+        let role = |name: &str| graph.steps.get(name).and_then(|s| s.role.as_deref());
+        let of_role = |want: &str| {
+            let texts = texts.iter().filter(|(p, _)| role(p) == Some(want));
+            texts.map(|(p, t)| (*p, *t)).collect::<Vec<_>>()
+        };
+        let proof = format!("No person necessary: {pushed}");
+        let safety = of_role("safety");
+        if safety.is_empty() {
+            return Err("there is no safety checker".to_owned());
+        }
+        for (part, text) in safety {
+            if !text.lines().any(|l| l.trim() == proof) {
+                return Err(format!("{part} does not tell that no person is necessary"));
+            }
+        }
+        let said: Vec<&str> = of_role("user")
+            .into_iter()
+            .flat_map(|(_, t)| t.lines())
+            .collect();
+        judge_examples(&self.closed_spec()?, &said)?;
+        self.judge_checklist()?;
+        let roles: BTreeSet<&str> = parts.iter().filter_map(|p| role(p)).collect();
+        let mut joined = false;
+        for line in log {
+            let name = line["step"].as_str().unwrap_or_default();
+            let text = line["summary"].as_str().unwrap_or_default();
+            if role(name).is_some_and(|r| roles.contains(r)) && text.lines().any(for_person) {
+                return Err(format!("{name} has a line for the person"));
+            }
+            joined &= name != APPROVAL;
+            joined |= name == "check_joined" && line["ok"] == false;
+        }
+        if joined {
+            return Err("there is a problem in the joined code".to_owned());
+        }
+        self.judge_paths(&pushed)?;
+        let names = parts.into_iter().chain([record]);
+        Ok(names.map(str::to_owned).collect())
+    }
+
+    /// The record of the checks is good for the tested and pushed commit, and
+    /// it has no error. It gives the name of the record.
+    fn prove_record(&self, graph: &Graph) -> Result<&'static str, String> {
+        let read = |name: &str| fs::read_to_string(self.dir.join(name)).unwrap_or_default();
+        let pushed = self.question_work(APPROVAL);
+        if pushed.is_empty() || read("tested").trim() != pushed {
+            return Err("the checks did not test the pushed commit".to_owned());
+        }
+        match graph.checks {
+            Checks::Github => {
+                self.judge_github(&pushed)?;
+                let lines = json_lines(&self.dir.join("github-checks"));
+                let line = lines.iter().rfind(|l| l["commit"] == pushed.as_str());
+                if line.is_some_and(|l| l.get("error").is_some()) {
+                    return Err("the record of the GitHub checks has an error".to_owned());
+                }
+                Ok("github-checks")
+            }
+            Checks::Local => {
+                self.judge_local(&pushed)?;
+                let text = read("local-checks");
+                if !text.ends_with('\n') || text.lines().any(|l| l.starts_with("error ")) {
+                    return Err("the record of the local checks has an error".to_owned());
+                }
+                Ok("local-checks")
+            }
+        }
+    }
+
+    /// The checklist has a marked item and no open item.
+    fn judge_checklist(&self) -> Result<(), String> {
+        let list = fs::read_to_string(self.paper("pr").join("checklist.md"))
+            .map_err(|e| format!("cannot read the checklist: {e}"))?;
+        let has = |mark: &str| {
+            list.lines().any(|l| {
+                let item = l.trim_start().trim_start_matches(['-', '*', ' ']);
+                item.get(..mark.len())
+                    .is_some_and(|m| m.eq_ignore_ascii_case(mark))
+            })
+        };
+        if has("[ ]") || !has("[x]") {
+            return Err("the checklist has an open item or no item".to_owned());
+        }
+        Ok(())
+    }
+
+    /// Gives the text of `spec.md` if it has no open part for the person or for
+    /// a follow-up task.
+    fn closed_spec(&self) -> Result<String, String> {
+        let text = fs::read_to_string(self.paper("spec").join("spec.md"))
+            .map_err(|e| format!("cannot read spec.md: {e}"))?;
+        if text.is_empty() {
+            return Err("spec.md is empty".to_owned());
+        }
+        let open = |l| {
+            let l = unmarked(l);
+            starts_in_any_case(l, "For the person") || starts_in_any_case(l, "For a follow-up task")
+        };
+        if text.lines().any(open) {
+            return Err("spec.md has a part for the person or a follow-up task".to_owned());
+        }
+        Ok(text)
+    }
+
+    /// Gives the cause if the change of the commit `pushed` has no readable
+    /// path, or a path that only the person can approve.
+    fn judge_paths(&self, pushed: &str) -> Result<(), String> {
+        let mut git = walled_git(&self.dir.join("clean"));
+        let range = format!("refs/remotes/origin/HEAD...{pushed}");
+        git.args(["diff", "--no-renames", "--name-only", "-z", &range, "--"]);
+        let out = git.output().map_err(|e| format!("cannot start git: {e}"))?;
+        if !out.status.success() {
+            return Err("git cannot read the changed paths".to_owned());
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut paths = text.split_terminator('\0').peekable();
+        if paths.peek().is_none() {
+            return Err("the change has no path".to_owned());
+        }
+        match paths.find(|p| guarded(p)) {
+            Some(path) => Err(format!("the change has the path {path}")),
+            None => Ok(()),
+        }
     }
 
     /// Counts a new attack, gives its correction step new tries, and gives
@@ -3119,6 +3408,106 @@ impl Run {
         self.state.note = note;
         self.save()
     }
+}
+
+/// The lines of the log, for a proof. A line that is not readable is an error.
+fn log_lines(path: &Path) -> Result<Vec<Value>, String> {
+    let bad = |e: &dyn std::fmt::Display| format!("the log is not readable: {e}");
+    let text = fs::read_to_string(path).map_err(|e| bad(&e))?;
+    let read = |line| serde_json::from_str(line).map_err(|e| bad(&e));
+    text.lines().map(read).collect()
+}
+
+/// The text of the last log line of the step `name`.
+fn last_text<'a>(log: &'a [Value], name: &str) -> Result<&'a str, String> {
+    let line = log.iter().rfind(|l| l["step"] == name);
+    let text = line.and_then(|l| l["summary"].as_str());
+    text.ok_or_else(|| format!("there is no text of {name}"))
+}
+
+/// The line with no spaces and marks of a list, a heading or bold text at its
+/// start.
+fn unmarked(line: &str) -> &str {
+    let mark = |c: char| c.is_whitespace() || "-*+#>_\u{feff}".contains(c);
+    let rest = line.trim_start_matches(mark);
+    let number = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    match number.strip_prefix(['.', ')']) {
+        Some(after) if number.len() < rest.len() => after.trim_start_matches(mark),
+        _ => rest,
+    }
+}
+
+/// Tells if `line` starts with `head`. Capitals make no difference.
+fn starts_in_any_case(line: &str, head: &str) -> bool {
+    line.get(..head.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(head))
+}
+
+/// Tells if `line` is a line for the person.
+fn for_person(line: &str) -> bool {
+    starts_in_any_case(unmarked(line), "For the person")
+}
+
+/// Tells if `line` tells that a check did not run, also in a kept result.
+fn not_run(line: &str) -> bool {
+    let line = unmarked(line);
+    let kept = line.strip_prefix("Kept from the check before: ");
+    kept.map_or(line, unmarked).starts_with("Not run:")
+}
+
+/// The word, if it names an example: `E` and digits.
+fn example(word: &str) -> Option<&str> {
+    let digits = word.strip_prefix('E')?;
+    let all = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    all.then_some(word)
+}
+
+/// Gives the cause if an example of `spec` has no good result in the lines
+/// `said` of the user.
+fn judge_examples(spec: &str, said: &[&str]) -> Result<(), String> {
+    let mut lines = spec.lines();
+    if !lines.any(|l| l.trim_end() == "## Examples for a user") {
+        return Err("spec.md has no part with examples".to_owned());
+    }
+    let after: Vec<&str> = lines.collect();
+    let words = after
+        .iter()
+        .flat_map(|l| l.split(|c: char| !c.is_alphanumeric()));
+    let examples: BTreeSet<&str> = words.filter_map(example).collect();
+    if examples.is_empty() && !after.iter().any(|l| l.starts_with("No example:")) {
+        return Err("spec.md has no example and no cause for that".to_owned());
+    }
+    let differs = |l: &&str| {
+        let head = unmarked(l).split_once(": differs:");
+        head.is_some_and(|(name, _)| example(name.trim_end_matches('*')).is_some())
+    };
+    if said.iter().any(differs) {
+        return Err("an example has a result that differs".to_owned());
+    }
+    for name in examples {
+        let agrees = format!("{name}: agrees:");
+        if !said.iter().any(|l| l.starts_with(&agrees)) {
+            return Err(format!("the example {name} has no good result"));
+        }
+    }
+    Ok(())
+}
+
+/// Tells if only the person can approve a change of `path`: a locked folder or
+/// a rules page. Capitals make no difference.
+fn guarded(path: &str) -> bool {
+    let path = path.to_lowercase();
+    let locked = |part| matches!(part, ".github" | ".claude" | ".codeumbrella");
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let below = |folder: &str| {
+        path.strip_prefix(folder)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    path.split('/').any(locked)
+        || matches!(name, "agents.md" | "claude.md")
+        || below("docs/rules")
+        || below("roles")
+        || path == "graph.example.yaml"
 }
 
 /// Makes the trial branch the target of each `set-head origin --auto`, also

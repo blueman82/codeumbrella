@@ -10,7 +10,9 @@
 #   type       Who does the step. `worker` (the default), `person`, `command`
 #              or `fan`.
 #              worker:  an AI worker does the step.
-#              person:  the run stops until you answer yes or no.
+#              person:  the run stops until you answer yes or no. With the
+#                       block `ask_person`, machine checks can answer two of
+#                       these steps.
 #              command: the supervisor runs the commands in `run`. No AI.
 #              fan:     the supervisor does the steps in `fan` at the same time.
 #   role       For a worker step. The rules page of the worker is
@@ -198,6 +200,15 @@
 #   - Remove each part that starts with a compare of {checks} and `local`. In
 #     `merge`, the commands `look_at_base` and `wait_for_checks` after `else`
 #     stay.
+
+# The block `ask_person` tells who answers the two questions of a task. With
+# `true`, you get the question. With `false`, machine checks can answer it.
+# They do it only with each proof, and else you get the question. A goal and
+# its task runs do not use the block. A run uses the values from its start.
+# Machine checks do not find each fault. See README.md.
+ask_person:
+  look_at_tests: true
+  approval: true
 
 # The sheet can also have one line `auto_start` at the top level:
 #
@@ -1475,6 +1486,8 @@ steps:
   # last yes. The commands count the merge commits after the commit in
   # `said-yes/commit`. It always comes after an accepted proof of
   # `look_for_outdated_test`, and after a repair that asked for a new plan.
+  # With `look_at_tests: false` in the block `ask_person`, machine checks can
+  # answer this question.
   look_at_tests:
     type: person
     reset_tries:
@@ -2015,7 +2028,7 @@ steps:
               # `fix_merge` a good merge also ends it.
               | reduce $log[] as $l (null;
                   if $l.step == $question
-                    and ($l.summary | test("^(The person said|A chat said|Hollis said|The yes of the goal) ")) then $l.summary
+                    and ($l.summary | test("^(The person said|A chat said|Hollis said|The yes of the goal|The machine checks gave this answer:) ")) then $l.summary
                   elif $l.step == "plan"
                     or ($step == "fix_merge" and $l.step == "take_master" and $l.ok) then null
                   else . end)
@@ -3845,7 +3858,16 @@ steps:
   # The step writes the file `github-checks` into the run folder, for `merge`.
   # It has one JSON line for each commit, with the checks and the missing
   # checks of the last question. A yes is also for these missing checks. At its
-  # start, the step removes the missing checks of its commit.
+  # start, the step removes the missing checks of its commit. It also writes
+  # the field `error` into that line, until it has a result.
+  #
+  # The field stays after an error of `gh` or of the list of the merged PRs. It
+  # also stays after the time limit. With `checks: local`, the file
+  # `local-checks` gets a line `error` if GitHub did not get each result. The
+  # machine checks of `ask_person` then give no answer.
+  #
+  # If the machine checks gave the last answer to the tests question, the PR
+  # text has a part `## Answers` that names them.
   #
   # Two limits are known. A check that starts after the 120 seconds is not in
   # the text. And a project can start a check when a PR text changes. Then the
@@ -3952,10 +3974,24 @@ steps:
           # The one read of `body.md`, right after its checks. The file can change
           # in the wait, and then nothing checks it again.
           body=$(cat "$r/papers/pr/body.md") || exit 1
+          # `merge` makes the PR text again from this copy and from `pr-part`.
+          printf '%s\n' "$body" > "$r/pr-body" || exit 1
+          # The line of the tests question, if the machine checks gave its last answer.
+          answers=
+          if [ -f "$r/log.jsonl" ]; then
+            answers=$(jq -rn '[inputs | select(.step == "look_at_tests")] | last
+              | select(. != null and (.summary | startswith("The machine checks gave this answer: ")))
+              | "## Answers\n\n`look_at_tests`: \(.summary)"' "$r/log.jsonl") || exit 1
+          fi
           # Sends that text with the part at its end. `$1` is the text of the part.
           write() {
             missing=" The PR text does not show this."
-            printf '%s\n\n## %s\n\n%s\n' "$body" "$part" "$1" > "$r/pr-text.md" &&
+            printf '## %s\n\n%s\n' "$part" "$1" > "$r/pr-part" &&
+              {
+                printf '%s\n\n' "$body"
+                [ -z "$answers" ] || printf '%s\n\n' "$answers"
+                cat "$r/pr-part"
+              } > "$r/pr-text.md" &&
               gh pr edit "$pr" --body-file "$r/pr-text.md" > /dev/null 2>&1 && missing=
           }
           # Ends the step. `$1` is for the question, `$2` is for the PR text.
@@ -3972,6 +4008,7 @@ steps:
           }
           # Ends the step with a line for each check. `$1` tells a time limit.
           show() {
+            ended=$1
             save "$list"
             text=$(printf '%s\n' "$list" | jq -r --arg ended "$1" --arg told "$told" --arg lines "$lines" "$clean"'
               def link:
@@ -4072,10 +4109,15 @@ steps:
           # Writes the line of this commit with the checks `$1`.
           save() {
             look_for_gone "$1"
+            # The errors that only the question would tell go into the record.
+            record_error=
+            [ -n "$project" ] || record_error=$told
+            [ -z "$ended" ] || record_error="$record_error $ended"
             {
               jq -c --arg sha "$sha" 'select(.commit != $sha)' "$saved" &&
-                jq -nc --arg sha "$sha" --argjson now "$1" --argjson gone "$gone" \
-                  '{commit: $sha, checks: ($now | map({name, workflow, result})), missing: $gone}'
+                jq -nc --arg sha "$sha" --argjson now "$1" --argjson gone "$gone" --arg error "$record_error" \
+                  '{commit: $sha, checks: ($now | map({name, workflow, result})), missing: $gone}
+                   + (if $error == "" then {} else {error: $error} end)'
             } > "$r/github-checks.new" && mv "$r/github-checks.new" "$r/github-checks" || exit 1
           }
           # Good only if the PR is at the pushed commit. A different commit ends
@@ -4122,6 +4164,10 @@ steps:
           if [ "{checks}" = local ]; then
             write "${commit}There is no result at this time."
             run_checks
+            # GitHub possibly does not have each result, so the record tells it.
+            [ -z "$unsent" ] ||
+              printf 'error GitHub did not get each result. %s\n' "$(printf '%s' "$unsent" | tr '\n\r' '  ')" >> "$record" ||
+              { rm -f "$record"; exit 5; }
             bad=$(sed -n 's/^bad \(.*\)/`\1`/p; s/^late \(.*\)/`\1` (time limit)/p' "$record" | one_line)
             told="$(grep -c '^good ' "$record") good, $(grep -Ec '^(bad|late) ' "$record") bad, on this computer.${bad:+ Bad: $bad.}${unsent:+ GitHub did not get each result.}"
             lines=$(sed -En 's/^(good|bad) (.*)/- `\2`: \1/p; s/^late (.*)/- `\1`: bad, time limit/p' "$record")
@@ -4138,10 +4184,14 @@ steps:
             printf '%s\n' "Checks: $told"
             exit 0
           fi
-          saved=$r/github-checks project=
+          saved=$r/github-checks project= ended=
+          # A start with a bad write kept the record here.
+          [ -f "$saved" ] || [ ! -f "$saved.bad" ] || mv "$saved.bad" "$saved" || exit 1
           if [ -f "$saved" ]; then
-            jq -c --arg sha "$sha" 'if .commit == $sha then .missing = [] else . end' "$saved" > "$saved.new" &&
-              mv "$saved.new" "$saved" || exit 1
+            # Until this start has a result, the line of the commit has an error.
+            # If that write fails, no record that looks good stays.
+            jq -c --arg sha "$sha" 'if .commit == $sha then .missing = [] | .error = "The new start has no result." else . end' "$saved" > "$saved.new" &&
+              mv "$saved.new" "$saved" || { mv -f "$saved" "$saved.bad"; exit 1; }
           else
             saved=/dev/null
           fi
@@ -4502,6 +4552,9 @@ steps:
   # count of the good and bad GitHub checks. It also names each bad check and
   # each missing check. Then come the commit that the checkers saw and the PR
   # link.
+  #
+  # With `approval: false` in the block `ask_person`, machine checks can answer
+  # this question. A yes of theirs is for the same commit as a yes of yours.
   #
   # Your yes is for that commit. It is also for that commit with only master,
   # the version files and a new decision number added. And it is for the
@@ -5311,6 +5364,21 @@ steps:
           if [ "{checks}" = local ]; then
             send
             [ -z "$unsent" ] || no "GitHub did not get each result of the local checks. Nothing merged. Use resume for a new try. The error: $unsent"
+          fi
+          # The PR text names the machine checks of each question that they
+          # answered last, before GitHub can merge.
+          answers=
+          if [ -f "$r/log.jsonl" ]; then
+            answers=$(jq -rn 'reduce inputs as $l ({};
+                if $l.step == "look_at_tests" or $l.step == "approval" then .[$l.step] = $l.summary else . end)
+              | . as $last | ["look_at_tests", "approval"][]
+              | select($last[.] // "" | startswith("The machine checks gave this answer: "))
+              | "`\(.)`: \($last[.])"' "$r/log.jsonl") || exit 1
+          fi
+          if [ -n "$answers" ]; then
+            { cat "$r/pr-body" && printf '\n## Answers\n\n%s\n\n' "$answers" && cat "$r/pr-part"; } > "$r/pr-text.md" &&
+              gh pr edit codeumbrella/{run} --body-file "$r/pr-text.md" > /dev/null 2> "$r/gh-error" ||
+              no "cannot write the PR text with the answers of the machine checks. Nothing merged. Use resume for a new try. $(cat "$r/gh-error" 2> /dev/null)"
           fi
           [ "$enabled" = false ] || keep "Commit: $sha" "Before: $removal"
           # From here, GitHub can merge the PR. So the lock stays until the end

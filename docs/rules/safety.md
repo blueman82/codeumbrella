@@ -4,7 +4,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## The person and the merge
 
-- After the supervisor opens the PR, the run always stops for the person's approval. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
+- After the supervisor opens the PR, the run stops for the person's approval. The block `ask_person` can let machine checks answer instead. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again. (D228)
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
@@ -27,7 +27,12 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
 - With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.
-- A run that is not in a goal keeps its two questions, also with the block.
+- A run that is not in a goal keeps its two questions, also with the block `conductor`. By default the person gets them. The block `ask_person` can let machine checks answer. (D228)
+- No worker can change `ask_person`, also not for its own run, because it is in `.codeumbrella`. A run uses the values from its start. (D228)
+- With `ask_person`, the person gets each change of a permission, a wall, a rules page or these settings. The same is so for a weaker check, test or hold, and for a step that nobody can take back. The attackers and the safety checker tell these with a full line. (D228)
+- The supervisor itself asks the person for a changed path in `.github`, `.claude` or `.codeumbrella`. It does so for `AGENTS.md`, `CLAUDE.md`, `docs/rules`, `roles` and `graph.example.yaml` too. (D228)
+- A missing, bad or unreadable proof asks the person. After a no in the run, each question goes to the person. (D228)
+- After a skipped tests question, the PR question goes to the person. After an accepted proof of `look_for_outdated_test` or a `New plan:` of `repair`, each tests question goes to the person. (D228)
 - A changed task, example or approved test after the yes to the list stops that run.
 - No worker starts a run, answers, pushes or merges.
 - The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)

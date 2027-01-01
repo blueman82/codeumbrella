@@ -5,7 +5,7 @@ description: Give a task to the codeumbrella software factory, show its question
 
 # Codeumbrella
 
-Codeumbrella is a terminal command. It does one task with workers, and it stops two times for the person. A goal with the block `conductor` stops for its list and for its PR.
+Codeumbrella is a terminal command. It does one task with workers, and by default it stops two times for the person. The block `ask_person` of the sheet can let machine checks answer. A goal with the block `conductor` stops for its list and for its PR.
 
 You are the window between the person and that command. You do not do the task. You do only the work by hand in "Work that is not in the run". You also make the links of step 9 of "Before the first command".
 

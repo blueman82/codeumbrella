@@ -333,7 +333,8 @@ def read_run(project, rid, state, plain):
                           bad=bool(bad and job != 'attack'), again=n, own=text or '', dollars=x.get('dollars'), model=words.model(x.get('model')), note='', line=place))
 
     # Each step with a question. A new sheet can have questions that this code does not know.
-    gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked'}
+    # An answer of the machine checks has no question before it.
+    gates, questions = {}, {e['step'] for e in events if e['event'] == 'asked' or e.get('by') == 'machine_checks'}
     # The first logs do not mark a worker. But each worker has its own `trace` file.
     traces = {os.path.basename(p).split('.')[0] for p in glob.glob(d + '*.1.trace.jsonl')}
     waits = pauses(events)
@@ -363,11 +364,14 @@ def read_run(project, rid, state, plain):
     for e in events:
         if e['event'] == 'asked':
             asked = e
-        elif e['event'] == 'answered' and asked:
+        elif e['event'] == 'answered' and (asked or e.get('by') == 'machine_checks'):
             n = seen.get(e['step'], 0)
             seen[e['step']] = n + 1
             found = gates.get(e['step'], [])
-            add(e['step'], 'gate', ms(asked['time']), ms(e['time']), not e['ok'], found[n].get('summary') if n < len(found) else '')
+            machine = e.get('by') == 'machine_checks'
+            add(e['step'], 'gate', ms(e['time'] if machine else asked['time']), ms(e['time']), not e['ok'], found[n].get('summary') if n < len(found) else '')
+            if machine:
+                items[-1]['late_start'] = True
             asked = None
     for step, found in gates.items():  # an answer from before the event file
         for x in found[seen.get(step, 0):]:

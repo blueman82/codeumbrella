@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Added
+
+- The block `ask_person` of the sheet lets machine checks answer the tests question, the PR question or the two. By default you get each question. Machine checks do not find each fault. Update the command, then use `codeumbrella init --update`.
+
 ### Changed
 
 - Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
