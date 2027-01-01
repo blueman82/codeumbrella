@@ -433,7 +433,7 @@ Write to the person in short, plain sentences. Give the meaning of each technica
 
 ### A stop for merged work
 
-A `Stopped` run can have `Merged before:` in its note. The code possibly has the work of the task. Run `clean` only after a yes of the person.
+A `Stopped` run can have `Merged before:` in its note. The code possibly has the work of the task.
 
 - Read `spec.md` of the run, and compare it with the code.
 - If the work is done, run `codeumbrella clean <run id>`. Then remove the line `Needs:` with its name from each task that waits.
