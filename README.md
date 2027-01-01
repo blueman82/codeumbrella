@@ -187,6 +187,7 @@ In a chat, these rules apply:
 - At the tests question, the chat shows you the line `Base commit:` of the attacker.
 - A run can stop because the code does not keep the limit of the task. Then you say yes to `resume`. Or you start a new run with a new task text.
 - At each question, the chat tells you the task of the run. With two or more questions, `codeumbrella status` shows the oldest one first. The line `Waiting:` gives the count of the others.
+- A chat with your authority to answer a run can write a mark for it. Hollis then shows `A chat answers this`. It shows the usual card again after 60 minutes.
 - Each other stop comes to you.
 
 The step `set_version` sets the version of the project before the PR text. A run of a goal sets no version there, because `copy_trial` sets it. It runs the script `.codeumbrella/set-version`. `init` writes a script that does nothing. Put your own version commands in it. A task text names no version.

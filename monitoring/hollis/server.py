@@ -6,7 +6,7 @@ from datetime import datetime
 import act, facts, phone, push, words
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOME = facts.SHARE + '/codeumbrella/hollis'
+HOME = facts.HOLLIS
 LOOKS = ('LOOK', 'FIND', 'NUMBERS', 'COUNT', 'CODE', 'FILE', 'CHATS', 'WEB')
 SILENCE = b'RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0\1\0\1\0\x80\x3e\0\0\0\x7d\0\0\2\0\x10\0data\x08\0\0\0' + bytes(8)  # a sound of no words, for a page without the voice
 ASKS = (*(x + ':' for x in LOOKS), 'DO:')  # what the AI can ask of this server

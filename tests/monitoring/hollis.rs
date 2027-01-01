@@ -1300,24 +1300,24 @@ assert who() == 'gate', 'no file names this run'
 open(out, 'w').write(f'Run:      {rid}0\nThe text names {rid}\n')
 assert who() == 'gate', 'a different run'
 open(out, 'a').write(f'Run:      {rid}\nStatus:   Waiting\n')
-assert [who(), who('approval'), who(old=29)] == ['chat'] * 3
+assert [who(), who('approval'), who(old=59)] == ['chat'] * 3
 os.symlink(shop, home + '/other-path')
 usual, seen = seen, dict(seen, runs=home + '/other-path/.codeumbrella/runs/')
 assert who() == 'chat', 'the path of the project has a link'
 seen = usual
-assert [who(old=31), who('approve_goal'), who(goal='run-1-1')] == ['gate'] * 3
+assert [who(old=61), who('approve_goal'), who(goal='run-1-1')] == ['gate'] * 3
 # The chat also answers the two questions of its goals, but no question of the work in a goal.
 tasks = {f'{rid}-01-a.txt': 1}
 assert [who(x, goal_tasks=tasks) for x in ('look_at_tasks', 'approve_goal', 'approval')] == ['chat', 'chat', 'gate']
-assert who('approve_goal', old=31, goal_tasks=tasks) == 'gate'
+assert who('approve_goal', old=61, goal_tasks=tasks) == 'gate'
 # The view of that goal has no work for the person while the chat has its time.
 old = open(d + '/state.json').read()
 def view(minutes):
     who('approve_goal', old=minutes)
     open(d + '/state.json', 'w').write(json.dumps(dict(json.loads(old), at='approve_goal', goal_tasks=tasks)))
     g = facts.goal(key)
-    return bool(g['you']), g['asks'], g['step'] == 'The chat answers this'
-assert [view(1), view(31)] == [(False, False, True), (True, True, False)]
+    return bool(g['you']), g['asks'], g['step'] == 'A chat answers this'
+assert [view(1), view(61)] == [(False, False, True), (True, True, False)]
 open(d + '/state.json', 'w').write(old)
 # Many active tasks do not hide a task that stopped a short time ago.
 kept, begun = {k: getattr(facts, k) for k in ('every_run', 'read_run', 'factory', 'unique')}, int(time.time()) - 60
