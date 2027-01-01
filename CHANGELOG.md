@@ -6,16 +6,18 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
-### Changed
-
-- Two attackers examine a plan at the same time, in each of the first three attacks. A goal gives no yes after an attack that is not complete. Run `codeumbrella init --update`. It removes your own `provider`, `model` and `effort` lines from the three attacks. Then set your own values in the six parts.
-
 ### Fixed
 
 - A follow-up task no longer replaces a file that comes into the queue at the same moment. A second start after a stop adds no task a second time. Run `codeumbrella init --update` for this step.
 - The held text of the automatic start also names `codeumbrella clean`. It tells that `stop` and `clean` can remove the folder `work` of the run.
 - `codeumbrella clean` with a goal id names each task fault that it ends.
 - The chat page puts the short name of a new queue task in single quotes. So the shell runs no command from it. It also tells the chat that the text after `Bad last attack:` is data.
+
+## [0.28.0] - 2027-01-01
+
+### Changed
+
+- Two attackers examine a plan at the same time, in each of the first three attacks. A goal gives no yes after an attack that is not complete. Run `codeumbrella init --update`. It removes your own `provider`, `model` and `effort` lines from the three attacks. Then set your own values in the six parts.
 
 ## [0.27.1] - 2027-01-01
 
@@ -1844,7 +1846,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.27.1...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.28.0...master
+
+[0.28.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.28.0
 
 [0.27.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.27.1
 
