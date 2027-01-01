@@ -759,10 +759,13 @@ steps:
                      and $text != $first and ($files | split("\n") | index($text) | not))]
                | reduce .[] as $x ([]; if index($x) then . else . + [$x] end)
                | sort_by(-length) | .[:$max][]'
+            : > "$t/marks" || exit 1
+            [ -n "$why" ] || jq -Rrs --arg first "$first" --arg files "$(cat "$t/files")" \
+              --argjson max "$marks" "$M" < "$t/task" > "$t/marks" 2> /dev/null ||
+              { e=$((e + 1)); add '\njq cannot read the error texts of the task\n'; }
             {
               printf '%s\n' "$first"
-              jq -Rrs --arg first "$first" --arg files "$(cat "$t/files")" --argjson max "$marks" \
-                "$M" < "$t/task" 2> /dev/null
+              cat "$t/marks"
               head -n "$files" "$t/files"
             } | sed '/^$/d; /^-/d' > "$t/texts"
             if [ -z "$why" ] && [ ! -s "$t/texts" ]; then

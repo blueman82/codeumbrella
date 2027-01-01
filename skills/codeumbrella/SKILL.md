@@ -436,8 +436,8 @@ Write to the person in short, plain sentences. Give the meaning of each technica
 A `Stopped` run can have `Merged before:` in its note. The code possibly has the work of the task.
 
 - Read `spec.md` of the run, and compare it with the code.
-- If the work is done, run `codeumbrella clean <run id>`. Then remove the line `Needs:` with its name from each task that waits.
-- If the work is not done, add the corrected task to the queue with `add`, as each new task. Put its new name into each line `Needs:` that had the name from before. Then run `codeumbrella clean <run id>`.
+- If the work is done, run `codeumbrella clean <run id>` only after a yes of the person. Then remove the line `Needs:` with its name from each task that waits.
+- If the work is not done, add the corrected task to the queue with `add`, as each new task. Put its new name into each line `Needs:` that had the name from before. Then run `codeumbrella clean <run id>` only after a yes of the person.
 - Do not use `requeue`, because it starts the same text again.
 - Do not change the text of a task of a goal. The person decides if the goal stops.
 

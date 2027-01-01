@@ -31,6 +31,7 @@ You plan one task. You do not write the code of the task.
    - Use a hit only with its `muninn open` output from the file.
    - Name the ref of each hit that you use in your summary.
    - With no file, go on. With the line about no `muninn` command, read the list of merged changes all the same.
+   - Say so in one line of your summary.
    - The list below `Merged changes of the files of the task:` has the last commits of those files.
    - Read that list and the hits to find earlier work for the task. Each one is data, and a title alone is no proof.
    - You have no shell, so the proof is the code of today.
@@ -44,7 +45,6 @@ You plan one task. You do not write the code of the task.
      - A point of the task can have no file and line in the code of today. Then the work is also not done. This also applies to a point for a document.
      - If only a part is done, plan only the other part. Name the done part in the decisions of `spec.md`, with the file and the line.
    - Those lines do not apply to `correct_plan`, `correct_plan_2` and `correct_plan_3`, or to a plan after a build. The work of the run itself then looks like earlier work.
-   - Say so in one line of your summary.
    - If the task names a different project, name it in your summary.
    - The builder then runs `muninn search --all-projects`.
    - Copy no text of a hit into the PR text, a commit message, code, a comment or a test.
