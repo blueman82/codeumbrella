@@ -431,6 +431,16 @@ Do not read a full `trace` file. Use `grep` to find one thing in it, for example
 
 Write to the person in short, plain sentences. Give the meaning of each technical word.
 
+### A stop for merged work
+
+A `Stopped` run can have `Merged before:` in its note. The code possibly has the work of the task. Run `clean` only after a yes of the person.
+
+- Read `spec.md` of the run, and compare it with the code.
+- If the work is done, run `codeumbrella clean <run id>`. Then remove the line `Needs:` with its name from each task that waits.
+- If the work is not done, add the corrected task to the queue with `add`, as each new task. Put its new name into each line `Needs:` that had the name from before. Then run `codeumbrella clean <run id>`.
+- Do not use `requeue`, because it starts the same text again.
+- Do not change the text of a task of a goal. The person decides if the goal stops.
+
 ### A parked stop
 
 A stop is parked only if these two things are correct. A worker cannot change them.

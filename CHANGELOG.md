@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - A command of yours, `.codeumbrella/find-keys`, can look for passwords and keys before each push. `README.md` has an example with `gitleaks`.
+- At its start, a task also finds the chats of earlier runs, its error texts and the merged changes of its files. A run stops with `Merged before:` if the code does the work of its task. Run `codeumbrella init --update` to get this.
 
 ## [0.36.0] - 2027-01-01
 
