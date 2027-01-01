@@ -5687,7 +5687,7 @@ steps:
   # default branch from `origin` and uses `git merge --ff-only`. It does
   # nothing if the folder has the merge. It changes nothing on a different
   # branch, or with a change that `git status` shows. The fetch has a limit of
-  # 120 seconds. It always gives the exit code 0. (D232)
+  # 120 seconds. It always gives the exit code 0. (D235)
   wait_for_merge:
     type: command
     run: &wait_run
@@ -6069,7 +6069,7 @@ steps:
   #
   # Each task gets a last line `Needs:` with the queue file name of this run.
   # So it waits until the project folder has the merge. A run that did not
-  # come from the queue adds no line, and a task of a goal adds none. (D232)
+  # come from the queue adds no line, and a task of a goal adds none. (D235)
   #
   # With no paper or an empty paper, the step changes nothing. It changes no
   # file of the queue. `ln` makes a name only if no file has it, in one
@@ -7015,7 +7015,7 @@ steps:
     next: wait_for_goal
 
   # No AI. It waits for the merge of the goal, as `wait_for_merge` does. Then
-  # it updates the project folder, as `wait_for_merge` does. (D232)
+  # it updates the project folder, as `wait_for_merge` does. (D235)
   wait_for_goal:
     type: command
     run: *wait_run

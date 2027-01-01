@@ -4348,65 +4348,6 @@ This change ends these sentences:
 
 Rules: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D231.
 
-## D232. After each merge, the factory updates the local default branch
-
-Date: 2027-01-01.
-
-The permission of the person, on 1 January 2027, at `look_at_tests`: "I permit the factory to update the local master in the project folder after each merge, and it must leave the folder alone with unsaved work or on a different branch."
-
-The cause: the local default branch did not have the last merge. So a run started from code of before that merge.
-
-The data of 207 runs. Before the automatic start, 11 of 203 runs started from code with no new merge. After it, 3 of 4 did, each with a merge from some seconds before. The run run-1798827752-0419 had to repair code that its copy did not have. It stopped at `plan` after 17 minutes, and its stop held all automatic starts.
-
-The position of the update:
-
-- Selected: a second command in `&wait_run`, directly after the record of the merge. `copy` then uses no network.
-- Rejected: `copy` gets the newest code from `origin`. GitHub is then necessary at each start, and a server with no answer stops the queue.
-
-The line in the note:
-
-- Selected: the command writes the file `done-note` of the run folder. The supervisor then knows no step name.
-- Rejected: the supervisor reads the result of `wait_for_merge`, or looks for a mark in each result. Text of a worker could get into the note.
-
-The time limit:
-
-- Selected: the step stops the full `git fetch` after 120 seconds. This is the same for HTTPS and SSH.
-- Rejected: `http.lowSpeedLimit`, which has no effect on SSH, and `GIT_SSH_COMMAND`, which replaces the SSH settings of the person.
-
-The corrections of the task:
-
-- Each change that `git status` shows is unsaved work, also in a file that the merge does not change. The permission is not for such a folder.
-- A goal task adds no line `Needs:` and updates nothing.
-- `--no-squash`, and new values for `branch.<name>.mergeOptions` and `pull.twohead`, keep the settings from a different merge.
-- `--refmap=` keeps a second `remote.origin.fetch` line from moving a local branch.
-- The command looks for the merge commit in `HEAD` at its end.
-
-Tries in throwaway repositories: a clean folder got the merge. These conditions changed nothing:
-
-- An open change in a merged file.
-- A new or ignored file at the position of a merged file.
-- A different branch, a local commit, a lock of git or a dead address.
-
-The change in D149: the factory also writes lines `Needs:`. A `git pull` is necessary only after an update that was not possible.
-
-The change in D210: `copy` uses no network, as before. The local default branch is newer at the start of a task.
-
-Known limits:
-
-- One unsaved file stops each update. A task with no line `Needs:` can then start from code without the merge.
-- The person can change a file between the second look and the merge. Git then refuses the merge if it changes the same file.
-- A filter of the person, for example Git LFS, runs in the merge. It can use the network, and the limit of 120 seconds is not for it.
-- After a kill during `git merge`, the file `.git/index.lock` can stay. The next update then gives the line.
-- After a kill in `git merge`, files of the merge can stay in the project folder. Each subsequent update then sees unsaved work and gives the line.
-- Two runs that end at the same time have no lock for the update. The second one can give the line.
-- A merge that did not come from the factory comes in with the next merge of the factory.
-- A newer git can also have hooks in its settings. `core.hooksPath` possibly does not turn them off.
-- A run can stop after `wait_for_merge`. The note then has the line from before a `git pull` of the person.
-- A shell with no process group, such as `dash` with no terminal, ends only `git fetch` at the limit. A command that it started can stay.
-
-Rules: `docs/rules/safety.md`, `docs/rules/merge.md` and `docs/rules/sheet.md`, the lines with the mark D232.
-
-
 ## D232. Plain words are an answer at the tests question
 
 Date: 1 January 2027.
@@ -4518,3 +4459,61 @@ The known limits, where only the line of the safety checker asks:
 - The change is in `src/`, `tests/`, `scripts/` or `skills/`, and no other condition applies.
 
 Rule: the lines with the mark D234 in `docs/rules/` and `README.md`.
+
+## D235. After each merge, the factory updates the local default branch
+
+Date: 2027-01-01.
+
+The permission of the person, on 1 January 2027, at `look_at_tests`: "I permit the factory to update the local master in the project folder after each merge, and it must leave the folder alone with unsaved work or on a different branch."
+
+The cause: the local default branch did not have the last merge. So a run started from code of before that merge.
+
+The data of 207 runs. Before the automatic start, 11 of 203 runs started from code with no new merge. After it, 3 of 4 did, each with a merge from some seconds before. The run run-1798827752-0419 had to repair code that its copy did not have. It stopped at `plan` after 17 minutes, and its stop held all automatic starts.
+
+The position of the update:
+
+- Selected: a second command in `&wait_run`, directly after the record of the merge. `copy` then uses no network.
+- Rejected: `copy` gets the newest code from `origin`. GitHub is then necessary at each start, and a server with no answer stops the queue.
+
+The line in the note:
+
+- Selected: the command writes the file `done-note` of the run folder. The supervisor then knows no step name.
+- Rejected: the supervisor reads the result of `wait_for_merge`, or looks for a mark in each result. Text of a worker could get into the note.
+
+The time limit:
+
+- Selected: the step stops the full `git fetch` after 120 seconds. This is the same for HTTPS and SSH.
+- Rejected: `http.lowSpeedLimit`, which has no effect on SSH, and `GIT_SSH_COMMAND`, which replaces the SSH settings of the person.
+
+The corrections of the task:
+
+- Each change that `git status` shows is unsaved work, also in a file that the merge does not change. The permission is not for such a folder.
+- A goal task adds no line `Needs:` and updates nothing.
+- `--no-squash`, and new values for `branch.<name>.mergeOptions` and `pull.twohead`, keep the settings from a different merge.
+- `--refmap=` keeps a second `remote.origin.fetch` line from moving a local branch.
+- The command looks for the merge commit in `HEAD` at its end.
+
+Tries in throwaway repositories: a clean folder got the merge. These conditions changed nothing:
+
+- An open change in a merged file.
+- A new or ignored file at the position of a merged file.
+- A different branch, a local commit, a lock of git or a dead address.
+
+The change in D149: the factory also writes lines `Needs:`. A `git pull` is necessary only after an update that was not possible.
+
+The change in D210: `copy` uses no network, as before. The local default branch is newer at the start of a task.
+
+Known limits:
+
+- One unsaved file stops each update. A task with no line `Needs:` can then start from code without the merge.
+- The person can change a file between the second look and the merge. Git then refuses the merge if it changes the same file.
+- A filter of the person, for example Git LFS, runs in the merge. It can use the network, and the limit of 120 seconds is not for it.
+- After a kill during `git merge`, the file `.git/index.lock` can stay. The next update then gives the line.
+- After a kill in `git merge`, files of the merge can stay in the project folder. Each subsequent update then sees unsaved work and gives the line.
+- Two runs that end at the same time have no lock for the update. The second one can give the line.
+- A merge that did not come from the factory comes in with the next merge of the factory.
+- A newer git can also have hooks in its settings. `core.hooksPath` possibly does not turn them off.
+- A run can stop after `wait_for_merge`. The note then has the line from before a `git pull` of the person.
+- A shell with no process group, such as `dash` with no terminal, ends only `git fetch` at the limit. A command that it started can stay.
+
+Rules: `docs/rules/safety.md`, `docs/rules/merge.md` and `docs/rules/sheet.md`, the lines with the mark D235.
