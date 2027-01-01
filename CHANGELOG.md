@@ -10,6 +10,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
+- A command of yours, `.codeumbrella/find-keys`, can look for passwords and keys before each push. `README.md` has an example with `gitleaks`.
+
+## [0.36.0] - 2027-01-01
+
+### Added
+
 - A chat can write a mark for a run that it answers. Hollis then shows `A chat answers this` and gives you no card or signal for it. You can answer at each time. Run `./install.sh` again before a chat writes a mark.
 
 ### Changed
