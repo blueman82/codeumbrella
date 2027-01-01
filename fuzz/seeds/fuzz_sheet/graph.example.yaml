@@ -879,7 +879,8 @@ steps:
   # result at the tests question.
   #
   # After a fan of two attackers, the step takes the text of each attacker
-  # from its own log line. The first line `Not complete:` of each one comes
+  # from its last log line. After an error and `resume`, the line of the
+  # kept attacker is before the line of the error. The first line `Not complete:` of each one comes
   # first. Then come the lines about the task. Then comes the other text of
   # `attack_risks` and of `attack_tests`. A bad attacker keeps its name and the
   # word `(bad)`. A fan with other part names shows its full report.
@@ -926,14 +927,13 @@ steps:
             # The log lines of the two attackers of the last fan with this
             # name. They are null if the report of the fan is not their text.
             def attackers($log; $name):
-              ($log | map(.step) | indices($name)) as $at
-              | if $at == [] then null else
-                  (if ($at | length) > 1 then $at[-2] + 1 else 0 end) as $from
-                  | $log[$from:$at[-1]] as $lines
+              ($log | map(.step) | indices($name) | last) as $at
+              | if $at == null then null else
+                  $log[:$at] as $lines
                   | ($name | ltrimstr("attack_plan")) as $round
                   | [("attack_risks", "attack_tests") + $round
                      | . as $n | $lines | map(select(.step == $n)) | last]
-                  | select(all(. != null) and report == $log[$at[-1]].summary) // null
+                  | select(all(. != null) and report == $log[$at].summary) // null
                 end;
             . as $log
             | (attackers($log; "attack_plan")

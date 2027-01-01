@@ -1781,9 +1781,17 @@ impl Run {
             let mut fans = graph.steps.values().flat_map(|s| &s.fan);
             fans.any(|p| name == p.as_str())
         };
+        // The line of a fan with an error has only the note of the stop.
+        let stopped = |l: &Value| {
+            let note = format!("Step {}: ", l["step"].as_str().unwrap_or_default());
+            l["summary"].as_str().is_some_and(|t| t.starts_with(&note))
+        };
         let is_attack = |l: &Value| {
             step(l).is_some_and(|s| match s.kind {
-                Kind::Fan => (s.fan.iter()).any(|p| graph.steps.get(p).is_some_and(attacker)),
+                Kind::Fan => {
+                    let mut parts = s.fan.iter().filter_map(|p| graph.steps.get(p));
+                    !stopped(l) && parts.any(attacker)
+                }
                 _ => attacker(s) && !part(&l["step"]),
             })
         };

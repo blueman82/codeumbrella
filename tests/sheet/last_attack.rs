@@ -399,3 +399,17 @@ fn the_text_of_an_attacker_can_have_the_name_of_the_other_one() {
     log += &entry("attack_plan", true, report);
     assert_eq!(result_for(Some(&log)), report.trim_end());
 }
+
+/// After an error and `resume`, the kept attacker does not work again. So its
+/// line is before the line of the error.
+#[test]
+fn the_kept_attacker_of_before_an_error_stays_in_the_text() {
+    let mut log = entry("attack_risks", true, "About the task: a\nb");
+    log += &entry("attack_plan", false, "Step attack_plan: no result");
+    log += &entry("attack_tests", true, "Not complete: c");
+    let report =
+        "attack_risks (good): About the task: a\nb\nattack_tests (good): Not complete: c\n";
+    log += &entry("attack_plan", true, report);
+    let want = "Not complete: c\nAbout the task: a\nb";
+    assert_eq!(result_for(Some(&log)), want);
+}

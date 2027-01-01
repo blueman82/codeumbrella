@@ -961,6 +961,8 @@ steps:
     let cases = [
         (">>", old, Some("Not complete: old")),
         (">>", part.clone(), None),
+        // A fan with an error is no attack.
+        (">>", line("attack", false, "Step attack: no result"), None),
         (">", part, Some("there is no result of an attacker")),
     ];
     for (to, lines, cause) in cases {
