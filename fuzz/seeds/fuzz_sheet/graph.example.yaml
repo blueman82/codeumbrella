@@ -279,6 +279,10 @@ steps:
   # `CLAUDE.md` with only `@AGENTS.md`, or with the text of the `AGENTS.md` of
   # its folder, is not there. An error empties the folder `work` and stops the
   # run.
+  #
+  # A task run of a goal starts at the trial branch, which the person did not
+  # see. So its folder comes from the default branch, at the commit that the
+  # goal got at its start.
   copy:
     type: command
     run:
@@ -309,7 +313,7 @@ steps:
             g -C "$w" fetch --quiet --no-tags "$PWD/$from" "+$trial:$trial" "+$default:$default" &&
             g -C "$w" symbolic-ref refs/remotes/origin/HEAD "$trial" &&
             g -C "$w" checkout --quiet -B "codeumbrella/$goal" "$sha" && own_name "$w" &&
-            copy_rules "$w" "$sha"
+            copy_rules "$w" "$default"
         - sh
         - &limit_needs_test |
           r=.codeumbrella/runs/{run}
@@ -2095,6 +2099,9 @@ steps:
   #
   # Before the first merge, the step writes the folder `approved-rules` again,
   # from the commit in `default-commit.txt`. An error there stops the run.
+  # In a task run of a goal, that file has the commit of the trial branch. The
+  # folder then comes from the newest commit of the default branch of
+  # `origin`. With no such commit, the step stops the run before the merge.
   take_master:
     type: command
     max_tries: &take_master_tries 3
@@ -2105,10 +2112,15 @@ steps:
           g="git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false"
           w=.codeumbrella/runs/{run}/work
           c=.codeumbrella/runs/{run}/clean
+          # A run of a goal sets no version. So it does not start the script.
+          goal=$(jq -r ".goal // empty" ".codeumbrella/runs/{run}/state.json" 2> /dev/null) || goal=
+          # none: the one line for a task of a goal with no commit of the
+          # default branch.
+          none() { echo "cannot find the default branch of origin. Set one on origin. In this project, set remote.origin.fetch to +refs/heads/*:refs/remotes/origin/*. Then run: codeumbrella resume {run}" >&2; exit 2; }
           $g init --quiet "$c" || exit 2
           $g -C "$c" config include.path ../../../../../.git/config || exit 2
-          $g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || exit 2
-          $g -C "$c" remote set-head origin --auto || exit 2
+          $g -c "remote.origin.fetch=+refs/heads/codeumbrella/*:refs/remotes/origin/codeumbrella/*" -C "$c" fetch --quiet --prune --recurse-submodules=no origin || { [ -z "$goal" ] || none; exit 2; }
+          $g -C "$c" remote set-head origin --auto || { [ -z "$goal" ] || none; exit 2; }
           n=$($g -C "$w" config --local --includes --list --name-only) || { echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
           n=$(printf "%s\\n" "$n" | grep -Evx "core\\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\\.origin\\.(url|fetch)|branch\\..*\\.(remote|merge)|user\\.(name|email)")
           if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
@@ -2124,8 +2136,6 @@ steps:
           script=.codeumbrella/set-version
           # has: the version script has the word. The word `two-texts` is the look.
           has() { [ -f "$script" ] && grep -q "$1" "$script"; }
-          # A run of a goal sets no version. So it does not start the script.
-          goal=$(jq -r ".goal // empty" "$r/state.json" 2> /dev/null) || goal=
           # count: the number of lines of the record of the errors.
           count() {
             n=$(wc -l < "$t") || exit 2
@@ -2199,9 +2209,20 @@ steps:
           $g -C "$w" fetch --quiet --recurse-submodules=no ../clean "+$default:$default" ${branch:+"+$branch:$branch"} || exit 2
           tip=$($g -C "$c" rev-parse --verify "$default^{commit}") || exit 2
           printf "%s\\n" "$tip" > .codeumbrella/runs/{run}/default-commit.txt || exit 2
-          # The rules files of that commit, before the first merge.
+          # The rules files, before the first merge. They come from that
+          # commit. In a task run of a goal, the target is the trial branch.
+          # The person did not see it, so they come from the default branch of
+          # `origin`.
+          rules=$tip
+          case $default in
+            refs/remotes/origin/codeumbrella/*)
+              asked=$($g -C "$c" ls-remote --symref origin HEAD) &&
+                name=$(printf "%s\\n" "$asked" | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p') &&
+                [ -n "$name" ] &&
+                rules=$($g -C "$c" rev-parse --verify --quiet "refs/remotes/origin/$name^{commit}") || none ;;
+          esac
           eval "$2"
-          approved_rules "$c" "$tip" || exit 2
+          approved_rules "$c" "$rules" || exit 2
           # merge <ref> [<option>]
           merge() {
             $g -c merge.conflictStyle=diff3 -C "$w" merge --no-edit --no-verify ${2:+"$2"} "$1" && return

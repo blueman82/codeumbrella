@@ -20,6 +20,7 @@ mod queue_same_millisecond;
 mod repairs_and_reminder;
 mod run_tests_step;
 mod simulated_claude;
+mod stop_card;
 mod two_attackers;
 mod waits_are_no_work;
 mod words_of_the_person;

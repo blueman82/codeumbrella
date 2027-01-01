@@ -67,7 +67,7 @@ The path has six parts. Each part has its own diagram below.
 ![Part 1: the plan](docs/diagrams/path-1-plan.svg)
 
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
-- The step `copy` writes `AGENTS.md` and `CLAUDE.md` of the base commit into `approved-rules`, where the workers read their rules.
+- The step `copy` writes `AGENTS.md` and `CLAUDE.md` of the base commit into `approved-rules`, where the workers read their rules. In a task run of a goal, these files come from the default branch.
 - The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
 - The plan step has 3 tries for the same fault. A new fault starts at 1 again, and so does each answer of yours. The steps `correct_words`, `repair`, `take_master`, `same_master` and `join_master` have the same rule.
 - The line `history` of these steps gives the number of the try. After 200 dollars for the run or 20 starts of the step, each start uses a try.
@@ -193,7 +193,7 @@ The path has six parts. Each part has its own diagram below.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
 - Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
 - Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
-- A run that stops before the merge keeps its copies until `codeumbrella clean` removes them. `resume` uses them.
+- A usual `codeumbrella stop` removes the copies of the run. Each other stop before the merge keeps them until `codeumbrella clean`. `resume` uses them.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
 - A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. With no line `auto_start` in the sheet, the supervisor does not start a queue task by itself. With that line, the end of a command starts the next one. With the block `conductor`, the yes to the list of a goal starts its runs.
 - A run from the queue stops at `look_at_tests`, as each run does.
