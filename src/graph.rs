@@ -1,6 +1,6 @@
 //! The instruction sheet: the steps of the factory and the rules between them.
 
-use crate::claude::INIT;
+use crate::engine::INIT;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, de::IgnoredAny};
 use std::{collections::BTreeMap, fs, io::Write as _, path::Path};

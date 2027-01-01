@@ -3653,3 +3653,80 @@ These sentences no longer apply:
 - D210: "A page that a rules file names comes from the work copy, as before."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D212.
+
+## D212. The factory looks for the words of a permission
+
+Date: 1 January 2027.
+
+The cause: D207 says that only the words of the person give a permission. It was only a text rule. An AI could start an answer with `The person gave this yes.` and write words that the person did not say.
+
+Two solutions were possible:
+
+- The command `codeumbrella answer` examines the words before it writes the answer. This is the selected solution.
+- A command step of the sheet examines the words after the answer. The run then has the answer before the check. It also gets to a project only after `init --update`.
+
+The selected solutions:
+
+- Each text with a start of the person gets the check, also a no. A command cannot know if a text gives a permission.
+- Only full sentences count, because a part of a sentence can have the opposite meaning.
+- The record is the Claude chats of the project from the time of the run. A press of Hollis in `pressed.jsonl` also counts.
+- A Codex chat is not a proof.
+- A dialog in which the AI put `answers` or `annotations` into its call is no proof. Its result can show words of the AI as words of the person.
+
+The check does not examine these things:
+
+- which of two runs at the same time the words are about
+- the sentences near a correct sentence, which can change its meaning
+- the words of the person in a task text
+- a start with letters of a different alphabet that look the same. Such a text gives no permission.
+- if the words agree with the yes or the no of the answer
+
+The known limits:
+
+- It finds invented and incorrect words. It does not stop an AI that changes a chat file or `pressed.jsonl`.
+- It does not stop an AI that sets `CLAUDE_CONFIG_DIR` or `HOME` to its own folder with invented chats. The person knows this and selected no lock.
+- A line end cuts a sentence, and so does the removal of a copied text. Thus a part of a sentence can count, such as the second line of `Do not` and `skip the test.`
+- Sentences of two different messages can be put together. An earlier message of the same run also counts at a subsequent question.
+- A text of an AI that the person copied with no mark counts.
+- An AI of the same user can also go around the check without a change of a file. It can start the code of Hollis, or type into a chat through a terminal or the screen.
+
+This change ends or changes these sentences:
+
+- `skills/codeumbrella/SKILL.md`: "Start a no text from the person with `The person gave this no.`"
+- `skills/codeumbrella/SKILL.md`: "After a no of the person, run `codeumbrella answer <run id> <step> no 'The person gave this no. <what the person said>'`."
+- `docs/rules/safety.md`: "An answer that refuses or takes back a permission counts with or without it."
+- D207, first known limit: "A chat can write an incorrect start or an incorrect quote. No check finds it."
+
+Rule: `docs/rules/safety.md`, the lines with the mark D212.
+
+## D213. A worker cannot hide a bad correction of the changelog
+
+Date: 31 December 2026.
+
+The cause: the check in `take_master` ran before the fetch and read `origin/master` of the work copy. A worker could move that ref. Git also read a tag or a branch with that name first. A trial gave a good result for each of these bad corrections. With an accepted proof, the run could also go to `plan` with no check.
+
+The selected solutions:
+
+- The check before `plan` is in `look_for_outdated_test`. It is smaller than a new step, and it changes no path of the sheet.
+- That step writes the commit of `default-commit.txt` into the ref of the default branch with `git update-ref`. Thus it keeps `GIT_ALLOW_PROTOCOL=none`.
+- The two steps refuse a `HEAD` that is not on the run branch, because `push` sends that branch.
+- After the third error, the step compares the commit of the run branch with the record. A `git checkout` alone does not end the check.
+- One shell function looks for links in the folder `.git` of the work copy. The two steps use it before they write there. Git writes through a link, also into a different project. The other steps that write there do not do this look.
+- `take_master` refuses a symbolic ref at a name of its fetch.
+
+The rejected solutions:
+
+- A new step between `fix_merge` and `look_for_outdated_test`.
+- A fetch from the copy `clean` in that step, with a different `GIT_ALLOW_PROTOCOL`.
+- The script gets the run branch as one more word.
+- The error tells the person to make a new commit. It is only a text and stops no error.
+- `take_master` removes that symbolic ref. Git then removes the log of the ref too, and that log can be a file of a different project.
+
+The known limit: the check trusts the git objects of the work copy, as before.
+
+This change ends these sentences of `docs/rules/merge.md`, with the mark D178:
+
+- "It then checks the correction before it fetches."
+- "A new commit of the person ends the check."
+
+Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D213.

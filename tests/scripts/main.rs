@@ -15,6 +15,7 @@ mod exporter_pauses;
 mod exporter_repairs;
 mod exporter_two;
 mod fuzz_repair;
+mod master_name;
 mod measure_folders;
 mod measure_rules;
 mod same_number;
