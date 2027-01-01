@@ -415,13 +415,13 @@ fn a_work_copy_that_is_a_link_stops_the_two_steps() {
     the_look_stops(&flow, "runs/run-1/work ", NEXT);
 }
 
-/// Git itself cannot read a folder `commondir`, so it stops each step before
-/// the look.
+/// Git itself cannot read a folder `commondir`. After that error, each step
+/// starts the look, which names the path and the next step.
 #[test]
 fn a_folder_commondir_stops_the_two_steps() {
     let flow = before_a_write();
     fs::create_dir(flow.run.dir.join("work/.git/commondir")).unwrap();
-    the_look_stops(&flow, "runs/run-1/work/.git/commondir", "");
+    the_look_stops(&flow, "runs/run-1/work/.git/commondir", NEXT);
 }
 
 #[test]

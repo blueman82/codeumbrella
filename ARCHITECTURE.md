@@ -67,7 +67,7 @@ The path has six parts. Each part has its own diagram below.
 ![Part 1: the plan](docs/diagrams/path-1-plan.svg)
 
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
-- The step `copy` writes each `.md` file of the base commit into `approved-rules`. The workers read their rules files and the named pages there. In a task run of a goal, these files come from the default branch.
+- The step `copy` writes each file of the base commit into `approved-rules`. The workers read their rules files and the named pages there. In a task run of a goal, these files come from the default branch.
 - The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
 - The plan step has 3 tries for the same fault. A new fault starts at 1 again, and so does each answer of yours. The steps `correct_words`, `repair`, `take_master`, `same_master` and `join_master` have the same rule.
 - The line `history` of these steps gives the number of the try. After 200 dollars for the run or 20 starts of the step, each start uses a try.
@@ -108,7 +108,7 @@ The path has six parts. Each part has its own diagram below.
 - `take_master` also merges the branch of the run from GitHub, if it is there. Thus a new commit of a different person there gets all checks.
 - The step `same_master` comes before `merge`. It sends the run to `join_master` if master or the run branch on GitHub changed. It has 3 tries for the same commit of master.
 - The step `take_master` has 3 tries for the same commit of master. A merge with a `conflict` stays open for the builder step `fix_merge`, and then `take_master` runs again. A `conflict` in `.github`, `.claude` or `.codeumbrella` stops the run at the first try. The version script repairs a `conflict` of only the version number.
-- Two texts of one entry of `CHANGELOG.md` also go to `fix_merge`. The third such error stops the run.
+- Two texts of one entry of `CHANGELOG.md` also go to `fix_merge`. A correction is good only with `HEAD` on the run branch. The third such error stops the run.
 - A merge can make an approved test incorrect. The builder then gives a line `Outdated test:` with a proof. The step `look_for_outdated_test` reads it after a bad `build`, `repair` or `fix_merge`. It has no AI.
 - With an accepted proof, the run goes to `plan`, and the merge stays in the branch. You always see the new test at `look_at_tests`. Each other bad `fix_merge` goes to `fix_merge` again, with 3 tries.
 - The same test can be bad again with the same commit of the default branch. Then the run stops for you.
@@ -192,7 +192,7 @@ The path has six parts. Each part has its own diagram below.
 - After the merge, the step `save_lessons` adds the changes of that paper to `.codeumbrella/lessons.md`. Git does not see that file.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
 - Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
-- Then the step `clean_up` removes the two copies `work` and `clean`. The notebook, the log and the papers stay.
+- Then the step `clean_up` removes the two copies `work` and `clean`, and `approved-rules`. The notebook, the log and the papers stay.
 - A usual `codeumbrella stop` removes the copies of the run. Each other stop before the merge keeps them until `codeumbrella clean`. `resume` uses them.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
 - A line `Needs:` in a queue file names an earlier queue task. The task is held until that task is done with its merge. `codeumbrella queue` shows the cause in a line `Held:`. `codeumbrella run --next` starts the first task that is not held and moves its file into the run as `task.txt`. With no line `auto_start` in the sheet, the supervisor does not start a queue task by itself. With that line, the end of a command starts the next one. With the block `conductor`, the yes to the list of a goal starts its runs.

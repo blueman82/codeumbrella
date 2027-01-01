@@ -20,6 +20,7 @@ mod goal_page_and_note;
 mod init_update;
 mod kill_repair;
 mod leftover_lock;
+mod linked_stop;
 mod needs;
 mod note_control;
 mod own_words;

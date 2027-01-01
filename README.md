@@ -20,7 +20,7 @@ The learner turns each problem of a run into a lesson. A lesson that a test can 
 
 Each no of the person or of a chat gives a lesson, or the learner tells the cause.
 
-After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run. The steps that keep lessons and follow-up tasks work only with the record of the merge.
+After the merge, the step `save_lessons` adds the entries to `.codeumbrella/lessons.md`. A run that repairs a problem marks its entry with a strikethrough. The step `tidy_lessons` removes such an entry after the merge of its PR. Then the step `clean_up` removes the two copies of the run and the copy of the approved files. The steps that keep lessons and follow-up tasks work only with the record of the merge.
 
 Git does not see the file `.codeumbrella/lessons.md`. The workers of the next run read it.
 
@@ -497,7 +497,7 @@ A run with the status `Running` stops the update. So do a new run folder with no
 | Stop | Yes | No, with your text |
 |---|---|---|
 | The tests | The builder starts. | The planner writes the tests again. |
-| The PR | The supervisor merges. Then it adds the lessons to `.codeumbrella/lessons.md`, and removes done entries with a merged PR. Then it puts the follow-up tasks into the queue. Then `clean_up` removes the two copies of the run. | The planner corrects the spec and the tests. You see the tests again. The same PR gets the new code, a new title and a new text. |
+| The PR | The supervisor merges. Then it adds the lessons to `.codeumbrella/lessons.md`, and removes done entries with a merged PR. Then it puts the follow-up tasks into the queue. Then `clean_up` removes the two copies of the run and the copy of the approved files. | The planner corrects the spec and the tests. You see the tests again. The same PR gets the new code, a new title and a new text. |
 
 A point of your task can have two meanings. Then the planner makes a decision and lists it at the top of the spec. At the tests stop, the chat tells you each such decision. In a terminal, read the top of `.codeumbrella/runs/<run-id>/papers/spec/spec.md`.
 
@@ -564,7 +564,7 @@ Codex gets the same hook. It can skip a hook that you did not trust, and then no
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
 | `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. With `auto_start`, it also ends the hold of a run that stopped with a fault. The status becomes Stopped, and the copies of the run go away, as the part about `clean` tells. Run it with no sandbox, and only when you say stop. `stop` of a goal also ends its task runs. |
-| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper or after a cleanup that removed its folders. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
+| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper, a refused work copy or a cleanup that removed its folders. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
 | The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
 | `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector. Each decision has one line with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
 

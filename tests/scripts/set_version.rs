@@ -472,6 +472,18 @@ fn a_graft_of_a_worker_changes_nothing() {
 // The errors
 // ---------------------------------------------------------------------
 
+#[test]
+fn a_shallow_clone_stops_the_script_with_the_next_step() {
+    let mut project = Project::new("3.7.2", &log(""));
+    project.master_gets("3.7.3", &log(""));
+    let origin = format!("file://{}", project.top.join("origin.git").display());
+    let clone = ["clone", "--quiet", "--depth", "1", &origin, "shallow"];
+    git(&project.top, &clone);
+    project.work = project.top.join("shallow");
+    project.stops_with("is a shallow clone");
+    project.stops_with("git fetch --unshallow");
+}
+
 /// Master has one earlier line, and the work copy has one new repair. An
 /// error that the script does not see gives an incorrect number.
 fn with_a_repair() -> Project {

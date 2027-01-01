@@ -1430,6 +1430,13 @@ fn cannot_continue(run: &Run) -> bool {
     }
 }
 
+/// Tells if the note has the error of the look for links of the sheet. A new
+/// start of the step gives that error again. The words of the command also have
+/// the sentence, so it counts only directly before the line of the command.
+fn refused_work(note: &str) -> bool {
+    note.contains("Start the task again in a new run.\nThe command")
+}
+
 /// How to start the task of a run that cannot continue.
 fn start_over(dir: &Path) -> String {
     let lines = events(dir).unwrap_or_default();
@@ -2157,6 +2164,9 @@ fn show(
         out.line("A person must put the paper back first.")?;
     } else if state.status == Status::Stopped && cannot_continue(run) {
         out.line("This run cannot continue, because a cleanup removed its folders.")?;
+        out.line(&start_over(&run.dir))?;
+    } else if state.status == Status::Stopped && refused_work(&state.note) {
+        out.line("This run cannot continue, because a step refused its work copy.")?;
         out.line(&start_over(&run.dir))?;
     } else if state.status == Status::Stopped {
         out.line(&format!("To continue: codeumbrella resume {id}"))?;
@@ -3053,8 +3063,14 @@ fn start_state(runs: &Path, max: u32, count: usize) -> String {
     } else if let [first, others @ ..] = faults.as_slice() {
         let others = u64::try_from(others.len()).unwrap_or(u64::MAX);
         let others = log::count(others, "other run");
+        let refused = Run::open(runs.join(first)).is_ok_and(|r| refused_work(&r.state.note));
+        let resume = if refused {
+            String::new()
+        } else {
+            format!("`codeumbrella resume {first}`, ")
+        };
         format!(
-            "held, {first} has a fault, and {others}. Run `codeumbrella resume {first}`, `codeumbrella requeue {first}`, `codeumbrella stop {first}` or `codeumbrella clean {first}`. `stop` and `clean` can remove the folder `work` of the run."
+            "held, {first} has a fault, and {others}. Run {resume}`codeumbrella requeue {first}`, `codeumbrella stop {first}` or `codeumbrella clean {first}`. `stop` and `clean` can remove the folder `work` of the run."
         )
     } else {
         format!("on, {count} of {max} runs at work")
