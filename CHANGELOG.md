@@ -6,8 +6,17 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: after `codeumbrella clean`, `resume` refuses a run with no record of a merge. To start the task again, use the step that `status` names. A run that you merged by hand can then no longer do its last steps.
+- `codeumbrella clean` and `codeumbrella stop` also remove the rule files of a run, a full copy of the project files.
+- `codeumbrella stop` keeps the folders of a run that opens its PR at that time.
+
 ### Fixed
 
+- After a removal that failed, `status` and `requeue` name a next step that works.
+- `status` of a run or a goal after `clean` no longer offers `resume`.
+- A `resume` or an `answer` no longer continues a run if its `stop` did not come to its end.
 - The chat page puts the text of a task or a goal in single quotes. So the shell runs no code from it.
 - The writer no longer takes the summary of a worker as the proof of a sentence. A check result stays a proof. A sentence with no proof stays open, and an `order` in Hollis then waits for you. Run `codeumbrella init --update`.
 - The checker takes a stopped command as no result only for a part of the test command. Run `codeumbrella init --update`.

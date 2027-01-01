@@ -3570,7 +3570,11 @@ The two solutions:
 
 The file `stop-asked` keeps the word of the person when a stop does not come to its end. The Mac can stop before `stop` ended the command of the run. Then the next command writes `kill` and keeps the folders. At that time, the factory cannot see if the run continued after the kill of `stop`.
 
-One limit stays. A stop in the seconds between the start of a PR on GitHub and its line in `log.jsonl` removes the folders. No file shows that PR at that time.
+The limit was not only some seconds. GitHub can make the PR, and its answer does not come back. Then the run has `pushed` and no PR link until a person acts. A `stop` in that time removed the folders.
+
+From D221 on, `stop` keeps the folders at the step `open_pr`.
+
+A limit stays. A run can have a PR with no link in `log.jsonl` at a different step. An example is a change of `at` by hand. A `stop` then removes the folders. The same occurs in a sheet with a different name for that step.
 
 These rule sentences no longer apply:
 
@@ -3870,7 +3874,7 @@ The cost is disk space: one copy of the project files for each run, and two duri
 
 The known limits:
 
-- A stopped run keeps its folder. `codeumbrella clean` does not remove it.
+- A stopped run keeps its folder. `codeumbrella clean` does not remove it. From D221 on, this limit does not apply.
 - In a run of an earlier version, a named `.md` page that is not in the folder is no rule. A page with a different name end comes from the work copy there. A worker can change it, and a different worker then reads it.
 - A task run ends these limits at `take_master`. A run of a goal has no such step, so they stay until its end.
 - The version before D214 wrote only the `AGENTS.md` and `CLAUDE.md` files. A run of that version has no named `.md` page.
@@ -3960,3 +3964,34 @@ This change ends these sentences:
 - The comment of `write_pr` in `graph.example.yaml`: "It is an open item of the checklist only if the log also does not show it."
 
 Rule: `roles/writer.md`, rule 7. `roles/checker.md`, rule 16. `docs/rules/versions.md`, the line with the mark D220. `skills/codeumbrella/SKILL.md`. The comment of `write_pr` in `graph.example.yaml`.
+
+## D221. A cleanup of a stopped run removes only what can go, and tells the next step
+
+Date: 1 January 2027.
+
+The cause: after `stop` or `clean`, `status` and `resume` did not agree, and full copies of the project stayed on the disk.
+
+The decisions:
+
+- One function tells if a stopped run can continue. `status` and `resume` use it. After `clean`, a run with no merge cannot continue, and `resume` refuses it. The other selection was to offer `resume`. We rejected it, because the next worker then has no work copy and no rule files.
+- `requeue` continues to refuse a run with the file `stop-asked`. Its error names `clean` after the start of a removal. The task starts again only after the person repairs the folder that stays.
+- `stop` keeps the folders of a run with the file `pushed` at the step `open_pr`. A run that stopped there with no PR keeps them until `clean`.
+- A command looks for the file `stop-asked` again after it has all locks of the run. A repair can miss it while a different command holds the lock of the run folder.
+- `clean` continues to remove the folders of a run with an open PR. To keep them, the copies of each closed PR would stay until a person names the run.
+- If `clean` cannot write the event `closed`, it removes nothing of a Stopped run with no merge. `resume` can continue that run.
+- After `clean` of a task run of a goal, the goal does not continue it. `status` and the page name `requeue` of the task run first.
+- `requeue` of a run at `open_pr` with no PR link works as before. If GitHub made the PR, a second PR for the same task is possible.
+- A run that stopped for a changed paper cannot continue after `clean`, as each other run. The cleanup text comes before the paper text.
+
+A procedure that goes away: `clean` can close a run after its push, with no file `merged`. After a merge by hand, `resume` cannot then do the last steps of that run.
+
+These sentences no longer apply:
+
+- D209: "A stop in the seconds between the start of a PR on GitHub and its line in `log.jsonl` removes the folders."
+- D209: "No file shows that PR at that time."
+- D218: "A stopped run keeps its folder."
+- D218: "`codeumbrella clean` does not remove it."
+- `README.md`: "After `clean` of a run with a different cause, `resume` works."
+- `skills/codeumbrella/SKILL.md`: "After `clean` of a run with a different cause, `resume` works."
+
+Rule: `docs/rules/safety.md`, the lines with the mark D221.

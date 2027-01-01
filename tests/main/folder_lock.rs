@@ -8,7 +8,7 @@ use crate::common;
 
 use serde_json::Value;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::time::SystemTime;
 use std::{env, fs};
 
@@ -213,4 +213,54 @@ fn a_repair_that_cannot_start_ps_keeps_no_lock() {
 #[test]
 fn a_stop_that_cannot_start_ps_keeps_no_lock() {
     a_dead_run_keeps_no_lock("stop");
+}
+
+/// A simulated `kill`. It makes the file `kill.saw` next to it, and then it
+/// waits for the file `kill.go`. Then it tells that the command is dead.
+const KILL_WAITS: &str = r#"#!/bin/sh
+: > "$0.saw"
+n=0
+while ! test -f "$0.go" && test "$n" -lt 2400; do
+    sleep 0.05
+    n=$((n + 1))
+done
+echo "kill: 1: No such process" >&2
+exit 1
+"#;
+
+/// `clean` comes after the first look of `resume` and before its locks. So
+/// `resume` looks again with the locks.
+#[test]
+fn a_resume_does_not_continue_a_run_that_clean_closed_at_that_time() {
+    let dir = project();
+    let id = waiting(&dir);
+    let folder = dir.join(".codeumbrella/runs").join(&id);
+    let path = usual(&dir);
+    let o = cu(&dir, &path, &["answer", &id, "ask", "no"]);
+    says(&o, "Status:   Stopped");
+    let mut gone = Command::new("true").spawn().expect("start true");
+    gone.wait().expect("wait for true");
+    fs::write(folder.join("lock.dead"), gone.id().to_string()).expect("write lock.dead");
+    let bin = dir.join("bin");
+    common::put_tool(&bin, "kill", KILL_WAITS);
+    let held = fs::File::open(&folder).expect("open the run folder");
+    held.try_lock().expect("lock the run folder");
+
+    let mut resume = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
+    resume.args(["resume", &id]).current_dir(&*dir);
+    resume.env("PATH", &path).env("HOME", dir.join("home"));
+    resume.env("XDG_CONFIG_HOME", dir.join("config"));
+    resume.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let child = resume.spawn().expect("start resume");
+    let saw = bin.join("kill.saw");
+    common::wait_for(common::SILENCE, "the lock", || 0, || saw.exists());
+    says(&cu(&dir, &path, &["clean", &id]), "Removes:");
+    let before = record(&folder);
+    held.unlock().expect("unlock the run folder");
+    fs::write(bin.join("kill.go"), "").expect("let kill end");
+
+    let o = common::finish(child);
+    says(&o, "cannot continue, because a cleanup removed its folders.");
+    assert_eq!(o.status.code(), Some(1), "{}", all(&o));
+    assert!(record(&folder) == before, "resume changed the run");
 }

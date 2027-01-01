@@ -48,7 +48,7 @@ codeumbrella init --update # merge the new defaults with the changes of the proj
 codeumbrella run "<task>" # start a run for a task
 codeumbrella goal "<goal>"|--next # divide a goal into queue tasks: role `task_planner`. `--next`: the first of `goals/`
 codeumbrella run --next # start the first task of the queue that is not held, or give an error. Other runs can be active
-codeumbrella clean [run-id] # remove `work`, `clean` and the marked temp folders of each Done or Stopped run (not those of a stopped goal), or of one
+codeumbrella clean [run-id] # remove the copies, temp folders and rule files of each Done or Stopped run (not those of a stopped goal), or of one
 codeumbrella --min-free-gb <number> run "<task>" # `run` and `run --next` start no run below this free disk space. Default 10 GB, 0 is off
 codeumbrella queue # show the tasks that wait: the file name, `Files:` and `Purpose:`. A held task gets `Held:`. `auto-start.off` stops automatic starts
 codeumbrella status [run-id] # show where a run is: the step of this moment and the total of the workers. After a kill, it repairs the run first. `auto_start` adds `Starts:`

@@ -116,7 +116,9 @@ The last question is `approve_goal`. Answer it with `codeumbrella answer <run-id
 
 Before your yes, read the full result of `show_goal`. It lists each step that you must do by hand. It also lists each test that did not run and each changed approved test. The PR text has the same lists.
 
-A task run that stops or waits holds only the tasks that need it. `codeumbrella status <goal run id>` shows the cause and the next commands. For a stopped run, use `codeumbrella resume` or `codeumbrella requeue`. For a run that waits, use `codeumbrella answer`. Change no `state.json`. Then run `codeumbrella resume <goal run id>`.
+A task run that stops or waits holds only the tasks that need it. `codeumbrella status <goal run id>` shows the cause and the next commands. For a stopped run, use `codeumbrella resume` or `codeumbrella requeue`.
+
+After `clean` of that run, `resume` does not work, and `requeue` does. For a run that waits, use `codeumbrella answer`. Change no `state.json`. Then run `codeumbrella resume <goal run id>`.
 
 ## The queue
 
@@ -212,14 +214,18 @@ After a goal that stopped, or your no at `approve_goal`, no goal starts until yo
 The option `--min-free-gb <number>` sets a different limit, and 0 turns the check off.
 
 The command `codeumbrella clean` removes the copies of each run with status `Done` or `Stopped`. It keeps those of a stopped goal and its open task runs.
+
+It also removes the rule files of such a run: the folder `approved-rules`, a full copy of the project files. A merged run that is `Stopped` keeps them.
 With the line `auto_start`, it also ends the hold of each run with a fault that it cleans. It prints a line `Closed:` for each such run. With a goal id, it also prints one for each task fault that it ends.
 Before `clean` removes the copies of a stopped run, it names the run, its cause and its work.
 
-`codeumbrella stop` also removes the copies of the run that you stop. It first names each folder, and tells which work is only there. The run then cannot continue. `status` tells how to start the task again: with `requeue` for a task of the queue, else with its text in `state.json`.
+`codeumbrella stop` also removes the copies and the rule files of the run that you stop. It first names each folder, and tells which work is only there. The run then cannot continue. `status` tells how to start the task again: with `requeue` for a task of the queue, else with its text in `state.json`.
 
-`stop` keeps the copies of some runs. These are a goal, a task run of an open goal, a merged run and a run with an open PR. Each other stop keeps the copies too. Examples are a kill, a restart of the computer, an error and your no.
+`stop` keeps the copies of some runs. These are a goal, a task run of an open goal, a merged run and a run with an open PR. A run that opens its PR at that time also keeps them. Each other stop keeps the copies too. Examples are a kill, a restart of the computer, an error and your no.
 
-`resume` refuses a run that you stopped, if its folder `work` is gone. A merged run can continue. After `clean` of a run with a different cause, `resume` works. But a step that uses the removed copies stops the run again.
+After `clean`, a run cannot continue, also a goal. `resume` refuses it. A merged run can continue. `resume` also refuses a run that you stopped, if its folder `work` is gone.
+
+If a folder stays after `clean` or `stop`, `status` names `codeumbrella clean <run-id>`. That command names the folder and the cause. A task run of a goal with no folders cannot continue with `resume`. Use `codeumbrella requeue` for it, and then `resume` of the goal.
 
 ## Before a run
 
@@ -564,7 +570,7 @@ Codex gets the same hook. It can skip a hook that you did not trust, and then no
 | `.codeumbrella/runs/<run-id>/log.jsonl` | One line for each step: time, result, seconds. A worker step also gets the numbers of its worker, for example `dollars`. |
 | `.codeumbrella/runs/<run-id>/<step>.<number>.trace.jsonl` | All that one worker did. |
 | `codeumbrella stop <run-id>` | Ends an active run: its command and its workers. It also ends a run that waits at a question. With `auto_start`, it also ends the hold of a run that stopped with a fault. The status becomes Stopped, and the copies of the run go away, as the part about `clean` tells. Run it with no sandbox, and only when you say stop. `stop` of a goal also ends its task runs. |
-| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper, a refused work copy or a cleanup that removed its folders. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
+| `codeumbrella resume <run-id>` | Tries the stopped step again. A stopped run prints this line, but not after a changed paper, a refused work copy or a cleanup of its folders. Run it only after you say yes. This rule is not for a `known cause`. At a step with parallel checkers, it starts only the checkers with no result. A goal can start at the step of `again`. |
 | The line `Cause:` of `codeumbrella status` | The line of the inspector: the cause of the stop, the proof and the next step. The inspector is a worker that only reads. |
 | `.codeumbrella/runs/<run-id>/inspector.jsonl` | The record of the inspector. Each decision has one line with the time, the step, the cause, the proof and the result. The line `Record:` of the status gives its path. |
 
@@ -576,7 +582,7 @@ Nine stops have their own cause:
 
 | The note says | What you do |
 |---|---|
-| A paper is not as its writer left it | A worker changed a paper. Put the paper back, or start a new run. `resume` does not help. |
+| A paper is not as its writer left it | A worker changed a paper. Put the paper back, or start a new run. `resume` does not help. After `clean`, only a new run helps. |
 | The step `no_locked_files` gave a bad result | The work changes `.github`, `.claude` or `.codeumbrella`. If the task must do that, remove the folder from that step in `graph.yaml`. |
 | `Parked:` | The same fault stayed after all its tries, or the cost is at its limit. The file `history-<step>.jsonl` in the run folder has the proof. Change the task text and start a new run, or use `resume` for new tries. |
 | The line `Cause:` starts with `New task:` | No try of the run can do the task as its text is. Change the task text and start a new run. |

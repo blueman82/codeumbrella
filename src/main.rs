@@ -43,6 +43,16 @@ const STOP_ASKED: &str = "stop-asked";
 const REMOVING: &str = "removing\n";
 /// The cause in the event `stopped` of a stop of the person.
 const PERSON_STOP: &str = "person_stop";
+/// The step that pushes no more and opens the PR.
+const OPEN_PR: &str = "open_pr";
+/// The file and the folders with the rules of a run. The file tells that the
+/// first folder has all its files, so it goes away first.
+const RULES: [&str; 4] = [
+    "approved-rules.full",
+    "approved-rules",
+    "approved-rules.new",
+    "approved-rules.old",
+];
 
 /// The bytes of 1 GB.
 const GB: u64 = 1_000_000_000;
@@ -207,7 +217,8 @@ enum Cmd {
     },
     /// Show the tasks that wait in the queue, and why a task is held.
     Queue,
-    /// Remove the copies of each Done or Stopped run, or of one such run.
+    /// Remove the copies of each Done or Stopped run, or of one such run. Then a
+    /// Stopped run cannot continue, but a run that merged its PR can.
     Clean { run: Option<String> },
     /// Show where a run is. Without an id: the newest run.
     Status {
@@ -234,7 +245,8 @@ enum Cmd {
     },
     /// End an active run, or the hold of a run that stopped with a fault. Then
     /// remove its work copies. But keep them for a goal and for a task run of
-    /// an open goal. Also keep them for a merged run and a run with a PR.
+    /// an open goal. Also keep them for a merged run, a run with a PR and a run
+    /// that opens its PR.
     /// Only after the person says to stop it.
     Stop { run: String },
     /// Put the task of a stopped queue run back into the queue, under its old name.
@@ -312,17 +324,32 @@ fn lock_run(cli: &Cli, dir: &Path, out: &mut Out) -> Result<Lock> {
     let command = CommandLock::take(dir)?.context(busy)?;
     let resume = matches!(cli.command, Cmd::Resume { .. });
     // Before the repair, so a refused `resume` changes nothing.
-    if resume && removing(dir) {
-        return Err(no_folders(dir));
+    if resume {
+        check_continue(dir)?;
     }
     repair_locked(dir, &command, resume, out)?;
     let _folder = command.folder().context(busy)?;
     let lock = Lock::take(dir)?;
+    // The repair does nothing while a different command holds the lock of the
+    // run folder. So a `stop` that did not come to its end can still be there.
+    if stop_asked(dir).is_some() {
+        if removing(dir) {
+            return Err(no_folders(dir));
+        }
+        let id = run_id(dir);
+        let next = if resume {
+            "Run the same command again.".to_owned()
+        } else {
+            format!("Run `codeumbrella status {id}`, which completes the stop.")
+        };
+        bail!("the stop of the run {id} did not come to its end. {next}");
+    }
     ensure!(!stop_pending(dir)?, "the run still has commands to stop");
-    // With the lock, no `requeue` can come between this check and the start.
+    // With the lock, no `requeue` or `clean` can come between this check and
+    // the start.
     if let Cmd::Resume { run, .. } = &cli.command {
         check_owner(dir, run)?;
-        check_folders(dir)?;
+        check_continue(dir)?;
     }
     Ok(lock)
 }
@@ -799,7 +826,7 @@ fn goes_on(run: &mut Run, graph: &Graph) -> Result<bool> {
     match run.state.status {
         Status::Running => Ok(true),
         Status::Waiting => run.apply_rule(graph),
-        Status::Stopped if killed(&run.dir)? => {
+        Status::Stopped if killed(&run.dir)? && cleaned(run)?.is_none() => {
             if let Some(at) = &run.state.at {
                 run.state.tries.remove(at);
                 log::event(&run.dir, "resumed", json!({"step": at, "by": "goal"}));
@@ -1120,6 +1147,7 @@ fn clean(runs: &Path, only: Option<&str>, auto: bool, out: &mut Out) -> Result<(
         let Some(status) = status_of(&dir).filter(|s| ended(*s)) else {
             continue;
         };
+        let merged = has_entry(&dir, "merged");
         if status == Status::Stopped {
             // Look before the event, which ends the fault.
             let held = auto && open_fault(runs, &dir);
@@ -1141,10 +1169,19 @@ fn clean(runs: &Path, only: Option<&str>, auto: bool, out: &mut Out) -> Result<(
                 }
                 Err(e) => {
                     log::print_line(&mut io::stderr(), &format!("Not closed: {id}: {e:#}"))?;
+                    // `resume` can continue the run, so all its folders stay.
+                    if !merged {
+                        if !copies(&dir, &id, &temp, true).is_empty() {
+                            not_cleaned(out, &id, "the run can continue, so its folders stay")?;
+                            complete = false;
+                        }
+                        continue;
+                    }
                 }
             }
         }
-        let copies = copies(&dir, &id, &temp);
+        // The steps after a merge can continue, and their workers read the rules.
+        let copies = copies(&dir, &id, &temp, status == Status::Done || !merged);
         if status == Status::Stopped && !copies.is_empty() {
             let lines = events(&dir).unwrap_or_default();
             let why = stop_why(&lines).map_or_else(|| "no known cause".to_owned(), hide);
@@ -1172,15 +1209,18 @@ fn task_faults(runs: &Path, goal: &str) -> Result<Vec<PathBuf>> {
     Ok(dirs.filter(|d| open_fault(runs, d)).collect())
 }
 
-/// The folders of the run `id` that are there: `work`, `clean` and its marked
-/// temp folders. A run folder that is a link has none.
-fn copies(dir: &Path, id: &str, temp: &BTreeMap<PathBuf, String>) -> Vec<PathBuf> {
+/// The folders of the run `id` that are there: `work`, `clean`, its marked
+/// temp folders and, with `rules`, the paths of `RULES`. A run folder that is a
+/// link has none.
+fn copies(dir: &Path, id: &str, temp: &BTreeMap<PathBuf, String>, rules: bool) -> Vec<PathBuf> {
     if !fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
         return Vec::new();
     }
     let marked = temp.iter().filter(|(_, run)| *run == id);
     let own = [dir.join("work"), dir.join("clean")].into_iter();
+    let rules = RULES.iter().filter(|_| rules).map(|name| dir.join(name));
     own.chain(marked.map(|(path, _)| path.clone()))
+        .chain(rules)
         .filter(|path| fs::symlink_metadata(path).is_ok())
         .collect()
 }
@@ -1209,14 +1249,25 @@ fn announce(dir: &Path, copies: &[PathBuf], out: &mut Out) -> Result<()> {
 /// Removes the folders `copies` of the run `id`. Gives the freed bytes, and
 /// `false` if a folder stays.
 fn remove_copies(id: &str, copies: &[PathBuf], out: &mut Out) -> Result<(u64, bool)> {
-    let (mut freed, mut all) = (0_u64, true);
+    let (mut freed, mut all, mut rules_stay) = (0_u64, true, false);
     for path in copies {
+        // With the first file of the rules, all of the rules stay.
+        if rules_stay && RULES.iter().any(|name| path.ends_with(name)) {
+            continue;
+        }
         let before = size(path);
-        // `remove_dir_all` removes a link itself and does not follow it.
-        if let Err(e) = fs::remove_dir_all(path) {
+        // A link goes away itself. No removal follows it.
+        let folder = fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
+        let removed = if folder {
+            fs::remove_dir_all(path)
+        } else {
+            fs::remove_file(path)
+        };
+        if let Err(e) = removed {
             let shown = hide(&path.display().to_string());
             not_cleaned(out, id, &format!("{shown}: {e}"))?;
             all = false;
+            rules_stay |= path.ends_with(RULES[0]);
         }
         freed = freed.saturating_add(before.saturating_sub(size(path)));
     }
@@ -1318,7 +1369,8 @@ fn stop_keeps(dir: &Path) -> bool {
         || run.state.is_goal
         || run.state.goal.as_ref().is_some_and(open)
         || has_entry(dir, "merged")
-        || has_entry(dir, "pushed") && pull()
+        // At that step, GitHub can have a PR before the log has its link.
+        || has_entry(dir, "pushed") && (run.state.at.as_deref() == Some(OPEN_PR) || pull())
 }
 
 /// Removes the folders of the run that the person stopped, after the message.
@@ -1349,7 +1401,7 @@ fn clean_stopped(
             }
         };
     }
-    let copies = copies(dir, &id, &temp_folders());
+    let copies = copies(dir, &id, &temp_folders(), true);
     if copies.is_empty() {
         drop_asked(dir);
         return Ok(());
@@ -1411,23 +1463,53 @@ fn complete_stop(
     Ok(())
 }
 
-/// Tells if a cleanup removed the folders that the run needs to continue.
-fn cannot_continue(run: &Run) -> bool {
-    if has_entry(&run.dir, "merged") {
-        return false;
-    }
-    if removing(&run.dir) {
-        return true;
-    }
-    let Ok(lines) = events(&run.dir) else {
-        return false;
-    };
-    let closed = since_stop(&lines, "closed");
-    if run.state.is_goal {
-        !has_entry(&run.dir, "clean") && closed
+/// What a cleanup left of the folders of a run that cannot continue.
+#[derive(Clone, Copy, PartialEq)]
+enum Cleaned {
+    /// All folders are gone.
+    All,
+    /// One or more folders stay.
+    Part,
+}
+
+/// Looks at the folders of the run in `dir`, which `copies` names.
+fn folders_left(dir: &Path) -> Cleaned {
+    if copies(dir, &run_id(dir), &temp_folders(), true).is_empty() {
+        Cleaned::All
     } else {
-        !has_entry(&run.dir, "work") && (closed || stop_why(&lines) == Some(PERSON_STOP))
+        Cleaned::Part
     }
+}
+
+/// Tells if a Stopped run cannot continue, because a cleanup of its folders
+/// started. A run that merged can continue.
+///
+/// # Errors
+/// Gives an error if the command cannot read the events.
+fn cleaned(run: &Run) -> Result<Option<Cleaned>> {
+    if has_entry(&run.dir, "merged") {
+        return Ok(None);
+    }
+    if !removing(&run.dir) {
+        let lines = events(&run.dir)?;
+        let by_stop = !run.state.is_goal
+            && !has_entry(&run.dir, "work")
+            && stop_why(&lines) == Some(PERSON_STOP);
+        if !closed(&lines) && !by_stop {
+            return Ok(None);
+        }
+    }
+    Ok(Some(folders_left(&run.dir)))
+}
+
+/// Tells if the newest of the events `stopped`, `resumed` and `closed` is
+/// `closed`.
+fn closed(lines: &[Value]) -> bool {
+    let names = ["stopped", "resumed", "closed"];
+    let last = lines
+        .iter()
+        .rfind(|l| names.iter().any(|n| l["event"] == *n));
+    last.is_some_and(|l| l["event"] == "closed")
 }
 
 /// Tells if the note has the error of the look for links of the sheet. A new
@@ -1437,43 +1519,78 @@ fn refused_work(note: &str) -> bool {
     note.contains("Start the task again in a new run.\nThe command")
 }
 
-/// How to start the task of a run that cannot continue.
-fn start_over(dir: &Path) -> String {
+/// Tells if the run has a PR link in its log and a record of its push.
+fn has_pr(dir: &Path) -> bool {
+    let log = fs::read(dir.join("log.jsonl")).unwrap_or_default();
+    has_entry(dir, "pushed") && String::from_utf8_lossy(&log).contains("/pull/")
+}
+
+/// How to start the task of a run that cannot continue. `stays` tells that a
+/// folder of the run is still there.
+fn start_over(dir: &Path, stays: bool) -> String {
     let lines = events(dir).unwrap_or_default();
     let from_queue = |l: &Value| l["event"] == "started" && l["queue_file"].is_string();
-    if lines.iter().any(from_queue) && !since_stop(&lines, "requeued") {
-        format!(
-            "To start the task again: codeumbrella requeue {}",
-            run_id(dir)
-        )
-    } else {
+    let id = run_id(dir);
+    if !lines.iter().any(from_queue) || since_stop(&lines, "requeued") {
         "The text of its task is in the field 'task' of state.json.".to_owned()
+    } else if has_pr(dir) && !has_entry(dir, "merged") {
+        format!(
+            "Look at the PR on GitHub. If it merged, its task is complete. If it did not merge, close it. Then: codeumbrella requeue {id} --not-merged"
+        )
+    } else if stays {
+        format!("After that, to start the task again: codeumbrella requeue {id}")
+    } else {
+        format!("To start the task again: codeumbrella requeue {id}")
     }
 }
 
-/// The error of `resume` for a run with no folders.
-fn no_folders(dir: &Path) -> anyhow::Error {
-    let (id, next) = (run_id(dir), start_over(dir));
-    anyhow!("the run {id} cannot continue, because a cleanup removed its folders. {next}")
+/// The lines after the cause of a run that cannot continue.
+fn next_steps(dir: &Path, left: Cleaned) -> Vec<String> {
+    let stays = left == Cleaned::Part;
+    let clean = stays.then(|| {
+        let id = run_id(dir);
+        format!("Some folders stay. To remove them: codeumbrella clean {id}")
+    });
+    clean.into_iter().chain([start_over(dir, stays)]).collect()
 }
 
-/// Gives an error if the person stopped the run and its work is gone.
-fn check_folders(dir: &Path) -> Result<()> {
+/// The cause that `status` gives for a run that cannot continue.
+fn cleanup_cause(left: Cleaned) -> &'static str {
+    match left {
+        Cleaned::All => "because a cleanup removed its folders.",
+        Cleaned::Part => "because a cleanup of its folders started.",
+    }
+}
+
+/// The error of `resume` for a run that cannot continue.
+fn no_folders(dir: &Path) -> anyhow::Error {
+    let (id, left) = (run_id(dir), folders_left(dir));
+    let (cause, stays) = (cleanup_cause(left), left == Cleaned::Part);
+    let clean = if stays {
+        format!(" Some folders stay. To remove them, run `codeumbrella clean {id}`.")
+    } else {
+        String::new()
+    };
+    let next = start_over(dir, stays);
+    anyhow!("the run {id} cannot continue, {cause}{clean} {next}")
+}
+
+/// Gives an error if the run cannot continue after a cleanup.
+fn check_continue(dir: &Path) -> Result<()> {
+    if removing(dir) {
+        return Err(no_folders(dir));
+    }
     let run = Run::open(dir.to_path_buf())?;
-    let cleaned = !run.state.is_goal
-        && !has_entry(dir, "merged")
-        && !has_entry(dir, "work")
-        && stop_why(&events(dir)?) == Some(PERSON_STOP);
-    if cleaned {
+    if run.state.status == Status::Stopped && cleaned(&run)?.is_some() {
         return Err(no_folders(dir));
     }
     Ok(())
 }
 
-/// Writes the event `closed` into the run folder `dir`, if it is not there
-/// after the last `stopped`.
+/// Writes the event `closed` into the run folder `dir`, if it is not the newest
+/// event of `closed`, `stopped` and `resumed`.
 fn close(dir: &Path) -> Result<()> {
-    if since_stop(&events(dir)?, "closed") {
+    if closed(&events(dir)?) {
         return Ok(());
     }
     let path = dir.join(log::EVENTS);
@@ -1542,13 +1659,18 @@ fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()>
     let dir = run_folder(runs, id)?;
     let busy = format!("the run {id} has a file lock. Run `codeumbrella status {id}` first.");
     let _lock = Lock::take(&dir).map_err(|e| lock_error(e, busy))?;
-    let status = Run::open(dir.clone())?.state.status;
+    let run = Run::open(dir.clone())?;
+    let status = run.state.status;
     ensure!(
         status == Status::Stopped,
         "the run {id} has the status {status:?}, not Stopped, so it cannot go back to the queue"
     );
     // The next command writes the event of that stop. After `requeued`, it
     // would permit a second `requeue`.
+    ensure!(
+        !removing(&dir),
+        "the cleanup of the run {id} did not come to its end. Run `codeumbrella clean {id}`."
+    );
     ensure!(
         stop_asked(&dir).is_none(),
         "the stop of the run {id} did not come to its end. Run `codeumbrella status {id}`, which completes the stop."
@@ -1560,10 +1682,15 @@ fn requeue(runs: &Path, id: &str, not_merged: bool, out: &mut Out) -> Result<()>
     );
     if has("pushed") && !not_merged {
         let log = bytes(&dir.join("log.jsonl"))?.unwrap_or_default();
-        ensure!(
-            !String::from_utf8_lossy(&log).contains("/pull/"),
-            "the run {id} has a PR and no record of a merge. Look at the PR on GitHub. If it merged, run `codeumbrella resume {id}`. If it did not merge, close the PR and run `codeumbrella requeue {id} --not-merged`."
-        );
+        if String::from_utf8_lossy(&log).contains("/pull/") {
+            let merged = match cleaned(&run)? {
+                Some(_) => "its task is complete".to_owned(),
+                None => format!("run `codeumbrella resume {id}`"),
+            };
+            bail!(
+                "the run {id} has a PR and no record of a merge. Look at the PR on GitHub. If it merged, {merged}. If it did not merge, close the PR and run `codeumbrella requeue {id} --not-merged`."
+            );
+        }
     }
     let lines = events(&dir)?;
     let started = lines.iter().find(|l| l["event"] == "started");
@@ -2083,6 +2210,31 @@ fn hide(text: &str) -> String {
     out
 }
 
+/// Prints the next step of a Stopped run. `note` is the note that `status`
+/// shows.
+fn show_next(run: &Run, note: &str, out: &mut Out) -> Result<()> {
+    let id = run.dir.file_name().unwrap_or_default().to_string_lossy();
+    let stopped = run.state.status == Status::Stopped;
+    // With events that are not readable, `resume` gives the error.
+    let left = stopped.then(|| cleaned(run).ok().flatten()).flatten();
+    if let Some(left) = left {
+        let cause = cleanup_cause(left);
+        out.line(&format!("This run cannot continue, {cause}"))?;
+        for next in next_steps(&run.dir, left) {
+            out.line(&next)?;
+        }
+    } else if stopped && note.contains(CHANGED) {
+        out.line("A person must put the paper back first.")?;
+    } else if run.state.status == Status::Stopped && refused_work(&run.state.note) {
+        out.line("This run cannot continue, because a step refused its work copy.")?;
+        out.line(&start_over(&run.dir, false))?;
+    } else if run.state.status == Status::Stopped {
+        out.line(&format!("To continue: codeumbrella resume {id}"))?;
+        out.line("Resume only after the person says yes. An AI must not give this approval.")?;
+    }
+    Ok(())
+}
+
 /// Prints the status text of a run. `others` is the count of the other
 /// questions that wait. Gives back the print error of `out`.
 fn show(
@@ -2111,8 +2263,13 @@ fn show(
     let plan = plan_part(&run.dir.join(PAGE));
     let id_part = format!(" ({id}): ");
     let task = head.strip_suffix(&id_part).unwrap_or_default();
-    let note = run.state.note.strip_prefix(&head).map_or_else(
-        || cut_note(&run.state.note),
+    let full = if run.state.goal_tasks.is_empty() {
+        run.state.note.clone()
+    } else {
+        goal_note(run)?
+    };
+    let note = full.strip_prefix(&head).map_or_else(
+        || cut_note(&full),
         |rest| {
             let (page, rest) = rest
                 .strip_prefix(&plan)
@@ -2160,18 +2317,7 @@ fn show(
     if total.no_cost > 0 && total.no_cost < total.workers {
         line(out, "No cost:", &count(total.no_cost, "worker"))?;
     }
-    if state.status == Status::Stopped && note.contains(CHANGED) {
-        out.line("A person must put the paper back first.")?;
-    } else if state.status == Status::Stopped && cannot_continue(run) {
-        out.line("This run cannot continue, because a cleanup removed its folders.")?;
-        out.line(&start_over(&run.dir))?;
-    } else if state.status == Status::Stopped && refused_work(&state.note) {
-        out.line("This run cannot continue, because a step refused its work copy.")?;
-        out.line(&start_over(&run.dir))?;
-    } else if state.status == Status::Stopped {
-        out.line(&format!("To continue: codeumbrella resume {id}"))?;
-        out.line("Resume only after the person says yes. An AI must not give this approval.")?;
-    }
+    show_next(run, &note, out)?;
     for (name, value) in more {
         line(out, name, value)?;
     }
@@ -2385,13 +2531,70 @@ fn merged_in_goal(goal: &Run, commit: &str) -> bool {
     record_only || in_trial(&goal.dir, commit)
 }
 
+/// The next steps of the task run of `task`, if that run cannot continue.
+fn lost_task(task: &Task) -> Option<Vec<String>> {
+    let Task::Idle(dir) = task else {
+        return None;
+    };
+    let run = Run::open(dir.clone()).ok()?;
+    if run.state.status != Status::Stopped {
+        return None;
+    }
+    let left = cleaned(&run).ok().flatten()?;
+    Some(next_steps(dir, left))
+}
+
+/// Tells if the goal is Stopped and cannot continue.
+fn lost_goal(goal: &Run) -> Result<Option<Cleaned>> {
+    if goal.state.status != Status::Stopped {
+        return Ok(None);
+    }
+    cleaned(goal)
+}
+
+/// The note of the goal with no sentence that names a `resume` that does not
+/// help.
+fn goal_note(goal: &Run) -> Result<String> {
+    let (note, again) = (&goal.state.note, start_again(goal));
+    if lost_goal(goal)?.is_some() {
+        return Ok(note.replace(&again, ""));
+    }
+    let runs = goal.dir.parent().context("the run has no runs folder")?;
+    let mut lost = Vec::new();
+    for name in goal.state.goal_tasks.keys() {
+        if lost_task(&task_of(runs, name)?).is_some() {
+            lost.push(format!("{name}: "));
+        }
+    }
+    let line = |line: &str| {
+        if lost.iter().any(|name| line.starts_with(name)) {
+            line.replace(&again, "")
+        } else {
+            line.to_owned()
+        }
+    };
+    Ok(note.split('\n').map(line).collect::<Vec<_>>().join("\n"))
+}
+
 /// The lines of `status` about the tasks of a goal.
 fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
     let runs = run.dir.parent().context("the run has no runs folder")?;
     let goal = run_id(&run.dir);
     let (mut lines, mut done) = (Vec::new(), 0);
+    let (again, lost) = (start_again(run), lost_goal(run)?.is_some());
+    let resume = if lost {
+        String::new()
+    } else {
+        format!("  codeumbrella resume {goal}")
+    };
     for name in run.state.goal_tasks.keys() {
         let task = task_of(runs, name)?;
+        if let Some(steps) = lost_task(&task) {
+            let cause = task_cause(runs, run, name)?.replace(&again, "");
+            let steps = steps.join("  ");
+            lines.push(("Waits:", format!("{name}  {cause}  {steps}{resume}")));
+            continue;
+        }
         if is_killed(run, name, &task)? {
             lines.push(("Waits:", format!("{name}  {}", kill_cause(run))));
             continue;
@@ -2415,8 +2618,7 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
                 let id = run_id(&dir);
                 let state = Run::open(dir)?.state;
                 let (at, cause) = (state.at.unwrap_or_default(), state.goal_cause);
-                let next =
-                    format!("codeumbrella answer {id} {at} yes|no  codeumbrella resume {goal}");
+                let next = format!("codeumbrella answer {id} {at} yes|no{resume}");
                 ("Waits:", format!("{name}  {id}  {cause}  {next}"))
             }
             _ => (
@@ -2425,6 +2627,11 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
             ),
         };
         lines.push(line);
+    }
+    if lost {
+        for (_, value) in &mut lines {
+            *value = value.replace(&again, "");
+        }
     }
     let all = count(run.state.goal_tasks.len(), "task");
     lines.insert(0, ("Goal:", format!("{done} of {all}")));
@@ -3961,19 +4168,29 @@ fn cause_of(
             None => "it did not start".to_owned(),
         },
     };
+    let lost = match row.word {
+        STOPPED => lost_task(&task_of(runs, &row.file)?),
+        _ => None,
+    };
     // Why `resume` of the goal gives an error at this time.
-    let blocked = if works(goal) {
+    let blocked = if lost_goal(goal)?.is_some() {
+        Some("the goal cannot continue.")
+    } else if works(goal) {
         Some("this task can start again after the goal stops. The goal works on its other tasks.")
     } else if goal.state.status == Status::Stopped && paper_changed(&goal.state.note) {
         Some("a person must put the paper of the goal back first.")
     } else {
         None
     };
-    let cause = if blocked.is_some() {
+    let cause = if blocked.is_some() || lost.is_some() {
         cause.replace(&start_again(goal), "")
     } else {
         cause
     };
+    if let Some(steps) = lost {
+        let step = steps.join(" ");
+        return Ok((cause, Some(format!("task {n} stopped. {step}")), step));
+    }
     let (you, next) = match (row.word, blocked) {
         (STOPPED, Some(why)) if failed.is_some() => (None, why.to_owned()),
         (CHANGED_WORD, _) => {
@@ -4086,6 +4303,38 @@ fn task_parts(
     Ok((table, parts, yours))
 }
 
+/// Puts the step of the person for the status of the goal into `yours`.
+fn goal_step(goal: &Run, yours: &mut Vec<String>) -> Result<()> {
+    let id = run_id(&goal.dir);
+    let at = goal.state.at.as_deref().unwrap_or_default();
+    let lost = lost_goal(goal)?;
+    match goal.state.status {
+        Status::Waiting => *yours = vec![format!("the goal waits. Run {}.", answers(&id, at))],
+        Status::Stopped if lost.is_some() => {
+            let left = lost.unwrap_or(Cleaned::All);
+            let mut line = format!(
+                "the goal stopped. It cannot continue, {}",
+                cleanup_cause(left)
+            );
+            if left == Cleaned::Part {
+                let _ = write!(
+                    line,
+                    " To remove the folders that stay, run `codeumbrella clean {id}`."
+                );
+            }
+            yours.push(line);
+        }
+        Status::Stopped if paper_changed(&goal.state.note) => {
+            yours.push("the goal stopped. A person must put the paper back first.".to_owned());
+        }
+        Status::Stopped => yours.push(format!(
+            "the goal stopped. To go on, say yes in the chat, or run `codeumbrella resume {id}`."
+        )),
+        Status::Running | Status::Done => {}
+    }
+    Ok(())
+}
+
 /// The full text of the page of the goal in `dir`. It also writes the goal
 /// text into `task.txt`, for the link of the page.
 fn page_text(dir: &Path, graph: Option<&Graph>) -> Result<String> {
@@ -4148,16 +4397,7 @@ fn page_text(dir: &Path, graph: Option<&Graph>) -> Result<String> {
             ));
         }
     }
-    match state.status {
-        Status::Waiting => yours = vec![format!("the goal waits. Run {}.", answers(&id, at))],
-        Status::Stopped if paper_changed(&state.note) => {
-            yours.push("the goal stopped. A person must put the paper back first.".to_owned());
-        }
-        Status::Stopped => yours.push(format!(
-            "the goal stopped. To go on, say yes in the chat, or run `codeumbrella resume {id}`."
-        )),
-        Status::Running | Status::Done => {}
-    }
+    goal_step(&goal, &mut yours)?;
     if yours.is_empty() {
         yours.push("nothing at this time.".to_owned());
     }
@@ -4245,7 +4485,7 @@ fn goal_end(goal: &Run, graph: Option<&Graph>) -> Result<String> {
         let _ = write!(part, "\nExample {number}: {word}\n");
     }
     if goal.state.status == Status::Stopped {
-        let _ = write!(part, "\nCause:\n{}", cause_block(&goal.state.note));
+        let _ = write!(part, "\nCause:\n{}", cause_block(&goal_note(goal)?));
     }
     Ok(part)
 }
