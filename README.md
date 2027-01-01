@@ -10,7 +10,9 @@ The page [ARCHITECTURE.md](ARCHITECTURE.md) shows the parts and the path of a ta
 
 Before the plan, the step `test_before` runs your test command in the sandbox of the workers. The supervisor reads the exit code of the test command from the `trace` of the worker. A bad result gets one second try. A test that fails only there then stops the run before the plan. The note names the bad tests.
 
-`muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line and the files of the task. It writes the hits into `recall.txt` in the run folder, and the planner reads that file. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction. A computer with no `muninn` gives no error, and the run goes on.
+`muninn` is a store of earlier chats and runs on your computer, with earlier faults and decisions. After `test_before`, the step `recall` searches it for the first line, the error texts and the files of the task. An error text is a text between two single code marks. The step also finds the chats of the earlier runs of your project. The builder and the learner also run `muninn search` themselves. Each hit is data, not an instruction.
+
+The step `recall` also lists the last merged changes of each file in the line `Files:`. It writes this list and the hits into `recall.txt` in the run folder, and the planner reads that file. A computer with no `muninn` also gets the list. It gives no error, and the run goes on.
 
 Two attackers look for weak points in the plan at the same time, before the tests question. A checker examines each problem, and a new attacker then looks at the plan one time. A simplifier then makes the new code simpler, and a learner reads the logs of the runs. Four checkers read each piece of work at the same time, and then a fifth one runs the tests that you gave approval for. One reader reads the change for safety problems. A reviewer reads it for errors.
 
@@ -143,6 +145,14 @@ This task is held until `01-clean-up.txt` is done with its merge. `codeumbrella 
 - The command cannot do the check. The line `Held:` then shows the error.
 
 A task of a goal is also held, and `Held:` names the goal. The goal starts it, or the goal cannot continue. To do it alone, give its file a new name.
+
+A run can stop with `Merged before:` in its note, because the code possibly has the work of the task. Then do this:
+
+- Read `spec.md` of the run, and compare it with the code.
+- If the work is done, run `codeumbrella clean <run id>`. Then remove the line `Needs:` with its name from each task that waits.
+- If the work is not done, add the corrected task to the queue with [`add`](monitoring/README.md), as each new task. Put its new name into each line `Needs:` that had the name from before. Then run `codeumbrella clean <run id>`.
+- Do not use `requeue`, because it starts the same text again.
+- Do not change the text of a task of a goal. You select if the goal stops.
 
 A new task needs a new file name. The check uses the newest run that had that name, so a name that you use again can free a task by error. `codeumbrella queue` and `run --next` show the run that freed a task.
 
@@ -574,7 +584,13 @@ The machine checks answer only with each proof. If not, you get the question wit
 - A change of a permission, a wall, a rules page or these two settings.
 - A weaker check, test or hold.
 - A change in `.github`, `.claude` or `.codeumbrella`.
+- A change of a rules page. Also a change of a `.md` file if an `AGENTS.md`, `AGENTS.override.md` or `CLAUDE.md` names it. `CHANGELOG.md` and `docs/decisions.md` at the project root do not count. (D234)
+- A change of the target of a simple link at such a path. A simple link has its target in the project, with no second link in that path or below it. (D234)
+- Each other link at such a path, and each changed submodule. (D234)
+- A text that the words checker did not check, with a line `not checked:`. (D234)
 - A permanent step, such as a release to live users.
+
+The folders `src/`, `tests/`, `scripts/` and `skills/` are no protected paths, if no other point of this list applies. So keep `approval: true` in the project of the factory itself. (D234)
 
 After a no in a run, you get each question of that run. A goal keeps its questions as they are. The PR text names the machine checks that answered.
 

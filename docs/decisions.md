@@ -4333,6 +4333,19 @@ Known limits:
 - A run that stops before the merge puts no task into the queue.
 - A run of the day can stop with no repair. A report on a different day can then give a second task.
 
+This change ends these sentences:
+
+- `docs/rules/safety.md`: "A follow-up task comes only from three sources."
+- `docs/rules/sheet.md`: "The sources are the checker notes with no repair, the part `## For a follow-up task` of `spec.md` and the points of a yes."
+- `roles/learner.md`: "New files have three sources: the part `## For a follow-up task` of `spec.md`, each yes at `look_at_tests` and each checker."
+- `roles/learner.md`: "The notes file is the one task file that has the checker notes of the run."
+- `roles/learner.md`: "Write all open checker notes into the notes file."
+- `roles/learner.md`: "The line `Cause:` names the checker and its note, the part of `spec.md` or the yes."
+- `roles/learner.md`: "With no such note, part or point of a yes, write no new file and give `ok: true`."
+- `roles/safety.md`: "The notes file is the task file with the checker notes."
+- `README.md`: "Its source is a note of a checker or a point of a yes."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "They have three sources."
+
 Rules: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D231.
 
 ## D232. Plain words are an answer at the tests question
@@ -4366,7 +4379,88 @@ These sentences no longer apply:
 
 Rule: the lines with the mark D232 in `AGENTS.md` and `docs/rules/`.
 
-## D233. Each plan gets a full team: a checker and a new attacker
+## D233. recall finds earlier runs and merged changes
+
+Date: 2027-01-01.
+
+A task did work a second time that an earlier task had merged. There were two causes. `muninn search` looks at the chats of one folder, and each run has its own work folder. So the search from the work copy found only the chats of the same run. Also, `recall` did not look at the merged changes in git.
+
+The numbers of the task, from 1 January 2027:
+
+- Of the opened hits, 1106 came from the project folder and 301 from the same run. None came from an earlier run. For 487 hits, the source is not known.
+- A test task was a `git push` error that PR 331 repaired. Its two searches found nothing of that run. With `--all-projects`, they gave it at position 2.
+- 90 of 92 tasks since 29 December 2026 had a line `Files:`.
+
+The solutions for the hits of earlier runs:
+
+- Used: each text gets two searches. The second has `--all-projects`, and `jq` keeps only the runs of this project.
+- Refused: one search with `--scope` for each earlier run. A project has hundreds of runs.
+- Refused: only the search with `--all-projects`. The chats of the person then use the positions of the earlier runs.
+- Refused: a selection by the label `work`. The work copies of all projects have that label.
+
+The solutions for the merged changes:
+
+- Used: one `git log` for each file. Each file has its own limit, and an error of one file keeps the others.
+- Refused: one `git log` for all files. A file with many changes hides the other files.
+
+The limits:
+
+- The second search keeps one hit for each earlier run. Six searches then gave 14 different runs, not 9.
+- A page of the second search used 0.9 to 4 seconds. The maximum is 16 texts x 3 pages.
+- The selection uses only the folder of a chat. A chat of this project can contain text of a different project.
+
+The planner can stop a task when the code has its work. Its summary starts with `Merged before:`.
+
+These sentences of D105 no longer apply:
+
+- "`recall` searches from the project folder and from the work copy. The project folder gives the chats of the person. The work copy gives the chats of earlier workers."
+- "Each work copy has the name `work`. So a hit from the work copy can come from a different project."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D233.
+
+## D234. The person gets the PR question in more conditions
+
+Date: 1 January 2027.
+
+The causes:
+
+- The check of the changed paths read only fixed names. A link in `.claude` or a page that `AGENTS.md` names had only the line of a checker.
+- A git setting of the clean copy, `diff.ignoreSubmodules`, can hide a submodule. `.gitmodules` hides none, because the copy has no checkout.
+- `docs/rules/safety.md` named only the yes of the person for the counts.
+- The proofs for the PR question did not read a line `not checked:`.
+- The texts of Hollis said that each task stops for the two questions.
+- Hollis could show a line `No tests question.` as the text of a subsequent answer.
+
+The different solutions:
+
+- Follow each chain of links. We rejected it. A link to a second link gives the question, and that is safe.
+- Compare the full path of a named page. We compare only the file name, because that needs much less code.
+- A longer fixed list of pages in the code. We rejected it, because each new page makes it incorrect.
+- Each `.md` file is a protected path. We rejected it, because then each change of a document gives the question.
+- Only a protected submodule gives the question. We rejected it, because the change does not show the files of a submodule.
+- A bad result of `ste_check` for a text that it did not check. We rejected it. Then a computer with no words checker can make no PR.
+- Read the files of the clean copy. We rejected it, because that copy has no checkout.
+- Compare the times of the log and the events in Hollis. We rejected it, because two events can have the same second.
+
+The decisions:
+
+- The links at each guarded path count, not only the links in `.claude`.
+- `CHANGELOG.md` and `docs/decisions.md` at the project root are free, because almost each task changes them.
+- Only the last result of `ste_check` counts. A sheet can have no such step, so no result is no cause for a question.
+
+The known limits, where only the line of the safety checker asks:
+
+- No rules file names the page, also if a different named page does.
+- The page has a name that does not end in `.md`.
+- The rules file writes the name with a code, such as `%20`.
+- A rules file names only a folder or a pattern, such as `docs/guides/`.
+- A rules file is a link and only the text of its target names the page.
+- The folder `docs` is a link.
+- The change is in `src/`, `tests/`, `scripts/` or `skills/`, and no other condition applies.
+
+Rule: the lines with the mark D234 in `docs/rules/` and `README.md`.
+
+## D235. Each plan gets a full team: a checker and a new attacker
 
 Date: 1 January 2027.
 
@@ -4419,4 +4513,4 @@ These sentences no longer apply:
 - "For a faster run, you can remove the four attacks, their parts and the three correction steps" in `ARCHITECTURE.md`.
 - "A good and a bad result go to `ste_check_plan`" about `attack_plan_4` in `docs/rules/sheet.md`.
 
-Rule: the lines with the mark D233 in `AGENTS.md` and `docs/rules/`.
+Rule: the lines with the mark D235 in `AGENTS.md` and `docs/rules/`.

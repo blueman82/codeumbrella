@@ -69,7 +69,7 @@ The path has six parts. Each part has its own diagram below.
 
 - The step `test_before` comes after `copy` and before `plan`. It runs the `Test command:` in the sandbox, and the supervisor checks its exit code. A bad result gets one second try. Then a bad result stops the run for the person.
 - The step `copy` writes each file of the base commit into `approved-rules`. The workers read their rules files and the named pages there. In a task run of a goal, these files come from the default branch.
-- The command step `recall` comes after `test_before` and before `plan`. It writes the hits of `muninn` into `recall.txt` for the planner.
+- The command step `recall` comes after `test_before` and before `plan`. It writes `recall.txt` for the planner. That file has the merged changes of the task files and the hits of `muninn`.
 - The plan step has 3 tries for the same fault. A new fault starts at 1 again, and so does each answer of yours. The steps `correct_words`, `repair`, `take_master`, `same_master` and `join_master` have the same rule.
 - The line `history` of these steps gives the number of the try. After 200 dollars for the run or 20 starts of the step, each start uses a try.
 - A bad build goes through `look_for_outdated_test` to `plan`. The planner corrects only the bad paper test. The attacker looks, and `build` runs again. The tests question comes again only if the `skip_if` line of `look_at_tests` is bad.

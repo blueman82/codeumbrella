@@ -37,6 +37,12 @@ pub const CHANGED: &str = "not as its writer left it";
 /// The name of the heartbeat file in the run folder.
 pub const ALIVE: &str = "alive";
 
+/// The mode of a link in a tree of `git`.
+const LINK: &str = "120000";
+
+/// The mode of a submodule in a tree of `git`.
+const SUBMODULE: &str = "160000";
+
 /// The words before the result of the step before, in the note of a question.
 pub const RESULT_BEFORE: &str = "Result before:";
 
@@ -2634,10 +2640,7 @@ impl Run {
         if !new_tests {
             return Err("no attacker tells that all new tests are bad before the code".to_owned());
         }
-        let open = |l: &&str| {
-            let l = l.trim_start();
-            l.starts_with("not checked:") || l.starts_with("Not complete:")
-        };
+        let open = |l: &&str| not_checked(l) || l.trim_start().starts_with("Not complete:");
         if let Some(line) = before.lines().find(open) {
             return Err(line.to_owned());
         }
@@ -2681,6 +2684,11 @@ impl Run {
             .collect();
         judge_examples(&self.closed_spec()?, &said)?;
         self.judge_checklist()?;
+        // A repair runs the words check again, so only its last result counts.
+        let words = last_text(log, "ste_check").unwrap_or_default();
+        if let Some(line) = words.lines().find(|l| not_checked(l)) {
+            return Err(line.to_owned());
+        }
         let roles: BTreeSet<&str> = parts.iter().filter_map(|p| role(p)).collect();
         let mut joined = false;
         for line in log {
@@ -2757,22 +2765,78 @@ impl Run {
     /// Gives the cause if the change of the commit `pushed` has no readable
     /// path, or a path that only the person can approve.
     fn judge_paths(&self, pushed: &str) -> Result<(), String> {
-        let mut git = walled_git(&self.dir.join("clean"));
         let range = format!("refs/remotes/origin/HEAD...{pushed}");
-        git.args(["diff", "--no-renames", "--name-only", "-z", &range, "--"]);
-        let out = git.output().map_err(|e| format!("cannot start git: {e}"))?;
-        if !out.status.success() {
-            return Err("git cannot read the changed paths".to_owned());
+        // A setting of the clean copy can hide a submodule.
+        let all = "--ignore-submodules=none";
+        let diff = ["diff", "--no-renames", "--raw", "-z", all, &range, "--"];
+        let diff = self.clean_text(&diff, "the changed paths")?;
+        let mut words = diff.split_terminator('\0');
+        let mut paths = Vec::new();
+        while let (Some(head), Some(path)) = (words.next(), words.next()) {
+            let mut modes = head.trim_start_matches(':').split(' ').take(2);
+            if modes.any(|mode| mode == SUBMODULE) {
+                return Err(format!("the change has the submodule {path}"));
+            }
+            paths.push(path);
         }
-        let text = String::from_utf8_lossy(&out.stdout);
-        let mut paths = text.split_terminator('\0').peekable();
-        if paths.peek().is_none() {
+        if paths.is_empty() {
             return Err("the change has no path".to_owned());
         }
-        match paths.find(|p| guarded(p)) {
+        let (rules, targets) = self.guarded_by_commit(pushed)?;
+        let found = paths.into_iter().find(|path| {
+            let lower = path.to_lowercase();
+            guarded(path, &rules) || targets.iter().any(|t| at_or_below(&lower, t))
+        });
+        match found {
             Some(path) => Err(format!("the change has the path {path}")),
             None => Ok(()),
         }
+    }
+
+    /// Reads the commit `pushed`. Gives the text of its rules files in small
+    /// letters, and the targets of its links at a guarded path.
+    ///
+    /// # Errors
+    /// Gives the cause if `git` cannot read one of them, or if such a link is
+    /// not direct.
+    fn guarded_by_commit(&self, pushed: &str) -> Result<(String, Vec<String>), String> {
+        let tree = ["ls-tree", "-r", "-z", "--full-tree", pushed];
+        let tree = self.clean_text(&tree, "the files of the commit")?;
+        let files = tree.split_terminator('\0').filter_map(|line| {
+            let (head, path) = line.split_once('\t')?;
+            let mut words = head.split(' ');
+            Some((words.next()?, words.nth(1)?, path))
+        });
+        let files: Vec<(&str, &str, &str)> = files.collect();
+        let blob = |id: &str, path: &str| self.clean_text(&["cat-file", "blob", id], path);
+        let mut rules = String::new();
+        for (_, id, path) in &files {
+            if rules_file(&path.to_lowercase()) {
+                rules.push_str(&blob(id, path)?.to_lowercase());
+                rules.push('\n');
+            }
+        }
+        let links = files.iter().filter(|(mode, ..)| *mode == LINK);
+        let all: BTreeSet<String> = links.clone().map(|(.., p)| p.to_lowercase()).collect();
+        let mut targets = Vec::new();
+        for (_, id, path) in links.filter(|(.., path)| guarded(path, &rules)) {
+            let target = direct_target(path, &blob(id, path)?, &all);
+            let bad = || format!("the link {path} at a guarded path is not direct");
+            targets.push(target.ok_or_else(bad)?);
+        }
+        Ok((rules, targets))
+    }
+
+    /// The output of a `git` command in the clean copy. `what` names the thing
+    /// that the command reads.
+    fn clean_text(&self, args: &[&str], what: &str) -> Result<String, String> {
+        let mut git = walled_git(&self.dir.join("clean"));
+        let out = git.args(args).output();
+        let out = out.map_err(|e| format!("cannot start git: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("git cannot read {what}"));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
     /// Counts a new attack, gives its correction step new tries, and gives
@@ -3583,6 +3647,11 @@ fn starts_in_any_case(line: &str, head: &str) -> bool {
         .is_some_and(|start| start.eq_ignore_ascii_case(head))
 }
 
+/// Tells if `line` tells that the words checker did not check a text.
+fn not_checked(line: &str) -> bool {
+    line.trim_start().starts_with("not checked:")
+}
+
 /// Tells if `line` is a line for the person.
 fn for_person(line: &str) -> bool {
     starts_in_any_case(unmarked(line), "For the person")
@@ -3633,21 +3702,68 @@ fn judge_examples(spec: &str, said: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-/// Tells if only the person can approve a change of `path`: a locked folder or
-/// a rules page. Capitals make no difference.
-fn guarded(path: &str) -> bool {
+/// Tells if only the person can approve a change of `path`: a locked folder, a
+/// rules page, or a `.md` file that `rules` names. `rules` is the text of the
+/// rules files in small letters. Capitals make no difference.
+fn guarded(path: &str, rules: &str) -> bool {
     let path = path.to_lowercase();
     let locked = |part| matches!(part, ".github" | ".claude" | ".codeumbrella");
     let name = path.rsplit('/').next().unwrap_or_default();
-    let below = |folder: &str| {
-        path.strip_prefix(folder)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    };
+    // The two history files change with almost each task.
+    let history = matches!(path.as_str(), "changelog.md" | "docs/decisions.md");
+    let md = Path::new(&path).extension().is_some_and(|e| e == "md");
+    let named = md && !history && rules.contains(name);
     path.split('/').any(locked)
-        || matches!(name, "agents.md" | "claude.md")
-        || below("docs/rules")
-        || below("roles")
+        || rules_file(&path)
+        || at_or_below(&path, "docs/rules")
+        || at_or_below(&path, "roles")
         || path == "graph.example.yaml"
+        || named
+}
+
+/// Tells if the path, in small letters, is a rules file of a folder.
+fn rules_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    matches!(name, "agents.md" | "agents.override.md" | "claude.md")
+}
+
+/// Tells if `path` is `folder` or a path below it.
+fn at_or_below(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Gives the target of the link at `path` as a path of the project, in small
+/// letters. `links` are all links of the project, in small letters.
+///
+/// A direct link has its target in the project, no link in the path of its
+/// target and no link below its target. For each other link it gives `None`.
+fn direct_target(path: &str, target: &str, links: &BTreeSet<String>) -> Option<String> {
+    if target.starts_with('/') {
+        return None;
+    }
+    let (path, target) = (path.to_lowercase(), target.to_lowercase());
+    let mut parts: Vec<&str> = path.split('/').collect();
+    parts.pop();
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => {
+                parts.push(part);
+                // This also examines a link before `..`, which starts at
+                // the target of that link.
+                if links.contains(&parts.join("/")) {
+                    return None;
+                }
+            }
+        }
+    }
+    let end = parts.join("/");
+    let direct = !end.is_empty() && !links.iter().any(|l| at_or_below(l, &end));
+    direct.then_some(end)
 }
 
 /// Makes the trial branch the target of each `set-head origin --auto`, also
