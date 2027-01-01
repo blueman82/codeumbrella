@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - A test that fails and then is good, with no repair, gets a follow-up task. Run `codeumbrella init --update`.
+- After each merge, the factory updates your default branch in the project folder. It does not do this on a different branch or with unsaved work, and the note then tells you. Each follow-up task waits for the merge. Install the new command first, and then use `codeumbrella init --update`. With an earlier sheet, `git pull` stays necessary.
 
 ## [0.38.0] - 2027-01-01
 

@@ -319,9 +319,9 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - With the block, a task run can stop or wait. `status` of the goal shows the cause and the next commands. For a stopped task run, use `resume` or `requeue` for it, and then `resume` of the goal. After `clean` of that task run, `resume` does not work for it, and `requeue` does. Run each one only after the person says yes. Change no `state.json`.
 - A yes at `look_at_tasks` puts the tasks into the queue. A no gives the text of the person to the worker, which writes a new list.
 - After three bad lists, the note shows the list and not the fault. Read the last line of `sequence_tasks` in `log.jsonl`.
-- Status `Done` of a goal with the block `conductor`: tell the person that the PR of the goal merged. Tell the person to run `git pull`.
+- Status `Done` of a goal with the block `conductor`: tell the person that the PR of the goal merged. With the word `done-note` in `.codeumbrella/graph.yaml`, name `git pull` only if the note has the line about the project folder. With no such word, tell the person to run `git pull`.
 - Status `Done` of a goal with no block: tell the person the tasks are in the queue, with their number. Do not say that a PR merged. Start no task from this `Done`.
-- Status `Done` of a task: tell the person that the merge of the PR is complete. Tell the person to run `git pull`. The step `clean_up` removed `work` and `clean`, and kept `state.json`, `log.jsonl` and the papers.
+- Status `Done` of a task: tell the person that the merge of the PR is complete. With the word `done-note` in `.codeumbrella/graph.yaml`, name `git pull` only if the note has the line about the project folder. With no such word, tell the person to run `git pull`. The step `clean_up` removed `work` and `clean`, and kept `state.json`, `log.jsonl` and the papers.
 
 ## Clean up
 
@@ -349,7 +349,7 @@ The run folder is `.codeumbrella/runs/<run id>/`.
 
 ## The queue
 
-- This point is for a sheet with no line `auto_start`. After status `Done` of the run of a task, or a parked stop, run `codeumbrella queue`. If the queue has a task, first run `git pull` in the project folder. A held task waits for the merge commit. Then start the next one with `run --next` (as you start `run`, with `nohup`). Tell the person which task started, and each line `Held:` that `run --next` shows. A line `Held:` tells why a task with a line `Needs:` waits. You start 3 tasks one after the other at the maximum, then you wait for the person.
+- This point is for a sheet with no line `auto_start`. After status `Done` of the run of a task, or a parked stop, run `codeumbrella queue`. If the queue has a task, first run `git pull` in the project folder. With the word `done-note` in `graph.yaml`, do this only if the note has the line about the project folder. A held task waits for the merge commit. Then start the next one with `run --next` (as you start `run`, with `nohup`). Tell the person which task started, and each line `Held:` that `run --next` shows. A line `Held:` tells why a task with a line `Needs:` waits. You start 3 tasks one after the other at the maximum, then you wait for the person.
 - By default, the new run stops at `look_at_tests` for the person. The block `ask_person` can let machine checks answer. Do not answer it. If the queue is empty and there is no line `Not started:`, say nothing more.
 - `codeumbrella queue` can show a line `Not started: <run id>`, also with an empty queue. That run has a task and did no step. Run `codeumbrella status <run id>` and tell the person. Run `requeue` or `resume` for that run only after a yes.
 - After the task of a run went back to the queue, `resume` cannot continue that run. With no line `auto_start`, start the task with `run --next`.

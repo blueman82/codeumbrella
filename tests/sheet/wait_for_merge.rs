@@ -758,6 +758,22 @@ fn a_symbolic_ref_at_the_name_of_the_fetch_moves_no_branch() {
     assert!(cause.contains("symbolic ref"), "{cause}");
 }
 
+/// With a second line `remote.origin.fetch`, a fetch can also move a local
+/// branch. The update moves only the default branch.
+#[test]
+fn a_fetch_line_in_the_settings_moves_no_other_branch() {
+    let (mut flow, sha) = merged();
+    let dir = project(&flow);
+    git(&dir, &["branch", "mine"]);
+    let kept = git(&dir, &["rev-parse", "mine"]);
+    let line = "+refs/heads/master:refs/heads/mine";
+    git(&dir, &["config", "--add", "remote.origin.fetch", line]);
+    wait(&mut flow);
+    assert_eq!(flow.run.state.note, DONE);
+    assert_eq!(head(&flow), sha);
+    assert_eq!(git(&dir, &["rev-parse", "mine"]), kept);
+}
+
 /// The server gives its default branch, but that branch does not have the
 /// merge commit. So a good `git merge` alone is no proof.
 #[test]
