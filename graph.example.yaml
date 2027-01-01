@@ -919,9 +919,10 @@ steps:
   # bad result only with a cause that a person can act on.
   # The attacker builds the tests and runs only the new, changed and bad ones.
   # `check_tests` runs the full test command one time after the build.
-  # A run of a goal can start the last attack step again, 3 more times at the
-  # maximum. It does this only if the plan changed after that attack. A bad
-  # result of the last attack alone changes no plan.
+  # A run of a goal, or a run with `look_at_tests: false` in `ask_person`, can
+  # start the last attack step again, 3 more times at the maximum. It does this
+  # only if the plan changed after that attack. A bad result of the last attack
+  # alone changes no plan.
   attack_plan:
     type: fan
     role: attacker
@@ -1172,9 +1173,10 @@ steps:
     on_bad: correct_words
 
   # A planner corrects only the sentences that the check named, and keeps the
-  # meaning of each one. In a usual run, the attacker does not look again.
-  # In a run of a goal, the supervisor starts the last attack step again. Then
-  # the check runs again. A try counts only for a violation that came before,
+  # meaning of each one. In a usual run, the attacker does not look again by
+  # default. In a run of a goal, and with `look_at_tests: false` in
+  # `ask_person`, the supervisor starts the last attack step again. Then the
+  # check runs again. A try counts only for a violation that came before,
   # as the comment of `plan` tells. After the third such try the run stops.
   correct_words:
     role: planner
@@ -3977,19 +3979,14 @@ steps:
           # `merge` makes the PR text again from this copy and from `pr-part`.
           printf '%s\n' "$body" > "$r/pr-body" || exit 1
           # The line of the tests question, if the machine checks gave its last answer.
-          answers=
-          if [ -f "$r/log.jsonl" ]; then
-            answers=$(jq -rn '[inputs | select(.step == "look_at_tests")] | last
-              | select(. != null and (.summary | startswith("The machine checks gave this answer: ")))
-              | "## Answers\n\n`look_at_tests`: \(.summary)"' "$r/log.jsonl") || exit 1
-          fi
+          answers=$(machine_answers look_at_tests) || exit 1
           # Sends that text with the part at its end. `$1` is the text of the part.
           write() {
             missing=" The PR text does not show this."
             printf '## %s\n\n%s\n' "$part" "$1" > "$r/pr-part" &&
               {
                 printf '%s\n\n' "$body"
-                [ -z "$answers" ] || printf '%s\n\n' "$answers"
+                [ -z "$answers" ] || printf '## Answers\n\n%s\n\n' "$answers"
                 cat "$r/pr-part"
               } > "$r/pr-text.md" &&
               gh pr edit "$pr" --body-file "$r/pr-text.md" > /dev/null 2>&1 && missing=
@@ -4239,6 +4236,15 @@ steps:
         - sh
         # The steps `show_github_checks` and `merge` get this text.
         - &checks_shell |
+          # Prints one line for each question in `$@` that the machine checks
+          # answered last.
+          machine_answers() {
+            [ ! -f "$r/log.jsonl" ] ||
+              jq -rn 'reduce inputs as $l ({}; .[$l.step // ""] = $l.summary)
+                | . as $last | $ARGS.positional[]
+                | select($last[.] // "" | startswith("The machine checks gave this answer: "))
+                | "`\(.)`: \($last[.])"' --args "$@" < "$r/log.jsonl"
+          }
           # Each name of a check goes through this `jq` function before a step
           # prints it. A control character or a change of the direction becomes
           # a space. Then no part of a name closes an issue or names a person.
@@ -5367,14 +5373,7 @@ steps:
           fi
           # The PR text names the machine checks of each question that they
           # answered last, before GitHub can merge.
-          answers=
-          if [ -f "$r/log.jsonl" ]; then
-            answers=$(jq -rn 'reduce inputs as $l ({};
-                if $l.step == "look_at_tests" or $l.step == "approval" then .[$l.step] = $l.summary else . end)
-              | . as $last | ["look_at_tests", "approval"][]
-              | select($last[.] // "" | startswith("The machine checks gave this answer: "))
-              | "`\(.)`: \($last[.])"' "$r/log.jsonl") || exit 1
-          fi
+          answers=$(machine_answers look_at_tests approval) || exit 1
           if [ -n "$answers" ]; then
             { cat "$r/pr-body" && printf '\n## Answers\n\n%s\n\n' "$answers" && cat "$r/pr-part"; } > "$r/pr-text.md" &&
               gh pr edit codeumbrella/{run} --body-file "$r/pr-text.md" > /dev/null 2> "$r/gh-error" ||

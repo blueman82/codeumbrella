@@ -114,7 +114,7 @@ const DEFAULTS: &[(&str, &str)] = defaults! {
     "security", "simplifier", "user", "learner", "writer", "inspector", "task_planner"
 };
 
-/// A software factory: it puts code into main after the tests and your approval.
+/// A software factory: it puts code into main after the tests and two answers, by default yours.
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {

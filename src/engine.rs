@@ -185,17 +185,20 @@ const ERROR_CHARS: usize = 200;
 /// This many stops of a part at the maximum time limit count as its run.
 const MAX_STOPS: usize = 2;
 
-/// The questions of a run that the rule of the supervisor answers in a goal.
+/// The two questions of a run that the rule of a goal or machine checks can
+/// answer.
 const TESTS: &str = "look_at_tests";
 const APPROVAL: &str = "approval";
 
 /// The step with the question about the list of a goal.
 pub const LIST: &str = "look_at_tasks";
 
-/// The maximum number of new attacks before one question of a run of a goal.
+/// The maximum number of new attacks before one question, in a run of a goal
+/// or with machine checks for the tests question.
 const MAX_ATTACKS: u32 = 3;
 
-/// The maximum number of yeses of the rule for one question.
+/// The maximum number of yeses of the rule of a goal, or of answers of the
+/// machine checks, for one question.
 const MAX_YES: u32 = 3;
 
 /// What one call of `Run::step` gives back.
@@ -581,10 +584,12 @@ pub struct State {
     /// Why the rule gave no answer to the question of a task run.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub goal_cause: String,
-    /// For each question of a task run, the work of its last answer.
+    /// For each question of a task run, or of a run with machine checks, the
+    /// work of its last answer.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub goal_work: BTreeMap<String, String>,
-    /// For each question of a task run, the count of the yeses of the rule.
+    /// For each question, the count of the yeses of the rule of a goal or of
+    /// the machine checks.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub goal_yes: BTreeMap<String, u32>,
     /// The count of the new attacks before the question of this moment.

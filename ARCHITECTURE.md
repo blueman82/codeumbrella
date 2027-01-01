@@ -75,8 +75,8 @@ The path has six parts. Each part has its own diagram below.
 - A bad repair also goes to `plan`, on the same path. The pictures do not show the step `look_for_outdated_test`.
 - The second and the third try of `repair` for the same fault use a stronger model. Then the run makes one new plan, and you see the tests again. If the same fault comes back three times more, the run stops with `Parked:`.
 - Each of the first three attacks is a fan of two attackers that work at the same time. Only `attack_tests` builds and runs the tests. A bad result of one makes the attack bad.
-- A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, you answer the question then. Only in a run of a goal, a subsequent correction of the words starts that attack again. A usual run has no new attack by default. With `look_at_tests: false` in `ask_person`, it does as a goal.
-- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A run of a goal can have 3 more attacks before the question. Its rule gives no yes after a third correction.
+- A bad result of the first three attacks goes to a step `correct_plan`. The planner corrects the plan, and the attacker looks again. A bad result of the last attack goes to the person, with no correction. In a run of a goal, you answer the question then. In a run of a goal, a subsequent correction of the words starts that attack again. A usual run has no new attack by default. With `look_at_tests: false` in `ask_person`, it does as a goal.
+- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A run of a goal can have 3 more attacks before the question, and so can a run with `look_at_tests: false`. The rule of a goal gives no yes after a third correction.
 - The attacker looks for a new test that is good with no new code. It uses the commit of the first yes for that. After a merge of a new default branch, it uses the commit in `default-commit.txt`. Its summary names the commit in a line `Base commit:`.
 - The attacks and the corrections go in one line, with no path back. Thus the workers cannot go in a circle.
 - The step `ste_check_plan` checks `spec.md` and each `.md` file of the paper `tests` with the command of the `ste` line. It has no AI. It also shows the lines `About the task:` of the first attack before the result.
@@ -191,7 +191,7 @@ The path has six parts. Each part has its own diagram below.
 - The learner writes a lesson test on the run branch, or a short entry in the paper `lessons`.
 - After the merge, the step `save_lessons` adds the changes of that paper to `.codeumbrella/lessons.md`. Git does not see that file.
 - The learner removes no entry. It marks a done entry with a strikethrough and the run id of the repair.
-- Then the step `tidy_lessons` removes a done entry only if its PR is merged. If `gh` gives an error, it removes nothing.
+- Then the step `tidy_lessons` removes a done entry only if GitHub merged its PR. If `gh` gives an error, it removes nothing.
 - Then the step `clean_up` removes the two copies `work` and `clean`, and `approved-rules`. The notebook, the log and the papers stay.
 - A usual `codeumbrella stop` removes the copies of the run. Each other stop before the merge keeps them until `codeumbrella clean`. `resume` uses them, so it refuses a run after `clean`.
 - The queue is the folder `.codeumbrella/queue/`: one text file for each task that waits. `codeumbrella queue` shows each file name with its `Files:` and `Purpose:` lines.
