@@ -168,7 +168,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A changed default map stops the update, if the project has that `{...}` map on more than one line. This is for each step and each top line with its own keys. (D206)
 - A project with no copy of a file gets `Kept as .before` for that file. A project with no folder `.codeumbrella/defaults` gets one line about this.
 - `init --update` does not touch `runs` or the `.gitignore` of the project folder. It keeps the script `.codeumbrella/set-version`.
-- `init --update` makes its temp file with `create_new`. A file or a symbolic link with that name gives an error. The merge follows no link at the name of its temp file or temp folder. A sheet can be a link. The link then stays, and the update writes the file of that link. (D14, D206)
+- `init --update` makes its temp file with `create_new`. A file or a symbolic link with that name gives an error. The merge follows no link at the name of its temp file or temp folder. A sheet can be a link. The link then stays, and the update writes the file of that link. The temp file and the temp folder are in `.codeumbrella`, where no worker can write. (D14, D206, D225)
 
 ## Papers
 

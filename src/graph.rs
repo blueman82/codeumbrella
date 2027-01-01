@@ -1218,8 +1218,8 @@ fn without_comments(text: &str) -> String {
     text.split_inclusive('\n').map(code).collect()
 }
 
-/// Writes a file that the call makes. A worker can write in the temp folder,
-/// so a link at this path goes away first, and the write follows no link.
+/// Writes a file that the call makes. A link at this path goes away first, so
+/// the write follows no link.
 fn write_new(path: &Path, text: &str) -> std::io::Result<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
