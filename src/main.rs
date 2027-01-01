@@ -41,6 +41,8 @@ const START_OFF: &str = "auto-start.off";
 const STOP_ASKED: &str = "stop-asked";
 /// The text of that file from the first removal of a folder.
 const REMOVING: &str = "removing\n";
+/// The cause in the event `stopped` of a stop of the person.
+const PERSON_STOP: &str = "person_stop";
 
 /// The bytes of 1 GB.
 const GB: u64 = 1_000_000_000;
@@ -230,8 +232,9 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = By::Person)]
         by: By,
     },
-    /// End an active run, or the hold of a run that stopped with a fault, and
-    /// remove its work copies. Only after the person says to stop it.
+    /// End an active run, or the hold of a run that stopped with a fault. Then
+    /// remove its work copies, but not for a goal, a task run of an open goal,
+    /// a merged run or a run with a PR. Only after the person says to stop it.
     Stop { run: String },
     /// Put the task of a stopped queue run back into the queue, under its old name.
     Requeue {
@@ -984,7 +987,7 @@ fn drop_asked(dir: &Path) {
 fn tell_stop(run: &Run, id: &str, out: &mut Out) -> Result<bool> {
     let path = run.dir.join(log::EVENTS);
     let at = run.state.at.as_deref().unwrap_or_default();
-    let fields = json!({"step": at, "why": "person_stop"});
+    let fields = json!({"step": at, "why": PERSON_STOP});
     let written = log::add_event(&path, "stopped", fields)
         .with_context(|| format!("cannot write the event stopped into {}", path.display()));
     or_not_cleaned(written, id, out)
@@ -1040,7 +1043,10 @@ fn clean_stopped(
     if folder.is_none() {
         _again = match command.folder() {
             Ok(Some(lock)) => Some(lock),
-            Err(fs::TryLockError::Error(e)) => return not_cleaned(out, &id, &e.to_string()),
+            Err(fs::TryLockError::Error(e)) => {
+                let shown = hide(&dir.display().to_string());
+                return not_cleaned(out, &id, &format!("cannot lock the folder {shown}: {e}"));
+            }
             _ => {
                 let cause = "a different command holds the lock of the run folder";
                 return not_cleaned(out, &id, cause);
@@ -1096,9 +1102,8 @@ fn complete_stop(
     }
     remove_alive(dir);
     Lock::set_aside(dir)?;
-    let there = events(dir).is_ok_and(|lines| {
-        stop_why(&lines) == Some("person_stop") && !since_stop(&lines, "resumed")
-    });
+    let there = events(dir)
+        .is_ok_and(|lines| stop_why(&lines) == Some(PERSON_STOP) && !since_stop(&lines, "resumed"));
     let told = there || tell_stop(&run, &id, out)?;
     if resume {
         // With this file, a next command removes the folders of the run.
@@ -1125,7 +1130,7 @@ fn cannot_continue(run: &Run) -> bool {
     if run.state.is_goal {
         !has_entry(&run.dir, "clean") && closed
     } else {
-        !has_entry(&run.dir, "work") && (closed || stop_why(&lines) == Some("person_stop"))
+        !has_entry(&run.dir, "work") && (closed || stop_why(&lines) == Some(PERSON_STOP))
     }
 }
 
@@ -1155,7 +1160,7 @@ fn check_folders(dir: &Path) -> Result<()> {
     let cleaned = !run.state.is_goal
         && !has_entry(dir, "merged")
         && !has_entry(dir, "work")
-        && stop_why(&events(dir)?) == Some("person_stop");
+        && stop_why(&events(dir)?) == Some(PERSON_STOP);
     if cleaned {
         return Err(no_folders(dir));
     }
@@ -1654,7 +1659,8 @@ fn has_command(dir: &Path) -> Result<bool> {
 }
 
 /// Ends the command of an active run and its workers, writes Stopped and gives
-/// `lock` the name `lock.dead`. Then it removes the folders of the run.
+/// `lock` the name `lock.dead`. Then it removes the folders of the run, if
+/// `stop_keeps` does not keep them.
 fn stop_run(dir: &Path, id: &str, auto: bool, out: &mut Out) -> Result<()> {
     let hint = format!("Wait until it ends, then run codeumbrella stop {id} again.");
     let busy = || format!("another command works on the run {id}. {hint}");
@@ -2330,7 +2336,7 @@ impl Conductor {
             CommandLock::wait(dir)?;
             let lines = events(dir)?;
             let last = lines.iter().rfind(|l| l["event"] == "stopped");
-            let person = last.is_some_and(|l| l["why"] == "person_stop");
+            let person = last.is_some_and(|l| l["why"] == PERSON_STOP);
             // A `resume` after that stop makes it old.
             if person && !since_stop(&lines, "resumed") {
                 return Ok(false);

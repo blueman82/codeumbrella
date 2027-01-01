@@ -79,10 +79,10 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - `stop` removes no folder while a worker can run or a command holds the lock of the run folder. (D209)
 - The file `stop-asked` keeps the word of the person. With it and no live command, the next command completes the stop. `resume` removes no folder. `requeue` refuses. (D209)
 - After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. With the file `stop-asked`, it completes the stop. (D5, D209)
-- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`. (D128)
+- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`, or with the file `stop-asked` and no live command. (D128, D209)
 - The command in `lock` is live only if number, name `codeumbrella` and start time agree. If not, `stop` does not end it, and a free `lock` gets the repair. (D128)
 - For a Running run, the repair ends workers, renames `lock` to `lock.dead`, writes Stopped. With no file `stop-asked`, others keep their notebook. (D209)
-- A Running run with no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets `lock` before the notebook write. Its repair is the same (`why` `kill`). (D102, D126)
+- A Running run with no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. With the file `stop-asked`, the repair does not wait. A new command gets `lock` before the notebook write. Its repair is the same (`why` `kill`). (D102, D126)
 - An empty `lock` gets no repair. (D130)
 - The repair reads `lock` again after it opens the notebook. New text means a new command: no repair.
 - The file `worker.<number>` has the start time of a worker or step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
