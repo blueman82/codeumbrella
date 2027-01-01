@@ -4304,3 +4304,44 @@ These sentences no longer apply:
 - `skills/codeumbrella/SKILL.md`: "The person then sees the tests again."
 
 Rule: the lines with the mark D230 in `AGENTS.md` and `docs/rules/`.
+
+## D231. The person gets the PR question in more conditions
+
+Date: 1 January 2027.
+
+The causes:
+
+- The check of the changed paths read only fixed names. A link in `.claude` or a page that `AGENTS.md` names had only the line of a checker.
+- A git setting of the clean copy, `diff.ignoreSubmodules`, can hide a submodule. `.gitmodules` hides none, because the copy has no checkout.
+- `docs/rules/safety.md` named only the yes of the person for the counts.
+- The proofs for the PR question did not read a line `not checked:`.
+- The texts of Hollis said that each task stops for the two questions.
+- Hollis could show a line `No tests question.` as the text of a subsequent answer.
+
+The different solutions:
+
+- Follow each chain of links. We rejected it. A link to a second link gives the question, and that is safe.
+- Compare the full path of a named page. We compare only the file name, because that needs much less code.
+- A longer fixed list of pages in the code. We rejected it, because each new page makes it incorrect.
+- Each `.md` file is a protected path. We rejected it, because then each change of a document gives the question.
+- Only a protected submodule gives the question. We rejected it, because the change does not show the files of a submodule.
+- A bad result of `ste_check` for a text that it did not check. We rejected it. Then a computer with no words checker can make no PR.
+- Read the files of the clean copy. We rejected it, because that copy has no checkout.
+
+The decisions:
+
+- The links at each guarded path count, not only the links in `.claude`.
+- `CHANGELOG.md` and `docs/decisions.md` at the project root are free, because almost each task changes them.
+- Only the last result of `ste_check` counts. A sheet can have no such step, so no result is no cause for a question.
+
+The known limits, where only the line of the safety checker asks:
+
+- No rules file names the page, also if a different named page does.
+- The page has a name that does not end in `.md`.
+- The rules file writes the name with a code, such as `%20`.
+- A rules file names only a folder or a pattern, such as `docs/guides/`.
+- A rules file is a link and only the text of its target names the page.
+- The folder `docs` is a link.
+- The change is in `src/`, `tests/`, `scripts/` or `skills/`, and no other condition applies.
+
+Rule: the lines with the mark D231 in `docs/rules/` and `README.md`.
