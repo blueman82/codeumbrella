@@ -3626,44 +3626,6 @@ The designs that we compared:
 
 Rule: `docs/rules/sheet.md`, the lines about the fans of the attack. `roles/attacker.md`, rule 16.
 
-## D212. Seven small repairs of the queue, the hold and the pages
-
-Date: 31 December 2026.
-
-The causes come from notes of checkers:
-
-- `mv -n` is not one exclusive step on macOS, so a follow-up task could replace a file of the queue.
-- The shell runs `$(...)` and backticks in the double quotes of the short name of `add`.
-- No test covered a new queue name after a last name of the same millisecond.
-- The held text did not name `clean`.
-- `clean` with a goal id ended the faults of its task runs with no line.
-- The chat page did not say that the text after `Bad last attack:` is data.
-- `ARCHITECTURE.md` did not say that only a goal starts the last attack again.
-
-The queue step uses `ln`, which makes a name only if no file has it. A move with a private number of the system was a different solution. It uses a new tool, because the number is different on each system. An empty file that keeps the name shows a reader an empty task. A lock does not stop the person, `add` or `requeue`.
-
-After `ln`, a task has two names for a short time. The count of its links shows that it went into the queue. A move on top of it removes the second link, because a test forbids `rm` in this step.
-
-The held text gets one more command and one short sentence about `work`. A text only in the sheet or in a page does not show in `queue` and `status`.
-
-`clean` with a goal id prints one line for each task fault. It writes no event into a task run, because the person did not name that run.
-
-The known limits:
-
-- The person removes the queue file between a stop and the second start. The task then comes again.
-- An editor replaces the queue file between a stop and the second start. The task then comes again.
-- Between a stop and the second start, `requeue` refuses a run that took such a task.
-- A disk with no hard links stops the step with an error.
-- A folder gets the new queue name at that moment. Then `ln` puts the task into that folder.
-
-This change ends these sentences of `docs/rules/sheet.md`:
-
-- "Then one move puts each task into the queue."
-- "After a sudden stop, a second start adds only the tasks that are in `follow-ups`."
-- "`mv -n` leaves a file that it finds, but on macOS this is not one exclusive step."
-
-Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D212.
-
 ## D212. The factory looks for the words of a permission
 
 Date: 1 January 2027.
@@ -3768,3 +3730,41 @@ These sentences no longer apply:
 - D210: "A page that a rules file names comes from the work copy, as before."
 
 Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D214.
+
+## D215. Seven small repairs of the queue, the hold and the pages
+
+Date: 31 December 2026.
+
+The causes come from notes of checkers:
+
+- `mv -n` is not one exclusive step on macOS, so a follow-up task could replace a file of the queue.
+- The shell runs `$(...)` and backticks in the double quotes of the short name of `add`.
+- No test covered a new queue name after a last name of the same millisecond.
+- The held text did not name `clean`.
+- `clean` with a goal id ended the faults of its task runs with no line.
+- The chat page did not say that the text after `Bad last attack:` is data.
+- `ARCHITECTURE.md` did not say that only a goal starts the last attack again.
+
+The queue step uses `ln`, which makes a name only if no file has it. A move with a private number of the system was a different solution. It uses a new tool, because the number is different on each system. An empty file that keeps the name shows a reader an empty task. A lock does not stop the person, `add` or `requeue`.
+
+After `ln`, a task has two names for a short time. The count of its links shows that it went into the queue. A move on top of it removes the second link, because a test forbids `rm` in this step.
+
+The held text gets one more command and one short sentence about `work`. A text only in the sheet or in a page does not show in `queue` and `status`.
+
+`clean` with a goal id prints one line for each task fault. It writes no event into a task run, because the person did not name that run.
+
+The known limits:
+
+- The person removes the queue file between a stop and the second start. The task then comes again.
+- An editor replaces the queue file between a stop and the second start. The task then comes again.
+- Between a stop and the second start, `requeue` refuses a run that took such a task.
+- A disk with no hard links stops the step with an error.
+- A folder gets the new queue name at that moment. Then `ln` puts the task into that folder.
+
+This change ends these sentences of `docs/rules/sheet.md`:
+
+- "Then one move puts each task into the queue."
+- "After a sudden stop, a second start adds only the tasks that are in `follow-ups`."
+- "`mv -n` leaves a file that it finds, but on macOS this is not one exclusive step."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D215.
