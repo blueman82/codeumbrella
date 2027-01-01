@@ -795,7 +795,7 @@ Set by: the person, 9 December 2026
 - Each other control character and each bidi character shows as one space.
 - The cause: the `security` checker gave a note that the line `Note:` printed with no filter.
 
-Rule: docs/rules/safety.md, part The inspector: "`status` removes each terminal code from the lines `Note:` and `Cause:`"
+Rule: docs/rules/safety.md, part The inspector: "`status` removes each terminal code from the lines `Note:`, `About the task:` and `Cause:`"
 
 ## D95. A shell command of 20 minutes, with no background
 
