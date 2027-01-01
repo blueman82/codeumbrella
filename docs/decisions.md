@@ -4254,3 +4254,33 @@ Second solutions that the plan did not use:
 - A worker that removes the key from the history. A chat took that demand out of the task. The person decides about each key.
 - A look at only the commits that GitHub does not have. It makes one more fetch necessary.
 - The options `-m` or `--cc` for merge commits. `-m` also shows the changes of the default branch, and `gitleaks` cannot read `--cc`.
+
+## D230. A random test is a source of follow-up tasks
+
+Date: 2027-01-01.
+
+A worker can report a test that fails and then is good. The report stayed in the log, and the factory wrote no task. So the same fault came again. Runs with such a report:
+
+- run-1798797615-7307, step `build`: `no_task_starts_during_the_repair_in_the_wait_of_status`.
+- run-1798714904-6168 and run-1798731475-4249, step `repair`: two `conductor` tests with a `git push` copy error.
+- run-1798630876-5420, step `repair`: a `goal_kills` test that could not remove its temp folder.
+- run-1798394050-9798, run-1798411759-6599 and run-1798510096-7642: a bad and then a good try of `test_before`.
+
+Three solutions:
+
+1. Rules pages only. The learner writes each random test as a point of the notes file. The plan uses this solution.
+2. A command step that finds a fixed line in the log. It adds code, and no worker writes such a line today.
+3. One file for each random test. A run has 3 task files at the maximum, so one run for each test costs more.
+
+The change of the branch is no proof alone, because a worker can remove a bad edit before the commit. So a point needs two results on the same code.
+
+Known limits:
+
+- With no `trace` that shows the two results, a test can get no point.
+- Two runs at the same moment can write a point for the same test.
+- A test that fails only after an edit, with no second run on the same code, gets no point.
+- No check finds a report that the learner does not name.
+- A run that stops before the merge puts no task into the queue.
+- A run of the day can stop with no repair. A report on a different day can then give a second task.
+
+Rules: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D230.

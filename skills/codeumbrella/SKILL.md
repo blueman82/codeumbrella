@@ -403,6 +403,8 @@ This rule is for work that the task does not name, or that no worker can do.
 
 - If a worker can do it, add it at the end of the queue with the command `add`.
 - A note of a checker that the run did not repair is not such work. The step `follow_up` writes these notes as points of one task. Do not put a note that gives only the goal of the run into the queue on your own. The step writes no point for a weaker hold or automatic yes with no permission of the person.
+- A test that failed and then was good is also not such work. The step `follow_up` adds it as a point of that task.
+- A run that stops before the merge puts no follow-up task into the queue. For such a run, add the random test with the command `add`.
 - A cause in the factory goes into the queue of the factory project. A cause in the project goes into the queue of the project.
 - If you do not know the folder of the factory project, get it from the person.
 - The task file has a title, `Purpose:`, `Cause:`, `Example:`, `Files:` and `Test command:`.

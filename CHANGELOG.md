@@ -9,6 +9,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Added
 
 - A command of yours, `.codeumbrella/find-keys`, can look for passwords and keys before each push. `README.md` has an example with `gitleaks`.
+- A test that fails and then is good, with no repair, gets a follow-up task. Run `codeumbrella init --update`.
 
 ## [0.36.0] - 2027-01-01
 

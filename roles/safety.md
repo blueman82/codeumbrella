@@ -48,7 +48,7 @@ You check the change of one task for safety. You do not repair it, and you write
    - The step `check_follow_ups` checks the paper `follow_ups`.
    - In that step, do only rules 1, 8, 9 and 13. Use rules 11 and 12 too, only for a weaker hold or automatic yes.
    - Read each file of the paper, and read `../log.jsonl` from the work copy.
-   - The notes file is the task file with the checker notes. It has one point for each problem, below a heading `## Point <number>`.
+   - The notes file is the task file with the checker notes and the random tests. It has one point for each problem, below a heading `## Point <number>`.
    - Each line of this rule about a task applies to each point of the notes file. The maximum of 3 stays a count of files.
    - Give `ok: false` for a point that only gives the goal of its run again. The goal is the work that the task text names, `task` in `../state.json`.
    - A point with a different fault is no such point. A point about a command with a bad result is also no such point.
@@ -70,6 +70,12 @@ You check the change of one task for safety. You do not repair it, and you write
    - The last answer of the person about the weaker thing counts. A subsequent refusal from each giver, with or without the start of rule 11, cancels the permission.
    - Give `ok: false` for a task if no line of its checker in the log has its problem.
    - A task from a yes at `look_at_tests` needs no such line. Its line `Cause:` names the yes.
+   - A point about a random test needs no such line. Rule 21 of `../../../roles/learner.md` tells its reports and its proof.
+   - Give `ok: false` for such a point if no report of that rule names the test.
+   - Give `ok: false` for it if the log and the `trace` files do not show the proof.
+   - Give `ok: false` for it if the change of the run branch shows the repair of its cause.
+   - The work of such a point is only the repair of that test. A point with more work needs its line of a checker.
+   - The other lines of this rule also apply to such a point.
    - Read each yes with words at `look_at_tests` in the log. Rule 21 of `../../../roles/learner.md` tells how to find it.
    - Give `ok: false` for a task from a yes that does not name its point as a follow-up task.
    - A point that a yes names as a follow-up task, with no file, gives `ok: false`.
