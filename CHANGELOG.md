@@ -14,6 +14,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Added
 
+- A test that fails and then is good, with no repair, gets a follow-up task. Run `codeumbrella init --update`.
+
+## [0.38.0] - 2027-01-01
+
+### Added
+
 - The block `ask_person` of the sheet lets machine checks answer the tests question, the PR question or the two. By default you get each question. Machine checks do not find each fault. Update the command, then use `codeumbrella init --update`.
 
 ## [0.37.0] - 2027-01-01
