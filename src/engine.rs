@@ -878,6 +878,53 @@ pub(crate) const SCHEMA: &str = r#"{"type":"object","properties":{"ok":{"type":"
 /// The advice for a role file that is not there.
 pub(crate) const INIT: &str = "Run `codeumbrella init --update`.";
 
+/// `text` with no copy from `<tag id="…">` to `</tag id="…">` with the same
+/// id. With no end mark, all text after the start goes. A line end takes the
+/// position of each copy, so no sentence goes across it.
+pub(crate) fn without_copies(text: &str, tag: &str) -> String {
+    let (open, close) = (format!("<{tag} id=\""), format!("</{tag} id=\""));
+    let (mut kept, mut rest) = (String::new(), text);
+    while let Some((before, after)) = rest.split_once(&open) {
+        let id = after.split_once('"').map_or(after, |(id, _)| id);
+        let end = format!("{close}{id}\">");
+        kept.push_str(before);
+        kept.push('\n');
+        rest = after.split_once(&end).map_or("", |(_, rest)| rest);
+    }
+    kept.push_str(rest);
+    kept
+}
+
+/// `text` with no part from `<tag>` to the last `</tag>`. A later `<tag>` with
+/// no end mark goes too.
+pub(crate) fn without_span(text: &str, tag: &str) -> String {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    let Some((before, after)) = text.split_once(&open) else {
+        return text.to_owned();
+    };
+    let after = after.rsplit_once(&close).map_or("", |a| a.1);
+    let after = after.split_once(&open).map_or(after, |a| a.0);
+    format!("{before}\n{after}")
+}
+
+/// A selection in a dialog on one line, with its question and the added words.
+/// `selected` is a text, or a list of texts. Gives `None` for other values.
+pub(crate) fn dialog_line(question: &str, selected: &Value, notes: Option<&str>) -> Option<String> {
+    let selected = match selected {
+        Value::Array(all) => all
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        one => one.as_str()?.to_owned(),
+    };
+    let mut line = format!("Question: {question} Selected: {selected}");
+    if let Some(notes) = notes.filter(|n| !n.trim().is_empty()) {
+        line = format!("{line} Notes: {notes}");
+    }
+    Some(line.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
 /// A text of the person in a chat, with the time and the folder of its line.
 #[derive(Debug)]
 pub struct Said {

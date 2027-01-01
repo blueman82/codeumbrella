@@ -3,8 +3,8 @@
 use crate::codex::check_claude_network;
 use crate::engine::{
     AFTER_BAD_TOOL, AFTER_TOOL, Act, BEFORE_TOOL, Chat, HOOK, HOOK_SECONDS, Hidden, INIT, Job,
-    Numbers, Outcome, SCHEMA, SHELL_TOOL, Said, Shell, Stop, Worker, hook_env, is_builder,
-    list_files, prompt, quoted, try_files, wait,
+    Numbers, Outcome, SCHEMA, SHELL_TOOL, Said, Shell, Stop, Worker, dialog_line, hook_env,
+    is_builder, list_files, prompt, quoted, try_files, wait, without_copies, without_span,
 };
 use crate::log;
 use anyhow::{Context, Error, Result, bail, ensure};
@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
-use std::{env, fmt::Write as _, fs, fs::File, io, path::Path, path::PathBuf};
+use std::{env, fs, fs::File, io, path::Path, path::PathBuf};
 
 pub use crate::engine::settings_path;
 
@@ -479,29 +479,9 @@ fn message(content: &Value) -> String {
         .filter(|i| i["type"] == "text")
         .filter_map(|i| i["text"].as_str());
     let texts = content.as_str().into_iter().chain(texts);
-    texts.map(own_words).collect::<Vec<_>>().join("\n")
-}
-
-/// `text` with no copied text and no reminder of the software. A line end
-/// takes the position of each one, so no sentence goes across it.
-fn own_words(text: &str) -> String {
-    let (mut kept, mut rest) = (String::new(), text);
-    while let Some((before, after)) = rest.split_once("<pasted_content id=\"") {
-        let id = after.split_once('"').map_or(after, |(id, _)| id);
-        let end = format!("</pasted_content id=\"{id}\">");
-        kept.push_str(before);
-        kept.push('\n');
-        rest = after.split_once(&end).map_or("", |(_, rest)| rest);
-    }
-    kept.push_str(rest);
-    let open = "<system-reminder>";
-    let Some((before, after)) = kept.split_once(open) else {
-        return kept;
-    };
-    // A reminder goes to the last end mark. A later one with no end mark goes too.
-    let after = after.rsplit_once("</system-reminder>").map_or("", |a| a.1);
-    let after = after.split_once(open).map_or(after, |a| a.0);
-    format!("{before}\n{after}")
+    // Copied text and a reminder of the software are not words of the person.
+    let own = |t| without_span(&without_copies(t, "pasted_content"), "system-reminder");
+    texts.map(own).collect::<Vec<_>>().join("\n")
 }
 
 /// The selections of a dialog, each on one line with its question. A program
@@ -516,20 +496,8 @@ fn selections(v: &Value) -> Option<String> {
     let result = &v["toolUseResult"];
     let answers = result["answers"].as_object()?;
     let line = |question: &str| {
-        let selected = match answers.get(question)? {
-            Value::Array(all) => all
-                .iter()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join(", "),
-            one => one.as_str()?.to_owned(),
-        };
-        let mut line = format!("Question: {question} Selected: {selected}");
-        let notes = result["annotations"][question]["notes"].as_str();
-        if let Some(notes) = notes.filter(|n| !n.trim().is_empty()) {
-            let _ = write!(line, " Notes: {notes}");
-        }
-        Some(line.split_whitespace().collect::<Vec<_>>().join(" "))
+        let notes = &result["annotations"][question]["notes"];
+        dialog_line(question, answers.get(question)?, notes.as_str())
     };
     let questions = result["questions"].as_array()?.iter();
     let lines = questions.filter_map(|q| line(q["question"].as_str()?));
