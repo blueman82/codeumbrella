@@ -3542,37 +3542,6 @@ This change ends or changes these sentences:
 
 Rule: `docs/rules/merge.md`, `docs/rules/sheet.md`, `docs/rules/safety.md` and `AGENTS.md`, the lines with the mark D208. `roles/writer.md`, rule 9.
 
-## D209. In a goal, the workers read only approved rules files
-
-Set by: the chat, 31 December 2026, with the authority of the person
-
-The cause: in a task run of a goal, `approved-rules` came from the trial branch. That branch can hold work of an earlier task with no approval of the person.
-
-A commit with the approval of the person is a commit of the default branch. The solutions for that commit:
-
-- Selected: `copy` uses the commit that the goal got at its start. `take_master` uses the newest commit on `origin`.
-- Rejected: the two steps use the commit where the trial branch started. Then a new rule of the person gets to no task of the goal.
-- Rejected: `copy` also gets the newest commit from `origin`. Then `copy` uses the network, and in a usual run it does not.
-
-The solutions for the name of the default branch in `take_master`:
-
-- Selected: the step asks `origin`, with `ls-remote --symref`. No worker can change the answer.
-- Rejected: the step reads the folder `clean` of the goal run. After a change of the default branch, the person must then type commands.
-
-The known limits:
-
-- A page that a rules file names comes from the work copy, as before.
-- In a goal, `copy` uses no network. A new rule of the person gets to the planner and the builder only after `take_master`.
-- After `take_master`, the rules can be newer than the code of the goal.
-- An earlier task can add a rules file for a new folder. It is no rule until the yes of the person.
-
-These sentences no longer apply:
-
-- D175: "In a goal, the trial branch can change the rules files with no yes of the person."
-- `docs/rules/sheet.md`: "A task of a goal uses the trial branch."
-
-Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D209.
-
 ## D209. `stop` also removes the folders of the run
 
 Date: 31 December 2026. Gary asked for this on that day.
@@ -3608,3 +3577,34 @@ These rule sentences no longer apply:
 - "A stopped run needs `resume`, with the person's yes." This applies only to a run that can continue.
 
 Rule: `docs/rules/safety.md`, the lines with the mark D209.
+
+## D210. In a goal, the workers read only approved rules files
+
+Set by: the chat, 31 December 2026, with the authority of the person
+
+The cause: in a task run of a goal, `approved-rules` came from the trial branch. That branch can hold work of an earlier task with no approval of the person.
+
+A commit with the approval of the person is a commit of the default branch. The solutions for that commit:
+
+- Selected: `copy` uses the commit that the goal got at its start. `take_master` uses the newest commit on `origin`.
+- Rejected: the two steps use the commit where the trial branch started. Then a new rule of the person gets to no task of the goal.
+- Rejected: `copy` also gets the newest commit from `origin`. Then `copy` uses the network, and in a usual run it does not.
+
+The solutions for the name of the default branch in `take_master`:
+
+- Selected: the step asks `origin`, with `ls-remote --symref`. No worker can change the answer.
+- Rejected: the step reads the folder `clean` of the goal run. After a change of the default branch, the person must then type commands.
+
+The known limits:
+
+- A page that a rules file names comes from the work copy, as before.
+- In a goal, `copy` uses no network. A new rule of the person gets to the planner and the builder only after `take_master`.
+- After `take_master`, the rules can be newer than the code of the goal.
+- An earlier task can add a rules file for a new folder. It is no rule until the yes of the person.
+
+These sentences no longer apply:
+
+- D175: "In a goal, the trial branch can change the rules files with no yes of the person."
+- `docs/rules/sheet.md`: "A task of a goal uses the trial branch."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D210.
