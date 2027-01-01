@@ -3897,7 +3897,8 @@ The selected solutions:
 
 - The first command of `work_was_done` starts with the shared look of D217. One look at the start is sufficient for the three commands.
 - The step has `on_bad_exit: 1`. A refusal has the exit status 2 and stops the run. Each other error gives the exit status 1 and goes to `do_work`.
-- The look comes before the first git read. D217 did not select a look before each git read, because that moves the look away from the first write. The cause here is different. With a link at `work`, the first git read gives no error. A look only after an error does not find the link.
+- The look comes before the first git read. Git itself fails on some bad files in `.git`, such as a folder `commondir`. That error goes to `do_work` with no next step for the person.
+- D217 did not select a look before each git read, because that moves the look away from the first write. The cause here is different. With a link at `work`, the first git read gives no error. So a look only after that error does not find the link. One look at the start replaces two looks.
 - No worker of the run works during this step. So the short time between the look and the write is no new risk.
 
 The rejected solutions:
