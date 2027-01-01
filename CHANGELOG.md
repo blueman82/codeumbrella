@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- A link in `.git` of a work copy also stops the steps `mark`, `copy_tests` and `set_version`. The error for a folder `.git/commondir` gives the next step. Run `codeumbrella init --update`.
+- After a refused work copy, `status` and the held text offer no `resume`. They tell how to start the task again.
+- A file `.git/shallow` of a work copy does not hide a merge from the version script. A shallow clone of your project stops the script. Copy `scripts/set-version` to `.codeumbrella/set-version`.
+
+## [0.30.0] - 2027-01-01
+
 ### Changed
 
 - On the first screen of Hollis, all stopped tasks stay for 24 hours after they stop, with no maximum count. Merged tasks can stay for 24 hours, not 14.
@@ -14,9 +22,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
-- A link in `.git` of a work copy also stops the steps `mark`, `copy_tests` and `set_version`. The error for a folder `.git/commondir` gives the next step. Run `codeumbrella init --update`.
-- After a refused work copy, `status` and the held text offer no `resume`. They tell how to start the task again.
-- A file `.git/shallow` of a work copy does not hide a merge from the version script. A shallow clone of your project stops the script. Copy `scripts/set-version` to `.codeumbrella/set-version`.
 - A follow-up task no longer replaces a file that comes into the queue at the same moment. A second start after a stop adds no task a second time. Run `codeumbrella init --update` for this step.
 - The held text of the automatic start also names `codeumbrella clean`. It tells that `stop` and `clean` can remove the folder `work` of the run.
 - `codeumbrella clean` with a goal id names each task fault that it ends.
@@ -1874,7 +1879,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.29.3...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.30.0...master
+
+[0.30.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.30.0
 
 [0.29.3]: https://github.com/blueman82/codeumbrella/releases/tag/v0.29.3
 
