@@ -572,12 +572,13 @@ fn check_words(
     if absent.is_empty() {
         bail!("nothing changed, because {spent_cause}{paths} {next} {refusal}{again}");
     }
-    let mut cause = "nothing changed, because these".to_owned();
-    if !spent.is_empty() {
-        cause = format!("nothing changed, because {spent_cause} {next}\n\nThese");
-    }
+    let these = if spent.is_empty() {
+        "these".to_owned()
+    } else {
+        format!("{spent_cause} {next}\n\nThese")
+    };
     bail!(
-        "{cause} words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. {refusal}{again}",
+        "nothing changed, because {these} words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. {refusal}{again}",
         quoted(&absent)
     )
 }
