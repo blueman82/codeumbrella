@@ -1,13 +1,8 @@
 //! Tests of the limits of the cause that Hollis shows after a refused press.
 //! The factory command is simulated. No AI and no network.
-//!
-//! With no `python3`, a test prints one line and ends good. But with the
-//! value `CI` in the environment, it is bad.
 
 #![deny(clippy::let_underscore_must_use)]
 
-use std::env;
-use std::io::{self, Write};
 use std::path::Path;
 use std::process::Command;
 
@@ -50,9 +45,6 @@ fn python(script: &str) {
         Ok(out) => {
             let error = String::from_utf8_lossy(&out.stderr);
             assert!(out.status.success(), "{error}");
-        }
-        Err(e) if env::var_os("CI").is_none() => {
-            writeln!(io::stderr(), "skipped: no python3: {e}").ok();
         }
         Err(e) => panic!("no python3: {e}"),
     }

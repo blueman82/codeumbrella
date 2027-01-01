@@ -450,6 +450,9 @@ fn answer_question(run: &mut Run, step: &str, ok: bool, text: &str) -> Result<()
 /// The two starts of an answer that names the person, with only their letters.
 const STARTS: [&str; 2] = ["thepersongavethisyes", "thepersongavethisno"];
 
+/// The record of the chat messages that proved an answer, in the run folder.
+const PROVED: &str = "proved.jsonl";
+
 /// The most paths that the error names one by one.
 const MOST_PATHS: usize = 2;
 
@@ -587,7 +590,7 @@ fn check_words(
 /// question than the one of the time `since`. With no `since`, each message of
 /// the record counts. A line that is not complete marks no message.
 fn used_messages(dir: &Path, since: Option<&str>) -> Result<BTreeSet<String>> {
-    let path = dir.join("proved.jsonl");
+    let path = dir.join(PROVED);
     let record = match fs::read(&path) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(BTreeSet::new()),
         read => read.map_err(|e| anyhow!("nothing changed: {}: {e}", path.display()))?,
@@ -611,7 +614,7 @@ fn record_proved(
     if proved.is_empty() {
         return Ok(());
     }
-    let path = dir.join("proved.jsonl");
+    let path = dir.join(PROVED);
     let write = || -> io::Result<()> {
         let mut options = fs::OpenOptions::new();
         options.read(true).append(true).create(true);
@@ -623,7 +626,8 @@ fn record_proved(
         let mut lines = String::from(if need_end { "\n" } else { "" });
         for at in proved {
             let line = json!({"step": step, "since": since, "at": at});
-            let _ = writeln!(lines, "{line}");
+            lines.push_str(&line.to_string());
+            lines.push('\n');
         }
         file.write_all(lines.as_bytes())
     };

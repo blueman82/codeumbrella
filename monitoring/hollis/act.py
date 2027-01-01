@@ -32,6 +32,7 @@ WRITTEN = re.compile(f'^(?:(?:{"|".join(map(re.escape, GIVEN.values()))}) ?)+')
 PAUSE = 3  # seconds that a task stays out of the queue while Hollis changes it
 OFF = 'auto-start.off'  # while this file is there, no task starts by itself
 LONG = 200_000  # a longer text is not read in full, so Hollis then says no yes
+SHOWN = 240  # the most characters that Hollis shows of each part of an error
 WORDS = 1500  # the most characters that Hollis takes from the words of an answer or of a reader
 # A line of a checker for the person, and a line of a list. Spaces, a list mark or a bold mark can come first.
 MARK = r'[ \t]*(?:[-*+]|\d+[.)])[ \t]'
@@ -75,13 +76,13 @@ def error_text(out):
     at = next((i for i in reversed(range(len(lines))) if lines[i].startswith('Error: ')), None)
     paragraphs = [] if at is None else re.split(r'\n\s*\n', '\n'.join(lines[at:]).removeprefix('Error: '))
     if len(paragraphs) < 2:
-        return words.clean(lines[-1].replace('Error: ', ''))[:240]
+        return words.clean(lines[-1].replace('Error: ', ''))[:SHOWN]
     *causes, last = paragraphs
     # The next step of a cause is for the AI of a chat.
     cause = ' '.join(' '.join(words.clean(x.rpartition(' Next: ')[0] or x).split()) for x in causes)
-    if len(cause) > 240:
-        cause = cause[:239].rstrip() + '…'
-    return f"{cause} {' '.join(words.clean(last).split())[:240]}"
+    if len(cause) > SHOWN:
+        cause = cause[:SHOWN - 1].rstrip() + '…'
+    return f"{cause} {' '.join(words.clean(last).split())[:SHOWN]}"
 
 
 def text_of(path):
