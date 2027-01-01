@@ -162,6 +162,8 @@ fn write_log(dir: &Path, log: &[String]) {
 fn plan_again(dir: &Path, log: &mut Vec<String>) {
     log.push(entry("plan", true, "planned"));
     log.push(entry("attack_plan", true, "looked"));
+    log.push(entry("check_attack", true, "looked"));
+    log.push(entry("fresh_attack", true, "looked"));
     write_log(dir, log);
 }
 
@@ -269,7 +271,8 @@ fn a_refused_summary_gives_no_fact_at_the_tests_question() {
             assert!(!said.starts_with(PROOF), "{name}: {said}");
             plan_again(&dir, &mut log);
             let shown = step(&dir, "ste_check_plan");
-            assert_eq!(shown, "looked", "{name} {space:?}");
+            let want = "looked\ncheck_attack (good): looked\nfresh_attack (good): looked";
+            assert_eq!(shown, want, "{name} {space:?}");
         }
     }
 }

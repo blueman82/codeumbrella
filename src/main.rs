@@ -110,7 +110,7 @@ Sheet change: the option `--tool` is gone.
 Sheet change: each worker step and the line `inspector` need `provider:`, `model:` and `effort:`.";
 
 const DEFAULTS: &[(&str, &str)] = defaults! {
-    "planner", "attacker", "builder", "checker", "safety", "reviewer",
+    "planner", "attacker", "verifier", "builder", "checker", "safety", "reviewer",
     "security", "simplifier", "user", "learner", "writer", "inspector", "task_planner"
 };
 

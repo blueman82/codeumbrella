@@ -12,6 +12,7 @@ import facts
 # These commands are not on the page while their result is good.
 QUIET = {
     'copy': 'preparation', 'copy_tests': 'preparation', 'mark': 'preparation', 'recall': 'preparation: the plan has its result', 'take_master': 'preparation', 'set_version': 'preparation',
+    'before_fresh_attack': 'preparation: it only hides the earlier results',
     'test_before': 'a bad result is on the page', 'ste_check': 'a bad result is on the page', 'ste_check_plan': 'a bad result is on the page', 'size_check': 'a bad result is on the page',
     'required_checks': 'a bad result is on the page', 'show_github_checks': 'the question after it has the count of the checks', 'wait_for_joined_checks': 'a bad result is on the page',
     'work_was_done': 'a guard with nothing to tell', 'no_locked_files': 'a guard with nothing to tell', 'check_joined': 'a guard with nothing to tell',
