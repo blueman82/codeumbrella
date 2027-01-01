@@ -339,7 +339,7 @@ class Acts:
                 elif do == 'stop':
                     if status not in ('Running', 'Waiting'):
                         raise Refused(f'{name(r["id"])} does not run now.')
-                    c.update(title=f'Stop “{name(r["id"])}”?', text='Its workers end now. You can start it again later.', args=['stop', r['rid']])
+                    c.update(title=f'Stop “{name(r["id"])}”?', text='Its workers end now. Its work files can go away, and I cannot undo that. Its record stays.', press=True, args=['stop', r['rid']])
                 elif do == 'clean':
                     if status not in ('Done', 'Stopped'):
                         raise Refused(f'{name(r["id"])} is not at its end, so I keep its files.')

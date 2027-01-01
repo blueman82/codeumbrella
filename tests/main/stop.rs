@@ -332,6 +332,8 @@ fn stop_on_a_run_id_with_no_notebook_names_the_id() {
 fn stop_with_a_dead_number_in_the_lock_removes_the_lock_and_stops_the_run() {
     let dir = setup();
     let (id, at) = running(&dir, Some(&dead_number()));
+    // A run that merged keeps its folders, so `resume` can continue it.
+    common::merge_record(&run_dir(&dir, &id));
     let stop = cu(&dir, &["stop", &id]);
     assert!(stop.status.success(), "{}", out(&stop));
     assert_stopped(&dir, &id, &at);
@@ -352,6 +354,8 @@ fn stop_with_text_that_is_not_a_number_in_the_lock_stops_the_run() {
 fn stop_with_no_lock_file_stops_the_run_and_prints_the_resume_line() {
     let dir = setup();
     let (id, at) = running(&dir, None);
+    // A run that merged keeps its folders, so `resume` can continue it.
+    common::merge_record(&run_dir(&dir, &id));
     let stop = cu(&dir, &["stop", &id]);
     assert!(stop.status.success(), "{}", out(&stop));
     assert_stopped(&dir, &id, &at);
@@ -632,6 +636,8 @@ fn stop_on_an_active_run_ends_the_command_and_its_worker() {
     let first = lock.lines().next().unwrap_or_default();
     assert_eq!(first, runner.to_string(), "{lock:?}");
     let at = text(&load(&dir, &id), "at");
+    // A run that merged keeps its folders, so `resume` can continue it.
+    common::merge_record(&run_dir(&dir, &id));
     let stop = common::finish(spawn(&dir, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
     // The test is the parent of the command, so it collects the dead command.
@@ -1128,6 +1134,8 @@ fn resume_after_stop_starts_the_same_step_again() {
     let mut cleanup = Cleanup::default();
     let (id, _, _) = active(&dir, &mut cleanup);
     let at = text(&load(&dir, &id), "at");
+    // A run that merged keeps its folders, so `resume` can continue it.
+    common::merge_record(&run_dir(&dir, &id));
     let stop = common::finish(spawn(&dir, &["stop", &id]));
     assert!(stop.status.success(), "{}", out(&stop));
     assert_stopped(&dir, &id, &at);

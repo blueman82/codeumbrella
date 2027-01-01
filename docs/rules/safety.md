@@ -13,9 +13,9 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - With an `order`, Hollis answers the two questions for the tasks in it, until its end time. The person starts it with a press. Each such answer says that Hollis gave it, not the person. (D143) It answers none in a goal.
 - In an `order`, a merge gets a yes only if all GitHub checks of the pushed commit are good. No point can be open. If Hollis is not sure, the question waits for the person. (D143)
 - A change that makes an automatic yes, a hold or a wall weaker with no permission is a fault. The spec alone gives none. Rule 12 of `roles/safety.md` gives the meanings. (D199)
-- An answer gives a permission or a release date only with a start. It is `The person gave this yes.` or `The person gave this no.`, after the label of the log. A refusal with no start counts with no proof. A refusal with the start gets the same check as a permission. (D207, D209)
-- `codeumbrella answer` refuses a text with a start if its sentences are not in the record of the person. That record is a chat of Claude or a press of Hollis. `tests/main/proven_words.rs` tests this. (D209)
-- This check finds invented and incorrect words. It does not stop an AI that changes a chat file or `pressed.jsonl`. It also does not stop an AI that sets `CLAUDE_CONFIG_DIR` or `HOME` to its own folder. Such an AI works as the same user of the computer. The person knows this limit and selected no lock. (D209)
+- An answer gives a permission or a release date only with a start. It is `The person gave this yes.` or `The person gave this no.`, after the label of the log. A refusal with no start counts with no proof. A refusal with the start gets the same check as a permission. (D207, D211)
+- `codeumbrella answer` refuses a text with a start if its sentences are not in the record of the person. That record is a chat of Claude or a press of Hollis. `tests/main/proven_words.rs` tests this. (D211)
+- This check finds invented and incorrect words. It does not stop an AI that changes a chat file or `pressed.jsonl`. It also does not stop an AI that sets `CLAUDE_CONFIG_DIR` or `HOME` to its own folder. Such an AI works as the same user of the computer. The person knows this limit and selected no lock. (D211)
 - Hollis adds that start only to the text of a card that needs the press. It removes each start that its AI wrote, and each hidden mark. (D207)
 - A task permits a weaker hold or automatic yes only with the exact words of the person, with their date. The words name the weaker thing. The task must also tell the work to make the change. (D207)
 - A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
@@ -38,7 +38,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The chat runs `resume` only on the person's yes. It has no right of the inspector.
 - For a known cause only, the chat starts `resume` with no question. (D34)
 - The chat adds `--by chat` to each `resume` for a `known cause`. The default of `--by` is `person`. A `Start again:` of the inspector writes `by: inspector`. (D90)
-- The stopped run prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them.
+- A stopped run that can continue prints `To continue: codeumbrella resume <run id>` and a line that says: resume only after the person says yes. An AI must not give this approval. The limit for the note does not cut them. The two lines stay with the inspector, because the chat reads them. A run that a cleanup stopped for good gets two different lines. (D209)
 - An error of the sheet stops `run`, `answer` and `resume` before a worker starts. They then change no run and no queue. `status` changes the notebook only in the repair. (D137)
 
 ## Pushes and the clean copy
@@ -74,13 +74,17 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - Only one command works on a run at a time. The file `lock` in the run folder has its number and start time. (D128)
 - A command holds a kernel lock on `lock`. Until it is dead, no command repairs or starts the run. `stop` needs `ps` to find it. (D163, D177)
 - With no start time, as from `stop` at a question or an earlier version, `lock` gets no start time check. (D128, D130)
-- `stop` works on a run with status Running or Waiting. With `auto_start`, also on a Stopped run with an open fault. (D190) On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run needs `resume`, with the person's yes. (D107)
+- `stop` works on a run with status Running or Waiting. With `auto_start`, also on a Stopped run with an open fault. (D190) On a Running run, it ends workers and command, renames `lock` to `lock.dead`, writes Stopped. On a Waiting run, it gets `lock`, writes Stopped, ends no command. A stop is no answer to `look_at_tests` or `approval`. A stopped run that can continue needs `resume`, with the person's yes. (D107)
   - `stop` of a goal, also of a Stopped goal, ends its open task runs too.
-- After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. (D5)
-- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`. (D128)
+- After its event `stopped`, `stop` removes `work`, `clean` and the marked temp folders. It first names each folder. No other stop removes them. (D209)
+- `stop` keeps them for these runs. They are a goal and a task run of an open goal. Also a merged run, a run with an open PR and a linked run folder. (D209)
+- `stop` removes no folder while a worker can run or a command holds the lock of the run folder. (D209)
+- The file `stop-asked` keeps the word of the person. With it and no live command, the next command completes the stop. `resume` removes no folder. `requeue` refuses. (D209)
+- After a kill, `lock`, a Running notebook and workers stay. No code catches a signal. The next command repairs it. With the file `stop-asked`, it completes the stop. (D5, D209)
+- `status`, `status --wait`, `resume` and `answer` do the repair first. It starts only with a dead command in `lock`, or with the file `stop-asked` and no live command. (D128, D209)
 - The command in `lock` is live only if number, name `codeumbrella` and start time agree. If not, `stop` does not end it, and a free `lock` gets the repair. (D128)
-- For a Running run, the repair ends workers, renames `lock` to `lock.dead`, writes Stopped. Others keep their notebook.
-- A Running run with no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. A new command gets `lock` before the notebook write. Its repair is the same (`why` `kill`). (D102, D126)
+- For a Running run, the repair ends workers, renames `lock` to `lock.dead`, writes Stopped. With no file `stop-asked`, others keep their notebook. (D209)
+- A Running run with no `lock` is dead if `alive` and `state.json` did not change in 60 seconds. With the file `stop-asked`, the repair does not wait. A new command gets `lock` before the notebook write. Its repair is the same (`why` `kill`). (D102, D126)
 - An empty `lock` gets no repair. (D130)
 - The repair reads `lock` again after it opens the notebook. New text means a new command: no repair.
 - The file `worker.<number>` has the start time of a worker or step command, also of `skip_if`. The supervisor removes it at the end. With no start time it writes none. A write error prints one line. (D128, D130)
@@ -103,7 +107,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - `queue` and `status` hold `auto-start.lock` during the repair of a dead run. (D196)
 - `auto-start` looks for a fault before and after the count of the runs. A fault after the second look does not hold that one start. (D194)
 - The fault of a goal task counts only until the end of its goal. A Stopped run with a held `lock` also holds the starts. (D190)
-- `stop` for such a fault ends no command. It writes `stopped` with `person_stop`. (D190)
+- `stop` for such a fault ends no command, but it ends the workers of that run. It writes `stopped` with `person_stop`. (D190, D209)
 - Running and Waiting runs count. So do an unreadable notebook, and for 60 seconds a folder with none. (D190)
 - A goal of the list starts only if each newest goal run is complete. A run that is possibly a goal holds it. (D190)
 - The start of a goal or task gives no right to answer a question. (D190)
@@ -115,7 +119,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - The result of a Claude worker is the last line of its reply with `"type":"result"`. Lines after it do not count. (D7)
 - A worker does not get the values `GH_TOKEN` and `GITHUB_TOKEN` of the person.
 - For a Claude worker, only the settings file of its role counts. The worker uses no settings, hooks or tool servers of the project or of the person. (D8)
-- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. (D175)
+- So no worker reads `AGENTS.md` or `CLAUDE.md` by itself. The rules pages name `approved-rules`, which no worker can write. Its files come from a commit with the approval of the person. (D175, D210)
 - No worker can read `~/.ssh`, `~/.config/gh`, `~/.netrc`, `~/.git-credentials` and `~/Library/Keychains`. A Claude worker has no web tools. (D9)
 - No role can read `~/.config/codeumbrella` and `~/.local/share/codeumbrella`.
 - No role can read the folders of the usual browsers on a Mac. (D143)
@@ -272,7 +276,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.
 - The other walls of these merge steps are in `docs/rules/merge.md`. The safety and `security` checkers read that page for a change of these steps.
 - After the merge, `clean_up` removes `work` and `clean` of the run. (D58)
-- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs.
+- `codeumbrella clean` removes the copies of ended runs, and `run` checks the free disk space. (D59) With no run id, it keeps those of a stopped goal and its open task runs. For a Stopped run, it first prints `Stopped:` with the cause, then what goes away. (D209)
 
 ## The local checks
 
