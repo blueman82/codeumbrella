@@ -10,6 +10,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - At its start, a task also looks for earlier runs and error texts. It also lists the merged changes of its files. A run stops with `Merged before:` if the code does the work of its task. Run `codeumbrella init --update` to get this.
 
+### Fixed
+
+- The chat adds a random test of a stopped run only with its proof. Run `./install.sh`, and then `codeumbrella init --update` in each project.
+
 ## [0.40.0] - 2027-01-01
 
 ### Changed

@@ -3865,7 +3865,9 @@ steps:
   #
   # The sources are a note of a checker in the log, a point of a yes at
   # `look_at_tests` and a line in the part `## For a follow-up task` of the
-  # spec. A random test with a proof is also a source. A line of that part with no task also gives a bad result. A bad result goes to `correct_follow_ups`.
+  # spec. A line of that part with no task also gives a bad result. A random
+  # test with a proof is also a source. A bad result goes to
+  # `correct_follow_ups`.
   check_follow_ups:
     role: safety
     provider: claude
