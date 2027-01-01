@@ -1336,6 +1336,8 @@ def total_cores(before: dict, awake: float,
 def used_seconds(before: dict, earlier: dict, now: dict) -> dict[int, float]:
     """Give the processor seconds of each command of `now` since `before`.
 
+    A command from before `before` with no earlier number is not in the result.
+
     Args:
         before: The numbers of the sample before.
         earlier: `(parent, start, own, ended)` of its commands.
@@ -1361,9 +1363,8 @@ def used_seconds(before: dict, earlier: dict, now: dict) -> dict[int, float]:
             _, _, old_own, old_ended = earlier[pid]
             used[pid] = own - old_own + max(
                 0.0, ended - old_ended - counted[pid])
-        else:
-            new = before and start > before["awake"]
-            used[pid] = own + ended if new else 0.0
+        elif start > before["awake"]:
+            used[pid] = own + ended
     return used
 
 
@@ -1400,13 +1401,8 @@ def write_sample(con: sqlite3.Connection,
         if parents is None or pid in parents}
     if cores is not None and parents is not None:
         seconds = used_seconds(last, earlier, commands)
-        sums = {}
-        for pid, run in runs.items():
-            # With no earlier number, the use of an old command is not known.
-            if pid in parents and pid in commands and (
-                    commands[pid][0] > last["awake"]
-                    or pid in earlier and earlier[pid][1] == commands[pid][0]):
-                sums[run] = 0.0
+        sums = {run: 0.0 for pid, run in runs.items()
+                if pid in parents and pid in seconds}
         for pid, run in member.items():
             if run in sums:
                 sums[run] += seconds.get(pid, 0.0)
@@ -1558,7 +1554,7 @@ def read_local_checks(con: sqlite3.Connection, key: str, run: Run,
         step, summary = line.get("step"), line.get("summary")
         if step not in LOCAL_STEPS or not isinstance(summary, str):
             continue
-        found = list(LOCAL_RE.finditer(summary))
+        found = LOCAL_RE.findall(summary)
         ended = parse_time(line.get("time"))
         seconds = number_of(line, "seconds")
         # A comparison also refuses a number that is not a number.
@@ -1566,7 +1562,7 @@ def read_local_checks(con: sqlite3.Connection, key: str, run: Run,
                 or not 0 <= seconds <= YEAR_SECONDS):
             continue
         row = (step, format_time(ended - seconds), line["time"],
-               float(seconds), int(any(m[1] == "0" for m in found)))
+               float(seconds), int("0" in found))
         file = (key, run.id, "log.jsonl", n)
         if con.execute(
                 "SELECT step, started, ended, seconds, ok FROM test_runs "
