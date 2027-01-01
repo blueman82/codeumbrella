@@ -12,7 +12,7 @@ use anyhow::Result;
 use codeumbrella::engine::{Job, Outcome, Run, Status, Worker};
 use codeumbrella::graph::{Graph, Kind};
 use serde_json::Value;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
@@ -531,9 +531,9 @@ fn read(path: &Path) -> String {
 }
 
 /// Runs the commands of `queue_follow_ups` in `dir`, as the supervisor
-/// does. The tools in the folder `bin` of `dir` come first. `false` means a
-/// bad result.
-fn queue_step(dir: &Path) -> bool {
+/// does. The tools in the folder `bin` of `dir` come first. Gives the error
+/// text of a bad result, and nothing for a good result.
+fn queue_error(dir: &Path) -> Option<String> {
     let path = env::var("PATH").unwrap_or_default();
     let path = format!("{}:{path}", dir.join("bin").display());
     let graph = common::default_sheet();
@@ -545,10 +545,17 @@ fn queue_step(dir: &Path) -> bool {
         command.env("CU_DATA", dir.join("bin"));
         let out = command.env("PATH", &path).output().unwrap();
         if !out.status.success() {
-            return false;
+            let text = String::from_utf8_lossy(&out.stderr);
+            return Some(text.into_owned());
         }
     }
-    true
+    None
+}
+
+/// Runs the commands of `queue_follow_ups` in `dir`. `false` means a bad
+/// result.
+fn queue_step(dir: &Path) -> bool {
+    queue_error(dir).is_none()
 }
 
 /// Each entry below `dir`: a folder, a link with its target, or a file
@@ -664,30 +671,50 @@ const WAITING: &str = "a task";
 /// The text of a task that comes into the queue between the two tries.
 const OTHER: &str = "a task of a different run";
 
-/// Takes each task out of the queue, in sequence. `run --next` takes tasks in
-/// the same sequence. Gives their texts.
-fn take_all(dir: &Path) -> Vec<String> {
-    let mut texts = Vec::new();
+/// Takes each task out of the queue, in sequence. As `run --next` does, one
+/// move makes the file the `task.txt` of a run. Gives the new paths.
+fn take_all(dir: &Path) -> Vec<PathBuf> {
+    let mut taken = Vec::new();
     for name in queue_names(dir) {
-        let path = dir.join(QUEUE).join(name);
-        texts.push(read(&path));
-        fs::remove_file(path).unwrap();
+        let run = dir.join(format!(".codeumbrella/runs/run-of-{name}"));
+        fs::create_dir(&run).unwrap();
+        let task = run.join("task.txt");
+        fs::rename(dir.join(QUEUE).join(name), &task).unwrap();
+        taken.push(task);
     }
-    texts
+    taken
+}
+
+/// Each file has one hard link. `requeue` refuses a `task.txt` with two.
+fn assert_one_link(files: &[PathBuf], note: &str) {
+    for file in files {
+        let links = fs::symlink_metadata(file).unwrap().nlink();
+        assert_eq!(links, 1, "{note}: {}", file.display());
+    }
+}
+
+/// The full path of each file of the queue, in sequence.
+fn queue_files(dir: &Path) -> Vec<PathBuf> {
+    let queue = dir.join(QUEUE);
+    let names = queue_names(dir);
+    names.iter().map(|name| queue.join(name)).collect()
 }
 
 /// Does the second try after a stop, and one more try after the end. Between
 /// the tries, the queue changes as `change` tells: `take` or `add`.
 fn second_try(dir: &Path, change: &str, note: &str) {
-    let mut texts = Vec::new();
+    let mut taken = Vec::new();
     if change == "take" {
-        texts = take_all(dir);
+        taken = take_all(dir);
     } else if change == "add" {
         put(dir, &format!("{QUEUE}/~other.txt"), OTHER);
     }
     let before = queue_names(dir);
     for _ in 0..2 {
         assert!(queue_step(dir), "{note}: a bad second try");
+        // Each good start ends with one link, not only the last start.
+        assert_one_link(&taken, note);
+        assert_one_link(&queue_files(dir), note);
     }
     for name in queue_names(dir) {
         if !before.contains(&name) {
@@ -695,7 +722,8 @@ fn second_try(dir: &Path, change: &str, note: &str) {
             assert!(after, "{note}: {name} is not after {before:?}");
         }
     }
-    texts.extend(take_all(dir));
+    taken.extend(take_all(dir));
+    let mut texts: Vec<String> = taken.iter().map(|t| read(t)).collect();
     texts.retain(|t| t != OTHER);
     assert_eq!(texts, [WAITING, TASK_A, TASK_B], "{note}");
     // The tasks are out of the queue. No try adds them again.
@@ -745,6 +773,129 @@ fn a_second_start_does_not_add_a_task_that_a_different_run_took() {
 #[test]
 fn a_second_start_adds_its_tasks_after_a_task_that_came_later() {
     stop_and_start_again("add");
+}
+
+/// A simulated `mv`. Like `mv -n` of macOS, it looks for the file before it
+/// moves. A different run puts a file with the same name there after the look.
+/// The move then replaces that file.
+const LATE_MV: &str = r#"#!/bin/sh
+while [ $# -gt 2 ]; do shift; done
+case "$2" in
+*.codeumbrella/queue/?*)
+  [ ! -e "$2" ] || exit 0
+  : > "$CU_DATA/came"
+  echo other > "$2" ;;
+esac
+exec /bin/mv -f "$1" "$2"
+"#;
+
+/// A simulated `ln`. Immediately before the first new link in the queue, a
+/// different run puts a file with the same name there.
+const LATE_LN: &str = r#"#!/bin/sh
+for to in "$@"; do :; done
+case "$to" in
+*.codeumbrella/queue/?*)
+  if [ ! -e "$CU_DATA/came" ]; then
+    : > "$CU_DATA/came"
+    echo other > "$to"
+  fi ;;
+esac
+exec /bin/ln "$@"
+"#;
+
+/// The texts of the tasks in the queue, in sequence.
+fn queue_texts(dir: &Path) -> Vec<String> {
+    let names = queue_names(dir);
+    let texts = names.iter().map(|n| read(&dir.join(QUEUE).join(n)));
+    texts.collect()
+}
+
+/// A folder with one task that waits and two files in the paper. It also has
+/// the folder `bin` for the simulated tools.
+fn place_with_two_tasks() -> common::TempDir {
+    let dir = place();
+    fs::create_dir(dir.join("bin")).unwrap();
+    put(&dir, &format!("{QUEUE}/01-a.txt"), WAITING);
+    put(&dir, &format!("{PAPER}/1-a.txt"), TASK_A);
+    put(&dir, &format!("{PAPER}/2-b.txt"), TASK_B);
+    dir
+}
+
+/// One start with no stop is sufficient. `requeue` then works for a run that
+/// takes one of the tasks.
+#[test]
+fn one_good_start_leaves_one_hard_link_for_each_task() {
+    let dir = place_with_two_tasks();
+    assert!(queue_step(&dir), "the step must be good");
+    assert_eq!(queue_texts(&dir), [WAITING, TASK_A, TASK_B]);
+    assert_one_link(&queue_files(&dir), "one start");
+}
+
+#[test]
+fn a_file_that_comes_in_the_last_moment_stays() {
+    let dir = place_with_two_tasks();
+    common::put_tool(&dir.join("bin"), "mv", LATE_MV);
+    common::put_tool(&dir.join("bin"), "ln", LATE_LN);
+    assert!(queue_step(&dir), "the step must be good");
+    assert!(dir.join("bin/came").exists(), "no different file came");
+    let want = [WAITING, "other\n", TASK_A, TASK_B];
+    assert_eq!(queue_texts(&dir), want);
+}
+
+#[test]
+fn an_error_of_ln_stops_the_step_and_a_second_start_adds_each_task() {
+    let dir = place_with_two_tasks();
+    let bad = "#!/bin/sh\necho 'no more links' >&2\nexit 1\n";
+    let tool = common::put_tool(&dir.join("bin"), "ln", bad);
+    let error = queue_error(&dir).expect("the step must be bad");
+    let start = "refused, no new file in the queue: ";
+    let line = error.lines().find(|l| l.starts_with(start));
+    let line = line.unwrap_or_else(|| panic!("no {start:?}: {error}"));
+    let end = format!("-a.{ID}.txt");
+    assert!(line.ends_with(&end), "{line}");
+    assert_eq!(queue_texts(&dir), [WAITING]);
+    fs::remove_file(tool).unwrap();
+    assert!(queue_step(&dir), "the second start must be good");
+    assert_eq!(queue_texts(&dir), [WAITING, TASK_A, TASK_B]);
+}
+
+/// A simulated `jq`. For it, this moment is always the first millisecond of
+/// 2026 in UTC. It gives all other work to the installed `jq`.
+const FIXED_JQ: &str = r#"#!/bin/sh
+PATH=${PATH#*:}
+count=$#
+i=0
+for word in "$@"; do
+  i=$((i + 1))
+  [ "$i" -lt "$count" ] || word="def now: 1767225600.0005; $word"
+  shift
+  set -- "$@" "$word"
+done
+exec jq "$@"
+"#;
+
+/// The last name of the queue, and the new name without the run id. This
+/// moment is the one of `FIXED_JQ`.
+const SAME_MOMENT: [(&str, &str); 3] = [
+    ("20260101-000000-000-z", "20260101-000000-001-a"),
+    ("~20260101-000000-000-z", "~20260101-000000-001-a"),
+    // The time before this moment gives the time of this moment.
+    ("20251231-235959-999-z", "20260101-000000-000-a"),
+];
+
+#[test]
+fn a_name_after_the_same_millisecond_gets_the_next_one_and_no_sign() {
+    for (last, want) in SAME_MOMENT {
+        let dir = place();
+        fs::create_dir(dir.join("bin")).unwrap();
+        common::put_tool(&dir.join("bin"), "jq", FIXED_JQ);
+        let last = format!("{last}.txt");
+        put(&dir, &format!("{QUEUE}/{last}"), WAITING);
+        put(&dir, &format!("{PAPER}/1-a.txt"), TASK_A);
+        assert!(queue_step(&dir), "{last}: the step must be good");
+        let want = format!("{want}.{ID}.txt");
+        assert_eq!(queue_names(&dir), [last, want]);
+    }
 }
 
 #[test]

@@ -11,6 +11,7 @@ mod cause_control;
 mod common;
 mod conductor;
 mod disk_space;
+mod fault_commands;
 mod folder_lock;
 mod goal;
 mod goal_kills;
