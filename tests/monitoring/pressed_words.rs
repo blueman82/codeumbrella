@@ -54,10 +54,10 @@ with open({home!r} + '/calls', 'a') as f:
     f.write(json.dumps([a, text]) + chr(10))
 ''')
 os.chmod(bin + '/codeumbrella', 0o755)
+SINCE = '2025-12-01T11:10:00Z'
 
-def waits(n, step):
+def waits(n, step, since=SINCE):
     d = f'{runs}run-{n}/'
-    since = '2025-12-01T11:10:00Z'
     state = dict(task='Make it', status='Waiting', at=step, since=since)
     write(d + 'papers/spec/spec.md', '# Spec\n')
     write(d + 'state.json', json.dumps(dict(state, note='Look')))
@@ -95,12 +95,17 @@ for n, (step, yes, read) in enumerate([
     [line] = [json.loads(x) for x in text.splitlines()]
     found = [line['step'], line['answer'], line['text']]
     assert found == args[2:], (found, args)
+    assert line.get('since') == SINCE, line
 
-# A second press adds a line, and the first line stays.
+# A press at the next question adds a line, and the first line stays. Each
+# line has the time of its own question.
+later = '2025-12-01T12:20:00Z'
+waits(0, 'approval', later)
 acts.press(card('run-0', True, 'More words')['id'])
 [(args, text)] = calls()
-texts = [json.loads(x)['text'] for x in text.splitlines()]
-assert len(texts) == 2 and texts[1] == args[4], texts
+lines = [json.loads(x) for x in text.splitlines()]
+assert len(lines) == 2 and lines[1]['text'] == args[4], lines
+assert [x.get('since') for x in lines] == [SINCE, later], lines
 ";
 
 /// An answer that does not name the person gets no record.

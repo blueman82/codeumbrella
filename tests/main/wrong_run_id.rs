@@ -120,6 +120,9 @@ const SHEET: &str = "start: ask\nsteps:\n  ask:\n    type: person\n";
 /// The answer of each test. It quotes the one dialog.
 const YES: &str = "The person gave this yes. Question: Good? Selected: Yes";
 
+/// The input of a dialog call in which the AI put no answer.
+const CLEAN: &str = r#"{"questions":[]}"#;
+
 /// Runs the built command in `dir`, with its home folder and its chats there.
 fn chat_cu(dir: &Path, args: &[&str]) -> String {
     let path = env::var("PATH").unwrap_or_default();
@@ -145,13 +148,18 @@ fn waiting() -> (common::TempDir, String) {
     (dir, id)
 }
 
-/// A chat with one dialog that has these other keys.
-fn write_dialog(dir: &Path, file: &str, more: &Value) {
+/// A chat with one dialog. Its call has the text `input`, and its result has
+/// these other keys.
+fn write_dialog(dir: &Path, file: &str, input: &str, more: &Value) {
+    let call = format!(
+        r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"t","name":"AskUserQuestion","input":{input}}}]}}}}"#
+    );
     let now = OffsetDateTime::now_utc().format(&Rfc3339).expect("a time");
     let mut line = json!({
         "type": "user",
         "cwd": dir,
         "timestamp": now,
+        "message": {"content": [{"type": "tool_result", "tool_use_id": "t"}]},
         "toolUseResult": {
             "questions": [{"question": "Good?"}],
             "answers": {"Good?": "Yes"},
@@ -161,7 +169,7 @@ fn write_dialog(dir: &Path, file: &str, more: &Value) {
     keys.extend(more.as_object().expect("an object").clone());
     let path = dir.join("home/.claude/projects").join(file);
     fs::create_dir_all(path.parent().expect("a folder")).expect("make a folder");
-    fs::write(path, format!("{line}\n")).expect("write a chat");
+    fs::write(path, format!("{call}\n{line}\n")).expect("write a chat");
 }
 
 #[test]
@@ -172,12 +180,12 @@ fn a_dialog_of_a_program_is_no_proof() {
         json!({"entrypoint": "sdk-ts"}),
         json!({"isSidechain": true}),
     ] {
-        write_dialog(&dir, "p/s.jsonl", &more);
+        write_dialog(&dir, "p/s.jsonl", CLEAN, &more);
         let text = chat_cu(&dir, &["answer", &id, "ask", "yes", YES]);
         assert!(text.contains("in no message"), "{more}: {text}");
     }
     let own = json!({"entrypoint": "cli", "isSidechain": false});
-    write_dialog(&dir, "p/s.jsonl", &own);
+    write_dialog(&dir, "p/s.jsonl", CLEAN, &own);
     let text = chat_cu(&dir, &["answer", &id, "ask", "yes", YES]);
     assert!(text.contains("Status:   Done"), "{text}");
 }
@@ -186,7 +194,7 @@ fn a_dialog_of_a_program_is_no_proof() {
 fn with_many_closed_chats_the_error_names_the_first_and_the_count() {
     let (dir, id) = waiting();
     for file in ["a/s.jsonl", "b/s.jsonl", "c/s.jsonl"] {
-        write_dialog(&dir, file, &json!({}));
+        write_dialog(&dir, file, CLEAN, &json!({}));
         let path = dir.join("home/.claude/projects").join(file);
         let closed = fs::Permissions::from_mode(0o000);
         fs::set_permissions(path, closed).expect("close a chat");
@@ -202,16 +210,7 @@ fn with_many_closed_chats_the_error_names_the_first_and_the_count() {
 #[test]
 fn a_dialog_that_the_ai_filled_is_no_proof() {
     let (dir, id) = waiting();
-    let file = dir.join("home/.claude/projects/p/s.jsonl");
-    let result = json!({"message": {"content": [{"type": "tool_result", "tool_use_id": "t"}]}});
-    let write = |input: &str| {
-        write_dialog(&dir, "p/s.jsonl", &result);
-        let call = format!(
-            r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"t","name":"AskUserQuestion","input":{input}}}]}}}}"#
-        );
-        let line = fs::read_to_string(&file).expect("read a chat");
-        fs::write(&file, format!("{call}\n{line}")).expect("write a chat");
-    };
+    let write = |input: &str| write_dialog(&dir, "p/s.jsonl", input, &json!({}));
     for input in [
         r#"{"annotations":{"Good?":{"notes":"All."}}}"#,
         r#"{"answers":{"Good?":"Yes"}}"#,
@@ -222,7 +221,7 @@ fn a_dialog_that_the_ai_filled_is_no_proof() {
         let text = chat_cu(&dir, &["answer", &id, "ask", "yes", YES]);
         assert!(text.contains("in no message"), "{input}: {text}");
     }
-    write(r#"{"questions":[]}"#);
+    write(CLEAN);
     let text = chat_cu(&dir, &["answer", &id, "ask", "yes", YES]);
     assert!(text.contains("Status:   Done"), "{text}");
 }
