@@ -14,6 +14,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- The factory refuses a PR title that can close an issue or stop the GitHub checks. Examples are `fixes #5` and `[skip ci]`. Run `codeumbrella init --update` for this check.
+
+## [0.26.2] - 2026-12-31
+
+### Fixed
+
 - `answer` and `resume` check the run id first. An id that is not a run id removes no file.
 - An error about a file in a paper shows no control character of the file name.
 - A goal refuses a task with a space or a tab before a key line, such as `Needs:`. After a refusal of `queue_tasks`, correct the file and run `resume`. Run `codeumbrella init --update`.
