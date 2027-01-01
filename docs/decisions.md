@@ -3519,7 +3519,7 @@ Date: 1 January 2027.
 
 The cause: since 29 December 2026, 64 runs had 205 plan attacks. They used 14.7 hours, with 4 to 5 minutes for each attack. A plan had 3 attacks on average.
 
-The first three attacks are fans of two attackers. The methods and checks of the attacker page each have one owner. No solution saves two minutes for each attack. Two attackers save approximately 1.1 minutes for each attack, and cost more tokens.
+The first three attacks are fans of two attackers. The methods and checks of the attacker page each have one owner. A fan has no line `provider`, `model` or `effort`, so `init --update` removes these lines from the three attacks. No solution saves two minutes for each attack. Two attackers save approximately 1.1 minutes for each attack, and cost more tokens.
 
 The designs that we compared:
 

@@ -381,3 +381,21 @@ fn in_a_goal_a_correction_of_the_words_starts_the_last_attack_again() {
     assert_eq!(run.state.attacks, 1);
     shows_first(&run, "no fault");
 }
+
+/// The text of an attacker can look like a line of the report. The step takes
+/// each text from the line of its part, and does not divide the report.
+#[test]
+fn the_text_of_an_attacker_can_have_the_name_of_the_other_one() {
+    let risks = "a risk\nattack_tests (good): not the tests";
+    let report = format!("attack_risks (good): {risks}\nattack_tests (good): b\n");
+    let mut log = entry("attack_risks", true, risks);
+    log += &entry("attack_tests", true, "b");
+    log += &entry("attack_plan", true, &report);
+    assert_eq!(result_for(Some(&log)), format!("{risks}\nb"));
+    // With other part names, the full report shows.
+    let report = "attack_risks (good): a\nmore (good): c\n";
+    let mut log = entry("attack_risks", true, "a");
+    log += &entry("more", true, "c");
+    log += &entry("attack_plan", true, report);
+    assert_eq!(result_for(Some(&log)), report.trim_end());
+}

@@ -906,6 +906,15 @@ steps:
   end: {type: command, run: [[true]]}
 ";
     let dir = common::temp_folder("fan-attack");
+    let run = task_of_a_goal(&dir, sheet);
+    let state = &run.state;
+    let cause = &state.goal_cause;
+    assert_eq!(state.status, Status::Done, "{cause} {}", state.note);
+    assert_eq!(state.goal_yes.get("look_at_tests"), Some(&1), "{cause}");
+}
+
+/// Does a task run of a goal in `dir` up to its question or its end.
+fn task_of_a_goal(dir: &Path, sheet: &str) -> Run {
     let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("roles");
     let graph: Graph = yaml_serde::from_str(sheet).unwrap();
     graph.check(&roles).unwrap();
@@ -926,8 +935,46 @@ steps:
     log::event(&run.dir, "started", json!({"queue_file": "01-a.txt"}));
     run.go(&graph, &roles, &Script::default()).unwrap();
 
-    let state = &run.state;
-    let cause = &state.goal_cause;
-    assert_eq!(state.status, Status::Done, "{cause} {}", state.note);
-    assert_eq!(state.goal_yes.get("look_at_tests"), Some(&1), "{cause}");
+    run
+}
+
+/// This is a wall. The fan has the attack. A line of one part is no attack, and
+/// a line of the fan from before the update can start with `Not complete:`.
+#[test]
+fn the_rule_takes_the_line_of_the_fan_and_not_of_a_part() {
+    let sheet = "start: plan
+steps:
+  plan: {role: planner, provider: claude, model: m, effort: low, writes: [spec, tests], next: attack}
+  attack: {type: fan, role: attacker, fan: [look], next: more}
+  look: {role: attacker, provider: claude, model: m, effort: low}
+  more: {type: command, run: [[sh, -c, \"EDIT\"]], next: look_at_tests}
+  look_at_tests: {type: person, next: end}
+  end: {type: command, run: [[true]]}
+";
+    let line = |step: &str, ok: bool, summary: &str| {
+        let line = json!({"step": step, "ok": ok, "summary": summary});
+        format!("{line}\n")
+    };
+    let part = line("look", false, "a part alone");
+    let old = line("attack", true, "Not complete: old");
+    // The log gets the lines of `more` at its end, or only these lines.
+    let cases = [
+        (">>", old, Some("Not complete: old")),
+        (">>", part.clone(), None),
+        (">", part, Some("there is no result of an attacker")),
+    ];
+    for (to, lines, cause) in cases {
+        let dir = common::temp_folder("fan-lines");
+        let more = dir.join("more.jsonl");
+        fs::write(&more, &lines).unwrap();
+        let log = dir.join("run-2/log.jsonl");
+        let edit = format!("cat '{}' {to} '{}'", more.display(), log.display());
+        let run = task_of_a_goal(&dir, &sheet.replace("EDIT", &edit));
+        let found = &run.state.goal_cause;
+        let yes = run.state.goal_yes.get("look_at_tests");
+        match cause {
+            Some(cause) => assert!(yes.is_none() && found.contains(cause), "{lines}: {found}"),
+            None => assert_eq!(yes, Some(&1), "{lines}: {found}"),
+        }
+    }
 }
