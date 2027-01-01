@@ -227,11 +227,12 @@ class Acts:
         return [s['status'], s.get('at'), s.get('since'), hashlib.sha256(repr(found).encode()).hexdigest() if found is not None else secrets.token_hex()]
 
     def others(self):
-        """The tasks that a chat takes care of. `others.txt` has one run id, or one path of a file with run ids, on each line."""
+        """The tasks that a chat takes care of. `others.txt` has one run id, or one path of a file with run ids, on each line.
+        A time can come after the run id."""
         out = set()
-        for line in text_of(self.home + '/others.txt').split('\n'):
+        for line in text_of(self.home + '/' + facts.OTHERS).split('\n'):
             line = line.strip()
-            out |= set(re.findall(r'run-[\w-]+', text_of(line))) if line.startswith('/') else {line} if line else set()
+            out |= set(re.findall(r'run-[\w-]+', text_of(line))) if line.startswith('/') else set(line.split()[:1])
         return out
 
     def settings(self, r):

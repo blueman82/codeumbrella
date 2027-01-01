@@ -8,6 +8,8 @@ from run_waits import dead_since, kill_stop, pauses
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
 SHARE = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
 DATABASE = SHARE + '/codeumbrella/metrics.db'
+HOLLIS = SHARE + '/codeumbrella/hollis'  # the data folder of Hollis
+OTHERS = 'others.txt'  # the file in that folder with the runs that a chat owns
 EXPORTER = 'http://127.0.0.1:9477/metrics'  # the numbers of this moment, which Prometheus also reads
 LIMIT = 30  # minutes: the time limit of one worker
 RINGS = 6   # active runs come first, and then the newest ones
@@ -283,18 +285,39 @@ def stops(log, n, state):
     return not log[n]['ok'] and (log[n + 1]['step'] == log[n]['step'] if n + 1 < len(log) else state.get('at') == log[n]['step'])
 
 
-CHAT_TIME = 1800  # seconds that a chat has for its answer. After that time, the question is for the person.
+CHAT_TIME = 3600  # seconds that a chat has for its answer. After that time, the question is for the person.
+MARKS = HOLLIS + '/' + OTHERS  # the marks of the chats. No worker can write this file.
 
 
 def by_chat(project, rid, state, events):
     """A chat answers this question, and not the person. The chat of the issues 149 and 161 writes the id of each of its runs into a file (D171).
-    It also answers the two questions of its goals (D183). A task of a goal and an old question stay with the person: that chat can be off."""
+    It also answers the two questions of its goals (D183). Each other chat writes a mark for its run, and the mark gives no answer.
+    A task of a goal and an old question stay with the person: that chat can be off."""
     asked = next((e for e in reversed(events) if e['event'] == 'asked'), {})
-    if state['status'] != 'Waiting' or not asked or time.time() - ms(asked['time']) / 1000 > CHAT_TIME or state.get('goal') or goal_of(events):
+    if state['status'] != 'Waiting' or not asked or state.get('goal') or goal_of(events):
         return False
     if asked.get('step') not in (('look_at_tasks', 'approve_goal') if goal_names(project, rid, state) else ('look_at_tests', 'approval', 'look_at_tasks')):
         return False
-    return any(rid in (cached(f, chat_runs) or ()) for f in glob.glob(glob.escape(os.path.realpath(project['runs'][:-5])) + '/out-149161-*.txt'))
+    now, since = time.time(), ms(asked['time']) / 1000
+    # Only the earliest mark counts, so a chat cannot get more time with a second one.
+    marked = min((t for t in (cached(MARKS, chat_marks) or {}).get(rid, ()) if t <= now), default=None)
+    if marked is not None and now - max(since, marked) <= CHAT_TIME:
+        return True
+    return now - since <= CHAT_TIME and any(rid in (cached(f, chat_runs) or ()) for f in glob.glob(glob.escape(os.path.realpath(project['runs'][:-5])) + '/out-149161-*.txt'))
+
+
+def chat_marks(path):
+    """The times of the marks of each run, in seconds. A mark is a line `<run id> <UTC time>`."""
+    out = {}
+    try:
+        with open(path, errors='replace') as f:
+            for line in f:
+                if m := re.fullmatch(r'(run-[\w-]+) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\n?', line):
+                    with contextlib.suppress(ValueError):  # no such day or time
+                        out.setdefault(m[1], []).append(ms(m[2]) / 1000)
+    except OSError:
+        return {}
+    return out
 
 
 def chat_runs(path):
@@ -605,11 +628,14 @@ def starts(place, tasks):
     return text + (f' The last automatic start had an error: {words.clean(error)[:200]}' if error else '')
 
 
-def why_held(cause, tasks):
-    """The cause for a person. `tasks` gives the name of a task from its queue file or from its run."""
+def why_held(cause, tasks, chats=()):
+    """The cause for a person. `tasks` gives the name of a task from its queue file or from its run.
+    `chats` has the runs with a question that a chat answers."""
     m = re.match(r'(?:the run (\S+) of .+ has the status (\w+)|(.+) is in the queue$)', cause)
     if m:
         there = dict(Running='is at work now', Waiting='waits for your answer', Stopped='stopped').get(m[2], f'is {m[2]}' if m[2] else 'is in the queue too')
+        if m[1] in chats:
+            there = 'has a question that a chat answers'
         return f'Waits for “{tasks.get(m[1] or m[3], "an earlier task")}”, which {there}'
     if 'does not have the merge commit' in cause:
         return 'Waits for “git pull”: this computer does not have the earlier change yet'
@@ -641,8 +667,9 @@ def factory(places, runs, plain):
         first = {} if p['hidden'] else {os.path.basename(f): (plain_text(f) or '').split('\n')[0] for f in queue(p['runs'][:-5])}
         first = {f: plain.get(x, 'name') or short(words.clean(x)) for f, x in first.items() if x}
         stay, tasks = held(p['runs'][:-5]) if first else {}, {**first, **{r[6].split('/')[1]: r[4] for r in out[p['name']]['runs']}}
+        chats = {r[6].split('/')[1] for r in out[p['name']]['runs'] if r[1] == 'Chat'}
         out[p['name']].update(queue=list(first.values()), queued=list(first), starts=starts(p['runs'][:-5], tasks) if first else None,
-                              held=['It can wait for an earlier task' if stay is None else (c := stay.get(f)) and why_held(c, tasks) for f in first])
+                              held=['It can wait for an earlier task' if stay is None else (c := stay.get(f)) and why_held(c, tasks, chats) for f in first])
     age = round(time.time() - os.path.getmtime(DATABASE)) if os.path.exists(DATABASE) else None
     return dict(projects=[p for p in out.values() if p['runs']], monitoring=port(3000), database=age, week=week())
 
@@ -971,9 +998,11 @@ def week():
     return dict(merged=a[0][0] or 0, dollars=a[0][1] or 0, stopped=a[0][2] or 0, questions=b[0][0], wait=b[0][1], longest=b[0][2]) if a and b else None
 
 
-# ---------- the numbers of Grafana. Its own dashboard file has each question, so the page and the AI always tell the same as Grafana.
+# ---------- the numbers of Grafana. Its own dashboard file has each question, so the page and the AI tell the same as Grafana.
+# The one difference is the count of the questions that wait: here it has no question that a chat answers.
 def numbers(hidden=()):
-    """Each chart of the dashboard: its group, title, note, unit, columns and rows. The part for one run stays out, because the page shows each task."""
+    """Each chart of the dashboard: its group, title, note, unit, columns and rows. The part for one run stays out, because the page shows each task.
+    Unlike Grafana, the count of the questions that wait has no question that a chat answers."""
     here = os.path.dirname(os.path.abspath(__file__))
     path = next(p for p in (here + '/codeumbrella.json', here + '/../grafana/dashboards/codeumbrella.json') if os.path.exists(p))
     try:
@@ -992,6 +1021,9 @@ def numbers(hidden=()):
             found = [float(v) for n, v in live if n == re.search(r'codeumbrella_\w+', t['expr'])[0]]
             if found:
                 columns, rows = ['value'], [[time.time() - max(found) if t['expr'].startswith('time()') else sum(found)]]
+                if 'codeumbrella_questions_waiting' in t['expr']:  # only Hollis knows which questions a chat answers
+                    chats = sum(by_chat(q, rid, s, lines(q['runs'] + rid + '/events.jsonl')) for q, rid, s in every_run(projects(hidden)) if s['status'] == 'Waiting')
+                    rows = [[max(0, rows[0][0] - chats)]]
         elif os.path.exists(DATABASE):
             columns, rows = ask(t['queryText'])
         if 'project' in columns:
@@ -1227,7 +1259,7 @@ def goal(key, hidden=()):
         you.append(dict(do='resume', task=key, n=0, text='then start the goal again.' if you else 'the goal stopped. Look at the cause, and start it again.'))
     full = status_of(state, log, p['runs'])
     return dict(id=key, page=own(d + 'plan.md') is not None, title=cut(state['task'].strip().split('\n')[0], 160), text=shown(state['task'])[:6000], status=full, why=cut(reason(state.get('note') or ''), 600) if state['status'] == 'Stopped' else '', conductor=bool(state.get('conducting')) or not did,
-                merged=full == 'Done', step='The chat answers this' if chat else words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you, asks=state['status'] == 'Waiting' and state.get('at') == 'approve_goal' and not chat, question=shown(state.get('note') or '').strip()[:9000] if state['status'] == 'Waiting' else '',
+                merged=full == 'Done', step='A chat answers this' if chat else words.step(state['at'])[1] if state.get('at') else '', tasks=out, done=sum(t['state'] == 'ok' for t in out), test=None if not test else bool(test.get('ok')), examples=examples, link=link, you=you, asks=state['status'] == 'Waiting' and state.get('at') == 'approve_goal' and not chat, question=shown(state.get('note') or '').strip()[:9000] if state['status'] == 'Waiting' else '',
                 dollars=((state.get('total') or {}).get('dollars') or 0) + sum(t['dollars'] for t in out))
 
 

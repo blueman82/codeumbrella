@@ -26,6 +26,22 @@ You are the window between the person and that command. You do not do the task. 
    - If a folder stays, the next step is `codeumbrella clean <run id>`. Else offer `clean` only for a run that keeps its folders.
    - Tell with each offer of `clean` that it also ends the hold of a run with a fault. Run it only after a yes.
 
+## The mark that this chat answers
+
+Hollis shows each question as a card for the person. A mark tells Hollis that this chat answers the questions of a run.
+
+- Write a mark only if the person gave you the authority to answer this run. The words of this chat must show that.
+- With no such authority, write no mark. Also write no mark for a goal.
+- Write one mark for each run. This command adds it, with the run id for `<run id>`:
+
+  ```sh
+  printf '\n%s %s\n' '<run id>' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "${XDG_DATA_HOME:-$HOME/.local/share}/codeumbrella/hollis/others.txt"
+  ```
+
+- With no folder of Hollis, write nothing, and make no folder.
+- If you can no longer answer, remove the lines of the run from that file.
+- The mark is no answer and gives no right. Rule 1 does not change.
+
 ## Before the first command
 
 Do these steps in sequence.
