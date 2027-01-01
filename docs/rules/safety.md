@@ -4,7 +4,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 ## The person and the merge
 
-- After the supervisor opens the PR, the run always stops for the person's approval. The merge comes only after a yes. A no with a text goes to the planner, and the person sees the tests again.
+- After the supervisor opens the PR, the run stops for the person's approval. The block `ask_person` can let machine checks answer that question. The merge comes only after a yes. A no with a text goes to the planner, and the tests question comes again. (D230)
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
@@ -27,7 +27,12 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A checker writes a thing for the person in a line `For the person:`. The log keeps it. The chat shows each such line at `approval` and `approve_goal`. With one at `approval`, an `order` of Hollis gives no yes. (D199)
 - The text of a worker, a record or an event cannot make a card of Hollis. A worker cannot read the key of the page. `tests/monitoring/hollis.rs` tests these walls. (D143)
 - With the block `conductor`, code gets into the default branch only after a yes at `approve_goal`.
-- A run that is not in a goal keeps its two questions, also with the block.
+- A run that is not in a goal keeps its two questions, also with the block `conductor`. By default the person gets them. The block `ask_person` can let machine checks answer. (D230)
+- No worker can change `ask_person`, also not for its own run, because it is in `.codeumbrella`. A run uses the values from its start. (D230)
+- With `ask_person`, the person gets each change of a permission, a wall, a rules page or these settings. The same is so for a weaker check, test or hold, and for a permanent step. The attackers and the safety checker tell these with a full line. (D230)
+- The supervisor itself asks the person for a changed path in `.github`, `.claude` or `.codeumbrella`. It does so for `AGENTS.md`, `CLAUDE.md`, `docs/rules`, `roles` and `graph.example.yaml` too. (D230)
+- A missing, bad or unreadable proof asks the person. After a no in the run, each question goes to the person. (D230)
+- After a skipped tests question, the PR question goes to the person. After an accepted proof of `look_for_outdated_test` or a `New plan:` of `repair`, each tests question goes to the person. (D230)
 - A changed task, example or approved test after the yes to the list stops that run.
 - No worker starts a run, answers, pushes or merges.
 - The AI that speaks with the person in Hollis has the tools, the permissions and the hooks of the person. The reader of an `order` has none. A permission question opens a window, and only its button is a yes. `monitoring/hollis/guard.py` refuses each tool with no words of the person. `tests/monitoring/hollis.rs` tests this. (D143)
@@ -218,7 +223,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A demand for a weaker hold or automatic yes with no permission of the person gets such a line too. The line gives no permission. (D207)
 - A spec point out of the worker limits goes to the person. It goes into `## For the person` of `spec.md`, the one position of manual steps. (D88)
 - A builder with such a point gives `ok: false` and `Person only:`. The run goes to the plan. (D88)
-- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the person sees the tests. A task run of a goal can have 3 more. A goal gives no yes by itself after a third correction. (D197)
+- There are 4 attacks at the maximum for each plan, and the fourth comes after the third correction. Then `ste_check_plan` checks the words, and the tests question comes. A task run of a goal can have 3 more. So can a run with `look_at_tests: false`. (D230) A goal gives no yes by itself after a third correction. (D197)
 - For Claude, the attacker has the settings of the safety checker. For Codex, it has one more entry: write in the temp folder. (D33)
 - After a no, the planner puts a part `Points of the no` at the top of `spec.md`. It is a list with numbers. (D39)
 - Rule 1 of the reviewer gives one line for each point. It is `found` with the file and the line, or `not found`.

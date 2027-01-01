@@ -2,7 +2,7 @@
 
 use crate::engine::INIT;
 use anyhow::{Context, Result, bail, ensure};
-use serde::{Deserialize, de::IgnoredAny};
+use serde::{Deserialize, Serialize, de::IgnoredAny};
 use std::{collections::BTreeMap, fs, io::Write as _, path::Path};
 use yaml_serde::Value;
 
@@ -195,6 +195,26 @@ pub struct AutoStart {
     pub max_runs: u32,
 }
 
+/// The block `ask_person`: tells which questions of a run the person gets.
+/// With `false`, machine checks can answer that question.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AskPerson {
+    /// The question about the tests.
+    pub look_at_tests: bool,
+    /// The question about the PR.
+    pub approval: bool,
+}
+
+impl Default for AskPerson {
+    fn default() -> Self {
+        Self {
+            look_at_tests: true,
+            approval: true,
+        }
+    }
+}
+
 /// The maximum value of `max_wait_minutes`: one day.
 const DAY_MINUTES: f64 = 1440.0;
 
@@ -232,6 +252,9 @@ pub struct Graph {
     /// The line `auto_start`. `None`: no run starts by itself.
     #[serde(default)]
     pub auto_start: Option<AutoStart>,
+    /// The block `ask_person`.
+    #[serde(default)]
+    pub ask_person: AskPerson,
     /// All the steps, by name.
     pub steps: BTreeMap<String, Step>,
 }
@@ -690,6 +713,10 @@ const STEPS: &str = "steps";
 /// The block that sets one model for all workers.
 const GLOBAL_OVERRIDE: &str = "global_override";
 
+/// The block that tells which questions the person gets. Each key in it is a
+/// setting.
+const ASK_PERSON: &str = "ask_person";
+
 /// The lists of step names in a block: the block and the key.
 const NAME_LISTS: [(&str, &str); 2] = [("inspector", "no_start"), ("busy", "no_wait")];
 
@@ -700,10 +727,11 @@ const STEP_KEY_COLUMN: usize = 4;
 const BLOCK_KEY_COLUMN: usize = 2;
 
 /// The blocks that the person can remove, and then they stay away.
-const BLOCKS: [&str; 3] = ["inspector", "busy", GLOBAL_OVERRIDE];
+const BLOCKS: [&str; 4] = ["inspector", "busy", GLOBAL_OVERRIDE, ASK_PERSON];
 
 /// The top lines that are maps with their own keys.
-const MAPS: [&str; 5] = [
+const MAPS: [&str; 6] = [
+    ASK_PERSON,
     "inspector",
     "busy",
     GLOBAL_OVERRIDE,
@@ -755,6 +783,7 @@ impl<'a> At<'a> {
             At::Top => TOP_SETTINGS.contains(&key),
             At::Steps => false,
             At::Block(GLOBAL_OVERRIDE) if key == "enabled" => true,
+            At::Block(ASK_PERSON) => true,
             At::Step(_) | At::Block(_) => SETTINGS.contains(&key),
         }
     }

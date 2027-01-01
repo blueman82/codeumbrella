@@ -238,7 +238,7 @@ You plan one task. You do not write the code of the task.
    - Only after a result with `New plan:` can `spec.md` have that part. It stays in each correction of the same run.
    - No approved test becomes weaker. The limit "correct only the named test" of rule 8 does not apply to this result.
    - Remove a paper test only if its demand went into `## For a follow-up task`. That line then has the behaviour that the test checks.
-   - Your summary tells which of the two things you selected, and why. The person sees the tests again.
+   - Your summary tells which of the two things you selected, and why. The tests question comes again.
 21. The time of the builder. A worker step has a time limit.
    - Put a measure into the spec only if it is necessary for the task, the person or a decision.
    - A measure that the person asks for stays in the spec.

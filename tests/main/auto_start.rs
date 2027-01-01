@@ -10,9 +10,8 @@ use crate::common;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, SystemTime};
@@ -96,7 +95,7 @@ static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A command, and the sign that it and all commands after it ended.
 struct Started {
-    child: Child,
+    child: common::Group,
     end: Receiver<()>,
     out: PathBuf,
     err: PathBuf,
@@ -146,14 +145,14 @@ fn begin_with(dir: &Path, args: &[&str], stdin: Stdio) -> Started {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", KEEP, "sh"]).arg(&out).arg(&err);
     command.arg(env!("CARGO_BIN_EXE_codeumbrella")).args(args);
-    command.current_dir(dir).process_group(0);
+    command.current_dir(dir);
     command.env("PATH", format!("{}:{path}", bin.display()));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env("HOME", dir.join("home"));
     command.env("GIT_CONFIG_GLOBAL", "/dev/null");
     command.env("GIT_CONFIG_SYSTEM", "/dev/null");
     command.stdin(stdin).stdout(Stdio::piped());
-    let mut child = command.spawn().expect("start codeumbrella");
+    let mut child = common::start(&mut command);
     let mut pipe = child.stdout.take().expect("the pipe");
     let (send, end) = mpsc::channel();
     thread::spawn(move || {
@@ -938,13 +937,11 @@ fn hold_run(run: &Path, number: u32) -> fs::File {
 #[test]
 fn stop_for_a_fault_ends_no_command() {
     let (dir, first) = with_fault();
-    let mut sleep = Command::new("sleep");
-    let mut other = sleep.arg("60").process_group(0).spawn().unwrap();
+    let mut other = common::start(Command::new("sleep").arg("60"));
     let lock = hold_run(&first, other.id());
     let (good, text) = begin(&dir, &["stop", id(&first)]).settles();
     let live = other.try_wait().unwrap().is_none();
-    other.kill().unwrap();
-    other.wait().unwrap();
+    drop(other);
     drop(lock);
     assert!(live, "stop ended the command: {text}");
     assert!(!good, "{text}");
@@ -1001,7 +998,7 @@ fn kill_run(run: &Path) {
     let text = read(&path).replace("\"Waiting\"", "\"Running\"");
     fs::write(&path, text).unwrap();
     has_status(run, "Running");
-    let mut gone = Command::new("true").spawn().unwrap();
+    let mut gone = common::start(&mut Command::new("true"));
     gone.wait().unwrap();
     fs::write(run.join("lock"), gone.id().to_string()).unwrap();
 }

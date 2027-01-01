@@ -9,9 +9,8 @@ use crate::common;
 
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::{env, fs, thread};
@@ -56,7 +55,7 @@ static COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// A command, and the sign that it and all commands after it ended.
 struct Started {
-    child: Child,
+    child: common::Group,
     end: Receiver<()>,
     out: PathBuf,
     err: PathBuf,
@@ -71,12 +70,12 @@ impl Started {
 
     /// Waits for the end of the command and of each automatic start after it.
     /// The command must be good. Gives its output and its errors.
-    fn settles(self) -> (String, String) {
+    fn settles(mut self) -> (String, String) {
         let end = self.end.recv_timeout(common::SILENCE);
         let (out, err) = (read(&self.out), read(&self.err));
         assert!(end.is_ok(), "a command has no end: {out}{err}");
-        let status = common::finish(self.child).status;
-        assert!(status.success(), "{status}: {out}{err}");
+        let good = common::ended(&mut self.child, &self.out, common::SILENCE);
+        assert_eq!(good, Some(true), "{out}{err}");
         (out, err)
     }
 }
@@ -92,14 +91,14 @@ fn begin(dir: &Path, args: &[&str]) -> Started {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", KEEP, "sh"]).arg(&out).arg(&err);
     command.arg(env!("CARGO_BIN_EXE_codeumbrella")).args(args);
-    command.current_dir(dir).process_group(0);
+    command.current_dir(dir);
     command.env("PATH", format!("{}:{path}", bin.display()));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env("HOME", dir.join("home"));
     command.env("GIT_CONFIG_GLOBAL", "/dev/null");
     command.env("GIT_CONFIG_SYSTEM", "/dev/null");
     command.stdin(Stdio::null()).stdout(Stdio::piped());
-    let mut child = command.spawn().expect("start codeumbrella");
+    let mut child = common::start(&mut command);
     let mut pipe = child.stdout.take().expect("the pipe");
     let (send, end) = mpsc::channel();
     thread::spawn(move || {

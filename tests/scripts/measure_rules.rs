@@ -633,7 +633,13 @@ fn the_run_has_the_rules_of_the_project_and_ends_before_github() {
     assert!(before.contains(model), "the default sheet changed");
     let own = model.replace("false", "true");
     let own = own.replace("sonnet", "own-model");
-    let before = before.replace(model, &own);
+    let mut before = before.replace(model, &own);
+    // A comment after the name of a step keeps the line a step line.
+    for step in ["look_at_tests", "no_locked_files"] {
+        let line = format!("\n  {step}:\n");
+        assert!(before.contains(&line), "{step}: the default sheet changed");
+        before = before.replace(&line, &format!("\n  {step}:  # note\n"));
+    }
     fs::write(place.sheet(), &before).unwrap();
     place.good(&["base"]);
     assert_eq!(fs::read_to_string(place.sheet()).unwrap(), before);
