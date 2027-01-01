@@ -524,7 +524,7 @@ The machine checks answer only with each proof. If not, you get the question wit
 - A change of a permission, a wall, a rules page or these two settings.
 - A weaker check, test or hold.
 - A change in `.github`, `.claude` or `.codeumbrella`.
-- A step that nobody can take back, such as a release to live users.
+- A permanent step, such as a release to live users.
 
 After a no in a run, you get each question of that run. A goal keeps its questions as they are. The PR text names the machine checks that answered.
 

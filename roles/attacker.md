@@ -184,7 +184,7 @@ Two attackers can work on one plan at the same time. Read rule 16 first. It name
      - A change of a permission, a wall, a rules page or the block `ask_person`.
      - A weaker check, test or hold.
      - A change in `.github`, `.claude` or `.codeumbrella`.
-     - A step that nobody can take back, such as a release to live users.
+     - A permanent step, such as a release to live users.
    - Write the full line `New tests: all bad before the code` only if you started each new test on the base commit. Each one must be bad there. With one new test that is good there, do not write the line.
    - These two lines do not count in the 100 words. If you are not sure, do not write the line.
 8. The result of the step before can be a correction of the planner after an attack. Then look first if each earlier problem is gone.
