@@ -523,8 +523,14 @@ fn check_words(
     if !not_read.is_empty() {
         paths = format!(" Not read: {}.", not_read.join("; "));
     }
+    // A record of a press is there, but it was no proof. An earlier Hollis
+    // writes no time into it.
+    let mut again = "";
+    if dir.join("pressed.jsonl").exists() {
+        again = " After a press in Hollis that got this error, start Hollis again with `monitoring/hollis/switch on`, then press again.";
+    }
     bail!(
-        "nothing changed, because these words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. For a refusal, send the text with no start of the person: it gives no permission and needs no proof. After a press in Hollis that got this error, start Hollis again with `monitoring/hollis/switch on`, then press again.",
+        "nothing changed, because these words are in no message of the person in this run: {}.{paths} Next: send each sentence as the person typed it in a Claude chat of this project during this run. With no such words, get them from the person there. Send a selection as `Question: <question> Selected: <selection>`, with ` Notes: <words>` at its end for added words. For a refusal, send the text with no start of the person: it gives no permission and needs no proof.{again}",
         quoted.join(", ")
     )
 }

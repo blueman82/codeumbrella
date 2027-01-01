@@ -7,16 +7,21 @@
 use crate::common;
 
 use serde_json::{Value, json};
-use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::{env, fs};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 /// Runs the built command in `dir`, with its home folder and its chats there.
 fn cu(dir: &Path, args: &[&str]) -> String {
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    common::simulated_muninn(&bin);
+    let path = env::var("PATH").unwrap_or_default();
     let mut command = Command::new(env!("CARGO_BIN_EXE_codeumbrella"));
     command.args(args).current_dir(dir);
+    command.env("PATH", format!("{}:{path}", bin.display()));
     command.env("HOME", dir.join("home"));
     command.env("XDG_CONFIG_HOME", dir.join("config"));
     command.env_remove("CLAUDE_CONFIG_DIR");
