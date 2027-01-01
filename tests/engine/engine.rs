@@ -45,6 +45,9 @@ impl Worker for Script {
             "check_review",
             "check_security",
             "check_use",
+            "attack_tests",
+            "attack_tests_2",
+            "attack_tests_3",
         ]
         .contains(&job.step)
         {
@@ -126,7 +129,7 @@ fn a_good_run_stops_two_times_for_the_person_and_then_ends() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -241,7 +244,7 @@ fn a_bad_check_goes_to_repair_and_back() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -335,7 +338,13 @@ fn a_no_from_the_person_goes_back_to_the_plan() {
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "plan",
+            "attack_risks"
+        ]
     );
 }
 
@@ -359,7 +368,7 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
         [
             "test_before",
             "plan",
-            "attack_plan",
+            "attack_risks",
             "build",
             "simplify",
             "learn",
@@ -368,7 +377,7 @@ fn a_no_at_the_approval_sends_the_work_back_to_the_planner() {
             "follow_up",
             "check_follow_ups",
             "plan",
-            "attack_plan"
+            "attack_risks"
         ]
     );
     assert!(!run.state.results.contains_key("merge"));
@@ -561,7 +570,13 @@ fn a_step_can_run_again_after_its_own_try_broke_its_papers() {
     assert_eq!(run.state.status, Status::Waiting);
     assert_eq!(
         *worker.calls.lock().unwrap(),
-        ["test_before", "plan", "attack_plan", "plan", "attack_plan"]
+        [
+            "test_before",
+            "plan",
+            "attack_risks",
+            "plan",
+            "attack_risks"
+        ]
     );
 }
 
@@ -891,6 +906,15 @@ steps:
   end: {type: command, run: [[true]]}
 ";
     let dir = common::temp_folder("fan-attack");
+    let run = task_of_a_goal(&dir, sheet);
+    let state = &run.state;
+    let cause = &state.goal_cause;
+    assert_eq!(state.status, Status::Done, "{cause} {}", state.note);
+    assert_eq!(state.goal_yes.get("look_at_tests"), Some(&1), "{cause}");
+}
+
+/// Does a task run of a goal in `dir` up to its question or its end.
+fn task_of_a_goal(dir: &Path, sheet: &str) -> Run {
     let roles = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("roles");
     let graph: Graph = yaml_serde::from_str(sheet).unwrap();
     graph.check(&roles).unwrap();
@@ -911,8 +935,48 @@ steps:
     log::event(&run.dir, "started", json!({"queue_file": "01-a.txt"}));
     run.go(&graph, &roles, &Script::default()).unwrap();
 
-    let state = &run.state;
-    let cause = &state.goal_cause;
-    assert_eq!(state.status, Status::Done, "{cause} {}", state.note);
-    assert_eq!(state.goal_yes.get("look_at_tests"), Some(&1), "{cause}");
+    run
+}
+
+/// This is a wall. The fan has the attack. A line of one part is no attack, and
+/// a line of the fan from before the update can start with `Not complete:`.
+#[test]
+fn the_rule_takes_the_line_of_the_fan_and_not_of_a_part() {
+    let sheet = "start: plan
+steps:
+  plan: {role: planner, provider: claude, model: m, effort: low, writes: [spec, tests], next: attack}
+  attack: {type: fan, role: attacker, fan: [look], next: more}
+  look: {role: attacker, provider: claude, model: m, effort: low}
+  more: {type: command, run: [[sh, -c, \"EDIT\"]], next: look_at_tests}
+  look_at_tests: {type: person, next: end}
+  end: {type: command, run: [[true]]}
+";
+    let line = |step: &str, ok: bool, summary: &str| {
+        let line = json!({"step": step, "ok": ok, "summary": summary});
+        format!("{line}\n")
+    };
+    let part = line("look", false, "a part alone");
+    let old = line("attack", true, "Not complete: old");
+    // The log gets the lines of `more` at its end, or only these lines.
+    let cases = [
+        (">>", old, Some("Not complete: old")),
+        (">>", part.clone(), None),
+        // A fan with an error is no attack.
+        (">>", line("attack", false, "Step attack: no result"), None),
+        (">", part, Some("there is no result of an attacker")),
+    ];
+    for (to, lines, cause) in cases {
+        let dir = common::temp_folder("fan-lines");
+        let more = dir.join("more.jsonl");
+        fs::write(&more, &lines).unwrap();
+        let log = dir.join("run-2/log.jsonl");
+        let edit = format!("cat '{}' {to} '{}'", more.display(), log.display());
+        let run = task_of_a_goal(&dir, &sheet.replace("EDIT", &edit));
+        let found = &run.state.goal_cause;
+        let yes = run.state.goal_yes.get("look_at_tests");
+        match cause {
+            Some(cause) => assert!(yes.is_none() && found.contains(cause), "{lines}: {found}"),
+            None => assert_eq!(yes, Some(&1), "{lines}: {found}"),
+        }
+    }
 }

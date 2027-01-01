@@ -185,7 +185,7 @@ enum Change {
 }
 
 /// A simulated worker. `bad` has the bad results, in sequence. `second`
-/// is the result of the second `attack_plan`.
+/// is the result of the second `attack_risks`.
 struct Planner {
     change: Change,
     bad: Mutex<Vec<(&'static str, &'static str)>>,
@@ -272,13 +272,13 @@ impl Worker for Planner {
             "plan" => self.plan(&papers),
             "learn" => fs::write(papers.join("lessons/lessons.md"), "l")?,
             "write_pr" => fs::write(papers.join("pr/body.md"), "full")?,
-            "attack_plan" => {
+            "attack_risks" => {
                 result = (true, "looked");
                 if self.attacks.fetch_add(1, Ordering::SeqCst) == 1 {
                     result = self.second;
                 }
             }
-            "attack_plan_2" => result = (true, "looked"),
+            "attack_tests" | "attack_risks_2" | "attack_tests_2" => result = (true, "looked"),
             "correct_plan" if self.fix_b => fs::write(papers.join("tests/tests/b.rs"), "b2")?,
             _ => {}
         }

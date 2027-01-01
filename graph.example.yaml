@@ -13,10 +13,13 @@
 #              person:  the run stops until you answer yes or no.
 #              command: the supervisor runs the commands in `run`. No AI.
 #              fan:     the supervisor does the steps in `fan` at the same time.
-#   role       Only for a worker step. The rules page of the worker is
+#   role       For a worker step. The rules page of the worker is
 #              `.codeumbrella/roles/<role>.md`. You can add your own roles.
 #              A new role must also have its two settings files in that
 #              folder: `<role>.claude.json` and `<role>.codex.txt`.
+#              A fan step can have this line too, if each of its parts has the
+#              same role. The line `role: attacker` of a fan says that the fan
+#              is an attack of the plan.
 #   run        Only for a command step. A list of commands. Each command is a
 #              list of words. In a word, {run} is the id of the run.
 #              If a command gives an error, the result of the step is bad.
@@ -736,6 +739,12 @@ steps:
   # A bad result goes to the planner, who corrects the plan.
   # Then the attacker looks again.
   #
+  # The first three attacks are fans of two attackers. `attack_risks` and
+  # `attack_tests` divide the methods and checks, as `roles/attacker.md`
+  # tells. Only `attack_tests` builds and runs the tests. A bad result of one
+  # of them makes the attack bad. An error or a time limit of one of them
+  # stops the run. `resume` then starts only each attacker with no result.
+  #
   # There are 4 attacks at the maximum for each plan. The last one,
   # `attack_plan_4`, comes after the last correction. It looks only at what
   # that correction changed, and at the problems of the attack before it.
@@ -744,8 +753,8 @@ steps:
   #
   # The steps go in one line, with no path back. Thus the two workers
   # cannot go in a circle.
-  # Remove these seven steps for a faster run, and set `next` of `plan` to
-  # `ste_check_plan`.
+  # For a faster run, remove the four attacks, their parts and the three
+  # correction steps. Then set `next` of `plan` to `ste_check_plan`.
   #
   # One check of the attacker uses the code from before the build. It looks for
   # a paper test that is good before the code is written. For this check, the
@@ -765,13 +774,25 @@ steps:
   # maximum. It does this only if the plan changed after that attack. A bad
   # result of the last attack alone changes no plan.
   attack_plan:
+    type: fan
+    role: attacker
+    fan: [attack_risks, attack_tests]
+    on_bad: correct_plan
+    next: ste_check_plan
+
+  attack_risks:
     role: attacker
     provider: claude
     model: opus
     effort: medium
     reads: [spec, tests, pr]
-    on_bad: correct_plan
-    next: ste_check_plan
+
+  attack_tests:
+    role: attacker
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
 
   correct_plan:
     role: planner
@@ -783,13 +804,25 @@ steps:
     next: attack_plan_2
 
   attack_plan_2:
+    type: fan
+    role: attacker
+    fan: [attack_risks_2, attack_tests_2]
+    on_bad: correct_plan_2
+    next: ste_check_plan
+
+  attack_risks_2:
     role: attacker
     provider: claude
     model: opus
     effort: medium
     reads: [spec, tests, pr]
-    on_bad: correct_plan_2
-    next: ste_check_plan
+
+  attack_tests_2:
+    role: attacker
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
 
   correct_plan_2:
     role: planner
@@ -801,13 +834,25 @@ steps:
     next: attack_plan_3
 
   attack_plan_3:
+    type: fan
+    role: attacker
+    fan: [attack_risks_3, attack_tests_3]
+    on_bad: correct_plan_3
+    next: ste_check_plan
+
+  attack_risks_3:
     role: attacker
     provider: claude
     model: opus
     effort: medium
     reads: [spec, tests, pr]
-    on_bad: correct_plan_3
-    next: ste_check_plan
+
+  attack_tests_3:
+    role: attacker
+    provider: claude
+    model: opus
+    effort: medium
+    reads: [spec, tests, pr]
 
   correct_plan_3:
     role: planner
@@ -836,6 +881,13 @@ steps:
   # text. A checker that cannot run gives a line `not checked:`, not a bad
   # result. A good result has the result of the last attack. Thus you see that
   # result at the tests question.
+  #
+  # After a fan of two attackers, the step takes the text of each attacker
+  # from its last log line. After an error and `resume`, the line of the
+  # kept attacker is before the line of the error. The first line `Not complete:` of each one comes
+  # first. Then come the lines about the task. Then comes the other text of
+  # `attack_risks` and of `attack_tests`. A bad attacker keeps its name and the
+  # word `(bad)`. A fan with other part names shows its full report.
   #
   # The first attack, `attack_plan`, can write lines that start with
   # `About the task: `. The step puts them before the result, also after a
@@ -873,25 +925,55 @@ steps:
             def about: startswith("About the task: ");
             def part: startswith("Not complete:");
             def bad: "Bad last attack: ";
-            (map(select(.step == "attack_plan")) | last | .summary // "" | split("\n")
-              | map(select(about))) as $about
+            def text: .summary // "" | if . == "" then [""] else split("\n") end;
+            def report: map("\(.step) (\(if .ok then "good" else "bad" end)): \(.summary)\n")
+              | join("");
+            # The log lines of the two attackers of the last fan with this
+            # name. They are null if the report of the fan is not their text.
+            def attackers($log; $name):
+              ($log | map(.step) | indices($name) | last) as $at
+              | if $at == null then null else
+                  $log[:$at] as $lines
+                  | ($name | ltrimstr("attack_plan")) as $round
+                  | [("attack_risks", "attack_tests") + $round
+                     | . as $n | $lines | map(select(.step == $n)) | last]
+                  | select(all(. != null) and report == $log[$at].summary) // null
+                end;
+            . as $log
+            | (attackers($log; "attack_plan")
+               // [map(select(.step == "attack_plan")) | last // empty]
+               | map(text[] | select(about))) as $about
             | (reduce .[] as $l ("";
               if $l.step == "look_at_tests" then ""
               elif $l.step == "look_for_outdated_test" and $l.ok
                 and ($l.summary | startswith("Merged commit: ")) then $l.summary
               else . end)) as $facts
             | map(select(.step != "ste_check_plan" and .step != "correct_words")) | last
-            | (.summary // "") as $raw
-            | (if .step != "attack_plan" then $raw else $raw | split("\n")
-               | map(select(about | not)) | join("\n") end) as $said
-            | (if .step != "attack_plan_4" or .ok then $said
-               elif $said | part then
-                 $said | split("\n") | .[0] + "\n" + bad + (.[1:] | join("\n"))
-               else bad + $said end) as $result
-            | ($result | split("\n")) as $lines
-            | (if ($lines[0] // "") | part then 1 else 0 end) as $n
-            | (if ($lines[$n] // "") | startswith(bad) then $n + 1 else $n end) as $n
-            | [$facts, ($lines[:$n] + $about + $lines[$n:] | join("\n"))]
+            | . as $step
+            | (if (.step // "" | test("^attack_plan(_[23])?$")) then attackers($log; .step)
+               else null end) as $two
+            # The first lines of the text, and the other lines.
+            | (if $two != null then
+                 [$two[] | text | select(.[0] | part) | .[0]] as $cut
+                 | [$cut, [$two[] | . as $a
+                     | text | (if .[0] | part then .[1:] else . end)
+                     | (if $step.step == "attack_plan" then map(select(about | not)) else . end)
+                     | if $a.ok then .[]
+                       else "\($a.step) (bad): \(.[0] // "")", .[1:][] end]]
+               else
+                 (.summary // "") as $raw
+                 | (if .step != "attack_plan" then $raw else $raw | split("\n")
+                    | map(select(about | not)) | join("\n") end) as $said
+                 | (if .step != "attack_plan_4" or .ok then $said
+                    elif $said | part then
+                      $said | split("\n") | .[0] + "\n" + bad + (.[1:] | join("\n"))
+                    else bad + $said end) as $result
+                 | ($result | split("\n")) as $lines
+                 | (if ($lines[0] // "") | part then 1 else 0 end) as $n
+                 | (if ($lines[$n] // "") | startswith(bad) then $n + 1 else $n end) as $n
+                 | [$lines[:$n], $lines[$n:]]
+               end) as [$head, $rest]
+            | [$facts, ($head + $about + $rest | join("\n"))]
             | map(select(. != "")) | join("\n")' "$r/log.jsonl" 2>/dev/null) ||
             before='not checked: the result of the attack (cannot read log.jsonl)'
           if [ $# -eq 0 ]; then printf '%s\n' "$before"; exit 0; fi
@@ -1291,10 +1373,12 @@ steps:
           [ -d "$a/spec" ]
           [ -d "$a/tests" ]
           # The last three lines: a bad builder, a good plan, a good attack.
-          # The lines of `ste_check_plan` and `required_checks` do not count.
+          # The lines of `ste_check_plan`, `required_checks` and the two
+          # attackers of a fan do not count.
           # A line of `look_for_outdated_test` counts only with an accepted
           # proof.
           all=$(jq -c 'select(.step != "ste_check_plan" and .step != "required_checks" and
+            (.step | test("^attack_(risks|tests)(_[23])?$") | not) and
             (.step != "look_for_outdated_test" or (.summary | startswith("Merged commit: "))))' "$r/log.jsonl")
           last=$(printf '%s\n' "$all" | tail -n 3)
           line() { printf '%s\n' "$last" | sed -n "$1p"; }

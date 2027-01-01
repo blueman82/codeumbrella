@@ -40,6 +40,7 @@ mod step_tools;
 mod stopped_parts;
 mod test_position;
 mod time_warning;
+mod two_attackers;
 mod work_copy;
 mod worker_limit;
 mod worker_wait;

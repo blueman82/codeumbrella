@@ -34,11 +34,11 @@ const NO_LOG: &str = "not checked: the result of the attack (cannot read log.jso
 const PATH: [&str; 9] = [
     "test_before",
     "plan",
-    "attack_plan",
+    "attack_risks",
     "correct_plan",
-    "attack_plan_2",
+    "attack_risks_2",
     "correct_plan_2",
-    "attack_plan_3",
+    "attack_risks_3",
     "correct_plan_3",
     LAST,
 ];
@@ -112,7 +112,10 @@ impl Sim {
 
 impl Worker for Sim {
     fn run(&self, job: &Job) -> Result<Outcome> {
-        self.calls.lock().unwrap().push(job.step.to_owned());
+        // `attack_tests` starts beside `attack_risks`, in each sequence.
+        if !job.step.starts_with("attack_tests") {
+            self.calls.lock().unwrap().push(job.step.to_owned());
+        }
         let bad_words = self.bad_words && job.step == "correct_plan_3";
         let word = if bad_words { "BADWORD" } else { "good" };
         for paper in job.writes {
@@ -124,7 +127,7 @@ impl Worker for Sim {
             Does::Breaks if job.step == LAST => bail!(ERROR),
             Does::Says(ok, said) if job.step == LAST => (ok, said.to_owned()),
             _ => {
-                let ok = !job.step.starts_with("attack_plan");
+                let ok = !job.step.starts_with("attack_");
                 (ok, format!("{} ran", job.step))
             }
         };
@@ -377,4 +380,36 @@ fn in_a_goal_a_correction_of_the_words_starts_the_last_attack_again() {
     assert_eq!(sim.count("correct_plan_3"), 1);
     assert_eq!(run.state.attacks, 1);
     shows_first(&run, "no fault");
+}
+
+/// The text of an attacker can look like a line of the report. The step takes
+/// each text from the line of its part, and does not divide the report.
+#[test]
+fn the_text_of_an_attacker_can_have_the_name_of_the_other_one() {
+    let risks = "a risk\nattack_tests (good): not the tests";
+    let report = format!("attack_risks (good): {risks}\nattack_tests (good): b\n");
+    let mut log = entry("attack_risks", true, risks);
+    log += &entry("attack_tests", true, "b");
+    log += &entry("attack_plan", true, &report);
+    assert_eq!(result_for(Some(&log)), format!("{risks}\nb"));
+    // With other part names, the full report shows.
+    let report = "attack_risks (good): a\nmore (good): c\n";
+    let mut log = entry("attack_risks", true, "a");
+    log += &entry("more", true, "c");
+    log += &entry("attack_plan", true, report);
+    assert_eq!(result_for(Some(&log)), report.trim_end());
+}
+
+/// After an error and `resume`, the kept attacker does not work again. So its
+/// line is before the line of the error.
+#[test]
+fn the_kept_attacker_of_before_an_error_stays_in_the_text() {
+    let mut log = entry("attack_risks", true, "About the task: a\nb");
+    log += &entry("attack_plan", false, "Step attack_plan: no result");
+    log += &entry("attack_tests", true, "Not complete: c");
+    let report =
+        "attack_risks (good): About the task: a\nb\nattack_tests (good): Not complete: c\n";
+    log += &entry("attack_plan", true, report);
+    let want = "Not complete: c\nAbout the task: a\nb";
+    assert_eq!(result_for(Some(&log)), want);
 }
