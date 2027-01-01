@@ -165,7 +165,7 @@ The path has six parts. Each part has its own diagram below.
 - With the line `checks: local` in the sheet, the step runs the checks of `.codeumbrella/local-checks` on this computer. It does not read the GitHub checks. It sends each result to GitHub as a commit status. The part of the PR text is then `## Local checks`.
 - The picture does not show the step `show_github_checks`.
 - Before the push, the step `no_locked_files` looks in the clean copy for a change in a locked folder.
-- The step `follow_up` comes after the checks and the push. The learner writes all open checker notes into one task, with one point for each problem. A note that gives only the goal of its run gets no point. A `T` line of `check_use` is no source for a task.
+- The step `follow_up` comes after the checks and the push. The learner writes all open checker notes into one task, with one point for each problem. A note that gives only the goal of its run gets no point. A `T` line of `check_use` is no source for a task. A test that failed and then was good, with no repair, also gets a point.
 - The learner also writes a task for each point that a yes names as a follow-up task. A note or a point of a yes can weaken a hold or an automatic yes. With no permission of the person, it gets no task and no point. After a new plan, the spec can have a part `## For a follow-up task`. The learner writes all its lines into one task.
 - The safety checker reads these tasks in the step `check_follow_ups`. A bad result goes to `correct_follow_ups`, which has 3 tries.
 - After the merge, the step `queue_follow_ups` copies them into `.codeumbrella/queue/`.
