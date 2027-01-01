@@ -4333,6 +4333,19 @@ Known limits:
 - A run that stops before the merge puts no task into the queue.
 - A run of the day can stop with no repair. A report on a different day can then give a second task.
 
+This change ends these sentences:
+
+- `docs/rules/safety.md`: "A follow-up task comes only from three sources."
+- `docs/rules/sheet.md`: "The sources are the checker notes with no repair, the part `## For a follow-up task` of `spec.md` and the points of a yes."
+- `roles/learner.md`: "New files have three sources: the part `## For a follow-up task` of `spec.md`, each yes at `look_at_tests` and each checker."
+- `roles/learner.md`: "The notes file is the one task file that has the checker notes of the run."
+- `roles/learner.md`: "Write all open checker notes into the notes file."
+- `roles/learner.md`: "The line `Cause:` names the checker and its note, the part of `spec.md` or the yes."
+- `roles/learner.md`: "With no such note, part or point of a yes, write no new file and give `ok: true`."
+- `roles/safety.md`: "The notes file is the task file with the checker notes."
+- `README.md`: "Its source is a note of a checker or a point of a yes."
+- `graph.example.yaml` and its copy in `fuzz/seeds/fuzz_sheet/`: "They have three sources."
+
 Rules: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D231.
 
 ## D232. Plain words are an answer at the tests question
