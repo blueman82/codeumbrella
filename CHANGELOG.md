@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Fixed
+
+- Comments on earlier merged PRs can no longer hide the checks of the last merge. Run `codeumbrella init --update` for this step.
+- The dashboard no longer shows "closed by clean" for a run that continued after `resume`.
+- `scripts/test-cover` no longer counts a word after `--` as the name of a test target. Copy the new script to `.codeumbrella/test-cover`.
+
+## [0.31.0] - 2027-01-01
+
 ### Changed
 
 - Breaking: a press in Hollis counts only for the question on its card. A dialog answer with copied text, a different tool and a prompt of a proposed task are no proof. Install the factory and run `monitoring/hollis/switch on`, so that Hollis starts again.
@@ -15,12 +23,6 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 ### Changed
 
 - On the first screen of Hollis, all stopped tasks stay for 24 hours after they stop, with no maximum count. Merged tasks can stay for 24 hours, not 14.
-
-### Fixed
-
-- Comments on earlier merged PRs can no longer hide the checks of the last merge. Run `codeumbrella init --update` for this step.
-- The dashboard no longer shows "closed by clean" for a run that continued after `resume`.
-- `scripts/test-cover` no longer counts a word after `--` as the name of a test target. Copy the new script to `.codeumbrella/test-cover`.
 
 ## [0.29.3] - 2027-01-01
 
@@ -1883,7 +1885,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.30.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.31.0...master
+
+[0.31.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.31.0
 
 [0.30.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.30.0
 
