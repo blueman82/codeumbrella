@@ -5,9 +5,9 @@ use clap::parser::ValueSource;
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use codeumbrella::engine::{
     ALIVE, CHANGED, CommandLock, FIRST_PAUSE, FolderLock, Heartbeat, Job, LIST, Lock, Numbers,
-    Outcome, Run, Said, Status, Worker, end_command, examples, hook, next_pause, number,
-    parent_has_lock, plan_part, process, record_command, remove_alive, test_line, trial_branch,
-    wait_notes, walled_git,
+    Outcome, RESULT_BEFORE, Run, Said, Status, Worker, control_or_direction, end_command, examples,
+    hook, next_pause, number, parent_has_lock, plan_part, process, record_command, remove_alive,
+    test_line, trial_branch, wait_notes, walled_git,
 };
 use codeumbrella::graph::{Graph, Kind, Provider, merge_sheet};
 use codeumbrella::log::{self, count, print_line};
@@ -829,7 +829,7 @@ fn refresh_page(cli: &Cli, dir: &Path) -> Option<PathBuf> {
 /// `wait`, it first waits until the run is not `Running`.
 fn status(cli: &Cli, runs: &Path, id: Option<&str>, wait: bool, out: &mut Out) -> Result<()> {
     let (dir, others) = match id {
-        Some(id) => (runs.join(id), 0),
+        Some(id) => (run_folder(runs, id)?, 0),
         None => oldest_question(runs)?,
     };
     let max = auto_max(cli);
@@ -2263,8 +2263,7 @@ fn hide(text: &str) -> String {
             let mut end = |n| (std::mem::replace(&mut last, n), n) == ('\u{1b}', '\\');
             chars.find(|&n| end(n) || n == '\u{9c}' || (osc && n == '\u{7}'));
         } else if c != '\u{1b}' {
-            let bidi = matches!(c, '\u{61C}' | '\u{200E}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
-            out.push(if c.is_control() || bidi { ' ' } else { c });
+            out.push(if control_or_direction(c) { ' ' } else { c });
         }
     }
     out
@@ -2293,6 +2292,22 @@ fn show_next(run: &Run, note: &str, out: &mut Out) -> Result<()> {
         out.line("Resume only after the person says yes. An AI must not give this approval.")?;
     }
     Ok(())
+}
+
+/// Takes the lines `About the task:` out of the result in the text of a
+/// question note, after its start. Gives the other text and these lines. The
+/// note of a run that does not wait keeps its text.
+fn task_lines(rest: &str, waiting: bool) -> (String, Vec<&str>) {
+    let parts = rest.split_once(RESULT_BEFORE).filter(|_| waiting);
+    let Some((question, result)) = parts else {
+        return (rest.to_owned(), Vec::new());
+    };
+    let result = result.strip_prefix(' ').unwrap_or(result);
+    let (about, other): (Vec<_>, Vec<_>) = result
+        .split('\n')
+        .partition(|line| line.starts_with("About the task:"));
+    let other = other.join("\n");
+    (format!("{question}{RESULT_BEFORE} {other}"), about)
 }
 
 /// Prints the status text of a run. `others` is the count of the other
@@ -2328,13 +2343,16 @@ fn show(
     } else {
         goal_note(run)?
     };
+    let mut about = Vec::new();
     let note = full.strip_prefix(&head).map_or_else(
         || cut_note(&full),
         |rest| {
             let (page, rest) = rest
                 .strip_prefix(&plan)
                 .map_or_else(|| (String::new(), rest), |after| (hide(&plan), after));
-            format!("{}{id_part}{page}{}", hide(task), cut_note(rest))
+            let (rest, lines) = task_lines(rest, run.state.status == Status::Waiting);
+            about = lines.into_iter().map(cut).collect();
+            format!("{}{id_part}{page}{}", hide(task), cut_note(&rest))
         },
     );
     // One fact on each line. Each value starts at character 11.
@@ -2342,7 +2360,10 @@ fn show(
     let (state, total) = (&run.state, &run.state.total);
     line(out, "Run:", &id)?;
     line(out, "Status:", &format!("{:?}", state.status))?;
-    for (name, value) in [("Note:", &note), ("Cause:", &cut(&run.state.inspector))] {
+    let cause = cut(&run.state.inspector);
+    let about = about.iter().map(|text| ("", text));
+    let facts = [("Note:", &note)].into_iter().chain(about);
+    for (name, value) in facts.chain([("Cause:", &cause)]) {
         if !value.is_empty() {
             line(out, name, value)?;
         }

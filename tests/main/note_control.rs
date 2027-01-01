@@ -555,6 +555,129 @@ fn status_wait_prints_the_note_with_no_codes() {
 }
 
 // ---------------------------------------------------------------------
+// The lines `About the task:` of a question note
+// ---------------------------------------------------------------------
+
+/// The note of a question for the task `Fix it`, up to the result before.
+const ASKED: &str = "Fix it (run-1): Step look_at_tests is for you. Result before:";
+
+/// A line of the first attack.
+const ABOUT: &str = "About the task: size_check does this work today.";
+
+/// Runs `status` on a run with a question after the result `result`. Gives
+/// the lines from `Note:` up to `Cause:`. Checks each line before and after.
+fn asked(name: &str, result: &str) -> Vec<String> {
+    let dir = folder(name);
+    let raw = format!("{ASKED} {result}");
+    let mut book = notebook("Waiting", "Fix it", "look_at_tests", &raw);
+    book["inspector"] = json!("a cause");
+    let run = write_run(&dir, "run-1", &book);
+    let o = cu(&dir, &["status", "run-1"]);
+    assert!(o.status.success(), "{result:?}: {}", out(&o));
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(!text.contains(bad), "{result:?}: {}", out(&o));
+    let mut all = lines(&o);
+    let more = format!("More:     {}", run.join("log.jsonl").display());
+    assert_eq!(all.pop(), Some(more), "{}", out(&o));
+    let cause = all.pop();
+    assert_eq!(cause.as_deref(), Some("Cause:    a cause"));
+    assert_eq!(all[..2], ["Run:      run-1", "Status:   Waiting"]);
+    all.split_off(2)
+}
+
+/// The line `Note:` with the text `rest` of the result, and then a line for
+/// each item of `about`. Its text starts at character 11.
+fn wanted(rest: &str, about: &[&str]) -> Vec<String> {
+    let mut all = vec![format!("{HEAD}{ASKED} {rest}")];
+    all.extend(about.iter().map(|line| format!("          {line}")));
+    all
+}
+
+/// The first line comes directly after the words `Result before:`.
+#[test]
+fn each_line_about_the_task_gets_its_own_line() {
+    let other = "About the task: a smaller change is sufficient.";
+    let result = format!("{ABOUT}\n{other}\nno fault\nExamined: a");
+    let want = wanted("no fault Examined: a", &[ABOUT, other]);
+    assert_eq!(asked("about", &result), want);
+}
+
+#[test]
+fn only_a_line_that_starts_with_the_words_gets_its_own_line() {
+    let not = "See About the task: x\n About the task: y\nAbout the task z";
+    let result = format!("Not complete: a\n{ABOUT}\n{not}");
+    let rest = "Not complete: a See About the task: x  About the task: y About the task z";
+    assert_eq!(asked("about-start", &result), wanted(rest, &[ABOUT]));
+}
+
+/// The line `Note:` has its 300 characters, and so has each other line.
+#[test]
+fn a_line_about_the_task_uses_none_of_the_300_characters_of_the_note() {
+    let long = "é".repeat(400);
+    let about = ["a", "b", "c"].map(|n| format!("About the task: {n}{long}"));
+    let result = format!("{}\n{long}", about.join("\n"));
+    let all = asked("about-limit", &result);
+    let cut = |text: &str| text.chars().take(300).collect::<String>();
+    // The start with the run id uses none of the limit.
+    let (start, step) = ASKED.split_once(": ").expect("a start");
+    let note = cut(&format!("{step} {long}"));
+    assert_eq!(all[0], format!("{HEAD}{start}: {note}"));
+    let want = about.map(|line| format!("          {}", cut(&line)));
+    assert_eq!(all[1..], want);
+}
+
+/// The text of a worker has a false fact and codes. The last code has no end.
+#[test]
+fn a_line_about_the_task_cannot_look_like_a_different_fact() {
+    let raw = "About the task: a\u{1b}[2Kb\rStatus:   Done\u{202e}c\u{2028}d\u{1b}]0;t";
+    let result = format!("{raw}\n{ABOUT}\nStatus:   Done");
+    let shown = "About the task: ab Status:   Done c d";
+    let want = wanted("Status:   Done", &[shown, ABOUT]);
+    assert_eq!(asked("about-codes", &result), want);
+}
+
+#[test]
+fn a_code_with_no_end_does_not_hide_a_line_about_the_task() {
+    let result = format!("x\u{1b}]0;t\n{ABOUT}\ny");
+    assert_eq!(asked("about-open", &result), wanted("x", &[ABOUT]));
+}
+
+/// The first line of a task can have the same words. It stays in `Note:`.
+#[test]
+fn the_first_line_of_the_task_stays_in_the_note() {
+    let dir = folder("about-task");
+    for task in ["About the task: x", "Result before: About the task: x"] {
+        let start = format!("{task} (run-1): Step ask: Result before:");
+        let raw = format!("{start} {ABOUT}\nno fault");
+        let value = notebook("Waiting", task, "ask", &raw);
+        write_run(&dir, "run-1", &value);
+        let o = cu(&dir, &["status", "run-1"]);
+        assert!(o.status.success(), "{task}: {}", out(&o));
+        let all = lines(&o);
+        let note = format!("{HEAD}{start} no fault");
+        assert_eq!(all[2], note, "{}", out(&o));
+        let about = format!("          {ABOUT}");
+        assert_eq!(all[3], about, "{}", out(&o));
+    }
+}
+
+/// This behaviour is there before the change, and it stays. The second note
+/// is the note of a question.
+#[test]
+fn the_note_of_a_stopped_run_stays_on_one_line() {
+    let dir = folder("about-stop");
+    for start in ["Step build: a", ASKED] {
+        let raw = format!("{start} {ABOUT}\n{ABOUT}\nb");
+        let value = notebook("Stopped", "Fix it", "look_at_tests", &raw);
+        write_run(&dir, "run-1", &value);
+        let o = cu(&dir, &["status", "run-1"]);
+        assert!(o.status.success(), "{start}: {}", out(&o));
+        let want = format!("{start} {ABOUT} {ABOUT} b");
+        assert_eq!(note(&o), want, "{}", out(&o));
+    }
+}
+
+// ---------------------------------------------------------------------
 // A run with a simulated `claude`
 // ---------------------------------------------------------------------
 

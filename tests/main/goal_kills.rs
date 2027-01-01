@@ -10,6 +10,7 @@
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::common;
+use crate::conductor::lock_number;
 
 use codeumbrella::engine::Lock;
 use serde_json::Value;
@@ -266,12 +267,6 @@ fn drop_file(dir: &Path, name: &str) {
 fn comes(path: &Path) {
     let what = path.display().to_string();
     common::wait_for(common::SILENCE, &what, || 0, || path.exists());
-}
-
-/// The number of the command that has the lock of `run`.
-fn lock_number(run: &Path) -> String {
-    let text = fs::read_to_string(run.join("lock")).expect("a lock");
-    text.lines().next().expect("a number").to_owned()
 }
 
 /// Tells if the command with this number is live. A sandbox can refuse `kill`.

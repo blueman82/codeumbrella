@@ -1713,10 +1713,18 @@ fn a_run_with_a_changed_task_gets_no_yes() {
     tells(&dir, &goal, "Waits:", "01-a.txt", &cause);
 }
 
-/// The first number in the file `lock` of a run.
-fn lock_number(run: &Path) -> String {
-    let text = read(&run.join("lock"));
-    text.lines().next().unwrap_or_default().to_owned()
+/// The number of the command that has the lock of `run`: the first line of its
+/// file `lock`.
+///
+/// # Panics
+///
+/// With no file `lock`, or with no number in its first line.
+pub fn lock_number(run: &Path) -> String {
+    let path = run.join("lock");
+    let text = read(&path);
+    let number = text.lines().next().filter(|line| !line.is_empty());
+    let number = number.unwrap_or_else(|| panic!("no number in {}", path.display()));
+    number.to_owned()
 }
 
 /// Example E5 of the task. The kill ends the command of the goal and the
