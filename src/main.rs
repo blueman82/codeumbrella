@@ -466,11 +466,13 @@ fn answer_question(run: &mut Run, step: &str, ok: bool, text: &str) -> Result<()
     ensure!(at == step, "the run is at {at}, not at {step}");
     let word = if ok { "yes" } else { "no" };
     let since = run.state.since.as_deref();
-    let proved = check_words(&run.dir, step, word, text, since)?;
+    let (proved, lock) = check_words(&run.dir, step, word, text, since)?;
     // An answer with no open question uses no message.
     if run.state.status == Status::Waiting {
         record_proved(&run.dir, step, since, &proved)?;
     }
+    // The next step of the run can be long, so the lock is free before it.
+    drop(lock);
     run.answer(ok, text)
 }
 
@@ -479,6 +481,10 @@ const STARTS: [&str; 2] = ["thepersongavethisyes", "thepersongavethisno"];
 
 /// The record of the chat messages that proved an answer, in the run folder.
 const PROVED: &str = "proved.jsonl";
+
+/// The file in `HOME` with the lock that lets one answer at a time use the
+/// messages of the project.
+const PROVED_LOCK: &str = "proved.lock";
 
 /// The most paths that the error names one by one.
 const MOST_PATHS: usize = 2;
@@ -526,28 +532,34 @@ fn sentences(text: &str) -> Vec<String> {
 
 /// Refuses an answer that names the person, if its words are in no record of
 /// the person. The record is a press of Hollis, or the chats. A message that
-/// proved an answer to a different question is no proof. Gives the time of
-/// each chat message that this answer uses.
+/// proved an answer to a different question, or in a different run of the
+/// project, is no proof. Gives the time of each chat message that this answer
+/// uses. With a proof from the chats, it also gives the lock of the used
+/// messages. The caller keeps it until the record has these messages.
 fn check_words(
     dir: &Path,
     step: &str,
     answer: &str,
     text: &str,
     since: Option<&str>,
-) -> Result<BTreeSet<String>> {
+) -> Result<(BTreeSet<String>, Option<fs::File>)> {
     let mut proved = BTreeSet::new();
     let Some(words) = after_start(text) else {
-        return Ok(proved);
+        return Ok((proved, None));
     };
     let given = sentences(words);
     if given.is_empty() {
-        return Ok(proved);
+        return Ok((proved, None));
     }
     // A press comes first, because the chats can be large.
     let press = pressed(dir, step, answer, text, since);
     if matches!(press, Ok(true)) {
-        return Ok(proved);
+        return Ok((proved, None));
     }
+    // Before the first record, so no second answer reads a record too early.
+    let path = runs_folder(dir)?.with_file_name(PROVED_LOCK);
+    let lock = wait_for_lock(&path);
+    let lock = lock.map_err(|e| anyhow!("nothing changed: {}: {e}", path.display()))?;
     let used = used_messages(dir, since)?;
     let mut missing = given.clone();
     let mut in_used = BTreeSet::new();
@@ -568,7 +580,7 @@ fn check_words(
         not_read.push(format!("{}: {e}", hide(&path.display().to_string())));
     }
     if missing.is_empty() {
-        return Ok(proved);
+        return Ok((proved, Some(lock)));
     }
     let (spent, absent): (Vec<String>, Vec<String>) =
         missing.into_iter().partition(|s| in_used.contains(s));
@@ -595,7 +607,7 @@ fn check_words(
     }
     let refusal = "For a refusal, send the text with no start of the person: it gives no permission and needs no proof.";
     let spent_cause = format!(
-        "an earlier answer of this run used each message with these words: {}.",
+        "an earlier answer in this project used each message with these words: {}.",
         quoted(&spent)
     );
     let next = "Next: get these words from the person again for this question, in a Claude chat of this project.";
@@ -613,21 +625,40 @@ fn check_words(
     )
 }
 
-/// Gives the time of each chat message that proved an answer to a different
-/// question than the one of the time `since`. With no `since`, each message of
-/// the record counts. A line that is not complete marks no message.
+/// The folder of the runs, which holds the run folder `dir`.
+fn runs_folder(dir: &Path) -> Result<&Path> {
+    let runs = dir.parent();
+    runs.with_context(|| format!("{} is in no folder", dir.display()))
+}
+
+/// Gives the time of each chat message that proved an answer in a different
+/// run of the project. It also gives each one of the run `dir` that proved an
+/// answer to a different question than the one of the time `since`. With no
+/// `since`, each message of that run counts too. A line that is not complete
+/// marks no message.
 fn used_messages(dir: &Path, since: Option<&str>) -> Result<BTreeSet<String>> {
-    let path = dir.join(PROVED);
-    let record = match fs::read(&path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(BTreeSet::new()),
-        read => read.map_err(|e| anyhow!("nothing changed: {}: {e}", path.display()))?,
-    };
-    let lines = record.split(|&b| b == b'\n');
-    let lines = lines.filter_map(|line| serde_json::from_slice::<Value>(line).ok());
-    let other = lines.filter(|v| since.is_none_or(|since| v["since"] != since));
-    Ok(other
-        .filter_map(|v| v["at"].as_str().map(str::to_owned))
-        .collect())
+    let runs = runs_folder(dir)?;
+    let at = |path: &Path, e: io::Error| anyhow!("nothing changed: {}: {e}", path.display());
+    let mut used = BTreeSet::new();
+    // An entry with an error can be a run with a used message, so it counts.
+    for entry in fs::read_dir(runs).map_err(|e| at(runs, e))? {
+        let run = entry.map_err(|e| at(runs, e))?.path();
+        let path = run.join(PROVED);
+        let record = match fs::read(&path) {
+            // A plain file in the folder of the runs has no record.
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+                continue;
+            }
+            read => read.map_err(|e| at(&path, e))?,
+        };
+        // Only a question of the same run can use its message again.
+        let since = since.filter(|_| run.file_name() == dir.file_name());
+        let lines = record.split(|&b| b == b'\n');
+        let lines = lines.filter_map(|line| serde_json::from_slice::<Value>(line).ok());
+        let other = lines.filter(|v| since.is_none_or(|since| v["since"] != since));
+        used.extend(other.filter_map(|v| v["at"].as_str().map(str::to_owned)));
+    }
+    Ok(used)
 }
 
 /// Adds the messages of an answer to `proved.jsonl`, before the answer goes
@@ -3149,12 +3180,17 @@ fn spawn_auto_start(log: &Path, options: &[String]) -> Result<()> {
 /// and the move of a task file together.
 fn start_lock() -> Result<fs::File> {
     let path = Path::new(HOME).join(START_LOCK);
-    let at = || format!("cannot lock the file {}", path.display());
+    wait_for_lock(&path).with_context(|| format!("cannot lock the file {}", path.display()))
+}
+
+/// Makes the lock file `path` if it is not there, and waits for its lock. The
+/// end of the value frees the lock.
+fn wait_for_lock(path: &Path) -> io::Result<fs::File> {
     // As `command.lock`, so no worker can open the file to read.
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(false).mode(0o200);
-    let file = options.open(&path).with_context(at)?;
-    file.lock().with_context(at)?;
+    let file = options.open(path)?;
+    file.lock()?;
     Ok(file)
 }
 

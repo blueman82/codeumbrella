@@ -2959,6 +2959,7 @@ Set by: the person, 30 December 2026
 - The limit: a filter or a line end setting of the project can change a checked out file. The checker then refuses it.
 - A worker can give a commit incorrect parents with two files of the work copy. So `size_check` does not read these files.
 - A worker can rewrite a git object. So the checker also runs `git fsck`.
+- The limit: `git fsck` can give a bad exit code for an earlier git object with an incorrect shape. `check_tests` then refuses each try. The check stays as it is.
 - The limit: five other merged PRs that change after the last merge push it out of the list.
 - The limit: the search of GitHub can show a merge some seconds late. The step then uses the merge before it.
 
@@ -3016,7 +3017,7 @@ Date: 31 December 2026
 - The new position is safe then too. No step that waits for `merge.lock` has the position, so the holder of the position ends its test. Also, a wait for `merge.lock` stops after 2 hours. So no two runs wait for each other with no end.
 - A full test in a worker command cannot use the position safely. We refused three solutions.
   - Solution A: the worker command gets the lock. The sandbox cannot write the lock file (D166), and the wait counts in the 20 minutes (D150).
-  - Solution B: a hook waits, and the supervisor holds the lock. Codex can skip a hook that the person did not trust. No role can start a live session to prove that the 20 minutes start after the hook. A builder also tests as many commands, and the hook sees only selected targets. A builder can write `cd` before the mark. A stopped command can give no end event.
+  - Solution B: a hook waits, and the supervisor holds the lock. Codex can skip a hook that the person did not trust. No role can start a live session to prove that the 20 minutes start after the hook. A builder also tests as many commands, and the hook sees only selected targets. The builder hook refuses a `cd` before the mark (D192). A stopped command can give no end event.
   - Solution C: the builder step holds the position for its full time. A step holds the position only while the full tests run.
 - So the builder does not run all tests if its change can break all targets or most of them. It runs each target with a paper test, and the targets nearest to its changed files. It also runs each target that reads all files of a folder with a changed file. The step `run_tests` does the full test with the position.
 - The same applies to the simplifier. The builder runs all tests only after an incorrect target name, or with no language page that names the targets. These two full tests have no position.
@@ -3995,3 +3996,101 @@ These sentences no longer apply:
 - `skills/codeumbrella/SKILL.md`: "After `clean` of a run with a different cause, `resume` works."
 
 Rule: `docs/rules/safety.md`, the lines with the mark D221.
+
+## D221. `work_was_done` looks for links, and only its exit status 1 starts a builder
+
+Date: 1 January 2027.
+
+The cause: with a link at `work`, git wrote `new-work.bundle` and `files.txt` next to the folder behind the link. A checker also named the commit graph of the work copy, which `scripts/set-version` can possibly read.
+
+The selected solutions:
+
+- The first command of `work_was_done` starts with the shared look of D217. One look at the start is sufficient for the three commands.
+- The step has `on_bad_exit: 1`. A refusal has the exit status 2 and stops the run. Each other error gives the exit status 1 and goes to `do_work`.
+- The look comes before the first git read. Git itself fails on some bad files in `.git`, such as a folder `commondir`. That error goes to `do_work` with no next step for the person.
+- D217 did not select a look before each git read, because that moves the look away from the first write. The cause here is different. With a link at `work`, the first git read gives no error. So a look only after that error does not find the link. One look at the start replaces two looks.
+- No worker of the run works during this step. So the short time between the look and the write is no new risk.
+
+The rejected solutions:
+
+- Git gets the full path of the run folder for the two files. Git then continues to read the folder behind the link, and the step gives a good result.
+- A second text of the look. A correction then changes only one of the two.
+
+The commit graph: there is no fault, so the script does not change. `scripts/set-version` sets `GIT_SHALLOW_FILE=/dev/null`. Git then uses its rules for a shallow clone, and with these rules it reads no commit graph. A test with an incorrect graph was good on the code from before. It was bad without that setting, and good again with only `core.commitGraph=false`. The test stays, and becomes bad if a person removes the setting.
+
+The known limit: a signal that kills the shell of a command gives no exit status. The run then stops at `work_was_done`, and no builder starts. Before, it went to `do_work`. Such a kill tells nothing about the work of the builder, and `codeumbrella resume` starts the step again.
+
+Rule: `docs/rules/merge.md`, `docs/rules/safety.md` and `docs/rules/sheet.md`, the lines with the mark D221.
+
+## D222. Nine small gaps in the automatic checks
+
+Date: 1 January 2027
+
+The causes:
+
+- The checker had only words for the compare with the default branch, with no `--no-replace-objects`.
+- The list of the merged PRs starts with the last change. Comments on five earlier merged PRs could push the last merge out.
+- The exporter could show "closed by clean" for a run that continued after a `resume`.
+- `test-cover` counted `cargo test -- --test engine` as a full run of the target `engine`.
+- The click robot looked at the sequence of the phone rows only in the page code.
+
+The designs:
+
+- The checker page gets the full command of the compare. Only a new option in words was rejected.
+- The step reads more lists of the merged PRs by the merge time. A longer first list was rejected again, as in D191.
+- The checks of the first list stay necessary too. Without them, a hold of `merge` becomes weaker.
+- This sentence of D191 no longer applies: "The limit: five other merged PRs that change after the last merge push it out of the list."
+- After a clean, the first `resumed` or `requeued` ends a stop.
+- Only a word before `--` can name a test target. A refusal of only `--test` after `--` was rejected.
+- The robot also reads the boxes of the rows on the screen. A look at only the top of each box was rejected.
+
+The limits:
+
+- The last list has 5 PRs. With 6 or more merges in one second, it does not show each one.
+- The search of GitHub can show a merge some seconds late. A last list with no such PR is an error of `gh`.
+- Rows that overlap by 12 pixels or less count as one above the other.
+
+Rule: `docs/rules/merge.md`, the lines with the mark D222.
+
+## D223. A message of the person proves one answer in a project
+
+Date: 1 January 2027.
+
+The cause: a message counted one time only in a run, so a different run could use it again.
+
+The compared solutions for the record of the used messages:
+
+- Each run keeps its own `proved.jsonl`, and an answer reads the file of each run. This one is selected. No new record is necessary, and the records of the version before count too.
+- The project gets one record for all runs. It is not selected. The records of the version before are not in it, so the code must read two records.
+
+The two solutions refuse the same honest answers, which are below.
+
+The compared solutions for two answers at the same time:
+
+- An answer with a proof from a chat waits for a lock of the project. This one is selected. Without it, two answers can read the records before one of them writes its line.
+- No lock. It is not selected, because an AI can send two answers at the same time.
+
+The honest answers that the new rule refuses:
+
+- One message has words for two runs. After one of them proved an answer, the other words are no proof.
+- A short answer such as `Yes.` uses each message with that sentence, also a message for a different run.
+- Two messages with the same time count as one.
+
+In each of these conditions, the person gives the words again.
+
+The known limits:
+
+- A removed run folder has no record.
+- An AI with no sandbox can change or remove a record.
+- An answer from before the first record has no line.
+- A chat in a project below a different project counts for the two projects.
+- The wait for the lock has no time limit. The end of the other command frees the lock.
+
+This change ends these sentences:
+
+- D219: "A message counts one time in each run. A different run of the same project can use it again."
+- `docs/rules/safety.md`: "A chat message that proved an answer is no proof for a different question of the same run."
+- `README.md`: "A message that proved one answer of a run is no proof for a different question of that run."
+- `skills/codeumbrella/SKILL.md`: "A message that proved an earlier answer of the run is no proof for a different question."
+
+Rule: `docs/rules/safety.md`, the lines with the mark D223.

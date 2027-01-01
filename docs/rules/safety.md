@@ -19,7 +19,8 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - A dialog answer or note with copied text or a reminder is no proof for its question. A different question of that dialog continues to count. (D216)
 - A dialog result counts only if the same chat has its call before it. The tool of that call is `AskUserQuestion`. (D216)
 - A message with the mark `textNotTyped`, `hostSaysNotTyped` or `mayNotBeTyped` is no proof. The prompt of a proposed task has such a mark. `tests/main/own_words.rs` tests these points. (D216)
-- A chat message that proved an answer is no proof for a different question of the same run. A question has its own time. Words from before that time count, if no earlier answer used their message. The run keeps the used messages in `proved.jsonl`, with no words. `tests/main/own_words.rs` tests this. (D219)
+- A chat message that proved an answer is no proof for a different question or run of the project. A question has its own time. Words from before that time count, if no earlier answer used their message. The run keeps the used messages in `proved.jsonl`, with no words. `tests/main/own_words.rs` tests this. (D219, D223)
+- One lock of the project, `proved.lock` with the mode `0200`, lets one answer at a time use the messages. This lock does not stop an AI that changes the files. (D223)
 - This check finds invented and incorrect words. It does not stop an AI that changes a chat file or `pressed.jsonl`. An AI in a chat with no sandbox can also change or remove `proved.jsonl`. It also does not stop an AI that sets `CLAUDE_CONFIG_DIR` or `HOME` to its own folder. Such an AI works as the same user of the computer. The person knows this limit and selected no lock. (D212)
 - Hollis adds that start only to the text of a card that needs the press. It removes each start that its AI wrote, and each hidden mark. (D207)
 - A task permits a weaker hold or automatic yes only with the exact words of the person, with their date. The words name the weaker thing. The task must also tell the work to make the change. (D207)
@@ -280,6 +281,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 - No worker can write `default-commit.txt`, which names the commit for the attacker after a merge. (D115)
 - `work_was_done` accepts the commit of `copy_tests` as work. The checkers after it are the guard for missing code. (D108)
 - `mark` and `work_was_done` run git in the work copy with no sandbox. Each git call there has `-c core.fsmonitor=false`.
+- `work_was_done` starts with the look for links. So `new-work.bundle` and `files.txt` go only into the run folder, and a refusal stops the run. (D221)
 - `work_was_done` is no wall against a worker that cheats, because a worker can write in `.git` of its copy.
 - `run --next` starts while a run is active. It writes `lock`, `started` and the notebook. Then it moves the queue file, so only one command gets the task. A command with no task gives an error and removes its run folder. `resume` refuses a queue run with no `task.txt`. (D41, D126)
 - A line `Needs:` holds a task until the earlier task is Done and `HEAD` has its merge commit. `run --next` starts no held task. It checks again directly before it moves the file. A check error holds the task. (D149) For a goal task, the trial branch on `origin` needs it.

@@ -9,6 +9,10 @@ Exit 3: no, and the error output tells why. Exit 4: yes, and the bad command
 names no test target of the work copy, so it started no test. Each other exit
 is an error.
 It knows `cargo test`. Each other part needs one run with the same words.
+In a good command, a word after `--` goes to the tests, so it names no test
+target. Each word of the part is on the same side of `--` in that command.
+A good command does not count if a different word after `--` can change which
+tests run.
 """
 import os
 import re
@@ -32,6 +36,11 @@ def extra(command, need):
         if word not in words:
             return None
         words.remove(word)
+    return unknown(words)
+
+
+def unknown(words):
+    """The words that can change which tests run, or that name them."""
     rest, i = [], 0
     while i < len(words):
         word = words[i]
@@ -41,6 +50,28 @@ def extra(command, need):
             rest.append(word)
         i += 1
     return rest
+
+
+def sides(words):
+    """The words before the first `--`, and the words after it."""
+    cut = words.index("--") if "--" in words else len(words)
+    return words[:cut], words[cut + 1:]
+
+
+def whole(command, need):
+    """For a good command: the words before `--` that `need` does not have.
+    None: it is a different command, or it can run only some tests."""
+    words, end = sides(command.split())
+    head, tail = sides(need)
+    for word in tail:
+        if word not in end:
+            return None
+        end.remove(word)
+    # After a second `--`, each word is a name filter of the tests.
+    filters = "--" in end and set(end[end.index("--") + 1:]) - {"2>&1"}
+    if filters or unknown(end):
+        return None
+    return extra(" ".join(words), head)
 
 
 def selected(words):
@@ -81,7 +112,7 @@ def targets():
 
 def missing(need, good):
     """Why the good commands do not run the whole part. Empty: they run it."""
-    runs = [rest for rest in (extra(command, need) for command in good) if rest is not None]
+    runs = [rest for rest in (whole(command, need) for command in good) if rest is not None]
     if [] in runs:
         return ""
     if need[:2] != ["cargo", "test"]:

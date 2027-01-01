@@ -29,6 +29,7 @@ const HEADS: &str = "refs/heads/codeumbrella/run-1";
 ///   `ERROR`. With no such file, `gh-flow` gives the answer.
 /// - `later-checks` is that answer from the time `later-at` on.
 /// - `old-prs` is the list of the merged PRs, or `ERROR`.
+/// - `last-prs` is the list for `merged:>=`, if it is there.
 /// - `master-at-view` and `master-at-checks` move master in the next read of
 ///   the PR or of the checks. `run-at-checks` moves the run branch.
 /// - `cut-net` stops each fetch of git from the next read of the PR on.
@@ -61,6 +62,10 @@ case "$*" in
     file=now-checks
     [ "$(get clock 0)" -lt "$(get later-at 999999)" ] || file=later-checks
     [ -f "$d/$file" ] || file=
+    ;;
+  "pr list "*"merged:>="*statusCheckRollup*)
+    file=last-prs
+    [ -f "$d/$file" ] || file=old-prs
     ;;
   "pr list "*statusCheckRollup*) file=old-prs ;;
 esac
@@ -356,6 +361,22 @@ fn a_status_of_a_different_service_is_a_check_too() {
     assert!(error.contains("ext/ci"), "{error}");
     let there = check("ext/ci", "pass", "");
     list(&flow, "now-checks", &[build(), there]);
+    flow.go();
+    merged(&flow);
+}
+
+/// The first list has a merged PR, so the list for its merge time or later
+/// cannot be empty.
+#[test]
+fn an_empty_last_list_is_an_error_of_gh() {
+    let mut flow = ready();
+    list(&flow, "old-prs", &[old(1, &["lint"])]);
+    list(&flow, "last-prs", &[]);
+    list(&flow, "now-checks", &[build(), good("lint")]);
+    flow.yes();
+    let error = no_merge(&flow);
+    assert!(error.contains("error of gh"), "{error}");
+    flow.remove("last-prs");
     flow.go();
     merged(&flow);
 }
