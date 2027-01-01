@@ -8,6 +8,20 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- Comments on earlier merged PRs can no longer hide the checks of the last merge. Run `codeumbrella init --update` for this step.
+- The dashboard no longer shows "closed by clean" for a run that continued after `resume`.
+- `scripts/test-cover` no longer counts a word after `--` as the name of a test target. Copy the new script to `.codeumbrella/test-cover`.
+
+## [0.32.2] - 2027-01-01
+
+### Fixed
+
+- A link at `work` of a run, or in its `.git`, also stops the step `work_was_done`. So that step writes no file into a different folder. Run `codeumbrella init --update`.
+
+## [0.32.1] - 2027-01-01
+
+### Fixed
+
 - The chat page puts the text of a task or a goal in single quotes. So the shell runs no code from it.
 - The writer no longer takes the summary of a worker as the proof of a sentence. A check result stays a proof. A sentence with no proof stays open, and an `order` in Hollis then waits for you. Run `codeumbrella init --update`.
 - The checker takes a stopped command as no result only for a part of the test command. Run `codeumbrella init --update`.
@@ -1914,7 +1928,11 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.32.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.32.2...master
+
+[0.32.2]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.2
+
+[0.32.1]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.1
 
 [0.32.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.32.0
 

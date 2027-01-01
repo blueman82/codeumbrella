@@ -1216,6 +1216,27 @@ fn a_pass_keeps_the_events_and_the_decisions() {
     assert_eq!(record, json(INSPECTOR_A));
 }
 
+#[test]
+fn a_different_event_after_a_clean_does_not_hide_the_resume() {
+    if skip() {
+        return;
+    }
+    let dir = folder();
+    let project = dir.join("project");
+    let events = r#"
+{"seq":1,"time":"2025-12-01T10:10:00Z","event":"stopped","step":"build","why":"problem"}
+{"seq":2,"time":"2025-12-01T10:20:00Z","event":"closed","by":"clean"}
+{"seq":3,"time":"2025-12-01T10:25:00Z","event":"asked","step":"build"}
+{"seq":4,"time":"2025-12-01T10:30:00Z","event":"resumed","by":"person"}
+"#;
+    let text = state(TASK_B, "Stopped", "build", "");
+    files(&run_dir(&project, RUN_A), &text, "", events, "");
+    once(&dir, &["--project", project.to_str().unwrap()]);
+    let got = rows(&dir, r#"SELECT ended, how, "by" FROM stops"#);
+    let want = r#"["2025-12-01T10:30:00Z","resumed","person"]"#;
+    assert_eq!(got, [json(want)]);
+}
+
 // ---------------------------------------------------------------------
 // Waits and the clock
 

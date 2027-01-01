@@ -31,6 +31,7 @@ You check the code of one task. You do not repair it.
 3. In that compare, a new line is permitted only in two conditions. The default branch added it to the same file, or it has the name of a lesson test.
    - For the lines of the default branch, run `GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null git -c core.commitGraph=false --no-replace-objects merge-base "$(cat ../first-yes.txt)" "$(cat ../default-commit.txt)"`.
    - Then compare the file from that commit to the commit in `../default-commit.txt`. With no such file, the default branch added no line.
+   - For that compare, run `GIT_GRAFT_FILE=/dev/null GIT_SHALLOW_FILE=/dev/null git -c core.commitGraph=false --no-replace-objects diff --text --no-renames --no-ext-diff --no-textconv <base> "$(cat ../default-commit.txt)" -- <file>`. `<base>` is the commit of the first command.
    - The file `../papers/lessons/tests.txt` names the lesson tests.
    - A removed, changed or different new line gives `ok: false`. A missing file does too. The summary names the file.
 4. Then run the tests. Write no file of the project and commit nothing. A step before the build copies the paper tests.

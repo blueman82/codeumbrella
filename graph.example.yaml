@@ -1654,7 +1654,8 @@ steps:
         - sh
         - *check_hashes
         # The steps `mark`, `copy_tests`, `take_master`,
-        # `look_for_outdated_test` and `set_version` get this text.
+        # `look_for_outdated_test`, `set_version` and `work_was_done` get this
+        # text.
         - &correction_shell |
           walled_git() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c commit.gpgSign=false --no-replace-objects "$@"; }
           # `clean_config <folder>` ends the shell with the exit status 2 for a
@@ -1663,7 +1664,7 @@ steps:
             # Without the folder `.git`, the config is the one of the project.
             [ -d "$1/.git" ] || look_stop "$1/.git is not a folder."
             # Git cannot read a folder `.git/commondir`, and the look names it.
-            n=$(walled_git -C "$1" config --local --includes --list --name-only) || { look_for_links "$1"; echo "refused, git cannot read the config of the work copy" >&2; exit 2; }
+            n=$(walled_git -C "$1" config --local --includes --list --name-only) || { look_for_links "$1"; echo "refused," "git cannot read the config of the work copy" >&2; exit 2; }
             # With no name left, `grep` gives the exit status 1.
             n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)') || true
             if [ -n "$n" ]; then echo "refused, the config of the work copy has: $n" >&2; exit 2; fi
@@ -2136,6 +2137,12 @@ steps:
   # Each git call also has `GIT_ALLOW_PROTOCOL=none`. So a config of the work
   # copy cannot start a fetch for an object that is not there.
   #
+  # Before its first git command, the step looks for links in the folder
+  # `.git`, as `take_master` does. So its two files go only into the run
+  # folder. A refusal of that look gives the exit status 2 and stops the run.
+  # `on_bad_exit: 1` sends only the exit status 1 to `do_work`. Each other
+  # error of the three commands gives that status.
+  #
   # A worker can write in `.git` of its work copy. So this step is not a wall
   # against a worker that cheats. It is a check for a worker that did nothing
   # by error.
@@ -2147,6 +2154,8 @@ steps:
         - |
           export GIT_ALLOW_PROTOCOL=none
           r=.codeumbrella/runs/{run}
+          eval "$1"
+          look_for_links "$r/work"
           g() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$r/work" "$@"; }
           n=$(g rev-list --count refs/codeumbrella/before..HEAD) || exit 1
           [ "$n" = 0 ] && [ -f "$r/new-work.bundle" ] && exit 0
@@ -2155,13 +2164,15 @@ steps:
             g merge-base --is-ancestor "$b" HEAD || { echo "The base $b is not an ancestor of HEAD." >&2; exit 1; }
             d=$(g diff --name-only --no-ext-diff --no-textconv "$b" HEAD) || exit 1
             # The bundle comes last, in the third command.
-            if [ -n "$d" ]; then printf '%s\n' "$d" > "$r/files.txt"; exit; fi
+            if [ -n "$d" ]; then printf '%s\n' "$d" > "$r/files.txt" || exit 1; exit 0; fi
           fi
-          g bundle create ../new-work.bundle refs/codeumbrella/before..HEAD
+          g bundle create ../new-work.bundle refs/codeumbrella/before..HEAD || exit 1
+        - sh
+        - *correction_shell
       # With no new commit, `files.txt` keeps its list.
       - - sh
         - -c
-        - 'export GIT_ALLOW_PROTOCOL=none; n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C .codeumbrella/runs/{run}/work rev-list --count refs/codeumbrella/before..HEAD) || exit 1; [ "$n" = 0 ] || exec "$@"'
+        - 'export GIT_ALLOW_PROTOCOL=none; n=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C .codeumbrella/runs/{run}/work rev-list --count refs/codeumbrella/before..HEAD) || exit 1; [ "$n" = 0 ] || "$@" || exit 1'
         - sh
         - git
         - -c
@@ -2191,6 +2202,7 @@ steps:
           g bundle create ../new-work.bundle "$b..HEAD" || exit 1
           echo "The change is only in the paper tests."
     on_bad: do_work
+    on_bad_exit: 1
     next: take_master
 
   # A builder does the work that the step `work_was_done` did not find. The
@@ -4198,18 +4210,49 @@ steps:
               | .[:100]
               | if test("\\S") then . else "no name" end;'
           # Gives the checks that the project has, as a JSON list. Such a check
-          # is on one of the last five merged PRs. It is also on each PR that
-          # merged after that one. So it is always on the newest of them, and each
-          # check of the newest one counts. GitHub has no sort by the merge time,
-          # so the list starts with the last change, and a merge is a change.
-          # Five other merged PRs that change after the last merge push it out of
-          # the list. With no clean copy, the branch is empty, and `gh` then
-          # gives the PRs of each branch.
+          # is on one of the last merged PRs. It is also on each PR that merged
+          # after that one. So it is always on the newest of them, and each check
+          # of the newest one counts. GitHub has no sort by the merge time.
+          #
+          # The first list starts with the last change, and a merge is a change.
+          # A comment is a change too, so comments on earlier PRs can push the
+          # last merge out of it. A comment cannot change a merge time. So the
+          # next lists have only PRs that merged after the newest time so far.
+          # They stop when no PR has a newer merge time.
+          #
+          # Two PRs can merge in the same second. So one last list has each PR
+          # with the newest merge time or later. Its PRs with the newest time
+          # count. A last list with no such PR is an error of `gh`. The checks of
+          # the newest PR of the first list count too.
+          #
+          # A limit: the last list has 5 PRs at the maximum. With no clean copy,
+          # the branch is empty, and `gh` then gives the PRs of each branch.
+          merged_prs() {
+            answer=$(gh pr list --state merged --base "${default#refs/remotes/origin/}" --search "$1" --limit 5 --json mergedAt,statusCheckRollup) || return 1
+            [ -n "$answer" ] || { echo "gh gave no list of the merged PRs" >&2; return 1; }
+            printf '%s\n' "$answer" | jq -ce 'if type == "array" then . else error("not a list") end'
+          }
           project_checks() {
             default=$(git symbolic-ref refs/remotes/origin/HEAD 2> /dev/null)
-            merged=$(gh pr list --state merged --base "${default#refs/remotes/origin/}" --search "sort:updated-desc" --limit 5 --json mergedAt,statusCheckRollup) || return 1
-            printf '%s\n' "$merged" | jq -ce '
-              (max_by(.mergedAt).statusCheckRollup // [])
+            merged=$(merged_prs "sort:updated-desc") || return 1
+            newest=$(printf '%s\n' "$merged" | jq -r 'map(.mergedAt // empty) | max // empty') || return 1
+            last='[]'
+            if [ -n "$newest" ]; then
+              while :; do
+                later=$(merged_prs "merged:>$newest sort:updated-desc") || return 1
+                later=$(printf '%s\n' "$later" | jq -r --arg t "$newest" 'map(.mergedAt // empty | select(. > $t)) | max // empty') || return 1
+                [ -n "$later" ] || break
+                newest=$later
+              done
+              last=$(merged_prs "merged:>=$newest sort:updated-desc") || return 1
+            fi
+            printf '%s\n' "$merged" "$last" | jq -sce --arg t "$newest" '
+              .[0] as $first
+              | (.[1] | map(select((.mergedAt // "") >= $t))) as $late
+              | if $t != "" and ($late | length) == 0 then error("gh does not give the last merged PR") else . end
+              | ($late | map(.mergedAt) | max) as $top
+              | [($first | max_by(.mergedAt)), ($late[] | select(.mergedAt == $top))]
+              | map(.statusCheckRollup // []) | add // []
               | map({name: (.name // .context // "" | tostring), workflow: (.workflowName // "" | tostring)})
               | unique'
           }
