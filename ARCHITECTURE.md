@@ -152,6 +152,7 @@ The path has six parts. Each part has its own diagram below.
 ![Part 5: the push and the PR](docs/diagrams/path-5-push.svg)
 
 - Before the push, the step `push` compares the commit with the list `approved-tests` and with the file `tested`. After a difference, nothing goes to GitHub.
+- Then `push` starts the command `.codeumbrella/find-keys` of the person, if it is there. It looks for passwords and keys in the commits of the run. After a key or a fault, nothing goes to GitHub and the run stops. `join_master` and `copy_trial` have the same look. The picture does not show it.
 - After a good push, the step `push` writes the full SHA of the commit into the file `pushed`. A SHA is the name that git gives to a commit.
 - `find_pr` and `open_pr` print that SHA before the PR link. So the PR question shows the commit that your yes is for.
 - `open_pr` opens the PR with the title and the text of the paper `pr`. After a no, `find_pr` puts the new title and text into the open PR.
@@ -176,7 +177,7 @@ The path has six parts. Each part has its own diagram below.
 - The step `merge` merges only the commit in `pushed`. If the open PR has a different commit, the run goes to `same_master`. `join_master` then gives a bad result, and you get the PR question again. A merged PR with a different commit stops the run. Each other error also stops it.
 - Only one run of a project merges at a time. The step `merge` takes the lock `.codeumbrella/merge.lock`, and `wait_for_merge` removes it when the end is known. The lock stays while GitHub can merge the PR.
 - With the lock, `merge` examines the GitHub checks and the newest default branch. A bad check stops the run. So does a missing check that the question did not show. A new default branch sends the run to `same_master`.
-- A bad `same_master` goes to `join_master`. It merges the new master into the commit in `pushed`, in a new copy, and pushes it.
+- A bad `same_master` goes to `join_master`. It merges the new master into the commit in `pushed`, in a new copy. It looks for keys, and then it pushes it.
 - Then `check_joined` reads how the two changes work together, while GitHub runs its checks. `wait_for_joined_checks` waits for them and writes `tested`. Then `merge` comes, with no question.
 - With `checks: local`, `wait_for_joined_checks` runs the local checks on the new commit. `merge` then examines the local results. Each check must have a good result for the commit in `pushed`. It sends the results to GitHub again, directly before the merge.
 - A `conflict`, a problem or no good check goes to `take_master`. Then all checkers work, and you get the PR question again. A `conflict` of only the version number does not go there, because the version script repairs it.

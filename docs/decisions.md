@@ -4240,3 +4240,17 @@ These sentences no longer apply to a chat:
 - D203: "A question that a chat or an `order` answers gives none for 30 minutes."
 
 Rule: `docs/rules/safety.md`, the line with the mark D228.
+
+## D229. A command of the person looks for keys before a push
+
+Date: 2027-01-01. The task is a part of issue #149.
+
+The project of the factory is public, and the key search of GitHub is off there. So the steps `push`, `join_master` and `copy_trial` start `.codeumbrella/find-keys` before they push. Without the file, they push as before. A key or a fault stops the push, and no output of the command shows.
+
+Second solutions that the plan did not use:
+
+- A sheet line with the command. It makes new code in `src/` necessary.
+- A new step before `size_check`. It makes a new record necessary, and a push can go around it.
+- A worker that removes the key from the history. A chat took that demand out of the task. The person decides about each key.
+- A look at only the commits that GitHub does not have. It makes one more fetch necessary.
+- The options `-m` or `--cc` for merge commits. `-m` also shows the changes of the default branch, and `gitleaks` cannot read `--cc`.

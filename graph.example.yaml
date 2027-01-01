@@ -3605,6 +3605,14 @@ steps:
   #     `copy_tests` tells which new lines a test can have.
   # The note names each test with a difference and gives the next step.
   #
+  # Then the first command looks for passwords and keys, if the project has the
+  # file `.codeumbrella/find-keys`. It is the command of the person, and no
+  # worker can write it. `README.md` tells its words and its exit codes. The
+  # look is in the text `keys_shell`, which `join_master` and `copy_trial` also
+  # get. With a key or a fault of the command, nothing goes to GitHub and the
+  # run stops. Only the file, the line and the rule of a key show. With no such
+  # file, the step pushes as before and tells that no look ran.
+  #
   # After a good push, the third command writes the full SHA of that commit
   # into `pushed` in the run folder. A SHA is the name that git gives to a
   # commit. No worker can write that file. Your yes at `approval` is for
@@ -3651,14 +3659,82 @@ steps:
           eval "$1"
           bad=$(changed_tests "$sha") || exit 1
           [ -z "$bad" ] || no "changed approved tests: $bad. $(next repair) The builder puts the approved lines and the mode back. It keeps each new line with the name of a lesson test. It also keeps each new line that the default branch added."
+          eval "$2"
+          # `status` shows only the start of an error, so the next step is first.
+          look "$sha" "Keys found. Example value: accept it for .codeumbrella/find-keys, then codeumbrella resume {run}. Actual key: make it invalid, then codeumbrella requeue {run}." "The look for keys failed. Correct .codeumbrella/find-keys, then codeumbrella resume {run}."
         - sh
         - *approved_shell
+        # The steps `push`, `join_master` and `copy_trial` get this text. It
+        # looks for passwords and keys. No output of the command of the person
+        # shows or goes into a file.
+        - &keys_shell |
+          # look <commit> <text of a key> <text of a fault>: looks at the commits
+          # that `clean` has up to <commit> and that the default branch does not
+          # have. With a key or a fault, it writes the text and stops the step.
+          look() {
+            found_keys=0
+            find_keys "$1" || found_keys=$?
+            case $found_keys in
+              0) return 0 ;;
+              3) printf '%s\n%s\n' "$2" "$found" >&2 ;;
+              *) printf '%s The fault: %s.\n' "$3" "$fault" >&2 ;;
+            esac
+            exit 1
+          }
+          # Tells if the project has the command, and puts its path into `k`. A
+          # link with no target counts.
+          has_find_keys() {
+            k=.codeumbrella/find-keys
+            [ -e "$k" ] || [ -L "$k" ]
+          }
+          # Gives 0 with no command or no key, 3 with the keys in `found`, and 1
+          # with the cause in `fault`.
+          find_keys() {
+            has_find_keys || return 0
+            fault="the command is not an executable plain file with one link"
+            [ ! -L "$k" ] && [ -x "$k" ] && [ -n "$(find "$k" -prune -type f -links 1)" ] || return 1
+            kg() { git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.quotePath=false --no-replace-objects -C "$r/clean" "$@"; }
+            # The words of `git log` that select the commits. `--remerge-diff`
+            # shows what only a merge commit changes.
+            words="--remerge-diff $1 --not refs/remotes/origin/HEAD"
+            fault="git cannot read the commits"
+            many=$(kg rev-list --min-parents=3 "$1" --not refs/remotes/origin/HEAD) || return 1
+            names=$(kg log --format= --name-only --no-renames --no-ext-diff --no-textconv $words) || return 1
+            fault="a merge commit has three or more parents"
+            [ -z "$many" ] || return 1
+            code=0
+            out=$("./$k" "$PWD/$r/clean" "$words" 2> /dev/null < /dev/null) || code=$?
+            fault="the command gave the exit code $code"
+            if [ "$code" = 0 ]; then
+              [ -z "$out" ]
+              return
+            fi
+            [ "$code" = 3 ] || return 1
+            fault="the command gave the exit code 3 with an unknown output"
+            # Only a line `<line> <rule> <file>` of a changed file shows.
+            found=$(printf '%s\n' "$out" | NAMES=$names awk '
+              BEGIN { n = split(ENVIRON["NAMES"], list, "\n"); for (i = 1; i <= n; i++) if (list[i] != "") changed[list[i]] = 1 }
+              !match($0, /^[0-9]+ [a-z0-9-]+ /) { bad = 1; exit }
+              {
+                file = substr($0, RLENGTH + 1)
+                split($0, part, " ")
+                if (length(part[2]) > 64 || !(file in changed || (substr(file, 1, 2) == "b/" && substr(file, 3) in changed))) { bad = 1; exit }
+                print file ":" part[1] " " part[2]
+              }
+              END { exit bad }') || return 1
+            return 3
+          }
       - [git, -C, ".codeumbrella/runs/{run}/clean", push, --quiet, --no-follow-tags, origin, "refs/heads/codeumbrella/{run}:refs/heads/codeumbrella/{run}"]
       - - sh
         - -c
         - |
           sha=$(git -C .codeumbrella/runs/{run}/clean rev-parse --verify refs/heads/codeumbrella/{run}) || exit 1
-          printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed
+          printf '%s\n' "$sha" > .codeumbrella/runs/{run}/pushed || exit 1
+          # Only the output of the last command goes into the log.
+          eval "$1"
+          has_find_keys || echo "No look for keys ran, because $k is not there."
+        - sh
+        - *keys_shell
     next: follow_up
 
   # A learner writes the follow-up tasks. They have three sources. One is a
@@ -4646,6 +4722,10 @@ steps:
   # `tests/`, so a mark there keeps the earlier number. The PR text, the paper
   # `lessons` and the follow-up tasks keep it too.
   #
+  # Before the step moves the branch of the clean copy or pushes, it looks for
+  # keys in the new commit, as `push` does. With a key or a fault of the
+  # command, the run goes to `take_master`, and nothing goes to GitHub.
+  #
   # The step checks the approved tests as `push` does, and the limits as
   # `size_check` does. Then it pushes the new commit with a plain push and
   # writes it into `pushed`. It does not write `tested`. Only
@@ -4984,6 +5064,8 @@ steps:
           )
           [ $? -eq 0 ] || exit 1
           g -C "$c" fetch --quiet --recurse-submodules=no "$PWD/$j" "$h" || exit 1
+          eval "$3"
+          look "$new" "Keys are in the commits of the run." "The look for keys with .codeumbrella/find-keys failed."
           g -C "$c" update-ref "$h" "$new" || exit 1
           g -C "$c" push --quiet --no-follow-tags origin "$h:$h" || exit 1
           printf '%s\n' "$new" > "$r/pushed" || exit 1
@@ -4991,6 +5073,7 @@ steps:
         - sh
         - *approved_shell
         - *limits_shell
+        - *keys_shell
     max_tries: &join_master_tries 3
     history: [[sh, -c, *fault_rule, sh, join_master, *join_master_tries]]
     on_bad: take_master
@@ -6196,6 +6279,10 @@ steps:
   # A merge with a `conflict` or an error of `.codeumbrella/set-version` stops
   # the goal, and then no branch changes.
   #
+  # Before the push, the step looks for keys in the trial branch, as `push`
+  # does. With a key or a fault of the command, the goal stops. The trial branch
+  # on GitHub does not change.
+  #
   # The step has no sandbox, and a worker can write `work`. So it has these
   # walls:
   #   - It first compares the names in the git config of `work` with the list
@@ -6262,6 +6349,8 @@ steps:
           (export GIT_ALLOW_PROTOCOL=file
             g -C "$c" fetch --quiet --no-tags --recurse-submodules=no "$PWD/$w" "refs/heads/$trial") || exit 1
           unset GIT_ALLOW_PROTOCOL
+          eval "$3"
+          look "$new" "Keys found in the trial branch. Correct the source of each one. $next" "The look for keys failed. Correct .codeumbrella/find-keys. $next"
           g -C "$c" push --quiet --no-follow-tags origin "$new:refs/heads/$trial" || exit 1
           # `open_goal_pr` compares with this commit. No worker can write it.
           printf '%s\n' "$new" > "$r/trial-commit" || exit 1
@@ -6438,6 +6527,7 @@ steps:
                 | {n: $n, line: $line, result: $result,
                    good: ($result != null and ($result | startswith($n + ": agrees")))}];'
         - *own_name
+        - *keys_shell
     max_tries: 3
     next: test_goal
 
