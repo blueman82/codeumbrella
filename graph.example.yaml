@@ -5411,15 +5411,19 @@ steps:
   # time.
   #
   # With no paper or an empty paper, the step changes nothing. It changes no
-  # file of the queue. `mv -n` leaves a file that it finds. On macOS it looks
-  # before it moves, so this is not one exclusive step. No other part of the
-  # factory makes a name with this run id before `.txt`.
+  # file of the queue. `ln` makes a name only if no file has it, in one
+  # exclusive step. If a different file has the name, the task gets the next
+  # name.
   #
   # The step first copies all tasks into the folder `follow-ups.part` of the
-  # run folder. One move then gives it the name `follow-ups`. From there, one
-  # move puts each task into the queue, so the queue has no part of a task.
-  # After a sudden stop, a second start adds only the tasks that are in
-  # `follow-ups`. A task that is not there is in the queue, or a run took it.
+  # run folder. One move then gives it the name `follow-ups`. From there, `ln`
+  # gives each task a second link in the queue, so the queue has no part of a
+  # task. Then the step moves the first link out, to `follow-ups.done`. After a
+  # sudden stop, a second start reads `follow-ups`. A task there with a second
+  # link is in the queue, or a run took it. The second start only moves it
+  # out, and adds only the other tasks. At the end, an empty file replaces
+  # `follow-ups.done`. So the last task has no second link, and `requeue`
+  # accepts it.
   #
   # The step runs with no sandbox. It refuses a paper folder that is a
   # symbolic link. It refuses an entry that is a symbolic link or a folder. It
