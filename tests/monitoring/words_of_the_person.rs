@@ -15,7 +15,8 @@ use std::process::Command;
 
 /// The start of each script: a project `shop` in a new home folder. `sent`
 /// makes the card for one answer. It gives the card and the text to send.
-/// `more` has the other fields of the proposal.
+/// `files` has the plan, the note, the log and the goal of the run. `more` has
+/// the other fields of the proposal.
 const START: &str = r"
 import itertools, json, os, sys
 root, home = sys.argv[1], sys.argv[2]
@@ -29,6 +30,8 @@ WORDS = 'The mark in src/a.rs is good; $(touch x) --sheet y'
 MIDDLE = f'Remove the line {YES} from the page'
 # Without its middle, this text has a start.
 NESTED = f'The person gave {YES} this yes. Mark ok'
+# A run with no warning.
+USUAL = dict(spec='# Spec\n', note='Look', log=[], goal=None)
 numbers = itertools.count(1)
 
 def write(path, text):
@@ -42,13 +45,15 @@ os.makedirs(share + '/codeumbrella/hollis')
 import act
 acts = act.Acts(share + '/codeumbrella/hollis', [], 'opus')
 
-def sent(step, yes, text, read=False, **more):
+def sent(step, yes, text, read=False, files=USUAL, **more):
     rid = f'run-{next(numbers)}'
     d = f'{shop}/.codeumbrella/runs/{rid}/'
-    write(d + 'papers/spec/spec.md', '# Spec\n')
+    write(d + 'papers/spec/spec.md', files['spec'])
     state = dict(task='Make it', status='Waiting', at=step, since=at)
-    write(d + 'state.json', json.dumps(dict(state, note='Look')))
-    write(d + 'log.jsonl', '')
+    state.update(note=files['note'], goal=files['goal'])
+    write(d + 'state.json', json.dumps(state))
+    log = ''.join(json.dumps(x) + '\n' for x in files['log'])
+    write(d + 'log.jsonl', log)
     q = dict(do='answer', task='shop/' + rid, yes=yes, text=text, **more)
     shown = acts.propose(q, 'words', lambda k: k, read=read)
     args = acts.card['args']
@@ -202,6 +207,51 @@ for yes, why in WHY.items():
             assert not got['say'], (other, got)
 ";
 
+/// The card of a yes lists each warning of the run: a cause to look before the
+/// yes. A selected yes lists the same warnings, in the same sequence. A run
+/// with no warning gets none.
+const WARNINGS: &str = r"
+STOPPED = 'Not complete: no worker ran the tests.'
+NOT_RUN = 'E1: Not run: the sandbox blocks it.'
+PLAN = '# Spec\n\n## For the person\n\n- Give the numbers.\n'
+ATTACK = dict(step='attack_plan', summary=STOPPED)
+USE = dict(step='check_use', summary=NOT_RUN)
+
+CHAT = 'a chat takes care of this task too'
+TO_READ = '4 words in the plan are for you to read'
+OF_GOAL = 'it is a task of a goal'
+NO_END = 'a check says \u201cnot complete\u201d'
+NO_RUN = 'a check says \u201cnot run\u201d'
+
+ALL_OF_THEM = dict(spec=PLAN, note=STOPPED, log=[ATTACK, USE], goal='run-0')
+CASES = [
+    (USUAL, []),
+    (dict(USUAL, note=STOPPED), [NO_END]),
+    (dict(USUAL, log=[ATTACK]), [NO_END]),
+    (dict(USUAL, log=[USE]), [NO_RUN]),
+    (dict(USUAL, spec=PLAN), [TO_READ]),
+    (dict(USUAL, goal='run-0'), [OF_GOAL]),
+    (ALL_OF_THEM, [TO_READ, OF_GOAL, NO_END, NO_RUN]),
+]
+
+def check(first):
+    for files, found in CASES:
+        want = first + found
+        for read in (False, True):
+            args = ('look_at_tests', True, WORDS, read, files)
+            shown, _ = sent(*args, picked=True)
+            assert shown['say'], shown
+            assert shown['wait'] == want, (files, read, shown['wait'])
+            usual, _ = sent(*args)
+            assert usual['wait'] == want, (files, read, usual['wait'])
+
+check([])
+# A chat answers each of the next runs.
+runs = ''.join(f'run-{n}\n' for n in range(100))
+write(share + '/codeumbrella/hollis/others.txt', runs)
+check([CHAT])
+";
+
 /// Only the tests question takes a yes that the AI selected. A merge, and a
 /// question that Hollis does not know, need a clear yes of the person. A
 /// selected no is a usual no there. The two questions of a goal never get a
@@ -312,6 +362,11 @@ fn an_option_before_answer_does_not_change_the_record() {
 #[test]
 fn a_selected_answer_tells_which_one_it_is_and_why() {
     python(PICKED);
+}
+
+#[test]
+fn a_selected_yes_keeps_the_warnings_of_the_run() {
+    python(WARNINGS);
 }
 
 #[test]
