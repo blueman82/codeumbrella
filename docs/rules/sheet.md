@@ -99,7 +99,7 @@ A mark such as (D1) points to the entry D1 in `docs/decisions.md`.
 - The line `inspector` gives `provider`, `model` and `effort` to the inspector worker. `Graph::check` examines them as for a step. (D98, D137)
 - `max_dollars` is the cost of a run at which the inspector starts nothing. `no_start` is a list of steps with a stop that always goes to the person.
 - With no `inspector` line, a stop starts no worker. The default sheet has `inspector: {role: inspector, provider: claude, model: sonnet, effort: medium, max_starts: 3, max_dollars: 200, no_start: [no_locked_files, test_before, supervisor_check, look_for_outdated_test, required_checks, do_tasks]}`.
-- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. A task of a goal uses the trial branch. `take_master` uses the commit in `default-commit.txt`. (D175)
+- `copy` and `copy_goal` write `approved-rules` into the run folder from `HEAD` of the new work copy. `take_master` uses the commit in `default-commit.txt`. In a task run of a goal, the two use the default branch. (D175, D210)
   - A `CLAUDE.md` with only `@AGENTS.md` is not there. With no rules file, the folder is empty. (D175)
 - The second command of `copy` reads the task from `state.json`. With a line `Limit check:` and no line `Test command:`, the exit status is 1 and the run stops. (D119)
   - Before that exit, the command empties the folder `work` of the run. So a second start gives the same note.
