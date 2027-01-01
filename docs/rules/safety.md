@@ -6,6 +6,7 @@ A mark such as (D12) points to the entry in `docs/decisions.md`. Settings files,
 
 - After the supervisor opens the PR, the run stops for the person's approval. The block `ask_person` can let machine checks answer that question. The merge comes only after a yes. A no with a text goes to the planner, and the tests question comes again. (D230)
   - In a goal, the rule of the supervisor gives the two answers. The PR of the goal waits for a yes.
+- At `look_at_tests` only, the person can say what must change with no clear yes or no. The chat or Hollis then picks the answer. A small new point goes with a yes, and a correction goes with a no. `approval` needs a clear yes of the person. Hollis refuses a picked yes at each other question, which `tests/monitoring/words_of_the_person.rs` tests. (D232)
 - After a bad build or repair, the tests question stays away only with these four facts. The planner changed only paper tests that the bad result names. The spec did not change. The first attack was good and complete. No merge came into the branch after the last yes. (D114) The person sees that change at the PR question.
 - After an accepted proof of `look_for_outdated_test`, the tests question always comes. (D114)
 - A yes at `approval` is for the commit in the file `pushed`. Only it can merge, or it with only master, the version files and the new number of a decision added. (D112, D140, D189)
@@ -342,7 +343,7 @@ These lines are for `checks: local`. (D148)
 - The stop with `no paper to correct` stays for a problem that no step owns. (D56)
 - `look_for_lesson` runs no part of the log as a command, because the log is data from a worker.
 - The learner writes the follow-up tasks of a run. (D57)
-- A follow-up task comes only from three sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. The third is a point of a yes. The yes is at `look_at_tests` and names the point as a follow-up task. (D199)
+- A follow-up task comes only from four sources. They are a checker note with no repair and the part `## For a follow-up task` of the spec. The third is a point of a yes. The yes is at `look_at_tests` and names the point as a follow-up task. The fourth is a random test, with the proof of rule 21 of `roles/learner.md`. (D199, D231)
 - A run writes 3 follow-up tasks at the maximum. A follow-up run can also write them.
 - A follow-up task cannot make a rule, a check, a test or a wall weaker. The safety checker reads the paper in the step `check_follow_ups`.
 - A follow-up task cannot make a hold or an automatic yes weaker, unless an answer of the person names it. The learner writes no file and no point for such a checker note or point of a yes. The safety checker refuses one, and writes a line `For the person:` for each left-out thing. (D202)

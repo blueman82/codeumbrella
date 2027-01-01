@@ -14,3 +14,5 @@ export const boxHeight = (space, names) => Math.min(200, Math.max(96, space - na
 export const headText = (count, more) => `${count} ${more ? 'more ' : ''}stopped ${count === 1 ? 'task' : 'tasks'}`;
 export const footText = (hours, older) => older ? `No task started in the last ${hours} hours. These are the newest ones.`
   : `Stopped tasks stay on this screen for ${hours} hours after they stop. Merged tasks can go away sooner. Each time is of the step that runs now.`;
+// At the tests question, plain words are an answer too. Hollis does not know the texts of a hidden project, so it cannot pick there.
+export const writeText = (step, hidden) => step === 'look_at_tests' && !hidden ? 'Or write what must change, and I pick yes or no.' : '';

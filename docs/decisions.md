@@ -4345,3 +4345,64 @@ The known limits, where only the line of the safety checker asks:
 - The change is in `src/`, `tests/`, `scripts/` or `skills/`, and no other condition applies.
 
 Rule: the lines with the mark D231 in `docs/rules/` and `README.md`.
+
+## D231. A random test is a source of follow-up tasks
+
+Date: 2027-01-01.
+
+A worker can report a test that fails and then is good. The report stayed in the log, and the factory wrote no task. So the same fault came again. Runs with such a report:
+
+- run-1798797615-7307, step `build`: `no_task_starts_during_the_repair_in_the_wait_of_status`.
+- run-1798714904-6168 and run-1798731475-4249, step `repair`: two `conductor` tests with a `git push` copy error.
+- run-1798630876-5420, step `repair`: a `goal_kills` test that could not remove its temp folder.
+- run-1798394050-9798, run-1798411759-6599 and run-1798510096-7642: a bad and then a good try of `test_before`.
+
+Three solutions:
+
+1. Rules pages only. The learner writes each random test as a point of the notes file. The plan uses this solution.
+2. A command step that finds a fixed line in the log. It adds code, and no worker writes such a line today.
+3. One file for each random test. A run has 3 task files at the maximum, so one run for each test costs more.
+
+The change of the branch is no proof alone, because a worker can remove a bad edit before the commit. So a point needs two results on the same code.
+
+Known limits:
+
+- With no `trace` that shows the two results, a test can get no point.
+- Two runs at the same moment can write a point for the same test.
+- A test that fails only after an edit, with no second run on the same code, gets no point.
+- No check finds a report that the learner does not name.
+- A run that stops before the merge puts no task into the queue.
+- A run of the day can stop with no repair. A report on a different day can then give a second task.
+
+Rules: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D231.
+
+## D232. Plain words are an answer at the tests question
+
+Date: 1 January 2027.
+
+After a no, the planner puts the words into the plan, and the attacker examines it. After a yes, the build starts, and no attacker sees the words. The person found this hard to remember.
+
+The permission of the person: a chat asked on 1 January 2027: "Do you allow the chat to send a yes at the tests question when you only ask for a small addition, without saying "yes" yourself?" The person answered: "Yes".
+
+The two solutions for the chat:
+
+- A rule in `SKILL.md`, with the two starts that the factory knows today. We use this one.
+- A new option of `codeumbrella answer`. We rejected it. The factory knows the start of a chat today, so new code gives nothing.
+
+The two solutions for Hollis:
+
+- A new field `picked` in the proposal, which the code checks. We use this one. The card shows the cause, and the code refuses such a yes at a merge.
+- Only a new text for the AI. We rejected it.
+
+The decisions:
+
+- This is for `look_at_tests` only. At `approval`, a clear yes of the person stays necessary.
+- A chat picks the answer, and the text does not say that the person gave it. So it gives no permission.
+- Data that the plan asks for goes with a no, because no planner reads the text of a yes.
+- Words about a permission, a release date or a weaker check are not a small point.
+
+These sentences no longer apply:
+
+- `skills/codeumbrella/SKILL.md`: "A small correction at `look_at_tests` can go with a yes."
+
+Rule: the lines with the mark D232 in `AGENTS.md` and `docs/rules/`.
