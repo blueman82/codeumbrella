@@ -386,6 +386,10 @@ steps:
               case $1 in */*) folder "${1%/*}" || return 1 ;; esac
               [ ! -e "$new/$1" ] && [ ! -L "$new/$1" ]
             }
+            # A `CLAUDE.md` gets a look after the links.
+            note_claude() {
+              case /$f in */CLAUDE.md) printf '%s\n' "$f" >> "$tmp/claude" || exit 1 ;; esac
+            }
             # First each plain file, as an empty file that keeps its name.
             while IFS= read -r line; do
               f=${line#*"$tab"} mode=${line%% *}
@@ -402,21 +406,21 @@ steps:
                   free "$f" || { skip "$f"; continue; }
                   : > "$new/$f" || exit 1
                   printf '%s\000' "$line" >&3 || exit 1
-                  case /$f in */CLAUDE.md) printf '%s\n' "$f" >> "$tmp/claude" || exit 1 ;; esac ;;
+                  note_claude ;;
               esac
             done < "$tmp/list" 3> "$tmp/plain"
             # Git writes the plain files in one start, with the bytes of the
-            # commit. It uses a git folder with no setting and no filter.
-            $g init --quiet --bare --template= --object-format="$format" "$tmp/git" || exit 1
-            mkdir -p "$tmp/git/info" || exit 1
-            echo '* -text -eol -ident -filter -working-tree-encoding' > "$tmp/git/info/attributes" || exit 1
+            # commit. It uses a bare repository with no setting and no filter.
+            $g init --quiet --bare --template= --object-format="$format" "$tmp/bare" || exit 1
+            mkdir -p "$tmp/bare/info" || exit 1
+            echo '* -text -eol -ident -filter -working-tree-encoding' > "$tmp/bare/info/attributes" || exit 1
             own() {
-              GIT_DIR=$tmp/git GIT_OBJECT_DIRECTORY=$objects GIT_INDEX_FILE=$tmp/index \
+              GIT_DIR=$tmp/bare GIT_OBJECT_DIRECTORY=$objects GIT_INDEX_FILE=$tmp/index \
                 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1 \
                 $g -c core.attributesFile=/dev/null -c core.autocrlf=false -c core.precomposeunicode=false "$@"
             }
             own update-index -z --index-info < "$tmp/plain" || exit 1
-            own --work-tree="$new" checkout-index --all --force || exit 1
+            own --work-tree="$new" checkout-index --all -f || exit 1
             # Then each folder, so no later write goes through a link.
             while IFS= read -r f; do folder "$f" || :; done < "$tmp/folders"
             # The target of each link, from the commit.
@@ -469,7 +473,7 @@ steps:
                 F*)
                   free "$f" || { skip "$f"; continue; }
                   $g -C "$1" --no-replace-objects cat-file blob "${kind#F }" > "$new/$f" || exit 1
-                  case /$f in */CLAUDE.md) printf '%s\n' "$f" >> "$tmp/claude" || exit 1 ;; esac ;;
+                  note_claude ;;
               esac
             done < "$tmp/found"
             # Then each link to a folder. A name that ends in `.md` gives no
@@ -5803,7 +5807,8 @@ steps:
 
   # No AI. After GitHub reports `MERGED`, this step removes the two copies of
   # the run: `work` and `clean`. The code is in `master` at that time. The
-  # step comes after `queue_follow_ups`.
+  # step comes after `queue_follow_ups`. The second command also removes
+  # `approved-rules.full` and then the folder `approved-rules`.
   #
   # The record of the run stays: the notebook, the log, the papers, the
   # bundle and the file `merged`. To keep the copies, remove this step. Also remove
@@ -5828,8 +5833,7 @@ steps:
         - -c
         - |
           r=.codeumbrella/runs/{run}
-          rm -f "$r/approved-rules.full" || exit 1
-          rm -rf "$r/approved-rules" "$r/approved-rules.new" "$r/approved-rules.old" || exit 1
+          eval "$1"
           export LC_ALL=C
           jq -r 'select(.step == "learn") | .summary' .codeumbrella/runs/{run}/log.jsonl |
           while IFS= read -r line; do
@@ -5842,6 +5846,11 @@ steps:
             [ "$(cat "$m")" = "{run}" ] && rm -r "$p"
           done
           exit 0
+        - sh
+        # The step `clean_goal` gets this text too.
+        - &remove_rules |
+          rm -f "$r/approved-rules.full" || exit 1
+          rm -rf "$r/approved-rules" "$r/approved-rules.new" "$r/approved-rules.old" || exit 1
 
   # The five steps of a goal. A goal is a large task. These steps divide it into
   # small tasks and put them into the queue. No step of a task goes to them, and
@@ -6602,5 +6611,6 @@ steps:
         - |
           r=.codeumbrella/runs/{run}
           rm -rf "$r/work" "$r/clean" || exit 1
-          rm -f "$r/approved-rules.full" || exit 1
-          rm -rf "$r/approved-rules" "$r/approved-rules.new" "$r/approved-rules.old"
+          eval "$1"
+        - sh
+        - *remove_rules
