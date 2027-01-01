@@ -238,7 +238,7 @@ fn the_first_line_of_the_record_is_the_commit_of_head() {
     assert_eq!(read(), format!("{head}\n"));
     assert!(!flow.alone("take_master"), "a good result on a side branch");
     let error = flow.error();
-    let next = "git checkout codeumbrella/run-1";
+    let next = "a checkout of codeumbrella/run-1";
     assert!(error.contains(next), "{error}");
     let lines = fs::read_to_string(flow.run.dir.join(RECORD)).unwrap();
     assert_eq!(lines, format!("{head}\n{own}\n"));

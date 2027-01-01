@@ -2108,15 +2108,15 @@ steps:
                 if has two-texts; then
                   count
                   first=$(head -n 1 "$t") || exit 2
-                  # The push sends the run branch, so a correction counts only
-                  # there. The exit status 1 is a `HEAD` with no branch.
+                  # Only the run branch goes to the server, so a correction counts
+                  # only there. The exit status 1 is a `HEAD` with no branch.
                   s=0
                   at=$($g -C "$w" symbolic-ref --quiet HEAD) || s=$?
                   [ "$s" -le 1 ] || exit 2
                   s=0
                   check=1
                   if [ "$at" != "$own" ]; then
-                    said="HEAD of the work copy is not on $own. Run: git checkout codeumbrella/{run}"
+                    said="HEAD of the work copy is not on $own. Next step: a checkout of codeumbrella/{run} in the work copy."
                     s=3
                     check=
                   elif [ "$n" -ge "$limit" ]; then
@@ -2373,7 +2373,7 @@ steps:
             s=0
             at=$(g symbolic-ref --quiet HEAD) || s=$?
             [ "$s" -le 1 ] || stop "git cannot read HEAD of the work copy."
-            [ "$at" = "$h" ] || refuse "HEAD of the work copy is not on $h. Run: git checkout codeumbrella/{run}"
+            [ "$at" = "$h" ] || refuse "HEAD of the work copy is not on $h. Next step: a checkout of codeumbrella/{run} in the work copy."
             # The script runs with no sandbox, so no other config name is good.
             n=$(g config --local --includes --list --name-only) || stop "refused, git cannot read the config of the work copy"
             n=$(printf '%s\n' "$n" | grep -Evx 'core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)|remote\.origin\.(url|fetch)|branch\..*\.(remote|merge)|user\.(name|email)')
