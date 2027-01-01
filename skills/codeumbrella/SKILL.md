@@ -234,15 +234,24 @@ A line `Note:` about a wait for the computer is not a fault. Tell it to the pers
 - If the person gives only a correction, get a clear yes or no from the person first.
 - Send the full text of the person, with a yes and with a no.
 - Start a yes text from the person with `The person gave this yes.` Do this only for a yes that has a text. A yes with no words gets no such start.
-- Start a no text from the person with `The person gave this no.`
+- Start a no text from the person with `The person gave this no.` only for a no with a permission or a release date. Send each other no of the person with no start.
 - Do not add one of these two starts to your own words.
+- `codeumbrella answer` looks for the words after such a start in the record of the person. With no proof, it refuses the answer, and the run does not change.
+  - After the start, send only full sentences of the person, with no words of your own.
+  - Put sentences of two messages with no full stop on two lines.
+  - Write a selection in a dialog on one line: `Question: <question> Selected: <selection>`. Put `, ` between two selections.
+  - If the person added words to a selection, put ` Notes: <words>` at the end of that line.
+  - A proposal of yours that the person accepted is no proof. The person types the words, or selects an answer in a dialog.
+  - Words after `/codeumbrella` are no proof. The person types them in a message with no chat command.
+  - After a refusal, get the words from the person. Do not write invented words.
 - An answer names the step of the question: `look_at_tests`, `approval`, `look_at_tasks` or `approve_goal`. The note of the run gives the step.
 - After a yes, run `codeumbrella answer <run id> <step> yes`. At `approval` with a `Not run:` example, add a text to the yes.
   - The text names each such example only by its name, such as `E1`. It copies no text of the spec or the log.
   - For each such example, the text gives the result or the words `accepted with no result`. It also tells why.
   - The text names truthfully who decided: the person, or the chat.
+  - Only the words of the person get a start of the person. Your own words about an example get no such start.
   - If the chat decided, the text says that the chat answers with authority that the person gave. That text starts with `The chat gave this yes, not the person`.
-- After a no of the person, run `codeumbrella answer <run id> <step> no 'The person gave this no. <what the person said>'`.
+- After a no of the person, run `codeumbrella answer <run id> <step> no '<what the person said>'`. Put a start before it only as told above.
 - Put the text of each answer, yes or no, in single quotes in the shell command. In that text, write each `'` as `'\''`.
 - If the command says that a different command works on the run, do not send the answer again. Run `codeumbrella status` and tell the person.
 - Status `Stopped`: show the note to the person. This is not for the stops of "A stop with a rule". After the person corrects the cause, run `codeumbrella resume <run id>` only after the person says yes.

@@ -6,6 +6,10 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: `codeumbrella answer` refuses a permission with words that you did not write. It looks for the words in your Claude chats of the project, from the time of the run. It also refuses a no with `The person gave this no.` and no proof, and the error tells how to send it. Run `monitoring/hollis/switch on`, so that Hollis starts again.
+
 ### Fixed
 
 - The factory refuses a PR title that can close an issue or stop the GitHub checks. Examples are `fixes #5` and `[skip ci]`. Run `codeumbrella init --update` for this check.

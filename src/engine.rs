@@ -813,6 +813,85 @@ fn holder(text: &str) -> Option<u32> {
     text.lines().next().and_then(number)
 }
 
+/// Writes the instructions for one worker.
+pub(crate) fn prompt(job: &Job) -> String {
+    let run = job.dir.file_name().unwrap_or_default().to_string_lossy();
+    let (task, step) = (job.task, job.step);
+    let papers = job.dir.join("papers");
+    let papers = papers.display();
+    let mut text = format!(
+        "Task: {task}\n\nYou do the step \"{step}\" of the run with the id {run}.\n\
+         Each paper is a folder in {papers}.\n"
+    );
+    let _ = writeln!(text, "Papers that you read: {}", job.reads.join(", "));
+    let _ = writeln!(text, "Papers that you write: {}", job.writes.join(", "));
+    if let Some(before) = job.before {
+        let (word, sum) = (if before.ok { "good" } else { "bad" }, &before.summary);
+        let _ = writeln!(text, "Result of the step before ({word}): {sum}");
+    }
+    if !job.ste.is_empty() {
+        let words = quoted(job.ste.iter().map(String::as_str));
+        let _ = writeln!(text, "STE command: {words}");
+    }
+    for line in job.changed {
+        let _ = writeln!(text, "{line}");
+    }
+    text.push_str("When you end, give ok and a short summary, as your rules page says.");
+    text
+}
+
+/// The words as text for a shell, which reads each word as one word.
+pub(crate) fn quoted<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
+    let quote = |w: &str| format!("'{}'", w.replace('\'', r"'\''"));
+    let words: Vec<String> = words.into_iter().map(quote).collect();
+    words.join(" ")
+}
+
+/// The fix for a bad project path.
+const RENAME: &str = "Rename the folder or move the project.";
+
+/// Gives back the project path as text for the settings of a role.
+///
+/// # Errors
+/// Gives an error for a path that is not UTF-8 text. A path with a bad
+/// character also gives an error. The bad characters are `"`, `\`, `{`, `}`,
+/// `(`, `)`, `*`, `?`, `[`, `]` and each control character. No error has the
+/// path itself.
+pub fn settings_path(path: &Path) -> Result<&str> {
+    let Some(text) = path.to_str() else {
+        bail!("the project path is not UTF-8 text. {RENAME}");
+    };
+    // These characters can break the JSON text or get the run id. They can
+    // also close a rule `Tool(...)` or make a rule apply to more files.
+    if let Some(c) = text
+        .chars()
+        .find(|&c| c.is_control() || "\"\\{}()*?[]".contains(c))
+    {
+        bail!("the project path has a bad character: {c:?}. {RENAME}");
+    }
+    Ok(text)
+}
+
+/// The format of the result that each worker must give.
+pub(crate) const SCHEMA: &str = r#"{"type":"object","properties":{"ok":{"type":"boolean"},"summary":{"type":"string"}},"required":["ok","summary"],"additionalProperties":false}"#;
+
+/// The advice for a role file that is not there.
+pub(crate) const INIT: &str = "Run `codeumbrella init --update`.";
+
+/// A text of the person in a chat, with the time and the folder of its line.
+#[derive(Debug)]
+pub struct Said {
+    /// The time as the chat has it.
+    pub at: String,
+    /// The folder of the chat at this line.
+    pub folder: PathBuf,
+    /// The words of the person.
+    pub words: String,
+}
+
+/// A chat file, or a folder that is not readable with its cause.
+pub type Chat = Result<PathBuf, (PathBuf, std::io::Error)>;
+
 /// Who gave the answer `word` with the text `text`. A chat and Hollis name
 /// themselves at the start of their text. The name gives no right.
 fn giver(word: &str, text: &str) -> &'static str {
