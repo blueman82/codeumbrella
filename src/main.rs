@@ -1533,6 +1533,12 @@ fn cleaned(run: &Run) -> Result<Option<Cleaned>> {
     Ok(Some(folders_left(&run.dir)))
 }
 
+/// [`cleaned`] for a text that the person reads. With events that are not
+/// readable, it gives `None`, and `resume` gives the error.
+fn known_cleaned(run: &Run) -> Option<Cleaned> {
+    cleaned(run).ok().flatten()
+}
+
 /// Tells if the newest of the events `stopped`, `resumed` and `closed` is
 /// `closed`.
 fn closed(lines: &[Value]) -> bool {
@@ -2270,8 +2276,7 @@ fn show_next(run: &Run, note: &str, out: &mut Out) -> Result<()> {
     if run.state.status != Status::Stopped {
         return Ok(());
     }
-    // With events that are not readable, `resume` gives the error.
-    if let Some(left) = cleaned(run).ok().flatten() {
+    if let Some(left) = known_cleaned(run) {
         let cause = cleanup_cause(left);
         out.line(&format!("This run cannot continue, {cause}"))?;
         for next in next_steps(&run.dir, left) {
@@ -2592,7 +2597,7 @@ fn lost_task(task: &Task) -> Option<Vec<String>> {
         return None;
     };
     let run = Run::open(dir.clone()).ok()?;
-    let left = cleaned(&run).ok().flatten()?;
+    let left = known_cleaned(&run)?;
     Some(next_steps(dir, left))
 }
 
@@ -2600,8 +2605,7 @@ fn lost_task(task: &Task) -> Option<Vec<String>> {
 /// help.
 fn goal_note(goal: &Run) -> Result<String> {
     let (note, again) = (&goal.state.note, start_again(goal));
-    // With events that are not readable, `resume` gives the error.
-    if cleaned(goal).ok().flatten().is_some() {
+    if known_cleaned(goal).is_some() {
         return Ok(note.replace(&again, ""));
     }
     let runs = goal.dir.parent().context("the run has no runs folder")?;
@@ -2626,7 +2630,7 @@ fn goal_lines(run: &Run) -> Result<Vec<(&'static str, String)>> {
     let runs = run.dir.parent().context("the run has no runs folder")?;
     let goal = run_id(&run.dir);
     let (mut lines, mut done) = (Vec::new(), 0);
-    let (again, lost) = (start_again(run), cleaned(run).ok().flatten().is_some());
+    let (again, lost) = (start_again(run), known_cleaned(run).is_some());
     let resume = if lost {
         String::new()
     } else {
@@ -3089,7 +3093,7 @@ fn held_by_goal(runs: &Path, file: &Path) -> Result<Option<String>> {
     });
     Ok(goal.map(|goal| {
         let id = run_id(&goal.dir);
-        let does = if cleaned(&goal).ok().flatten().is_some() {
+        let does = if known_cleaned(&goal).is_some() {
             "has this task and cannot continue"
         } else {
             "starts this task"
@@ -4229,7 +4233,7 @@ fn cause_of(
         _ => None,
     };
     // Why `resume` of the goal gives an error at this time.
-    let lost_goal = cleaned(goal).ok().flatten().is_some();
+    let lost_goal = known_cleaned(goal).is_some();
     let blocked = if lost_goal {
         Some("the goal cannot continue.")
     } else if works(goal) {
@@ -4368,7 +4372,7 @@ fn task_parts(
 fn goal_step(goal: &Run, yours: &mut Vec<String>) {
     let id = run_id(&goal.dir);
     let at = goal.state.at.as_deref().unwrap_or_default();
-    match (goal.state.status, cleaned(goal).ok().flatten()) {
+    match (goal.state.status, known_cleaned(goal)) {
         (Status::Waiting, _) => {
             *yours = vec![format!("the goal waits. Run {}.", answers(&id, at))];
         }
