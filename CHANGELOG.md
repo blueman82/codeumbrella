@@ -10,7 +10,7 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 - The workers read each `.md` page that your rules files name only with your approval. A named page with a different name end comes from the work copy, as before. Run `codeumbrella init --update`. Your own role pages must then name the pages of `approved-rules`.
 
-## [0.28.0] - 2027-01-01
+## [0.29.1] - 2027-01-01
 
 ### Fixed
 
@@ -1856,10 +1856,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 - `codeumbrella` runs a task with the steps of the sheet `graph.yaml`. Planner, builder, checker and publisher workers do the work.
 - The commands `run`, `status`, `answer` and `resume` control a run. The run stops for your approval of the tests, and of the work before the PR.
 
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/v0.28.0...master
+[Unreleased]: https://github.com/blueman82/codeumbrella/compare/a480d0eae85cfe23e3bd02dc224e1d4ea1e6cbb1...master
 
-[0.28.0]: https://github.com/blueman82/codeumbrella/releases/tag/v0.28.0
-[Unreleased]: https://github.com/blueman82/codeumbrella/compare/92687946686025b3a41c408dc4cbca5c6abff0d4...master
+[0.29.1]: https://github.com/blueman82/codeumbrella/commit/a480d0eae85cfe23e3bd02dc224e1d4ea1e6cbb1
 
 [0.29.0]: https://github.com/blueman82/codeumbrella/commit/92687946686025b3a41c408dc4cbca5c6abff0d4
 

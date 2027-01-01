@@ -3626,34 +3626,6 @@ The designs that we compared:
 
 Rule: `docs/rules/sheet.md`, the lines about the fans of the attack. `roles/attacker.md`, rule 16.
 
-## D212. The workers read each rule page only as the person approved it
-
-Set by: the chat, 1 January 2027, with the authority of the person
-
-The cause: a rule page is a page that a rules file, or a page that it names, names. An example is `docs/rules/safety.md`. A worker read such a page in the work copy. So a checker of a subsequent task of a goal read a changed page before the person saw it.
-
-The solutions:
-
-- Selected: `approved-rules` gets each file of the approved commit with a name that ends in `.md`. This finds each page that a rules file names by a path, a folder, a link or an import. It reads no text.
-- Rejected: the steps look for page names in the text of the rules files. They do not find a page that the text names only by its folder.
-- Rejected: each worker reads the page with git. The Claude planner and the inspector have no shell. D175 rejected this for the same cause.
-
-A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before. The planner names it in its list of decisions. A folder in the path of a page can be a symbolic link. The page is then in `approved-rules` at the path where the link goes.
-
-The known limits:
-
-- A page that an earlier task of a goal added is no rule until the yes of the person.
-- Each file needs some more git commands, about 37 ms. That is about 20 seconds for 500 files. The folder stays after the run, and nobody measured its disk space. A faster method is not necessary at this time.
-- A commit can have two names that differ only in the size of the letters. A usual Mac disk keeps one of the two files.
-- A run that waits at a question during `codeumbrella init --update` has no pages until `take_master`.
-
-These sentences no longer apply:
-
-- D175: "A page that a rules file names stays a page of the work copy."
-- D210: "A page that a rules file names comes from the work copy, as before."
-
-Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D212.
-
 ## D212. The factory looks for the words of a permission
 
 Date: 1 January 2027.
@@ -3730,3 +3702,31 @@ This change ends these sentences of `docs/rules/merge.md`, with the mark D178:
 - "A new commit of the person ends the check."
 
 Rule: `docs/rules/merge.md`, `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D213.
+
+## D214. The workers read each rule page only as the person approved it
+
+Set by: the chat, 1 January 2027, with the authority of the person
+
+The cause: a rule page is a page that a rules file, or a page that it names, names. An example is `docs/rules/safety.md`. A worker read such a page in the work copy. So a checker of a subsequent task of a goal read a changed page before the person saw it.
+
+The solutions:
+
+- Selected: `approved-rules` gets each file of the approved commit with a name that ends in `.md`. This finds each page that a rules file names by a path, a folder, a link or an import. It reads no text.
+- Rejected: the steps look for page names in the text of the rules files. They do not find a page that the text names only by its folder.
+- Rejected: each worker reads the page with git. The Claude planner and the inspector have no shell. D175 rejected this for the same cause.
+
+A named page with a different name end, such as `.txt`, stays a rule. The worker reads it in the work copy, as before. The planner names it in its list of decisions. A folder in the path of a page can be a symbolic link. The page is then in `approved-rules` at the path where the link goes.
+
+The known limits:
+
+- A page that an earlier task of a goal added is no rule until the yes of the person.
+- Each file needs some more git commands, about 37 ms. That is about 20 seconds for 500 files. The folder stays after the run, and nobody measured its disk space. A faster method is not necessary at this time.
+- A commit can have two names that differ only in the size of the letters. A usual Mac disk keeps one of the two files.
+- A run that waits at a question during `codeumbrella init --update` has no pages until `take_master`.
+
+These sentences no longer apply:
+
+- D175: "A page that a rules file names stays a page of the work copy."
+- D210: "A page that a rules file names comes from the work copy, as before."
+
+Rule: `docs/rules/sheet.md` and `docs/rules/safety.md`, the lines with the mark D214.
