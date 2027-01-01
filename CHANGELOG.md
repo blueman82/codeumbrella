@@ -8,6 +8,9 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). 
 
 ### Fixed
 
+- A link in `.git` of a work copy also stops the steps `mark`, `copy_tests` and `set_version`. The error for a folder `.git/commondir` gives the next step. Run `codeumbrella init --update`.
+- After a refused work copy, `status` and the held text offer no `resume`. They tell how to start the task again.
+- A file `.git/shallow` of a work copy does not hide a merge from the version script. A shallow clone of your project stops the script. Copy `scripts/set-version` to `.codeumbrella/set-version`.
 - A follow-up task no longer replaces a file that comes into the queue at the same moment. A second start after a stop adds no task a second time. Run `codeumbrella init --update` for this step.
 - The held text of the automatic start also names `codeumbrella clean`. It tells that `stop` and `clean` can remove the folder `work` of the run.
 - `codeumbrella clean` with a goal id names each task fault that it ends.

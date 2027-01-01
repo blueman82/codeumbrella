@@ -349,7 +349,8 @@ fn set_version_has_one_command_and_no_max_tries() {
     let set = graph.step("set_version").unwrap();
     assert_eq!(set.kind, Kind::Command);
     assert_eq!(set.run.len(), 1, "{:?}", set.run);
-    let text = set.run[0].last().unwrap();
+    // The shell text comes after `sh` and `-c`.
+    let text = &set.run[0][2];
     assert!(text.contains(SCRIPT) && text.contains(WORK), "{text}");
     assert_eq!(set.on_bad.as_deref(), Some("check_limit"));
     assert!(set.max_tries.is_none(), "{:?}", set.max_tries);
